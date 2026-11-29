@@ -91,7 +91,7 @@ describe("no assistant connected", () => {
     expect(body).toEqual({ ok: false, setup: true, error: DRAFT_NEEDS_KEY });
     expect(body.error).toContain("هاي بدها مفتاح المساعد");
     expect(body.error).toContain("الإعدادات ← الربط");
-    expect(body.error).toContain("«ركّبها» و«من قالب»");
+    expect(body.error).toContain("«من قالب» و«ابدأ فاضي»");
     expect(body.error).toContain("بلا مفتاح");
     expect(state.draft).not.toHaveBeenCalled();
   });
