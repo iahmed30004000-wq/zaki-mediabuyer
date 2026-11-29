@@ -863,6 +863,29 @@
                   },
                   "enabled": {
                     "type": "boolean"
+                  },
+                  "piece": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,23}$",
+                    "description": "قطعة من الكتالوج (read · dedupe · post …) بدل نص حر"
+                  },
+                  "slots": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "description": "كلمات القطعة (خانة ← قيمة)"
+                  },
+                  "otherwise": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "«وإذا…» للقطعة"
+                  },
+                  "doer": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+                    "description": "مفتاح مين بينفّذ هالقطعة من الدليل (وكيل نشط، أو شخص، أو site)"
                   }
                 },
                 "required": [
@@ -896,6 +919,562 @@
     },
     "required": [
       "jobs"
+    ],
+    "additionalProperties": false
+  },
+  "push_systems": {
+    "type": "object",
+    "properties": {
+      "systems": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "icon": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$"
+            },
+            "capabilities": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "read",
+                  "search",
+                  "watch",
+                  "post",
+                  "msg",
+                  "card",
+                  "act",
+                  "upload",
+                  "save",
+                  "rows",
+                  "publish",
+                  "image",
+                  "voice",
+                  "video"
+                ]
+              },
+              "maxItems": 14,
+              "description": "شو بيعمل النظام: read · search · watch · post · msg · card · act · upload · save · rows · publish · image · voice · video"
+            },
+            "active": {
+              "type": "boolean"
+            },
+            "order": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999
+            },
+            "objects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "capability": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "search",
+                      "watch",
+                      "post",
+                      "msg",
+                      "card",
+                      "act",
+                      "upload",
+                      "save",
+                      "rows",
+                      "publish",
+                      "image",
+                      "voice",
+                      "video"
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "اسم الغرض بكلام المالك (شيت · مجلد · صفحة · لوح)"
+                  },
+                  "permission": {
+                    "type": "string",
+                    "enum": [
+                      "green",
+                      "yellow",
+                      "red",
+                      "black"
+                    ],
+                    "description": "green · yellow · red · black — صلاحية الغرض نفسه"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "capability",
+                  "label"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 100
+            }
+          },
+          "required": [
+            "key",
+            "name",
+            "capabilities"
+          ],
+          "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 60
+      },
+      "replace_objects": {
+        "type": "boolean",
+        "description": "true: غرض النظام اللي غاب عن قائمته بيتطفّى (ولا شي بينحذف)"
+      },
+      "dry_run": {
+        "type": "boolean",
+        "description": "true: بيقلك شو رح يصير وما بيكتب شي"
+      }
+    },
+    "required": [
+      "systems"
+    ],
+    "additionalProperties": false
+  },
+  "push_directory": {
+    "type": "object",
+    "properties": {
+      "actors": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "person"
+              ]
+            },
+            "team": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+            },
+            "preset": {
+              "type": "string",
+              "enum": [
+                "claude",
+                "chatgpt",
+                "gemini",
+                "grok",
+                "deepseek",
+                "glm",
+                "kimi",
+                "muse",
+                "hermes",
+                "server_agent",
+                "custom_agent",
+                "site",
+                "n8n",
+                "telegram_bot",
+                "workspace_bot",
+                "staff"
+              ],
+              "description": "من claude · chatgpt · gemini · grok · deepseek · glm · kimi · muse · hermes · server_agent · custom_agent · site · n8n · telegram_bot · workspace_bot · staff"
+            },
+            "thinks": {
+              "type": "boolean",
+              "description": "بيفهم ويكتب (موديل). الافتراضي من القالب"
+            },
+            "active": {
+              "type": "boolean"
+            },
+            "look": {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "description": "شكل الشخصية: لون (1–6) وإكسسوار — بيانات بس"
+            }
+          },
+          "required": [
+            "key",
+            "name",
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 200
+      },
+      "reach": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "actor": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+            },
+            "system": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "limited",
+                "cut"
+              ],
+              "description": "ok · limited · cut"
+            },
+            "way": {
+              "type": "string",
+              "enum": [
+                "tools",
+                "push",
+                "browser"
+              ],
+              "description": "tools = بيوصل للموقع لحاله · push = الموقع بيبعتله · browser = بيشتغل من متصفّح تحت عين شخص"
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "actor",
+            "system",
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 1000
+      },
+      "dry_run": {
+        "type": "boolean",
+        "description": "true: بيقلك شو رح يصير وما بيكتب شي"
+      }
+    },
+    "additionalProperties": false
+  },
+  "push_sentence_rules": {
+    "type": "object",
+    "properties": {
+      "rules": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "ban",
+                "banact",
+                "once",
+                "halt",
+                "must",
+                "mix",
+                "time",
+                "appr",
+                "limit"
+              ],
+              "description": "ban · banact · once · halt · must · mix · time · appr · limit"
+            },
+            "segs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9_]{0,23}$"
+                  },
+                  "value": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "slot",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 12,
+              "description": "كلمات الجملة: [{slot, value}] حسب شكل القاعدة"
+            },
+            "then": {
+              "type": "string",
+              "enum": [
+                "ارفضه وكمّل",
+                "وقّف وارجع لـClaude",
+                "اسألني",
+                "نبّهني بس",
+                "صلّحه لحالك",
+                "أجّله للوقت المسموح",
+                "بدّل الصياغة",
+                "كمّل من غيره"
+              ],
+              "description": "«وإذا انكسرت»"
+            },
+            "scope": {
+              "type": "string",
+              "pattern": "^(all|[a-z0-9-]{2,60})$",
+              "description": "all أو مفتاح مهمة"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "order": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999
+            }
+          },
+          "required": [
+            "key",
+            "kind",
+            "segs"
+          ],
+          "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 100
+      },
+      "dry_run": {
+        "type": "boolean",
+        "description": "true: بيقلك شو رح يصير وما بيكتب شي"
+      }
+    },
+    "required": [
+      "rules"
+    ],
+    "additionalProperties": false
+  },
+  "push_goals": {
+    "type": "object",
+    "properties": {
+      "goals": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "counts": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 40,
+              "description": "شو بينعدّ: مفتاح رقم من أرقام الموقع، أو مفتاح عدّاد (push_counters)"
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            },
+            "target": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "period": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ]
+            },
+            "scope": {
+              "type": "string",
+              "pattern": "^(all|[a-z0-9-]{2,60})$"
+            },
+            "if_behind": {
+              "type": "string",
+              "enum": [
+                "notify",
+                "plan",
+                "task"
+              ],
+              "description": "notify · plan · task"
+            },
+            "if_behind_task": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{2,60}$",
+              "description": "مفتاح المهمة لما if_behind=task"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "order": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999
+            }
+          },
+          "required": [
+            "key",
+            "name",
+            "counts",
+            "target",
+            "period"
+          ],
+          "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 60
+      },
+      "dry_run": {
+        "type": "boolean",
+        "description": "true: بيقلك شو رح يصير وما بيكتب شي"
+      }
+    },
+    "required": [
+      "goals"
+    ],
+    "additionalProperties": false
+  },
+  "push_counters": {
+    "type": "object",
+    "properties": {
+      "counters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,39}$"
+            },
+            "day": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "value": {
+              "type": "number",
+              "minimum": -1000000000000,
+              "maximum": 1000000000000
+            },
+            "source": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$|^manual$"
+            }
+          },
+          "required": [
+            "key",
+            "day",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 500
+      },
+      "dry_run": {
+        "type": "boolean",
+        "description": "true: بيقلك شو رح يصير وما بيكتب شي"
+      }
+    },
+    "required": [
+      "counters"
+    ],
+    "additionalProperties": false
+  },
+  "report_reach": {
+    "type": "object",
+    "properties": {
+      "reach": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "system": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "limited",
+                "cut"
+              ]
+            },
+            "way": {
+              "type": "string",
+              "enum": [
+                "tools",
+                "push",
+                "browser"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "system",
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 60,
+        "description": "وين بتوصل وين لأ — الموقع بيصدّقك ويعرضه على مكتبك"
+      },
+      "dry_run": {
+        "type": "boolean",
+        "description": "true: بيقلك شو رح يصير وما بيكتب شي"
+      }
+    },
+    "required": [
+      "reach"
     ],
     "additionalProperties": false
   },

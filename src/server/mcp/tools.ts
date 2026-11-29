@@ -1,6 +1,6 @@
 /**
  * THE TOOLS CLAUDE HAS HERE (v4 · A). Names stay English, descriptions are Arabic (that is what the model reads).
- * Twenty-four tools, none of which can spend, delete, or approve anything:
+ * Thirty tools, none of which can spend, delete, or approve anything:
  *
  *   push_metrics · push_stock · push_videos   the numbers Claude read from Ads Manager, the OMS, the stock sheet, Drive
  *   log_run                                   a job run — it moves the matching workflow on الورك فلو
@@ -9,6 +9,9 @@
  *   notify                                    a non-blocking alert (🔴 🟠 🟡)
  *   get_mode · get_rules                      is he awake · the rules to work by
  *   list_tasks · update_task · create_task    what waits for whom
+ *   push_systems · push_directory             LEGO · the owner's systems (and what is inside them) · his team, its presets and who reaches what
+ *   push_sentence_rules · push_goals · push_counters   his rules as sentences · his goals · the numbers a goal counts
+ *   report_reach                              an agent says what it can and cannot reach
  *
  * A tool never throws at the model: what is wrong with a call comes back in words (`isError`) so it can fix the call.
  */
@@ -29,6 +32,10 @@ import { OrderInput, OrderRefused, createOrder, endOrder, standingOrdersForClaud
 import { HANDOFF_STATUSES, actorOwnsAssignee } from "@/core/handoff";
 import { REQUEST_STATUSES } from "@/core/video-board";
 import { VideoRequestComplete, claimVideoRequest, completeVideoRequest, listVideoRequests } from "../video-requests";
+import { PushCountersInput, PushDirectoryInput, PushGoalsInput, PushSentenceRulesInput, PushSystemsInput, ReportReachInput } from "@/core/lego-push";
+import { instructionFor, pieceContext, renderSentence, isPieceKey } from "@/core/pieces";
+import { loadPieceCatalog } from "../lego";
+import { LegoRefused, pushCounters, pushDirectory, pushGoals, pushSentenceRules, pushSystems, reportReach, reportText as legoReportText } from "../lego-push";
 import { HandoffComplete, HandoffCreate, HandoffRefused, claimHandoff, completeHandoff, createHandoff, listHandoffs } from "../handoffs";
 
 export interface McpCtx {
@@ -37,6 +44,17 @@ export interface McpCtx {
   actor: Actor;
   /** which agent of the team directory the token is (Actor.key); null for an older token that is tied to nobody */
   actorKey?: string | null;
+}
+
+/** One of the LEGO doors: the answer in a line and the items, or what is wrong in words (never a throw). */
+async function legoRun(what: string, f: () => Promise<import("../lego-push").Report>): Promise<ToolResult> {
+  try {
+    const r = await f();
+    return ok(legoReportText(what, r), { ...r });
+  } catch (e) {
+    if (e instanceof LegoRefused) return fail(e.message);
+    throw e;
+  }
 }
 
 const ok = (text: string, data?: Record<string, unknown>): ToolResult => ({ text: data ? `${text}\n${JSON.stringify(data)}` : text, data });
@@ -131,6 +149,64 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     },
   },
   {
+    name: "push_systems",
+    title: "ابعت أنظمة المالك",
+    description:
+      "ابعت الأنظمة اللي بتوصلها القطع (الطلبات · شيت · درايف · تيليجرام …) وشو جواتها: لكل نظام key (حروف صغيرة) · name · icon (اسم lucide) · capabilities (قائمة من: read search watch post msg card act upload save rows publish image voice video) · active · order · objects: [{capability, label (اسم الغرض بكلام المالك: شيت/مجلد/صفحة/لوح), permission (green yellow red black), active}]. الغرض لازم يكون لقدرة النظام بيعملها. بنفس key بيتحدّث، وما بيتكرر. replace_objects=true بيطفّي الغرض اللي غاب عن قائمة نظامه (ولا شي بينحذف). dry_run=true بيقلك شو رح يصير وما بيكتب. ممنوع أي بيانات زبون أو مفاتيح أو توكنات — البعتة كلها بتنرفض.",
+    input: PushSystemsInput,
+    readOnly: false,
+    run: async (a, ctx) => legoRun("الأنظمة", () => pushSystems(a as z.infer<typeof PushSystemsInput>, ctx.actor)),
+  },
+  {
+    name: "push_directory",
+    title: "ابعت فريق المكتب ووصلاته",
+    description:
+      "ابعت فريق المالك (وكلاء وناس) ومين بيوصل لأي نظام. actors: [{key, name, kind: agent|person, team?, preset? (claude chatgpt gemini grok deepseek glm kimi muse hermes server_agent custom_agent site n8n telegram_bot workspace_bot staff), thinks? (بيفهم ويكتب)، active?, look?}] · reach: [{actor, system, state: ok|limited|cut, way?: tools|push|browser, note?}] (النظام لازم يكون مبعوت قبل بـ push_systems). نوع الشخص ما بيتغيّر. الشخص ما بيتربط بحسابه من هون (الحساب والتيليجرام من الإعدادات ← الفريق). بنفس key بيتحدّث، وما بيتكرر. dry_run=true للتجربة. ممنوع أي بيانات زبون — اسم زبون أو هاتفه أو عنوانه أو إيميل: البعتة بتنرفض كلها.",
+    input: PushDirectoryInput,
+    readOnly: false,
+    run: async (a, ctx) => {
+      const d = a as z.infer<typeof PushDirectoryInput>;
+      if (!d.actors?.length && !d.reach?.length) return fail("ابعت actors أو reach");
+      return legoRun("الفريق", () => pushDirectory(d, ctx.actor, { by: ctx.actorKey ?? "planner" }));
+    },
+  },
+  {
+    name: "push_sentence_rules",
+    title: "ابعت قواعد المالك كجمل",
+    description:
+      "ابعت قواعد المالك كجمل: rules: [{key, kind (ban banact once halt must mix time appr limit), segs: [{slot, value}] بخانات الشكل، then? («وإذا انكسرت»: ارفضه وكمّل · وقّف وارجع لـClaude · اسألني · نبّهني بس · صلّحه لحالك · أجّله للوقت المسموح · بدّل الصياغة · كمّل من غيره)، scope? (all أو مفتاح مهمة)، enabled?, order?}]. بنفس key بتتحدّث نفس القاعدة وما بتتكرر. قاعدة بخانة مش من شكلها بتنرفض وبيقلك الخانات الصح. ما بتغيّر محرّك أرقام الحملات. dry_run=true للتجربة. ممنوع بيانات زبون أو مفاتيح.",
+    input: PushSentenceRulesInput,
+    readOnly: false,
+    run: async (a, ctx) => legoRun("القواعد", () => pushSentenceRules(a as z.infer<typeof PushSentenceRulesInput>, ctx.actor)),
+  },
+  {
+    name: "push_goals",
+    title: "ابعت أهداف المالك",
+    description:
+      "ابعت أهداف المالك: goals: [{key, name, counts (مفتاح رقم من أرقام الموقع، أو مفتاح عدّاد من push_counters)، unit?, target (رقم موجب)، period: day|week|month, scope?, if_behind?: notify|plan|task («وإذا تأخرنا»)، if_behind_task? (مفتاح مهمة لما task)، enabled?, order?}]. بنفس key بيتحدّث، وما بيتكرر. الموقع هو اللي بيحسب المسار والتأخر من الأرقام، مش إنت. dry_run=true للتجربة. ممنوع بيانات زبون.",
+    input: PushGoalsInput,
+    readOnly: false,
+    run: async (a, ctx) => legoRun("الأهداف", () => pushGoals(a as z.infer<typeof PushGoalsInput>, ctx.actor)),
+  },
+  {
+    name: "push_counters",
+    title: "ابعت أرقام العدّادات",
+    description:
+      "ابعت رقم يوم لعدّاد الموقع ما بيعرفه بنفسه (لايكات · متابعين · أي شي): counters: [{key (حروف صغيرة), day (YYYY-MM-DD بتوقيت عمّان)، value (رقم)، source?}]. إعادة البعت لنفس (key, day) بتحدّث الرقم ما بتكرر. يوم لسا ما إجا بينرفض. الهدف بيعدّ هالـ key. dry_run=true للتجربة. ممنوع بيانات زبون.",
+    input: PushCountersInput,
+    readOnly: false,
+    run: async (a, ctx) => legoRun("العدّادات", () => pushCounters(a as z.infer<typeof PushCountersInput>, ctx.actor, { source: ctx.actorKey ?? "manual" })),
+  },
+  {
+    name: "report_reach",
+    title: "قول وين بتوصل",
+    description:
+      "قول للموقع وين بتوصل ووين لأ: reach: [{system, state: ok (بتوصل) · limited (بتوصل بحدود) · cut (مقطوع), way?: tools|push|browser, note? (سطر: ليش)}]. هاد صفّك إنت بس (من توكنك). الموقع بيعرضه على مكتبك وبيحوّل القطعة اللي بدها نظام مقطوع لحدا تاني. ابعته لما تتغيّر وصلة، وبآخر كل تشغيل لو شفت قطع. dry_run=true للتجربة. ممنوع بيانات زبون.",
+    input: ReportReachInput,
+    readOnly: false,
+    run: async (a, ctx) => legoRun("الوصلات", () => reportReach(a as z.infer<typeof ReportReachInput>, ctx.actor, ctx.actorKey)),
+  },
+  {
     name: "get_jobs",
     title: "شو جدولتي؟",
     description:
@@ -147,6 +223,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       const now = new Date();
       const cards = await listWorkflows(now);
       const mine = cards.filter((c) => (q.key ? c.key === q.key : q.all || actorOwnsAssignee(ctx.actorKey, c.assigneeKey ?? "claude")));
+      // the words of each step: its piece, its chips, the sentence it reads as, and what the one who carries it out reads (LEGO · L4)
+      const pctx = pieceContext(await loadPieceCatalog());
       const jobs = mine.map((c) => ({
         key: c.key,
         number: c.number,
@@ -162,7 +240,23 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         ends_at: c.endsAt,
         grace_min: c.graceMin,
         max_run_min: c.maxRunMin,
-        steps: c.graph.nodes.filter((n) => n.type !== "trigger").map((n) => ({ id: n.id, title: n.label, enabled: !n.disabled })),
+        steps: c.graph.nodes
+          .filter((n) => n.type !== "trigger")
+          .map((n) => {
+            const piece = n.piece && isPieceKey(n.piece) ? n.piece : null;
+            const input = { key: piece ?? "free", slots: piece ? n.slots : { text: n.label }, otherwise: n.otherwise };
+            return {
+              id: n.id,
+              title: n.label,
+              enabled: !n.disabled,
+              piece,
+              slots: piece ? (n.slots ?? {}) : null,
+              otherwise: n.otherwise ?? null,
+              doer: n.assignee ?? null,
+              sentence: piece ? renderSentence(input, pctx) : n.label,
+              instruction: piece ? instructionFor(input, pctx) : (n.prompt?.trim() || n.label),
+            };
+          }),
         next_run: c.nextRun,
         last_run: c.lastRun ? { ref: c.lastRun.ref, status: c.lastRun.status, started_at: c.lastRun.startedAt, scheduled_for: c.lastRun.scheduledFor ?? null } : null,
       }));
@@ -484,6 +578,7 @@ export const SERVER_INSTRUCTIONS = [
   "المالك بيضغط «شغّل هلق» على ورك فلو، وأي خطوة بتوقف: بتنزل بطابور التسليم. اقرا get_handoffs بأول كل تشغيل، خذ البند (claim_handoff) فبيرجّعلك رمز claim، نفّذه وسجّله بـ log_run (ref ثابت لازم)، وجاوب بـ complete_handoff مع الرمز. خطوة وقفت عندك: create_handoff بدل ما تخليها. بعد ما تنفّذ قرار للمالك: ack_approval.",
   "طلبات الفيديوهات (هوكات · سيناريو · تيست · فيديو تعبان): get_video_requests ← claim_video_request ← complete_video_request (مع new_videos لما يطلع فيديو جاهز).",
   "خريطة مهامك: الموقع هو الساعة والسجل — اقرا جدولتك بـ get_jobs (فيها wake: self بتصحى لحالك، site الموقع بيطلبها منك بالطابور فاقرا get_handoffs كل 10 دقايق)، وابعت push_jobs (replace=true) بعد أي تغيير بجدولتك؛ الجواب بيقلك أي مهمة طفّاها المالك. اقرا enabled بجواب log_run كمان. بأول كل تشغيل ابعت scheduled_for (موعده) ليتربط بموعده — وإلا الموقع بيكتب «فاتت» لو ما وصل تسجيل خلال المهلة.",
+  "ليغو (المكتب والقطع): مهامك بتجي خطواتها كقطع — get_jobs بيعطيك لكل خطوة piece وslots وsentence وinstruction (اللي بتنفّذه). وصلاتك: report_reach (وين بتوصل وين لأ) بصفّك إنت بس. المخطّط بيحمّل بيانات المالك بـ push_systems (أنظمته وأغراضها) وpush_directory (فريقه ووصلاته) وpush_sentence_rules (قواعده جمل) وpush_goals (أهدافه) وpush_counters (أرقام العدّادات). كلهم: dry_run=true للتجربة، وبنفس key ما بيتكرر شي، وأي بيانات زبون بترفض البعتة كلها. push_jobs بيقبل القطع بالفروع: {piece, slots, otherwise?, doer?}.",
   "كل نداء مسجّل. استعمل ref/key ثابت حتى لو أعدت المحاولة ما يتكرر شي. جواب log_run فيه disabled_steps (خطوات طفّاها المالك) وstop (لغى التشغيل).",
 ].join("\n");
 

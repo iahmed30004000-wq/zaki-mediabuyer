@@ -3,6 +3,7 @@
  * (`Workflow.ownerEdited`) is never written over, a step that is no longer in the agent's list is marked (not left behind as if nothing happened, not
  * deleted), and a step that comes back is switched on again. Nothing here reads a database.
  */
+import { isPieceKey, pieceToNode, type Doer, type Slots } from "./pieces";
 import type { WfEdge, WfGraph, WfNode } from "./workflow";
 
 /** The fields of a job the owner can edit by hand — the names of the columns, as `ownerEdited` keeps them. */
@@ -41,12 +42,24 @@ export interface BranchIn {
   label: string;
   desc?: string;
   enabled?: boolean;
+  /** LEGO · L4: the step is a piece of the catalog (`label` is then its sentence, made by the site); `doer` says who carries it out */
+  piece?: string;
+  slots?: Slots;
+  otherwise?: string;
+  doer?: Doer;
 }
 
 /** A step the agent carries out itself — the ones its own list speaks for (a person's step, an n8n call, a gate are not its to drop). */
 const agentStep = (n: WfNode): boolean => n.type === "step" && (n.executor === undefined || n.executor.startsWith("claude"));
 
-const stepNode = (b: BranchIn): WfNode => ({ id: b.id, type: "step", label: b.label, ...(b.desc ? { desc: b.desc } : {}), executor: "claude_mcp", dataSource: "mcp", permission: "green", ...(b.enabled === false ? { disabled: true } : {}) });
+/** The node a branch is: a piece of the catalog (its words, its doer, its kind), or the plain step the map always had. */
+export const stepNode = (b: BranchIn): WfNode => {
+  if (b.piece && isPieceKey(b.piece)) {
+    const node = pieceToNode({ key: b.piece, slots: b.slots, otherwise: b.otherwise }, { id: b.id, ...(b.doer ? { doer: b.doer } : {}) });
+    return { ...(node.type === "step" ? { dataSource: "mcp" as const } : {}), ...node, label: b.label, ...(node.executor ? {} : { executor: "claude_mcp" as const }), ...(b.desc ? { desc: b.desc } : {}), ...(b.enabled === false ? { disabled: true } : {}) };
+  }
+  return { id: b.id, type: "step", label: b.label, ...(b.desc ? { desc: b.desc } : {}), executor: "claude_mcp", dataSource: "mcp", permission: "green", ...(b.enabled === false ? { disabled: true } : {}) };
+};
 
 export interface BranchMerge {
   /** the new drawing, or null when nothing changed */
@@ -75,7 +88,17 @@ export function mergeBranches(graph: WfGraph, branches: readonly BranchIn[]): Br
   for (const b of branches) {
     const at = nodes.findIndex((n) => n.id === b.id);
     if (at >= 0) {
-      const n = nodes[at]!;
+      let n = nodes[at]!;
+      // a piece: the node is made again from the piece (its place on the board, its switch and its note stay)
+      if (b.piece && isPieceKey(b.piece)) {
+        const made = stepNode({ ...b, enabled: undefined });
+        const next: WfNode = { ...made, ...(n.x !== undefined ? { x: n.x } : {}), ...(n.y !== undefined ? { y: n.y } : {}), ...(n.disabled ? { disabled: true } : {}), ...(n.desc ? { desc: n.desc } : {}) };
+        if (JSON.stringify(next) !== JSON.stringify(n)) {
+          nodes[at] = next;
+          n = next;
+          changed = true;
+        }
+      }
       if (n.label !== b.label) (n.label = b.label), (changed = true);
       if (n.desc === GONE_DESC) {
         // back in the list: it is on again (it was switched off only because it was gone), with the agent's words
