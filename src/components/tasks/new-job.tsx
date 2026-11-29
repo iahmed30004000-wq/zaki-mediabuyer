@@ -30,7 +30,11 @@ import {
   type When,
   type WhenKind,
 } from "@/core/job-draft";
-import { starterCatalog } from "@/core/pieces";
+import { MiniChain } from "@/components/ui/mini-chain";
+import { PIECE_ICONS } from "@/components/ui/piece-icons";
+import { Tap } from "@/components/ui/tap";
+import { pieceContext, pieceDef, starterCatalog, type FamilyKey } from "@/core/pieces";
+import { SHAPE_TEMPLATES, shapeDraft, shortVerb } from "@/core/piece-templates";
 import { JOB_TEMPLATES, templateDraft } from "@/core/job-templates";
 import { RECIPE_DOMAIN, suggestRecipeName } from "@/core/recipes";
 import { callJson } from "@/lib/call";
@@ -231,6 +235,16 @@ export function NewJob({ people, products = [], assistant = { on: false, message
     setError(null);
     setDraft((d) => ({ ...d, steps, ...(nameTouched ? {} : { name: suggestName(steps) }) }));
   };
+  /** one of the eight shapes: the pieces in their order, no name, nobody chosen to do it */
+  const pickShape = (key: string) => {
+    const t = shapeDraft(key, pieceContext(catalog));
+    if (!t) return;
+    setError(null);
+    setNameTouched(false);
+    setDraft(t);
+    setMode("build");
+    window.scrollTo({ top: 0 });
+  };
   const pickTemplate = (key: string) => {
     const t = templateDraft(key, new Date());
     if (!t) return;
@@ -297,20 +311,36 @@ export function NewJob({ people, products = [], assistant = { on: false, message
           value={mode}
           onChange={setMode}
           options={[
-            { value: "build", label: "ركّبها" },
-            { value: "write", label: "اكتبها بجملة" },
+            { value: "write", label: "احكيها بكلامك" },
             { value: "tpl", label: "من قالب" },
+            { value: "build", label: "ابدأ فاضي" },
           ]}
         />
       </div>
 
       {mode === "write" ? (
-        <Question n={null} id="q-write" title="اكتبها بجملة">
-          <WriteIt on={assistant.on} needsKey={assistant.message} names={names} saving={saving} onApprove={(d) => void save(d)} onEdit={openForEdit} />
+        <Question n={null} id="q-write" title="احكيها بكلامك">
+          <WriteIt on={assistant.on} needsKey={assistant.message} catalog={catalog} names={names} saving={saving} onApprove={(d) => void save(d)} onEdit={openForEdit} />
         </Question>
       ) : mode === "tpl" ? (
-        <Question n={null} id="q-templates" title="قوالب جاهزة من شغلك">
-          <p className="text-base text-fg-muted">اختار واحد، وبيفتحلك «ركّبها» معبّاية وبتعدّل اللي بدك.</p>
+        <Question n={null} id="q-templates" title="من قالب">
+          <p className="text-base text-fg-muted">اختار واحد، وبيفتحلك الخطوات معبّاية وبتعدّل اللي بدك بلمسة.</p>
+          <h3 className="pt-1 text-base font-bold text-fg">أشكال جاهزة</h3>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {SHAPE_TEMPLATES.map((t) => (
+              <Tap key={t.key} onClick={() => pickShape(t.key)} className="flex min-h-12 flex-col items-start gap-2 rounded-2xl border border-border bg-surface-1 p-3 text-start shadow-key-line active:translate-y-0.5">
+                <span className="text-base font-bold text-fg">{t.title}</span>
+                <MiniChain
+                  pieces={t.pieces.map((k) => {
+                    const d = pieceDef(k)!;
+                    return { family: d.family as FamilyKey, icon: PIECE_ICONS[d.icon]!, label: shortVerb(k) };
+                  })}
+                />
+                <span className="text-sm text-fg-muted">{t.hint}</span>
+              </Tap>
+            ))}
+          </div>
+          <h3 className="pt-3 text-base font-bold text-fg">قوالب جاهزة من شغلك</h3>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {JOB_TEMPLATES.map((t) => (
               <ChoiceTile key={t.key} title={t.title} hint={t.hint} onClick={() => pickTemplate(t.key)} />

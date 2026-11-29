@@ -7,7 +7,7 @@ import { useCan } from "./shell-context";
 
 /** What the «＋» can start. Only what has a real screen is offered: «أمر ساري» is written from the job's page. Each item shows for the roles that hold its capability. */
 export const PLUS_ITEMS = [
-  { key: "new_job", href: "/tasks/new", label: "مهمة جديدة", hint: "ركّبها بأربع أسئلة، أو من قالب", cap: "work.create", icon: SquarePlus },
+  { key: "new_job", href: "/tasks/new", label: "مهمة جديدة", hint: "احكيها بكلامك، أو من قالب، أو ركّبها قطعة قطعة", cap: "work.create", icon: SquarePlus },
   { key: "person_task", href: "/tasks/team", label: "مهمة لشخص", hint: "لحدا من الفريق، بموعد", cap: "tasks.manage", icon: ListPlus },
   { key: "launch", href: "/ads", label: "إطلاق حملة", hint: "من صفحة الإعلانات، بزر «＋ إطلاق»", cap: "ads.view", icon: Megaphone },
 ] as const;

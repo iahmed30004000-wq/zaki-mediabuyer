@@ -34,7 +34,7 @@ export default async function NewTaskPage() {
       <BackLink href="/tasks">المهام</BackLink>
       <header>
         <h2 className="font-display text-lg font-extrabold text-fg">مهمة جديدة</h2>
-        <p className="text-base text-fg-muted">ركّبها بأربع أسئلة، أو اكتبها بجملة، أو ابدأ من قالب. ما بينحفظ شي قبل ما تضغط «اعتمد المهمة».</p>
+        <p className="text-base text-fg-muted">احكيها بكلامك، أو ابدأ من قالب، أو ابدأ فاضي وركّبها قطعة قطعة. ما بينحفظ شي قبل ما تضغط «اعتمد المهمة».</p>
       </header>
       <NewJob people={people} products={products} assistant={{ on, message: DRAFT_NEEDS_KEY }} catalog={catalog} />
     </div>

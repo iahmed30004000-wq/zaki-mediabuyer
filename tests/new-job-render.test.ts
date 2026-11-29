@@ -111,7 +111,8 @@ describe("the screen", () => {
   it("the switch and the four questions, in order, each with its big keys; the people come from the directory", () => {
     const out = render(h(NewJob, { people }));
     expect(out).toContain('aria-label="كيف بدك تعملها"');
-    expect(out).toContain("ركّبها");
+    expect(out).toContain("ابدأ فاضي");
+    expect(out).toContain("احكيها بكلامك");
     expect(out).toContain("من قالب");
     for (const q of ["مين بدّه يعملها؟", "إيمتى؟", "شو تعمل؟ خطوة خطوة", "إيمتى أخبّرك؟", "شو نسمّيها؟"]) expect(out).toContain(q);
     for (const p of ["Claude الرئيسي", "هيرمز", "عضو الفريق"]) expect(out).toContain(p);

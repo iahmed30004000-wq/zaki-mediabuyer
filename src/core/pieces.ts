@@ -976,3 +976,38 @@ export const capabilitiesOf = (systems: readonly { capabilities: readonly string
 export function starterCatalog(): { systems: { key: string; name: string; icon: string; capabilities: string[]; active: boolean }[]; objects: { system: string; capability: string; label: string; permission: string }[]; actors: { key: string; name: string; kind: "person" | "agent"; thinks: boolean }[]; slotValues: { piece: string; slot: string; value: string }[] } {
   return { systems: STARTER_SYSTEMS.map((s) => ({ key: s.key, name: s.name, icon: s.icon, capabilities: [...s.capabilities], active: true })), objects: [], actors: [], slotValues: [] };
 }
+
+// ───────────────────────────── what a model is told about the pieces ─────────────────────────────
+
+const SLOT_HELP: Record<SlotType, string> = {
+  sys: "مفتاح نظام (من الأنظمة المتاحة)",
+  what: "نص قصير (اسم الغرض)",
+  pick: "كلمة قصيرة",
+  num: "رقم",
+  dur: "30m|1h|2h|eod|none",
+  time: "HH:MM",
+  actor: "مفتاح شخص أو وكيل (أو all / none)",
+  actors: "مفاتيح مفصولة بفاصلة",
+  cond: "set:<رقم> > 12 | counter:<عدّاد> < 5000 | كلام المالك",
+  metric: "مفتاح رقم",
+  text: "نص",
+  day: "today|tomorrow|YYYY-MM-DD",
+};
+
+/**
+ * The catalog as lines a model can read (the assistant's `draft_job` description): one line per piece, its sentence, and what each word in braces is. A step may name a piece with its words
+ * (`piece`, `slots`, `otherwise`) instead of free text; the site checks it against the owner's own systems and team and says what is wrong, so a model never needs to guess a key.
+ */
+export function pieceCatalogForModel(): string {
+  return PIECES.map((p) => {
+    const slots = [...p.slots, ...(p.tail?.stores === "line" ? [p.tail.slot] : [])].map((s) => `${s.key}=${SLOT_HELP[s.type]}${s.options && s.closed ? ` [${s.options.join("|")}]` : ""}`);
+    const otherwise = p.tail?.stores === "otherwise" ? ` · otherwise ${p.tail.slot.options ? `[${p.tail.slot.options.join("|")}]` : ""}` : "";
+    return `${p.key}: ${p.sentence}${slots.length ? ` — ${slots.join("، ")}` : ""}${otherwise}${p.cap ? ` (النظام لازم يعمل ${p.cap})` : ""}`;
+  }).join("\n");
+}
+
+/** The systems that can do a piece, for the sentence that tells a model what to use instead («read: orders، web …»). */
+export function systemsFor(cap: Capability, systems: readonly { key: string; name: string; capabilities: readonly string[]; active?: boolean }[]): string {
+  const list = systems.filter((s) => s.active !== false && s.capabilities.includes(cap));
+  return list.length ? list.map((s) => `${s.key} (${s.name})`).join("، ") : "ما في نظام بيعمل هالشي";
+}
