@@ -10,13 +10,15 @@ import { JOB_ADVICE, JOB_DOMAINS, JOB_KINDS, JOB_DECISIONS, stepNumberOf } from 
 import { refuseIfPrivate } from "@/core/push-rows";
 import { isValidCron } from "@/core/cron";
 import { findNameClash } from "@/core/job-map";
-import { mergeBranches, withoutOwnerEdited } from "@/core/push-jobs";
+import { mergeBranches, stepNode, withoutOwnerEdited, type BranchIn } from "@/core/push-jobs";
+import { cutLabel, isPieceKey, pieceContext, renderSentence, validatePiece, type PieceContext } from "@/core/pieces";
 import { GraphSchema, type WfGraph, type WfNode } from "@/core/workflow";
 import { ensureLayout } from "@/core/workflow-edit";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { createHandoff } from "./handoffs";
 import { loadJob, nextJobNumber, numberTaken, withNumberLock } from "./job-map";
+import { loadPieceCatalog, type PieceCatalog } from "./lego";
 import { RunRefused, updateWorkflow } from "./workflows";
 import type { Prisma } from "@prisma/client";
 
@@ -30,6 +32,11 @@ const Branch = z
     label: text(120),
     desc: text(300).optional(),
     enabled: z.boolean().optional(),
+    /** LEGO · L4: a piece of the catalog instead of free words — `label` is then only a fallback, the site writes the sentence */
+    piece: z.string().trim().regex(/^[a-z][a-z0-9_]{0,23}$/).optional().describe("قطعة من الكتالوج (read · dedupe · post …) بدل نص حر"),
+    slots: z.record(z.string().regex(/^[a-z][A-Za-z0-9_]{0,23}$/), z.string().max(300)).refine((r) => Object.keys(r).length <= 12).optional().describe("كلمات القطعة (خانة ← قيمة)"),
+    otherwise: z.string().trim().max(120).optional().describe("«وإذا…» للقطعة"),
+    doer: z.string().trim().regex(/^[a-z][a-z0-9_-]{1,31}$/).optional().describe("مفتاح مين بينفّذ هالقطعة من الدليل (وكيل نشط، أو شخص، أو site)"),
   })
   .strict();
 
@@ -90,14 +97,41 @@ export interface PushJobsResult {
   finished: string[];
 }
 
-const texts = (j: JobInT) => [j.name, j.schedule_text, j.runs_from, j.origin, j.description, j.note, j.advice_text, ...(j.touches ?? []), ...(j.talks_to ?? []), ...(j.branches ?? []).flatMap((b) => [b.label, b.desc])];
+const texts = (j: JobInT) => [j.name, j.schedule_text, j.runs_from, j.origin, j.description, j.note, j.advice_text, ...(j.touches ?? []), ...(j.talks_to ?? []), ...(j.branches ?? []).flatMap((b) => [b.label, b.desc, b.otherwise, ...Object.values(b.slots ?? {})])];
 
 /** A new job's drawing: the trigger, then its branches in a straight line. */
-function drawing(j: JobInT): WfGraph {
+function drawing(j: { schedule_text?: string; branches?: BranchIn[] }): WfGraph {
   const trigger: WfNode = { id: "start", type: "trigger", label: j.schedule_text ?? "بداية", executor: "system", permission: "green" };
-  const steps: WfNode[] = (j.branches ?? []).map((b) => ({ id: b.id, type: "step", label: b.label, ...(b.desc ? { desc: b.desc } : {}), executor: "claude_mcp", dataSource: "mcp", permission: "green", ...(b.enabled === false ? { disabled: true } : {}) }));
+  const steps: WfNode[] = (j.branches ?? []).map((b) => stepNode(b));
   const nodes = [trigger, ...steps];
   return ensureLayout({ nodes, edges: nodes.slice(1).map((n, i) => ({ from: nodes[i]!.id, to: n.id })) });
+}
+
+/**
+ * The branches of a job as the drawing wants them. A branch that names a PIECE is checked against the owner's own systems and team (what is wrong is said, with what to use instead), its sentence is the site's
+ * (`label` is written from the words, with the names the owner knows), and its doer is looked up in the directory (an unknown one is refused). A branch without a piece is what it always was.
+ */
+async function resolveBranches(raw: readonly z.infer<typeof Branch>[], load: () => Promise<PieceCatalog>): Promise<BranchIn[]> {
+  if (!raw.some((b) => b.piece)) return raw.map((b) => ({ id: b.id, label: b.label, ...(b.desc ? { desc: b.desc } : {}), ...(b.enabled !== undefined ? { enabled: b.enabled } : {}) }));
+  const catalog = await load();
+  const ctx: PieceContext = pieceContext(catalog);
+  return raw.map((b) => {
+    const base: BranchIn = { id: b.id, label: b.label, ...(b.desc ? { desc: b.desc } : {}), ...(b.enabled !== undefined ? { enabled: b.enabled } : {}) };
+    if (!b.piece) return base;
+    if (!isPieceKey(b.piece)) throw new RunRefused(`الفرع «${b.id}»: القطعة «${b.piece}» مش بالكتالوج`);
+    const check = validatePiece({ key: b.piece, slots: b.slots, otherwise: b.otherwise }, ctx);
+    if (!check.ok) throw new RunRefused(`الفرع «${b.id}»: ${check.errors[0] ?? "ناقصه كلمة"}`);
+    let doer: BranchIn["doer"];
+    if (b.doer) {
+      if (b.doer === "site") doer = { key: "site", kind: "site" };
+      else {
+        const who = catalog.actors.find((a) => a.key === b.doer);
+        if (!who) throw new RunRefused(`الفرع «${b.id}»: «${b.doer}» مش بدليل الفريق`);
+        doer = { key: who.key, kind: who.kind === "agent" ? "agent" : "person" };
+      }
+    }
+    return { ...base, label: cutLabel(renderSentence({ key: b.piece, slots: b.slots, otherwise: b.otherwise }, ctx)), piece: b.piece, ...(b.slots ? { slots: b.slots } : {}), ...(b.otherwise ? { otherwise: b.otherwise } : {}), ...(doer ? { doer } : {}) };
+  });
 }
 
 /**
@@ -114,6 +148,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
   const carrier = opts.actorKey ?? "claude";
   const executor = carrier === "hermes" || carrier === "muse" ? carrier : "claude_mcp";
   const results: PushJobResult[] = [];
+  let catalogOnce: Promise<PieceCatalog> | null = null;
+  const loadCatalog = () => (catalogOnce ??= loadPieceCatalog());
   const names = await db.workflow.findMany({ where: { archivedAt: null }, select: { key: true, name: true } });
   // every key the agent listed is «still there» — also one that is refused below, and the job a merged key lands on: `replace` finishes only what the list does not mention
   const landed = new Set<string>(input.jobs.map((j) => j.key));
@@ -130,6 +166,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       if (j.schedule && !isValidCron(j.schedule)) throw new RunRefused("schedule: لازم cron من 5 خانات");
       if (j.branches?.some((b) => b.id === "start")) throw new RunRefused("معرّف الفرع «start» محجوز للبداية");
       if (new Set((j.branches ?? []).map((b) => b.id)).size !== (j.branches ?? []).length) throw new RunRefused("معرّف فرع مكرر");
+      const branches = await resolveBranches(j.branches ?? [], loadCatalog);
       const existing = await loadJob(j.key);
       const key = existing?.key ?? j.key;
       landed.add(key);
@@ -162,7 +199,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       const finishing = j.finished === true ? { finishedAt: existing?.finishedAt ?? now } : j.finished === false ? { finishedAt: null } : {};
 
       if (!existing) {
-        const graph = drawing(j);
+        const graph = drawing({ schedule_text: j.schedule_text, branches });
         const row = await withNumberLock(async (tx) => {
           const number = j.number !== undefined && !(await numberTaken(j.number, null, tx)) ? j.number : await nextJobNumber(tx);
           const made = await tx.workflow.create({ data: { key: j.key, name: j.name, executor, dataSource: "mcp", permission: "green", enabled: true, source: "mcp", graph: json(graph), assigneeKey: carrier, ...(fields as object), ...finishing, number } });
@@ -171,7 +208,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         });
         names.push({ key: row.key, name: row.name });
         await audit(actor, "workflow.push_jobs", { type: "workflow", id: row.id }, { after: { key: row.key, created: true, number: row.number } });
-        results.push({ key: row.key, ok: true, created: true, enabled: row.enabled, number: row.number, decision: row.decision, branches: (j.branches ?? []).map((b) => ({ id: b.id, enabled: b.enabled !== false })) });
+        results.push({ key: row.key, ok: true, created: true, enabled: row.enabled, number: row.number, decision: row.decision, branches: branches.map((b) => ({ id: b.id, enabled: b.enabled !== false })) });
         continue;
       }
 
@@ -183,8 +220,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       });
       let graph = GraphSchema.safeParse(existing.graph).success ? (GraphSchema.parse(existing.graph) as WfGraph) : null;
       let gone: string[] = [];
-      if (graph && j.branches?.length) {
-        const merged = mergeBranches(graph, j.branches);
+      if (graph && branches.length) {
+        const merged = mergeBranches(graph, branches);
         gone = merged.gone;
         if (merged.graph) {
           const laid = ensureLayout(merged.graph);
@@ -201,7 +238,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         enabled: row.enabled,
         number: row.number,
         decision: row.decision,
-        branches: j.branches ? states.filter((s) => j.branches!.some((b) => b.id === s.id)) : states,
+        branches: j.branches ? states.filter((s) => branches.some((b) => b.id === s.id)) : states,
         ...redirected,
         ...(gone.length ? { gone_steps: gone } : {}),
         ...(kept.length ? { kept_yours: kept } : {}),

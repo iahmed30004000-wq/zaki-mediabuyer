@@ -1483,6 +1483,8 @@ model SlotValue {
 /// A rule as a sentence (L7): segments with their chips, what happens when it breaks, who it covers, a switch.
 model SentenceRule {
   id        String   @id @default(cuid())
+  /// LEGO · L4: the key an agent pushes the rule under, so pushing it again is the same rule (null: made on the screen)
+  key       String?  @unique
   /// ban · banact · once · halt · must · mix · time · appr · limit
   kind      String
   segs      Json
