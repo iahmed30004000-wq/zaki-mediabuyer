@@ -6,15 +6,17 @@
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { queueAssignee } from "@/core/handoff";
-import { PERSON_REPEAT_REFUSAL, draftToJob, draftToTask, isPersonRepeat, isPersonTask, normalizeDraft, validateDraft, type JobDraft } from "@/core/job-draft";
+import { PERSON_REPEAT_REFUSAL, draftToJob, draftToTask, isPersonRepeat, isPersonTask, normalizeDraft, validateDraft, validateSteps, type JobDraft } from "@/core/job-draft";
 import { findNameClash } from "@/core/job-map";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { checkRecipeTargets } from "@/core/recipes";
 import { slotRef } from "@/core/slot-for";
+import { agentDoerRefusal } from "@/core/workflow";
 import { ensureLayout } from "@/core/workflow-edit";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { loadDirectory } from "./directory";
+import { contextOf, loadPieceCatalog, rememberSlotValues } from "./lego";
 import { HandoffRefused, createHandoff } from "./handoffs";
 import { nextJobNumber, withNumberLock } from "./job-map";
 import { RecipeRefused, runRecipe } from "./recipes";
@@ -54,6 +56,9 @@ export async function createJobFromDraft(draft: JobDraft, actor: Actor, now = ne
   if (private_) throw new DraftRefused(private_, 400, d.recipe ? "recipe" : "steps");
 
   const directory = await loadDirectory();
+  // the pieces are checked with the owner's own systems and team (a piece whose system is off, or without the capability, is not saved)
+  const piecesOk = validateSteps(d.steps, contextOf(await loadPieceCatalog()));
+  if (!piecesOk.ok) throw new DraftRefused(piecesOk.message, 400, piecesOk.field);
   const who = directory.find((e) => e.key === d.assigneeKey && e.active);
   if (!who) throw new DraftRefused("هالشخص أو الوكيل مش بدليل الفريق", 400, "assigneeKey");
   const labels: Record<string, string> = Object.fromEntries(directory.map((e) => [e.key, e.name]));
@@ -80,6 +85,8 @@ export async function createJobFromDraft(draft: JobDraft, actor: Actor, now = ne
   if (clash) throw new DraftRefused(`في مهمة بنفس الاسم («${clash.name}») — غيّر الاسم، أو عدّل المهمة اللي موجودة`, 409, "name");
 
   const spec = draftToJob(d, now, { kind: who.kind, names: labels });
+  const unfit = agentDoerRefusal({ graph: spec.graph }, directory);
+  if (unfit) throw new DraftRefused(unfit, 400, "steps");
   let key = "";
   for (let i = 0; i < 10; i++) {
     key = `wf-${randomBytes(4).toString("hex").slice(0, 6)}`;
@@ -116,6 +123,7 @@ export async function createJobFromDraft(draft: JobDraft, actor: Actor, now = ne
   );
   await db.workflowVersion.create({ data: { workflowId: row.id, version: 1, graph: json(graph), note: "من «مهمة جديدة»", createdBy: actor.id ?? actor.type } });
   await audit(actor, "workflow.create", { type: "workflow", id: row.id }, { after: { key, name: spec.name, from: "builder", kind: spec.kind, assignee: spec.assigneeKey } });
+  await rememberSlotValues(graph);
 
   let asked: boolean | null = null;
   if (spec.runNow && spec.runsAt && spec.recipe) {

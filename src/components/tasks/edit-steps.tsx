@@ -9,11 +9,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { IconButton } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
 import { VersionsSheet } from "@/components/tasks/versions-sheet";
-import { addStep, draftGraph, graphToSteps, moveItem, moveStep, removeItem, removeStep, setElse, setStepText, settleLayout, validateSteps, type DraftStep } from "@/core/job-draft";
+import { draftGraph, graphToSteps, settleLayout, validateSteps, type DraftStep } from "@/core/job-draft";
 import type { Executor, WfGraph } from "@/core/workflow";
 import { graphDiff, isChanged } from "@/core/workflow-edit";
 import { callJson } from "@/lib/call";
-import { StepsBuilder } from "./steps-builder";
+import { PieceBuilder } from "./piece-builder";
+import { pieceContext, starterCatalog } from "@/core/pieces";
+import type { PieceCatalog } from "@/server/lego";
 
 interface Saved {
   ok?: boolean;
@@ -25,22 +27,22 @@ interface Saved {
  * who does it, its badge, its switch); the save sends the new drawing with the version this page was loaded with, so a save made meanwhile is not written over («حدا عدّلها قبلك»).
  * Every save is a new version; the old ones are in «النسخ السابقة» in the «⋯», and one opened from there is only a draft until it is saved.
  */
-export function EditSteps({ jobKey, jobName, version, graph, executor, demo }: { jobKey: string; jobName: string; version: number; graph: WfGraph; executor: Executor; demo: boolean }) {
+export function EditSteps({ jobKey, jobName, version, graph, executor, demo, catalog = starterCatalog(), triggerLabel = "", jobDoerName }: { jobKey: string; jobName: string; version: number; graph: WfGraph; executor: Executor; demo: boolean; catalog?: PieceCatalog; triggerLabel?: string; jobDoerName?: string }) {
   const router = useRouter();
   const { toast } = useToast();
-  const first = useMemo(() => {
-    const r = graphToSteps(graph);
-    return r.ok ? r : { steps: [] as DraftStep[], ids: [] as string[], off: [] as boolean[] };
-  }, [graph]);
+  // the steps carry their own node id and their own switch, so a step that moves is still the node it came from
+  const read = (g: WfGraph): DraftStep[] | null => {
+    const r = graphToSteps(g);
+    return r.ok ? r.steps.map((st, i) => ({ ...st, nodeId: r.ids[i]!, off: r.off[i] })) : null;
+  };
+  const first = useMemo(() => read(graph) ?? [], [graph]);
   const [base, setBase] = useState<WfGraph>(graph);
-  const [steps, setSteps] = useState<DraftStep[]>(first.steps);
-  const [ids, setIds] = useState<(string | null)[]>(first.ids);
-  const [off, setOff] = useState<boolean[]>(first.off);
+  const [steps, setSteps] = useState<DraftStep[]>(first);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [versions, setVersions] = useState(false);
 
-  const next = useMemo(() => settleLayout(graph, draftGraph(steps, { executor, triggerLabel: "", keep: { base, ids } })), [steps, ids, base, graph, executor]);
+  const next = useMemo(() => settleLayout(graph, draftGraph(steps, { executor, triggerLabel: "", keep: { base, ids: steps.map((st) => st.nodeId ?? null) } })), [steps, base, graph, executor]);
   const dirty = useMemo(() => isChanged(graphDiff(graph, next)), [graph, next]);
 
   const change = (f: () => void) => {
@@ -49,7 +51,7 @@ export function EditSteps({ jobKey, jobName, version, graph, executor, demo }: {
   };
 
   const save = async () => {
-    const check = validateSteps(steps);
+    const check = validateSteps(steps, pieceContext(catalog));
     if (!check.ok) return setError(check.message);
     if (!steps.length) return setError("ضيف خطوة وحدة على الأقل");
     setSaving(true);
@@ -88,32 +90,16 @@ export function EditSteps({ jobKey, jobName, version, graph, executor, demo }: {
       </div>
 
       <section data-tour="steps" className="space-y-3 rounded-2xl border border-border bg-surface-1 p-4">
-        <StepsBuilder
+        <PieceBuilder
           steps={steps}
-          off={off}
-          onText={(at, text) => change(() => setSteps(setStepText(steps, at, text)))}
-          onElse={(at, to) => change(() => setSteps(setElse(steps, at, to)))}
-          onMove={(at, by) =>
-            change(() => {
-              setSteps(moveStep(steps, at, by));
-              setIds(moveItem(ids, at, by));
-              setOff(moveItem(off, at, by));
-            })
-          }
-          onRemove={(at) =>
-            change(() => {
-              setSteps(removeStep(steps, at));
-              setIds(removeItem(ids, at));
-              setOff(removeItem(off, at));
-            })
-          }
-          onAdd={(verb) =>
-            change(() => {
-              setSteps(addStep(steps, verb));
-              setIds([...ids, null]);
-              setOff([...off, false]);
-            })
-          }
+          onChange={(next) => {
+            setError(null);
+            setSteps(next);
+          }}
+          catalog={catalog}
+          trigger={triggerLabel ? { label: triggerLabel, onTap: () => router.push(`/tasks/${encodeURIComponent(jobKey)}#when`) } : undefined}
+          jobDoerName={jobDoerName}
+          dockClass="bottom-44 md:bottom-28"
         />
       </section>
 
@@ -138,12 +124,10 @@ export function EditSteps({ jobKey, jobName, version, graph, executor, demo }: {
         canEdit
         demo={demo}
         onLoad={(g) => {
-          const r = graphToSteps(g);
-          if (!r.ok) return toast("النسخة هاي مش خط واحد — افتحها باللوحة المتقدّمة", "error");
+          const read2 = read(g);
+          if (!read2) return toast("النسخة هاي مش خط واحد — فما بتنفتح كقطع", "error");
           setBase(g);
-          setSteps(r.steps);
-          setIds(r.ids);
-          setOff(r.off);
+          setSteps(read2);
           setError(null);
           setVersions(false);
           toast("فتحتها كمسودة — اضغط «احفظ» لتعمل منها نسخة جديدة", "info");

@@ -19,6 +19,7 @@ import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
+import { rememberSlotValues } from "./lego";
 import { emit } from "./events";
 import { loadJob, nextJobNumber, withNumberLock } from "./job-map";
 
@@ -353,6 +354,10 @@ export const WorkflowPatch = z
     name: z.string().trim().min(1).max(120).optional(),
     description: z.string().trim().max(500).nullable().optional(),
     schedule: z.string().trim().max(60).nullable().optional(),
+    /** the schedule in words («كل يوم 09:30»), written with a change of time from the task page */
+    scheduleText: z.string().trim().max(120).nullable().optional(),
+    /** recurring (it has a clock) · manual (the owner presses it): the two a change of time moves between */
+    kind: z.enum(["recurring", "manual"]).optional(),
     executor: z.enum(EXECUTORS).optional(),
     /** who carries it out (an Actor key). The executor `agent` needs one: an active agent of the directory */
     assigneeKey: z.string().trim().min(2).max(32).regex(/^[a-z][a-z0-9_-]*$/).optional(),
@@ -428,6 +433,8 @@ export async function updateWorkflow(key: string, patch: WorkflowPatchT, actor: 
           ...(patch.description !== undefined ? { description: patch.description } : {}),
           ...(patch.schedule !== undefined ? { schedule: patch.schedule } : {}),
           ...(patch.schedule !== undefined && patch.schedule !== before.schedule ? { scheduleChangedAt: now } : {}),
+          ...(patch.scheduleText !== undefined ? { scheduleText: patch.scheduleText } : {}),
+          ...(patch.kind ? { kind: patch.kind } : {}),
           ...(patch.executor ? { executor: patch.executor } : {}),
           // who carries it out follows the executor — unless somebody chose a key by hand (it no longer matches what the old executor gave); the executor `agent` keeps the key it was given
           ...(patch.assigneeKey || followsExecutor ? { assigneeKey: nextAssignee } : {}),
@@ -444,6 +451,7 @@ export async function updateWorkflow(key: string, patch: WorkflowPatchT, actor: 
   );
   if (!done) return null;
   const { before, after } = done;
+  if (patch.graph && actor.type === "user") await rememberSlotValues(patch.graph);
   await audit(actor, "workflow.update", { type: "workflow", id: after.id }, { before: { enabled: before.enabled, schedule: before.schedule, permission: before.permission, version: before.version }, after: { enabled: after.enabled, schedule: after.schedule, permission: after.permission, version: after.version } });
   return (await listWorkflows(now, { key }))[0] ?? null;
 }

@@ -62,6 +62,8 @@ export interface PieceProps {
   /** just added: it snaps in once */
   fresh?: boolean;
   onTap?: () => void;
+  /** a small number on the corner (the number of the step on the job map: what the owner says to an agent) */
+  badge?: string;
   /** the sentence read whole, for a screen reader */
   label?: string;
   className?: string;
@@ -73,7 +75,7 @@ const STATE_BADGE: Partial<Record<PieceState, { icon: LucideIcon; cls: string }>
   waiting: { icon: Hourglass, cls: "bg-warn text-warn-fg zk-wait" },
 };
 
-export function Piece({ family, icon: Icon, verb, children, tail, state = "resting", result, doer, doerCut = false, doerLabel, onDoerTap, joint = "none", fresh = false, onTap, label, className }: PieceProps) {
+export function Piece({ family, icon: Icon, verb, children, tail, state = "resting", result, doer, doerCut = false, doerLabel, onDoerTap, joint = "none", fresh = false, onTap, badge: number, label, className }: PieceProps) {
   const tone = FAMILY_TONE[family];
   const on = ON_TONE[family];
   const badge = STATE_BADGE[state];
@@ -126,6 +128,11 @@ export function Piece({ family, icon: Icon, verb, children, tail, state = "resti
           ) : null}
         </span>
 
+        {number ? (
+          <span dir="ltr" className="absolute -top-2.5 end-3 rounded-full bg-surface-1 px-2 text-sm font-extrabold tabular-nums text-fg-muted ring-1 ring-border">
+            {number}
+          </span>
+        ) : null}
         <div className="min-w-0 flex-1">
           <p className="text-base leading-[2.75rem]">
             <span className={cn("font-display font-extrabold", off && "line-through")}>{verb}</span> {children}

@@ -929,3 +929,50 @@ export function pieceBlurb(key: string): string {
 
 /** The name of the family a piece is in, for a screen reader. */
 export const familyName = (key: FamilyKey | "start" | "legacy"): string => (key === "start" ? "إيمتى" : key === "legacy" ? "نص حر" : familyOf(key).name);
+
+// ───────────────────────────── the words the owner typed ─────────────────────────────
+
+/**
+ * The words in a drawing that the owner chose himself and the catalog does not offer (an open pick he typed into, an object he named): they are remembered
+ * (`SlotValue`) and offered the next time. Only pieces of the catalog count; a word that is one of the offered ones is not new.
+ */
+export function typedValues(nodes: readonly Pick<WfNode, "piece" | "slots" | "otherwise">[]): { piece: string; slot: string; value: string }[] {
+  const out: { piece: string; slot: string; value: string }[] = [];
+  const seen = new Set<string>();
+  for (const n of nodes) {
+    const def = n.piece && isPieceKey(n.piece) ? pieceDef(n.piece) : undefined;
+    if (!def || !n.slots) continue;
+    for (const spec of def.slots) {
+      const raw = n.slots[spec.key]?.trim();
+      if (!raw || raw.length > 80) continue;
+      const open = (spec.type === "pick" && !spec.closed && !(spec.options ?? []).includes(raw)) || spec.type === "what";
+      if (!open || spec.multi || privacyHits(raw).length) continue;
+      const id = `${def.key}|${spec.key}|${raw}`;
+      if (!seen.has(id)) {
+        seen.add(id);
+        out.push({ piece: def.key, slot: spec.key, value: raw });
+      }
+    }
+  }
+  return out;
+}
+
+// ───────────────────────────── the context a screen builds from what it loaded ─────────────────────────────
+
+/** The names and capabilities a screen loaded (systems, their objects, the team) as the context the pure functions take. `metricLabels` are the names of the numbers («نسبة التأكيد»). */
+export function pieceContext(c: { systems: readonly { key: string; name: string; capabilities: readonly string[]; active: boolean }[]; objects?: readonly { system: string; capability: string; label: string }[]; actors: readonly { key: string; name: string; kind: "person" | "agent" }[] }, metricLabels?: Readonly<Record<string, string>>): PieceContext {
+  return {
+    systems: c.systems.map((s) => ({ key: s.key, name: s.name, capabilities: s.capabilities, active: s.active })),
+    objects: (c.objects ?? []).map((o) => ({ system: o.system, capability: o.capability, label: o.label })),
+    actors: c.actors.map((a) => ({ key: a.key, name: a.name, kind: a.kind })),
+    ...(metricLabels ? { metricLabels: { ...METRIC_LABELS, ...metricLabels } } : {}),
+  };
+}
+
+/** What the owner's active systems can do, all together: the tray and «شو بعدها؟» leave out a piece nothing could carry out. */
+export const capabilitiesOf = (systems: readonly { capabilities: readonly string[]; active: boolean }[]): string[] => [...new Set(systems.filter((s) => s.active).flatMap((s) => s.capabilities))];
+
+/** What a builder offers when nothing was loaded (a test, a fresh database): the generic starter systems, no objects, no team, no remembered words. */
+export function starterCatalog(): { systems: { key: string; name: string; icon: string; capabilities: string[]; active: boolean }[]; objects: { system: string; capability: string; label: string; permission: string }[]; actors: { key: string; name: string; kind: "person" | "agent"; thinks: boolean }[]; slotValues: { piece: string; slot: string; value: string }[] } {
+  return { systems: STARTER_SYSTEMS.map((s) => ({ key: s.key, name: s.name, icon: s.icon, capabilities: [...s.capabilities], active: true })), objects: [], actors: [], slotValues: [] };
+}

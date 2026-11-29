@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { JobSwitch, RunNowButton, StepSwitch } from "@/components/tasks/job-actions";
+import { JobSwitch, RunNowButton } from "@/components/tasks/job-actions";
+import { TaskChain } from "@/components/tasks/task-chain";
+import { TaskMenu } from "@/components/tasks/task-menu";
 import { LiveRefresh } from "@/components/tasks/live";
 import { RunButtons } from "@/components/tasks/run-buttons";
 import { OrdersSection } from "@/components/work/orders-section";
@@ -16,6 +18,9 @@ import { StateWord } from "@/components/ui/state-word";
 import { timeOf } from "@/core/day";
 import { can } from "@/core/roles";
 import { loadJobPage } from "@/lib/tasks-view";
+import { loadPieceCatalog } from "@/server/lego";
+import type { PieceState } from "@/components/ui/piece";
+import type { Lamp } from "@/core/run-state";
 import { currentCaller, requirePage } from "@/server/auth";
 import { loadJob } from "@/server/job-map";
 import { listOrders } from "@/server/orders";
@@ -23,6 +28,9 @@ import { isDemo } from "@/core/readiness";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "مهمة" };
+
+/** What a lamp of the light strip says about a piece. */
+const PIECE_OF_LAMP: Partial<Record<Lamp, PieceState>> = { done: "done", run: "running", wait: "waiting", fail: "stopped", missed: "stopped" };
 
 const day = (iso: string) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", weekday: "short", day: "numeric", month: "short" }).format(new Date(iso));
 
@@ -46,6 +54,13 @@ export default async function TaskPage({ params: paramsP }: { params: Promise<{ 
   const owner = !!me && !me.demo && can(me.role, "owner_only");
   const canControl = !!me && !me.demo && can(me.role, "work.control");
   const orders = isDemo(process.env) ? [] : await listOrders({ job: { key: job.key, domain: job.domain } });
+  const catalog = await loadPieceCatalog();
+  // the live state of each piece: the run that is going, else the last one
+  const states: Record<string, PieceState> = {};
+  for (const st of live?.steps ?? last?.steps ?? []) {
+    const p = PIECE_OF_LAMP[st.lamp];
+    if (p) states[st.id] = p;
+  }
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
@@ -70,6 +85,7 @@ export default async function TaskPage({ params: paramsP }: { params: Promise<{ 
               عدّل الخطوات
             </ButtonLink>
           ) : null}
+          {owner ? <TaskMenu jobKey={job.key} name={job.name} enabled={job.enabled} demo={isDemo(process.env)} /> : null}
         </div>
       </header>
 
@@ -133,24 +149,8 @@ export default async function TaskPage({ params: paramsP }: { params: Promise<{ 
       </section>
 
       <section className="space-y-3">
-        <SectionTitle hint="كل خطوة إلها رقم ومفتاح. الإطفاء بيحفظ نسخة جديدة من الخطوات.">الخطوات</SectionTitle>
-        <Card>
-          <ul className="m-0 list-none divide-y divide-border p-0">
-            {job.branches.map((b) => (
-              <li key={b.id} className="flex items-center gap-3 px-4 py-3">
-                <span dir="ltr" className="w-12 shrink-0 text-base font-extrabold tabular-nums text-fg-muted">
-                  {b.number ?? "·"}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className={b.disabled ? "block text-base font-semibold text-fg-muted line-through" : "block text-base font-semibold text-fg"}>{b.label}</span>
-                  {b.desc ? <span className="block text-base text-fg-muted">{b.desc}</span> : null}
-                </span>
-                {owner ? <StepSwitch jobKey={job.key} stepId={b.id} enabled={!b.disabled} /> : null}
-              </li>
-            ))}
-            {!job.branches.length ? <li className="px-4 py-3 text-base text-fg-muted">ما في خطوات مرسومة.</li> : null}
-          </ul>
-        </Card>
+        <SectionTitle hint="القطع بالترتيب اللي بتشتغل فيه. اضغط قطعة لتطفّيها، واضغط «إيمتى» لتغيّر الوقت.">الخطوات</SectionTitle>
+        <TaskChain numbers={Object.fromEntries(job.branches.map((b) => [b.id, b.number]))} graph={job.graph} jobKey={job.key} catalog={catalog} states={states} owner={owner} triggerLabel={job.words} />
       </section>
 
       <OrdersSection orders={orders} scope={{ domain: job.domain, jobKeys: [job.key] }} canCreate={canControl} canEnd={owner} />

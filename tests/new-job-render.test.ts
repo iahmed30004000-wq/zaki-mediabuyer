@@ -14,17 +14,16 @@ vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefi
 
 import { NewJob, type DoerOption } from "@/components/tasks/new-job";
 import { EditSteps } from "@/components/tasks/edit-steps";
-import { StepsBuilder } from "@/components/tasks/steps-builder";
-import { StepBlock } from "@/components/ui/step-block";
+import { PieceBuilder } from "@/components/tasks/piece-builder";
+import { starterCatalog } from "@/core/pieces";
 import { PLUS_ITEMS } from "@/components/shell/plus-sheet";
-import { MAX_STEPS, VERBS, type DraftStep } from "@/core/job-draft";
+import { MAX_STEPS, type DraftStep } from "@/core/job-draft";
 import { ROLES, canOpenPath, can } from "@/core/roles";
 import { SEED_WORKFLOWS } from "@/core/workflow";
 import { PAGE_GUIDE } from "@/lib/guide";
 
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 const noop = () => undefined;
-const props = { onText: noop, onElse: noop, onMove: noop, onRemove: noop, onAdd: noop };
 const steps: DraftStep[] = [
   { verb: "read", text: "اقرا المخزون" },
   { verb: "decide", text: "إذا المخزون قليل", elseGoto: 3 },
@@ -32,56 +31,73 @@ const steps: DraftStep[] = [
   { verb: "tell", text: "ابعتلي تنبيه" },
 ];
 
-describe("the blocks", () => {
-  it("one block per step: its number, its kind in words and its text in a box; joints between them, none before the first or after the last", () => {
-    const out = render(h(StepsBuilder, { steps, ...props }));
-    expect(count(out, /<li[^>]*grid-cols-\[auto_minmax/g)).toBe(4);
-    for (const kind of ["اقرا", "قرّر", "نفّذ", "بلّغ"]) expect(out).toContain(`>${kind}</b>`);
-    expect(out).toContain('value="اقرا المخزون"');
-    expect(out).toContain('aria-label="نص الخطوة 2: قرّر"');
-    expect(count(out, /role="presentation"/g)).toBe(3);
+describe("the chain of pieces", () => {
+  const builder = (list: DraftStep[], extra: object = {}) => render(h(PieceBuilder, { steps: list, onChange: noop, catalog: starterCatalog(), ...extra }));
+
+  it("one piece per step: its verb in the heavy weight, its words in a chip, and a joint between them (a tab down, a socket up)", () => {
+    const out = builder(steps);
+    expect(count(out, /role="group"[^>]*data-state=/g)).toBe(4);
+    for (const kind of ["اقرا", "قرّر", "نفّذ", "بلّغ"]) expect(out).toContain(`>${kind}</span>`);
+    expect(out).toContain(">اقرا المخزون<");
+    expect(out).toContain('aria-label="نص الخطوة 2"');
+    expect(count(out, /--zk-socket/g)).toBeGreaterThanOrEqual(1);
   });
 
-  it("the arrows: the first block has no «up», the last no «down»; every block has its cross", () => {
-    const out = render(h(StepsBuilder, { steps, ...props }));
-    expect(out).not.toContain('aria-label="قدّم الخطوة 1"');
-    expect(out).toContain('aria-label="قدّم الخطوة 2"');
-    expect(out).toContain('aria-label="أخّر الخطوة 3"');
-    expect(out).not.toContain('aria-label="أخّر الخطوة 4"');
-    expect(count(out, /aria-label="احذف الخطوة \d"/g)).toBe(4);
+  it("an old step is a free-text piece that stays editable: its words are a chip you tap", () => {
+    const out = builder(steps);
+    expect(count(out, /aria-label="نص الخطوة \d"/g)).toBe(4);
+    expect(out).toContain("bg-surface-2"); // the quiet panel of the free text
   });
 
-  it("the question under a «قرّر»: «النهاية» and the steps after the next one — and only that block has it", () => {
-    const out = render(h(StepsBuilder, { steps, ...props }));
-    expect(count(out, /<select/g)).toBe(1);
-    expect(out).toContain("وإلا (لو لأ) روح لـ");
-    expect(out).toContain("النهاية (بتخلص المهمة)");
-    // the «no» of step 2 points at step 4 (index 3): it is the selected one; step 3 is the next step, so it is not offered
-    expect(out).toMatch(/<option value="3" selected[^>]*>الخطوة 4<\/option>/);
-    expect(out).not.toContain(">الخطوة 3<");
+  it("the question under an old «قرّر»: «النهاية» or the step it goes to — and only that block has it", () => {
+    const out = builder(steps);
+    expect(count(out, /وإلا روح لـ/g)).toBe(1);
+    // the «no» of step 2 points at step 4 (index 3)
+    expect(out).toContain(">الخطوة 4<");
+    expect(builder([{ verb: "decide", text: "إذا", }, { verb: "do", text: "x" }])).toContain(">النهاية<");
   });
 
-  it("the row «ضيف خطوة»: one key per kind (seven), a step that was switched off says so, and none left to add at the limit", () => {
-    const out = render(h(StepsBuilder, { steps, off: [false, false, true, false], ...props }));
-    for (const w of ["اقرا", "قارن", "قرّر (إذا)", "نفّذ", "استنى موافقتي", "بلّغ", "اطلب من حدا"]) expect(out).toContain(`>${w}</button>`);
-    expect(count(out, /aria-label="ضيف خطوة"/g)).toBe(1);
-    expect(VERBS).toHaveLength(7);
-    expect(out).toContain("نفّذ (مطفية)");
-    const full = render(h(StepsBuilder, { steps: Array.from({ length: MAX_STEPS }, () => ({ verb: "read" as const, text: "a" })), ...props }));
-    expect(count(full, /disabled=""[^>]*>اقرا<\/button>/g)).toBe(1);
-    expect(full).toContain(`أقصى عدد خطوات (${MAX_STEPS})`);
+  it("the dock: «＋ قطعة» and «جرّبها» above the bottom bar, and «شو بعدها؟» with three suggestions", () => {
+    const out = builder(steps);
+    expect(out).toContain("قطعة");
+    expect(out).toContain("جرّبها");
+    expect(out).toContain("شو بعدها؟");
+    expect(out).toContain("كل القطع");
+    expect(out).toContain("sticky");
+    expect(out).toContain("bottom-20");
   });
 
-  it("a block that is wide puts what is in it on a row of its own, the whole width (a text box beside three 44-wide keys would be a sliver on a phone); the others are as they were", () => {
-    expect(render(h(StepBlock, { n: 1, kind: "اقرا", wide: true }, "نص"))).toContain("col-span-3");
-    expect(render(h(StepBlock, { n: 1, kind: "اقرا" }, "نص"))).not.toContain("col-span-3");
-    expect(render(h(StepsBuilder, { steps, ...props }))).toContain("col-span-3");
+  it("a piece switched off says so, and at the limit nothing more can be added", () => {
+    const off = builder([{ verb: "do", text: "نفّذ", off: true }]);
+    expect(off).toContain('data-state="off"');
+    expect(off).toContain("line-through");
+    const full = builder(Array.from({ length: MAX_STEPS }, () => ({ verb: "read" as const, text: "a" })));
+    expect(full).toContain(`أقصى عدد قطع (${MAX_STEPS})`);
+    expect(count(full, /disabled=""[^>]*>[^<]*<svg[^>]*>.*?قطعة/g) + count(full, /disabled=""/g)).toBeGreaterThan(0);
   });
 
-  it("no steps: it says what to do next, not a dead end", () => {
-    const out = render(h(StepsBuilder, { steps: [], ...props }));
-    expect(out).toContain("ما في خطوات لسا");
-    expect(out).toContain("ضيف أول خطوة من تحت");
+  it("pieces of the catalog show their words as chips, with the verb apart: «اقرا الطلبات من نظام الطلبات»", () => {
+    const list: DraftStep[] = [{ verb: "do", text: "اقرا الطلبات من نظام الطلبات", piece: "read", slots: { what: "الطلبات", sys: "orders" } }];
+    const out = builder(list);
+    expect(out).toContain(">اقرا</span>");
+    expect(out).toContain(">الطلبات<");
+    expect(out).toContain(">نظام الطلبات<");
+    expect(out).toContain("bg-cat-4"); // the «جيب» family
+    // an empty chip is a dashed «…», never a guess
+    expect(builder([{ verb: "do", text: "x", piece: "read", slots: { sys: "orders" } }])).toContain("border-dashed");
+  });
+
+  it("the start piece is the first one and says when", () => {
+    const out = builder(steps, { trigger: { label: "كل يوم 09:30" } });
+    expect(out).toContain("إيمتى");
+    expect(out).toContain("كل يوم 09:30");
+    expect(out).toContain("bg-accent");
+  });
+
+  it("no pieces: it says what to do next, not a dead end", () => {
+    const out = builder([]);
+    expect(out).toContain("ما في قطع لسا");
+    expect(out).toContain("＋ قطعة");
   });
 });
 
@@ -182,12 +198,13 @@ describe("the edit screen", () => {
   const night = SEED_WORKFLOWS.find((s) => s.key === "night-round")!;
   const screen = () => render(h(EditSteps, { jobKey: "night-round", jobName: night.name, version: 1, graph: night.graph, executor: "claude_mcp", demo: true }));
 
-  it("the drawing the job has, as blocks in the order they run, each with its text; nothing changed yet, so there is nothing to save", () => {
+  it("the drawing the job has, as pieces in the order they run, each with its words; nothing changed yet, so there is nothing to save", () => {
     const out = screen();
     expect(out).toContain("تعديل الخطوات");
-    expect(count(out, /<li[^>]*grid-cols-\[auto_minmax/g)).toBe(6);
-    expect(out).toContain('value="قراءة آخر 3 أيام كاملة"');
-    expect(out).toContain('value="فوق نقطة التعادل؟ تحت الهدف؟"');
+    // the six steps of the drawing, each an old step shown as a free-text piece with its words in a chip
+    expect(count(out, /role="group"[^>]*data-state=/g)).toBe(6);
+    expect(out).toContain(">قراءة آخر 3 أيام كاملة<");
+    expect(out).toContain(">فوق نقطة التعادل؟ تحت الهدف؟<");
     expect(out).toContain("ما تغيّر شي لسا");
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>احفظ<\/button>/);
   });

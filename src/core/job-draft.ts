@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { addDays, ammanClock, ammanInstant, ammanKey, isKey, keyMs } from "./dates";
 import type { JobDomain, JobKind } from "./jobs";
+import { cutLabel, isPieceKey, pieceDef, pieceToNode, renderSentence, validatePiece, type Doer, type PieceContext, type Slots } from "./pieces";
 import { RECIPES, RECIPE_TITLE, normalizeRecipe, recipeSteps, validateRecipe, type RecipeName } from "./recipes";
 import type { Executor, Permission, WfEdge, WfGraph, WfNode } from "./workflow";
 import { autoLayout, graphDiff } from "./workflow-edit";
@@ -85,6 +86,25 @@ export interface DraftStep {
   text: string;
   /** only for «قرّر»: where «no» goes — a later step (its place in the list, from 0), or «end» (the default: the job ends) */
   elseGoto?: number | "end";
+  /**
+   * LEGO · L2: the step is a PIECE (src/core/pieces.ts): its sentence is made of `slots` (and `otherwise`), not typed. `verb` is then only the kind of node it becomes
+   * (`verbOfPiece`) and `text` is the sentence it reads as (kept in step with the slots by `setPiece`). A step without `piece` is a legacy step: the free text it always was.
+   */
+  piece?: string;
+  slots?: Slots;
+  otherwise?: string;
+  /** who carries this piece out (an agent, a person or the site); none = the one the job has */
+  doer?: Doer;
+  /** the owner switched this one off (the node is written `disabled`); undefined = leave the node as it is */
+  off?: boolean;
+  /** only while editing a drawing that exists (never saved, never sent): the id of the node this step came from, so a step that moves, or whose neighbours move, is still that node */
+  nodeId?: string;
+}
+
+/** The kind of node a piece becomes, as the verb the builder already knows it by. */
+export function verbOfPiece(piece: string): Verb {
+  const node = pieceDef(piece)?.node;
+  return node === "approval" ? "wait_me" : node === "condition" ? "decide" : node === "notify" ? "tell" : "do";
 }
 
 export interface JobDraft {
@@ -117,7 +137,20 @@ export const JobDraftSchema = z
       z.object({ kind: z.literal("window"), everyHours: every, until: z.string().max(40) }).strict(),
     ]),
     steps: z
-      .array(z.object({ verb: z.enum(VERBS), text: z.string().max(MAX_STEP_TEXT * 3), elseGoto: z.union([z.number().int(), z.literal("end")]).optional() }).strict())
+      .array(
+        z
+          .object({
+            verb: z.enum(VERBS),
+            text: z.string().max(MAX_STEP_TEXT * 3),
+            elseGoto: z.union([z.number().int(), z.literal("end")]).optional(),
+            piece: z.string().regex(/^[a-z][a-z0-9_]{0,23}$/).optional(),
+            slots: z.record(z.string().regex(/^[a-z][A-Za-z0-9_]{0,23}$/), z.string().max(300)).refine((r) => Object.keys(r).length <= 12).optional(),
+            otherwise: z.string().max(120).optional(),
+            doer: z.object({ key: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/), kind: z.enum(["agent", "person", "site"]) }).strict().optional(),
+            off: z.boolean().optional(),
+          })
+          .strict(),
+      )
       .max(MAX_STEPS),
     notifyOn: z.array(z.enum(NOTIFY_EVENTS)).max(4),
     recipe: z.object({ name: z.enum(RECIPES), params: z.record(z.string(), z.unknown()) }).strict().optional(),
@@ -175,6 +208,13 @@ export function normalizeDraft(d: JobDraft): JobDraft {
   const steps: DraftStep[] = d.steps.map((s) => {
     const out: DraftStep = { verb: s.verb, text: s.text.trim() };
     if (s.verb === "decide" && typeof s.elseGoto === "number") out.elseGoto = s.elseGoto;
+    if (s.piece) {
+      out.piece = s.piece;
+      if (s.slots) out.slots = { ...s.slots };
+      if (s.otherwise) out.otherwise = s.otherwise;
+      if (s.doer) out.doer = { ...s.doer };
+    }
+    if (s.off !== undefined) out.off = s.off;
     return out;
   });
   const when: When = d.when.kind === "weekly" ? { ...d.when, days: [...new Set(d.when.days)].sort((a, b) => a - b) } : d.when;
@@ -186,6 +226,8 @@ export function normalizeDraft(d: JobDraft): JobDraft {
 export function suggestName(steps: readonly DraftStep[]): string {
   const first = steps.find((s) => s.text.trim());
   if (!first) return "";
+  // a piece already reads as a sentence («اقرا الطلبات من نظام الطلبات»): that is the name; a legacy step is its verb and its words
+  if (first.piece) return first.text.trim().slice(0, 60).trim();
   return `${VERB_AR[first.verb]} ${first.text.trim()}`.slice(0, 60).trim();
 }
 
@@ -260,15 +302,23 @@ export function validateDraft(d: JobDraft, now: Date): DraftCheck {
 }
 
 /** The steps of a draft alone (the edit screen has no «when» and no name): at most 20, each with a verb and a text, and a «no» that only skips forward. An empty list is allowed here — a recipe has none. */
-export function validateSteps(steps: readonly DraftStep[]): DraftCheck {
+export function validateSteps(steps: readonly DraftStep[], ctx?: PieceContext): DraftCheck {
   if (steps.length > MAX_STEPS) return bad("steps", `لحد ${MAX_STEPS} خطوة`);
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i]!;
     const at = `steps[${i}]`;
     if (!(VERBS as readonly string[]).includes(s.verb)) return bad(`${at}.verb`, `الخطوة ${i + 1}: نوع مش مفهوم`);
-    const text = s.text.trim();
-    if (!text) return bad(`${at}.text`, `اكتب نص الخطوة ${i + 1}`);
-    if (text.length > MAX_STEP_TEXT) return bad(`${at}.text`, `نص الخطوة ${i + 1} لحد ${MAX_STEP_TEXT} حرف`);
+    if (s.piece) {
+      // a piece is sound when it is a piece of the catalog with every chip filled (the pure check says which one is not); its text is the sentence, made by the site
+      if (!isPieceKey(s.piece)) return bad(`${at}.piece`, `الخطوة ${i + 1}: قطعة مش معروفة`);
+      const check = validatePiece({ key: s.piece, slots: s.slots, otherwise: s.otherwise }, ctx);
+      if (!check.ok) return bad(`${at}.slots`, `الخطوة ${i + 1}: ${check.errors[0] ?? "ناقصها كلمة"}`);
+      if (s.verb !== verbOfPiece(s.piece)) return bad(`${at}.verb`, `الخطوة ${i + 1}: نوع مش مفهوم`);
+    } else {
+      const text = s.text.trim();
+      if (!text) return bad(`${at}.text`, `اكتب نص الخطوة ${i + 1}`);
+      if (text.length > MAX_STEP_TEXT) return bad(`${at}.text`, `نص الخطوة ${i + 1} لحد ${MAX_STEP_TEXT} حرف`);
+    }
     if (s.elseGoto !== undefined) {
       if (s.verb !== "decide") return bad(`${at}.elseGoto`, `الخطوة ${i + 1}: «وإلا» بس لخطوة «قرّر»`);
       // the next step is where «yes» goes: «no» must skip at least one, and never go back
@@ -386,11 +436,17 @@ const NODE_OF: Record<Verb, WfNode["type"]> = { read: "step", compare: "step", d
 const PERMISSION_OF: Record<Verb, Permission> = { read: "green", compare: "green", decide: "green", do: "yellow", wait_me: "red", tell: "green", ask: "green" };
 const VERB_OF_TYPE: Partial<Record<WfNode["type"], Verb>> = { step: "do", condition: "decide", approval: "wait_me", notify: "tell" };
 
-const labelOf = (s: DraftStep) => `${VERB_AR[s.verb]}: ${s.text.trim()}`;
+const labelOf = (s: DraftStep) => (s.piece ? cutLabel(renderSentence({ key: s.piece, slots: s.slots, otherwise: s.otherwise })) : `${VERB_AR[s.verb]}: ${s.text.trim()}`);
 const PREFIX = new RegExp(`^(${VERBS.map((v) => VERB_AR[v]).join("|")}): (.+)$`, "s");
 
 /** The step a node is: the verb written in its label when the node is the kind that verb makes, else the verb of its kind («نفّذ» for a plain step) and the whole label as the text. */
 export function nodeToStep(n: WfNode): DraftStep | null {
+  // a node made of a piece: the piece, its words and its doer come back as they were saved (its `text` is the sentence it reads as)
+  if (n.piece && isPieceKey(n.piece)) {
+    const key = n.piece;
+    const doer: Doer | undefined = n.assignee && n.executor === "agent" ? { key: n.assignee, kind: "agent" } : n.assignee && n.executor === "person" ? { key: n.assignee, kind: "person" } : n.assignee === "site" && n.executor === "system" ? { key: "site", kind: "site" } : undefined;
+    return { verb: verbOfPiece(key), text: n.label, piece: key, ...(n.slots ? { slots: { ...n.slots } } : {}), ...(n.otherwise ? { otherwise: n.otherwise } : {}), ...(doer ? { doer } : {}) };
+  }
   const hit = PREFIX.exec(n.label);
   const verb = (VERBS as readonly string[]).find((v) => VERB_AR[v as Verb] === hit?.[1]) as Verb | undefined;
   if (verb && NODE_OF[verb] === n.type) return { verb, text: hit![2]!.trim() };
@@ -399,6 +455,11 @@ export function nodeToStep(n: WfNode): DraftStep | null {
 }
 
 function freshNode(s: DraftStep, id: string, executor: Executor): WfNode {
+  if (s.piece && isPieceKey(s.piece)) {
+    const node = pieceToNode({ key: s.piece, slots: s.slots, otherwise: s.otherwise }, { id, ...(s.doer ? { doer: s.doer } : {}) });
+    // a piece nobody was chosen for is carried out by whoever carries the job out
+    return { ...(node.type === "step" ? { dataSource: "mcp" as const } : {}), ...node, ...(node.executor ? {} : { executor }) };
+  }
   const type = NODE_OF[s.verb];
   return {
     id,
@@ -444,10 +505,20 @@ export function draftGraph(steps: readonly DraftStep[], opts: { executor: Execut
     let node: WfNode;
     if (from) {
       const was = nodeToStep(from);
-      if (was && was.verb === step.verb && was.text === step.text) node = { ...from };
-      else if (from.type === NODE_OF[step.verb]) node = { ...from, label: labelOf(step), ...(was?.verb !== step.verb ? { permission: PERMISSION_OF[step.verb] } : {}) };
+      if (step.piece) {
+        // a piece: the same piece with the same words and the same doer IS the node; any change makes the node again (its id stays, and so does a switch the owner made)
+        const same = was?.piece === step.piece && JSON.stringify(was.slots ?? {}) === JSON.stringify(step.slots ?? {}) && (was.otherwise ?? "") === (step.otherwise ?? "") && JSON.stringify(was.doer ?? null) === JSON.stringify(step.doer ?? null);
+        node = same ? { ...from } : { ...freshNode(step, from.id, executor), ...(from.disabled ? { disabled: true } : {}) };
+      } else if (was && !was.piece && was.verb === step.verb && was.text === step.text) node = { ...from };
+      else if (!was?.piece && from.type === NODE_OF[step.verb]) node = { ...from, label: labelOf(step), ...(was?.verb !== step.verb ? { permission: PERMISSION_OF[step.verb] } : {}) };
       else node = freshNode(step, from.id, executor);
     } else node = freshNode(step, keep ? nextId() : `s${i + 1}`, executor);
+    if (step.off === true) node = { ...node, disabled: true };
+    else if (step.off === false) {
+      const { disabled: _off, ...rest } = node;
+      void _off;
+      node = rest;
+    }
     ids.push(node.id);
     nodes.push(node);
   });
@@ -574,7 +645,8 @@ export function graphToSteps(g: WfGraph): StepsRead {
   const no = (reason: string): StepsRead => ({ ok: false, reason });
   const triggers = g.nodes.filter((n) => n.type === "trigger");
   if (triggers.length !== 1) return no("مش واضح منين بتبدأ");
-  if (g.nodes.some((n) => n.type === "wait")) return no("فيها خطوة انتظار بوقت");
+  // a wait the owner made from the piece «استنّى» is a step; a wait drawn on a clock (no piece) is a drawing of its own
+  if (g.nodes.some((n) => n.type === "wait" && !(n.piece && isPieceKey(n.piece)))) return no("فيها خطوة انتظار بوقت");
   const out = new Map<string, WfEdge[]>(g.nodes.map((n) => [n.id, []]));
   for (const e of g.edges) out.get(e.from)?.push(e);
 
@@ -698,3 +770,50 @@ export function moveItem<T>(list: readonly T[], at: number, by: -1 | 1): T[] {
   return out;
 }
 export const removeItem = <T>(list: readonly T[], at: number): T[] => list.filter((_, i) => i !== at);
+
+// ───────────────────────────── pieces in the chain (LEGO · L2) ─────────────────────────────
+
+/** A step made of a piece, complete with the defaults its catalog gives (`slots` and `otherwise`), its text the sentence it reads as. */
+export function pieceStep(piece: string, over: { slots?: Slots; otherwise?: string; doer?: Doer } = {}, ctx?: PieceContext, defaults?: { slots: Slots; otherwise?: string }): DraftStep {
+  const slots = over.slots ?? defaults?.slots ?? {};
+  const otherwise = over.otherwise ?? defaults?.otherwise;
+  return { verb: verbOfPiece(piece), text: renderSentence({ key: piece, slots, otherwise }, ctx), piece, slots: { ...slots }, ...(otherwise ? { otherwise } : {}), ...(over.doer ? { doer: over.doer } : {}) };
+}
+
+/** A new step at `at` (a number from 0 to the length; the length = the end). Conditions that pointed at or past it point one later, so each still means the same step. */
+export function insertStep(steps: readonly DraftStep[], at: number, step: DraftStep): DraftStep[] {
+  if (steps.length >= MAX_STEPS) return steps.map((s) => ({ ...s }));
+  const to = Math.max(0, Math.min(at, steps.length));
+  const moved = remap(steps, (i) => (i >= to ? i + 1 : i));
+  return [...moved.slice(0, to), { ...step }, ...moved.slice(to)];
+}
+
+/** The step at `at` copied right under itself (a condition's copy ends the job on «no»: it points at nothing). */
+export function duplicateStep(steps: readonly DraftStep[], at: number): DraftStep[] {
+  const s = steps[at];
+  if (!s) return steps.map((x) => ({ ...x }));
+  const { elseGoto: _drop, off: _off, nodeId: _id, ...copy } = s;
+  void _drop;
+  void _off;
+  void _id;
+  return insertStep(steps, at + 1, { ...copy, ...(copy.slots ? { slots: { ...copy.slots } } : {}) });
+}
+
+/** The same list with the words of one piece changed (its sentence is made again, so `text` always says what the chips say). */
+export function setPiece(steps: readonly DraftStep[], at: number, patch: { slots?: Slots; otherwise?: string | null; doer?: Doer | null }, ctx?: PieceContext): DraftStep[] {
+  return steps.map((s, i) => {
+    if (i !== at || !s.piece) return { ...s };
+    const slots = patch.slots ?? s.slots ?? {};
+    const otherwise = patch.otherwise === undefined ? s.otherwise : (patch.otherwise ?? undefined);
+    const { doer: _d, otherwise: _o, ...rest } = s;
+    void _d;
+    void _o;
+    const doer = patch.doer === undefined ? s.doer : (patch.doer ?? undefined);
+    return { ...rest, slots: { ...slots }, text: renderSentence({ key: s.piece, slots, otherwise }, ctx), ...(otherwise ? { otherwise } : {}), ...(doer ? { doer } : {}) };
+  });
+}
+
+/** The same list with one step switched off or on (the node is written `disabled`). */
+export function setStepOff(steps: readonly DraftStep[], at: number, off: boolean): DraftStep[] {
+  return steps.map((s, i) => (i === at ? { ...s, off } : { ...s }));
+}
