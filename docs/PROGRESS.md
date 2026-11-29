@@ -138,6 +138,18 @@
 | V6-P11-b | الفيديو إله حساب: الرفع لميتا ما بياخد «أول حساب» (اختيار المالك لكل سوق، أو الحساب الوحيد، وإلا بيستنى وبيتنبّه)، وبينسجّل الحساب، والإطلاق بيقبل فيديوهات حسابه بس | `done-local-only` — الرفع الحقيقي مقفول مع الكتابة على ميتا | اختبارات: `upload-account` · هجرة `20261129100000_v6_upload_account` · القرار D81 |
 | V6-D82 | إيقاف الأمان خلال النهار رجع: عند السقف اليومي للحساب بتتوقف حملاته، وقفزة الصرف بتخفّض ميزانياته 30% — كل وحدة مرة باليوم، عبر ChangeSet، والتنبيه بيقول شو صار فعلاً | `done-local-only` — الكتابة على ميتا لسا «تجربة» | اختبارات: `rules-run-watch` · `rules` · بلا هجرة · القرار D82 |
 | V6-D83 | «رجّع» لإيقاف بيستنى موافقة دايماً (حتى لما الميزانية على المجموعات أو بلا رقم)، بيتفحّص على سقف كل حساب، وما بينعمل طلبين | `done-local-only` | اختبارات: `rollback-owner-only` · بلا هجرة · القرار D83 |
+| LEGO-L0 | ليغو · الأساس (القطع، `NodeSchema`، المنفّذ `agent`، هجرة إضافية، بلا أي تغيير ظاهر). `docs/lego/SPEC.md` · D84 | `done-local-only` | هجرة `20261130100000_lego_foundation` ما اتطبّقت على الإنتاج لسا (بتتطبّق مع نشر الدمج)؛ اختبارات: `tests/pieces.test.ts` |
+| LEGO-L1 | العدّة: `Piece` · `WordChip` · `PieceTray` · `SuggestRow` · `MiniChain` · `Character` · `Desk` · `OfficeRoom` · `GoalBar` على `/dev/kit` | `not-started` |  |
+| LEGO-L2 | بناء المهمة بالقطع (`/tasks/new` · `/edit` · `/tasks/[key]`) + الحذف النهائي (D85) | `not-started` |  |
+| LEGO-L3 | مهمة جديدة: «احكيها بكلامك» · «من قالب» · «ابدأ فاضي» | `not-started` |  |
+| LEGO-L4 | أدوات الوكلاء: `get_jobs`/`push_jobs` بالقطع + `push_systems` · `push_directory` · `push_sentence_rules` · `push_goals` · `push_counters` · `report_reach` | `not-started` |  |
+| LEGO-L5 | «المكتب» على `/tasks` | `not-started` |  |
+| LEGO-L6 | الوصلات ومين بينفّذ (`bestActor` · التحويل الافتراضي) | `not-started` |  |
+| LEGO-L7 | القواعد جمل (`/settings/rules`) | `not-started` |  |
+| LEGO-L8 | الأهداف (`GoalBar` · «كيف نوصل؟») | `not-started` |  |
+| LEGO-L9 | التشغيل: السلسلة بتضوي مباشرة + «جرّبها» | `not-started` |  |
+| LEGO-L10 | الموقع بينفّذ لحاله (محوّلات القطع) | `not-started` |  |
+| LEGO-L11 | الصقل (تصميم · حركة · حالات فاضية · الدليل · `STATE.md`) | `not-started` |  |
 
 **الكتابة على ميتا:** `META_WRITE_MODE=dry_run` افتراضياً — كل قرار بيسجّل شو كان رح ينبعت وما بيبعت. **ما في كتابة على ميتا بدون `META_WRITE_MODE=live` و`META_LIVE_VERIFIED=1` مع بعض** (الثاني بيحطه المالك بقراره؛ أول مرة بتوكن شايف الحساب الإعلاني التجريبي بس — docs/LIVE_CHECKS.md).
 

@@ -12,7 +12,8 @@
 import { z } from "zod";
 
 export const NODE_TYPES = ["trigger", "step", "condition", "approval", "wait", "notify"] as const;
-export const EXECUTORS = ["claude_task", "claude_mcp", "claude_desktop", "claude_api", "hermes", "muse", "n8n", "telegram", "http", "person", "system"] as const;
+// `agent` (LEGO · L0): any agent of the directory carries the step out, and WHO is the node's `assignee` (an Actor key) — a new agent needs no code and no new executor.
+export const EXECUTORS = ["claude_task", "claude_mcp", "claude_desktop", "claude_api", "hermes", "muse", "n8n", "telegram", "http", "person", "system", "agent"] as const;
 /** The doers the site itself may run (D35): n8n, an HTTP address, Telegram. Lives here, with the other executors, so a screen can ask without loading node:crypto. */
 export const SITE_EXECUTORS = ["n8n", "http", "telegram"] as const;
 export type SiteExecutor = (typeof SITE_EXECUTORS)[number];
@@ -61,6 +62,7 @@ export const EXECUTOR_AR: Record<Executor, string> = {
   http: "HTTP API",
   person: "شخص",
   system: "النظام",
+  agent: "وكيل",
 };
 
 export const PERMISSION_AR: Record<Permission, string> = { green: "أخضر — بلا موافقة", yellow: "أصفر — بقاعدة وسقف", red: "أحمر — بموافقتك أول", black: "أسود — ممنوع على الوكلاء" };
@@ -84,6 +86,15 @@ export const NodeSchema = z
     fallback: z.string().max(300).optional(),
     target: z.string().trim().max(200).optional().describe("الهدف لما المنفّذ n8n (اسم الـ webhook) أو http (رابط https) — الموقع بينفّذ بس من قائمتك المسموحة"),
     disabled: z.boolean().optional(),
+    /** LEGO · L0: the piece this node is made of (a key of src/core/pieces.ts). A node without it is a legacy step and stays valid. `label` is the sentence the piece reads as. */
+    piece: z.string().trim().min(1).max(24).regex(/^[a-z][a-z0-9_]*$/, "اسم القطعة حروف إنجليزية صغيرة").optional(),
+    /** LEGO · L0: the words of the piece that change (the white chips): slot → value, at most 12 slots of 300 characters, no customer data (the model refuses it, not the schema) */
+    slots: z
+      .record(z.string().regex(/^[a-z][A-Za-z0-9_]{0,23}$/, "اسم الخانة حروف إنجليزية"), z.string().max(300))
+      .refine((r) => Object.keys(r).length <= 12, "كتير كلمات بالقطعة")
+      .optional(),
+    /** LEGO · L0: the «وإذا…» of the piece (what happens when it is refused, fails or gets no answer) */
+    otherwise: z.string().trim().max(120).optional(),
     x: z.number().optional(),
     y: z.number().optional(),
   })

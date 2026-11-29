@@ -55,6 +55,12 @@ model Actor {
   active    Boolean  @default(true)
   /// v6: the last time a tool call came in under a token of this agent (written at most once a minute)
   lastSeenAt DateTime?
+  /// LEGO · L0: the preset this desk was made from (a key of ACTOR_PRESETS in src/core/pieces.ts) or null for a custom one
+  preset    String?
+  /// LEGO · L0: it understands and writes (a model). A piece that thinks goes only to an actor that thinks.
+  thinks    Boolean  @default(false)
+  /// LEGO · L0: how the character looks (colour, head, accessories) — data, never code
+  look      Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -1409,4 +1415,125 @@ model PersonDay {
 
   @@unique([actorKey, date])
   @@index([date])
+}
+
+// ───────────────────────────── LEGO (docs/lego/SPEC.md · L0) — additive: new tables only ─────────────────────────────
+
+/// A system the pieces reach (orders · a sheet · a chat …). Generic starter rows are seeded; the owner renames, adds and removes. No name of the owner's own business is written in code.
+model SystemRow {
+  id           String   @id @default(cuid())
+  key          String   @unique
+  name         String
+  /// the name of a lucide icon (the kit maps it)
+  icon         String   @default("Plug")
+  /// read · search · watch · post · msg · card · act · upload · save · rows · publish · image · voice · video
+  capabilities String[] @default([])
+  active       Boolean  @default(true)
+  order        Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// A thing inside a system a piece can be pointed at (a sheet, a folder, a page, a board), for one capability, with its own permission (green · yellow · red · black). Data, never code.
+model SystemObject {
+  id         String   @id @default(cuid())
+  system     String
+  capability String
+  label      String
+  permission String   @default("green")
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([system, capability, label])
+  @@index([system])
+}
+
+/// Can this actor reach this system? ok · limited · cut — kept true by the agents themselves (report_reach, L4), never by guessing.
+model ActorReach {
+  id        String    @id @default(cuid())
+  actorKey  String
+  system    String
+  state     String    @default("ok")
+  /// tools · push · browser — how this actor gets its work from this system
+  way       String?
+  note      String?
+  checkedAt DateTime?
+  updatedBy String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([actorKey, system])
+  @@index([system])
+}
+
+/// A value the owner typed into a chip, offered again next time (a pick that is not in the fixed list).
+model SlotValue {
+  id         String   @id @default(cuid())
+  piece      String
+  slot       String
+  value      String
+  uses       Int      @default(1)
+  lastUsedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@unique([piece, slot, value])
+}
+
+/// A rule as a sentence (L7): segments with their chips, what happens when it breaks, who it covers, a switch.
+model SentenceRule {
+  id        String   @id @default(cuid())
+  /// ban · banact · once · halt · must · mix · time · appr · limit
+  kind      String
+  segs      Json
+  /// «وإذا انكسرت» — one of BREAK_ACTIONS
+  then      String?
+  /// all · or the key of one task
+  scope     String   @default("all")
+  enabled   Boolean  @default(true)
+  order     Int      @default(0)
+  /// ui · mcp
+  source    String   @default("ui")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// A goal (L8): what is counted (a key of SET_KEYS or of CounterDay), a target for a period, and what to do when we are behind.
+model Goal {
+  id           String    @id @default(cuid())
+  key          String    @unique
+  name         String
+  /// a key of SET_KEYS, or the key of a counter (CounterDay.key)
+  counts       String
+  unit         String?
+  target       Decimal   @db.Decimal(14, 2)
+  /// day · week · month
+  period       String    @default("week")
+  /// all · or the key of one task / product
+  scope        String    @default("all")
+  /// notify · plan · task
+  ifBehind     String    @default("notify")
+  /// the key of the task to run when ifBehind is «task»
+  ifBehindTask String?
+  enabled      Boolean   @default(true)
+  order        Int       @default(0)
+  source       String    @default("ui")
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+/// One number for one day for anything the owner counts that the site does not already know (likes, followers …). Pushed by an agent or typed (L4, L8).
+model CounterDay {
+  id        String   @id @default(cuid())
+  key       String
+  day       DateTime @db.Date
+  value     Decimal  @db.Decimal(16, 2)
+  /// who said so: an Actor key, or «manual»
+  source    String   @default("manual")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([key, day])
+  @@index([day])
 }
