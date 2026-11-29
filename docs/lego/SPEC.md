@@ -67,7 +67,7 @@ The owner uses the site as the installed app on his phone. Every LEGO screen is 
 
 ## 3. TASK
 
-Build in twelve blocks, L0 to L11. **One block per session and one pull request per block.** A green PR is released automatically, so every block must leave the site working and coherent. Until a block replaces a screen completely, the new screen lives beside the old one behind an owner-only switch in «الإعدادات ← متقدّم» named «الشكل الجديد للمهام».
+Build in twelve blocks, L0 to L11. **One block per session and one pull request per block.** A green PR is released automatically, so every block must leave the site working and coherent. **No switch** (owner's order, D86): there is no «الشكل الجديد للمهام» setting and none is built. Every block replaces the old screen directly, in its place, so what merges is what everyone sees. The site must work at every merge: a screen is replaced only when its new version does everything the old one did (anything the old one did that the new one does not yet is kept reachable, in its place, until a block covers it).
 
 In THIS session do **L0 only**.
 

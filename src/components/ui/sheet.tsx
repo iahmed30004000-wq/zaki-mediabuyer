@@ -4,6 +4,8 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { cn } from "@/lib/utils";
 import { DialogCloseButton, DialogDescription, DialogOverlay, DialogTitle, useReturnFocus } from "@/components/ui/dialog";
+import { useBackClose } from "@/lib/use-back-close";
+import { useSwipeDown } from "@/lib/use-swipe-down";
 import "./overlay-motion.css";
 
 /**
@@ -22,15 +24,21 @@ import "./overlay-motion.css";
  *     </SheetContent>
  *   </Sheet>
  *
- * - Phone: pinned to the bottom, full width, rounded top, at most 85% of the screen height, a drag-handle
- *   look on top (decoration: dragging is not wired), padding for the home indicator (safe-area inset).
+ * - Phone: pinned to the bottom, full width, rounded top, at most 85% of the screen height, a handle on top that closes the
+ *   sheet when pulled down (LEGO · 2.5), and the phone's back button closes it too; padding for the home indicator (safe-area inset).
  * - From md: a 28rem panel on the END side (the left in Arabic) or on the START side with `side="start"`,
  *   full height, with the notch and home-indicator insets as padding.
  * - Logical CSS only; theme tokens only; the slide respects `prefers-reduced-motion` (overlay-motion.css).
  * - `portal={false}` draws in place instead of on <body> (server-render tests).
  */
 
-export const Sheet = DialogPrimitive.Root;
+/**
+ * The sheet itself. A controlled sheet (`open` + `onOpenChange`) also has a history entry while it is open, so the phone's back button closes IT and not the page behind it (docs/lego/SPEC.md · 2.5).
+ */
+export function Sheet({ open, onOpenChange, ...props }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root>): React.JSX.Element {
+  useBackClose(open === true, () => onOpenChange?.(false));
+  return <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} {...props} />;
+}
 export const SheetTrigger = DialogPrimitive.Trigger;
 export const SheetClose = DialogPrimitive.Close;
 export const SheetOverlay = DialogOverlay;
@@ -57,9 +65,16 @@ const SIDES: Record<SheetSide, string> = {
 export const SheetPanel = React.forwardRef<ContentElement, SheetPanelProps>(
   ({ className, children, side = "end", hideClose = false, onCloseAutoFocus, ...props }, ref) => {
     const returnFocus = useReturnFocus(onCloseAutoFocus);
+    // swipe down on the handle closes the sheet: it follows the finger, and past 72px it asks the (hidden) close control to close it the ordinary way
+    const closer = React.useRef<HTMLButtonElement | null>(null);
+    const swipe = useSwipeDown<HTMLDivElement>(() => closer.current?.click());
     return (
       <DialogPrimitive.Content
-        ref={ref}
+        ref={(el) => {
+          swipe.ref.current = el;
+          if (typeof ref === "function") ref(el);
+          else if (ref) (ref as React.MutableRefObject<ContentElement | null>).current = el;
+        }}
         aria-modal="true"
         onCloseAutoFocus={returnFocus.onCloseAutoFocus}
         className={cn(
@@ -71,7 +86,10 @@ export const SheetPanel = React.forwardRef<ContentElement, SheetPanelProps>(
         {...props}
       >
         {returnFocus.noteOpener}
-        <span aria-hidden="true" className="mx-auto mb-1 mt-2.5 block h-1.5 w-10 shrink-0 rounded-full bg-muted/40 md:hidden" />
+        <div {...swipe.handlers} className="touch-none shrink-0 py-2.5 md:hidden">
+          <span aria-hidden="true" className="mx-auto block h-1.5 w-10 rounded-full bg-muted/40" />
+          <DialogPrimitive.Close ref={closer} tabIndex={-1} aria-hidden="true" className="sr-only" />
+        </div>
         {children}
         {hideClose ? null : <DialogCloseButton />}
       </DialogPrimitive.Content>

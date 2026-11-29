@@ -909,3 +909,23 @@ export function instructionFor(piece: PieceInput, ctx?: PieceContext): string {
   lines.push(GUARD_PEOPLE);
   return lines.join("\n");
 }
+
+// ───────────────────────────── the words of a piece in the tray ─────────────────────────────
+
+/** The verb of a piece: the first words of its sentence, up to its first chip («اقرا» · «شيل المكرر»). Shown in the heavy weight. */
+export function pieceVerb(key: string): string {
+  const def = pieceDef(key);
+  if (!def) return "";
+  const head = def.sentence.split("{")[0]!.trim();
+  return head || def.sentence.replace(/\{\w+\}/g, "…").trim();
+}
+
+/** «اقرا … من …»: the sentence with its chips empty, a few words for the tray under the verb. */
+export function pieceBlurb(key: string): string {
+  const def = pieceDef(key);
+  if (!def) return "";
+  return def.sentence.replace(/\{\w+\}/g, "…").replace(/\s+/g, " ").trim();
+}
+
+/** The name of the family a piece is in, for a screen reader. */
+export const familyName = (key: FamilyKey | "start" | "legacy"): string => (key === "start" ? "إيمتى" : key === "legacy" ? "نص حر" : familyOf(key).name);

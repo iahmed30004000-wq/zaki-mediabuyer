@@ -70,10 +70,10 @@ export async function loadDay(day: string, now = new Date(), opts: { workday?: b
   }
 
   if (planning) {
-    const workflows = demo ? SEED_WORKFLOWS.map((w) => ({ name: w.name, schedule: w.schedule, executor: w.executor })) : await db.workflow.findMany({ where: { enabled: true, archivedAt: null, schedule: { not: null } }, select: { name: true, schedule: true, executor: true } });
+    const workflows = demo ? SEED_WORKFLOWS.map((w) => ({ name: w.name, schedule: w.schedule, executor: w.executor })) : await db.workflow.findMany({ where: { enabled: true, archivedAt: null, schedule: { not: null } }, select: { name: true, schedule: true, executor: true, assigneeKey: true } });
     for (const w of workflows) {
       if (!w.schedule) continue;
-      planned.push(...scheduledItems({ name: w.name, executor: w.executor }, runsBetween(w.schedule, planFrom, to).map((d) => d.toISOString())));
+      planned.push(...scheduledItems({ name: w.name, executor: w.executor, assigneeKey: (w as { assigneeKey?: string | null }).assigneeKey ?? null }, runsBetween(w.schedule, planFrom, to).map((d) => d.toISOString())));
     }
     if (!demo) {
       const [due, expiring] = await Promise.all([

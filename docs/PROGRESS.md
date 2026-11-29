@@ -139,7 +139,7 @@
 | V6-D82 | إيقاف الأمان خلال النهار رجع: عند السقف اليومي للحساب بتتوقف حملاته، وقفزة الصرف بتخفّض ميزانياته 30% — كل وحدة مرة باليوم، عبر ChangeSet، والتنبيه بيقول شو صار فعلاً | `done-local-only` — الكتابة على ميتا لسا «تجربة» | اختبارات: `rules-run-watch` · `rules` · بلا هجرة · القرار D82 |
 | V6-D83 | «رجّع» لإيقاف بيستنى موافقة دايماً (حتى لما الميزانية على المجموعات أو بلا رقم)، بيتفحّص على سقف كل حساب، وما بينعمل طلبين | `done-local-only` | اختبارات: `rollback-owner-only` · بلا هجرة · القرار D83 |
 | LEGO-L0 | ليغو · الأساس (القطع، `NodeSchema`، المنفّذ `agent`، هجرة إضافية، بلا أي تغيير ظاهر). `docs/lego/SPEC.md` · D84 | `done-local-only` | هجرة `20261130100000_lego_foundation` ما اتطبّقت على الإنتاج لسا (بتتطبّق مع نشر الدمج)؛ اختبارات: `tests/pieces.test.ts` |
-| LEGO-L1 | العدّة: `Piece` · `WordChip` · `PieceTray` · `SuggestRow` · `MiniChain` · `Character` · `Desk` · `OfficeRoom` · `GoalBar` على `/dev/kit` | `not-started` |  |
+| LEGO-L1 | العدّة: `Piece` · `WordChip` · `PieceTray` · `SuggestRow` · `MiniChain` · `Character` · `Desk` · `OfficeRoom` · `GoalBar` على `/dev/kit` + سحب الورقة السفلية وزر الرجوع + المنفّذ `agent` بوكيل نشط. D86 | `done-local-only` | فرع `lego/l1-kit` (من فرع L0 `ccr-436738ee-5lcpxq`، PR #80). لقطات `docs/lego/shots/L1/` (360/390/430 فاتح وداكن + سطح مكتب)؛ اختبارات `tests/lego-kit.test.ts` و`tests/agent-doer.test.ts` |
 | LEGO-L2 | بناء المهمة بالقطع (`/tasks/new` · `/edit` · `/tasks/[key]`) + الحذف النهائي (D85) | `not-started` |  |
 | LEGO-L3 | مهمة جديدة: «احكيها بكلامك» · «من قالب» · «ابدأ فاضي» | `not-started` |  |
 | LEGO-L4 | أدوات الوكلاء: `get_jobs`/`push_jobs` بالقطع + `push_systems` · `push_directory` · `push_sentence_rules` · `push_goals` · `push_counters` · `report_reach` | `not-started` |  |

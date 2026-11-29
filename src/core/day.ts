@@ -132,13 +132,14 @@ export function handoffItem(h: { title: string; assignee: string; at: string; no
 
 // ───────────────────────────── what is planned ─────────────────────────────
 
-export function scheduledItem(w: { name: string; executor: string }, at: string): DayItem {
-  const actor = w.executor.startsWith("claude") ? "claude" : w.executor === "hermes" ? "hermes" : w.executor === "muse" ? "muse" : w.executor === "n8n" ? "n8n" : w.executor === "person" ? "owner" : "system";
+export function scheduledItem(w: { name: string; executor: string; assigneeKey?: string | null }, at: string): DayItem {
+  // the executor `agent` is the agent named as the assignee: the day shows that one (not «النظام»)
+  const actor = w.executor === "agent" && w.assigneeKey ? w.assigneeKey : w.executor.startsWith("claude") ? "claude" : w.executor === "hermes" ? "hermes" : w.executor === "muse" ? "muse" : w.executor === "n8n" ? "n8n" : w.executor === "person" ? "owner" : "system";
   return { at, actor, kind: "scheduled", text: `بيشتغل: ${w.name}`, href: "/tasks/all" };
 }
 
 /** A job that runs a few times a day is a line per run; one that runs often (hourly…) is one line — how many times, from when to when. */
-export function scheduledItems(w: { name: string; executor: string }, times: string[]): DayItem[] {
+export function scheduledItems(w: { name: string; executor: string; assigneeKey?: string | null }, times: string[]): DayItem[] {
   if (!times.length) return [];
   if (times.length <= 3) return times.map((t) => scheduledItem(w, t));
   const first = times[0]!;
