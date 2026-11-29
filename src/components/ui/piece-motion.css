@@ -1,0 +1,97 @@
+/*
+ * The motion of the LEGO kit (docs/lego/SPEC.md · 2.5): transform and opacity ONLY, so a mid-range phone never repaints a layout for it.
+ * Under `prefers-reduced-motion: reduce` none of these rules apply — the piece is simply there, the eyes simply open, the dots simply stand.
+ * No colours live here (they come from the theme tokens in the components' classes), except the floor tiles, which are theme variables too.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  /* a new piece drops in with one short snap */
+  .zk-snap {
+    animation: zk-snap 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  @keyframes zk-snap {
+    from {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* a word that changed pops once */
+  .zk-pop {
+    animation: zk-pop 260ms ease-out both;
+  }
+  @keyframes zk-pop {
+    40% {
+      transform: scale(1.12);
+    }
+  }
+  /* the three dots of «working» */
+  .zk-dot {
+    animation: zk-bounce 900ms ease-in-out infinite;
+  }
+  .zk-dot:nth-child(2) {
+    animation-delay: 150ms;
+  }
+  .zk-dot:nth-child(3) {
+    animation-delay: 300ms;
+  }
+  @keyframes zk-bounce {
+    0%,
+    60%,
+    100% {
+      transform: translateY(0);
+      opacity: 0.55;
+    }
+    30% {
+      transform: translateY(-3px);
+      opacity: 1;
+    }
+  }
+  /* eyes blink now and then */
+  .zk-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: zk-blink 5s infinite;
+  }
+  @keyframes zk-blink {
+    0%,
+    94%,
+    100% {
+      transform: scaleY(1);
+    }
+    97% {
+      transform: scaleY(0.1);
+    }
+  }
+  /* the tray rises from the bottom like a keyboard */
+  .zk-tray {
+    animation: zk-rise 200ms ease-out both;
+  }
+  @keyframes zk-rise {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: none;
+    }
+  }
+  /* a piece that waits for the owner breathes */
+  .zk-wait {
+    animation: zk-wait 1.6s ease-in-out infinite;
+  }
+  @keyframes zk-wait {
+    50% {
+      opacity: 0.8;
+    }
+  }
+}
+
+/* the tiled floor of a room: lines of the theme's own border colour */
+.zk-floor {
+  background-image:
+    linear-gradient(rgb(var(--border) / 0.55) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--border) / 0.55) 1px, transparent 1px);
+  background-size: 28px 28px;
+}

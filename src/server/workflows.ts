@@ -14,7 +14,7 @@ import { isHttpsUrl } from "@/core/safe-url";
 import { leaseUntil } from "@/core/handoff";
 import { answerExtras, planRun } from "@/core/run-log";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
-import { AGENT_RUN_STATUSES, EXECUTORS, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph } from "@/core/workflow";
+import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph } from "@/core/workflow";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
 import { db } from "./db";
@@ -354,6 +354,8 @@ export const WorkflowPatch = z
     description: z.string().trim().max(500).nullable().optional(),
     schedule: z.string().trim().max(60).nullable().optional(),
     executor: z.enum(EXECUTORS).optional(),
+    /** who carries it out (an Actor key). The executor `agent` needs one: an active agent of the directory */
+    assigneeKey: z.string().trim().min(2).max(32).regex(/^[a-z][a-z0-9_-]*$/).optional(),
     permission: z.enum(PERMISSIONS).optional(),
     enabled: z.boolean().optional(),
     graph: GraphSchema.optional(),
@@ -386,6 +388,7 @@ export async function updateWorkflow(key: string, patch: WorkflowPatchT, actor: 
   if (patch.schedule && !isValidCron(patch.schedule)) throw new RunRefused("schedule: الجدولة لازم cron من 5 خانات (دقيقة ساعة يوم شهر يوم-بالأسبوع)");
   const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, ...(patch.graph ? graphTexts(patch.graph) : []));
   if (refusal) throw new RunRefused(refusal);
+  const actors = patch.executor || patch.assigneeKey || patch.graph ? await db.actor.findMany({ select: { key: true, kind: true, active: true } }) : [];
 
   // one write to a job at a time: the lock makes the check of the base, the version row and the write one step (two saves at once cannot both win)
   const done = await db.$transaction(
@@ -396,6 +399,14 @@ export async function updateWorkflow(key: string, patch: WorkflowPatchT, actor: 
       // a page that loaded an older version (or an older save) does not write over what was saved since
       if (patch.baseVersion !== undefined && patch.baseVersion !== before.version) throw new WorkflowConflict();
       if (patch.baseUpdatedAt !== undefined && Date.parse(patch.baseUpdatedAt) !== before.updatedAt.getTime()) throw new WorkflowConflict();
+      // who carries it out: the key the owner chose, else — when the executor changes — what the new executor gives (an executor `agent` gives none: the key must be chosen)
+      const followsExecutor = !!patch.executor && (before.assigneeKey === null || before.assigneeKey === assigneeOfExecutor(before.executor));
+      const nextAssignee = patch.assigneeKey ?? (followsExecutor ? assigneeOfExecutor(patch.executor!) : before.assigneeKey);
+      const nextExecutor = patch.executor ?? before.executor;
+      if (patch.executor || patch.assigneeKey || patch.graph) {
+        const bad = agentDoerRefusal({ executor: patch.executor || patch.assigneeKey ? nextExecutor : undefined, assigneeKey: nextAssignee, graph: patch.graph }, actors);
+        if (bad) throw new RunRefused(bad);
+      }
       const prev = GraphSchema.safeParse(before.graph);
       const diff = patch.graph && prev.success ? graphDiff(prev.data, patch.graph) : null;
       const newVersion = !!patch.graph && (!diff || isChanged(diff));
@@ -418,8 +429,8 @@ export async function updateWorkflow(key: string, patch: WorkflowPatchT, actor: 
           ...(patch.schedule !== undefined ? { schedule: patch.schedule } : {}),
           ...(patch.schedule !== undefined && patch.schedule !== before.schedule ? { scheduleChangedAt: now } : {}),
           ...(patch.executor ? { executor: patch.executor } : {}),
-          // who carries it out follows the executor — unless somebody chose a key by hand (it no longer matches what the old executor gave)
-          ...(patch.executor && (before.assigneeKey === null || before.assigneeKey === assigneeOfExecutor(before.executor)) ? { assigneeKey: assigneeOfExecutor(patch.executor) } : {}),
+          // who carries it out follows the executor — unless somebody chose a key by hand (it no longer matches what the old executor gave); the executor `agent` keeps the key it was given
+          ...(patch.assigneeKey || followsExecutor ? { assigneeKey: nextAssignee } : {}),
           ...(patch.permission ? { permission: patch.permission } : {}),
           ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
           ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : {}),
@@ -484,6 +495,7 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Prom
   if (refusal) throw new RunRefused(refusal);
   let graph: WfGraph;
   let executor = "claude_mcp";
+  let copiedAssignee: string | null = null;
   let permission = "green";
   let note: string;
   if (input.graph) {
@@ -497,6 +509,7 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Prom
     if (!src) throw new RunRefused("الورك فلو اللي بدك تنسخه مش موجود");
     graph = GraphSchema.parse(src.graph);
     executor = src.executor;
+    copiedAssignee = src.assigneeKey;
     permission = src.permission;
     note = `نسخة من «${src.name}»`;
   } else {
@@ -506,6 +519,10 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Prom
     note = `من قالب «${t.name}»`;
   }
   graph = ensureLayout(graph);
+  // a copy of a job that an agent carries out keeps that agent (the key comes from the source); the agent must still be there and switched on
+  const assigneeKey = executor === "agent" ? copiedAssignee : assigneeOfExecutor(executor);
+  const unfit = agentDoerRefusal({ executor, assigneeKey, graph }, executor === "agent" || graph.nodes.some((n) => n.executor === "agent") ? await db.actor.findMany({ select: { key: true, kind: true, active: true } }) : []);
+  if (unfit) throw new RunRefused(unfit);
   let key = "";
   for (let i = 0; i < 10; i++) {
     key = `wf-${randomBytes(4).toString("hex").slice(0, 6)}`;
@@ -513,7 +530,7 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Prom
   }
   // the site gives the number: the next free one, taken under the numbering lock so two jobs made together never share it
   const row = await withNumberLock(async (tx) =>
-    tx.workflow.create({ data: { key, name: input.name, description: input.description ?? null, executor, assigneeKey: assigneeOfExecutor(executor), dataSource: "mcp", permission, graph: json(graph), number: await nextJobNumber(tx), ...(input.enabled === undefined ? {} : { enabled: input.enabled }) } }),
+    tx.workflow.create({ data: { key, name: input.name, description: input.description ?? null, executor, assigneeKey, dataSource: "mcp", permission, graph: json(graph), number: await nextJobNumber(tx), ...(input.enabled === undefined ? {} : { enabled: input.enabled }) } }),
   );
   await db.workflowVersion.create({ data: { workflowId: row.id, version: 1, graph: json(graph), note, createdBy: actor.id ?? actor.type } });
   await audit(actor, "workflow.create", { type: "workflow", id: row.id }, { after: { key, name: input.name, from: input.copy_of ?? input.template ?? "blank" } });

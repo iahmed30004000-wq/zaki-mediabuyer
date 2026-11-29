@@ -30,6 +30,39 @@ export function assigneeOfExecutor(executor: string): string | null {
   return null;
 }
 
+/** What the rule of the executor `agent` needs to know about an actor of the directory. */
+export interface DoerActor {
+  key: string;
+  kind: string;
+  active: boolean;
+}
+
+/**
+ * The executor `agent` means «the agent named as the assignee does it» (LEGO · L0), so the name must be real: an actor of the directory, of kind agent, switched on.
+ * Checks the workflow's own executor (with its `assigneeKey`) and every node whose executor is `agent` (with its `assignee`). Returns the refusal in Arabic, or null.
+ * Anything else is not touched: the old executors need no assignee.
+ */
+export function agentDoerRefusal(input: { executor?: string | null; assigneeKey?: string | null; graph?: WfGraph | null }, actors: readonly DoerActor[]): string | null {
+  const check = (key: string | null | undefined, where: string): string | null => {
+    if (!key) return `${where}اختار الوكيل اللي بينفّذها من الفريق`;
+    const a = actors.find((x) => x.key === key);
+    if (!a) return `${where}الوكيل «${key}» مش موجود بالفريق`;
+    if (a.kind !== "agent") return `${where}«${key}» مش وكيل — هاد شخص`;
+    if (!a.active) return `${where}الوكيل «${key}» مطفي`;
+    return null;
+  };
+  if (input.executor === "agent") {
+    const bad = check(input.assigneeKey, "");
+    if (bad) return bad;
+  }
+  for (const n of input.graph?.nodes ?? []) {
+    if (n.executor !== "agent") continue;
+    const bad = check(n.assignee, `الخطوة «${n.label.slice(0, 40)}»: `);
+    if (bad) return bad;
+  }
+  return null;
+}
+
 export const PERMISSIONS = ["green", "yellow", "red", "black"] as const;
 export const DATA_SOURCES = ["api", "mcp", "manual"] as const;
 export const NODE_STATUSES = ["waiting", "running", "done", "failed", "handoff", "approval", "skipped"] as const;
