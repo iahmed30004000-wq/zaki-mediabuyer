@@ -51,6 +51,20 @@ Optional visual reference, a private page: https://claude.ai/artifact/56Cd4cmidv
 
 The owner's words: «الإدارة وسير المهام لازم يكونوا بشكل خرافي، زي المكتب بس أجمل». Build it natively in the site's theme system (both themes, the two faces Changa and IBM Plex Sans Arabic, the six text sizes, the key edge instead of shadows). Appendix B lists what he liked. Spend the boldness on the pieces and the office; keep everything around them quiet. Judge every screen at 390 px wide first.
 
+### 2.5 The phone is the product
+
+*(Addendum from the owner, added after L0 was opened; it applies to every block from L0 on.)*
+
+The owner uses the site as the installed app on his phone. Every LEGO screen is designed for 360–430 px first; desktop is the secondary layout.
+- Navigation: the existing bottom bar stays. In the builder, a sticky dock above it holds «＋ قطعة» and «جرّبها». Nothing important sits at the top edge out of thumb reach.
+- Sheets: everything opens as a bottom sheet with a handle; swipe down or the phone's back button closes it (history entry). Never a centered modal.
+- The tray opens from the bottom like a keyboard, respects safe-area insets, and leaves the last piece of the chain visible above it.
+- Touch: keys at least 44 px, word chips at least 36 px tall with enough gap to not mis-tap; nothing depends on hover. Long-press a piece to drag it (the up/down buttons stay). A short vibration on snap and on done, where the phone supports it.
+- Text: sentences never below 14 px; chips wrap with the sentence; no horizontal scroll anywhere; the on-screen keyboard never covers the field being typed (visualViewport).
+- Office on the phone: agents two desks per row, people three per row; pull down to refresh.
+- Installed app: standalone mode, status bar color follows the theme, works on a mid-range Android over slow 4G (first screen under 2 s, motion only on transform and opacity).
+- Quality gate for every block: screenshots at 360, 390 and 430 px in both themes, plus one desktop shot; the block is not done if any phone shot needs zooming or sideways scrolling.
+
 ## 3. TASK
 
 Build in twelve blocks, L0 to L11. **One block per session and one pull request per block.** A green PR is released automatically, so every block must leave the site working and coherent. Until a block replaces a screen completely, the new screen lives beside the old one behind an owner-only switch in «الإعدادات ← متقدّم» named «الشكل الجديد للمهام».
