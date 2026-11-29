@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Bell, Plus, Power, Settings } from "lucide-react";
+import { LegoShowcase } from "@/components/dev/lego-showcase";
 import { RopePlayground } from "@/components/dev/rope-playground";
 import { ThemePicker } from "@/components/theme/theme-picker";
 import { AgentChip } from "@/components/ui/agent-chip";
@@ -407,6 +408,8 @@ export function KitShowcase() {
           </CardBody>
         </Card>
       </section>
+
+      <LegoShowcase />
 
       <section className="space-y-3">
         <SectionTitle>الحالات</SectionTitle>

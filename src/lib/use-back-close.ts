@@ -21,8 +21,12 @@ export function useBackClose(open: boolean, close: () => void): void {
     window.addEventListener("popstate", onPop, { once: true });
     return () => {
       window.removeEventListener("popstate", onPop);
-      // closed some other way: the entry we added is still there — remove it
-      if (!poppedByBack && window.history.state && (window.history.state as { zkSheet?: string }).zkSheet === marker.zkSheet) window.history.back();
+      if (poppedByBack) return;
+      // closed some other way: the entry we added is still there — take it back. Next tick, and only if it is still the current one: a strict-mode remount
+      // (or a sheet that opens straight after another closes) has already pushed its own, and that one must not be undone
+      setTimeout(() => {
+        if ((window.history.state as { zkSheet?: string } | null)?.zkSheet === marker.zkSheet) window.history.back();
+      }, 0);
     };
   }, [open]);
 }
