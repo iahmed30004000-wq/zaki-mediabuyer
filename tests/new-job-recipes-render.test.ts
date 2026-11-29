@@ -29,10 +29,12 @@ const noop = () => undefined;
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 
 describe("«مهمة جديدة»: three ways, one draft", () => {
-  it("the switch has «ركّبها» · «اكتبها بجملة» · «من قالب»; «ركّبها» is the one pressed", () => {
+  it("the three doors in order: «احكيها بكلامك» · «من قالب» · «ابدأ فاضي»; «ابدأ فاضي» is the one pressed", () => {
     const out = render(h(NewJob, { people, products, assistant: { on: true, message: DRAFT_NEEDS_KEY } }));
     const seg = out.slice(out.indexOf('aria-label="كيف بدك تعملها"'), out.indexOf('id="q-who"'));
-    for (const w of ["ركّبها", "اكتبها بجملة", "من قالب"]) expect(seg).toContain(w);
+    for (const w of ["احكيها بكلامك", "من قالب", "ابدأ فاضي"]) expect(seg).toContain(w);
+    expect(seg.indexOf("احكيها بكلامك")).toBeLessThan(seg.indexOf("من قالب"));
+    expect(seg.indexOf("من قالب")).toBeLessThan(seg.indexOf("ابدأ فاضي"));
     expect(count(seg, /checked=""/g)).toBe(1);
     expect(seg).toContain('checked="" value="build"');
   });
@@ -146,13 +148,16 @@ describe("«اكتبها بجملة»", () => {
     expect(out).not.toContain("هيك فهمتها");
   });
 
-  it("without it: the plain sentence that says how to connect it, and a link to where — and no box that would do nothing", () => {
+  it("without it the door still works: the box is there, the page reads the words itself (nothing leaves it), and it says how to connect the assistant for more", () => {
     const out = write(false);
+    expect(out).toContain("<textarea");
+    expect(out).toContain("جهّزها");
+    expect(out).toContain("المساعد مش مربوط");
+    expect(out).toContain("ما بيروح شي لبرّا");
     expect(out).toContain("هاي بدها مفتاح المساعد — اربطه من الإعدادات ← الربط");
-    expect(out).toContain("«ركّبها» و«من قالب»");
     expect(out).toContain('href="/settings/connections"');
-    expect(out).not.toContain("<textarea");
-    expect(out).not.toContain("جهّزها");
+    // nothing to approve before there is a reading
+    expect(out).not.toContain("اعتمدها");
   });
 
   it("the sentence of the setup is the one the server says (one source)", () => {

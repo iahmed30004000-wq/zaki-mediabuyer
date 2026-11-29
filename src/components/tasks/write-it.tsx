@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { LIMITS } from "@/core/assistant";
-import { VERB_AR, type JobDraft } from "@/core/job-draft";
+import { MiniChain } from "@/components/ui/mini-chain";
+import { PIECE_ICONS } from "@/components/ui/piece-icons";
+import { VERB_AR, type DraftStep, type JobDraft } from "@/core/job-draft";
+import { readSentence } from "@/core/piece-reader";
+import { pieceDef, starterCatalog, type FamilyKey } from "@/core/pieces";
+import type { PieceCatalog } from "@/server/lego";
 import { RECIPE_TITLE, recipeSteps } from "@/core/recipes";
 import { callJson } from "@/lib/call";
 
@@ -42,9 +47,12 @@ export function WriteIt({
   saving,
   onApprove,
   onEdit,
+  catalog = starterCatalog(),
 }: {
   on: boolean;
   needsKey: string;
+  /** the owner's systems and team: what the keyword reader (no assistant) matches the words against */
+  catalog?: PieceCatalog;
   /** keys to names, for the words of the draft's sentence */
   names: Readonly<Record<string, string>>;
   saving: boolean;
@@ -55,14 +63,29 @@ export function WriteIt({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [setup, setSetup] = useState<string | null>(null);
-  const [got, setGot] = useState<{ draft: JobDraft; sentence: string } | null>(null);
+  const [got, setGot] = useState<{ draft: JobDraft; sentence: string; missed?: string[]; understood?: string[]; complete?: boolean } | null>(null);
   const [ask, setAsk] = useState<string | null>(null);
 
-  if (!on || setup) return <NeedsKey message={setup ?? needsKey} />;
+  // no assistant: the words are read by the keyword reader here, on the page — nothing leaves it, and it says what it did not understand
+  const assistantOn = on && !setup;
 
   const prepare = async () => {
     const sentence = text.trim();
     if (sentence.length < 3) return setError("اكتب المهمة بجملة");
+    if (!assistantOn) {
+      setError(null);
+      setAsk(null);
+      const r = readSentence(sentence, { systems: catalog.systems, actors: catalog.actors });
+      if (r.refused) {
+        setGot(null);
+        return setError(r.refused);
+      }
+      if (!r.draft.steps.length) {
+        setGot(null);
+        return setAsk("ما فهمت أي خطوة من الجملة. جرّب تبدأ كل خطوة بفعل: اقرا، دوّر، شيل المكرر، قارن، اكتب، انشر، بلّغني… أو ابدأ فاضي وركّبها قطعة قطعة.");
+      }
+      return setGot({ draft: r.draft, sentence: r.understood.join(" · "), missed: r.missed, understood: r.understood, complete: r.complete });
+    }
     setBusy(true);
     setError(null);
     setAsk(null);
@@ -95,7 +118,16 @@ export function WriteIt({
           }}
         />
       </Field>
-      <p className="text-sm text-fg-muted">الجملة بتروح للمساعد من غير أي رقم هاتف أو بيانات زبون. هو بيجهّز مسودة بس، وإنت بتراجعها وبتعتمدها.</p>
+      {assistantOn ? (
+        <p className="text-sm text-fg-muted">الجملة بتروح للمساعد من غير أي رقم هاتف أو بيانات زبون. هو بيجهّز مسودة بس، وإنت بتراجعها وبتعتمدها.</p>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-sm text-fg-muted">المساعد مش مربوط، فبقرا الجملة بكلماتها البسيطة هون بالصفحة (ما بيروح شي لبرّا) وبقلك شو ما فهمت. {setup ?? needsKey}</p>
+          <Link href="/settings/connections" className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">
+            افتح الإعدادات ← الربط
+          </Link>
+        </div>
+      )}
       {error ? (
         <p role="alert" className="text-base font-semibold text-danger">
           {error}
@@ -126,16 +158,38 @@ export function WriteIt({
               <li className="list-none text-sm text-fg-muted">وصفة «{RECIPE_TITLE[got.draft.recipe.name]}» — الموقع بينفّذها لحاله</li>
             </ol>
           ) : (
-            <ol className="list-decimal space-y-1 ps-5 text-base text-fg">
-              {got.draft.steps.map((s, i) => (
-                <li key={i}>{`${VERB_AR[s.verb]}: ${s.text}`}</li>
-              ))}
-            </ol>
+            <>
+              <MiniChain
+                pieces={got.draft.steps.map((s) => {
+                  const def = s.piece ? pieceDef(s.piece) : undefined;
+                  return { family: (def ? def.family : "legacy") as FamilyKey | "legacy", icon: PIECE_ICONS[def?.icon ?? "Type"] ?? PIECE_ICONS.Type!, label: s.text };
+                })}
+              />
+              <ol className="list-decimal space-y-1 ps-5 text-base text-fg">
+                {got.draft.steps.map((s: DraftStep, i) => (
+                  <li key={i}>{s.piece ? s.text : `${VERB_AR[s.verb]}: ${s.text}`}</li>
+                ))}
+              </ol>
+            </>
           )}
+          {got.missed?.length ? (
+            <div role="status" className="space-y-1 rounded-xl border border-warn bg-surface-2 p-3">
+              <p className="text-base font-semibold text-warn">ما فهمت هاي الأجزاء:</p>
+              <ul className="list-disc ps-5 text-base text-fg">
+                {got.missed.map((m, i) => (
+                  <li key={i}>{m}</li>
+                ))}
+              </ul>
+              <p className="text-sm text-fg-muted">زيدها قطعة بإيدك، أو عدّل الجملة وجرّب كمان مرة.</p>
+            </div>
+          ) : null}
+          {!assistantOn && got.complete === false && !got.missed?.length ? <p className="text-sm text-fg-muted">في كلمات ناقصة (مين بينفّذها، أو أي نظام): اضغط «عدّلها بإيدي» وكمّلها بلمسة.</p> : null}
           <div className="flex flex-wrap gap-3">
-            <Button size="lg" loading={saving} onClick={() => onApprove(got.draft)}>
-              اعتمدها
-            </Button>
+            {assistantOn || got.complete ? (
+              <Button size="lg" loading={saving} onClick={() => onApprove(got.draft)}>
+                اعتمدها
+              </Button>
+            ) : null}
             <Button size="lg" variant="secondary" disabled={saving} onClick={() => onEdit(got.draft)}>
               عدّلها بإيدي
             </Button>

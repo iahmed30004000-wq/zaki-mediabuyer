@@ -21,7 +21,10 @@ import {
 import { effectiveBoards } from "@/core/customize";
 import { addDays, ammanKey, isKey } from "@/core/dates";
 import type { DirEntry } from "@/core/directory";
-import { PERSON_REPEAT_REFUSAL, JobDraftSchema, VERBS, draftSentence, isPersonRepeat, normalizeDraft, suggestName, validateDraft, type JobDraft } from "@/core/job-draft";
+import { PERSON_REPEAT_REFUSAL, JobDraftSchema, VERBS, draftSentence, isPersonRepeat, normalizeDraft, suggestName, validateDraft, validateSteps, verbOfPiece, type JobDraft } from "@/core/job-draft";
+import { pieceCatalogForModel, pieceDef, renderSentence, systemsFor } from "@/core/pieces";
+import { agentDoerRefusal } from "@/core/workflow";
+import { contextOf, loadPieceCatalog } from "@/server/lego";
 import { SET_KEYS } from "@/core/numbers";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { RECIPE_TITLE, RECIPES, WATCH_METRICS, checkRecipeTargets, suggestRecipeName } from "@/core/recipes";
@@ -585,7 +588,11 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
       input: JobDraftSchema,
       run: (a, ctx) =>
         guarded(async () => {
-          const d0 = normalizeDraft(a as JobDraft);
+          const catalog = await loadPieceCatalog();
+          const pctx = contextOf(catalog);
+          // a step that names a piece is read as the piece: its kind and its sentence are the site's, not the model's
+          const draft0 = a as JobDraft;
+          const d0 = normalizeDraft({ ...draft0, steps: draft0.steps.map((st) => (st.piece && pieceDef(st.piece) ? { ...st, verb: verbOfPiece(st.piece), text: renderSentence({ key: st.piece, slots: st.slots, otherwise: st.otherwise }, pctx) } : st)) });
           const texts = [d0.name, ...d0.steps.map((s) => s.text), ...(d0.recipe ? Object.values(d0.recipe.params).filter((v): v is string => typeof v === "string") : [])];
           const refusal = refuseIfPrivate(...texts);
           if (refusal) return toolError(refusal);
@@ -600,6 +607,15 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
 
           const check = validateDraft(d, ctx.now);
           if (!check.ok) return toolError(`${check.field}: ${check.message}`);
+          // the pieces, with the owner's own systems and team: what is wrong is said with what to use instead
+          const pieces = validateSteps(d.steps, pctx);
+          if (!pieces.ok) {
+            const at = /steps\[(\d+)\]/.exec(pieces.field);
+            const def = at ? pieceDef(d.steps[Number(at[1])]?.piece ?? "") : undefined;
+            return toolError(`${pieces.field}: ${pieces.message}${def?.cap ? ` — الأنظمة اللي بتعمل «${def.cap}»: ${systemsFor(def.cap, pctx.systems ?? [])}` : ""}`);
+          }
+          const unfit = agentDoerRefusal({ graph: { nodes: d.steps.flatMap((st) => (st.doer?.kind === "agent" ? [{ id: "x", type: "step" as const, label: st.text.slice(0, 40) || "x", executor: "agent" as const, assignee: st.doer.key }] : [])), edges: [] } }, active);
+          if (unfit) return toolError(unfit);
           if (isPersonRepeat(d, who.kind)) return toolError(PERSON_REPEAT_REFUSAL);
           if (d.recipe) {
             const target = checkRecipeTargets(d.recipe, { productCodes: await deps.productCodes(), directory: active });
@@ -621,6 +637,8 @@ const DRAFT_JOB_HELP = [
   "الحقول: name اسم قصير · domain: ads (إعلانات) أو ops (فريق وتشغيل) · assigneeKey: مفتاح الوكيل أو الشخص من دليل الفريق، أو site إذا الموقع بينفّذها لحاله بوصفة.",
   "when: now (هلق) · once {date:YYYY-MM-DD,time:HH:MM} · daily {time} · hourly {from,to,everyHours:1|2|3|4|6} · weekly {days:[0..6] (0 الأحد),time} · window {everyHours,until:ISO}. الأوقات كلها بتوقيت عمّان بصيغة 24 ساعة. مرة وحدة بالماضي مرفوضة.",
   `steps (للوكلاء والأشخاص): كل خطوة {verb,text}: verb واحد من ${VERBS.join(" · ")} (قراءة · مقارنة · قرّر (إذا) · نفّذ · استنى موافقة المالك · بلّغ · اطلب من حدا). decide ممكن معها elseGoto: رقم خطوة بعد اللي بعدها (من 0)، أو "end". لحد 20 خطوة، والنص لحد 100 حرف. ما تحط أرقام هواتف ولا إيميلات ولا مفاتيح.`,
+  "الأفضل تركّب الخطوات كقطع: بدل text حر اكتب {piece, slots, otherwise?} من القطع تحت (verb بيتحدد لحاله والنص بيطلع جملة القطعة). كل كلمة بالأقواس = خانة بـ slots. إذا نظام أو شخص مش معروف الموقع بيرجّعلك المفاتيح الصح. ما تخمّن نظام ما ذكره المالك: اسأله.",
+  pieceCatalogForModel(),
   "notifyOn: done (لما تخلص) · stuck (لما توقف) · missed (لما تفوت) · failed (لما تفشل). الافتراضي المعتاد: stuck و missed و failed.",
   `الوصفات (لما الموقع هو المنفّذ، assigneeKey = "site" وsteps فاضية): recipe {name, params}: ${RECIPES.map((r) => `${r} = ${RECIPE_TITLE[r]}`).join(" · ")}. params: stock_alert {product: "all" أو كود المنتج} · daily_summary {period: today|yesterday} · remind {person: مفتاح شخص (مش وكيل), text: نص التذكير} · metric_watch {metric: ${WATCH_METRICS.map((m) => m.key).join("|")} (${WATCH_METRICS.filter((m) => m.perProduct).map((m) => m.key).join("، ")} بس مع كود منتج، مش مع "all"), product: "all" أو كود, op: above|below, limit: رقم, period: today|yesterday|7d}.`,
   "مهمة متكررة لشخص ما بتنفع (الشخص ما بيسجّل تشغيل): مرة وحدة بس، أو اعطها لوكيل. أي تغيير على الإعلانات بيضل بموافقة المالك: المهمة مسودة وصف شغل بس.",
