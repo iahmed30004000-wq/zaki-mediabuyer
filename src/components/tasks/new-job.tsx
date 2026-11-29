@@ -13,15 +13,13 @@ import {
   HOURLY_EVERY,
   NOTIFY_PRESETS,
   WEEKDAY_AR,
-  addStep,
   defaultWhen,
   draftSentence,
   emptyDraft,
   joinInstant,
-  moveStep,
   normalizeDraft,
   presetOf,
-  removeStep,
+  whenWords,
   setElse,
   setStepText,
   splitInstant,
@@ -32,12 +30,14 @@ import {
   type When,
   type WhenKind,
 } from "@/core/job-draft";
+import { starterCatalog } from "@/core/pieces";
 import { JOB_TEMPLATES, templateDraft } from "@/core/job-templates";
 import { RECIPE_DOMAIN, suggestRecipeName } from "@/core/recipes";
 import { callJson } from "@/lib/call";
+import type { PieceCatalog } from "@/server/lego";
 import { takeJobDraft } from "@/lib/job-draft-handoff";
 import { RecipeFields, defaultRecipe, type RecipeProduct, type RecipeValue } from "./recipe-fields";
-import { StepsBuilder } from "./steps-builder";
+import { PieceBuilder } from "./piece-builder";
 import { WriteIt } from "./write-it";
 
 /** Somebody the job can be given to: an agent or a person from the team directory, or the site itself (`site`: its jobs are the four recipes). */
@@ -116,7 +116,7 @@ function EverySelect({ value, onPick }: { value: number; onPick: (v: 1 | 2 | 3 |
   );
 }
 
-function WhenFields({ when, onChange, today }: { when: When; onChange: (w: When) => void; today: string }) {
+export function WhenFields({ when, onChange, today }: { when: When; onChange: (w: When) => void; today: string }) {
   switch (when.kind) {
     case "now":
       return <p className="text-base text-fg-muted">بتنطلب بنفس اللحظة اللي بتعتمدها فيها.</p>;
@@ -179,7 +179,7 @@ function WhenFields({ when, onChange, today }: { when: When; onChange: (w: When)
  * screen puts next to the question it is about. The times are on the Amman clock. «اكتبها بجملة» (P4-2) is the third way: a sentence the assistant turns into a draft, shown as «هيك فهمتها — صح؟»;
  * it needs the assistant's key, and without one the tab says so (the other two ways do not). When the owner picks «الموقع لحاله», the third question is the four recipes and their fields, not blocks.
  */
-export function NewJob({ people, products = [], assistant = { on: false, message: "" } }: { people: DoerOption[]; products?: RecipeProduct[]; assistant?: { on: boolean; message: string } }) {
+export function NewJob({ people, products = [], assistant = { on: false, message: "" }, catalog = starterCatalog() }: { people: DoerOption[]; products?: RecipeProduct[]; assistant?: { on: boolean; message: string }; catalog?: PieceCatalog }) {
   const router = useRouter();
   const { toast } = useToast();
   const [mode, setMode] = useState<"build" | "write" | "tpl">("build");
@@ -347,13 +347,13 @@ export function NewJob({ people, products = [], assistant = { on: false, message
             </Question>
           ) : (
             <Question n={3} id="q-steps" tour="steps" title="شو تعمل؟ خطوة خطوة">
-              <StepsBuilder
+              <PieceBuilder
                 steps={draft.steps}
-                onText={(at, text) => setSteps(setStepText(draft.steps, at, text))}
-                onElse={(at, to) => setSteps(setElse(draft.steps, at, to))}
-                onMove={(at, by) => setSteps(moveStep(draft.steps, at, by))}
-                onRemove={(at) => setSteps(removeStep(draft.steps, at))}
-                onAdd={(verb) => setSteps(addStep(draft.steps, verb))}
+                onChange={setSteps}
+                catalog={catalog}
+                trigger={{ label: whenWords(draft.when), onTap: () => document.getElementById("q-when")?.scrollIntoView({ block: "start", behavior: "smooth" }) }}
+                jobDoerName={names[draft.assigneeKey]}
+                dockClass="bottom-44 md:bottom-28"
               />
             </Question>
           )}

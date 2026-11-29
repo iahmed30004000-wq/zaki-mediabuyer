@@ -1210,6 +1210,46 @@
                     "const": "end"
                   }
                 ]
+              },
+              "piece": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,23}$"
+              },
+              "slots": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              "otherwise": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "doer": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "agent",
+                      "person",
+                      "site"
+                    ]
+                  }
+                },
+                "required": [
+                  "key",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "off": {
+                "type": "boolean"
               }
             },
             "required": [

@@ -1,27 +1,18 @@
 import { notFound } from "next/navigation";
 import { EditSteps } from "@/components/tasks/edit-steps";
+import { PieceChainView } from "@/components/tasks/piece-chain-view";
 import { BackLink } from "@/components/ui/back-link";
 import { ButtonLink } from "@/components/ui/button-link";
 import { graphToSteps, OLD_BOARD_NOTE, VERB_AR } from "@/core/job-draft";
 import { can } from "@/core/roles";
-import type { Executor, WfGraph } from "@/core/workflow";
-import { TYPE_AR } from "@/core/workflow-edit";
+import type { Executor } from "@/core/workflow";
 import { loadWorkflowCards } from "@/lib/workflow-view";
 import { currentCaller, requirePage } from "@/server/auth";
+import { loadDirectory } from "@/server/directory";
+import { loadPieceCatalog } from "@/server/lego";
 
 export const metadata = { title: "تعديل الخطوات" };
 export const dynamic = "force-dynamic";
-
-/** What a drawing says when it is not a plain line, one step per line in the order it was drawn: read only (the drawing board is gone — v6 · P8, Q4). */
-function StepsList({ graph }: { graph: WfGraph }) {
-  return (
-    <ol className="list-decimal space-y-1 ps-5 text-base text-fg">
-      {graph.nodes.map((n) => (
-        <li key={n.id}>{`${TYPE_AR[n.type]}: ${n.label}`}</li>
-      ))}
-    </ol>
-  );
-}
 
 /**
  * المهام ← مهمة ← تعديل الخطوات: the steps as blocks on top of each other (the same ones as «مهمة جديدة»), filled from the drawing the job has; a save is a new version. A drawing that is not
@@ -37,6 +28,8 @@ export default async function TaskEditPage({ params: paramsP }: { params: Promis
   if (!card) notFound();
   const owner = !!me && can(me.role, "owner_only");
   const lineOf = graphToSteps(card.graph);
+  const catalog = await loadPieceCatalog();
+  const directory = await loadDirectory();
   const href = `/tasks/${encodeURIComponent(card.key)}`;
 
   // a recipe is the site's own: its three steps are written in code, so there are no blocks to edit — the page says so and shows what it does
@@ -69,7 +62,7 @@ export default async function TaskEditPage({ params: paramsP }: { params: Promis
         <section className="space-y-3 rounded-2xl border border-border bg-surface-1 p-4">
           <h2 className="font-display text-lg font-extrabold text-fg">{lineOf.ok ? "خطوات المهمة" : OLD_BOARD_NOTE}</h2>
           {lineOf.ok ? null : <p className="text-base leading-7 text-fg-muted">رسمها مش خط واحد ({lineOf.reason})، فما بتتعدّل كخطوات فوق بعض. هاي خطواتها كما هي؛ بتقدر تطلب من المساعد يعدّلها، أو تعمل مهمة جديدة بدالها.</p>}
-          <StepsList graph={card.graph} />
+          <PieceChainView graph={card.graph} jobKey={card.key} catalog={catalog} />
           <ButtonLink href={href} variant="secondary" size="md">
             ارجع للمهمة
           </ButtonLink>
@@ -80,7 +73,7 @@ export default async function TaskEditPage({ params: paramsP }: { params: Promis
   return (
     <div className="space-y-4">
       <BackLink href={href}>{card.name}</BackLink>
-      <EditSteps jobKey={card.key} jobName={card.name} version={card.version} graph={card.graph} executor={card.executor as Executor} demo={demo} />
+      <EditSteps jobKey={card.key} jobName={card.name} version={card.version} graph={card.graph} executor={card.executor as Executor} demo={demo} catalog={catalog} triggerLabel={card.graph.nodes.find((n) => n.type === "trigger")?.label ?? ""} jobDoerName={directory.find((e) => e.key === card.assigneeKey)?.name} />
     </div>
   );
 }

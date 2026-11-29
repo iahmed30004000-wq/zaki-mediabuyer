@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { JobNumber } from "@/components/ui/job-number";
 import { useToast } from "@/components/ui/toast";
 import { callJson } from "@/lib/call";
@@ -32,12 +33,13 @@ interface Answer {
  * «نظّف المكرّر» (docs/rebuild-v6/02-screens.md §3.3): the site suggests the pairs that look like one job written twice and the jobs it planted that never ran; the owner ticks «هاي هي» for
  * each pair he agrees with, and one press merges them (the second joins the first and keeps its history in it), puts away what never ran, and numbers the map 1…N. Nothing is deleted.
  */
-export function TidyPanel({ pairs, neverRun }: { pairs: TidyPair[]; neverRun: TidyJob[] }) {
+export function TidyPanel({ pairs, neverRun, archived = 0 }: { pairs: TidyPair[]; neverRun: TidyJob[]; /** how many tasks are archived (the number «احذف كل المؤرشف» would delete) */ archived?: number }) {
   const router = useRouter();
   const { toast } = useToast();
   const [merge, setMerge] = useState<Set<number>>(new Set());
   const [archive, setArchive] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [purge, setPurge] = useState(false);
   const toggle = <T,>(s: Set<T>, v: T, on: boolean): Set<T> => {
     const n = new Set(s);
     if (on) n.add(v);
@@ -54,6 +56,21 @@ export function TidyPanel({ pairs, neverRun }: { pairs: TidyPair[]; neverRun: Ti
       if (r.data?.demo) return toast("بالوضع التجريبي ما تغيّر شي", "info");
       const d = r.data ?? {};
       toast(`انضمّ ${d.merged ?? 0} · انأرشف ${d.archived ?? 0}${d.refused?.length ? ` · انرفض ${d.refused.length}` : ""}`, d.refused?.length ? "info" : "success");
+      router.replace("/tasks/all");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function purgeAll() {
+    setBusy(true);
+    try {
+      const r = await callJson<{ deleted?: number; skipped?: number; demo?: boolean }>("/api/jobs/purge-archived", { method: "POST" });
+      if (!r.ok) return toast(r.error ?? "صار خطأ", "error");
+      if (r.data?.demo) return toast("بالوضع التجريبي ما تغيّر شي", "info");
+      toast(`انحذف ${r.data?.deleted ?? 0}${r.data?.skipped ? ` · ${r.data.skipped} شغّالة فانتركت` : ""}`, r.data?.skipped ? "info" : "success");
+      setPurge(false);
       router.replace("/tasks/all");
       router.refresh();
     } finally {
@@ -108,6 +125,33 @@ export function TidyPanel({ pairs, neverRun }: { pairs: TidyPair[]; neverRun: Ti
         </ButtonLink>
         <span className="text-base text-fg-muted">بعد التنظيف بتتعدّل الأرقام 1…N.</span>
       </div>
+      {archived > 0 ? (
+        <div className="space-y-2 border-t border-border pt-4">
+          <p className="text-base text-fg-muted">في {archived} مهمة مؤرشفة. لو متأكد إنك ما بدك ياها، احذفها كلها نهائياً.</p>
+          <Button variant="danger" onClick={() => setPurge(true)}>
+            احذف كل المؤرشف ({archived})
+          </Button>
+        </div>
+      ) : null}
+      <Sheet open={purge} onOpenChange={setPurge}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>تحذف كل المؤرشف؟</SheetTitle>
+            <SheetDescription>{archived} مهمة بتنحذف نهائياً مع نسخ خطواتها وتشغيلاتها، وما بترجع. بتتسجّل بالسجل. اللي شغّال هلق بينترك.</SheetDescription>
+          </SheetHeader>
+          <SheetBody>
+            <p className="text-base text-fg-muted">لو بدك تحافظ عليها، سكّر هالورقة وخليها مؤرشفة.</p>
+          </SheetBody>
+          <SheetFooter className="flex-col items-stretch">
+            <Button variant="danger" block loading={busy} onClick={() => void purgeAll()}>
+              احذفها نهائياً
+            </Button>
+            <Button variant="ghost" block onClick={() => setPurge(false)}>
+              لأ، خليها
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

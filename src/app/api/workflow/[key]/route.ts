@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { RunRefused, WorkflowConflict, WorkflowPatch, runsOf, updateWorkflow } from "@/server/workflows";
+import { DeleteRefused, deleteWorkflowPermanently } from "@/server/workflow-delete";
 import { isDemo } from "@/core/readiness";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,27 @@ export async function PATCH(req: Request, { params: paramsP }: { params: Promise
       if (e instanceof WorkflowConflict) throw new HttpError(409, e.message);
       if (e instanceof RunRefused) throw new HttpError(400, e.message);
       if (e instanceof ZodError) throw new HttpError(400, "الرسم مش صحيح");
+      throw e;
+    }
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+/**
+ * DELETE /api/workflow/:key — the task, its versions, its runs and its requests, for good (D85). The owner only; refused while a run of it is going. Archiving (PATCH `archived`) is the other way and keeps everything.
+ */
+export async function DELETE(_req: Request, { params: paramsP }: { params: Promise<{ key: string }> }) {
+  const params = await paramsP;
+  try {
+    const caller = await requireCapability("owner_only");
+    if (isDemo(process.env) || caller.demo) return NextResponse.json({ ok: true, demo: true });
+    try {
+      const gone = await deleteWorkflowPermanently(params.key, { type: "user", id: caller.id });
+      if (!gone) throw new HttpError(404, "المهمة مش موجودة");
+      return NextResponse.json({ ok: true, deleted: gone });
+    } catch (e) {
+      if (e instanceof DeleteRefused) throw new HttpError(409, e.message);
       throw e;
     }
   } catch (e) {
