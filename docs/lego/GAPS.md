@@ -23,5 +23,17 @@ The site runs by itself, with the owner's links: **نبّهني · احسب · �
 | **Step icons in the vertical rope for runs saved without a piece** | only steps with a piece have an icon | nothing — plain lamps stay |
 | **A kit `FilePicker` and `Logo` tile** | the pickers use a hidden kit `Input type="file"` and a raw `<img>` with an eslint note, as `ads-table.tsx` does | a kit component (later) |
 
+## Parity (P1–P6)
+| what | why | what it needs |
+|---|---|---|
+| **First frame of the office under 2 s on a mid-range phone** | measured only on a software renderer with CPU throttling (first frame ≈ 4–5 s there, full cast ≈ 5 s); the pipeline is now non-blocking, compressed (1.6 MB) and cached | one measurement on a real phone over 4G |
+| **Several clock times with different minutes · «كل 10 دقايق» · «نص ساعة»** | the site's schedule is a cron with one minute field and whole-hour periods | a scheduler change (not UI) |
+| **Change a task's icon · template counters** | no icon column on a job; the site does not classify tasks by shape | a column / a classifier |
+| **Try-run animated piece by piece** | the site's «جرّبها» is the real dry run, shown at once | optional: stream the dry-run steps |
+| **«مهمة جديدة» creates at once** | the site opens a draft the owner approves («اعتمد المهمة») on purpose | decision |
+| **`:where(.lego)` zero-specificity reset** | the mockup's reset beats Tailwind utilities, so site pages (settings, inbox) are rendered OUTSIDE `.lego` by the shell | optional (scripts/lego-css.ts) |
+| **Icon sprite twice in the document** | the shell root and each screen root carry it; the symbols are identical | optional |
+| **«كيف نوصل؟» «وافق» on a near-empty database** | errored in a throwaway DB (the endpoint is the old one) | check on the live site |
+
 ## Other Zaki systems
 Only one gap was found in another system (the Workspace edit endpoint above). No other Zaki repo was touched.
