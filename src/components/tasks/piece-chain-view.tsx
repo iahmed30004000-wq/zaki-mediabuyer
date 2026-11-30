@@ -14,18 +14,23 @@ import { bestActor, cutFor } from "@/core/doer";
 import { stepOrder, type WfGraph, type WfNode } from "@/core/workflow";
 import { TYPE_AR } from "@/core/workflow-edit";
 import { callJson } from "@/lib/call";
+import { metricLabel } from "@/lib/glossary";
+import { SET_KEYS } from "@/core/numbers";
 import type { PieceCatalog } from "@/server/lego";
 import { sentenceNodes, toneOf } from "./piece-words";
+
+/** The owner's word for each number of the site (a chain says «احسب الطلبات الداخلة», never the key). */
+const METRIC_WORDS: Record<string, string> = Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)]));
 
 /**
  * THE CHAIN OF A TASK, AS IT IS (docs/lego/SPEC.md · L2): a start piece and the pieces in the order they run, each with its words (not editable here), its doer, and — for a run that is going or
  * the last one — a live state: running, done, stopped, waiting for the owner. A tap on a piece (the owner's) opens its switch; «عدّل الخطوات» is the builder. A drawing that is not a plain line is
  * listed in the order it was drawn, as free-text pieces, read only — as it always was.
  */
-export function PieceChainView({ graph, jobKey, catalog = starterCatalog(), states = {}, owner = false, triggerLabel, onTrigger, numbers = {} }: { numbers?: Record<string, string | number | null>; graph: WfGraph; jobKey: string; catalog?: PieceCatalog; states?: Record<string, PieceState>; owner?: boolean; triggerLabel?: string; onTrigger?: () => void }) {
+export function PieceChainView({ graph, jobKey, catalog = starterCatalog(), states = {}, owner = false, triggerLabel, onTrigger, numbers = {}, results = {} }: { results?: Record<string, string>; numbers?: Record<string, string | number | null>; graph: WfGraph; jobKey: string; catalog?: PieceCatalog; states?: Record<string, PieceState>; owner?: boolean; triggerLabel?: string; onTrigger?: () => void }) {
   const router = useRouter();
   const { toast } = useToast();
-  const ctx = pieceContext(catalog);
+  const ctx = pieceContext(catalog, METRIC_WORDS);
   const nodes = stepOrder(graph).filter((n) => n.type !== "trigger");
   const trigger = graph.nodes.find((n) => n.type === "trigger");
   const [open, setOpen] = useState<WfNode | null>(null);
@@ -75,6 +80,7 @@ export function PieceChainView({ graph, jobKey, catalog = starterCatalog(), stat
               icon={PIECE_ICONS[def.icon] ?? PIECE_ICONS.Type!}
               verb={verb}
               state={state}
+              result={results[n.id]}
               joint={i < nodes.length - 1 ? "both" : "top"}
               tail={tail}
               badge={numbers[n.id] != null ? String(numbers[n.id]) : undefined}
