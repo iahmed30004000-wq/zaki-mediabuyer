@@ -359,6 +359,11 @@ export async function completeHandoff(id: string, input: HandoffCompleteT, by: s
     now,
   );
   await audit(actor, "handoff.complete", { type: "handoff", id }, { after: { by, runStatus: status ?? "unchanged" } });
+  // LEGO · L9: a piece of a run the site started is done by somebody else — the site goes on with the rest of the chain (a dynamic import: step-exec uses this file)
+  if (done.runRef && done.nodeId && done.workflowKey && nodeStatus === "done") {
+    const { continueRun } = await import("./step-exec");
+    await continueRun(done.workflowKey, done.runRef, actor, undefined);
+  }
   return { handoff: (await views([done]))[0]!, run };
 }
 

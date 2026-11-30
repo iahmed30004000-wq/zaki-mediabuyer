@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { InboxCard } from "@/components/inbox/inbox-card";
 import { LiveRefresh } from "@/components/tasks/live";
 import { ReportView } from "@/components/tasks/report-view";
+import { TaskChain } from "@/components/tasks/task-chain";
+import type { PieceState } from "@/components/ui/piece";
 import { ReassignControl, RunButtons } from "@/components/tasks/run-buttons";
 import { BackLink } from "@/components/ui/back-link";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -15,6 +17,7 @@ import { can } from "@/core/roles";
 import { loadRunPage } from "@/lib/tasks-view";
 import { currentCaller, requirePage } from "@/server/auth";
 import { loadDirectory } from "@/server/directory";
+import { loadPieceCatalog } from "@/server/lego";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "تشغيل" };
@@ -50,6 +53,18 @@ export default async function TaskRunPage({ params: paramsP }: { params: Promise
       action: a ? <InboxCard item={fromApproval({ ...a, analysis: a.analysis as { text?: string } | null })} compact /> : undefined,
     };
   });
+  // LEGO · L9: a run of pieces lights up as one chain — each piece with its state and the one line it left; the rope below keeps the decisions in place
+  const hasPieces = job.graph.nodes.some((n) => !!n.piece) && data.steps.every((s) => !s.removed);
+  const catalog = hasPieces ? await loadPieceCatalog() : null;
+  const LAMP: Partial<Record<string, PieceState>> = { done: "done", run: "running", wait: "waiting", fail: "stopped", missed: "stopped" };
+  const states: Record<string, PieceState> = {};
+  const results: Record<string, string> = {};
+  for (const s of data.steps) {
+    const p = LAMP[s.lamp];
+    if (p) states[s.id] = p;
+    const line = s.error ?? s.note;
+    if (line && (p === "done" || p === "stopped")) results[s.id] = line;
+  }
   const agents = directory.filter((d) => d.active).map((d) => ({ key: d.key, label: d.name }));
   const canHand = canControl && (run.status === "queued" || run.status === "waiting" || run.status === "running");
   return (
@@ -68,6 +83,8 @@ export default async function TaskRunPage({ params: paramsP }: { params: Promise
           {data.duration ? ` (${data.duration})` : ""}
         </p>
       </header>
+
+      {catalog ? <TaskChain graph={job.graph} jobKey={job.key} catalog={catalog} states={states} results={results} owner={false} triggerLabel={job.scheduleText ?? job.schedule ?? ""} /> : null}
 
       <section className="space-y-3 rounded-2xl border border-border bg-surface-1 p-4" data-tour="rope">
         {data.inferred ? <p className="rounded-xl bg-surface-2 px-3 py-2 text-base text-fg">{data.who} سجّل النهاية بس، بلا تفاصيل الخطوات.</p> : null}

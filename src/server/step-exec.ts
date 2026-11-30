@@ -9,12 +9,15 @@ import { randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { sendTelegram, telegramFromEnv } from "@/adapters/telegram";
 import { isPrivateIp, overdueNodes, planWorkflow, replyNote, retryDelays, signBody, siteConfigFrom, siteRun, stepBody, stepMessage, timeoutMs, type PlanStep, type SiteConfig, type StepContext } from "@/core/step-exec";
-import { fallbackAssignee } from "@/core/doer";
+import { fallbackAssignee, type DoerCtx } from "@/core/doer";
+import { handoffPrompt, rulesTouching, shortResult } from "@/core/piece-run";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { createHandoff } from "./handoffs";
 import { loadJob } from "./job-map";
+import { ADAPTERS, adapterKeys } from "./piece-adapters";
+import { listSentenceRules } from "./sentence-rules";
 import { UnknownJob, logRun } from "./workflows";
 
 export class ExecRefused extends Error {
@@ -49,7 +52,18 @@ type StepResult = { ok: true; note: string } | { ok: false; error: string; retry
 const fail = (error: string, retryable = false): StepResult => ({ ok: false, error, retryable });
 
 /** One try of one step. Never throws: a failure is a result. */
-async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d: ExecDeps): Promise<StepResult> {
+async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d: ExecDeps, prev: string | null = null): Promise<StepResult> {
+  // a piece the site runs by itself (LEGO · L9): its adapter, with the short result of the piece before it
+  if (step.adapter) {
+    const adapter = ADAPTERS[step.adapter];
+    if (!adapter) return fail("الموقع ما بينفّذ هاي القطعة");
+    try {
+      const r = await adapter({ workflow: ctx.workflow, workflowName, runRef: ctx.runRef, node: ctx.node as never, prev, now: d.now() });
+      return r.ok ? { ok: true, note: shortResult(r.note) ?? "تمّت" } : fail(r.error, r.retryable);
+    } catch {
+      return fail("القطعة فشلت من الموقع", true);
+    }
+  }
   const target = step.target;
   if (!target?.ok) return fail(target?.why ?? "الهدف مش واضح");
   const now = d.now();
@@ -94,13 +108,13 @@ async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d
   }
 }
 
-async function runStep(step: PlanStep, ctx: StepContext, workflowName: string, d: ExecDeps): Promise<StepResult> {
+async function runStep(step: PlanStep, ctx: StepContext, workflowName: string, d: ExecDeps, prev: string | null = null): Promise<StepResult> {
   const waits = retryDelays(step.node.retries);
-  let r = await tryStep(step, ctx, workflowName, d);
+  let r = await tryStep(step, ctx, workflowName, d, prev);
   for (const ms of waits) {
     if (r.ok || !r.retryable) break;
     await d.sleep(ms);
-    r = await tryStep(step, ctx, workflowName, d);
+    r = await tryStep(step, ctx, workflowName, d, prev);
   }
   return r;
 }
@@ -120,6 +134,18 @@ export interface ExecOpts {
   ref?: string;
   scheduledFor?: Date;
   trigger?: "schedule" | "manual";
+  /** LEGO · L9: go on with a run that is already going (a piece someone else did is finished): the pieces already done are skipped and the run is not started again */
+  resume?: boolean;
+}
+
+/** Who can do what, as the site knows it — the agents, how they are ordered, what they reported they can reach. */
+export async function loadDoerContext(): Promise<{ doers: DoerCtx; names: (key: string) => string }> {
+  const [actors, reach] = await Promise.all([db.actor.findMany({ select: { key: true, name: true, kind: true, active: true, thinks: true, deskOrder: true } }), db.actorReach.findMany({ select: { actorKey: true, system: true, state: true } })]);
+  const label: Record<string, string> = Object.fromEntries(actors.map((a) => [a.key, a.name]));
+  return {
+    doers: { actors: actors.filter((a) => a.kind === "agent" || a.kind === "person").map((a) => ({ key: a.key, kind: a.kind as "agent" | "person", active: a.active, thinks: a.thinks, deskOrder: a.deskOrder })), reach },
+    names: (key) => (key === "site" ? "الموقع" : key === "owner" ? "المالك" : (label[key] ?? key)),
+  };
 }
 
 /**
@@ -134,15 +160,21 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   if (!wf.enabled) throw new ExecRefused("هالورك فلو مطفي — شغّله أول", 409);
   if (wf.permission === "black") throw new ExecRefused("هالورك فلو أسود — ممنوع على الوكلاء وعلى الموقع", 403);
   const graph = GraphSchema.parse(wf.graph);
-  const plan = planWorkflow(graph, d.cfg);
+  const { doers, names } = await loadDoerContext();
+  const full = planWorkflow(graph, d.cfg, { adapters: adapterKeys(), doers, jobAssignee: wf.assigneeKey, names });
+  // a run that goes on: the pieces already done (by the site, or by whoever took them) are not done again
+  const resumed = opts.resume && opts.ref ? await db.workflowRun.findFirst({ where: { workflowId: wf.id, ref: opts.ref } }) : null;
+  const states = ((resumed?.nodeStates ?? {}) as unknown as NodeStates) ?? {};
+  const plan = resumed ? full.filter((p) => !["done", "skipped"].includes(states[p.node.id]?.status ?? "")) : full;
+  let prev: string | null = resumed ? shortResult([...full].reverse().map((p) => (states[p.node.id]?.status === "done" ? states[p.node.id]?.note : null)).find(Boolean)) : null;
   const mine = siteRun(plan);
-  if (!mine.length) throw new ExecRefused(`ما في خطوة بينفّذها الموقع هون${plan[0]?.reason ? ` — أول خطوة («${plan[0].node.label}»): ${plan[0].reason}` : ""}. استعمل «شغّل هلق» لتسلّمها لـ Claude.`);
+  if (!mine.length && !resumed) throw new ExecRefused(`ما في خطوة بينفّذها الموقع هون${plan[0]?.reason ? ` — أول خطوة («${plan[0].node.label}»): ${plan[0].reason}` : ""}. استعمل «شغّل هلق» لتسلّمها لـ Claude.`);
   if (await db.handoff.findFirst({ where: { workflowKey: key, status: { in: ["open", "claimed"] } } })) throw new ExecRefused("في تسليم مفتوح للورك فلو — خلّصه أو الغِه أول", 409);
 
   const now = d.now();
   const ref = opts.ref ?? `site-${now.getTime().toString(36)}-${randomBytes(2).toString("hex")}`;
   const triggers = graph.nodes.filter((n) => n.type === "trigger" && !n.disabled).map((n) => ({ id: n.id, status: "done" as const }));
-  await db.$transaction(
+  if (!resumed) await db.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`exec:${wf.key}`}))`;
       const going = await tx.workflowRun.findFirst({ where: { workflowId: wf.id, status: "running", ref: { not: ref }, updatedAt: { gt: new Date(now.getTime() - wf.maxRunMin * 60_000) } } });
@@ -158,18 +190,21 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   );
 
   const ran: ExecResult["ran"] = [];
+  // the sentence rules that are on: the one who takes a piece is told the ones that touch it
+  const sentenceRules = (await listSentenceRules().catch(() => [])).map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled }));
+  const promptOf = (step: PlanStep) => handoffPrompt(step.node, prev, undefined, step.node.piece ? rulesTouching(step.node.piece, sentenceRules, key) : []);
   const handoff = async (step: PlanStep, kind: "node_failed" | "needs_input", why: string, lastError?: string) => {
     await createHandoff(
       {
         workflow: key,
         kind,
         // a piece its doer could not carry out goes to Claude through the queue — and to the owner when Claude was the doer (LEGO · L6); an old step goes where it always went
-        ...(kind === "node_failed" && step.node.piece ? { assignee: fallbackAssignee(step.node.assignee ?? wf.assigneeKey) } : {}),
+        ...(kind === "node_failed" && step.node.piece ? { assignee: fallbackAssignee(step.node.assignee ?? wf.assigneeKey) } : step.assignee && step.node.piece ? { assignee: step.assignee } : {}),
         node: step.node.id,
         title: sec(`${step.node.label}: ${why}`, 160),
         need: sec(step.node.fallback ?? (kind === "node_failed" ? "الخطوة فشلت من الموقع — كمّلها أو أعد المحاولة" : why), 500),
         ...(lastError ? { last_error: sec(lastError, 500) } : {}),
-        ...(step.node.prompt ? { prompt: sec(step.node.prompt, 2000) } : {}),
+        ...(promptOf(step) ? { prompt: sec(promptOf(step)!, 2000) } : {}),
         run_ref: ref,
       },
       actor,
@@ -179,8 +214,9 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
 
   for (const step of mine) {
     await logRun({ job: key, ref, node: { id: step.node.id, status: "running" } }, actor, "ui", d.now());
-    const r = await runStep(step, { workflow: key, runRef: ref, node: step.node }, wf.name, d);
+    const r = await runStep(step, { workflow: key, runRef: ref, node: step.node }, wf.name, d, prev);
     if (r.ok) {
+      prev = shortResult(r.note) ?? prev;
       ran.push({ id: step.node.id, label: step.node.label, status: "done", note: r.note });
       await logRun({ job: key, ref, node: { id: step.node.id, status: "done", note: r.note } }, actor, "ui", d.now());
       continue;
@@ -202,6 +238,22 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   await logRun({ job: key, ref, status: "ok", finished_at: d.now().toISOString(), summary: sec(`خلصت من الموقع: ${ran.length} خطوة`, 300) }, actor, "ui", d.now());
   await audit(actor, "workflow.execute", { type: "workflow", id: key }, { after: { ref, ran: ran.length } });
   return { ref, status: "ok", ran };
+}
+
+/**
+ * LEGO · L9: a piece somebody else carried out (an agent, the owner) is finished: the site goes on with the rest of the run it started — the pieces it can run itself, and the handoff for the next one. Quiet when the run is not the site's,
+ * has nothing left, or may not go on (a job switched off, another handoff open): it never fails the completion that called it.
+ */
+export async function continueRun(key: string, ref: string, actor: Actor, d: ExecDeps = realDeps()): Promise<ExecResult | null> {
+  // a run the site drives: one it started (a «site-» ref) or one the clock asked of a job whose clock is the site's own run
+  if (!ref.startsWith("site-") && (await db.workflow.findUnique({ where: { key }, select: { wake: true } }))?.wake !== "site_run") return null;
+  try {
+    return await executeWorkflow(key, actor, d, { ref, resume: true });
+  } catch (e) {
+    if (e instanceof ExecRefused || e instanceof UnknownJob) return null;
+    console.error("continueRun failed:", e instanceof Error ? e.message : e);
+    return null;
+  }
 }
 
 /**

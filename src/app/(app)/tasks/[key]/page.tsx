@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { JobSwitch, RunNowButton } from "@/components/tasks/job-actions";
 import { TaskChain } from "@/components/tasks/task-chain";
 import { TaskMenu } from "@/components/tasks/task-menu";
+import { TryChain } from "@/components/tasks/try-chain";
 import { LiveRefresh } from "@/components/tasks/live";
 import { RunButtons } from "@/components/tasks/run-buttons";
 import { OrdersSection } from "@/components/work/orders-section";
@@ -151,6 +152,7 @@ export default async function TaskPage({ params: paramsP }: { params: Promise<{ 
       <section className="space-y-3">
         <SectionTitle hint="القطع بالترتيب اللي بتشتغل فيه. اضغط قطعة لتطفّيها، واضغط «إيمتى» لتغيّر الوقت.">الخطوات</SectionTitle>
         <TaskChain numbers={Object.fromEntries(job.branches.map((b) => [b.id, b.number]))} graph={job.graph} jobKey={job.key} catalog={catalog} states={states} owner={owner} triggerLabel={job.words} />
+        {job.graph.nodes.some((n) => !!n.piece) ? <TryChain jobKey={job.key} /> : null}
       </section>
 
       <OrdersSection orders={orders} scope={{ domain: job.domain, jobKeys: [job.key] }} canCreate={canControl} canEnd={owner} />
