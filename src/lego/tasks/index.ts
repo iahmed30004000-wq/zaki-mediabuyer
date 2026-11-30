@@ -3,3 +3,4 @@ export { Frame } from "./frame";
 export { TasksScreen } from "./tasks-screen";
 export type { NewTaskData } from "./new-task";
 export type { CardExtra, TasksMapped } from "./types";
+export { parseView, type ViewId } from "./views";

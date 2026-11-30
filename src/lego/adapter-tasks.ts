@@ -26,7 +26,8 @@ import { bestActor, type DoerActor } from "@/core/doer";
 import { SITE_KEY } from "@/core/job-draft";
 import type { OfficeReach } from "@/core/office";
 import { isPieceKey } from "@/core/pieces";
-import { jobHref, type NowData, type Names, type ViewJob, type ViewRun } from "@/core/tasks-view";
+import { buildDayBoard, jobHref, type NowData, type Names, type ViewJob, type ViewRun } from "@/core/tasks-view";
+import { workdayBounds } from "@/core/timeline";
 import { eventOfNode } from "@/core/triggers";
 import { stepOrder, type WfNode } from "@/core/workflow";
 import type { Piece, Task } from "./types";
@@ -35,7 +36,7 @@ import { buildFam, buildKinds, buildNext, buildSystems, freeKindOf } from "./tas
 import { TASK_ICON_DEFAULT, kindIcon } from "./tasks/icons";
 import { liveOfRun, pickRun } from "./tasks/live";
 import { startOfJob } from "./tasks/trig";
-import type { CardExtra, TasksMapped } from "./tasks/types";
+import type { CardExtra, DayMoment, TasksMapped } from "./tasks/types";
 
 export interface TasksAdapterInput {
   jobs: readonly ViewJob[];
@@ -93,12 +94,16 @@ export function mapTasks(input: TasksAdapterInput): TasksMapped {
     const lv = liveOfRun(nodes, run, at, open);
     const start = startOfJob(job, eventOfNode(job.graph.nodes.find((n) => n.type === "trigger")), at);
     const avs: string[] = [];
+    const share = new Map<string, number>();
     for (const n of nodes) {
       const k = doerKey(n, ctx, job.assigneeKey);
       if (!k) continue;
       ensureActor(A, k, input.names, k === OWNER_KEY ? "person" : "bot");
       if (!avs.includes(k)) avs.push(k);
+      share.set(k, (share.get(k) ?? 0) + 1);
     }
+    // the doer of the most pieces (the first one on a tie: `avs` is in the order the pieces run)
+    const doer = avs.reduce<string | null>((best, k) => (best === null || (share.get(k) ?? 0) > (share.get(best) ?? 0) ? k : best), null);
     const first = p[0];
     tasks.push({ id: job.key, n: job.name, ic: first ? (T[first.k]?.ic ?? kindIcon(first.k)) : TASK_ICON_DEFAULT, on: job.enabled, trig: start.trig, live: lv.live, p });
     extra[job.key] = {
@@ -119,9 +124,19 @@ export function mapTasks(input: TasksAdapterInput): TasksMapped {
       at: run ? (run.finishedAt ?? run.startedAt) : null,
       on: job.enabled,
       recipe: !!job.recipe,
+      doer,
     };
   }
-  return { tasks, A, L: buildLinks(input.reach), S: buildSystems(input.systems), T, FAM: buildFam(), SUG: buildNext(), extra };
+  return { tasks, A, L: buildLinks(input.reach), S: buildSystems(input.systems), T, FAM: buildFam(), SUG: buildNext(), extra, day: dayMomentsOf(input, at), nowIso: at.toISOString() };
+}
+
+/**
+ * The moments of today (the working day, 06:00 → 06:00 Amman) — the SAME board the old «جدول اليوم» drew (`buildDayBoard`: the slots of every enabled job matched with the runs that answered them, a manual run as a moment of its own),
+ * with the word of each one. Only what the jobs and the runs of the page already say; a job with no schedule and no run today has no moment.
+ */
+export function dayMomentsOf(input: Pick<TasksAdapterInput, "jobs" | "runs" | "names">, at: Date): DayMoment[] {
+  const board = buildDayBoard({ jobs: input.jobs, runs: input.runs, bounds: workdayBounds(at), now: at, names: input.names });
+  return board.rows.map((r) => ({ id: r.id, at: r.at, time: r.time, jobKey: r.jobKey, state: r.state, line: r.line, runId: r.runId }));
 }
 
 
