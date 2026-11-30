@@ -10,14 +10,15 @@ import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { ammanKey } from "@/core/dates";
+import { ammanInstant, ammanKey } from "@/core/dates";
+import { splitInstant } from "@/core/job-draft";
 import { defaultWhen, toCron, whenWords, type When } from "@/core/job-draft";
 import { callJson } from "@/lib/call";
 import { EventFields, WhenFields } from "./new-job";
 import { validateEvent, type EventSpec } from "@/core/triggers";
 import { VersionsSheet } from "./versions-sheet";
 
-type Mode = "daily" | "weekly" | "hourly" | "manual" | "event";
+type Mode = "daily" | "weekly" | "hourly" | "manual" | "event" | "once";
 interface Answer {
   ok?: boolean;
   demo?: boolean;
@@ -130,26 +131,33 @@ export function TaskMenu({ jobKey, name, enabled, demo = false }: { jobKey: stri
 }
 
 /** «غيّر الوقت»: the start piece's words — every day · on days · every few hours · only when the owner presses it. Saves the clock and its words with the same PATCH the rest of the page uses. */
-export function ChangeTimeSheet({ jobKey, open, onClose, current = null }: { jobKey: string; open: boolean; onClose: () => void; /** the event the start piece holds now («لما …»), when it holds one */ current?: EventSpec | null }) {
+export function ChangeTimeSheet({ jobKey, open, onClose, current = null, onceAt = null }: { jobKey: string; open: boolean; onClose: () => void; /** the moment of a one-time job (ISO), when it is one */ onceAt?: string | null; /** the event the start piece holds now («لما …»), when it holds one */ current?: EventSpec | null }) {
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<Mode>(current ? "event" : "daily");
+  const onceWhen = (): When | null => {
+    const s = onceAt ? splitInstant(onceAt) : null;
+    return s ? { kind: "once", date: s.date, time: s.time } : null;
+  };
+  const [mode, setMode] = useState<Mode>(current ? "event" : onceWhen() ? "once" : "daily");
   const [ev, setEv] = useState<EventSpec>(current ?? { on: "task_ended" });
   const [today] = useState(() => ammanKey(new Date()));
-  const [when, setWhen] = useState<When>(() => defaultWhen("daily", new Date()));
+  const [when, setWhen] = useState<When>(() => onceWhen() ?? defaultWhen("daily", new Date()));
   const pickMode = (m: Mode) => {
     setMode(m);
-    if (m !== "manual" && m !== "event") setWhen(defaultWhen(m === "daily" ? "daily" : m === "weekly" ? "weekly" : "hourly", new Date(), when));
+    if (m !== "manual" && m !== "event") setWhen(defaultWhen(m === "daily" ? "daily" : m === "weekly" ? "weekly" : m === "once" ? "once" : "hourly", new Date(), when));
   };
   const save = async () => {
     const clock = mode === "manual" ? { schedule: null, scheduleText: "بكبسة مني", kind: "manual" } : { schedule: toCron(when, new Date()), scheduleText: whenWords(when), kind: "recurring" };
     // «لما …» is written on the start piece; leaving it for a clock takes it off
-    const body = mode === "event" ? { event: ev } : { ...clock, ...(current ? { event: null } : {}) };
+    // «مرة وحدة»: the day and the hour, as an instant on the Amman clock; every other way of changing the time takes the moment off
+    const once = when.kind === "once" ? ammanInstant(when.date, when.time) : null;
+    const body = mode === "event" ? { event: ev } : mode === "once" ? { kind: "once", schedule: null, runsAt: once?.toISOString() ?? null, scheduleText: whenWords(when), ...(current ? { event: null } : {}) } : { ...clock, runsAt: null, ...(current ? { event: null } : {}) };
+    if (mode === "once" && (!once || once.getTime() <= Date.now())) return toast("هالموعد فات — اختار يوم وساعة جاية", "error");
     if (mode === "event") {
       const bad = validateEvent(ev);
       if (bad) return toast(bad, "error");
-    } else if (mode !== "manual" && !clock.schedule) return toast("الوقت مش مضبوط — راجع الساعات", "error");
+    } else if (mode !== "manual" && mode !== "once" && !clock.schedule) return toast("الوقت مش مضبوط — راجع الساعات", "error");
     setBusy(true);
     try {
       const r = await callJson<Answer>(`/api/workflow/${encodeURIComponent(jobKey)}`, { method: "PATCH", body });
@@ -178,6 +186,7 @@ export function ChangeTimeSheet({ jobKey, open, onClose, current = null }: { job
               { value: "daily", label: "كل يوم" },
               { value: "weekly", label: "أيام معيّنة" },
               { value: "hourly", label: "كل كم ساعة" },
+              { value: "once", label: "مرة وحدة" },
               { value: "event", label: "لما يصير شي" },
               { value: "manual", label: "بكبسة مني" },
             ]}
