@@ -7,6 +7,7 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { Pill } from "@/components/ui/pill";
 import { durationOf, RANGE_WORD, stampOf, TABLE_TONE, TABLE_WORD, type TableRange, type TableRow, type TableState } from "@/core/run-table";
+import { costText } from "@/core/brain";
 import type { RunTableView } from "@/lib/run-table";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +66,8 @@ export function RunTable({ view, path, keep, variant }: RunTableProps) {
     { key: "start", header: "البدء", cell: (r) => <span className={cn("whitespace-nowrap text-sm", dim(r))}>{startText(r)}</span> },
     { key: "end", header: "الانتهاء", cell: (r) => <span className="whitespace-nowrap text-sm">{stampOf(r.ended)}</span> },
     { key: "dur", header: "المدة", cell: (r) => <span className="whitespace-nowrap text-sm">{durationOf(r.minutes)}</span> },
+    // the column is there only when something was paid for in these rows
+    ...(view.rows.some((r) => r.costUsd) ? [{ key: "cost", header: "الكلفة", cell: (r: TableRow) => <span dir="ltr" className="whitespace-nowrap text-sm tabular-nums">{costText(r.costUsd)}</span> }] : []),
   ];
 
   return (
@@ -143,7 +146,7 @@ export function RunTable({ view, path, keep, variant }: RunTableProps) {
                     <Badge r={r} />
                   </span>
                   <span className="block text-sm text-fg-muted">
-                    {r.state === "off" ? `${r.who} · مطفية` : [r.who, startText(r), ...(r.ended ? [`${r.state === "broke" ? "وقفت" : "خلصت"} ${stampOf(r.ended)}`] : []), ...(r.minutes === null ? [] : [durationOf(r.minutes)])].join(" · ")}
+                    {r.state === "off" ? `${r.who} · مطفية` : [r.who, startText(r), ...(r.ended ? [`${r.state === "broke" ? "وقفت" : "خلصت"} ${stampOf(r.ended)}`] : []), ...(r.minutes === null ? [] : [durationOf(r.minutes)]), ...(r.costUsd ? [costText(r.costUsd)] : [])].join(" · ")}
                   </span>
                   {r.broke ? <span className={cn("block break-words text-sm", r.state === "broke" ? "text-danger" : "text-warn")}>{r.broke}</span> : null}
                 </Link>

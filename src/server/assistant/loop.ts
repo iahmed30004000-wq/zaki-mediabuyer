@@ -169,7 +169,7 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
   let repaired = false;
   let steps = 0;
 
-  const absorb = (out: ToolOutput) => {
+  const absorb = (out: ToolOutput, opinion = false) => {
     for (const f of out.facts) {
       const k = `${f.source}|${f.label}|${f.value}`;
       if (seen.has(k)) continue;
@@ -178,7 +178,7 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
     }
     for (const s of out.sources) sources.set(s.id, s);
     artifacts.push(...(out.artifacts ?? []));
-    allowed.push(...numbersIn(out.data));
+    if (!opinion) allowed.push(...numbersIn(out.data));
   };
 
   const finish = (answer: string, stop: LoopStop, unsupported: string[] = []): LoopResult => {
@@ -252,7 +252,7 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
       for (let i = 0; i < uses.length; i++) if (!results[i]) results[i] = await execute(uses[i]!);
       const blocks: ToolResultBlock[] = uses.map((use, i) => {
         const { out, ms } = results[i]!;
-        absorb(out);
+        absorb(out, byName.get(use.name)?.opinion);
         log.push({ name: use.name, ok: !out.isError, ms });
         return { type: "tool_result", tool_use_id: use.id, content: resultText(scrubForModel(out.data)), ...(out.isError ? { is_error: true } : {}) };
       });

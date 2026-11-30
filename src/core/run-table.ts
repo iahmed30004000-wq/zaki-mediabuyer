@@ -37,6 +37,8 @@ export interface TableRow {
   ended: string | null;
   /** whole minutes; a run still going counts up to now */
   minutes: number | null;
+  /** what Claude was paid for this run (USD); null when nothing was */
+  costUsd?: number | null;
   href: string;
 }
 
@@ -153,6 +155,7 @@ function rowOfRun(job: TableJob, run: ViewRun, planned: string | null, input: Ta
     started,
     ended,
     minutes: started && ended ? minutesBetween(started, Date.parse(ended)) : started && state === "run" ? minutesBetween(started, input.now.getTime()) : null,
+    ...(run.costUsd ? { costUsd: run.costUsd } : {}),
     href: runHref(job.key, run.id),
   };
 }
@@ -210,8 +213,8 @@ export function countRows(rows: readonly TableRow[]): Record<TableState, number>
 const cell = (v: string): string => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
 
 export function tableCsv(rows: readonly TableRow[]): string {
-  const head = ["#", "المهمة", "مين", "فعّالة", "الحالة", "شو تعطّل", "الموعد", "البدء", "الانتهاء", "المدة"];
-  const lines = rows.map((r) => [r.number === null ? "" : String(r.number), r.name, r.who, r.enabled ? "✓" : "✗ مطفية", r.word, r.broke ?? "", stampOf(r.planned), stampOf(r.started), stampOf(r.ended), durationOf(r.minutes)]);
+  const head = ["#", "المهمة", "مين", "فعّالة", "الحالة", "شو تعطّل", "الموعد", "البدء", "الانتهاء", "المدة", "كلفة Claude $"];
+  const lines = rows.map((r) => [r.number === null ? "" : String(r.number), r.name, r.who, r.enabled ? "✓" : "✗ مطفية", r.word, r.broke ?? "", stampOf(r.planned), stampOf(r.started), stampOf(r.ended), durationOf(r.minutes), r.costUsd ? r.costUsd.toFixed(4) : ""]);
   // the mark at the start makes a spreadsheet read the Arabic as it is
   return `﻿${[head, ...lines].map((l) => l.map(cell).join(",")).join("\r\n")}\r\n`;
 }

@@ -81,6 +81,8 @@ export async function readJobs(): Promise<{ jobs: ViewJob[]; ids: Map<string, st
 }
 
 interface RunRow {
+  /** a Prisma decimal, or nothing */
+  costUsd?: unknown;
   id: string;
   workflowId: string;
   ref: string;
@@ -108,6 +110,7 @@ const asRun = (r: RunRow, jobKey: string, assignee: string | null = null): ViewR
   endReason: r.endReason,
   summary: r.summary,
   doneBy: r.doneBy,
+  ...(r.costUsd ? { costUsd: Number(r.costUsd) } : {}),
   nodeStates: (r.nodeStates as NodeStates) ?? {},
   assignee,
 });

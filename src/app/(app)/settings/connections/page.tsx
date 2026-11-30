@@ -1,5 +1,6 @@
 import { FoldCard } from "@/components/settings/fold-card";
 import { AnthropicLink } from "@/components/settings/anthropic-link";
+import { ClaudeCap } from "@/components/settings/claude-cap";
 import { ClaudeLink } from "@/components/settings/claude-link";
 import { ConnectionsPanel } from "@/components/settings/connections-panel";
 import { CouriersPanel } from "@/components/settings/couriers-panel";
@@ -48,6 +49,7 @@ export default async function ConnectionsPage() {
         <div className="grid gap-3 md:grid-cols-2">
           <AnthropicLink />
           <ClaudeLink mock={isDemo(process.env)} />
+          {isDemo(process.env) ? null : <ClaudeCap />}
         </div>
       </FoldCard>
       {isDemo(process.env) ? null : (

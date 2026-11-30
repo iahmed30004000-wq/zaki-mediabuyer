@@ -88,6 +88,8 @@ export interface AssistantTool<Ctx> {
   access: "read" | "write";
   /** what the panel says while it runs */
   status: string;
+  /** what it returns is somebody's judgement, not data: its numbers back nothing */
+  opinion?: boolean;
   run: (args: unknown, ctx: Ctx) => Promise<ToolOutput>;
 }
 
