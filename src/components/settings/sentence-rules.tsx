@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Clock, Copy, Gauge, OctagonX, Percent, Plus, Repeat, ShieldCheck, Trash2, UserX, CircleCheck, type LucideIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Ban, Clock, Copy, Gauge, Grab, OctagonX, Percent, Plus, Repeat, ShieldCheck, Trash2, UserX, CircleCheck, type LucideIcon } from "lucide-react";
 import { SlotSheet, type SlotTarget } from "@/components/tasks/slot-sheet";
 import { sentenceNodes } from "@/components/tasks/piece-words";
 import { Button } from "@/components/ui/button";
+import { MotionIcon, freshCatches } from "@/components/ui/motion";
 import { Select } from "@/components/ui/input";
 import { Piece, WordChip, type PieceFamily } from "@/components/ui/piece";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -13,13 +15,65 @@ import { Switch } from "@/components/ui/switch";
 import { Tap } from "@/components/ui/tap";
 import { useToast } from "@/components/ui/toast";
 import { BREAK_ACTIONS, FREE_PIECE, RULE_SHAPES, pieceContext, type RuleShape, type SlotSpec } from "@/core/pieces";
+import { catchClock, caughtToday, type RuleCatchesLive } from "@/core/rule-catches";
 import { findConflicts, renderRule, ruleSegments, toneOf, validateRule, type RuleLike } from "@/core/sentence-rules";
 import { callJson } from "@/lib/call";
+import { cn } from "@/lib/utils";
 import { buzz } from "@/lib/haptic";
 import type { PieceCatalog } from "@/server/lego";
 import type { RuleView } from "@/server/sentence-rules";
 
 const ICON: Record<string, LucideIcon> = { ban: Ban, banact: UserX, once: Repeat, halt: OctagonX, must: CircleCheck, mix: Percent, time: Clock, appr: ShieldCheck, limit: Gauge };
+/** The icons that exist in the kit's own list (`MotionIcon` draws them by name): the rest stay the plain icon until the list has them. */
+const MOTION_NAME: Record<string, string> = { once: "Repeat", appr: "ShieldCheck", limit: "Gauge" };
+
+/**
+ * The icon of a rule as the piece draws it. A rule that is ON gets the scan sweep: a slow band of light that passes over the icon and rests (the icon's own move is `MotionIcon`'s).
+ * Built once per kind and state, so the piece keeps the same component between renders.
+ */
+function ruleIcon(kind: string, Base: LucideIcon, on: boolean): LucideIcon {
+  const name = MOTION_NAME[kind];
+  const Inner = ({ className }: { className?: string }) => (
+    <span className="absolute inset-0 grid place-items-center overflow-hidden rounded-xl">
+      {name ? <MotionIcon icon={name} active={on} className={cn("rm-ic", className)} /> : <Base aria-hidden className={cn("rm-ic", className)} />}
+      {on ? <i aria-hidden className="rm-sweep pointer-events-none absolute inset-y-0 left-0 w-2/5" /> : null}
+    </span>
+  );
+  return Inner as unknown as LucideIcon;
+}
+const RULE_ICON: Record<string, { on: LucideIcon; off: LucideIcon }> = Object.fromEntries(Object.entries(ICON).map(([k, Base]) => [k, { on: ruleIcon(k, Base, true), off: ruleIcon(k, Base, false) }]));
+
+const POLL_MS = 5_000;
+const CHIP_MS = 2_600;
+const CAUGHT_MS = 900;
+
+async function fetchCatches(): Promise<RuleCatchesLive> {
+  const r = await callJson<RuleCatchesLive>("/api/rules/catches", { cache: "no-store" });
+  if (!r.ok || !r.data) throw new Error(r.error ?? "ما قدرنا نقرا سجل القواعد");
+  return r.data;
+}
+
+/** «مسكت N اليوم»: the number rolls up when it changes. «—» when the count is not known (never a made-up zero). */
+function Hits({ n, on }: { n: number | undefined; on: boolean }) {
+  const prev = useRef<number | undefined>(n);
+  const rolled = n !== undefined && prev.current !== undefined && prev.current !== n;
+  useEffect(() => {
+    prev.current = n;
+  }, [n]);
+  if (!on) return <>موقّفة</>;
+  if (n === undefined) return <span title="الرقم من سجل التشغيل">—</span>;
+  if (n === 0) return <>ما انكسرت اليوم</>;
+  return (
+    <span title="من سجل التشغيل، اليوم">
+      مسكت{" "}
+      <span key={n} className={cn("inline-block tabular-nums", rolled && "rm-roll")}>
+        {n}
+      </span>{" "}
+      اليوم
+    </span>
+  );
+}
+
 const FAMILY: Record<string, PieceFamily> = { red: "ruleRed", green: "ruleGreen", gold: "ruleGold" };
 const THEN_SPEC: SlotSpec = { key: "then", type: "pick", label: "وإذا انكسرت؟", options: BREAK_ACTIONS, closed: true };
 
@@ -44,6 +98,47 @@ export function SentenceRules({ initial, catalog, tasks, canEdit }: { initial: R
   const [problem, setProblem] = useState<string | null>(null);
   const [undo, setUndo] = useState<RuleView | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // THE RULES AT WORK — the run log, not a show: the rules that really caught something (asked every 5 s, only while the tab is on screen)
+  const anyOn = rules.some((r) => r.enabled);
+  const live = useQuery({ queryKey: ["rule-catches"], queryFn: fetchCatches, enabled: anyOn, staleTime: 4_000, refetchInterval: POLL_MS, refetchIntervalInBackground: false });
+  const played = useRef(new Set<string>());
+  const timers = useRef(new Set<number>());
+  const rulesRef = useRef(rules);
+  rulesRef.current = rules;
+  const [chips, setChips] = useState<Record<string, { id: string; message: string }>>({});
+  const [caught, setCaught] = useState<Record<string, string>>({});
+  const [ticked, setTicked] = useState<string | null>(null);
+  useEffect(() => {
+    const d = live.data;
+    if (!d) return;
+    const fresh = freshCatches(d.catches, Date.parse(d.now), played.current);
+    if (!fresh.length) return;
+    const later = (fn: () => void, ms: number) => {
+      const t = window.setTimeout(() => {
+        timers.current.delete(t);
+        fn();
+      }, ms);
+      timers.current.add(t);
+    };
+    const without = <T,>(m: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(m).filter(([k]) => k !== key));
+    for (const c of fresh) {
+      played.current.add(c.id);
+      const rule = rulesRef.current.find((r) => r.id === c.rule || (!!r.key && r.key === c.rule));
+      if (!rule) continue;
+      setChips((m) => ({ ...m, [rule.id]: { id: c.id, message: c.message } }));
+      setCaught((m) => ({ ...m, [rule.id]: c.id }));
+      later(() => setChips((m) => (m[rule.id]?.id === c.id ? without(m, rule.id) : m)), CHIP_MS);
+      later(() => setCaught((m) => (m[rule.id] === c.id ? without(m, rule.id) : m)), CAUGHT_MS);
+    }
+    setTicked(fresh[fresh.length - 1]!.id);
+  }, [live.data]);
+  useEffect(() => {
+    const all = timers.current;
+    return () => all.forEach((t) => window.clearTimeout(t));
+  }, []);
+  const newest = live.data?.catches[0] ?? null;
+  const tickNew = !!newest && ticked === newest.id;
 
   const scopeName = (scope: string) => (scope === "all" ? "كل المهام" : (tasks.find((t) => t.key === scope)?.name ?? scope));
 
@@ -144,30 +239,51 @@ export function SentenceRules({ initial, catalog, tasks, canEdit }: { initial: R
 
   return (
     <section aria-label="قواعد بجمل" className="space-y-3" data-tour="sentences">
+      {anyOn ? (
+        <div role="status" aria-live="polite" className="relative flex items-center gap-2.5 overflow-hidden rounded-xl border border-border bg-surface-1 px-3.5 py-2.5 text-sm font-bold">
+          <ShieldCheck className="size-5 shrink-0 text-ok" aria-hidden />
+          <span key={tickNew ? newest.id : "idle"} className={cn("min-w-0 flex-1 truncate", tickNew && "rm-tick")}>
+            {newest ? `${catchClock(newest.at)} · ${newest.message}` : "القواعد بتحرس كل تشغيل"}
+          </span>
+          {tickNew ? <span key={`ring-${newest.id}`} aria-hidden className="rm-ring pointer-events-none absolute inset-0 rounded-xl ring-2 ring-inset ring-ok" /> : null}
+        </div>
+      ) : null}
       {rules.length ? (
         <div className="space-y-5">
-          {rules.map((r) => {
+          {rules.map((r, i) => {
             const { verb, children, tail } = chipsFor(r.kind, r.segs, r.then, r.id);
-            const Icon = ICON[r.kind] ?? Ban;
+            const icons = RULE_ICON[r.kind] ?? RULE_ICON.ban!;
+            const chip = chips[r.id];
             return (
-              <Piece
-                key={r.id}
-                family={FAMILY[toneOf(r.kind)] ?? "ruleGold"}
-                icon={Icon}
-                verb={verb}
-                state={r.enabled ? "resting" : "off"}
-                tail={
-                  <>
-                    {tail}
-                    {r.scope !== "all" ? <span className="ms-2 text-sm opacity-90">· على «{scopeName(r.scope)}» بس</span> : null}
-                  </>
-                }
-                onTap={canEdit ? () => setOpen(r) : undefined}
-                aside={canEdit ? <Switch checked={r.enabled} label={r.enabled ? "طفّي القاعدة" : "شغّل القاعدة"} onCheckedChange={(on) => void patch(r.id, { enabled: on })} /> : undefined}
-                label={renderRule(r.kind, r.segs, ctx)}
-              >
-                {children}
-              </Piece>
+              <div key={r.id} className={cn("rm-rule relative rounded-2xl", caught[r.id] && "caught")} style={{ ["--rm-delay" as string]: `${((i * 1.4) % 5.5).toFixed(1)}s` }}>
+                {chip ? (
+                  <span key={chip.id} className="rm-grab absolute start-3 -top-4 z-20 flex max-w-[80%] items-center gap-1.5 rounded-full bg-fg px-3 py-0.5 text-sm font-bold text-surface shadow-key">
+                    <Grab className="size-4 shrink-0 text-warn" aria-hidden />
+                    <span className="truncate">{chip.message}</span>
+                  </span>
+                ) : null}
+                {caught[r.id] ? <span key={caught[r.id]} aria-hidden className="rm-ring pointer-events-none absolute inset-0 z-10 rounded-2xl ring-[3px] ring-warn" /> : null}
+                <Piece
+                  family={FAMILY[toneOf(r.kind)] ?? "ruleGold"}
+                  icon={r.enabled ? icons.on : icons.off}
+                  verb={verb}
+                  state={r.enabled ? "resting" : "off"}
+                  tail={
+                    <>
+                      {tail}
+                      {r.scope !== "all" ? <span className="ms-2 text-sm opacity-90">· على «{scopeName(r.scope)}» بس</span> : null}
+                    </>
+                  }
+                  onTap={canEdit ? () => setOpen(r) : undefined}
+                  aside={canEdit ? <Switch checked={r.enabled} label={r.enabled ? "طفّي القاعدة" : "شغّل القاعدة"} onCheckedChange={(on) => void patch(r.id, { enabled: on })} /> : undefined}
+                  label={renderRule(r.kind, r.segs, ctx)}
+                >
+                  {children}
+                </Piece>
+                <span className="absolute -bottom-2.5 end-16 z-10 rounded-full bg-surface-1 px-2 text-sm font-extrabold text-fg ring-1 ring-border">
+                  <Hits n={caughtToday(live.data?.today, r)} on={r.enabled} />
+                </span>
+              </div>
             );
           })}
         </div>
