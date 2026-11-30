@@ -5,6 +5,7 @@
  * separate process, picks it up within `RELOAD_MS`. Tokens of our own systems (OMS · replies · Workspace) are minted by the system that owns the data, on its
  * «توكنات الأنظمة» page (scopes + expiry), and pasted here like any other key. No value is ever returned to a browser or written to a log: the view carries «محفوظ ✓ · آخر 4».
  */
+import { randomBytes } from "node:crypto";
 import { applyOverlay, checkValue, fieldOf, isSecretField, last4Of, newOverlay, originOf, pairedSecrets, ROWS, rowOf, sourceOf, type ConnField, type OverlayState } from "@/core/connections";
 import { isLinked } from "@/core/readiness";
 import type { ConnStatus } from "@/core/connection-status";
@@ -135,6 +136,16 @@ export async function saveField(name: string, raw: unknown, userId: string): Pro
   const data = secret ? { secret: true, valueEnc: sealSecret(name, checked.value), valuePlain: null, last4, updatedBy: userId } : { secret: false, valueEnc: null, valuePlain: checked.value, last4: null, updatedBy: userId };
   await db.connectionSetting.upsert({ where: { name }, create: { name, ...data }, update: data });
   await reloadOverlay();
+  // Telegram: the first time the bot's key is saved, its webhook secret is made too (32 random bytes) — the owner never has to invent one
+  if (name === "TELEGRAM_BOT_TOKEN" && secret && !process.env.TELEGRAM_WEBHOOK_SECRET?.trim()) {
+    const made = randomBytes(32).toString("hex");
+    await db.connectionSetting.upsert({
+      where: { name: "TELEGRAM_WEBHOOK_SECRET" },
+      create: { name: "TELEGRAM_WEBHOOK_SECRET", secret: true, valueEnc: sealSecret("TELEGRAM_WEBHOOK_SECRET", made), valuePlain: null, last4: made.slice(-4), updatedBy: userId },
+      update: {},
+    });
+    await reloadOverlay();
+  }
   // R-26: a new OMS address or token wipes the OMS's bad record (failures before this moment are not counted) and the worker pulls at its next turn
   // (bookkeeping only: saving the value must never fail because of it)
   if (name === "OMS_BASE_URL" || name === "OMS_TOKEN") await setSetting("oms.linkedAt", new Date().toISOString(), userId).catch(() => undefined);

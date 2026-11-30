@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { safeFetch } from "@/lib/call";
 
-/** «سجّل الربط مع تيليجرام» and «افحصه» for Telegram's «اوقف»: the site does it with the keys it already has — nobody types a token. */
+/** «سجّل الربط مع تيليجرام» and «افحصه» for Telegram's «اوقف»: the site does it with the keys already saved in «الإعدادات ← الربط ← تيليجرام» (D136). */
 export function TelegramHook() {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
