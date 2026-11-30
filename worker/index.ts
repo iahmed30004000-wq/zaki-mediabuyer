@@ -87,6 +87,8 @@ import { realDoorDeps, syncWorkspace } from "../src/server/workspace";
 import { runWatchdog } from "../src/jobs/watchdog";
 import { weeklyCleanup } from "../src/jobs/cleanup";
 import { db } from "../src/server/db";
+import { courierSlot } from "../src/core/couriers";
+import { runCourierCheck } from "../src/jobs/courier-check";
 
 const DAY = 86_400_000;
 
@@ -146,6 +148,9 @@ export async function tick(now = new Date()) {
   await runOnce("truth.currency", "v1", () => rebuildTruth(now), { retries: 3 });
   if (t.minute >= 10) await runOnce("truth.compute", `${t.date}T${t.hour}`, () => computeTruthDays(utcDay(yesterday), utcDay(t.date), now));
   if (t.minute >= 15) await runOnce("rules", `${t.date}T${t.hour}`, () => runRules(now));
+  // A8: every two hours 11:00–21:00, each parcel «shipped» for a day with no change is read once at its courier
+  const cslot = courierSlot(t.date, t.hour);
+  if (cslot && t.minute >= 20) await runOnce("courier.check", cslot, () => runCourierCheck(now));
   const quarter = `${t.date}T${String(t.hour).padStart(2, "0")}:${String(Math.floor(t.minute / 15) * 15).padStart(2, "0")}`;
   await runOnce("creative.intake", quarter, async () => {
     const drive = driveFromEnv();

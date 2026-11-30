@@ -15,6 +15,10 @@ const SCOPE_AR: Record<string, string> = {
   "orders.attribution.read": "قراءة مصدر الطلبات وحالتها",
 };
 
+const ANSWERED = /OMS (\/[a-z/_-]+) answered (\d{3})(?: \(([A-Z_]+)(?: ([a-z._]+))?\))?/.source;
+/** The scope the OMS named, else the one the door needs. */
+const neededScope = (path: string, scope: string | undefined): string => scope ?? (path.startsWith("/orders") ? "orders.attribution.read" : "products.economics.read");
+
 const FIELD_AR: Record<string, string> = {
   items: "قائمة العناصر",
   order_id: "رقم الطلب",
@@ -42,13 +46,19 @@ function schemaField(raw: string): string | null {
 export function omsErrorSentence(raw: string | null | undefined): string {
   const t = (raw ?? "").trim();
   if (!t) return "ما انعرف السبب";
-  const answered = /OMS (\/[a-z/_-]+) answered (\d{3})(?: \(([A-Z_]+)(?: ([a-z._]+))?\))?/.exec(t);
+  const refusals = [...t.matchAll(new RegExp(ANSWERED, "g"))];
+  // two permissions missing are said together: fixing one alone would only show the other an hour later
+  if (refusals.length > 1 && refusals.every((m) => m[2] === "403")) {
+    const names = [...new Set(refusals.map((m) => `«${SCOPE_AR[neededScope(m[1]!, m[4])] ?? "صلاحية القراءة"}»`))];
+    return `التوكن ناقصه ${names.join(" و")} — ضيفهم من ${TOKENS}`;
+  }
+  const answered = new RegExp(ANSWERED).exec(t);
   if (answered) {
     const [, path, status, , scope] = answered;
     const door = path!.startsWith("/orders") ? "الطلبات" : "المنتجات";
     if (status === "401") return `نظام الطلبات رفض التوكن (غلط أو انتهى) — اعمل توكن جديد من ${TOKENS} والصقه بـ ${ROW}`;
     if (status === "403") {
-      const needed = scope ?? (door === "الطلبات" ? "orders.attribution.read" : "products.economics.read");
+      const needed = neededScope(path!, scope);
       return `التوكن ما إله صلاحية لباب ${door}: ناقصه «${SCOPE_AR[needed] ?? "صلاحية القراءة"}» — ضيفها من ${TOKENS}`;
     }
     if (status === "404") return `باب ${door} مش موجود بهالعنوان — راجع «عنوان الـOMS» بـ ${ROW}`;
