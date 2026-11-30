@@ -108,6 +108,7 @@ describe("loadSourceFacts — read once, nothing made up", () => {
       spendYesterday: true,
       omsLinked: true,
       omsLastPullAt: "2026-11-22T06:02:00.000Z",
+      omsProblem: null,
       productsWithoutBreakeven: 1,
       unmappedFolders: 3,
       productsWithoutName: 1,

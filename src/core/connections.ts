@@ -33,7 +33,7 @@ export const ROWS: readonly ConnRow[] = [
     kind: "external",
     fields: [{ name: "META_SYSTEM_USER_TOKEN", label: "توكن المستخدم النظامي", kind: "secret", hint: "من Business Settings ← System Users. بيظهر مرة وحدة عند ميتا." }],
     testable: true,
-    note: "قفل الكتابة على ميتا (وضع الكتابة والتحقق) بيضل بـ Coolify بقرارك.",
+    note: "قفل الكتابة على ميتا (وضع الكتابة والتحقق) بيضل بإعدادات الخادم بقرارك.",
   },
   {
     key: "drive",
@@ -94,7 +94,7 @@ export const ROWS: readonly ConnRow[] = [
     testable: true,
     note: "بلا هالست ما بتوصل إشعارات للجوال: بتضل بالجرس بالموقع بس (وتيليجرام لو مربوط). كل القيم بتنلصق هون بالموقع، مش بإعدادات السيرفر.",
   },
-  { key: "telegram", title: "تيليجرام", kind: "info", fields: [], testable: false, note: "التنبيهات وتقرير الصبح لسا بتنبعت من بوت الموقع نفسه، ومفاتيحه (TELEGRAM_BOT_TOKEN · TELEGRAM_OWNER_CHAT_ID) بتنكتب بـ Coolify مش من هون. بعد ما ينتقل الإرسال إلى الـOMS (`/api/v1/notify`) بيصير عنده البوت." },
+  { key: "telegram", title: "تيليجرام", kind: "info", fields: [], testable: false, note: "التنبيهات وتقرير الصبح لسا بتنبعت من بوت الموقع نفسه، ومفاتيحه (TELEGRAM_BOT_TOKEN · TELEGRAM_OWNER_CHAT_ID) بتنكتب بإعدادات الخادم مش من هون. بعد ما ينتقل الإرسال إلى الـOMS (`/api/v1/notify`) بيصير عنده البوت." },
   { key: "hermes", title: "هيرمز", kind: "info", fields: [], testable: false, note: "هيرمز هو اللي بيسحب منّا بتوكن بنعمله هون من «الفريق ← توكنات الوكلاء». ما في شي يتكتب بهالسطر." },
   { key: "assistant", title: "مفتاح الذكاء الاصطناعي (Claude)", kind: "info", fields: [], testable: false, note: "من «ربط مفتاح Claude» تحت." },
 ];

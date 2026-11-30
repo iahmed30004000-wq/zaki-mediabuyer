@@ -12,6 +12,7 @@ type Tone = "ok" | "warn" | "danger" | "muted";
 function verdict(r: ReadinessRow): { tone: Tone; word: string } {
   if (r.later && !r.linked) return { tone: "muted", word: "بعدين" };
   if (!r.linked) return { tone: "warn", word: "ناقص" };
+  if (r.broken) return { tone: "danger", word: "مفصول" };
   if (r.last.trial) return { tone: "warn", word: "تجربة بس" };
   if (r.last.at && r.last.ok === false) return { tone: "danger", word: "آخر نداء فشل" };
   if (r.last.at) return { tone: "ok", word: "اشتغل" };
@@ -25,7 +26,7 @@ const TONE: Record<Tone, string> = { ok: "text-ok", warn: "text-warn", danger: "
  * call last happen and how did it end. Under the demo nothing here is a real call; the banner says so.
  */
 export function ReadinessPanel({ data }: { data: Readiness }) {
-  const linked = data.rows.filter((r) => r.linked).length;
+  const linked = data.rows.filter((r) => r.linked && !r.broken).length;
   return (
     <section aria-labelledby="readiness-title" className="space-y-3 rounded-card border border-border bg-surface-1 p-4 shadow-card sm:p-5" data-tour="readiness">
       <div>
@@ -55,6 +56,7 @@ export function ReadinessPanel({ data }: { data: Readiness }) {
                 <span className={cn("shrink-0 text-sm font-medium", TONE[v.tone])}>{v.word}</span>
               </div>
               <p className="text-sm text-fg-muted">{r.why}{r.writes ? " · بيكتب برّا" : ""}</p>
+              {r.broken ? <p className="text-sm text-danger">{r.broken}</p> : null}
               {r.missing.length ? (
                 <p className="flex flex-wrap items-center gap-1 text-sm text-fg-muted">
                   ناقص:

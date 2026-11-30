@@ -6,7 +6,8 @@
 import { addDays, ammanKey, keyMs } from "@/core/dates";
 import { isDemo } from "@/core/readiness";
 import type { SourceFacts } from "@/core/numbers-readiness";
-import { lastOmsSync } from "@/jobs/oms-health";
+import { lastOmsSync, omsLastProblem } from "@/jobs/oms-health";
+import { omsErrorSentence } from "@/core/oms-error";
 import { metaToken } from "@/jobs/meta-sync";
 import { db } from "@/server/db";
 import { omsLinked } from "@/server/env";
@@ -31,11 +32,12 @@ export async function loadSourceFacts(opts: { now?: Date; products?: readonly { 
     metaToken().then((t) => t !== null, () => false),
     db.insightDaily.findFirst({ where: { date: yesterday }, select: { id: true } }),
     db.productDay.findFirst({ where: { date: yesterday, spend: { not: null } }, select: { id: true } }),
-    db.jobRun.findMany({ where: { job: "oms.sync" }, orderBy: { startedAt: "desc" }, take: 48, select: { status: true, startedAt: true, finishedAt: true, stats: true } }),
+    db.jobRun.findMany({ where: { job: "oms.sync" }, orderBy: { startedAt: "desc" }, take: 48, select: { status: true, startedAt: true, finishedAt: true, stats: true, error: true } }),
     db.jobRun.findFirst({ where: { job: "drive.library", status: "ok" }, orderBy: { startedAt: "desc" }, select: { stats: true } }),
     db.stockSnapshot.findFirst({ where: { at: { gte: new Date(now.getTime() - 24 * 3_600_000) } }, select: { id: true } }),
     db.jobRun.findFirst({ where: { job: "meta.sync", status: "ok" }, orderBy: { startedAt: "desc" }, select: { finishedAt: true, startedAt: true } }),
   ]);
+  const problem = omsLastProblem(oms);
   const folders = (drive?.stats as { unmappedFolders?: unknown } | null)?.unmappedFolders;
   return {
     now: now.toISOString(),
@@ -44,6 +46,7 @@ export async function loadSourceFacts(opts: { now?: Date; products?: readonly { 
     spendYesterday: !!insight || !!pushed,
     omsLinked: omsLinked(),
     omsLastPullAt: lastOmsSync(oms)?.toISOString() ?? null,
+    omsProblem: problem ? omsErrorSentence(problem.error) : null,
     productsWithoutBreakeven: gaps.withoutBreakeven,
     unmappedFolders: Array.isArray(folders) ? folders.length : 0,
     productsWithoutName: gaps.withoutName,

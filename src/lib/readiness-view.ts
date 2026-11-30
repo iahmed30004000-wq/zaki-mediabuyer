@@ -9,6 +9,9 @@ import { metaToken } from "@/jobs/meta-sync";
 import { assistantConfigured, externalModelsOff } from "@/server/assistant/config";
 import { db } from "@/server/db";
 import { envProblems, type EnvProblem } from "@/core/env-check";
+import { jobReason, ROW_JOBS, withoutCoolify, type ConnStatus } from "@/core/connection-status";
+import { rowOf } from "@/core/connections";
+import { connectionStatuses } from "@/server/connection-status";
 
 export interface LastCall {
   /** ISO time of the last real call, or null when there never was one */
@@ -22,6 +25,8 @@ export interface LastCall {
 }
 
 export interface ReadinessRow {
+  /** A2: the keys are there but the last test or pull failed — why */
+  broken?: string | null;
   key: string;
   label: string;
   why: string;
@@ -43,8 +48,11 @@ export interface Readiness {
   metaWrite: { mode: "dry_run" | "live"; line: string };
 }
 
+/** An integration that is a part of one connection row. */
+const ROW_OF: Record<string, string> = { metaWrite: "meta", driveLibrary: "drive", studioDrive: "drive" };
+
 const NONE: LastCall = { at: null, ok: null, what: null };
-const short = (s: string | null | undefined, n = 140) => (s ? s.replace(/\s+/g, " ").slice(0, n) : null);
+const short = (s: string | null | undefined, n = 200) => (s ? withoutCoolify(s.replace(/\s+/g, " ")).slice(0, n) : null);
 
 /** The newest worker run of these jobs that really did something: it failed, or it finished without saying «skipped». */
 async function lastJob(jobs: string[]): Promise<LastCall> {
@@ -55,7 +63,8 @@ async function lastJob(jobs: string[]): Promise<LastCall> {
     if (skipped || !r.finishedAt) continue;
     // a run that only recorded what it WOULD have sent (dry-run) is a trial, not a real call
     if (r.status === "ok" && (r.stats as { dryRun?: unknown } | null)?.dryRun === true) return { at: r.finishedAt.toISOString(), ok: null, what: "تجربة: ما انبعت شي لميتا", trial: true };
-    return { at: r.finishedAt.toISOString(), ok: r.status === "ok", what: r.status === "ok" ? r.job : short(r.error) };
+    const row = Object.keys(ROW_JOBS).find((k) => ROW_JOBS[k]!.includes(r.job));
+    return { at: r.finishedAt.toISOString(), ok: r.status === "ok", what: r.status === "ok" ? r.job : row ? jobReason(row, r.error, rowOf(row)!.title) : short(r.error) };
   }
   return NONE;
 }
@@ -99,6 +108,7 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
   const token = await metaToken().then((t) => t !== null, () => false);
   const gate = metaWriteGate(env, token);
   const rows: ReadinessRow[] = [];
+  const statuses: Record<string, ConnStatus> = await connectionStatuses().catch(() => ({}));
   for (const i of INTEGRATIONS) {
     let missing = missingGroups(i, env);
     // the token may be the encrypted connection in the database
@@ -118,7 +128,10 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
     } catch {
       last = NONE;
     }
-    rows.push({ key: i.key, label: i.label, why: i.why, writes: i.writes, later: !!i.later, linked: missing.length === 0, missing, last });
+    // A2: the same «مفصول» the connection row says, on the same facts
+    const status = statuses[ROW_OF[i.key] ?? i.key];
+    const broken = missing.length === 0 && status?.state === "failed" ? status.reason : null;
+    rows.push({ key: i.key, label: i.label, why: i.why, writes: i.writes, later: !!i.later, linked: missing.length === 0, missing, last, broken });
   }
   const line =
     gate.mode === "live" ? "حقيقية — كل قرار بيوصل لميتا" : gate.error ? gate.error : "تجريبية (dry-run) — كل قرار بيسجّل شو كان رح ينبعت وما بينبعت. بتتفتح بـ META_WRITE_MODE=live و META_LIVE_VERIFIED=1 بعد فحص الحساب التجريبي";

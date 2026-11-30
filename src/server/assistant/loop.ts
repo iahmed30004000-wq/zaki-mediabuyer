@@ -78,7 +78,7 @@ export function toAssistantError(e: unknown): AssistantError {
   const err = e as { status?: number; name?: string; message?: string; error?: { error?: { message?: string } } } | null;
   const status = typeof err?.status === "number" ? err.status : 0;
   const text = `${err?.message ?? ""} ${err?.error?.error?.message ?? ""}`.toLowerCase();
-  if (status === 401 || status === 403) return new AssistantError(502, "مفتاح Claude مش مقبول — تأكد من ANTHROPIC_API_KEY بـ Coolify.", "auth");
+  if (status === 401 || status === 403) return new AssistantError(502, "مفتاح Claude مش مقبول — راجعه من الإعدادات ← الربط ← «ربط Claude».", "auth");
   if (status === 429) return new AssistantError(503, "في ضغط على Claude هلأ — جرّب بعد شوي.", "rate");
   if (status === 404) return new AssistantError(502, "الموديل المطلوب مش موجود عند Claude — راجع ASSISTANT_MODEL.", "model");
   if (status === 400 && /credit|balance|billing/.test(text)) return new AssistantError(502, "رصيد حساب Claude خلص — اشحنه من لوحة Anthropic وجرّب.", "billing");

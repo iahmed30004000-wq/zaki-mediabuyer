@@ -9,6 +9,8 @@
  * account, so the first real write can only land there (docs/LIVE_CHECKS.md).
  */
 
+import { fieldOf, rowOfField } from "./connections";
+
 export type Env = Record<string, string | undefined>;
 
 export interface Integration {
@@ -61,11 +63,20 @@ export function missingGroups(i: Integration, env: Env = process.env): string[] 
 
 export const isLinked = (key: string, env: Env = process.env): boolean => missingGroups(integrationOf(key), env).length === 0;
 
-/** «تيليجرام مش مربوط — ناقص: TELEGRAM_BOT_TOKEN و TELEGRAM_OWNER_CHAT_ID. ضيفهم بـ Coolify.» — or null when it is linked. */
+/**
+ * What is missing and WHERE it is pasted (A2/A3): a key that has a box on the site is named by that box — «ميتا (قراءة) مش مربوط — ناقص: «توكن المستخدم
+ * النظامي». الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)».» — and only one without a box is named as a server setting. Null when it is linked.
+ */
 export function missingText(key: string, env: Env = process.env): string | null {
   const i = integrationOf(key);
-  const m = missingGroups(i, env);
-  return m.length ? `${i.label} مش مربوط — ناقص: ${m.join(" و ")}. ضيف${m.length > 1 ? "هم" : "ه"} بـ Coolify.` : null;
+  const groups = i.needs.filter((g) => !g.some((n) => has(env, n)));
+  if (!groups.length) return null;
+  const boxes = groups.map((g) => g.map((n) => ({ field: fieldOf(n), row: rowOfField(n) })).find((x) => x.field && x.row));
+  if (boxes.every(Boolean)) {
+    const rows = [...new Set(boxes.map((b) => `«${b!.row!.title}»`))];
+    return `${i.label} مش مربوط — ناقص: ${boxes.map((b) => `«${b!.field!.label}»`).join(" و ")}. الصق${groups.length > 1 ? "هم" : "ه"} بالإعدادات ← الربط ← سطر ${rows.join(" و ")}.`;
+  }
+  return `${i.label} مش مربوط — ناقص: ${missingGroups(i, env).join(" و ")}. ${groups.length > 1 ? "بينحطوا" : "بينحط"} بإعدادات الخادم.`;
 }
 
 /** Thrown where a path would otherwise do nothing, or pretend. Its message is the sentence for the owner. */
@@ -117,6 +128,6 @@ export interface WriteGate {
 export function metaWriteGate(env: Env = process.env, hasToken: boolean = has(env, "META_SYSTEM_USER_TOKEN")): WriteGate {
   if (env.META_WRITE_MODE !== "live") return { mode: "dry_run", error: null };
   if (env.META_LIVE_VERIFIED !== "1") return { mode: "dry_run", error: "الكتابة على ميتا مقفولة: META_WRITE_MODE=live موجود بس META_LIVE_VERIFIED=1 مش محطوط. حطّه لما تقرّر تسمح بالكتابة الحقيقية — وأول فحص لازم يكون على حساب إعلاني تجريبي بتوكن مش شايف غيره (docs/LIVE_CHECKS.md)" };
-  if (!hasToken) return { mode: "dry_run", error: "الكتابة على ميتا ما بتمشي — ناقص META_SYSTEM_USER_TOKEN (ضيفه بـ Coolify)" };
+  if (!hasToken) return { mode: "dry_run", error: "الكتابة على ميتا ما بتمشي — ناقص META_SYSTEM_USER_TOKEN (الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)»)" };
   return { mode: "live", error: null };
 }

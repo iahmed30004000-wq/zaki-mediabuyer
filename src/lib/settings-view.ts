@@ -112,7 +112,7 @@ function link(key: string, label: string, configured: boolean, at: Date | null, 
 }
 
 async function assistantLink(): Promise<SourceHealth> {
-  if (!(await assistantConfigured())) return { key: "assistant", label: "المساعد الذكي (Claude)", state: "off", detail: "مش مربوط — اربط المفتاح من «ربط مفتاح Claude» تحت، أو ضيف ANTHROPIC_API_KEY بـ Coolify" };
+  if (!(await assistantConfigured())) return { key: "assistant", label: "المساعد الذكي (Claude)", state: "off", detail: "مش مربوط — اربط المفتاح من «ربط مفتاح Claude» تحت، أو ضيف ANTHROPIC_API_KEY بإعدادات الخادم" };
   if (externalModelsOff()) return { key: "assistant", label: "المساعد الذكي (Claude)", state: "late", detail: "المفتاح موجود، بس PRIVACY_MODE=internal_only مقفّله — غيّره لـ off" };
   return { key: "assistant", label: "المساعد الذكي (Claude)", state: "ok", detail: `موصول — ${assistantModel()}` };
 }
@@ -131,7 +131,7 @@ async function schedulerLink(): Promise<SourceHealth> {
 async function workspaceLink(): Promise<SourceHealth> {
   const label = "Zaki Workspace — مهام الفريق";
   const cfg = workspaceConfigFrom(process.env);
-  if (!cfg) return { key: "workspace", label, state: "off", detail: "مش مربوط — WORKSPACE_BASE_URL (https) وWORKSPACE_API_TOKEN بـ Coolify" };
+  if (!cfg) return { key: "workspace", label, state: "off", detail: "مش مربوط — الصق العنوان والتوكن بالإعدادات ← الربط ← «Zaki Workspace»" };
   const [sent, refused, at] = await Promise.all([db.task.count({ where: { wsId: { not: null } } }), db.task.count({ where: { wsError: { not: null }, wsId: null, archivedAt: null } }), lastSuccess("workspace.sync")]);
   if (!at) return { key: "workspace", label, state: "late", detail: "مربوط — لسا ما صارت أول مزامنة" };
   const late = Date.now() - at.getTime() > 30 * 60_000;
@@ -142,7 +142,7 @@ async function workspaceLink(): Promise<SourceHealth> {
 function stepRunnerLink(): SourceHealth {
   const c = siteConfigFrom(process.env);
   const label = "تنفيذ الخطوات من الموقع (n8n · HTTP)";
-  if (!c.n8nBase || !c.n8nSecret) return { key: "stepRunner", label, state: "off", detail: "مش مربوط — N8N_BASE_URL (https) وN8N_WEBHOOK_SECRET بـ Coolify" };
+  if (!c.n8nBase || !c.n8nSecret) return { key: "stepRunner", label, state: "off", detail: "مش مربوط — N8N_BASE_URL (https) وN8N_WEBHOOK_SECRET بإعدادات الخادم" };
   if (!c.n8nPaths.length && !c.httpHosts.length) return { key: "stepRunner", label, state: "late", detail: "مربوط، بس ما في ولا هدف مسموح — ضيف N8N_ALLOWED_PATHS أو STEP_HTTP_ALLOW" };
   return { key: "stepRunner", label, state: "ok", detail: `موصول — ${c.n8nPaths.length} webhook و${c.httpHosts.length} موقع مسموح` };
 }

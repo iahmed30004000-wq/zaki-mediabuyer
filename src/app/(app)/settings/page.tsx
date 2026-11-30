@@ -17,7 +17,7 @@ export default async function SettingsPage() {
   await requirePage("settings.view");
   const me = await currentCaller();
   const readiness = await loadReadiness().catch(() => null);
-  const linked = readiness ? readiness.rows.filter((r) => r.linked).length : null;
+  const linked = readiness ? readiness.rows.filter((r) => r.linked && !r.broken).length : null;
   return (
     <div className="space-y-3">
       <HashRedirect />

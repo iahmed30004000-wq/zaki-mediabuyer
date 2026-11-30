@@ -13,6 +13,7 @@ export interface RunRow {
   startedAt: Date;
   finishedAt?: Date | null;
   stats?: unknown;
+  error?: string | null;
 }
 
 export const STALE_AFTER_H = 3;
@@ -31,6 +32,17 @@ export function lastOmsSync(runs: RunRow[]): Date | null {
   return hit ? (hit.finishedAt ?? hit.startedAt) : null;
 }
 
+/** What the last pull that really asked the OMS ran into, as the adapter said it; null when it went through whole (audit fix A1). */
+export function omsLastProblem(runs: RunRow[]): { half: "orders" | "products" | "costs"; error: string } | null {
+  const last = [...runs].sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime()).find((r) => r.status === "failed" || isRealSync(r));
+  if (!last) return null;
+  if (last.status === "failed") return { half: "orders", error: last.error ?? "" };
+  const s = statsOf(last);
+  if (typeof s.productsError === "string") return { half: "products", error: s.productsError };
+  if (typeof s.costsRefused === "string") return { half: "costs", error: s.costsRefused };
+  return null;
+}
+
 /** How far back a pull reaches: the last 3 days, or — after an outage — back to a little before the last real pull, never more than 30 days. */
 export const OMS_PULL_DAYS = 3;
 export const OMS_PULL_MAX_DAYS = 30;
@@ -43,6 +55,9 @@ export function omsPullSince(now: Date, lastReal: Date | null): Date {
 
 /** The slot of the one pull that follows a (re)link: its own name, so the hour's slot (maybe already used by a «not linked» skip) does not hold it back. */
 export const linkSlot = (linkedAt: Date | null): string | null => (linkedAt ? `link-${linkedAt.getTime()}` : null);
+
+/** The slot of the one pull that follows a new version of the site: what failed on the old code is tried on the new one at once, not after its wait. */
+export const versionSlot = (version: string | null | undefined): string | null => (version?.trim() ? `version-${version.trim()}` : null);
 
 export function omsStale(last: Date | null, now: Date = new Date()): boolean {
   return !last || now.getTime() - last.getTime() > STALE_AFTER_H * HOUR;

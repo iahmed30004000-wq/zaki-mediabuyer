@@ -7,7 +7,9 @@
  */
 import { applyOverlay, checkValue, fieldOf, isSecretField, last4Of, newOverlay, originOf, pairedSecrets, ROWS, rowOf, sourceOf, type ConnField, type OverlayState } from "@/core/connections";
 import { isLinked } from "@/core/readiness";
+import type { ConnStatus } from "@/core/connection-status";
 import { audit } from "./audit";
+import { connectionStatuses } from "./connection-status";
 import { HttpError } from "./auth";
 import { db } from "./db";
 import { setSetting } from "./settings";
@@ -69,6 +71,8 @@ export interface RowView {
   kind: "external" | "internal" | "info";
   note?: string;
   linked: boolean;
+  /** A2: is it really connected — what the last test and the last pull said (null for an «info» row) */
+  status: ConnStatus | null;
   testable: boolean;
   fields: FieldView[];
 }
@@ -86,6 +90,7 @@ export async function connectionsView(): Promise<ConnectionsView> {
   const nameOf = new Map(users.map((u) => [u.id, u.name]));
   const savedNames = new Set(stored.map((r) => r.name));
   const st = state();
+  const statuses = await connectionStatuses();
   const rows: RowView[] = [];
   for (const row of ROWS) {
     const fields: FieldView[] = row.fields.map((f) => {
@@ -104,7 +109,7 @@ export async function connectionsView(): Promise<ConnectionsView> {
       }
       return view;
     });
-    rows.push({ key: row.key, title: row.title, kind: row.kind, note: row.note, linked: row.kind === "info" ? false : safeLinked(row.key), testable: row.testable, fields });
+    rows.push({ key: row.key, title: row.title, kind: row.kind, note: row.note, linked: row.kind === "info" ? false : safeLinked(row.key), status: statuses[row.key] ?? null, testable: row.testable, fields });
   }
   return { masterKey: masterKeyConfigured(), rows };
 }
@@ -152,8 +157,8 @@ async function unpairKeysIfHostChanges(name: string, next: string, userId: strin
   const fromEnv = paired.filter((p) => envOriginal(p)?.trim());
   const stored = new Set((await db.connectionSetting.findMany({ where: { name: { in: paired } }, select: { name: true } })).map((r) => r.name));
   const envOnly = fromEnv.filter((p) => !stored.has(p));
-  if (envOnly.length) throw new HttpError(409, `المفتاح (${envOnly.join(" · ")}) جاي من Coolify ومربوط بالعنوان القديم. غيّر العنوان والمفتاح سوا بـ Coolify، أو شيل المفتاح من Coolify وبعدها اكتبه هون.`);
-  if (fromEnv.length) throw new HttpError(409, `بـ Coolify في نسخة تانية من المفتاح (${fromEnv.join(" · ")}) مربوطة بالعنوان القديم — شيلها من Coolify قبل ما تغيّر العنوان.`);
+  if (envOnly.length) throw new HttpError(409, `المفتاح (${envOnly.join(" · ")}) جاي من إعدادات الخادم ومربوط بالعنوان القديم. غيّر العنوان والمفتاح سوا بإعدادات الخادم، أو شيل المفتاح من إعدادات الخادم وبعدها اكتبه هون.`);
+  if (fromEnv.length) throw new HttpError(409, `بإعدادات الخادم في نسخة تانية من المفتاح (${fromEnv.join(" · ")}) مربوطة بالعنوان القديم — شيلها من إعدادات الخادم قبل ما تغيّر العنوان.`);
   if (stored.size) {
     await db.connectionSetting.deleteMany({ where: { name: { in: [...stored] } } });
     await audit({ type: "user", id: userId }, "connection.unpair", { type: "connection", id: name }, { after: { cleared: [...stored] } });

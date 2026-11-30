@@ -26,7 +26,7 @@ const masterKey = () => parseMasterKey(process.env.SECRETS_MASTER_KEY);
 export const masterKeyConfigured = (): boolean => masterKey() !== null;
 
 /** The sentence for the owner when a secret cannot be stored. */
-export const MASTER_KEY_MISSING = "حط SECRETS_MASTER_KEY بـ Coolify مرة وحدة (32 بايت، مثلاً: openssl rand -base64 32) — بعدها بتحفظ المفاتيح من هون";
+export const MASTER_KEY_MISSING = "حط SECRETS_MASTER_KEY بإعدادات الخادم مرة وحدة (32 بايت، مثلاً: openssl rand -base64 32) — بعدها بتحفظ المفاتيح من هون";
 
 export function sealSecret(name: string, plain: string, key: Buffer | null = masterKey()): string {
   if (!key) throw new Error("SECRETS_MASTER_KEY is not set");

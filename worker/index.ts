@@ -45,7 +45,7 @@ import { startOverlay } from "../src/server/connections";
 import { metaToken, syncMeta } from "../src/jobs/meta-sync";
 import { computeTruthDays, omsOptions, rebuildTruth, syncOms } from "../src/jobs/truth";
 import { buildMorningReport } from "../src/jobs/morning-report";
-import { lastOmsSync, linkSlot, omsBackoff, omsPullSince } from "../src/jobs/oms-health";
+import { lastOmsSync, linkSlot, versionSlot, omsBackoff, omsPullSince } from "../src/jobs/oms-health";
 import { runRules } from "../src/jobs/rules-run";
 import { intakeDrive } from "../src/jobs/creative-intake";
 import { capiDataset, enqueueCapi, sendCapi } from "../src/jobs/capi";
@@ -121,9 +121,13 @@ export async function tick(now = new Date()) {
     const linkedAt = linkedIso ? new Date(linkedIso) : null;
     const lslot = linkSlot(linkedAt && !Number.isNaN(linkedAt.getTime()) ? linkedAt : null);
     const linkRan = lslot ? await db.jobRun.findUnique({ where: { job_slot: { job: "oms.sync", slot: lslot } } }) : true;
-    const pullNow = !!lslot && !linkRan && !!omsOptions();
+    // A1: a new version of the site pulls once at its first turn too — whatever the old code failed on is not waited out
+    const vslot = versionSlot(process.env.APP_VERSION);
+    const versionRan = vslot ? await db.jobRun.findUnique({ where: { job_slot: { job: "oms.sync", slot: vslot } } }) : true;
+    const now1 = !omsOptions() ? null : lslot && !linkRan ? lslot : vslot && !versionRan ? vslot : null;
+    const pullNow = now1 !== null;
     if (pullNow || t.minute >= 5) {
-      await runOnce("oms.sync", pullNow ? lslot! : `${t.date}T${t.hour}`, async () => {
+      await runOnce("oms.sync", now1 ?? `${t.date}T${t.hour}`, async () => {
         const o = omsOptions();
         // R-26: «not linked» is a skip with the sentence, not a failure — a failure counts against the OMS
         if (!o) return { skipped: missingText("oms") ?? "OMS not linked" };

@@ -7,7 +7,7 @@
  * The clock is `facts.now`; nothing here reads a table or a time of its own.
  */
 import { agoWords } from "./bell";
-import { OMS_FRESH_H, omsFresh, omsPullAgeHours, type SourceFacts } from "./numbers-readiness";
+import { OMS_FRESH_H, omsFresh, omsPullAgeHours, type SourceFacts, neverPulled } from "./numbers-readiness";
 
 /** The word beside a number. */
 export type SourceWord = "حقيقي" | "تقدير" | "ميتا";
@@ -59,8 +59,8 @@ export function freshness(f: SourceFacts): Freshness {
       : !f.omsLinked
         ? "نظام الطلبات مش مربوط: الأرقام تقدير"
         : omsAge === null
-          ? "ما سحبنا من نظام الطلبات لسا: الأرقام تقدير"
-          : `نظام الطلبات ما ردّ من ${ageOf(omsAge)?.replace("قبل ", "")} (أكتر من ${OMS_FRESH_H} ساعات): الأرقام تقدير`,
+          ? `${neverPulled(f)}: الأرقام تقدير`
+          : `نظام الطلبات ما ردّ من ${ageOf(omsAge)?.replace("قبل ", "")} (أكتر من ${OMS_FRESH_H} ساعات): الأرقام تقدير${f.omsProblem ? ` — ${f.omsProblem}` : ""}`,
   };
   const metaAge = hoursSince(f.now, f.metaLastSyncAt);
   const meta: SourceMark = {

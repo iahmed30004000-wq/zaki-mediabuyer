@@ -29,9 +29,10 @@ describe("what each link needs", () => {
 
   it("the sentence is Arabic, names the variable, and never carries a value", () => {
     const t = missingText("workspace", { WORKSPACE_BASE_URL: "https://ws.example.com" })!;
-    expect(t).toContain("WORKSPACE_API_TOKEN");
+    expect(t).toContain("«توكن النظام»");
     expect(t).not.toContain("ws.example.com");
-    expect(t).toMatch(/Coolify/);
+    expect(t).toContain("الإعدادات ← الربط");
+    expect(t).not.toMatch(/Coolify/);
     expect(missingText("telegram", NOTHING)).toContain("TELEGRAM_BOT_TOKEN و TELEGRAM_OWNER_CHAT_ID");
     expect(missingText("telegram", { TELEGRAM_BOT_TOKEN: "x", TELEGRAM_OWNER_CHAT_ID: "1" })).toBeNull();
   });
@@ -47,7 +48,7 @@ describe("what each link needs", () => {
     } catch (e) {
       expect(e).toBeInstanceOf(MissingKeyError);
       expect((e as MissingKeyError).integration).toBe("drive");
-      expect((e as MissingKeyError).message).toContain("GOOGLE_SERVICE_ACCOUNT_JSON");
+      expect((e as MissingKeyError).message).toContain("جوجل درايف");
     }
   });
 });
