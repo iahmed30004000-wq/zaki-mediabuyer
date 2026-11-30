@@ -90,6 +90,7 @@ import { db } from "../src/server/db";
 import { courierSlot } from "../src/core/couriers";
 import { runCourierCheck } from "../src/jobs/courier-check";
 import { dispatchRoutine } from "../src/server/routine";
+import { runEngine } from "../src/server/engine";
 
 const DAY = 86_400_000;
 
@@ -100,6 +101,8 @@ function amman(now = new Date()) {
 }
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const utcDay = (s: string) => new Date(`${s}T00:00:00Z`);
+
+let engineBusy = false;
 
 export async function tick(now = new Date()) {
   // a row left «running» by a process that died (a deploy restarts the worker at any hour) is closed, so its job can be tried again
@@ -193,6 +196,13 @@ export async function tick(now = new Date()) {
   await runWatchdog(now).catch((e) => console.error("watchdog failed:", e instanceof Error ? e.message : e));
   // A16: what the clock just asked of Claude goes to the routine (once per run; nothing while the owner's switch is off)
   await dispatchRoutine(now).catch((e) => console.error("routine dispatch failed:", e instanceof Error ? e.message : e));
+  // A16: the site's own tasks, one at a time and beside the clock — a long model answer never holds the other jobs back
+  if (!engineBusy) {
+    engineBusy = true;
+    void runEngine(now)
+      .catch((e) => console.error("engine failed:", e instanceof Error ? e.message : e))
+      .finally(() => (engineBusy = false));
+  }
   // the one sender of notices (docs/rebuild-v6/05-notify.md §2): every minute, no row of its own. Two workers never send the same notice (each row is claimed first).
   await dispatchDue(now).catch((e) => console.error("notify dispatch failed:", e instanceof Error ? e.message : e));
   if (t.sunday && t.hour >= 4) await runOnce("db.cleanup", t.date, () => weeklyCleanup(now));

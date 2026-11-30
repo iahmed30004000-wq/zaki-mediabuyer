@@ -7,6 +7,7 @@ import { RecipeRefused, runRecipe } from "@/server/recipes";
 import { isDemo } from "@/core/readiness";
 import { db } from "@/server/db";
 import { dispatchRoutine } from "@/server/routine";
+import { engineOff, isEngineJob, queueEngineRun } from "@/server/engine";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,13 @@ export async function POST(_req: Request, { params: paramsP }: { params: Promise
       if (job && !job.archivedAt && job.wake === "site_run" && isRecipeName(job.recipe)) {
         const r = await runRecipe(job.key, { type: "user", id: caller.id });
         return NextResponse.json({ ok: true, created: true, site: true, status: r.status, summary: r.summary, runId: r.runId });
+      }
+      // A16: a task of the site's goes to the engine's queue — one waiting or going run at a time
+      if (job && !job.archivedAt && isEngineJob(job)) {
+        if (!job.enabled) throw new HttpError(409, "هالمهمة مطفية — شغّلها أول");
+        const open = await db.workflowRun.findFirst({ where: { workflowId: job.id, status: { in: ["queued", "running"] } }, select: { id: true } });
+        const runId = open?.id ?? (await queueEngineRun(job.key, `manual-${Date.now()}`, { trigger: "manual" }));
+        return NextResponse.json({ ok: true, created: !open, runId, routine: engineOff() ?? (open ? "في تشغيل بالدور من قبل" : "انحط بالدور — المحرّك بيبلّش خلال دقيقة") });
       }
       const r = await requestRun(params.key, { type: "user", id: caller.id });
       // A16: a press goes to the Claude routine at once (the same request never twice); a failure to send never undoes the request

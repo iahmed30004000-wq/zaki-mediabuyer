@@ -20,6 +20,7 @@ import { emit } from "@/server/events";
 import { HandoffRefused, createHandoff, expireHandoff } from "@/server/handoffs";
 import { RecipeRefused, runRecipe } from "@/server/recipes";
 import { ExecRefused, executeWorkflow, realDeps } from "@/server/step-exec";
+import { isEngineJob, queueEngineRun } from "@/server/engine";
 import { logRun } from "@/server/workflows";
 
 export { watchPlan };
@@ -61,7 +62,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     .map((r) => ({ id: r.id, jobKey: ids.get(r.workflowId)!, ref: r.ref, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, updatedAt: r.updatedAt }));
   return {
     since,
-    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: w.wake, maxRunMin: w.maxRunMin, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt })),
+    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: w.wake === "self" && isEngineJob(w) ? "site" : w.wake, maxRunMin: w.maxRunMin, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt })),
     runs,
     handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil })),
     approvals: approvals.map((a) => ({ id: a.id, status: a.status, expiresAt: a.expiresAt, postponedUntil: a.postponedUntil })),
@@ -109,7 +110,8 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
       switch (a.type) {
         case "fire": {
           const wf = await db.workflow.findUnique({ where: { key: a.jobKey } });
-          if (!wf || !wf.enabled || wf.archivedAt || wf.wake === "self") { skip(); continue; }
+          // a task whose doer is the site is the site's to wake, whatever its old «wake» said
+          if (!wf || !wf.enabled || wf.archivedAt || (wf.wake === "self" && !isEngineJob(wf))) { skip(); continue; }
           const slot = new Date(a.slot);
           const ref = slotRef(slot);
           if (await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref } }, select: { id: true } })) { skip(); continue; }
@@ -131,6 +133,13 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
               // no step the site may run: it asks the agent instead, the same as a press of «شغّلها هلأ». Anything else is just said.
               if (!(e instanceof ExecRefused && e.status === 400)) throw e;
             }
+          }
+          // A16: the site carries this one out itself — a queued run for the engine, nothing asked of an agent
+          if (isEngineJob(wf)) {
+            await queueEngineRun(wf.key, ref, { trigger: "schedule", scheduledFor: slot }, now);
+            await audit(ACTOR, "workflow.scheduled", { type: "workflow", id: wf.key }, { after: { slot: a.slot, how: "engine" } });
+            done("fire");
+            break;
           }
           const h = await createHandoff({ workflow: wf.key, kind: "manual_run", title: `شغّل «${wf.name}» — موعدها ${hhmm(slot)}`.slice(0, 160), run_ref: ref, assignee: queueAssignee(wf.assigneeKey) }, ACTOR, now, { scheduledFor: slot, trigger: "schedule" });
           await audit(ACTOR, "workflow.scheduled", { type: "workflow", id: wf.key }, { after: { slot: a.slot, how: "agent", handoff: h.handoff.id } });

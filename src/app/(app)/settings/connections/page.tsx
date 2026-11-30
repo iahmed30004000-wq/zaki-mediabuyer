@@ -28,7 +28,7 @@ export default async function ConnectionsPage() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-fg-muted">اكتب المفتاح هون مرة وحدة وما بيرجع يظهر. توكن كل نظام من أنظمتنا (الـOMS · الردود · Workspace) بتعمله من صفحة «توكنات الأنظمة» عنده، وبتلصقه هون. وإذا ما كتبت شي هون بيضل اللي بإعدادات الخادم شغّال.</p>
-      <FoldCard id="keys" open title="المفاتيح والروابط" summary="ميتا · جوجل درايف · الـOMS · الردود · Workspace · منفّذ Claude">
+      <FoldCard id="keys" open title="المفاتيح والروابط" summary="ميتا · جوجل درايف · الـOMS · الردود · Workspace · المحرّك · منفّذ Claude">
         <ConnectionsPanel />
       </FoldCard>
       {isDemo(process.env) ? null : (

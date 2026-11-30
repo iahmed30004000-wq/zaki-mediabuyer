@@ -107,6 +107,22 @@ const TESTS: Record<string, Tester> = {
     }
   },
 
+  // one read: the list of the models the server offers — and whether the typed one is among them
+  async engine(fetchImpl) {
+    const base = process.env.ENGINE_BASE_URL?.trim();
+    const key = process.env.ENGINE_API_KEY?.trim();
+    if (!base || !key) return { ok: false, message: "الصق عنوان سيرفر النموذج ومفتاحه أول" };
+    const r = await bearerGet(base, "/models", key, "سيرفر النموذج", fetchImpl);
+    if (!r.ok) return r;
+    const list = (r.json as { data?: { id?: unknown }[] } | null)?.data;
+    const ids = Array.isArray(list) ? list.map((m) => m.id).filter((x): x is string => typeof x === "string") : [];
+    if (!ids.length) return { ok: false, message: "السيرفر ردّ بلا أسماء نماذج — اتأكد إنو العنوان بينتهي بـ /v1" };
+    const model = process.env.ENGINE_MODEL?.trim();
+    const some = ids.slice(0, 12).join(" · ");
+    if (!model) return { ok: false, message: `المفتاح مقبول. اكتب اسم النموذج — الموجود: ${some}` };
+    return ids.includes(model) ? { ok: true, message: `تمام — النموذج «${model}» موجود (${ids.length} نموذج). قراءة بس` } : { ok: false, message: `النموذج «${model}» مش بالقائمة. الموجود: ${some}` };
+  },
+
   async replies(fetchImpl) {
     const o = repliesFromEnv(fetchImpl);
     if (!o) return { ok: false, message: missingText("replies") ?? "نظام الردود مش مربوط" };

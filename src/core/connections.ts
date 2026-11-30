@@ -96,6 +96,18 @@ export const ROWS: readonly ConnRow[] = [
     note: "بلا هالست ما بتوصل إشعارات للجوال: بتضل بالجرس بالموقع بس. كل القيم بتنلصق هون بالموقع، مش بإعدادات السيرفر.",
   },
   {
+    key: "engine",
+    title: "المحرّك (الموقع بينفّذ)",
+    kind: "external",
+    fields: [
+      { name: "ENGINE_BASE_URL", label: "عنوان سيرفر النموذج", kind: "url", example: "https://glm.erv.zakiai.io/v1", hint: "متوافق مع OpenAI، وبينتهي بـ v1. لـOpenAI أو DeepSeek حط عنوانهم." },
+      { name: "ENGINE_MODEL", label: "اسم النموذج", kind: "text", example: "glm-model", hint: "اضغط «اختبر الربط» بعد المفتاح لتشوف الأسماء." },
+      { name: "ENGINE_API_KEY", label: "مفتاح النموذج", kind: "secret", hint: "من سيرفرك أو من المزوّد. بيتخزّن مشفّر." },
+    ],
+    testable: true,
+    note: "المهام اللي «مين ينفّذ» فيها «الموقع» بينفّذها الموقع بهالنموذج: بيقرا وبيطلب موافقتك بس، ما بيصرف ولا بيغيّر ولا بيبعت.",
+  },
+  {
     key: "routine",
     title: "منفّذ Claude",
     kind: "external",
