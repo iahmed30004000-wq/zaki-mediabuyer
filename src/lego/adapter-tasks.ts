@@ -26,6 +26,7 @@ import { bestActor, type DoerActor } from "@/core/doer";
 import { SITE_KEY } from "@/core/job-draft";
 import type { OfficeReach } from "@/core/office";
 import { isPieceKey } from "@/core/pieces";
+import { isLiveRun } from "@/core/run-state";
 import { buildDayBoard, jobHref, type NowData, type Names, type ViewJob, type ViewRun } from "@/core/tasks-view";
 import { workdayBounds } from "@/core/timeline";
 import { eventOfNode } from "@/core/triggers";
@@ -34,7 +35,7 @@ import type { Piece, Task } from "./types";
 import { buildActors, buildLinks, doerCtxOf, ensureActor, OWNER_KEY } from "./tasks/actors";
 import { buildFam, buildKinds, buildNext, buildSystems, freeKindOf } from "./tasks/catalog";
 import { TASK_ICON_DEFAULT, kindIcon } from "./tasks/icons";
-import { liveOfRun, pickRun } from "./tasks/live";
+import { atWords, liveOfRun, pickRun, type CardLive } from "./tasks/live";
 import { startOfJob } from "./tasks/trig";
 import type { CardExtra, DayMoment, TasksMapped } from "./tasks/types";
 
@@ -86,12 +87,13 @@ export function mapTasks(input: TasksAdapterInput): TasksMapped {
   const T = buildKinds();
   const tasks: Task[] = [];
   const extra: Record<string, CardExtra> = {};
+  const day = dayMomentsOf(input, at);
   for (const job of input.jobs) {
     const nodes = nodesOf(job);
     const p = nodes.map(pieceOfNode);
     const run = pickRun(job.key, input.runs);
     const open = !!(run && cards.get(run.id)?.claudeHandoff);
-    const lv = liveOfRun(nodes, run, at, open);
+    const lv = missedOverride(liveOfRun(nodes, run, at, open), job.key, run, day, at);
     const start = startOfJob(job, eventOfNode(job.graph.nodes.find((n) => n.type === "trigger")), at);
     const avs: string[] = [];
     const share = new Map<string, number>();
@@ -127,7 +129,20 @@ export function mapTasks(input: TasksAdapterInput): TasksMapped {
       doer,
     };
   }
-  return { tasks, A, L: buildLinks(input.reach), S: buildSystems(input.systems), T, FAM: buildFam(), SUG: buildNext(), extra, day: dayMomentsOf(input, at), nowIso: at.toISOString() };
+  return { tasks, A, L: buildLinks(input.reach), S: buildSystems(input.systems), T, FAM: buildFam(), SUG: buildNext(), extra, day, nowIso: at.toISOString() };
+}
+
+/**
+ * «فاتت» on the card: the day board says a task missed its moment (the one rule: src/core/missed-rule.ts), so the card says it too — even when the watchdog has not written a `missed` run for it (a worker that was down) — unless a run that is going,
+ * or a newer one, came after that moment. Only the latest missed moment of the day counts, and only when nothing started after it.
+ */
+export function missedOverride(lv: CardLive, jobKey: string, run: ViewRun | null, day: readonly DayMoment[], at: Date): CardLive {
+  if (lv.state === "missed") return lv;
+  const last = day.filter((m) => m.jobKey === jobKey && m.state === "missed").sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+  if (!last) return lv;
+  if (run && (isLiveRun(run.status) || Date.parse(run.startedAt) >= Date.parse(last.at))) return lv;
+  const when = atWords(last.at, at);
+  return { ...lv, live: { s: "stop", ...(when ? { at: when } : {}), note: "فاتت" }, state: "missed", cur: null, zap: null, claudeHandoff: false, waitOn: null };
 }
 
 /**

@@ -7,12 +7,11 @@
  * before). The same line is the mini one on the home page and the full one on «الشغل ← اليوم».
  */
 import { ammanKey, keyMs } from "./dates";
+import { isMissedSlot, MISSED_DEFAULT_GRACE_MIN, slotWasExpected } from "./missed-rule";
 import { jobSlots, slotOfRun, type SlotJob } from "./slot-for";
 
 export const WORKDAY_START_HOUR = 6;
 const HOUR = 3_600_000;
-/** A slot that passed less than the job's `graceMin` (15 by default) ago is not «فات» yet (the run may be about to start). */
-const GRACE_MIN = 15;
 
 export interface WorkdayBounds {
   /** the calendar key of the day it started on */
@@ -48,6 +47,8 @@ export interface LineJob {
   endsAt?: string | null;
   graceMin?: number;
   weekdays?: readonly number[] | null;
+  /** ISO of the newer of «the job was made» and «its schedule last changed»: a slot before it was never expected (the one rule of «فاتت»: src/core/missed-rule.ts) */
+  since?: string | null;
 }
 export interface LineRun {
   id: string;
@@ -93,7 +94,7 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
     if (!job.enabled) continue;
     const kind = job.kind ?? "recurring";
     if (kind === "manual" || (!job.schedule && kind !== "once")) continue;
-    const graceMin = job.graceMin ?? GRACE_MIN;
+    const graceMin = job.graceMin ?? MISSED_DEFAULT_GRACE_MIN;
     const slotJob: SlotJob = { kind, schedule: job.schedule, runsAt: job.runsAt, endsAt: job.endsAt, graceMin, weekdays: job.weekdays };
     // [from, to) as the slots read it: (from − 1 ms, to − 1 ms]
     const slots = jobSlots(slotJob, new Date(bounds.from.getTime() - 1), new Date(bounds.to.getTime() - 1));
@@ -101,11 +102,12 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
     const slotOf = (r: LineRun) => slotOfRun(slotJob, r)?.getTime() ?? null;
     for (const slot of slots) {
       const t = slot.getTime();
+      if (!slotWasExpected(t, job.since)) continue;
       const answering = mine.filter((r) => !used.has(r.id) && slotOf(r) === t).sort((a, b) => (RANK[a.status] ?? 3) - (RANK[b.status] ?? 3) || a.startedAt.localeCompare(b.startedAt));
       for (const r of answering) used.add(r.id);
       const hit = answering[0];
       if (hit) dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: stateOfRun(hit.status), runId: hit.id });
-      else dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: t + graceMin * 60_000 < now.getTime() ? "missed" : "coming", runId: null });
+      else dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: isMissedSlot(t, graceMin, now.getTime()) ? "missed" : "coming", runId: null });
     }
   }
   const names = new Map(jobs.map((j) => [j.key, j.name]));
@@ -118,6 +120,23 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
   const counts: Record<DotState, number> = { done: 0, failed: 0, running: 0, missed: 0, coming: 0, manual: 0 };
   for (const d of dots) counts[d.state]++;
   return { from: bounds.from.toISOString(), to: bounds.to.toISOString(), dots, next: dots.find((d) => d.state === "coming") ?? null, counts };
+}
+
+/** One missed moment: the slot (or the start of a missed run nothing answered), and the run that was written for it, if one was. */
+export interface MissedMoment {
+  jobKey: string;
+  at: string;
+  runId: string | null;
+}
+
+/**
+ * THE ONE RULE OF «فاتت» (src/core/missed-rule.ts): the moments of the working day that missed, read from `dayLine`. The day board, «هلق» and the tasks cards all use this set, so they name the same tasks. A moment whose grace passed
+ * with no run is missed whether or not the watchdog has written a `missed` run for it yet (a worker that was down); a `missed` run the watchdog wrote is the same moment. Superseding does not apply: a later good run does not un-miss the earlier slot.
+ */
+export function missedMoments(jobs: readonly LineJob[], runs: readonly LineRun[], bounds: { from: Date; to: Date }, now: Date): MissedMoment[] {
+  return dayLine(jobs, runs, bounds, now)
+    .dots.filter((d) => d.state === "missed")
+    .map((d) => ({ jobKey: d.jobKey, at: d.at, runId: d.runId }));
 }
 
 export const DOT_AR: Record<DotState, string> = { done: "خلص", failed: "فشل", running: "شغّال", missed: "فات", coming: "جاي", manual: "يدوي" };
