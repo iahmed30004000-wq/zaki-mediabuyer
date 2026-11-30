@@ -1,1 +1,195 @@
-/* LANE W4-task-card-motion — the ring on the current piece, the current through the done pieces, the flip-in, the belt `.mtrack`, `.zap` `.jolt` `.lap`. Transform/opacity/light only; NO scale-pulsing; off under prefers-reduced-motion. STUB from Phase 0: empty. */
+/*
+ * LANE W4-task-card-motion — a task card that moves with the REAL run (mockup: «حركة المهام»). Transform / opacity / light only; NO scale-pulsing on a card; colours only from the theme tokens;
+ * every moving rule is inside `prefers-reduced-motion: no-preference` (under «reduce» the pieces keep their still rings and the card keeps its borders). An idle card is calm: nothing here
+ * runs unless the component put a class on it for a real state (see task-card-motion.ts).
+ */
+@property --zk-ang {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* the belt: its track is always there when drawn; the fill is cut with clip-path (never a layout change) */
+.zk-mtrack {
+  --zk-belt: rgb(var(--info));
+  display: block;
+  block-size: 6px;
+  margin-block-start: 8px;
+  border-radius: 9999px;
+  background: rgb(var(--tape));
+  overflow: hidden;
+}
+.zk-mtrack[data-tone="warn"] {
+  --zk-belt: rgb(var(--warn));
+}
+.zk-mtrack[data-tone="danger"] {
+  --zk-belt: rgb(var(--danger));
+}
+.zk-mtrack > s {
+  position: relative;
+  display: block;
+  block-size: 100%;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: var(--zk-belt);
+  /* the app is right-to-left: the belt fills from the right; under a left-to-right page, from the left */
+  clip-path: inset(0 0 0 calc(100% - var(--zk-p, 0%)));
+}
+:dir(ltr) .zk-mtrack > s {
+  clip-path: inset(0 calc(100% - var(--zk-p, 0%)) 0 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .zk-mtrack > s {
+    transition: clip-path 700ms cubic-bezier(0.4, 1, 0.5, 1);
+  }
+  /* the stripes ride on a wider layer that slides by exactly one period */
+  .zk-mtrack[data-live="on"] > s::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline: -23px 0;
+    background: repeating-linear-gradient(-45deg, transparent 0 8px, rgb(var(--info-fg) / 0.32) 8px 16px);
+    animation: zk-belt 600ms linear infinite;
+  }
+  @keyframes zk-belt {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(22.6px);
+    }
+  }
+
+  /* ───── a piece ───── */
+  .zk-pc {
+    position: relative;
+  }
+
+  /* the ring that runs round the CURRENT piece (light only: a conic gradient seen through a mask) */
+  .zk-pc--cur {
+    box-shadow: none !important;
+  }
+  .zk-pc--cur::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 12px;
+    padding: 2.5px;
+    pointer-events: none;
+    background: conic-gradient(from var(--zk-ang), transparent 0 55%, rgb(var(--info)) 75%, rgb(var(--fg)) 85%, transparent 100%);
+    -webkit-mask: linear-gradient(rgb(var(--fg)) 0 0) content-box, linear-gradient(rgb(var(--fg)) 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(rgb(var(--fg)) 0 0) content-box exclude, linear-gradient(rgb(var(--fg)) 0 0);
+    animation: zk-spin 1100ms linear infinite;
+  }
+  @keyframes zk-spin {
+    to {
+      --zk-ang: 360deg;
+    }
+  }
+
+  /* the current flows through the done pieces: a band of light, one after the other (the delay is the piece's place in the chain) */
+  .zk-pc--flow::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 30%, rgb(var(--accent-fg) / 0.7) 50%, transparent 70%) no-repeat;
+    background-size: 250% 100%;
+    animation: zk-flow 1800ms linear infinite;
+    animation-delay: var(--zk-d, 0s);
+  }
+  @keyframes zk-flow {
+    0% {
+      background-position: 150% 0;
+    }
+    45%,
+    100% {
+      background-position: -60% 0;
+    }
+  }
+
+  /* a piece that has just finished flips in once */
+  .zk-pc--just {
+    animation: zk-flipin 500ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  }
+  @keyframes zk-flipin {
+    from {
+      transform: rotateY(180deg) translateY(-4px);
+    }
+    to {
+      transform: none;
+    }
+  }
+
+  /* Claude has taken the step that stopped: the piece sparks (only ever on a real hand-off) */
+  .zk-pc--zap {
+    animation: zk-fritz 500ms steps(2) 3;
+  }
+  @keyframes zk-fritz {
+    0% {
+      opacity: 0.55;
+      transform: translateX(-1px);
+    }
+    50% {
+      opacity: 1;
+      transform: translateX(1px);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .zk-pc--zap::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 12px;
+    border: 2px dashed rgb(var(--warn));
+    pointer-events: none;
+    animation: zk-spark 1600ms linear infinite;
+  }
+  @keyframes zk-spark {
+    to {
+      transform: rotate(90deg);
+    }
+  }
+
+  /* ───── the card ───── */
+  /* the run stopped just now: one shake */
+  .zk-tc--jolt {
+    animation: zk-jolt 450ms ease-in-out;
+  }
+  @keyframes zk-jolt {
+    0%,
+    100% {
+      transform: none;
+    }
+    20% {
+      transform: translateX(-5px);
+    }
+    40% {
+      transform: translateX(4px);
+    }
+    60% {
+      transform: translateX(-3px);
+    }
+    80% {
+      transform: translateX(2px);
+    }
+  }
+  /* the run finished just now: one ring of light going out */
+  .zk-tc--lap {
+    animation: zk-lap 900ms ease-out;
+  }
+  @keyframes zk-lap {
+    0% {
+      box-shadow: 0 0 0 0 rgb(var(--ok));
+    }
+    100% {
+      box-shadow: 0 0 0 14px transparent;
+    }
+  }
+}
