@@ -26,7 +26,7 @@ export function DashboardTop({ plan, morning }: { plan: HomePlan; morning: Morni
         </Suspense>
       ) : null}
       {plan.tasks ? (
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="grid items-start gap-6 lg:grid-cols-2 lg:[&>*:only-child]:col-span-2">
           <Suspense fallback={null}>
             <UpcomingSection />
           </Suspense>

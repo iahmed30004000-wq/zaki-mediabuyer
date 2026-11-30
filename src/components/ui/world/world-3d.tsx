@@ -104,7 +104,8 @@ export function World3D({ initial, onRoom, onDesk, live = true }: { initial: Wor
     );
   return (
     <div className="space-y-2">
-      <div ref={el} className="relative -mx-2 h-[min(68vh,560px)] touch-none overflow-hidden rounded-3xl bg-surface-2 [&_canvas]:block [&_canvas]:h-full [&_canvas]:w-full" data-world="3d" role="group" aria-label="خريطة المكتب والأنظمة بالثلاثي الأبعاد">
+      {/* on a computer (≥ 900 px, where the side bar is) the map takes the height of the window under the header; the host's ResizeObserver redraws it at the new size */}
+      <div ref={el} className="relative -mx-2 h-[min(68vh,560px)] min-[900px]:h-[clamp(420px,calc(100dvh-160px),860px)] touch-none overflow-hidden rounded-3xl bg-surface-2 [&_canvas]:block [&_canvas]:h-full [&_canvas]:w-full" data-world="3d" role="group" aria-label="خريطة المكتب والأنظمة بالثلاثي الأبعاد">
         <CameraControls host={host} />
         {mode === "loading" ? <p className="absolute inset-0 grid place-items-center text-base text-fg-muted">عم نجهّز المكتب…</p> : null}
       </div>

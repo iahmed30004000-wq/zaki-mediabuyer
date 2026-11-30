@@ -63,13 +63,18 @@ export async function NeedsSection({ plan }: { plan: HomePlan }) {
         </p>
       ) : (
         <div className="space-y-3">
-          {needs.shown.map((n) =>
-            n.kind === "decision" ? (
-              <InboxCard key={n.item.id} item={n.item} compact />
-            ) : n.kind === "stuck" ? (
-              <RunCard key={n.item.id} card={n.item} canControl={canControl} />
-            ) : null,
-          )}
+          {/* the cards one under the other on a phone, two side by side on a computer (D117) */}
+          {needs.shown.some((n) => n.kind !== "alert") ? (
+            <div className="grid gap-3 lg:grid-cols-2 lg:[&>*:only-child]:col-span-2">
+              {needs.shown.map((n) =>
+                n.kind === "decision" ? (
+                  <InboxCard key={n.item.id} item={n.item} compact />
+                ) : n.kind === "stuck" ? (
+                  <RunCard key={n.item.id} card={n.item} canControl={canControl} />
+                ) : null,
+              )}
+            </div>
+          ) : null}
           {shownAlerts.length ? <AlertStrip alerts={shownAlerts} /> : null}
           {needs.left.decisions > 0 || needs.left.stuck > 0 ? (
             <p className="flex flex-wrap items-center gap-x-4 text-base text-fg-muted">
