@@ -23,7 +23,7 @@ const Id = z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9_-]+$/);
 export const SetupSave = z
   .object({
     people: z.record(z.string().max(40), Id.nullable()).optional(),
-    map: z.object({ boardId: Id, columns: z.record(z.enum(STAGES), Id) }).strict().optional(),
+    map: z.object({ boardId: Id, columns: z.partialRecord(z.enum(STAGES), Id) }).strict().optional(),
   })
   .strict();
 
