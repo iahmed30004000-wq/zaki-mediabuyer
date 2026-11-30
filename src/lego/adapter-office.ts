@@ -86,7 +86,7 @@ export function mapOffice(input: OfficeAdapterInput): LegoOfficeData {
     const w = wd.get(d.key);
     const preset = w?.preset ?? null;
     const role = roleOf(d, preset);
-    const a: Actor = { n: d.name, k: d.kind === "agent" ? "bot" : "person", c: d.kind === "owner" ? BOSS_COLOR : d.inactive ? OFF_COLOR : (TONE_COLOR[(d.tone - 1) % TONE_COLOR.length] ?? OFF_COLOR) };
+    const a: Actor = { n: d.name, k: d.kind === "agent" ? "bot" : "person", c: d.kind === "owner" ? BOSS_COLOR : d.inactive ? OFF_COLOR : (d.color ?? TONE_COLOR[(d.tone - 1) % TONE_COLOR.length] ?? OFF_COLOR) };
     if (role) a.r = role;
     if (d.kind === "agent" && ACTOR_PRESETS.find((p) => p.key === preset)?.thinks) a.ai = 1;
     if (w?.fem) a.fem = 1;

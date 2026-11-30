@@ -185,7 +185,7 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
         <div className="blk-h">
           <h2>الوكلاء</h2>
           {canEdit && view.total > 1 ? (
-            <button type="button" className="mini" onClick={() => setOrdering(true)}>
+            <button type="button" className="mini" style={{ marginBlock: -6 }} onClick={() => setOrdering(true)}>
               <Icon n="list-numbers" />
               ترتيب
             </button>
@@ -212,6 +212,13 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
         </div>
         {matches && !shown(data.order.people).length && !shown(data.order.bots).length ? <div className="note">ما لقيت مكتب بهالاسم.</div> : null}
       </section>
+
+      {/* the credits of the pictures and the models (mockup scene2.js:81 `.credit`), at the end of the page; the world no longer carries its own line */}
+      {liveWorld?.systems.length ? (
+        <p className="credit" dir="rtl">
+          رسومات الناس: <bdi>Humaaans</bdi>، <bdi>Pablo Stanley</bdi> · شخصيات <bdi>3D</bdi>: <bdi>Quaternius</bdi> و<bdi>RobotExpressive (CC0)</bdi>
+        </p>
+      ) : null}
 
       <LegoDeskSheet
         desk={openDesk}
