@@ -89,6 +89,7 @@ import { weeklyCleanup } from "../src/jobs/cleanup";
 import { db } from "../src/server/db";
 import { courierSlot } from "../src/core/couriers";
 import { runCourierCheck } from "../src/jobs/courier-check";
+import { dispatchRoutine } from "../src/server/routine";
 
 const DAY = 86_400_000;
 
@@ -190,6 +191,8 @@ export async function tick(now = new Date()) {
   });
   // the site's one clock (docs/rebuild-v6/01-model.md §6): every minute, under its own lock, with no row of its own — a failure here never stops the rest of the round
   await runWatchdog(now).catch((e) => console.error("watchdog failed:", e instanceof Error ? e.message : e));
+  // A16: what the clock just asked of Claude goes to the routine (once per run; nothing while the owner's switch is off)
+  await dispatchRoutine(now).catch((e) => console.error("routine dispatch failed:", e instanceof Error ? e.message : e));
   // the one sender of notices (docs/rebuild-v6/05-notify.md §2): every minute, no row of its own. Two workers never send the same notice (each row is claimed first).
   await dispatchDue(now).catch((e) => console.error("notify dispatch failed:", e instanceof Error ? e.message : e));
   if (t.sunday && t.hour >= 4) await runOnce("db.cleanup", t.date, () => weeklyCleanup(now));

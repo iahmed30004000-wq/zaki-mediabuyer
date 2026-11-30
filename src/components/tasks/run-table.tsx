@@ -48,7 +48,10 @@ export function RunTable({ view, path, keep, variant }: RunTableProps) {
 
   const off = view.rows.filter((r) => r.state === "off");
   const timed = view.rows.filter((r) => r.state !== "off");
-  const all = [...(variant === "day" ? [...timed].reverse() : timed), ...off];
+  // the day table reads backwards from now; what is still to come follows, soonest first
+  const happened = timed.filter((r) => r.state !== "next");
+  const coming = timed.filter((r) => r.state === "next");
+  const all = [...(variant === "day" ? [...[...happened].reverse(), ...coming] : timed), ...off];
   const rows = all.slice(0, DRAWN);
 
   const cols: Column<TableRow>[] = [

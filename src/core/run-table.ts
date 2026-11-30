@@ -134,7 +134,9 @@ function rowOfRun(job: TableJob, run: ViewRun, planned: string | null, input: Ta
   const never = state === "missed" || word === "queued";
   const started = never ? null : run.startedAt;
   const ended = never || state === "run" || state === "wait" ? null : run.finishedAt;
-  const line = state === "missed" ? missedLine(job.graceMin) : (state === "broke" || state === "wait") && word !== "queued" ? (!input.mayRead || input.mayRead(job.domain) ? brokeLine(job, run) : null) : null;
+  // a missed run says its own reason when it has one («ميوز ما استلم», why the routine was not reached)
+  const own = state === "missed" ? arabicOnly(run.summary) : null;
+  const line = state === "missed" ? (own && !own.startsWith("فاتت") ? own : missedLine(job.graceMin)) : (state === "broke" || state === "wait") && word !== "queued" ? (!input.mayRead || input.mayRead(job.domain) ? brokeLine(job, run) : null) : null;
   return {
     id: run.id,
     jobKey: job.key,

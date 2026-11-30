@@ -1602,3 +1602,26 @@ model CounterDay {
   @@unique([key, day])
   @@index([day])
 }
+
+/// audit A16: one request to the Claude routine for one run (src/server/routine.ts). `jobKey + runRef` is unique, so a slot is asked of the routine once.
+model RoutineFire {
+  id         String    @id @default(cuid())
+  jobKey     String
+  runRef     String
+  handoffId  String?
+  /// sending · sent · retry · failed · unknown (no answer: never sent again)
+  status     String
+  attempts   Int       @default(0)
+  httpStatus Int?
+  /// one Arabic sentence for the owner; never the token or the answer's body
+  note       String?
+  sessionUrl String?
+  nextTryAt  DateTime?
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([jobKey, runRef])
+  @@index([sentAt])
+  @@index([status, nextTryAt])
+}
