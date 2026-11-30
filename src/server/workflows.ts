@@ -14,7 +14,8 @@ import { isHttpsUrl } from "@/core/safe-url";
 import { leaseUntil } from "@/core/handoff";
 import { answerExtras, planRun } from "@/core/run-log";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
-import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph } from "@/core/workflow";
+import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "@/core/workflow";
+import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
 import { db } from "./db";
@@ -382,6 +383,8 @@ export const WorkflowPatch = z
     permission: z.enum(PERMISSIONS).optional(),
     enabled: z.boolean().optional(),
     graph: GraphSchema.optional(),
+    /** LEGO · L14: the start piece is an event («لما …»): set it, or null to take it off (the job then has the clock `schedule`/`kind` this patch gives) */
+    event: z.object({ on: z.string().trim().max(30), detail: z.string().trim().max(80).optional() }).strict().nullable().optional(),
     archived: z.boolean().optional(),
     /** the owner's words for the version a graph change makes (else the change is counted for him) */
     note: z.string().trim().max(200).optional(),
@@ -407,7 +410,28 @@ export const graphTexts = (g: WfGraph) => g.nodes.flatMap((n) => [n.label, n.ass
  * twice is saving once), and the version it replaces is kept; nothing is deleted — archive hides it. No text of the drawing may
  * carry a customer's number or a key: the drawing is read by Claude.
  */
-export async function updateWorkflow(key: string, patch: WorkflowPatchT, actor: Actor, now = new Date()): Promise<WorkflowCard | null> {
+export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor: Actor, now = new Date()): Promise<WorkflowCard | null> {
+  let patch = patchIn;
+  // LEGO · L14: an event start piece is written on the start node (its words, its `slots`) and the job has no clock; taking it off clears them
+  if (patch.event !== undefined) {
+    const found = await db.workflow.findUnique({ where: { key }, select: { graph: true } });
+    const g = found ? GraphSchema.safeParse(found.graph) : null;
+    if (!g?.success) return null;
+    const trig = g.data.nodes.find((n) => n.type === "trigger");
+    if (!trig) throw new RunRefused("ما في بداية بالمهمة");
+    let nextTrig: WfNode;
+    if (patch.event) {
+      const bad = validateEvent(patch.event);
+      if (bad) throw new RunRefused(bad);
+      nextTrig = { ...trig, label: eventWords(patch.event), slots: eventSlots(patch.event) };
+    } else {
+      const { slots: _slots, ...rest } = trig;
+      void _slots;
+      nextTrig = { ...rest, label: (patch.scheduleText ?? trig.label).slice(0, 120) };
+    }
+    const { event, ...rest } = patch;
+    patch = { ...rest, graph: { ...g.data, nodes: g.data.nodes.map((n) => (n === trig ? nextTrig : n)) }, ...(event ? { schedule: null, scheduleText: eventWords(event), kind: "manual" as const } : {}) };
+  }
   if (patch.schedule && !isValidCron(patch.schedule)) throw new RunRefused("schedule: الجدولة لازم cron من 5 خانات (دقيقة ساعة يوم شهر يوم-بالأسبوع)");
   const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, ...(patch.graph ? graphTexts(patch.graph) : []));
   if (refusal) throw new RunRefused(refusal);

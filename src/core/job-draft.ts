@@ -10,6 +10,7 @@
  *
  * Nothing here reads a database or a clock — `now` is always passed in. Nothing here talks to Meta, and no customer's data is in a draft.
  */
+import { eventSlots, eventWords, validateEvent } from "./triggers";
 import { z } from "zod";
 import { addDays, ammanClock, ammanInstant, ammanKey, isKey, keyMs } from "./dates";
 import type { JobDomain, JobKind } from "./jobs";
@@ -77,9 +78,11 @@ export type When =
   | { kind: "daily"; time: string }
   | { kind: "hourly"; from: string; to: string; everyHours: HourlyEvery }
   | { kind: "weekly"; days: number[]; time: string }
-  | { kind: "window"; everyHours: HourlyEvery; until: string };
+  | { kind: "window"; everyHours: HourlyEvery; until: string }
+  /** LEGO · L14: «لما …» — no clock: the job starts when the event happens (`src/core/events.ts`) */
+  | { kind: "event"; on: string; detail?: string };
 export type WhenKind = When["kind"];
-export const WHEN_KINDS: readonly WhenKind[] = ["now", "once", "daily", "hourly", "weekly", "window"];
+export const WHEN_KINDS: readonly WhenKind[] = ["now", "once", "daily", "hourly", "weekly", "window", "event"];
 
 export interface DraftStep {
   verb: Verb;
@@ -135,6 +138,7 @@ export const JobDraftSchema = z
       z.object({ kind: z.literal("hourly"), from: z.string().max(5), to: z.string().max(5), everyHours: every }).strict(),
       z.object({ kind: z.literal("weekly"), days: z.array(z.number().int()).max(14), time: z.string().max(5) }).strict(),
       z.object({ kind: z.literal("window"), everyHours: every, until: z.string().max(40) }).strict(),
+      z.object({ kind: z.literal("event"), on: z.string().max(30), detail: z.string().max(80).optional() }).strict(),
     ]),
     steps: z
       .array(
@@ -200,6 +204,8 @@ export function defaultWhen(kind: WhenKind, now: Date, prev?: When): When {
       return { kind, days: [new Date(keyMs(tomorrow)).getUTCDay()], time: keptTime ?? "09:30" };
     case "window":
       return { kind, everyHours: prev && "everyHours" in prev ? prev.everyHours : 2, until: endOfDay(now) };
+    case "event":
+      return prev?.kind === "event" ? prev : { kind, on: "task_ended" };
   }
 }
 
@@ -278,6 +284,11 @@ export function validateDraft(d: JobDraft, now: Date): DraftCheck {
       if (until <= now.getTime()) return bad("when.until", "نهاية الفترة فاتت — اختار وقت جاي");
       break;
     }
+    case "event": {
+      const why = validateEvent(w);
+      if (why) return bad("when.on", why);
+      break;
+    }
     default:
       return bad("when", "اختار إيمتى");
   }
@@ -341,6 +352,7 @@ export function toCron(when: When, now: Date): string | null {
   switch (when.kind) {
     case "now":
     case "once":
+    case "event":
       return null;
     case "daily": {
       if (!isHour(when.time)) return null;
@@ -393,6 +405,8 @@ export function whenWords(when: When): string {
       if (days.length === 7) return `كل يوم ${when.time}`;
       return `كل ${days.map((x) => DAY_AR[x] ?? "").join(" و")} ${when.time}`;
     }
+    case "event":
+      return eventWords(when);
     case "window": {
       const at = new Date(when.until);
       if (Number.isNaN(at.getTime())) return `${everyWords(when.everyHours)} لفترة`;
@@ -483,12 +497,12 @@ export interface KeepSteps {
  * With `keep` (editing a drawing that exists) a block that came from a node and was not changed IS that node (its id, its executor, its permission, its switch);
  * a block whose text or verb changed keeps the node's id and what is still true of it; a new block takes the first free `s<n>`.
  */
-export function draftGraph(steps: readonly DraftStep[], opts: { executor: Executor; triggerLabel: string; keep?: KeepSteps }): WfGraph {
+export function draftGraph(steps: readonly DraftStep[], opts: { executor: Executor; triggerLabel: string; /** LEGO · L14: the event a «لما …» start holds */ triggerSlots?: Record<string, string>; keep?: KeepSteps }): WfGraph {
   const { executor, keep } = opts;
   const byId = new Map(keep?.base.nodes.map((n) => [n.id, n]));
   const used = new Set<string>(keep ? keep.base.nodes.map((n) => n.id) : []);
   const keptTrigger = keep?.base.nodes.find((n) => n.type === "trigger");
-  const trigger: WfNode = keptTrigger ?? { id: "start", type: "trigger", label: opts.triggerLabel.slice(0, 120), executor: "system", permission: "green" };
+  const trigger: WfNode = keptTrigger ?? { id: "start", type: "trigger", label: opts.triggerLabel.slice(0, 120), executor: "system", permission: "green", ...(opts.triggerSlots ? { slots: opts.triggerSlots } : {}) };
   let counter = 0;
   const nextId = () => {
     let id: string;
@@ -596,11 +610,12 @@ export function draftToJob(input: JobDraft, now: Date, opts: { kind?: "agent" | 
   const w = d.when;
   const executor = executorOfAssignee(d.assigneeKey, opts.kind);
   if (isPersonRepeat(d, executor === "person" ? "person" : "agent")) throw new Error(`draftToJob: assigneeKey: ${PERSON_REPEAT_REFUSAL}`);
-  const graph = d.recipe ? recipeGraph(d.recipe, { triggerLabel: whenWords(w), names: opts.names }) : draftGraph(d.steps, { executor, triggerLabel: whenWords(w) });
+  const graph = d.recipe ? recipeGraph(d.recipe, { triggerLabel: whenWords(w), names: opts.names }) : draftGraph(d.steps, { executor, triggerLabel: whenWords(w), ...(w.kind === "event" ? { triggerSlots: eventSlots(w) } : {}) });
   const permission = graph.nodes.reduce<Permission>((top, n) => (RANK[n.permission ?? "green"] > RANK[top] ? (n.permission ?? "green") : top), "green");
   const base = { name: d.name, description: null, domain: d.domain, graph, assigneeKey: d.assigneeKey, executor, permission, notifyOn: d.notifyOn, scheduleText: whenWords(w) };
   const recipe = { recipe: d.recipe?.name ?? null, recipeParams: d.recipe?.params ?? null };
   const wake = d.recipe ? ("site_run" as const) : ("site" as const);
+  if (w.kind === "event") return { ...base, ...recipe, wake, kind: "manual", schedule: null, runsAt: null, endsAt: null, runNow: false };
   if (w.kind === "now") return { ...base, ...recipe, wake, kind: "once", schedule: null, runsAt: now, endsAt: null, runNow: true };
   if (w.kind === "once") return { ...base, ...recipe, wake, kind: "once", schedule: null, runsAt: ammanInstant(w.date, w.time), endsAt: null, runNow: false };
   if (w.kind === "window") return { ...base, ...recipe, wake, kind: "window", schedule: toCron(w, now), runsAt: null, endsAt: new Date(w.until), runNow: false };

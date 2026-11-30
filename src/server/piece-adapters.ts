@@ -54,7 +54,7 @@ const notify: AdapterDef = {
 
 const isSet = (k: string): k is (typeof SET_KEYS)[number] => (SET_KEYS as readonly string[]).includes(k);
 /** The site's own number for a key over a day-range (Amman keys). Money (profit, margin …) is never put on a run's lines. */
-async function numberOf(key: string, from: string, to: string, now: Date, which: "current" | "avg7" | "prev" = "current"): Promise<number | null> {
+export async function numberOf(key: string, from: string, to: string, now: Date, which: "current" | "avg7" | "prev" = "current"): Promise<number | null> {
   if (key.startsWith("counter:")) {
     const rows = await db.counterDay.findMany({ where: { key: key.slice(8), day: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) } } });
     return rows.length ? rows.reduce((s, r) => s + Number(r.value), 0) : null;

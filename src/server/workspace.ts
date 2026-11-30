@@ -9,6 +9,7 @@ import { refuseIfPrivate } from "@/core/push-rows";
 import { PUSH_LIMIT, doorError, idempotencyKeyOf, pickBoard, pullQueue, remoteDone, shouldPush, toDoorTask, workspaceConfigFrom, type DoorConfig } from "@/core/workspace-door";
 import { audit } from "./audit";
 import { db } from "./db";
+import { fireEvent } from "./triggers";
 
 export interface DoorDeps {
   cfg: DoorConfig;
@@ -99,6 +100,8 @@ export async function syncWorkspace(d: DoorDeps | null, now = new Date()): Promi
       await db.task.update({ where: { id: t.id }, data: { status: "done", wsSyncedAt: now, wsError: null } });
       await audit(system, "task.workspace.close", { type: "task", id: t.id }, { before: { status: t.status }, after: { status: "done", remote: t.wsId } });
       out.closed++;
+      // LEGO · L14: «لما كرت انعلّم منجز» — a job that waits for it starts (the same card is the same run, never twice)
+      await fireEvent({ kind: "card_done", id: t.id }, now).catch(() => undefined);
       continue;
     }
     if (r.ok) {

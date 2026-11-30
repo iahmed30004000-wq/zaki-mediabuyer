@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { safeEqual } from "@/server/crypto";
 import { stopByQuery } from "@/server/stop-by-query";
+import { fireEvent } from "@/server/triggers";
 import { HELP_AR, parseTelegram } from "@/core/telegram-command";
 import { sendTelegram, telegramFromEnv } from "@/adapters/telegram";
 
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   const given = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
   if (!secret || !safeEqual(given, secret)) return NextResponse.json({ ok: false }, { status: 401 });
 
-  const update = (await req.json().catch(() => null)) as { message?: { chat?: { id?: number }; text?: string } } | null;
+  const update = (await req.json().catch(() => null)) as { update_id?: number; message?: { chat?: { id?: number }; text?: string } } | null;
   const chatId = String(update?.message?.chat?.id ?? "");
   const allowed = new Set([process.env.TELEGRAM_OWNER_CHAT_ID, ...(process.env.TELEGRAM_ALLOWED_CHAT_IDS ?? "").split(",")].map((x) => x?.trim()).filter(Boolean));
   if (!chatId || !allowed.has(chatId)) return NextResponse.json({ ok: true }); // silent to strangers
@@ -28,6 +29,9 @@ export async function POST(req: Request) {
   const reply = async (text: string) => {
     if (tg) await sendTelegram({ ...tg, chatId }, text).catch(() => {});
   };
+
+  // LEGO · L14: «لما وصلت رسالة بتبدأ بكلمة» — a job that waits for the first word of a message from the owner's chat starts (the text itself goes nowhere)
+  if (update?.message?.text && update.update_id !== undefined) await fireEvent({ kind: "message_word", id: String(update.update_id), detail: update.message.text.trim().slice(0, 80) }).catch(() => undefined);
 
   const cmd = parseTelegram(update?.message?.text ?? "");
   if (cmd.kind === "help" || cmd.kind === "unknown") {

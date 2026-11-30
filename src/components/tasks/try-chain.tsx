@@ -33,6 +33,8 @@ export function DryList({ out }: { out: { steps: DryStep[]; ready: boolean } }) 
                           {s.from ? ` · من ${s.from}` : ""}
                           {s.link ? ` · ${LINK[s.link]}` : ""}
                         </p>
+                      ) : s.from ? (
+                        <p className="text-sm text-fg-muted">المصدر: {s.from}</p>
                       ) : null}
                       {s.how === "approval" ? (
                         <p className="text-sm text-fg-muted">رح يطلع لك قرار بزرّين (موافق / رفض) وبتستنى جوابك. وإذا رفضت: {s.ifNo ?? "وقّف"}</p>

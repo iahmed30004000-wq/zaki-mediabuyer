@@ -120,7 +120,8 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
             done("fire");
             break;
           }
-          if (wf.wake === "site_run") {
+          // LEGO · L14: a chain of pieces is driven by the site when the clock asks — it runs the pieces it can and hands the rest to their doers (a job of old steps keeps its old way)
+          if (wf.wake === "site_run" || (wf.wake === "site" && !wf.recipe && (wf.graph as { nodes?: { piece?: string }[] } | null)?.nodes?.some((n) => !!n.piece))) {
             try {
               const r = await executeWorkflow(wf.key, ACTOR, realDeps(), { ref, scheduledFor: slot, trigger: "schedule" });
               await audit(ACTOR, "workflow.scheduled", { type: "workflow", id: wf.key }, { after: { slot: a.slot, how: "site", status: r.status } });

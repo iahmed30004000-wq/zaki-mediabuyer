@@ -137,7 +137,7 @@ const sec = (s: string, n: number) => s.slice(0, n);
 export interface ExecOpts {
   ref?: string;
   scheduledFor?: Date;
-  trigger?: "schedule" | "manual";
+  trigger?: "schedule" | "manual" | "event";
   /** LEGO · L9: go on with a run that is already going (a piece someone else did is finished): the pieces already done are skipped and the run is not started again */
   resume?: boolean;
 }

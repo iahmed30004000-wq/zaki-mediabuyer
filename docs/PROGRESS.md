@@ -152,6 +152,7 @@
 | LEGO-L11 | الصقل: جولات الدليل للجديد، حالة تعذّر تحديث المكتب، `docs/STATE.md` محدّث لليغو، لقطات نهائية | `done-local-only` | D96 · لقطات `docs/lego/shots/L11` |
 | LEGO-L12 | قطعة الموافقة قرار حقيقي: بطاقة بزرّين، التشغيل بيستنى، والجواب بيكمّل أو بيوقّف حسب «وإذا رفضت»؛ و«جرّبها» بتقول هيك | `done-live` | D97 · `src/server/approval-gate.ts` · `tests/lego-gate.test.ts` |
 | LEGO-L13 | فحص الوصلة بكل مكان: الوكيل المقطوع عن نظام القطعة ما بياخدها (claim_handoff · log_run) وبتروح للبديل بكلام عربي، و get_jobs بتقوله قبل ما يجرّب | `done-live` | D98 · `src/server/reach-guard.ts` · `tests/lego-reach-guard.test.ts` |
+| LEGO-L14 | «لما …» كقطعة بداية: ملف جديد بمجلد، كرت انعلّم منجز، رسالة بتبدأ بكلمة، مهمة تانية خلصت، رقم عدّى حد، هدف تأخّر (مرة باليوم)؛ تتحط من «غيّر الوقت» أو من «مهمة جديدة» | `done-live` | D99 · `src/core/triggers.ts` · `src/server/triggers.ts` · `tests/lego-triggers.test.ts` (مصدر «ملف جديد» بيجي مع محوّل الدرايف) |
 
 **الكتابة على ميتا:** `META_WRITE_MODE=dry_run` افتراضياً — كل قرار بيسجّل شو كان رح ينبعت وما بيبعت. **ما في كتابة على ميتا بدون `META_WRITE_MODE=live` و`META_LIVE_VERIFIED=1` مع بعض** (الثاني بيحطه المالك بقراره؛ أول مرة بتوكن شايف الحساب الإعلاني التجريبي بس — docs/LIVE_CHECKS.md).
 

@@ -6,7 +6,9 @@
 import { cutFor, bestActor, cutReason, fallbackAssignee, systemOf, type DoerCtx } from "./doer";
 import { queueAssignee } from "./handoff";
 import { instructionFor, isPieceKey, pieceDef, renderSentence, type Doer, type PieceContext, type Slots } from "./pieces";
+import { missingConnection, type ConnKey } from "./connected";
 import type { Item } from "./run-bag";
+import { eventDef, eventOfNode, validateEvent } from "./triggers";
 import { refuseIfPrivate } from "./push-rows";
 import { ruleForAgent, valuesOf, type RuleLike } from "./sentence-rules";
 import type { WfNode } from "./workflow";
@@ -104,6 +106,8 @@ export interface DryEnv {
   rules: readonly (RuleLike & { sentence?: string })[];
   workflowKey: string;
   ctx?: PieceContext;
+  /** which connections are made (`src/core/connected.ts`) — a trigger or piece that needs one that is not shows «ناقصها ربط» */
+  connected?: Partial<Record<ConnKey, boolean>>;
 }
 
 const MESSAGING = new Set(["msg", "post", "publish", "card", "remind", "hand", "notify"]);
@@ -132,7 +136,17 @@ export function dryRun(nodes: readonly WfNode[], opts: PlanOpts, env: DryEnv): D
   return nodes
     .filter((n) => !n.disabled)
     .map((n): DryStep => {
-      if (n.type === "trigger") return { id: n.id, line: n.label, who: null, how: "trigger", from: null, link: null, rules: [], missing: [] };
+      if (n.type === "trigger") {
+        const ev = eventOfNode(n);
+        const def = ev ? eventDef(ev.on) : undefined;
+        const missing: string[] = [];
+        if (ev) {
+          const bad = validateEvent(ev);
+          if (bad) missing.push(bad);
+          if (def?.needs && env.connected && env.connected[def.needs] === false) missing.push(missingConnection(def.needs));
+        }
+        return { id: n.id, line: n.label, who: null, how: "trigger", from: def?.from ?? null, link: null, rules: [], missing };
+      }
       const plan = planPiece(n, opts, name);
       const sys = systemOf(n.slots);
       const system = sys ? env.systems.find((s) => s.key === sys) : undefined;

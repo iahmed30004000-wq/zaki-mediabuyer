@@ -1,6 +1,7 @@
 /**
  * «جرّبها» (LEGO · L9): the dry run of a task's chain — for every piece who would do it, from where, which rules apply and what is missing. It reads the task, the team, the systems and the rules; it writes nothing, sends nothing, asks nobody.
  */
+import { connectedFrom } from "@/core/connected";
 import { dryRun, type DryStep } from "@/core/piece-run";
 import { pieceContext } from "@/core/pieces";
 import { stepOrder, GraphSchema } from "@/core/workflow";
@@ -31,6 +32,7 @@ export async function dryRunJob(key: string): Promise<DryResult | null> {
       systems: systems.map((s) => ({ key: s.key, name: s.name, active: s.active })),
       rules: rules.map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled })),
       workflowKey: wf.key,
+      connected: connectedFrom(process.env),
       ctx: pieceContext({ systems: systems.map((s) => ({ key: s.key, name: s.name, capabilities: s.capabilities as string[], active: s.active })), actors: actors.map((a) => ({ key: a.key, name: a.name, kind: "agent" as const })) }),
     },
   );
