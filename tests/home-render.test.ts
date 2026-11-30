@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   results: { demo: false, rows: [] as unknown[], hidden: 0, hiddenWhy: null as string | null },
   compare: null as unknown,
   live: undefined as unknown,
+  office: undefined as unknown,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined, replace: () => undefined }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }) }));
@@ -25,10 +26,12 @@ vi.mock("@/lib/today-view", () => ({ loadToday: async () => ({ alerts: state.ale
 vi.mock("@/lib/tasks-view", () => ({ loadHomeTasks: async () => state.tasks, loadResults: async () => state.results }));
 vi.mock("@/lib/compare-view", () => ({ loadCompare: async () => state.compare }));
 vi.mock("@/components/tasks/live", () => ({ useLive: () => ({ data: state.live }) }));
+vi.mock("@/components/tasks/office", () => ({ useOffice: () => ({ data: state.office }) }));
 
 import { NeedsSection, NumbersSection, ResultsSection, UpcomingSection } from "@/components/home/home-sections";
 import { RunningNow, WhoWorks } from "@/components/home/live-sections";
 import { homeTiles } from "@/core/compare";
+import { buildOffice } from "@/core/office";
 import { homePlan } from "@/core/home";
 import { fromApproval, type ApprovalIn } from "@/core/inbox";
 import { SET_KEYS, type NumbersSet } from "@/core/numbers";
@@ -51,6 +54,7 @@ beforeEach(() => {
   state.tasks = { demo: false, stuck: { cards: [], total: 0 }, upcoming: { total: 0, lines: [] } };
   state.results = { demo: false, rows: [], hidden: 0, hiddenWhy: null };
   state.live = undefined;
+  state.office = undefined;
 });
 
 describe("«بدّها منك»", () => {
@@ -237,14 +241,22 @@ describe("«شغّالة هلق» and «مين شغّال» — from the live an
     expect(render(h(RunningNow))).toBe("");
   });
 
-  it("who is working: a card for each agent with the line of what the site saw; no agent, not drawn", () => {
-    state.live = { at: NOW.toISOString(), agents: [{ key: "claude", name: "Claude الرئيسي", state: "running", lastSeenAt: NOW.toISOString(), queued: 0 }, { key: "muse", name: "ميوز", state: "silent", lastSeenAt: "2026-11-22T14:00:00.000Z", queued: 0 }], runs: [], queue: [] };
+  it("who is working (a short strip of the office): a character and a word for each desk — what the site saw; the ones with something going on first; nobody in the directory, not drawn", () => {
+    const actor = (key: string, name: string, lastSeenAt: Date | null) => ({ key, name, kind: "agent" as const, team: null, active: true, thinks: true, preset: null, lastSeenAt, deskOrder: null });
+    const office = (actors: ReturnType<typeof actor>[], runs: { id: string; workflowId: string; status: string; startedAt: Date; nodeStates: never }[] = []) =>
+      buildOffice({ now: NOW, actors, systems: {}, reach: [], runs, jobs: [{ id: "j1", key: "stock", name: "تنبيهات المخزون", assigneeKey: "claude", graph }], approvals: [], requests: [], taskAssignees: [] });
+    state.office = office([actor("muse", "ميوز", new Date("2026-11-22T14:00:00.000Z")), actor("claude", "Claude الرئيسي", NOW)], [{ id: "r1", workflowId: "j1", status: "running", startedAt: NOW, nodeStates: {} as never }]);
     const out = render(h(WhoWorks));
     expect(out).toContain("مين شغّال");
+    expect(out).toContain("المكتب كله");
     expect(out).toContain("Claude الرئيسي");
     expect(out).toContain("ميوز");
-    expect(out).toContain("ساكت من 3 ساعات");
-    state.live = { at: NOW.toISOString(), agents: [], runs: [], queue: [] };
+    expect(out).toContain("شغّال");
+    expect(out).toContain("جاهز");
+    // the one at work comes first
+    expect(out.indexOf("Claude الرئيسي")).toBeLessThan(out.indexOf("ميوز"));
+    expect(out).toContain('href="/tasks"');
+    state.office = office([]);
     expect(render(h(WhoWorks))).toBe("");
   });
 });

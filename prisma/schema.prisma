@@ -61,6 +61,10 @@ model Actor {
   thinks    Boolean  @default(false)
   /// LEGO · L0: how the character looks (colour, head, accessories) — data, never code
   look      Json?
+  /// LEGO · L5: how an agent gets its work — tools (it connects by itself with its own key) · push (the site sends to it) · browser (it works from a browser under a person's eye); null for a person
+  way       String?
+  /// LEGO · L5: the owner's order of desks in the office (null = by name)
+  deskOrder Int?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

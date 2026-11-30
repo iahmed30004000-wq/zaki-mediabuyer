@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { AgentChip } from "@/components/ui/agent-chip";
+import { Character } from "@/components/ui/character";
 import { JobNumber } from "@/components/ui/job-number";
 import { LightStrip } from "@/components/ui/light-strip";
 import { SectionTitle } from "@/components/ui/section-title";
 import { StateWord } from "@/components/ui/state-word";
 import { useLive } from "@/components/tasks/live";
-import { agentLamp, agentLine } from "@/core/agent-state";
+import { useOffice } from "@/components/tasks/office";
+import type { DeskView } from "@/core/office";
 
 /**
  * «شغّالة هلق» (docs/rebuild-v6/02-screens.md §2, section 2): a card for every run that is going right now — its number and name, its light strip (a lamp for every step, as the run stored them)
@@ -39,24 +40,40 @@ export function RunningNow() {
   );
 }
 
+/** What a desk says in one word on the home strip. */
+const WORD: Record<string, string> = { working: "شغّال", waiting: "ناطر", cut: "مقطوع", ready: "جاهز", off: "موقوف" };
+
 /**
- * «مين شغّال» (section 3): a small card for every agent — a lamp and a line («جولة الفريق — 3 من 4» · «ساكت من ساعتين»). The state is what the site saw (the agent's last call), never a guess about
- * what it does. Two columns on a phone's width; with no agent known it draws nothing.
+ * «مين شغّال» (section 3), a short strip of THE OFFICE (LEGO · L5): a small character with his lamp and a word («شغّال» · «ناطر» · «مقطوع» · «جاهز» · «موقوف»), the ones that have something going on first, at most eight
+ * and then «+N». A tap opens the whole office. It is what the site saw, never a guess; with nobody in the directory it draws nothing. Four to a row on a phone, no sideways scroll.
  */
 export function WhoWorks() {
-  const { data } = useLive();
-  if (!data || data.agents.length === 0) return null;
-  const now = Date.parse(data.at);
+  const { data } = useOffice();
+  if (!data || data.total === 0) return null;
+  const rank = (d: DeskView) => (d.state === "waiting" ? 0 : d.state === "working" ? 1 : d.cut ? 2 : d.inactive ? 4 : 3);
+  const all = data.rooms.flatMap((r) => r.desks).sort((a, b) => rank(a) - rank(b));
+  const shown = all.slice(0, 8);
   return (
     <section className="space-y-3" data-tour="agents" aria-label="مين شغّال">
-      <SectionTitle hint="بيتحدّث لحاله">مين شغّال</SectionTitle>
-      <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 lg:grid-cols-3">
-        {data.agents.map((a) => (
-          <li key={a.key}>
-            <AgentChip name={a.name} state={agentLamp(a.state)} doing={agentLine(a, now)} />
+      <SectionTitle href="/tasks" linkLabel="المكتب كله" hint="بيتحدّث لحاله">
+        مين شغّال
+      </SectionTitle>
+      <ul className="m-0 grid list-none grid-cols-4 gap-2 p-0">
+        {shown.map((d) => (
+          <li key={d.key}>
+            <Link href="/tasks" aria-label={`${d.name}: ${d.line}`} className="flex min-h-[4.5rem] flex-col items-center gap-0.5 rounded-xl border border-border bg-surface-1 px-1 py-2 text-center">
+              <Character kind={d.kind} tone={d.tone} state={d.inactive ? "off" : d.state} size={36} />
+              <span className="w-full truncate text-sm font-bold text-fg">{d.name}</span>
+              <span className="text-sm text-fg-muted">{WORD[d.state] ?? ""}</span>
+            </Link>
           </li>
         ))}
       </ul>
+      {all.length > shown.length ? (
+        <Link href="/tasks" className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">
+          و{all.length - shown.length} كمان — افتح المكتب
+        </Link>
+      ) : null}
     </section>
   );
 }
