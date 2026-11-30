@@ -1,0 +1,154 @@
+[
+  {
+    "id": "P3-office",
+    "round": 1,
+    "title": "LEGO PARITY P3-1: the office screen like the mockup",
+    "owns": [
+      "src/lego/office/**",
+      "src/lego/adapter-office.ts",
+      "tests/lego-office.test.ts",
+      "src/app/(app)/office/**",
+      "docs/lego/parity/P3-office/**"
+    ],
+    "reads": [
+      "src/core/office.ts",
+      "src/core/world.ts",
+      "src/core/world-state.ts",
+      "src/server/office.ts",
+      "src/components/ui/world/**",
+      "src/components/tasks/office.tsx",
+      "src/components/tasks/office-wall.tsx",
+      "docs/lego/world-pack/mockup/**",
+      "src/lego/types.ts",
+      "src/lego/adapter.ts",
+      "src/lego/index.ts",
+      "src/lego/root.tsx",
+      "src/lego/icon.tsx",
+      "src/lego/sprite.tsx",
+      "src/lego/lego.css",
+      "src/lego/font.ts",
+      "src/lego/sample.tsx",
+      "docs/lego/PARITY_LANES.md"
+    ]
+  },
+  {
+    "id": "P3-tasks",
+    "round": 1,
+    "title": "LEGO PARITY P3-2: the tasks list and the builder like the mockup",
+    "owns": [
+      "src/lego/tasks/**",
+      "src/lego/adapter-tasks.ts",
+      "tests/lego-tasks.test.ts",
+      "src/app/(app)/tasks/**",
+      "docs/lego/parity/P3-tasks/**"
+    ],
+    "reads": [
+      "src/core/tasks-view.ts",
+      "src/core/pieces.ts",
+      "src/core/workflow.ts",
+      "src/core/run-state.ts",
+      "src/core/directory.ts",
+      "src/lib/tasks-view.ts",
+      "src/components/tasks/**",
+      "docs/lego/world-pack/mockup/**",
+      "src/lego/types.ts",
+      "src/lego/adapter.ts",
+      "src/lego/index.ts",
+      "src/lego/root.tsx",
+      "src/lego/icon.tsx",
+      "src/lego/sprite.tsx",
+      "src/lego/lego.css",
+      "src/lego/font.ts",
+      "src/lego/sample.tsx",
+      "docs/lego/PARITY_LANES.md"
+    ]
+  },
+  {
+    "id": "P3-rules",
+    "round": 1,
+    "title": "LEGO PARITY P3-3: the rules and the goals like the mockup",
+    "owns": [
+      "src/lego/rules/**",
+      "src/lego/adapter-rules.ts",
+      "tests/lego-rules.test.ts",
+      "src/app/(app)/rules/**",
+      "docs/lego/parity/P3-rules/**"
+    ],
+    "reads": [
+      "src/core/sentence-rules.ts",
+      "src/core/goals.ts",
+      "src/core/pieces.ts",
+      "src/core/rule-catches.ts",
+      "src/server/sentence-rules.ts",
+      "src/server/goals.ts",
+      "src/components/settings/sentence-rules.tsx",
+      "docs/lego/world-pack/mockup/**",
+      "src/lego/types.ts",
+      "src/lego/adapter.ts",
+      "src/lego/index.ts",
+      "src/lego/root.tsx",
+      "src/lego/icon.tsx",
+      "src/lego/sprite.tsx",
+      "src/lego/lego.css",
+      "src/lego/font.ts",
+      "src/lego/sample.tsx",
+      "docs/lego/PARITY_LANES.md"
+    ]
+  },
+  {
+    "id": "P3-sheets-motion",
+    "round": 1,
+    "title": "LEGO PARITY P3-4: the sheets, the pickers, the icon motion and the toast",
+    "owns": [
+      "src/lego/sheets/**",
+      "src/lego/motion/**",
+      "src/lego/adapter-shared.ts",
+      "tests/lego-sheets.test.ts",
+      "docs/lego/parity/P3-sheets-motion/**"
+    ],
+    "reads": [
+      "src/core/world.ts",
+      "src/core/motion.ts",
+      "src/core/icon-motion.ts",
+      "src/components/tasks/char-picker.tsx",
+      "src/components/tasks/logo-picker.tsx",
+      "src/components/ui/motion/**",
+      "docs/lego/world-pack/mockup/**",
+      "src/lego/types.ts",
+      "src/lego/adapter.ts",
+      "src/lego/index.ts",
+      "src/lego/root.tsx",
+      "src/lego/icon.tsx",
+      "src/lego/sprite.tsx",
+      "src/lego/lego.css",
+      "src/lego/font.ts",
+      "src/lego/sample.tsx",
+      "docs/lego/PARITY_LANES.md"
+    ]
+  },
+  {
+    "id": "P3-shell",
+    "round": 1,
+    "title": "LEGO PARITY P3-5: the bottom bar, the header and the desktop sidebar like the mockup (wired by the lead)",
+    "owns": [
+      "src/lego/shell/**",
+      "tests/lego-shell.test.ts",
+      "docs/lego/parity/P3-shell/**"
+    ],
+    "reads": [
+      "src/lib/nav.ts",
+      "src/components/shell/**",
+      "docs/lego/world-pack/mockup/**",
+      "src/lego/types.ts",
+      "src/lego/adapter.ts",
+      "src/lego/index.ts",
+      "src/lego/root.tsx",
+      "src/lego/icon.tsx",
+      "src/lego/sprite.tsx",
+      "src/lego/lego.css",
+      "src/lego/font.ts",
+      "src/lego/sample.tsx",
+      "docs/lego/PARITY_LANES.md"
+    ]
+  }
+]

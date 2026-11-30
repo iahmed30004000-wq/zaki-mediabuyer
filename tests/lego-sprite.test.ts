@@ -1,0 +1,55 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement as h } from "react";
+import { describe, expect, it } from "vitest";
+import { LEGO_SPRITE_FILE, LEGO_SPRITE_SOURCE, extractSprite, renderSpriteModule, spriteNames } from "../scripts/lego-sprite";
+import { ICON_NAMES, SPRITE_SVG, Sprite } from "@/lego/sprite";
+import { Icon } from "@/lego/icon";
+
+const MOCKUP = "docs/lego/world-pack/mockup";
+const html = readFileSync(`${MOCKUP}/index.html`, "utf8");
+const sources = readdirSync(`${MOCKUP}/src`).filter((f) => f.endsWith(".js")).map((f) => readFileSync(`${MOCKUP}/src/${f}`, "utf8"));
+// the page without its sprite: the markup of index.html outside the <svg> block
+const sprite = extractSprite(html);
+const page = html.replace(sprite, "");
+
+describe("the icon sprite", () => {
+  it("src/lego/sprite.tsx is exactly what scripts/build-lego-sprite.mjs writes from the mockup (byte-faithful)", () => {
+    expect(readFileSync(LEGO_SPRITE_FILE, "utf8")).toBe(renderSpriteModule(sprite));
+    expect(LEGO_SPRITE_SOURCE).toContain("mockup/index.html");
+    expect(SPRITE_SVG).toBe(sprite);
+  });
+  it("has the 124 Phosphor symbols of the mockup, once each", () => {
+    expect(ICON_NAMES).toHaveLength(spriteNames(sprite).length);
+    expect(new Set(ICON_NAMES).size).toBe(ICON_NAMES.length);
+    expect(ICON_NAMES.length).toBeGreaterThan(100);
+  });
+  it("<Sprite/> renders the sprite once", () => {
+    const out = renderToStaticMarkup(h(Sprite));
+    expect(out.match(/<symbol /g)?.length).toBe(ICON_NAMES.length);
+  });
+  it("<Icon n/> is the mockup's I(n)", () => {
+    expect(renderToStaticMarkup(h(Icon, { n: "receipt" }))).toBe('<svg class="i" aria-hidden="true"><use href="#i-receipt"></use></svg>');
+  });
+  it("every icon name the mockup uses exists in the sprite", () => {
+    const used = new Set<string>();
+    const add = (re: RegExp, t: string) => {
+      for (const m of t.matchAll(re)) used.add(m[1]!);
+    };
+    for (const t of [...sources, page]) {
+      add(/\bI\(\s*['"]([a-z0-9-]+)['"]/g, t); // I('name')
+      add(/\bic:\s*['"]([a-z0-9-]+)['"]/g, t); // ic:'name'
+      add(/#i-([a-z0-9-]+)/g, t); // <use href="#i-name">
+    }
+    // lists of names: the task icons, the icon-motion map, the bottom bar
+    const tic = /const TICONS=\[([^\]]*)\]/.exec(sources.join("\n"));
+    for (const m of tic![1]!.matchAll(/'([a-z0-9-]+)'/g)) used.add(m[1]!);
+    const ica = /const ICA=\{([^}]*)\}/.exec(sources.join("\n"))!;
+    for (const m of ica[1]!.matchAll(/(?:^|,)\s*'?([a-z0-9-]+)'?:/g)) used.add(m[1]!);
+    const nav = /\[\['office','([a-z0-9-]+)'[^\]]*\],\['tasks','([a-z0-9-]+)'[^\]]*\],\['rules','([a-z0-9-]+)'/.exec(sources.join("\n"))!;
+    for (const i of [1, 2, 3]) used.add(nav[i]!);
+    expect(used.size).toBeGreaterThan(80);
+    const missing = [...used].filter((n) => !ICON_NAMES.includes(n));
+    expect(missing).toEqual([]);
+  });
+});

@@ -1,0 +1,638 @@
+/* GENERATED — do not edit. Source: docs/lego/world-pack/mockup/src/style.css (the mockup the owner approved), scoped under .lego by scripts/lego-css.ts.
+   Regenerate: npx tsx scripts/build-lego-css.mjs   ·   tests/lego-css.test.ts fails while this file differs from what the script writes. */
+.lego{
+ /* الخطة: القطع الملوّنة هي البطل. الأرضية هادية، الأزرار حبر، واللون للقطع والحالة بس. عمود واحد للموبايل. */
+ --floor:#F1F2F9;--paper:#FFFFFF;--paper2:#E7E9F4;--ink:#171A2B;--ink2:#5B607A;--line:#DADDEC;--lip:#C3C8DC;
+ --cta:#171A2B;--cta-t:#FFFFFF;--cta-lip:#000000;
+ --ok:#1FA552;--warn:#D98E00;--bad:#E0383B;--idle:#99A0B8;
+ --get:#2F6BFF;--get-d:#1D4FD1;--proc:#0A8E8E;--proc-d:#066B6B;--ai:#7A4DFF;--ai-d:#5A33D6;
+ --flow:#FFC533;--flow-d:#D99A00;--ppl:#DE2C7B;--ppl-d:#B11A5E;--out:#15863F;--out-d:#0C662E;
+ --trig:#23263A;--trig-d:#0B0D1A;--no:#D92F3A;--no-d:#A81C27;
+ --wall1:#CFD7FF;--wall2:#E9ECFF;--desk:#C5CBE3;--desk2:#AEB5D2;--chair:#9EA7CC;--mug:#FFFFFF;--dsh:rgba(23,26,43,.12);--rfloor:#E2E6F8;--rline:rgba(255,255,255,.55);--sc-frame:#2A2F48;--rm-boss:#FFF1DC;--rm-map:#F1EEFF;--map-bg:#FBFAFF;--rm-ag:#E7ECFF;--rm-tm:#E3F5EC;--sc-ceil:#3A405F;--sc-slab:#20243A;--sc-wa1:#E6EBFF;--sc-wa2:#D3DAF7;--sc-wb1:#FFF4E3;--sc-wb2:#F3E2C7;--sc-wc1:#E9F6EF;--sc-wc2:#D2EADC;--sc-desk:#F6F1E8;--sc-desk2:#D8CDBA;--sc-kb:#C9CEE0;
+ --font:var(--font-baloo),"Baloo Bhaijaan 2","Noto Kufi Arabic","Segoe UI",Tahoma,sans-serif;
+ --shadow:0 12px 34px rgba(23,26,43,.16);
+}
+html.dark .lego,html[data-theme="dark"] .lego{
+ --floor:#0D0F17;--paper:#181B28;--paper2:#242839;--ink:#F2F3F9;--ink2:#A4AAC4;--line:#2D3248;--lip:#05060A;
+ --cta:#F2F3F9;--cta-t:#171A2B;--cta-lip:#8F96B3;
+ --ok:#39C36E;--warn:#FFC533;--bad:#FF6B6E;--idle:#6C7390;
+ --get:#3B74FF;--get-d:#1E48B8;--proc:#0C9A9A;--proc-d:#066A6A;--ai:#8459FF;--ai-d:#5730C8;
+ --flow:#FFC533;--flow-d:#B98200;--ppl:#E63C87;--ppl-d:#A81A5A;--out:#1B974A;--out-d:#0D6630;
+ --trig:#3B4160;--trig-d:#22263C;--no:#E5434D;--no-d:#A62430;
+ --wall1:#1E2550;--wall2:#141936;--desk:#3A4163;--desk2:#2C3250;--chair:#4B5480;--mug:#D9DEF2;--dsh:rgba(0,0,0,.4);--rfloor:#161A2F;--rline:rgba(255,255,255,.045);--sc-frame:#161A2B;--rm-boss:#2E2638;--rm-map:#221E3A;--map-bg:#151829;--rm-ag:#1C2347;--rm-tm:#17302A;--sc-ceil:#262B44;--sc-slab:#10131F;--sc-wa1:#2A3366;--sc-wa2:#1E2550;--sc-wb1:#3A3047;--sc-wb2:#2A2236;--sc-wc1:#1F3B36;--sc-wc2:#16302B;--sc-desk:#C9BFA9;--sc-desk2:#8E826C;--sc-kb:#8E95AE;
+ --shadow:0 12px 34px rgba(0,0,0,.55);color-scheme:dark}
+
+.lego,.lego *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+.lego{min-height:100%}
+.lego{background:var(--paper2);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.55}
+.lego button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:start}
+.lego input{font:inherit;color:inherit}
+.lego [hidden]{display:none!important}
+.lego :focus-visible{outline:3px solid var(--get);outline-offset:2px;border-radius:8px}
+.lego h1,.lego h2,.lego h3{text-wrap:balance;line-height:1.25}
+.lego .i{width:1.2em;height:1.2em;fill:currentColor;flex:none;display:block}
+
+.lego #app{height:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;background:var(--floor);position:relative;overflow:hidden}
+.lego #view{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.lego .pg{padding:18px 16px 28px;display:flex;flex-direction:column;gap:16px}
+.lego .hd h1{font-size:30px;font-weight:800}
+.lego .hd p{color:var(--ink2);font-size:15px}
+
+/* أزرار */
+.lego .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:17px;padding:12px 18px;border-radius:18px;background:var(--cta);color:var(--cta-t);box-shadow:0 4px 0 var(--cta-lip);transition:transform .08s,box-shadow .08s;text-align:center}
+.lego .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--cta-lip)}
+.lego .btn.w{background:var(--paper);color:var(--ink);box-shadow:0 4px 0 var(--lip),inset 0 0 0 2px var(--line)}
+.lego .btn.w:active{box-shadow:0 1px 0 var(--lip),inset 0 0 0 2px var(--line)}
+.lego .btn.go{background:var(--out);color:#fff;box-shadow:0 4px 0 var(--out-d)}
+.lego .btn.full{width:100%}
+.lego .ib{width:44px;height:44px;border-radius:15px;background:var(--paper);display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--line);font-size:19px;flex:none}
+.lego .mini{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:15px;box-shadow:inset 0 0 0 2px var(--line)}
+.lego .mini.ok{background:var(--out);color:#fff;box-shadow:0 3px 0 var(--out-d)}
+.lego .mini.no{background:var(--no);color:#fff;box-shadow:0 3px 0 var(--no-d)}
+.lego .tg{flex:none;width:50px;height:30px;border-radius:99px;background:var(--idle);position:relative;transition:background .15s}
+.lego .tg::after{content:'';position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
+.lego .tg.on{background:var(--ok)}
+.lego .tg.on::after{transform:translateX(-20px)}
+.lego [dir=ltr] .tg.on::after{transform:translateX(20px)}
+
+/* العائلات */
+.lego .f-get{--f:var(--get);--fd:var(--get-d)}.lego .f-proc{--f:var(--proc);--fd:var(--proc-d)}.lego .f-ai{--f:var(--ai);--fd:var(--ai-d)}
+.lego .f-flow{--f:var(--flow);--fd:var(--flow-d);--pt:#2A1F00;--ct:#6B4700}.lego .f-ppl{--f:var(--ppl);--fd:var(--ppl-d)}.lego .f-out{--f:var(--out);--fd:var(--out-d)}
+.lego .f-trig{--f:var(--trig);--fd:var(--trig-d);--ct:#23263A}
+.lego .r-no{--f:var(--no);--fd:var(--no-d)}.lego .r-yes{--f:var(--out);--fd:var(--out-d)}.lego .r-ask{--f:var(--flow);--fd:var(--flow-d);--pt:#2A1F00;--ct:#6B4700}
+
+/* القطعة */
+.lego .chain{display:flex;flex-direction:column;gap:10px}
+.lego .pc{position:relative;display:flex;gap:11px;align-items:flex-start;padding:12px 13px 13px;border-radius:22px;background:var(--f);color:var(--pt,#fff);box-shadow:0 4px 0 var(--fd);transition:opacity .2s}
+.lego .chain.snapd>.pc:not(:last-child)::after{content:'';position:absolute;bottom:-11px;inset-inline-start:28px;width:32px;height:11px;background:var(--f);border-radius:0 0 11px 11px;box-shadow:0 4px 0 var(--fd);z-index:2}
+.lego .pc-ic{flex:none;width:40px;height:40px;border-radius:14px;background:rgba(255,255,255,.24);display:grid;place-items:center;font-size:21px}
+.lego .f-flow .pc-ic,.lego .r-ask .pc-ic{background:rgba(255,255,255,.5)}
+.lego .pc-tx{flex:1;min-width:0;font-size:16.5px;line-height:2;font-weight:500;padding-top:1px}
+.lego .pc-tx b{font-weight:800;font-size:17.5px}
+.lego .pc.hasfig .pc-tx{padding-inline-end:24px}
+.lego .chip{display:inline;padding:1px 10px 2px;margin:0 1px;border-radius:11px;background:#fff;color:var(--ct,var(--fd));font-weight:700;font-size:15px;line-height:1.6;box-decoration-break:clone;-webkit-box-decoration-break:clone;box-shadow:0 2px 0 rgba(0,0,0,.14)}
+.lego .chip:active{transform:translateY(1px)}
+.lego .chip.plus{padding:1px 7px 2px}
+.lego .chip.plus .i{display:inline-block;vertical-align:-3px;width:15px;height:15px}
+.lego .chip.pop{animation:pop .4s}
+.lego .tl{display:block;font-size:14.5px;opacity:.95}
+.lego .tl .chip{font-size:14px}
+.lego .fig{position:absolute;inset-inline-end:-6px;top:-10px;width:40px;height:40px;border-radius:50%;background:var(--paper);box-shadow:0 3px 0 rgba(23,26,43,.22);overflow:hidden;display:grid;place-items:center}
+.lego .fig .av{width:34px;height:34px;margin-top:5px}
+.lego .fig.bad{box-shadow:0 0 0 3px var(--bad),0 3px 0 rgba(23,26,43,.22)}
+.lego .pc.sel{outline:3px solid var(--ink);outline-offset:3px}
+.lego .pc.off{opacity:.45}
+.lego .pc.snap{animation:snap .42s cubic-bezier(.3,1.4,.5,1)}
+.lego .pc.now{outline:3px solid var(--ink);outline-offset:3px;animation:nowp 1s ease-in-out infinite}
+.lego .pc-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.lego .pc-act button{display:inline-flex;align-items:center;gap:5px;padding:3px 11px;border-radius:11px;background:rgba(0,0,0,.2);color:inherit;font-size:14.5px;font-weight:700;line-height:1.7}
+.lego .f-flow .pc-act button,.lego .r-ask .pc-act button{background:rgba(0,0,0,.1)}
+.lego .pc-res{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin-top:6px}
+.lego .res{display:inline-flex;gap:6px;align-items:center;background:rgba(0,0,0,.2);border-radius:11px;padding:1px 11px;font-size:14.5px;font-weight:600;line-height:1.8}
+.lego .f-flow .res{background:rgba(0,0,0,.1)}
+.lego .res.warnr{background:#fff;color:#A81C27}
+.lego .res .av{width:22px;height:22px}
+.lego .askrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.lego .av{display:block}
+.lego .c-ln{fill:none;stroke:#1C2033;stroke-width:2.3;stroke-linecap:round}
+.lego .c-dk{fill:#1C2033}
+.lego .c-eyes{transform-box:fill-box;transform-origin:center;animation:blink 5.4s infinite}
+
+/* شريط أعلى المهمة + الدوك + الصندوق */
+.lego #top{flex:none;display:flex;align-items:center;gap:10px;padding:12px 14px 8px;background:var(--floor)}
+.lego .ttl{flex:1;min-width:0;display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;line-height:1.3}
+.lego .ttl span:last-child{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.lego .tic{flex:none;width:42px;height:42px;border-radius:14px;background:var(--trig);color:#fff;display:grid;place-items:center;font-size:22px}
+.lego #dock{flex:none;background:var(--floor);border-top:2px solid var(--line)}
+.lego .dock-r{display:flex;gap:10px;padding:10px 14px 14px}
+.lego .dock-r .btn{flex:1}
+.lego .tray{padding:10px 12px 14px;background:var(--paper);border-radius:24px 24px 0 0;box-shadow:0 -8px 26px rgba(23,26,43,.14)}
+.lego .fams{display:flex;gap:2px}
+.lego .fam{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0 4px;border-radius:15px;font-size:13.5px;font-weight:700;color:var(--ink2);text-align:center}
+.lego .fam i{width:38px;height:38px;border-radius:13px;background:var(--f);color:var(--pt,#fff);display:grid;place-items:center;font-size:20px;box-shadow:0 3px 0 var(--fd)}
+.lego .fam.on{background:var(--paper2);color:var(--ink)}
+.lego .tray-d{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 4px 8px;color:var(--ink2);font-size:14.5px}
+.lego .tray-g{display:grid;grid-template-columns:1fr 1fr;gap:9px 8px;max-height:228px;overflow-y:auto;padding:1px 1px 6px}
+.lego .tp{display:flex;gap:9px;align-items:center;padding:9px 11px;border-radius:16px;background:var(--f);color:var(--pt,#fff);box-shadow:0 4px 0 var(--fd);min-width:0}
+.lego .tp:active{transform:translateY(3px);box-shadow:0 1px 0 var(--fd)}
+.lego .tp .i{font-size:21px}
+.lego .tp span{min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.lego .tp b{font-weight:800;font-size:16px}
+.lego .tp small{font-size:12.5px;opacity:.92;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* اقتراحات */
+.lego .sug{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.lego .sug p{font-weight:800;font-size:16px}
+.lego .sug-r{display:flex;flex-wrap:wrap;gap:8px}
+.lego .gh{display:inline-flex;gap:8px;align-items:center;padding:6px 13px 6px 9px;border-radius:15px;border:2px dashed var(--f);background:var(--paper);font-weight:700;font-size:15.5px}
+.lego .gh i{width:28px;height:28px;border-radius:10px;background:var(--f);color:var(--pt,#fff);display:grid;place-items:center;font-size:16px}
+.lego .gh.all{border-color:var(--ink2)}
+.lego .gh.all i{background:var(--ink);color:var(--floor)}
+.lego .hint{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--paper);border-radius:16px;padding:8px 14px;font-size:15px;box-shadow:inset 0 0 0 2px var(--line)}
+.lego .hint span b{background:var(--ink);color:var(--floor);border-radius:8px;padding:0 8px;font-weight:700}
+.lego .lnk{color:var(--ink2);font-weight:700;font-size:14.5px;display:inline-flex;gap:6px;align-items:center;text-decoration:underline;text-underline-offset:4px}
+.lego .banner{display:flex;gap:10px;align-items:center;justify-content:space-between;border-radius:18px;padding:12px 14px;background:var(--out);color:#fff;font-weight:700}
+.lego .banner.stop{background:var(--no)}
+
+/* كروت المهام */
+.lego .cards{display:flex;flex-direction:column;gap:12px}
+.lego .tc{background:var(--paper);border-radius:24px;padding:14px;display:flex;flex-direction:column;gap:11px;box-shadow:0 3px 0 var(--lip);cursor:pointer}
+.lego .tc.offc{opacity:.6}
+.lego .tc-h{display:flex;gap:11px;align-items:center}
+.lego .tc-t{flex:1;min-width:0}
+.lego .tc-t h3{font-size:18px;font-weight:800}
+.lego .tc-t p{font-size:14.5px;color:var(--ink2)}
+.lego .mc{display:flex;flex-wrap:wrap;gap:4px}
+.lego .mc i{width:24px;height:24px;border-radius:8px;background:var(--f);color:var(--pt,#fff);display:grid;place-items:center;font-size:13px;box-shadow:0 2px 0 var(--fd)}
+.lego .tc-f{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lego .avs{display:flex}
+.lego .avs .av{width:30px;height:30px;border-radius:50%;background:var(--paper2);margin-inline-start:-7px;box-shadow:0 0 0 2px var(--paper)}
+.lego .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 11px;border-radius:99px;font-size:14px;font-weight:700;background:var(--paper2);color:var(--ink)}
+.lego .pill::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--idle)}
+.lego .pill.s-ok::before,.lego .pill.s-work::before{background:var(--ok)}.lego .pill.s-wait::before{background:var(--warn)}.lego .pill.s-bad::before{background:var(--bad)}
+.lego .pill.s-work::before{animation:lego-pulse 1.2s infinite}
+
+/* المكتب */
+.lego .office{padding-top:0;gap:18px}
+.lego .wall{margin:0 -16px;padding:18px 16px 44px;background:linear-gradient(var(--wall1),var(--wall2));position:relative}
+.lego .wall::after{content:'';position:absolute;inset:auto 0 0 0;height:14px;background:var(--floor);border-radius:20px 20px 0 0}
+.lego .wall-in{display:flex;align-items:center;gap:12px}
+.lego .wall-in>div{flex:1}
+.lego .wall h1{font-size:32px;font-weight:800}
+.lego .wall p{font-size:15.5px;color:var(--ink2);font-weight:600}
+.lego .win{width:92px;height:68px;flex:none}
+.lego .w-fr{stroke:var(--paper);stroke-width:5}
+.lego .w-bar{stroke:var(--paper);stroke-width:4;fill:none}
+.lego .clk{width:46px;height:46px;flex:none}
+.lego .k-f{fill:var(--paper);stroke:var(--ink);stroke-width:3}
+.lego .k-h{stroke:var(--ink);stroke-width:3.4;stroke-linecap:round}
+.lego .k-m{stroke:var(--ink);stroke-width:2.4;stroke-linecap:round}
+.lego .k-d{fill:var(--no)}
+.lego .board{display:flex;gap:8px;margin-top:-30px;position:relative;z-index:1}
+.lego .stt{flex:1;background:var(--paper);border-radius:18px;padding:8px 6px;text-align:center;font-size:14px;font-weight:700;color:var(--ink2);box-shadow:0 3px 0 var(--lip);line-height:1.3}
+.lego .stt b{display:block;font-size:26px;font-weight:800;color:var(--ink);line-height:1.15}
+.lego .stt.s-work b{color:var(--ok)}.lego .stt.s-wait b{color:var(--warn)}.lego .stt.s-bad b{color:var(--bad)}
+.lego .blk{display:flex;flex-direction:column;gap:10px}
+.lego .blk h2{font-size:20px;font-weight:800}
+.lego .desks{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.lego .desks.big{grid-template-columns:repeat(2,1fr);gap:10px}
+.lego .dk{position:relative;background:var(--paper);border-radius:22px;padding:8px 6px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 3px 0 var(--lip);min-width:0}
+.lego .dk:active{transform:translateY(2px);box-shadow:0 1px 0 var(--lip)}
+.lego .dsk{width:100%;max-width:170px;height:auto;display:block}
+.lego .dk-n{font-weight:800;font-size:16px;line-height:1.3;margin-top:2px}
+.lego .desks.big .dk-n{font-size:18px}
+.lego .dk-s{font-size:13px;color:var(--ink2);line-height:1.35;display:block;max-width:100%;padding:0 2px}
+.lego .desks.big .dk-s{font-size:14px}
+.lego .dk-s::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--idle);margin-inline-end:5px}
+.lego .dk.s-work .dk-s::before{background:var(--ok);animation:lego-pulse 1.2s infinite}
+.lego .dk.s-wait .dk-s::before{background:var(--warn)}
+.lego .dk.s-bad .dk-s::before{background:var(--bad)}
+.lego .dk.s-off{opacity:.55}
+.lego .dk-b{position:absolute;top:8px;inset-inline-start:8px;width:28px;height:28px;border-radius:50%;background:var(--bad);color:#fff;display:grid;place-items:center;font-size:16px;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.lego .d-sh{fill:var(--dsh)}.lego .d-chair{fill:var(--chair)}.lego .d-top{fill:var(--desk)}.lego .d-front{fill:var(--desk2)}.lego .d-mug{fill:var(--mug)}
+.lego .d-mugh{fill:none;stroke:var(--mug);stroke-width:2.4;stroke-linecap:round}
+.lego .s-work .d-scr{animation:scr 1.6s ease-in-out infinite}
+.lego .s-bad .d-scr{animation:scr .7s steps(2) infinite}
+.lego .d-dots circle{fill:var(--ok);animation:dots 1.1s infinite}
+.lego .d-dots circle:nth-child(2){animation-delay:.18s}.lego .d-dots circle:nth-child(3){animation-delay:.36s}
+.lego .adddk{border:2px dashed var(--ink2);background:none;box-shadow:none;justify-content:center;gap:6px;color:var(--ink2);font-weight:800;min-height:120px;font-size:15px}
+.lego .adddk .i{font-size:26px}
+
+/* الشيت */
+.lego #scrim{position:absolute;inset:0;background:rgba(13,15,23,.5);z-index:20}
+.lego #sheet{position:absolute;inset:auto 0 0 0;z-index:21;background:var(--paper);border-radius:28px 28px 0 0;max-height:88%;display:flex;flex-direction:column;box-shadow:var(--shadow);animation:up .22s ease-out}
+.lego .sh-h{display:flex;align-items:center;gap:10px;padding:16px 16px 6px}
+.lego .sh-h h2{flex:1;font-size:22px;font-weight:800}
+.lego .sh-b{padding:8px 16px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.lego .sh-b>p{color:var(--ink2);font-size:15px}
+.lego .opts{display:flex;flex-direction:column;gap:8px}
+.lego .opts.grid{display:grid;grid-template-columns:1fr 1fr}
+.lego .opt{display:flex;align-items:center;gap:11px;padding:11px 14px;border-radius:17px;background:var(--floor);font-weight:700;font-size:16.5px;min-width:0;line-height:1.4}
+.lego .opt>span{flex:1;min-width:0}
+.lego .opt small{display:block;font-weight:500;font-size:13.5px;color:var(--ink2)}
+.lego .opt.on{background:var(--ink);color:var(--floor)}
+.lego .opt.on small{color:inherit;opacity:.8}
+.lego .opt.dis{opacity:.5}
+.lego .opt .oi{width:36px;height:36px;border-radius:12px;background:var(--paper);color:var(--ink);display:grid;place-items:center;font-size:19px;flex:none}
+.lego .opt .av{width:38px;height:38px;border-radius:50%;background:var(--paper);flex:none}
+.lego .opt.red{color:var(--bad)}
+.lego .field{display:flex;gap:8px}
+.lego .field input{flex:1;min-width:0;padding:11px 14px;border-radius:16px;border:2px solid var(--line);background:var(--floor);font-size:16.5px;font-weight:600}
+.lego .field input:focus{outline:none;border-color:var(--ink)}
+.lego textarea{font:inherit;color:inherit;width:100%;min-height:86px;padding:12px 14px;border-radius:18px;border:2px solid var(--line);background:var(--floor);font-size:16.5px;resize:none;line-height:1.6}
+.lego textarea:focus{outline:none;border-color:var(--ink)}
+.lego .exs{display:flex;flex-direction:column;gap:7px}
+.lego .ex{padding:9px 13px;border-radius:15px;background:var(--floor);font-size:14.5px;line-height:1.55;color:var(--ink)}
+.lego .tpls{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.lego .tpl{background:var(--floor);border-radius:19px;padding:11px;display:flex;flex-direction:column;gap:7px;min-width:0}
+.lego .tpl b{font-size:16px;font-weight:800;display:flex;gap:7px;align-items:center}
+.lego .tpl small{font-size:13px;color:var(--ink2)}
+.lego .sep{display:flex;align-items:center;gap:10px;color:var(--ink2);font-size:14.5px;font-weight:700}
+.lego .sep::before,.lego .sep::after{content:'';flex:1;height:2px;background:var(--line);border-radius:2px}
+.lego .who-h{display:flex;gap:14px;align-items:center}
+.lego .who-h .av{width:76px;height:76px;border-radius:26px;background:var(--floor);flex:none}
+.lego .who-h h2{font-size:24px;font-weight:800}
+.lego .who-h p{color:var(--ink2);font-size:15px}
+.lego .lks{display:flex;flex-wrap:wrap;gap:7px}
+.lego .lk{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:13px;background:var(--floor);font-weight:700;font-size:14.5px}
+.lego .lk::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.lego .lk.warn::before{background:var(--warn)}.lego .lk.bad::before{background:var(--bad)}
+.lego .lk.bad{box-shadow:inset 0 0 0 2px var(--bad)}
+.lego .lk.add{background:none;box-shadow:inset 0 0 0 2px var(--line);color:var(--ink2)}
+.lego .lk.add::before{display:none}
+.lego .note{background:var(--floor);border-radius:16px;padding:10px 14px;font-size:15px}
+.lego .note.bad{box-shadow:inset 0 0 0 2px var(--bad)}
+.lego .icg{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.lego .icg button{aspect-ratio:1;border-radius:16px;background:var(--floor);display:grid;place-items:center;font-size:25px}
+.lego .icg button.on{background:var(--ink);color:var(--floor)}
+.lego .days{display:flex;flex-wrap:wrap;gap:7px}
+.lego .days button{padding:7px 14px;border-radius:13px;background:var(--floor);font-weight:700}
+.lego .days button.on{background:var(--ink);color:var(--floor)}
+.lego input[type=time]{padding:12px 16px;border-radius:16px;border:2px solid var(--line);background:var(--floor);font-size:24px;font-weight:800;width:100%;text-align:center;direction:ltr}
+
+/* الشريط السفلي */
+.lego #nav{flex:none;display:flex;background:var(--paper);border-top:2px solid var(--line);padding:6px 10px 8px}
+.lego .nv{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0 4px;border-radius:16px;font-size:14px;font-weight:700;color:var(--ink2);text-align:center}
+.lego .nv .i{font-size:25px}
+.lego .nv.on{color:var(--ink);background:var(--paper2)}
+.lego #toast{position:absolute;inset:auto 14px 92px 14px;z-index:30;background:var(--ink);color:var(--floor);border-radius:17px;padding:11px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;font-size:15.5px;box-shadow:var(--shadow);animation:up .2s ease-out}
+.lego #toast button{color:var(--flow);font-weight:800;text-decoration:underline;text-underline-offset:4px}
+
+@keyframes snap{0%{transform:translateY(-22px) scale(.93);opacity:0}100%{transform:none;opacity:1}}
+@keyframes pop{0%{transform:scale(.8)}60%{transform:scale(1.12)}100%{transform:none}}
+@keyframes up{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+@keyframes lego-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes scr{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes dots{0%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@keyframes nowp{0%,100%{outline-offset:3px}50%{outline-offset:6px}}
+@media (prefers-reduced-motion:reduce){.lego,.lego *,.lego *::before,.lego *::after{animation:none!important;transition:none!important}}
+@media (min-width:560px){.lego #app{box-shadow:0 0 0 1px var(--line),var(--shadow)}}
+
+.lego .pc .tg{align-self:center;background:rgba(0,0,0,.28)}
+.lego .pc .tg.on{background:#fff}
+.lego .pc .tg.on::after{background:var(--f)}
+.lego .blk h3{font-size:17px;font-weight:800}
+
+.lego .room{background-color:var(--rfloor);background-image:linear-gradient(var(--rline) 2px,transparent 2px),linear-gradient(90deg,var(--rline) 2px,transparent 2px);background-size:38px 38px;border-radius:28px;padding:12px 8px 14px;display:flex;flex-direction:column;gap:4px}
+.lego .room-h{display:flex;align-items:flex-end;justify-content:space-between;padding:0 8px 2px}
+.lego .room-h h2{background:var(--paper);border-radius:13px;padding:1px 14px;font-size:18px;font-weight:800;box-shadow:0 3px 0 var(--lip)}
+.lego .plant{width:30px;height:42px;display:block}
+.lego .room .dk{background:none;box-shadow:none;padding:4px 2px 6px}
+.lego .room .dk:active{transform:translateY(2px)}
+.lego .room .dk-n{background:var(--paper);border-radius:11px;padding:0 11px;box-shadow:0 2px 0 var(--lip);margin:2px 0 3px}
+.lego .room .adddk{min-height:112px;border-radius:20px}
+
+.lego .tl.one{font-size:14px;line-height:1.5;opacity:.88;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.lego .chain.rules{gap:9px}
+
+.lego .pc-act button{min-height:32px}
+
+.lego .grab{width:46px;height:5px;border-radius:9px;background:var(--line);margin:9px auto 0;flex:none}
+.lego .sh-h{padding-top:8px}
+.lego #sheet{padding-bottom:env(safe-area-inset-bottom)}
+.lego #nav,.lego .dock-r,.lego .tray{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.lego .blk-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lego .gl{background:var(--paper);border-radius:24px;padding:14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 3px 0 var(--lip);--gc:var(--ok)}
+.lego .gl.s-bad{--gc:var(--bad)}.lego .gl.s-work{--gc:var(--get)}
+.lego .gl-tx{font-size:16.5px;line-height:2;font-weight:500}
+.lego .gl-tx b{font-weight:800}
+.lego .gl .chip{background:var(--paper2);color:var(--ink);box-shadow:0 2px 0 var(--lip)}
+.lego .gl-n{display:flex;align-items:baseline;gap:8px}
+.lego .gl-n b{font-size:32px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.lego .gl-n span{color:var(--ink2);font-weight:700}
+.lego .gl-n .pill{margin-inline-start:auto}
+.lego .bar{position:relative;height:14px;border-radius:99px;background:var(--paper2);overflow:visible}
+.lego .bar i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:99px;background:var(--gc)}
+.lego .bar s{position:absolute;top:-5px;bottom:-5px;width:3px;margin-inline-start:-1.5px;border-radius:3px;background:var(--ink)}
+.lego .gl-l{font-weight:700;font-size:15px}
+.lego .gl-f{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lego .gl-f .tl{color:var(--ink2)}
+.lego .opt .mc{margin-top:6px}
+
+.lego .tower{margin:-18px -16px 0;background:var(--sc-frame);line-height:0}
+.lego .scene{display:block;width:100%;height:auto;font-family:var(--font)}
+.lego .scene .nm{font-size:12.5px;font-weight:800;fill:#fff;text-anchor:middle}
+.lego .scene .st{font-size:11px;font-weight:600;fill:#AEB6D2;text-anchor:middle}
+.lego .scene .st-work{fill:#5BE89A}.lego .scene .st-wait{fill:#FFD15C}.lego .scene .st-bad{fill:#FF7C80}
+.lego .scene .lbl{font-size:12px;font-weight:800;fill:#fff;text-anchor:start}
+.lego .scene .sign{font-size:40px;font-weight:800;fill:#7CF3FF;text-anchor:middle}
+.lego .scene .sign2{font-size:22px;font-weight:800;fill:#2A2F48;text-anchor:middle;opacity:.8}
+.lego .scene .led{font-size:24px;font-weight:800;text-anchor:middle;font-variant-numeric:tabular-nums}
+.lego .scene .ledl{font-size:11px;font-weight:700;fill:#AEB6D2;text-anchor:middle}
+.lego .scene [data-a]{cursor:pointer}
+.lego .scene .unit:active,.lego .scene .queue:active{opacity:.85}
+.lego .scene .lamp.lo .cone,.lego .scene .lamp.lo .bulb{opacity:0}
+.lego .scene .s-work .sit{animation:bob 2.6s ease-in-out infinite}
+.lego .scene .hand{animation:type .26s ease-in-out infinite alternate}
+.lego .scene .hand.h2{animation-delay:-.13s}
+.lego .scene .s-work .scr{animation:scr 2s ease-in-out infinite}
+.lego .scene .s-bad .scr{animation:scr .5s steps(2) infinite}
+.lego .scene .code{animation:code 1.4s steps(3) infinite}
+.lego .scene .dots circle{fill:#1C2033;animation:dots 1s infinite}
+.lego .scene .dots circle:nth-child(2){animation-delay:.15s}.lego .scene .dots circle:nth-child(3){animation-delay:.3s}
+.lego .scene .hg{animation:hg 2.4s ease-in-out infinite}
+.lego .scene .bub{animation:bub 3s ease-in-out infinite}
+.lego .scene .steam{stroke-dasharray:4 4;animation:steam 1.6s linear infinite}
+.lego .scene .spark{animation:spark .9s steps(2) infinite}
+.lego .scene .blink{animation:lego-pulse 1.8s infinite}.lego .scene .blinkfast{animation:lego-pulse .5s infinite}
+.lego .scene .stars circle{animation:lego-pulse 3s infinite}
+.lego .scene .cloud{animation:cloud 38s linear infinite}.lego .scene .cloud.c2{animation-duration:52s;animation-delay:-20s}
+.lego .scene .drone{animation:drone 9s ease-in-out infinite alternate}
+.lego .scene .dr-b{animation:bob 1.2s ease-in-out infinite}
+.lego .scene .prop{animation:lego-pulse .12s infinite}
+.lego .scene .queue .card{animation:bob 1.6s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.6px)}}
+@keyframes type{from{transform:translateY(0)}to{transform:translateY(-2.4px)}}
+@keyframes code{0%{opacity:.35}50%{opacity:.85}100%{opacity:.55}}
+@keyframes hg{0%,40%{transform:rotate(0)}60%,100%{transform:rotate(180deg)}}
+@keyframes bub{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes steam{to{stroke-dashoffset:-16}}
+@keyframes spark{0%{opacity:1}100%{opacity:0}}
+@keyframes cloud{from{transform:translateX(-80px)}to{transform:translateX(420px)}}
+@keyframes drone{from{transform:translateX(0)}to{transform:translateX(270px)}}
+
+.lego .office2{gap:18px}
+.lego .o2h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lego .o2h h1{font-size:32px;font-weight:800}.lego .o2h p{color:var(--ink2);font-weight:600}
+.lego .o2c{display:flex;gap:8px}
+.lego .cnt{flex:1;display:flex;flex-direction:column;align-items:center;background:var(--paper);border-radius:18px;padding:6px 4px;font-weight:700;font-size:14px;color:var(--ink2);box-shadow:0 3px 0 var(--lip)}
+.lego .cnt b{font-size:26px;line-height:1.2;color:var(--ink)}
+.lego .cnt.s-work b{color:var(--ok)}.lego .cnt.s-wait b{color:var(--warn)}.lego .cnt.s-bad b{color:var(--bad)}
+.lego .room2{border-radius:28px;padding:14px 10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--rm,var(--paper))}
+.lego .room2 h2{font-size:20px;font-weight:800;padding:0 6px}
+.lego .room2.boss{--rm:var(--rm-boss)}.lego .r-agents{--rm:var(--rm-ag)}.lego .r-team{--rm:var(--rm-tm)}
+.lego .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lego .st2{display:flex;flex-direction:column;align-items:center;text-align:center;background:var(--paper);border-radius:22px;padding:6px 6px 10px;min-width:0;box-shadow:0 3px 0 var(--lip)}
+.lego .st2:active{transform:translateY(2px);box-shadow:0 1px 0 var(--lip)}
+.lego .st2 svg{width:100%;height:auto;display:block}
+.lego .st2-n{font-weight:800;font-size:16.5px;line-height:1.3;display:inline-flex;gap:5px;align-items:center}
+.lego .st2-n .plug{width:22px;height:22px;border-radius:50%;background:var(--bad);color:#fff;display:grid;place-items:center;font-size:13px}
+.lego .st2-s{font-size:13px;color:var(--ink2);line-height:1.35;padding:0 4px}
+.lego .st2-s::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--idle);margin-inline-end:5px}
+.lego .st2.s-work .st2-s::before{background:var(--ok);animation:lego-pulse 1.2s infinite}.lego .st2.s-wait .st2-s::before{background:var(--warn)}.lego .st2.s-bad .st2-s::before{background:var(--bad)}
+.lego .st2.s-off{opacity:.6}
+.lego .st2.add{justify-content:center;gap:8px;background:none;box-shadow:inset 0 0 0 2px var(--ink2);color:var(--ink2);font-weight:800;min-height:150px}
+.lego .st2.add .i{font-size:28px}
+.lego .boss-in{display:flex;flex-direction:column;gap:10px}
+.lego .st2.big .st2-n{font-size:19px}
+.lego .queue2 p{font-weight:800;padding:0 6px 4px}
+.lego .qrow{display:flex;gap:8px}
+.lego .qp{flex:1;max-width:33%;display:flex;flex-direction:column;align-items:center;background:var(--paper);border-radius:20px;padding:4px 4px 8px;box-shadow:0 3px 0 var(--lip);font-weight:800;font-size:14px}
+.lego .qp svg{width:100%;height:auto}
+.lego .gnd{fill:rgba(23,26,43,.08)}
+.lego .credit{font-size:12px;color:var(--ink2);text-align:center}
+.lego .stn .bub-b{filter:drop-shadow(0 3px 2px rgba(0,0,0,.15))}
+.lego .stn .dots circle{fill:#1C2033;animation:dots 1s infinite}.lego .stn .dots circle:nth-child(2){animation-delay:.15s}.lego .stn .dots circle:nth-child(3){animation-delay:.3s}
+.lego .stn .hd{transform-box:fill-box}
+.lego .stn .hd-i,.lego .qp .hd-i{transform-box:fill-box;transform-origin:50% 90%}
+.lego .s-work .hd-i{animation:nod 1.1s ease-in-out infinite}
+.lego .s-work .tso{animation:type2 .32s ease-in-out infinite alternate}
+.lego .s-wait .hd-i{animation:tilt 3s ease-in-out infinite}
+.lego .s-bad .hd-i{animation:shake .5s ease-in-out infinite}
+.lego .s-idle .fig{animation:breathe 4s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+.lego .stn .scr{transition:fill .3s}
+.lego .s-work .scr{animation:scr 2.4s ease-in-out infinite}.lego .s-bad .scr{animation:scr .5s steps(2) infinite}
+.lego .stn .code rect{animation:code 1.2s steps(3) infinite}.lego .stn .code rect:nth-child(2){animation-delay:.3s}.lego .stn .code rect:nth-child(3){animation-delay:.6s}
+.lego .stn .steam{stroke-dasharray:8 8;animation:steam 1.6s linear infinite}
+.lego .stn .hg{animation:hg 2.4s ease-in-out infinite}
+.lego .stn .bub{animation:bub 3s ease-in-out infinite}
+.lego .stn .blink,.lego .qp .blink{animation:lego-pulse 1.8s infinite}.lego .stn .blinkfast{animation:lego-pulse .5s infinite}
+.lego .qp .walker{animation:walk .5s ease-in-out infinite alternate}
+.lego .qp .qcard{animation:bob 1.4s ease-in-out infinite}
+@keyframes nod{0%,100%{transform:rotate(0)}50%{transform:rotate(-4deg)}}
+@keyframes type2{from{transform:translateY(0)}to{transform:translateY(3px)}}
+@keyframes tilt{0%,100%{transform:rotate(0)}50%{transform:rotate(5deg)}}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+@keyframes breathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.012)}}
+@keyframes walk{from{transform:translateY(0)}to{transform:translateY(-6px)}}
+
+.lego .st2.big svg{max-height:300px}
+.lego .boss-in{display:grid;grid-template-columns:1fr;gap:10px}
+
+.lego .mapw{--rm:var(--rm-map)}
+.lego .mapsvg{width:100%;height:auto;display:block;font-family:var(--font)}
+.lego .mapsvg .mbg{fill:var(--map-bg)}
+.lego .mapsvg .mhome{fill:var(--paper);stroke:var(--line);stroke-width:1.5}
+.lego .mapsvg .mrn{font-size:12px;font-weight:800;fill:var(--ink);text-anchor:end}
+.lego .mapsvg .mrn.big{font-size:15px}
+.lego .mapsvg .mrs{font-size:11px;font-weight:600;fill:var(--ink2)}
+.lego .mapsvg .msec{font-size:13px;font-weight:800;fill:var(--ink2);text-anchor:end}
+.lego .mapsvg .door{fill:var(--ink2);opacity:.5}
+.lego .mapsvg .wk{cursor:pointer}
+.lego .mapsvg .wkn{font-size:10.5px;font-weight:800;fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.lego .mapsvg .w-b{opacity:0}
+.lego .mapsvg .walking .w-a{animation:stepa .36s steps(1) infinite}
+.lego .mapsvg .walking .w-b{animation:stepb .36s steps(1) infinite}
+.lego .mapsvg .walking .wk-f{animation:hop .18s ease-in-out infinite alternate}
+.lego .mapsvg .bub-b{filter:drop-shadow(0 2px 1.5px rgba(0,0,0,.2))}
+.lego .mapsvg .mroom{cursor:pointer}
+@keyframes stepa{0%{opacity:1}50%{opacity:0}}
+@keyframes stepb{0%{opacity:0}50%{opacity:1}}
+@keyframes hop{from{transform:translateY(0)}to{transform:translateY(-1.6px)}}
+.lego .mlog{list-style:none;display:flex;flex-direction:column;gap:5px;padding:2px 4px}
+.lego .mlog li{display:flex;gap:8px;font-size:14px;font-weight:600;color:var(--ink2);line-height:1.45}
+.lego .mlog li.new{color:var(--ink);animation:up .3s ease-out}
+.lego .mlog time{font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:700}
+.lego .tc .mc i.done{opacity:.45}
+
+.lego .tc .mc{position:relative}
+@keyframes wave{0%,70%,100%{transform:translateY(0)}35%{transform:translateY(-4px)}}
+@keyframes curp{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+.lego .pc .hits{position:absolute;inset-block-end:-9px;inset-inline-end:58px;font-size:12px;font-weight:800;background:var(--paper);color:var(--ink);border-radius:9px;padding:0 8px;box-shadow:0 2px 0 var(--lip)}
+.lego .chain.rules{gap:16px}
+.lego .pc.caught{animation:caught .9s ease-out}
+@keyframes caught{0%{transform:scale(1)}20%{transform:scale(1.035) rotate(-.6deg)}40%{transform:scale(1.02) rotate(.6deg)}100%{transform:none}}
+.lego .rlive{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:16px;padding:10px 14px;font-weight:700;font-size:14.5px;box-shadow:inset 0 0 0 2px var(--line)}
+.lego .rlive .i{font-size:22px;color:var(--ok)}
+.lego .rlive.flash{animation:flash 1s ease-out}
+@keyframes flash{0%{box-shadow:inset 0 0 0 3px var(--ok)}100%{box-shadow:inset 0 0 0 2px var(--line)}}
+
+.lego .mapsvg text{direction:rtl}
+.lego .mapsvg .mrn,.lego .mapsvg .msec{text-anchor:start}.lego .mapsvg .mrs{text-anchor:end}
+.lego .mapsvg .mrn{font-size:11px}
+
+.lego .w3d{position:relative;height:min(68vh,560px);margin:0 -10px;border-radius:24px;overflow:hidden;background:var(--map-bg);touch-action:none}
+.lego .w3d canvas{display:block;width:100%!important;height:100%!important}
+.lego .w3z{position:absolute;top:10px;inset-inline-start:10px;display:flex;flex-direction:column;gap:8px;z-index:2}
+.lego .w3z .ib{box-shadow:0 3px 0 var(--lip)}
+.lego .w3h{position:absolute;bottom:10px;inset-inline:0;margin:auto;width:max-content;background:rgba(23,26,43,.72);color:#fff;font-size:13px;font-weight:700;padding:3px 12px;border-radius:99px;pointer-events:none}
+
+@keyframes glow{0%,100%{box-shadow:0 2px 0 var(--fd),0 0 0 0 rgba(255,255,255,0)}50%{box-shadow:0 2px 0 var(--fd),0 0 0 6px rgba(255,255,255,.16)}}
+.lego .tc.running .mc i.done,.lego .tc.waiting .mc i.done{opacity:1}
+.lego .tc.running .mc i:not(.done):not(.cur):not(.f-trig),.lego .tc.waiting .mc i:not(.done):not(.cur):not(.f-trig){opacity:.38}
+
+/* ───── حركة المهام: تيار ماشي بالقطع ───── */
+@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
+.lego .tc .mc i{position:relative}
+.lego .tc .mc i.cur::before{content:'';position:absolute;inset:-5px;border-radius:12px;padding:2.5px;background:conic-gradient(from var(--ang),transparent 0 55%,var(--ink) 75%,#fff 85%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:lego-spin 1.1s linear infinite}
+@keyframes lego-spin{to{--ang:360deg}}
+.lego .tc.running .mc i.done::after,.lego .tc.waiting .mc i.done::after{content:'';position:absolute;inset:0;border-radius:8px;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.75) 50%,transparent 70%) no-repeat;background-size:250% 100%;animation:zapflow 1.8s linear infinite;animation-delay:var(--d)}
+@keyframes zapflow{0%{background-position:150% 0}45%,100%{background-position:-60% 0}}
+.lego .tc .mc i.just{animation:flipin .5s cubic-bezier(.3,1.5,.5,1)}
+@keyframes flipin{from{transform:rotateY(180deg) translateY(-4px)}to{transform:none}}
+.lego .tc .mc i.zap{background:var(--bad);color:#fff;animation:fritz .5s steps(2) 3}
+@keyframes fritz{0%{filter:brightness(1.8);transform:translateX(-1px)}50%{filter:brightness(.6);transform:translateX(1px)}100%{filter:none;transform:none}}
+.lego .tc .mc i.zap::after{content:'';position:absolute;inset:-6px;border-radius:12px;border:2px dashed #FFC533;animation:sparkr .6s linear infinite}
+@keyframes sparkr{to{transform:rotate(90deg)}}
+.lego .tc.jolt{animation:jolt .45s ease-in-out}
+@keyframes jolt{0%,100%{transform:none}20%{transform:translateX(-5px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+.lego .tc.lap{animation:lapf .9s ease-out}
+@keyframes lapf{0%{box-shadow:0 0 0 0 var(--ok)}100%{box-shadow:0 0 0 14px transparent}}
+.lego .mtrack{display:block;height:6px;border-radius:9px;background:var(--paper2);margin-top:9px;overflow:hidden}
+.lego .mtrack s{display:block;height:100%;border-radius:9px;background:repeating-linear-gradient(-45deg,var(--get) 0 8px,color-mix(in srgb,var(--get) 60%,#fff) 8px 16px);background-size:22.6px 100%;animation:belt .6s linear infinite;transition:width .7s cubic-bezier(.4,1.3,.5,1);position:relative}
+@keyframes belt{to{background-position:22.6px 0}}
+.lego .tc.waiting .mtrack s{animation-duration:2.4s;filter:saturate(.5)}
+
+/* ───── حركة القواعد: رادار بيمسح ومسكة حقيقية ───── */
+.lego .pc .scanw{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
+.lego .pc .scanw i{position:absolute;top:0;bottom:0;width:38%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);transform:translateX(-120%);animation:scan 5.5s ease-in-out infinite}
+.lego .chain.rules .pc:nth-child(2n) .scanw i{animation-delay:1.4s}.lego .chain.rules .pc:nth-child(3n) .scanw i{animation-delay:2.7s}.lego .chain.rules .pc:nth-child(5n) .scanw i{animation-delay:3.9s}
+@keyframes scan{0%,55%{transform:translateX(-120%)}100%{transform:translateX(300%)}}
+.lego [dir=rtl] .pc .scanw i{right:auto;left:0}
+.lego .pc.caught{animation:caughtr .7s ease-out}
+@keyframes caughtr{0%{box-shadow:0 4px 0 var(--fd),0 0 0 0 rgba(255,255,255,.9)}100%{box-shadow:0 4px 0 var(--fd),0 0 0 16px rgba(255,255,255,0)}}
+.lego .pc.caught .pc-ic{animation:grabic .7s ease-in-out}
+@keyframes grabic{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}55%{transform:rotate(10deg)}80%{transform:rotate(-4deg)}}
+.lego .pc.caught .scanw i{animation:scanfast .6s ease-out}
+@keyframes scanfast{from{transform:translateX(-120%);background:linear-gradient(90deg,transparent,rgba(255,220,120,.6),transparent)}to{transform:translateX(300%)}}
+.lego .roll{display:inline-block;animation:roll .45s cubic-bezier(.3,1.4,.5,1)}
+@keyframes roll{from{transform:translateY(100%);opacity:0}to{transform:none;opacity:1}}
+.lego .pc .grab{position:absolute;inset-inline-start:12px;top:-15px;display:flex;align-items:center;gap:6px;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--ink);color:var(--paper);font-size:12.5px;font-weight:700;padding:3px 11px;border-radius:99px;box-shadow:0 3px 0 rgba(0,0,0,.2);animation:grab 2.6s ease-in-out forwards;z-index:3}
+.lego .pc .grab .i{font-size:15px;color:#FFC533}
+@keyframes grab{0%{transform:translateX(30px);opacity:0}12%,80%{transform:none;opacity:1}100%{transform:translateY(-8px);opacity:0}}
+.lego .rlive span.tick{display:inline-block;animation:up .4s ease-out}
+.lego .rlive .i{animation:guard 3s ease-in-out infinite}
+@keyframes guard{0%,100%{transform:rotate(0)}50%{transform:rotate(-8deg)}}
+@media (prefers-reduced-motion:reduce){.lego .tc .mc i.cur::before,.lego .mtrack s,.lego .pc .scanw i,.lego .tc.running .mc i.done::after{animation:none}}
+
+.lego .logo-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}.lego .logo-row img{width:40px;height:40px;border-radius:12px;object-fit:contain;background:#fff;box-shadow:inset 0 0 0 2px var(--line)}
+
+/* ───── كل أيقونة بتعمل شغلها ───── */
+.lego .ax{position:relative;overflow:visible}
+.lego .ax>.i{display:block;transform-origin:50% 50%}
+.lego .ax .fx{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+.lego .ax .fx em{position:absolute;font-style:normal}
+/* نقرة */
+.lego .ax-click>.i{animation:axclick 1.3s ease-in-out infinite}
+@keyframes axclick{0%,100%{transform:translate(2px,2px)}40%{transform:translate(-1px,-1px)}50%{transform:translate(0,0)}}
+.lego .ax-click .fx u{position:absolute;left:18%;top:18%;width:40%;height:40%;border-radius:50%;border:2px solid currentColor;opacity:0;animation:rip 1.3s ease-out infinite;animation-delay:.5s}
+@keyframes rip{0%{transform:scale(.3);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+/* إيد توقف / ممنوع */
+.lego .ax-stop>.i{animation:axstop 2.2s cubic-bezier(.3,1.6,.5,1) infinite}
+@keyframes axstop{0%,60%,100%{transform:none}70%{transform:translateY(-3px) rotate(-8deg)}80%{transform:translateY(1px)}}
+/* أرقام طالعة */
+.lego .nums em{left:50%;bottom:78%;font-size:10px;font-weight:800;line-height:1;color:#fff;background:#171A2B;padding:1px 4px;border-radius:6px;white-space:nowrap;transform:translateX(-50%);opacity:0;animation:num 2.1s ease-out infinite}
+.lego .nums em:nth-child(2){animation-delay:.7s}.lego .nums em:nth-child(3){animation-delay:1.4s}
+@keyframes num{0%{opacity:0;transform:translate(-50%,6px)}15%,55%{opacity:1;transform:translate(-50%,-4px)}75%,100%{opacity:0;transform:translate(-50%,-12px)}}
+.lego .ax-calc>.i{animation:tap .35s steps(2) infinite}
+@keyframes tap{50%{transform:translateY(1px)}}
+.lego .ax-scale>.i{animation:tilt2 1.8s ease-in-out infinite}
+@keyframes tilt2{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(10deg)}}
+.lego .ax-pie>.i{animation:pie 2.4s cubic-bezier(.5,0,.3,1) infinite}
+@keyframes pie{0%{transform:rotate(0)}30%,100%{transform:rotate(90deg)}}
+.lego .ax-gauge>.i{transform-origin:50% 75%;animation:tilt2 1.4s ease-in-out infinite}
+/* بحث */
+.lego .ax-search>.i{animation:orbit 1.6s linear infinite}
+@keyframes orbit{0%{transform:translate(2px,0)}25%{transform:translate(0,2px)}50%{transform:translate(-2px,0)}75%{transform:translate(0,-2px)}100%{transform:translate(2px,0)}}
+.lego .ax-look>.i{animation:look 2.4s ease-in-out infinite}
+@keyframes look{0%,20%,100%{transform:translateX(0)}35%,50%{transform:translateX(-3px)}65%,80%{transform:translateX(3px)}}
+.lego .ax-blink>.i{animation:blink 2.6s infinite}
+.lego .ring{inset:-3px!important;border-radius:11px;border:2px solid currentColor;opacity:0;animation:ringo 1.8s ease-out infinite}
+.lego .ring.s{border-style:dashed}
+@keyframes ringo{0%{opacity:.8;transform:scale(.8)}100%{opacity:0;transform:scale(1.3)}}
+.lego .ax-funnel>.i{animation:tap .9s ease-in-out infinite alternate}
+.lego .drops em{width:3px;height:3px;border-radius:50%;background:currentColor;left:46%;top:-20%;animation:drop 1.2s linear infinite}
+.lego .drops em:nth-child(2){left:30%;animation-delay:.4s}.lego .drops em:nth-child(3){left:62%;animation-delay:.8s}
+@keyframes drop{0%{opacity:0;transform:translateY(0)}30%{opacity:1}100%{opacity:0;transform:translateY(22px) translateX(0)}}
+/* مكنسة */
+.lego .ax-sweep>.i{transform-origin:50% 10%;animation:sweep .8s ease-in-out infinite alternate}
+@keyframes sweep{from{transform:rotate(-18deg)}to{transform:rotate(18deg)}}
+.lego .dust em{width:4px;height:4px;border-radius:50%;background:currentColor;bottom:-2px;left:20%;opacity:0;animation:dust 1.6s ease-out infinite}
+.lego .dust em:nth-child(2){left:55%;animation-delay:.5s}.lego .dust em:nth-child(3){left:75%;animation-delay:1s}
+@keyframes dust{0%{opacity:.8;transform:translate(0,0)}100%{opacity:0;transform:translate(-8px,-8px)}}
+/* لمعة */
+.lego .glint{background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.85) 50%,transparent 65%) no-repeat;background-size:300% 100%;animation:glint 2.2s ease-in-out infinite;border-radius:inherit}
+@keyframes glint{0%,40%{background-position:120% 0}100%{background-position:-60% 0}}
+.lego .ax-shine>.i{animation:hop2 2.2s ease-in-out infinite}
+@keyframes hop2{0%,60%,100%{transform:none}75%{transform:translateY(-3px)}}
+.lego .ax-twinkle>.i{animation:twk 2s ease-in-out infinite}
+@keyframes twk{0%,100%{transform:rotate(0)}50%{transform:rotate(72deg)}}
+/* بزل / تفرّع / تعليقة */
+.lego .ax-snap>.i{animation:snapin 1.6s cubic-bezier(.3,1.6,.5,1) infinite}
+@keyframes snapin{0%,15%{transform:translate(-4px,-4px);opacity:.5}45%,100%{transform:none;opacity:1}}
+.lego .split em{width:5px;height:5px;border-radius:50%;background:currentColor;left:45%;top:-4px;animation:spl 1.4s ease-in-out infinite}
+.lego .split em:nth-child(2){animation-name:spl2}
+@keyframes spl{0%{transform:translate(0,0);opacity:0}30%{opacity:1}100%{transform:translate(-10px,26px);opacity:0}}
+@keyframes spl2{0%{transform:translate(0,0);opacity:0}30%{opacity:1}100%{transform:translate(10px,26px);opacity:0}}
+.lego .ax-swing>.i{transform-origin:50% 0;animation:swing 1.4s ease-in-out infinite}
+@keyframes swing{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(12deg)}}
+/* كتابة وصفوف */
+.lego .ax-write>.i{animation:write .5s ease-in-out infinite alternate}
+@keyframes write{from{transform:translate(-2px,1px) rotate(-4deg)}to{transform:translate(2px,-1px) rotate(4deg)}}
+.lego .line{inset:auto 18% 8% 18%!important;height:2px;background:currentColor;border-radius:2px;transform-origin:right;animation:line 1.4s ease-in-out infinite}
+@keyframes line{0%{transform:scaleX(0)}70%,100%{transform:scaleX(1);opacity:0}}
+.lego .rows em{right:14%;height:2px;border-radius:2px;background:currentColor;opacity:0;animation:row 1.8s ease-out infinite}
+.lego .rows em:nth-child(1){top:-6px;width:70%}.lego .rows em:nth-child(2){top:-11px;width:50%;animation-delay:.3s}.lego .rows em:nth-child(3){top:-16px;width:62%;animation-delay:.6s}
+@keyframes row{0%{opacity:0;transform:translateX(6px)}25%,70%{opacity:.9;transform:none}100%{opacity:0}}
+.lego .ax-rows>.i{animation:tap 1.8s ease-in-out infinite}
+/* فقاعات / فلاش */
+.lego .ax-bubble>.i{animation:write 1.1s ease-in-out infinite alternate}
+.lego .bub em{width:5px;height:5px;border-radius:50%;border:1.5px solid currentColor;top:10%;left:40%;opacity:0;animation:bub 1.5s ease-out infinite}
+.lego .bub em:nth-child(2){left:58%;animation-delay:.5s}.lego .bub em:nth-child(3){left:48%;animation-delay:1s}
+@keyframes bub{0%{opacity:0;transform:translateY(0)}20%{opacity:1}100%{opacity:0;transform:translateY(-16px)}}
+.lego .flash{background:#fff;opacity:0;animation:flash2 1.8s ease-out infinite}
+.lego .flash.ok{background:#7CFFD4}.lego .flash.y{background:#FFD35A}.lego .flash.r{background:#FF6B6B}
+@keyframes flash2{0%,70%,100%{opacity:0}75%{opacity:.8}}
+.lego .ax-flash>.i{animation:hop2 1.8s ease-in-out infinite}
+.lego .ax-save>.i{animation:tap 1.8s steps(2) infinite}
+.lego .ax-zapi>.i{animation:zz 1.1s steps(1) infinite}
+@keyframes zz{0%,100%{opacity:1}40%{opacity:.35}45%{opacity:1}55%{opacity:.5}60%{opacity:1}}
+.lego .ax-alarm>.i{animation:jolt .5s ease-in-out infinite}
+.lego .ax-clap>.i{transform-origin:10% 40%;animation:clap .9s ease-in-out infinite}
+@keyframes clap{0%,60%,100%{transform:none}70%{transform:rotate(-14deg)}80%{transform:none}}
+/* صوت */
+.lego .ax-wave>.i{animation:jolt 1.6s ease-in-out infinite}
+.lego .arcs em{top:15%;bottom:15%;width:40%;left:-30%;border:2px solid currentColor;border-right:0;border-top-color:transparent;border-bottom-color:transparent;border-radius:50%;opacity:0;animation:arc 1.3s ease-out infinite}
+.lego .arcs em:nth-child(2){animation-delay:.45s}
+@keyframes arc{0%{opacity:.9;transform:translateX(6px)}100%{opacity:0;transform:translateX(-6px)}}
+.lego .ax-flip>.i{animation:flip 2.4s cubic-bezier(.6,0,.3,1) infinite}
+@keyframes flip{0%,40%{transform:rotate(0)}60%,100%{transform:rotate(180deg)}}
+.lego .ax-shake2>.i{animation:shk .6s ease-in-out infinite}
+@keyframes shk{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+.lego .dots3 em{width:4px;height:4px;border-radius:50%;background:currentColor;top:-7px;left:30%;animation:dots 1s infinite}
+.lego .dots3 em:nth-child(2){left:46%;animation-delay:.15s}.lego .dots3 em:nth-child(3){left:62%;animation-delay:.3s}
+.lego .ax-ring>.i{transform-origin:50% 8%;animation:ring 1.6s ease-in-out infinite}
+@keyframes ring{0%,50%,100%{transform:rotate(0)}10%{transform:rotate(18deg)}20%{transform:rotate(-16deg)}30%{transform:rotate(12deg)}40%{transform:rotate(-8deg)}}
+.lego .ax-fly>.i{animation:fly 1.8s ease-in infinite}
+@keyframes fly{0%,30%{transform:none;opacity:1}60%{transform:translate(-10px,-8px);opacity:0}61%{transform:translate(8px,6px);opacity:0}90%,100%{transform:none;opacity:1}}
+.lego .ax-up>.i{animation:upi 1.4s ease-in-out infinite}
+@keyframes upi{0%{transform:translateY(3px);opacity:.4}60%{transform:translateY(-2px);opacity:1}100%{transform:translateY(-4px);opacity:.4}}
+.lego .ax-read>.i{animation:read 2s ease-in-out infinite}
+@keyframes read{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(-1px)}}
+.lego .ghost{opacity:0;animation:ghost 1.8s ease-out infinite}.lego .ghost .i{display:block;width:100%;height:100%}
+.lego .pc-ic .ghost,.lego .mc .ghost{display:grid;place-items:center}
+@keyframes ghost{0%{opacity:.7;transform:none}100%{opacity:0;transform:translate(-8px,-8px)}}
+.lego .ax-tick>.i{animation:tick 2s cubic-bezier(.3,1.6,.5,1) infinite}
+@keyframes tick{0%,55%,100%{transform:none}65%{transform:rotate(-14deg)}}
+.lego .ax-tock>.i{animation:tock 2s steps(1) infinite}
+@keyframes tock{0%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+.lego .pc-ic.ax .fx{border-radius:14px}
+.lego .pc.caught .pc-ic>.i{animation-duration:.35s}
+@media (prefers-reduced-motion:reduce){.lego .ax>.i,.lego .ax .fx,.lego .ax .fx em{animation:none!important}}
+.lego .imgc{transform-box:fill-box;transform-origin:50% 100%;animation:imgb 2.6s ease-in-out infinite}
+.lego .imgc.work{animation:imgw .9s ease-in-out infinite}
+.lego .imgc.bad{animation:shake .35s ease-in-out infinite}
+@keyframes imgb{0%,100%{transform:none}50%{transform:translateY(-1.5%)}}
+@keyframes imgw{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg) translateY(-2%)}}
+.lego .chgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.lego .chop{aspect-ratio:1;border-radius:20px;background:var(--paper2);display:grid;place-items:center;padding:8px;box-shadow:0 3px 0 var(--lip);transition:transform .15s}
+.lego .chop{min-width:0;overflow:hidden}.lego .chop img{width:100%;height:100%;max-width:100%;object-fit:contain;display:block}
+.lego .chop.on{box-shadow:0 0 0 3px var(--ink),0 3px 0 var(--lip)}
+.lego .chop:active{transform:translateY(2px)}
+.lego .chop.up{font-size:12px;font-weight:700;gap:2px;align-content:center}.lego .chop.up .i{font-size:24px}
+
+/* the site's globals, undone inside .lego (scripts/lego-css.ts · SITE_ADAPT) */
+.lego{background:var(--floor)}
+.lego h1,.lego h2,.lego h3{font-family:inherit}
+.lego :focus-visible{--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000}
