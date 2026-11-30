@@ -154,6 +154,7 @@
 | LEGO-L13 | فحص الوصلة بكل مكان: الوكيل المقطوع عن نظام القطعة ما بياخدها (claim_handoff · log_run) وبتروح للبديل بكلام عربي، و get_jobs بتقوله قبل ما يجرّب | `done-live` | D98 · `src/server/reach-guard.ts` · `tests/lego-reach-guard.test.ts` |
 | LEGO-L14 | «لما …» كقطعة بداية: ملف جديد بمجلد، كرت انعلّم منجز، رسالة بتبدأ بكلمة، مهمة تانية خلصت، رقم عدّى حد، هدف تأخّر (مرة باليوم)؛ تتحط من «غيّر الوقت» أو من «مهمة جديدة» | `done-live` | D99 · `src/core/triggers.ts` · `src/server/triggers.ts` · `tests/lego-triggers.test.ts` (مصدر «ملف جديد» بيجي مع محوّل الدرايف) |
 | LEGO-L15 | القواعد وقت التشغيل: نافذة الوقت (تأجيل وتحرير عند الفتح)، شكل الرسالة (بلا بيانات زبون، «لازم»، المنشن لحاله بآخر سطر)، «ممنوع يتكرر» — والكسر بيعمل «وإذا انكسرت» وبيبان على التشغيل | `done-live` | D100 · `src/core/run-rules.ts` · `src/server/run-rules.ts` · `tests/lego-run-rules.test.ts` · فحص الرسالة (`guardOutgoing`) بيستعمله كل محوّل بيبعت كلام (L18+) |
+| LEGO-L16 | «كيف نوصل؟» من المساعد: خطة قطع بحسب الهدف والمسار والأنظمة المربوطة والمكاتب، بطاقة قرار، وأي قطعة بتغيّر أو بتبعت بتسبقها موافقتك؛ والقالب الثابت بس لما المساعد مش موصول | `done-live` | D101 · `src/core/goal-plan.ts` · `src/server/goal-plan.ts` · `POST /api/goals/:key/propose` · `tests/lego-goal-plan.test.ts` |
 
 **الكتابة على ميتا:** `META_WRITE_MODE=dry_run` افتراضياً — كل قرار بيسجّل شو كان رح ينبعت وما بيبعت. **ما في كتابة على ميتا بدون `META_WRITE_MODE=live` و`META_LIVE_VERIFIED=1` مع بعض** (الثاني بيحطه المالك بقراره؛ أول مرة بتوكن شايف الحساب الإعلاني التجريبي بس — docs/LIVE_CHECKS.md).
 

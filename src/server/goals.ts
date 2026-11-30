@@ -17,7 +17,8 @@ import { fireEvent } from "./triggers";
 import { requestRun } from "./handoffs";
 import { createJobFromDraft } from "./jobs-create";
 import { ammanInstant } from "@/core/dates";
-import { emptyDraft, pieceStep } from "@/core/job-draft";
+import { emptyDraft, pieceStep, type JobDraft } from "@/core/job-draft";
+import { shapePlan } from "@/core/goal-plan";
 
 export class GoalRefused extends Error {}
 
@@ -249,19 +250,25 @@ export async function counterKeys(): Promise<string[]> {
  * The owner said yes to the plan: it becomes a task (made of pieces, checked like any task) that watches the goal until its period ends — and nothing runs before this. The plan is made again here from the numbers as they are now:
  * what the screen showed is never trusted. Returns the task's page.
  */
-export async function acceptPlan(key: string, actor: Actor, now = new Date()): Promise<{ href: string }> {
+export async function acceptPlan(key: string, actor: Actor, now = new Date(), proposed?: JobDraft | null): Promise<{ href: string }> {
   const g = (await listGoals({ now, includeOff: true, money: true })).find((x) => x.key === key);
   if (!g) throw new GoalRefused("الهدف مش موجود");
   const plan = g.plan ?? planFor({ name: g.name, counts: g.counts, period: g.period }, g.reading);
   const until = ammanInstant(g.reading.bounds.to, "23:59");
   if (!until || until.getTime() <= now.getTime() + 30 * 60_000) throw new GoalRefused("خلصت المدّة تقريباً — ما في وقت لخطة");
-  const draft = emptyDraft({
-    name: plan.title.slice(0, 60),
-    domain: "ads",
-    assigneeKey: "site",
-    when: { kind: "window", everyHours: 6, until: until.toISOString() },
-    steps: plan.steps.map((s) => pieceStep(s.piece, { slots: s.slots })),
-  });
+  // the plan the owner saw (the assistant's, checked again here: its pieces, an approval before anything that changes or sends, the site's own time) — else the template
+  const facts = { name: g.name, counts: g.counts, unit: g.unit, target: g.target, period: g.period };
+  const shaped = proposed ? shapePlan(proposed, facts, { until: g.reading.bounds.to, assignee: proposed.assigneeKey }, until.toISOString()) : null;
+  if (proposed && !shaped) throw new GoalRefused("الخطة اللي ظهرت مش سليمة — اطلبها كمان مرة");
+  const draft =
+    shaped ??
+    emptyDraft({
+      name: plan.title.slice(0, 60),
+      domain: "ads",
+      assigneeKey: "site",
+      when: { kind: "window", everyHours: 6, until: until.toISOString() },
+      steps: plan.steps.map((s) => pieceStep(s.piece, { slots: s.slots })),
+    });
   const made = await createJobFromDraft(draft, actor, now);
   if (made.kind !== "job") throw new GoalRefused("ما انعملت المهمة");
   await audit(actor, "goal.plan_accept", { type: "goal", id: key }, { after: { task: made.key } });
