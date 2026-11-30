@@ -92,3 +92,12 @@ describe("the audit's small fixes stay fixed (source guards)", () => {
     expect(read("src/components/tasks/tasks-board.tsx")).toMatch(/<Segmented className="max-w-full flex-wrap" label="اللوحات"/);
   });
 });
+
+describe("two sheets open at once (a picker over a desk sheet)", () => {
+  it("Escape and Tab belong to the sheet on top only, so Back is asked once, not twice", () => {
+    const src = fs.readFileSync(path.join(process.cwd(), "src/lego/sheets/sheet.tsx"), "utf8");
+    expect(src).toContain("openStack.push(id)");
+    expect(src).toContain("openStack.splice(at, 1)");
+    expect(src).toMatch(/openStack\[openStack\.length - 1\] !== me\.current/);
+  });
+});

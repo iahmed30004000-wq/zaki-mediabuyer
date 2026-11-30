@@ -31,6 +31,9 @@ const browserEnv: HistoryEnv = {
 };
 const sheetHistory = createSheetHistory(browserEnv);
 
+/** The sheets that are open, the last one on top: Escape and Tab belong to that one only (a picker opened from a desk sheet is above it). Without this Escape closed both in the same tick and Back was asked twice — it left the page. */
+const openStack: symbol[] = [];
+
 /** The mockup's z-index (20 / 21) is below the site's bottom bar (z-30) and header (z-20), which sit in the page here, not inside `#app` as in the mockup: lifted over them (the toast too, in toast.tsx). */
 export const Z_SCRIM = 40;
 export const Z_SHEET = 41;
@@ -51,15 +54,20 @@ export function LegoSheet({ open, title, onClose, children }: { open: boolean; t
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const titleId = useId();
+  const me = useRef(Symbol("sheet"));
 
   // the history entry + Back
   useEffect(() => {
     if (!open) return;
+    const id = me.current;
+    openStack.push(id);
     sheetHistory.opened();
     const pop = () => closeRef.current();
     window.addEventListener("popstate", pop);
     return () => {
       window.removeEventListener("popstate", pop);
+      const at = openStack.indexOf(id);
+      if (at >= 0) openStack.splice(at, 1);
       sheetHistory.closed();
     };
   }, [open]);
@@ -79,7 +87,7 @@ export function LegoSheet({ open, title, onClose, children }: { open: boolean; t
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || openStack[openStack.length - 1] !== me.current) return;
       if (e.key === "Escape") {
         e.preventDefault();
         closeRef.current();
