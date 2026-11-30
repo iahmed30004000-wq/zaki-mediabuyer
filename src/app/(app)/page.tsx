@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { MorningCard } from "@/components/home/morning-card";
 import { NeedsSection, NumbersSection, ResultsSection, SectionSkeleton, UpcomingSection } from "@/components/home/home-sections";
+import { GoalsSection } from "@/components/goals/goals-section";
 import { RunningNow, WhoWorks } from "@/components/home/live-sections";
 import { homePlan } from "@/core/home";
 import { loadMorning } from "@/lib/today-view";
@@ -32,6 +33,9 @@ export default async function HomePage() {
       {morning ? <MorningCard m={morning} /> : null}
       <Suspense fallback={<SectionSkeleton rows={2} />}>
         <NeedsSection plan={plan} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <GoalsSection where="home" />
       </Suspense>
       {plan.tasks ? (
         <>
