@@ -18,7 +18,14 @@ describe("«اختبر الربط» — Workspace counts the door's boards", () 
 
   it("reads the door's `{ data: [...] }` envelope (the one the sync reads)", async () => {
     const r = await testRow("workspace", "u1", answer({ data: [{ id: "b1" }, { id: "b2" }, { id: "b3" }] }));
-    expect(r).toEqual({ ok: true, message: "تمام — Workspace ردّ: 3 لوح. قراءة بس" });
+    expect(r).toEqual({ ok: true, message: "تمام — Workspace ردّ: 3 لوح. الباب الجديد (النقل والسجل وأرقام الناس) شغّال" });
+  });
+
+  it("W2: the old key still passes, and is told what to do", async () => {
+    const old = (async (url: string) => (String(url).includes("/people/stats") ? new Response("{}", { status: 403 }) : new Response(JSON.stringify({ data: [{ id: "b1" }] })))) as unknown as typeof fetch;
+    const r = await testRow("workspace", "u1", old);
+    expect(r.ok).toBe(true);
+    expect(r.message).toContain("اعمل مفتاح جديد");
   });
 
   it("still counts a bare array or `{ boards }`", async () => {

@@ -76,7 +76,7 @@ export const ROWS: readonly ConnRow[] = [
     fields: [
       { name: "WORKSPACE_BASE_URL", label: "عنوان Workspace", kind: "url", example: "https://workspace.zakiai.io" },
       { name: "WORKSPACE_BOARD_ID", label: "اللوح (إذا في أكتر من وحد)", kind: "text", example: "brd_example" },
-      { name: "WORKSPACE_API_TOKEN", label: "توكن النظام", kind: "secret", hint: "من Workspace ← توكنات الأنظمة، بصلاحيتي قراءة المهام وكتابتها." },
+      { name: "WORKSPACE_API_TOKEN", label: "توكن النظام", kind: "secret", hint: "من Workspace ← توكنات الأنظمة، نظام «الميديا باير». المفتاح الجديد بيفتح النقل والسجل وأرقام الناس." },
     ],
     testable: true,
   },

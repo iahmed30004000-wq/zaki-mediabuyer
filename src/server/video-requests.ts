@@ -17,7 +17,7 @@ import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { HandoffRefused } from "./handoffs";
 import { applyVideos } from "./push";
-import { createTask, updateTask } from "./tasks";
+import { createTask, TaskRefused, updateTask } from "./tasks";
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
@@ -151,7 +151,12 @@ async function deliver(payload: RequestPayload): Promise<{ via: "api" | "telegra
 async function syncTask(r: VideoRequest, actor: Actor): Promise<void> {
   if (!r.taskId) return;
   const status = r.status as RequestStatus;
-  await updateTask({ id: r.taskId, status: taskStatusOf(status), ...(status === "cancelled" ? { archived: true } : {}) }, actor);
+  try {
+    await updateTask({ id: r.taskId, status: taskStatusOf(status), ...(status === "cancelled" ? { archived: true } : {}) }, actor);
+  } catch (e) {
+    // a card Workspace would not move stays where it is; the request itself is not held back by it
+    if (!(e instanceof TaskRefused)) throw e;
+  }
 }
 
 export async function listVideoRequests(f: { status?: RequestStatus[]; product?: string; limit?: number } = {}): Promise<VideoRequestView[]> {

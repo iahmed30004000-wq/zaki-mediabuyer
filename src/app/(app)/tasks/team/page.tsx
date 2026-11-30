@@ -1,9 +1,11 @@
 import { TasksBoard } from "@/components/tasks/tasks-board";
+import { TeamNumbersPanel } from "@/components/tasks/team-numbers";
 import { can } from "@/core/roles";
 import { loadTasksCustom } from "@/lib/ui-view";
 import { currentCaller, requirePage } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
 import { listTasks } from "@/server/tasks";
+import { teamNumbers } from "@/server/workspace-setup";
 
 export const metadata = { title: "مهام الفريق" };
 export const dynamic = "force-dynamic";
@@ -17,5 +19,13 @@ export default async function TasksTeamPage({ searchParams: searchParamsP }: { s
   const keys = me ? await taskKeysFor(me) : []; // no caller: no tasks
   const tasks = await listTasks({ limit: 300, doneWithinDays: 14, ...(keys ? { assigneeIn: keys } : {}) }, now);
   const custom = await loadTasksCustom(tasks.map((t) => t.id));
-  return <TasksBoard initial={tasks} canEdit={!!me && can(me.role, "tasks.manage") && !me.demo} nowIso={now.toISOString()} custom={custom} initialBoard={/^[a-z0-9_-]{1,40}$/i.test(searchParams.board ?? "") ? searchParams.board : undefined} />;
+  // a Workspace that is down or slow never holds this page back: no numbers, the board as it is
+  const wait = new Promise<never[]>((r) => setTimeout(() => r([]), 4_000));
+  const numbers = me && !me.demo ? await Promise.race([teamNumbers(keys).catch(() => []), wait]) : [];
+  return (
+    <div className="space-y-3">
+      <TeamNumbersPanel rows={numbers} />
+      <TasksBoard initial={tasks} canEdit={!!me && can(me.role, "tasks.manage") && !me.demo} nowIso={now.toISOString()} custom={custom} initialBoard={/^[a-z0-9_-]{1,40}$/i.test(searchParams.board ?? "") ? searchParams.board : undefined} />
+    </div>
+  );
 }

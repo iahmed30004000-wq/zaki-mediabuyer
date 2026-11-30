@@ -64,6 +64,8 @@ model Actor {
   /// LEGO · L5: how an agent gets its work — tools (it connects by itself with its own key) · push (the site sends to it) · browser (it works from a browser under a person's eye); null for a person
   way       String?
   /// LEGO · L5: the owner's order of desks in the office (null = by name)
+  /// Workspace W2: this person's id in Zaki Workspace, matched once by the owner (never by name)
+  wsUserId  String?
   deskOrder Int?
   /// WORLD: the character picture of this desk (an address of the site's own storage: a preset under /world/chars or an upload); null = the 3D model of its kind
   avatarUrl String?

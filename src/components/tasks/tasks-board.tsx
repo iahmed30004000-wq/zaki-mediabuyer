@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CardLog } from "@/components/tasks/card-log";
 import Link from "next/link";
 import { Archive, CalendarClock, Combine, Flame, Link2, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -97,7 +98,9 @@ function Editor({
   onClose,
   onSave,
   onArchive,
+  onLinked,
 }: {
+  onLinked: () => void;
   task: TaskView | null;
   canEdit: boolean;
   boardLabel: (key: string) => string;
@@ -172,6 +175,7 @@ function Editor({
                 ملاحظة
                 <Textarea value={note} disabled={!canEdit} onChange={(e) => setNote(e.target.value)} rows={4} maxLength={1000} />
               </label>
+              <CardLog key={task.id} taskId={task.id} onLinked={onLinked} />
               {custom.fields.length ? (
                 <div className="space-y-3 border-t border-border pt-3" data-tour="fields">
                   <p className="text-sm font-semibold text-fg-muted">حقول إضافية</p>
@@ -340,6 +344,9 @@ export function TasksBoard({ initial, canEdit, nowIso, custom, lockedBoard, defa
     if (!d) return;
     setSel(new Set());
     await reload();
+    // the cards Workspace did not let move are said, with its first reason
+    const refused = (d.refused as string[] | undefined) ?? [];
+    if (refused.length) return toast(`${refused.length} ما انتقلت: ${refused[0]}`, "error");
     toast(done, "success");
   }
 
@@ -510,7 +517,7 @@ export function TasksBoard({ initial, canEdit, nowIso, custom, lockedBoard, defa
 
       {!tasks.length ? <p className="rounded-lg border border-dashed border-border p-3 text-sm leading-6 text-fg-muted">ما في مهام لسا. اكتب أول وحدة فوق بسطر وحد: مين وإمتى وشو — «بكرا لميوز: اعمل 4 هوكات». أي مهمة بيطلبها Claude (أو هيرمز) بتنزل هون كمان.</p> : null}
 
-      <Editor key={open?.id ?? "none"} task={open} canEdit={canEdit} boardLabel={boardLabel} custom={open ? customOf(open) : { fields: [] }} onClose={() => setOpen(null)} onSave={(p, f) => save(open!.id, p, f)} onArchive={() => archive(open!.id)} />
+      <Editor key={open?.id ?? "none"} task={open} canEdit={canEdit} boardLabel={boardLabel} custom={open ? customOf(open) : { fields: [] }} onClose={() => setOpen(null)} onSave={(p, f) => save(open!.id, p, f)} onArchive={() => archive(open!.id)} onLinked={() => void reload()} />
     </div>
   );
 }
