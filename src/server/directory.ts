@@ -9,7 +9,7 @@ import type { Caller } from "./auth";
 import { db } from "./db";
 import { getSetting } from "./settings";
 
-const entry = (r: { key: string; name: string; kind: string; team: string | null; userId: string | null; telegram: string | null; active: boolean }): DirEntry => ({
+const entry = (r: { key: string; name: string; kind: string; team: string | null; userId: string | null; telegram: string | null; active: boolean; avatarUrl?: string | null }): DirEntry => ({
   key: r.key,
   name: displayName(r),
   kind: r.kind === "agent" ? "agent" : "person",
@@ -17,6 +17,7 @@ const entry = (r: { key: string; name: string; kind: string; team: string | null
   userId: r.userId,
   hasTelegram: !!r.telegram,
   active: r.active,
+  avatarUrl: r.avatarUrl ?? null,
 });
 
 export async function loadDirectory(opts: { includeInactive?: boolean } = {}): Promise<DirEntry[]> {

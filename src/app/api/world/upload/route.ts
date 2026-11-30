@@ -23,7 +23,12 @@ export async function POST(req: Request) {
     const boundary = boundaryOf(req.headers.get("content-type"));
     if (!boundary || !req.body) throw new HttpError(400, "ابعت الصورة بجزء اسمه file");
     if (Number(req.headers.get("content-length") ?? 0) > MAX_WORLD_IMAGE_BYTES + SLACK_BYTES) throw new HttpError(413, "الصورة أكبر من ميغا — صغّرها وجرّب");
-    await mkdir(worldFilesDir(), { recursive: true });
+    // a folder the site cannot write to (a read-only container, a volume that is not mounted) says so in plain words, not «صار خطأ»
+    try {
+      await mkdir(worldFilesDir(), { recursive: true });
+    } catch {
+      throw new HttpError(500, "ما قدرت أحفظ الصورة — مجلد التخزين بالسيرفر مش شغّال. خبّر اللي بيدير الموقع ليربط مجلد تخزين دائم.");
+    }
     let parts;
     try {
       parts = await readMultipart(Readable.fromWeb(req.body as never), boundary, { fileField: "file", filePath: tmp, maxFileBytes: MAX_WORLD_IMAGE_BYTES, maxFieldBytes: 1024 });
@@ -38,6 +43,7 @@ export async function POST(req: Request) {
   } catch (e) {
     return errorResponse(e);
   } finally {
-    await rm(tmp, { force: true });
+    // a cleanup that fails (the folder was never there) must not replace the answer
+    await rm(tmp, { force: true }).catch(() => undefined);
   }
 }
