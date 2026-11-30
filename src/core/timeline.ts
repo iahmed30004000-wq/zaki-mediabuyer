@@ -47,6 +47,7 @@ export interface LineJob {
   runsAt?: string | null;
   endsAt?: string | null;
   graceMin?: number;
+  weekdays?: readonly number[] | null;
 }
 export interface LineRun {
   id: string;
@@ -93,7 +94,7 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
     const kind = job.kind ?? "recurring";
     if (kind === "manual" || (!job.schedule && kind !== "once")) continue;
     const graceMin = job.graceMin ?? GRACE_MIN;
-    const slotJob: SlotJob = { kind, schedule: job.schedule, runsAt: job.runsAt, endsAt: job.endsAt, graceMin };
+    const slotJob: SlotJob = { kind, schedule: job.schedule, runsAt: job.runsAt, endsAt: job.endsAt, graceMin, weekdays: job.weekdays };
     // [from, to) as the slots read it: (from − 1 ms, to − 1 ms]
     const slots = jobSlots(slotJob, new Date(bounds.from.getTime() - 1), new Date(bounds.to.getTime() - 1));
     const mine = inDay.filter((r) => r.jobKey === job.key && r.trigger !== "manual");

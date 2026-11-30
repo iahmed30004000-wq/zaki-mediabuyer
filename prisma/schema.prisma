@@ -1071,6 +1071,8 @@ model Workflow {
   flexible          Boolean  @default(true)
   lateMin           Int?
   fallbackKey       String?
+  /// D133 «الأيام»: what differs by weekday (and a rotation of topics) — src/core/week.ts; null = the task runs as its schedule says
+  week              Json?
   /// v6: the key of the job this one was merged into (a duplicate)
   mergedInto        String?
   scheduleChangedAt DateTime?

@@ -6,6 +6,7 @@
  * a run at 11:02 answers the 11:00 slot (not the 10:00 one), and 10:00 is not «فات» because of it.
  */
 import { runsBetween } from "./cron";
+import { weekdayOf } from "./week";
 
 /** A run that started up to this long before a slot is that slot's (the agent is a little early). */
 export const EARLY_MIN = 5;
@@ -16,6 +17,8 @@ export interface SlotJob {
   runsAt?: Date | string | null;
   endsAt?: Date | string | null;
   graceMin: number;
+  /** «الأيام»: the weekdays (0 = Sunday) a recurring task runs on; left out or null = every day its schedule names */
+  weekdays?: readonly number[] | null;
 }
 
 const ms = (v: Date | string | null | undefined): number | null => {
@@ -36,7 +39,8 @@ export function jobSlots(job: SlotJob, from: Date, to: Date): Date[] {
   try {
     // runsBetween is [a, b): shifting both ends by 1 ms makes it (from, to]
     const all = runsBetween(job.schedule, new Date(from.getTime() + 1), new Date(to.getTime() + 1));
-    return end === null ? all : all.filter((d) => d.getTime() <= end);
+    const days = job.weekdays;
+    return all.filter((d) => (end === null || d.getTime() <= end) && (!days || days.includes(weekdayOf(d))));
   } catch {
     return [];
   }

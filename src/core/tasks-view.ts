@@ -29,6 +29,8 @@ export interface ViewJob {
   graceMin: number;
   assigneeKey: string | null;
   finishedAt?: string | null;
+  /** «الأيام»: the weekdays it runs on, when the task says */
+  weekdays?: number[] | null;
   /** one of the site's own recipes: nobody in the queue could resume it, so a stopped run is run again */
   recipe?: string | null;
   graph: Pick<WfGraph, "nodes" | "edges">;
@@ -451,7 +453,7 @@ export function buildDayBoard(input: BoardInput): DayBoardData {
   const jobs = input.jobs.filter((j) => (!input.filter?.who || j.assigneeKey === input.filter.who) && (!input.filter?.domain || j.domain === input.filter.domain));
   const jobOf = new Map(jobs.map((j) => [j.key, j]));
   const runOf = new Map(input.runs.map((r) => [r.id, r]));
-  const lineJobs: LineJob[] = jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin }));
+  const lineJobs: LineJob[] = jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays }));
   const lineRuns: LineRun[] = input.runs.filter((r) => jobOf.has(r.jobKey)).map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
   const line = dayLine(lineJobs, lineRuns, { from: input.bounds.from, to: input.bounds.to }, now);
 
