@@ -173,18 +173,7 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
         </div>
       </section>
 
-      {goals.goals.length ? (
-        <section className="blk" data-tour="goals">
-          <div className="blk-h">
-            <h2>أهدافنا</h2>
-            <Link className="mini" href="/rules">
-              <Icon n="plus" />
-              هدف
-            </Link>
-          </div>
-          <GoalStrip goals={goals} />
-        </section>
-      ) : null}
+      {goals.goals.length ? <GoalStrip goals={goals} /> : null}
 
       {view.big ? (
         <div className="field">
