@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RepliesCapacity } from "@/adapters/replies";
+import { ChatwootInboxes, ChatwootMeta, ChatwootSummary } from "@/adapters/replies";
 import { toDoorTask } from "@/core/workspace-door";
 
 /**
@@ -137,10 +137,11 @@ describe("the five contracts", () => {
 });
 
 describe("the contracts agree with the media buyer's own code", () => {
-  it("the replies capacity example is accepted by the strict adapter (and an extra field is refused)", () => {
-    const ex = load("replies").endpoints.find((e) => e.id === "capacity")!.example_response;
-    expect(RepliesCapacity.safeParse(ex).success).toBe(true);
-    expect(RepliesCapacity.safeParse({ ...(ex as object), customer: "x" }).success).toBe(false);
+  it("the replies examples are accepted by the adapter's own shapes (and a field nobody asked for is dropped)", () => {
+    const ex = (id: string) => load("replies").endpoints.find((e) => e.id === id)!.example_response as object;
+    expect(ChatwootMeta.parse(ex("conversations.meta"))).toEqual({ unassigned_count: 7, all_count: 37 });
+    expect(ChatwootSummary.parse({ ...ex("reports.summary"), customer: "x" })).not.toHaveProperty("customer");
+    expect(ChatwootInboxes.safeParse(ex("inboxes")).success).toBe(true);
   });
 
   it("the workspace task example has exactly the fields the door builder produces", () => {
@@ -212,7 +213,8 @@ describe("the rules of 17/11: one Telegram gateway, and the OMS model for tokens
     expect(JSON.stringify(stop)).toContain("X-Zaki-Signature");
   });
   it("every link says who mints the token, with which scopes and what expiry — the system that owns the data, on its «توكنات الأنظمة» page (or the media buyer's «توكنات الوكلاء» for Hermes); no OAuth flow between our systems", () => {
-    for (const [n, c] of all) {
+    // the replies system is a Chatwoot install (D124): not one of our systems, so its token has no scopes and no expiry — checked on its own below
+    for (const [n, c] of all.filter(([name]) => name !== "replies")) {
       const auth = (c.auth as Record<string, unknown>).pull_from_media_buyer ?? c.auth;
       const text = JSON.stringify(auth);
       expect(text, n).toMatch(/توكنات الأنظمة|توكنات الوكلاء/);
@@ -232,8 +234,16 @@ describe("the rules of 17/11: one Telegram gateway, and the OMS model for tokens
     expect(e.status).toBe("ADD");
     expect(JSON.stringify((oms.endpoints.find((x) => x.id === "oms.notify") as { headers?: unknown }).headers)).toContain("notify.send");
   });
-  it("Workspace gets the same page (ADD) and System 7 a page in the same model", () => {
+  it("Workspace gets the same page (ADD)", () => {
     expect(String((load("workspace").auth as { status: string }).status)).toMatch(/^ADD/);
-    expect(String((load("replies").auth as { status: string }).status)).toMatch(/^ADD/);
+  });
+  it("the replies contract says plainly that a Chatwoot token has no scopes and no expiry, and that only reads are made", () => {
+    const c = load("replies");
+    const auth = c.auth as { header: string; scopes: string; expiry: string; needs: string };
+    expect(auth.header).toBe("api_access_token");
+    expect(auth.scopes).toMatch(/^none/);
+    expect(auth.expiry).toMatch(/^none/);
+    expect(auth.needs).toContain("Administrator");
+    expect(c.endpoints.every((e) => e.method === "GET")).toBe(true);
   });
 });

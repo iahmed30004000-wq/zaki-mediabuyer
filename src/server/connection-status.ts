@@ -20,10 +20,13 @@ async function lastTest(row: string): Promise<ConnEvent | null> {
 async function lastRun(row: string, job: string, title: string): Promise<ConnEvent | null> {
   const runs = await db.jobRun.findMany({ where: { job, status: { in: ["ok", "failed"] } }, orderBy: { startedAt: "desc" }, take: 48, select: { status: true, startedAt: true, finishedAt: true, stats: true, error: true } });
   for (const r of runs) {
-    const stats = (r.stats ?? {}) as { skipped?: unknown; productsError?: unknown; costsRefused?: unknown };
+    const stats = (r.stats ?? {}) as { skipped?: unknown; productsError?: unknown; costsRefused?: unknown; error?: unknown; partial?: unknown };
     if (r.status === "ok" && stats.skipped) continue;
     const at = r.finishedAt ?? r.startedAt;
     if (r.status === "failed") return { ok: false, at, reason: jobReason(row, r.error, title) };
+    // the replies job ends «ok» even when the system refused it (it still holds the message campaigns): the row says what happened
+    if (row === "replies" && typeof stats.error === "string") return { ok: false, at, reason: jobReason(row, stats.error, title) };
+    if (row === "replies" && typeof stats.partial === "string") return { ok: true, partial: true, at, reason: stats.partial };
     if (typeof stats.productsError === "string") return { ok: false, at, reason: omsErrorSentence(stats.productsError) };
     if (typeof stats.costsRefused === "string") return { ok: true, partial: true, at, reason: omsErrorSentence(stats.costsRefused) };
     return { ok: true, at };
