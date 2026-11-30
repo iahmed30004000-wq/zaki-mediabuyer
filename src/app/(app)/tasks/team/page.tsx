@@ -20,7 +20,8 @@ export default async function TasksTeamPage({ searchParams: searchParamsP }: { s
   const tasks = await listTasks({ limit: 300, doneWithinDays: 14, ...(keys ? { assigneeIn: keys } : {}) }, now);
   const custom = await loadTasksCustom(tasks.map((t) => t.id));
   // a Workspace that is down or slow never holds this page back: no numbers, the board as it is
-  const numbers = me && !me.demo ? await teamNumbers(keys).catch(() => []) : [];
+  const wait = new Promise<never[]>((r) => setTimeout(() => r([]), 4_000));
+  const numbers = me && !me.demo ? await Promise.race([teamNumbers(keys).catch(() => []), wait]) : [];
   return (
     <div className="space-y-3">
       <TeamNumbersPanel rows={numbers} />
