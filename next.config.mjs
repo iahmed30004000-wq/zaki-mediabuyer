@@ -79,7 +79,11 @@ const nextConfig = {
     return LEGACY_REDIRECTS;
   },
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      // the models and pictures of the 3D office never change under the same name: the browser keeps them for a year (a phone's second visit costs no bytes). Uploaded pictures are not here (`/api/world/files`).
+      { source: "/world/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+    ];
   },
 };
 
