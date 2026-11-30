@@ -34,8 +34,28 @@ export interface CardExtra {
   on: boolean;
   /** the job is made of a recipe (the site's own; its steps are fixed) */
   recipe: boolean;
+  /** the doer who carries most of the pieces out (the first of them on a tie): the lane the task stands in on the «حسب المسؤول» view; null = no piece has a doer */
+  doer?: string | null;
+}
+
+/** One moment of the working day (06:00 → 06:00, Amman) of a job: a slot it is scheduled for or a run that happened, with the ONE word of its state — what `buildDayBoard` (src/core/tasks-view.ts) says, nothing invented. */
+export interface DayMoment {
+  id: string;
+  /** ISO of the moment */
+  at: string;
+  /** «19:07» */
+  time: string;
+  jobKey: string;
+  state: WordState;
+  /** the result, or why it is where it is */
+  line: string | null;
+  runId: string | null;
 }
 
 export interface TasksMapped extends LegoTasks {
   extra: Record<string, CardExtra>;
+  /** the moments of today of every enabled job (the views «خط زمني» · «لوحة الحالات» read them); absent = none known */
+  day?: DayMoment[];
+  /** the clock the data was drawn at (ISO) */
+  nowIso?: string;
 }

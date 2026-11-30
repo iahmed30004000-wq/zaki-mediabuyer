@@ -5,3 +5,4 @@ export { PARITY_NOW, parityNow } from "./time";
 export { OFFICE_STEPS, RULES_STEPS, officeWorldAt, rulesCatchesAt } from "./live";
 export { FIXTURE_ACTORS, FIXTURE_TASK_SEED, TASK_STEPS, VIDEO_TASK, fixtureTasks, videoCardAt, whoOf, type CardState } from "./tasks";
 export { BUILDER_JOB, BUILDER_NAME, builderCatalog, builderGraph, builderInput, builderRules } from "./builder";
+export { VIEWS_NOW, fixtureTasksViews, viewsInput } from "./tasks-views";

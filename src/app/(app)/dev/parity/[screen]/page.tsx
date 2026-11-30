@@ -4,7 +4,7 @@ import { demoAllowed } from "@/server/demo";
 import { ParityScreens } from "../parity-screens";
 
 /** The screens the harness draws. */
-const PARITY_SCREENS = ["office", "tasks", "builder", "rules"];
+const PARITY_SCREENS = ["office", "tasks", "tasks-views", "builder", "rules"];
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "مقارنة الشكل" };

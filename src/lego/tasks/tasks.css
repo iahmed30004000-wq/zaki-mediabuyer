@@ -25,3 +25,158 @@
   .lego #app.tk-app:has(.pg.bld)>#dock .dock-r .btn{flex:none}
   .lego #app.tk-app:has(.pg.bld)>#dock .tray{border-radius:24px;box-shadow:0 3px 0 var(--lip),inset 0 0 0 2px var(--line);max-height:calc(100dvh - var(--shl-top) - 40px);overflow-y:auto}
 }
+
+/* ───────────────────────── the views of the tasks screen (P7) ─────────────────────────
+   Five ways to look at the same tasks: the cards (the mockup's own), a day on a time axis, the lanes of each doer, a board of states and a dense list. Built from the mockup's own pieces (`.days` chips, `.field`, `.tc`, `.tic`, `.pill`, `.note`,
+   its tokens and lips); what is written here only places them. Tokens only, light and dark, RTL (logical properties). Motion: the mockup's own keyframes (`lego-spin`, `sparkr`, `fritz`) and nothing else; all of it off under reduced motion
+   by the mockup's blanket rule. */
+.lego .tkv-bar{display:flex;flex-direction:column;gap:10px}
+/* the chips of the mockup (`.days`) with an icon; they wrap onto a second row on a phone */
+.lego .tkv-sw{gap:6px}
+.lego .tkv-sw button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:7px 9px;font-size:15.5px;white-space:nowrap;box-shadow:0 2px 0 var(--lip)}
+.lego .tkv-sw button.on{box-shadow:0 2px 0 var(--lip)}
+.lego .tkv-q{position:relative;align-items:center}
+.lego .tkv-q input{padding-inline-start:44px;padding-inline-end:48px;min-height:48px}
+.lego .tkv-qi{position:absolute;inset-inline-start:15px;top:50%;transform:translateY(-50%);color:var(--ink2);font-size:19px;pointer-events:none}
+.lego .tkv-qx{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:13px;box-shadow:none;background:transparent}
+.lego .tkv-q input::-webkit-search-cancel-button{display:none}
+.lego .tkv-pg .note{text-align:center;color:var(--ink2)}
+.lego .tkv-pg a{color:inherit;text-decoration:none}
+
+/* ── «خط زمني» ── */
+.lego .tkv-sum{color:var(--ink2);font-size:15px;font-weight:700;margin-bottom:10px}
+.lego .tkv-axis{display:block}
+.lego .tkv-hr{list-style:none;position:relative;display:flex;flex-direction:column;gap:10px;padding-bottom:12px;break-inside:avoid}
+/* the axis: a line through the middle of the dots' column, cut by each dot's ring */
+.lego .tkv-hr::before{content:'';position:absolute;inset-inline-start:16px;top:0;bottom:0;width:3px;border-radius:3px;background:var(--line)}
+.lego .tkv-hl{position:relative;display:flex;align-items:center;gap:10px;padding-inline-start:44px;font-weight:800;font-size:15px;color:var(--ink2)}
+.lego .tkv-hl::before{content:'';position:absolute;inset-inline-start:9px;width:17px;height:17px;border-radius:50%;background:var(--floor);box-shadow:inset 0 0 0 3px var(--line)}
+.lego .tkv-hl::after{content:'';flex:1;height:2px;border-radius:2px;background:var(--line)}
+.lego .tkv-hr.nil{padding-bottom:6px;gap:0}
+.lego .tkv-hr.nil .tkv-hl{opacity:.65}
+.lego .tkv-nd{list-style:none;position:relative;display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:start}
+.lego .tkv-dot{position:relative;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:var(--paper);color:var(--ink2);box-shadow:0 0 0 4px var(--floor),inset 0 0 0 2px var(--line);margin-block-start:6px}
+.lego .k-done .tkv-dot{background:var(--ok);color:#fff;box-shadow:0 0 0 4px var(--floor),0 3px 0 rgba(0,0,0,.18)}
+.lego .k-wait .tkv-dot{background:var(--warn);color:#fff;box-shadow:0 0 0 4px var(--floor),0 3px 0 rgba(0,0,0,.18)}
+.lego .k-zap .tkv-dot{background:var(--bad);color:#fff;box-shadow:0 0 0 4px var(--floor),0 3px 0 rgba(0,0,0,.18)}
+.lego .k-missed .tkv-dot{background:var(--paper2);color:var(--idle);box-shadow:0 0 0 4px var(--floor),inset 0 0 0 2px var(--idle)}
+.lego .k-next .tkv-dot,.lego .k-skipped .tkv-dot{background:var(--paper);color:var(--idle)}
+/* the one that goes: the ring of the current piece (the mockup's `.cur`) turns around its dot */
+.lego .k-run .tkv-dot{background:var(--ink);color:var(--floor);box-shadow:0 0 0 4px var(--floor)}
+.lego .k-run .tkv-dot::before{content:'';position:absolute;inset:-6px;border-radius:50%;padding:2.5px;background:conic-gradient(from var(--ang),transparent 0 55%,var(--ink) 75%,var(--ink2) 85%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:lego-spin 1.1s linear infinite}
+/* the one that stopped: the mockup's `.zap`; the gold dashed ring sparks only while a request for Claude is really open */
+.lego .k-zap .tkv-dot{animation:fritz .5s steps(2) 3}
+.lego .k-zap.claude .tkv-dot::after{content:'';position:absolute;inset:-7px;border-radius:50%;border:2px dashed #FFC533;animation:sparkr .6s linear infinite}
+.lego .tkv-cd{display:flex;flex-direction:column;gap:5px;min-width:0;padding:10px 14px 11px;border-radius:20px;background:var(--paper);box-shadow:0 3px 0 var(--lip);cursor:pointer;transition:transform .08s,box-shadow .08s}
+.lego .tkv-cd:active{transform:translateY(2px);box-shadow:0 1px 0 var(--lip)}
+.lego .k-missed .tkv-cd,.lego .k-skipped .tkv-cd{opacity:.72}
+.lego .k-next .tkv-cd{background:var(--floor);box-shadow:inset 0 0 0 2px var(--line)}
+.lego .k-run .tkv-cd{box-shadow:0 3px 0 var(--lip),inset 0 0 0 2px var(--ink)}
+.lego .k-zap .tkv-cd{box-shadow:0 3px 0 var(--lip),inset 0 0 0 2px var(--bad)}
+.lego .tkv-r1{display:flex;align-items:baseline;gap:10px;min-width:0}
+.lego .tkv-tm{flex:none;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink)}
+.lego .tkv-r1 h3{font-size:17px;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lego .tkv-r2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
+.lego .tkv-ln{font-size:14.5px;color:var(--ink2);min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* «هلق»: a line with the clock on it, standing where the real clock is */
+.lego .tkv-now{list-style:none;position:relative;display:flex;align-items:center;gap:10px;min-height:30px}
+.lego .tkv-now .tkv-dot{width:18px;height:18px;margin:0 8px;background:var(--ink);box-shadow:0 0 0 4px var(--floor);flex:none}
+.lego .tkv-now::after{content:'';flex:1;height:3px;border-radius:3px;background:var(--ink)}
+.lego .tkv-nb{order:2;flex:none;padding:2px 12px;border-radius:99px;background:var(--ink);color:var(--floor);font-weight:800;font-size:14.5px;line-height:1.5}
+.lego .tkv-now::after{order:3}
+.lego .tkv-now .tkv-dot{order:1}
+.lego .tkv-edge{padding-bottom:6px}
+.lego .tkv-edge::before{display:none}
+@media (min-width:900px){
+  /* the hours run in two columns on a computer; a block of an hour is never cut in half */
+  .lego .tkv-axis{column-count:2;column-gap:40px}
+}
+
+/* ── «حسب المسؤول» ── */
+.lego .tkv-lanes{display:flex;flex-direction:column;gap:12px}
+.lego .tkv-lane{background:var(--paper);border-radius:24px;padding:12px 14px 6px;box-shadow:0 3px 0 var(--lip);display:flex;flex-direction:column;gap:6px;min-width:0}
+.lego .tkv-lane.nil{background:transparent;box-shadow:inset 0 0 0 2px var(--line);padding:8px 14px}
+.lego .tkv-lane.nil .tkv-lh .av,.lego .tkv-lane.nil .tkv-lav{width:36px;height:36px;font-size:19px}
+.lego .tkv-lane.nil .tkv-lt h3{font-size:16.5px}
+.lego .tkv-lh{display:flex;align-items:center;gap:12px}
+.lego .tkv-lh .av{width:48px;height:48px;border-radius:50%;background:var(--paper2);flex:none}
+.lego .tkv-lav{width:48px;height:48px;border-radius:50%;background:var(--paper2);color:var(--ink2);display:grid;place-items:center;font-size:24px;flex:none}
+.lego .tkv-lt{min-width:0}
+.lego .tkv-lt h3{font-size:19px;font-weight:800}
+.lego .tkv-lt p{font-size:14.5px;color:var(--ink2)}
+.lego .tkv-rows{list-style:none;display:flex;flex-direction:column}
+.lego .tkv-rows li+li{border-top:2px solid var(--line)}
+.lego .tkv-rw{display:flex;align-items:center;gap:11px;padding:9px 0;min-height:56px}
+.lego .tkv-rw.offc{opacity:.6}
+.lego .tkv-rw .tic{width:36px;height:36px;border-radius:12px;font-size:19px}
+.lego .tkv-rt{flex:1;min-width:0;display:flex;flex-direction:column}
+.lego .tkv-rt b{font-size:16.5px;font-weight:800;line-height:1.3}
+.lego .tkv-rt small{font-size:14px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lego .tkv-rw .pill{flex:none;max-width:46%;text-align:center}
+@media (min-width:900px){
+  .lego .tkv-lanes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));align-items:start}
+}
+
+/* ── «لوحة الحالات» ── */
+.lego .tkv-bd{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;margin-inline:-16px;padding:2px 16px 12px;scroll-padding-inline:16px;align-items:flex-start}
+.lego .tkv-col{flex:0 0 min(84vw,320px);scroll-snap-align:start;background:var(--paper2);border-radius:24px;padding:10px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.lego .tkv-ch{display:flex;align-items:center;gap:8px;padding:2px 4px}
+.lego .tkv-ch h3{flex:1;font-size:17px;font-weight:800}
+.lego .tkv-n{min-width:28px;padding:1px 9px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:800;font-size:14.5px;text-align:center;box-shadow:0 2px 0 var(--lip)}
+.lego .tkv-col.c-stuck .tkv-n{background:var(--bad);color:#fff;box-shadow:none}
+.lego .tkv-col.c-run .tkv-n{background:var(--ok);color:#fff;box-shadow:none}
+.lego .tkv-cc{display:flex;flex-direction:column;gap:10px}
+.lego .tkv-c{padding:11px 12px;gap:8px;border-radius:20px}
+.lego .tkv-c .tc-h .tic{width:36px;height:36px;border-radius:12px;font-size:19px}
+.lego .tkv-c .tc-t h3{font-size:16.5px}
+.lego .tkv-c .tc-t p{font-size:14px}
+.lego .tkv-c .avs .av{width:26px;height:26px}
+.lego .tkv-c .tc-f{flex-wrap:wrap}
+/* a column with nothing in it is a thin header: its name written sideways */
+.lego .tkv-col.nil{flex:0 0 48px;padding:12px 0;align-items:center;background:transparent;box-shadow:inset 0 0 0 2px var(--line);border-radius:18px}
+.lego .tkv-col.nil .tkv-ch{flex-direction:column;gap:8px;padding:0}
+.lego .tkv-col.nil .tkv-ch h3{flex:none;writing-mode:vertical-rl;font-size:15px;color:var(--ink2)}
+.lego .tkv-col.nil .tkv-n{background:transparent;box-shadow:none;color:var(--ink2)}
+@media (min-width:900px){
+  .lego .tkv-bd{margin-inline:0;padding-inline:0;scroll-snap-type:x proximity;scroll-padding-inline:0}
+  .lego .tkv-col{flex:1 0 230px;max-width:340px}
+  .lego .tkv-col.nil{flex:0 0 48px}
+}
+
+/* ── «قائمة» ── */
+.lego .tkv-list{display:flex;flex-direction:column;gap:12px}
+.lego .tkv-sort{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--ink2);font-weight:700;font-size:15px}
+.lego .tkv-sort .days button{min-height:40px;padding:6px 13px}
+.lego .tkv-ls{list-style:none;background:var(--paper);border-radius:24px;box-shadow:0 3px 0 var(--lip);overflow:hidden}
+.lego .tkv-ls li+li{border-top:2px solid var(--line)}
+.lego .tkv-lhd{display:none}
+.lego .tkv-lr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"n n s" "w l l" "r r r";gap:4px 10px;padding:12px 14px;align-items:center}
+.lego .tkv-lr.offc{opacity:.6}
+.lego .tkv-c1{grid-area:n;display:flex;align-items:center;gap:10px;min-width:0}
+.lego .tkv-c1 .tic{width:34px;height:34px;border-radius:11px;font-size:18px}
+.lego .tkv-c1 b{font-size:16.5px;font-weight:800;line-height:1.3;min-width:0}
+.lego .tkv-c5{grid-area:s;justify-self:end}
+.lego .tkv-c2{grid-area:w;display:flex;align-items:center;gap:10px;min-width:0}
+.lego .tkv-c2 .avs .av{width:24px;height:24px}
+.lego .tkv-c3{grid-area:l;font-size:14.5px;color:var(--ink2);display:flex;flex-wrap:wrap;gap:0 10px;min-width:0}
+.lego .tkv-c2 small{display:none}
+.lego .tkv-c4.nil{display:none}
+.lego .tkv-c4{grid-area:r;display:flex;flex-direction:column;font-size:14.5px;font-weight:700}
+.lego .tkv-lr small{font-size:14px;color:var(--ink2);font-weight:600}
+.lego .tkv-c3 small{color:var(--ink)}
+@media (min-width:700px){
+  .lego .tkv-lhd,.lego .tkv-lr{display:grid;grid-template-columns:minmax(200px,2.2fr) minmax(120px,1.1fr) minmax(130px,1.2fr) minmax(170px,1.7fr) minmax(190px,1fr);grid-template-areas:none;gap:14px;align-items:center}
+  .lego .tkv-lhd{padding:10px 18px;font-size:14px;font-weight:800;color:var(--ink2);background:var(--paper2)}
+  .lego .tkv-lr{padding:11px 18px}
+  .lego .tkv-lr>*{grid-area:auto}
+  .lego .tkv-c4 small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lego .tkv-c3{flex-direction:column;flex-wrap:nowrap;gap:0}
+  .lego .tkv-c5{justify-self:start}
+  .lego .tkv-c2 small{display:inline}
+  .lego .tkv-c4,.lego .tkv-c4.nil{display:flex}
+  .lego .tkv-c5 .pill{white-space:nowrap}
+  .lego .tkv-lr:hover{background:var(--floor)}
+}
+@media (min-width:900px){
+  .shl-main .tkv-pg{max-width:none}
+}

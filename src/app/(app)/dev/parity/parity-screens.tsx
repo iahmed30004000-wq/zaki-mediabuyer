@@ -21,6 +21,7 @@ import {
   builderInput,
   builderRules,
   fixtureTasks,
+  fixtureTasksViews,
   parityNow,
 } from "@/lego/fixtures";
 
@@ -48,6 +49,11 @@ export function ParityScreens({ screen }: { screen: string }) {
       {screen === "tasks" ? (
         <Frame>
           <TasksScreen data={fixtureTasks()} canControl={false} owner canCreate newTask={{ assistantOn: false, systems: [], actors: [] }} />
+        </Frame>
+      ) : null}
+      {screen === "tasks-views" ? (
+        <Frame>
+          <TasksScreen data={fixtureTasksViews()} canControl={false} owner canCreate newTask={{ assistantOn: false, systems: [], actors: [] }} frozenClock />
         </Frame>
       ) : null}
       {screen === "builder" ? (

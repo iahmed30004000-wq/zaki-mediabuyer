@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "../icon";
 import { useLegoToast } from "../sheets";
-import type { Actor, KindMap, Task } from "../types";
-import { Av } from "./av";
+import type { KindMap, Task } from "../types";
 import { NO_FX, fxBetween, isFresh, snapSignature, type CardFx, type CardSnap } from "./card-motion";
 import { runNow, setEnabled } from "./actions";
 import { NewTaskSheet, type NewTaskData } from "./new-task";
 import { Mini } from "./mini";
 import { pillOf, tks } from "./pill";
 import type { CardExtra, TasksMapped } from "./types";
+import { Avs } from "./views/parts";
+import { BoardView, DEFAULT_VIEW, LanesView, ListView, TimelineView, VIEW_STORE_KEY, ViewBar, matches, parseSort, parseView, useClock, viewParam, type SortId, type ViewId } from "./views";
 
 /**
  * THE TASKS LIST (mockup app.js:166 `vTasks` · `liveH` · `miniOf` · `avsH`): the header «المهام» with the count, the big «مهمة جديدة» button and one card per task — its icon and name, when it starts, the switch, the mini chain of its pieces,
@@ -30,15 +31,6 @@ function remember(id: string, snap: CardSnap, at: number) {
 }
 
 const snapOf = (t: Task, x: CardExtra): CardSnap => ({ state: x.state ?? "next", steps: t.p.map((p, i) => ({ id: p.id, lamp: x.lamps[i] ?? "off" })), claudeTook: x.claudeHandoff });
-
-/** The avatars of who carries a task out (app.js:165 `avsH`). */
-function Avs({ keys, A }: { keys: readonly string[]; A: Record<string, Actor> }) {
-  return (
-    <span className="avs">
-      {keys.map((k) => (A[k] ? <Av key={k} a={A[k]!} /> : null))}
-    </span>
-  );
-}
 
 function TaskCard({ t, x, data, canControl, owner }: { t: Task; x: CardExtra; data: TasksMapped; canControl: boolean; owner: boolean }) {
   const router = useRouter();
@@ -125,11 +117,54 @@ function TaskCard({ t, x, data, canControl, owner }: { t: Task; x: CardExtra; da
   );
 }
 
-export function TasksScreen({ data, canControl, owner, canCreate, newTask }: { data: TasksMapped; canControl: boolean; owner: boolean; canCreate: boolean; newTask: NewTaskData }) {
+/** The view the address names (`?v=`), else the one this browser remembers; cards when neither says. Both reads are guarded: a private window or blocked storage just means «the cards». */
+function remembered(): ViewId | null {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("v");
+    if (fromUrl) return parseView(fromUrl);
+    const saved = window.localStorage.getItem(VIEW_STORE_KEY);
+    return saved ? parseView(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function TasksScreen({ data, canControl, owner, canCreate, newTask, initialView = DEFAULT_VIEW, frozenClock = false }: { data: TasksMapped; canControl: boolean; owner: boolean; canCreate: boolean; newTask: NewTaskData; initialView?: ViewId; frozenClock?: boolean }) {
   const [sheet, setSheet] = useState(false);
+  const [view, setView] = useState<ViewId>(initialView);
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<SortId>(parseSort(null));
   const on = data.tasks.filter((t) => t.on).length;
+  const now = useClock(data.nowIso, !frozenClock);
+
+  // the address and this browser say which view it is; the server drew `initialView` (from the address), a browser that remembers another one moves to it
+  useEffect(() => {
+    const v = remembered();
+    if (v && v !== initialView) setView(v);
+  }, [initialView]);
+
+  const pick = useCallback((v: ViewId) => {
+    setView(v);
+    try {
+      const url = new URL(window.location.href);
+      const p = viewParam(v);
+      if (p) url.searchParams.set("v", p);
+      else url.searchParams.delete("v");
+      window.history.replaceState(window.history.state, "", url);
+    } catch {
+      /* the address stays as it was */
+    }
+    try {
+      window.localStorage.setItem(VIEW_STORE_KEY, v);
+    } catch {
+      /* private window / blocked storage: the choice just is not remembered */
+    }
+  }, []);
+
+  const empty = data.tasks.length === 0;
+  const shown = data.tasks.filter((t) => matches(t.n, q));
   return (
-    <div className="pg">
+    <div className="pg tkv-pg">
       <div className="hd">
         <h1>المهام</h1>
         <p>
@@ -142,9 +177,27 @@ export function TasksScreen({ data, canControl, owner, canCreate, newTask }: { d
           مهمة جديدة
         </button>
       ) : null}
-      <div className="cards">
-        {data.tasks.length ? data.tasks.map((t) => <TaskCard key={t.id} t={t} x={data.extra[t.id]!} data={data} canControl={canControl} owner={owner} />) : <p className="note">ما في مهام. ابدأ بأول مهمة.</p>}
-      </div>
+      {empty ? null : <ViewBar view={view} onView={pick} q={q} onQ={setQ} />}
+      {empty ? (
+        <div className="cards">
+          <p className="note">ما في مهام. ابدأ بأول مهمة.</p>
+        </div>
+      ) : view === "timeline" ? (
+        <TimelineView data={data} q={q} now={now} />
+      ) : view === "doer" ? (
+        <LanesView data={data} q={q} />
+      ) : view === "board" ? (
+        <BoardView data={data} q={q} now={now} />
+      ) : view === "list" ? (
+        <ListView data={data} q={q} sort={sort} onSort={setSort} now={now} />
+      ) : (
+        <div className="cards">
+          {shown.map((t) => (
+            <TaskCard key={t.id} t={t} x={data.extra[t.id]!} data={data} canControl={canControl} owner={owner} />
+          ))}
+          {shown.length ? null : <p className="note">ما في مهمة بهالاسم.</p>}
+        </div>
+      )}
       <NewTaskSheet open={sheet} onClose={() => setSheet(false)} data={newTask} T={data.T} />
     </div>
   );
