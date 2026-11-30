@@ -161,7 +161,8 @@ export function computeSet(raw: Raw, ctx: Ctx): NumbersSet {
 
   // the money of today's shipments: what will be collected, what the goods and the delivery cost, what the ads took
   const expectedRevenue = raw.revenueShipped !== null && rate !== null ? raw.revenueShipped * rate : raw.expectedRevenuePushed;
-  const expectedShipping = raw.shippedOrders !== null && ctx.econ ? raw.shippedOrders * ctx.econ.deliveryFee + raw.shippedOrders * (1 - (rate ?? 1)) * ctx.econ.returnFee : null;
+  // with a return fee and no delivery rate yet, the returns' share is not known: no figure, rather than one that assumes everything arrives
+  const expectedShipping = raw.shippedOrders !== null && ctx.econ && (rate !== null || ctx.econ.returnFee === 0) ? raw.shippedOrders * ctx.econ.deliveryFee + raw.shippedOrders * (1 - (rate ?? 1)) * ctx.econ.returnFee : null;
   const goods = raw.shippedPieces !== null && ctx.econ ? raw.shippedPieces * (rate ?? 1) * ctx.econ.unitCost : null;
   const expectedProfit = !unconverted && expectedRevenue !== null && expectedShipping !== null && goods !== null ? expectedRevenue - goods - expectedShipping - (eff ?? 0) : null;
 
