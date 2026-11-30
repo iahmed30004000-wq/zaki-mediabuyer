@@ -32,12 +32,22 @@ interface Mine {
 /** per world (the module object is shared by every world on the page) */
 const mine = new WeakMap<WorldContext, Mine>();
 
+/** How long one turn of building may last before it hands the thread back (ms): the page stays alive (the picture swaps, the buttons answer) while the racks and lamps of every room come in. */
+export const PROPS_SLICE_MS = 12;
+const nowMs = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
 export const roomPropsModule: WorldModule = {
   id: "room-props",
-  init(ctx: WorldContext) {
+  /**
+   * Builds the props room by room, and gives the thread back between turns of more than `PROPS_SLICE_MS` (a room that has none yet draws nothing and its `update` finds empty props, so a frame between two rooms is correct). A fast machine finishes in one turn, as before.
+   * Stops quietly if the world is gone meanwhile.
+   */
+  async init(ctx: WorldContext) {
     const me: Mine = { groups: [], seeds: {} };
     mine.set(ctx, me);
+    let turnStart = nowMs();
     for (const [key, room] of Object.entries(ctx.rooms)) {
+      if (mine.get(ctx) !== me) return;
       const b = boxOf(ctx.layout, key) ?? { x: room.x, z: room.z, w: room.w, d: room.d };
       const g = new THREE.Group();
       g.name = `props:${key}`;
@@ -53,6 +63,10 @@ export const roomPropsModule: WorldModule = {
       room.props.pole = buildPole(g, b);
       room.screens.push(...buildStations(g, ctx.layout, key));
       if (!room.screens.some((s) => s.kind === "desk")) room.screens.push(buildDesk(g, b, room.color));
+      if (nowMs() - turnStart > PROPS_SLICE_MS) {
+        await new Promise<void>((res) => setTimeout(res, 0));
+        turnStart = nowMs();
+      }
     }
   },
   update(ctx, _dt, t) {

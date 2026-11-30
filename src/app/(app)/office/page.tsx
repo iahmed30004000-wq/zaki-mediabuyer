@@ -1,4 +1,7 @@
+import { cookies } from "next/headers";
 import { LegoRoot, mapGoals } from "@/lego";
+import { posterVariantFor } from "@/components/ui/world/poster";
+import { THEME_COOKIE } from "@/lib/themes/registry";
 import { OfficeLive } from "./office-live";
 import { LiveRefresh } from "@/components/tasks/live";
 import { can } from "@/core/roles";
@@ -30,10 +33,12 @@ export default async function OfficePage() {
   ]);
   const owner = !!me && !me.demo && can(me.role, "owner_only");
   const world = await loadWorldSnapshot(new Date(), office).catch(() => null);
+  // the picture of the empty office that is in the first HTML: the dark one when the theme cookie says dark (the root layout reads the same cookie), light otherwise
+  const poster = posterVariantFor((await cookies()).get(THEME_COOKIE)?.value);
   return (
     <LegoRoot>
       <LiveRefresh />
-      <OfficeLive initial={office} world={world} items={decisions} decisionCount={decisionCount} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} />
+      <OfficeLive initial={office} world={world} items={decisions} decisionCount={decisionCount} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} poster={poster} />
     </LegoRoot>
   );
 }

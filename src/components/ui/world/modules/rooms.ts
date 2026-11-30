@@ -87,14 +87,33 @@ function syncSigns(ctx: WorldContext): void {
   }
 }
 
+/** How long one turn of building rooms may last before it hands the thread back (ms). */
+export const ROOMS_SLICE_MS = 12;
+const nowMs = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+/** the world each `init` is building for: a newer `init` (or `dispose`) makes the older one stop */
+const building = new WeakMap<WorldContext, symbol>();
+
 export const roomsModule: WorldModule = {
   id: "rooms",
-  init(ctx) {
+  /**
+   * The rooms come AFTER the first frame (the host runs this one with the later modules: the office is what the first frame shows, the street is off-screen at the default camera), room by room, giving the thread back between turns of more than `ROOMS_SLICE_MS`.
+   * Every module reads `ctx.rooms` lazily (a room that is not there yet is skipped, and each frame looks again), so a room that arrives a moment later is picked up by itself. A fast machine finishes in one turn.
+   */
+  async init(ctx) {
     DRAWN.clear();
+    const mine = Symbol("rooms");
+    building.set(ctx, mine);
+    let turnStart = nowMs();
     for (const s of ctx.state.systems) {
+      if (building.get(ctx) !== mine) return;
       const room = build(ctx, s);
       if (room) ctx.rooms[s.key] = room;
+      if (nowMs() - turnStart > ROOMS_SLICE_MS) {
+        await new Promise<void>((res) => setTimeout(res, 0));
+        turnStart = nowMs();
+      }
     }
+    if (building.get(ctx) !== mine) return;
     syncSigns(ctx);
     // the face of the site may arrive after the first paint: draw the signs again once it is there
     if (typeof document !== "undefined" && document.fonts?.ready) {
@@ -107,6 +126,7 @@ export const roomsModule: WorldModule = {
     syncSigns(ctx);
   },
   dispose(ctx) {
+    building.delete(ctx);
     for (const room of Object.values(ctx.rooms)) disposeSign(room);
     DRAWN.clear();
   },
