@@ -5,7 +5,8 @@
  */
 import { cutFor, bestActor, cutReason, fallbackAssignee, systemOf, type DoerCtx } from "./doer";
 import { queueAssignee } from "./handoff";
-import { instructionFor, isPieceKey, pieceDef, renderSentence, type Doer, type PieceContext } from "./pieces";
+import { instructionFor, isPieceKey, pieceDef, renderSentence, type Doer, type PieceContext, type Slots } from "./pieces";
+import type { Item } from "./run-bag";
 import { refuseIfPrivate } from "./push-rows";
 import { ruleForAgent, valuesOf, type RuleLike } from "./sentence-rules";
 import type { WfNode } from "./workflow";
@@ -21,11 +22,13 @@ export function shortResult(text: string | null | undefined): string | null {
 
 export interface PlanOpts {
   /** the pieces the site can run by itself (an adapter exists) */
-  adapters?: ReadonlySet<string>;
+  adapters?: ReadonlySet<string> | ((piece: string, slots?: Slots) => boolean);
   doers?: DoerCtx;
   /** the job's own assignee (where a piece nobody was chosen for goes) */
   jobAssignee?: string | null;
 }
+
+const canAdapt = (a: PlanOpts["adapters"], piece: string, slots?: Slots): boolean => (!a ? false : typeof a === "function" ? a(piece, slots) : a.has(piece));
 
 export interface PiecePlan {
   mode: "site" | "handoff";
@@ -53,7 +56,7 @@ export function planPiece(node: Pick<WfNode, "type" | "piece" | "slots" | "execu
   const jobDoer = queueAssignee(opts.jobAssignee);
   if (!doer) return { mode: "handoff", assignee: jobDoer, doer: null, reason: "ما لقينا مين بينفّذها — بتروح للمسؤول عن المهمة" };
   if (doer.kind === "site") {
-    if (opts.adapters?.has(node.piece) && node.permission === "green") return { mode: "site", adapter: node.piece, doer };
+    if (canAdapt(opts.adapters, node.piece, node.slots) && node.permission === "green") return { mode: "site", adapter: node.piece, doer };
     return { mode: "handoff", assignee: jobDoer, doer, reason: node.permission !== "green" ? "الصلاحية مش خضراء — الموقع بينفّذ الأخضر بس" : `الموقع لسا ما بينفّذ «${def.key}» بنفسه — بتروح للوكيل` };
   }
   if (doer.kind === "person") return { mode: "handoff", assignee: doer.key, doer, reason: node.type === "approval" ? "بوّابة موافقة — بدها موافقتك" : "بدها شخص" };
@@ -63,11 +66,12 @@ export function planPiece(node: Pick<WfNode, "type" | "piece" | "slots" | "execu
 }
 
 /** The words of a handoff for a piece: the piece's own instruction, and the short result of the one before it. The text stays words (no customer data goes into a prompt). */
-export function handoffPrompt(node: Pick<WfNode, "piece" | "slots" | "otherwise" | "prompt">, prev: string | null, ctx?: PieceContext, rules: readonly string[] = []): string | undefined {
+export function handoffPrompt(node: Pick<WfNode, "piece" | "slots" | "otherwise" | "prompt">, prev: string | null, ctx?: PieceContext, rules: readonly string[] = [], items: readonly Item[] = []): string | undefined {
   if (!node.piece || !isPieceKey(node.piece)) return node.prompt ?? undefined;
   const lines = [instructionFor({ key: node.piece, slots: node.slots, otherwise: node.otherwise }, ctx)];
   const p = shortResult(prev);
   if (p) lines.push(`نتيجة القطعة اللي قبلها: ${p}`);
+  if (items.length) lines.push(`القائمة (${items.length} عنصر): ${JSON.stringify(items.slice(0, 20)).slice(0, 900)}`);
   if (rules.length) lines.push(`القواعد اللي بتنطبق: ${rules.join(" · ")}`);
   if (node.prompt) lines.push(node.prompt);
   return lines.join("\n").slice(0, 2000);

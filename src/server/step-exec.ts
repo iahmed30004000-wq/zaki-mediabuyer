@@ -16,7 +16,8 @@ import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { createHandoff } from "./handoffs";
 import { loadJob } from "./job-map";
-import { ADAPTERS, adapterKeys } from "./piece-adapters";
+import { ADAPTERS, adapterSupports } from "./piece-adapters";
+import { cleanBag, type Bag } from "@/core/run-bag";
 import { listSentenceRules } from "./sentence-rules";
 import { UnknownJob, logRun } from "./workflows";
 
@@ -52,14 +53,16 @@ type StepResult = { ok: true; note: string } | { ok: false; error: string; retry
 const fail = (error: string, retryable = false): StepResult => ({ ok: false, error, retryable });
 
 /** One try of one step. Never throws: a failure is a result. */
-async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d: ExecDeps, prev: string | null = null): Promise<StepResult> {
+type Work = { prev: string | null; bag: Bag; workflowId: string };
+type StepResult2 = StepResult & { bag?: Bag };
+async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d: ExecDeps, w: Work = { prev: null, bag: {}, workflowId: "" }): Promise<StepResult2> {
   // a piece the site runs by itself (LEGO · L9): its adapter, with the short result of the piece before it
   if (step.adapter) {
     const adapter = ADAPTERS[step.adapter];
     if (!adapter) return fail("الموقع ما بينفّذ هاي القطعة");
     try {
-      const r = await adapter({ workflow: ctx.workflow, workflowName, runRef: ctx.runRef, node: ctx.node as never, prev, now: d.now() });
-      return r.ok ? { ok: true, note: shortResult(r.note) ?? "تمّت" } : fail(r.error, r.retryable);
+      const r = await adapter.run({ workflow: ctx.workflow, workflowId: w.workflowId, workflowName, runRef: ctx.runRef, node: ctx.node as never, prev: w.prev, bag: w.bag, now: d.now() });
+      return r.ok ? { ok: true, note: shortResult(r.note) ?? "تمّت", ...(r.bag ? { bag: r.bag } : {}) } : fail(r.error, r.retryable);
     } catch {
       return fail("القطعة فشلت من الموقع", true);
     }
@@ -108,13 +111,13 @@ async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d
   }
 }
 
-async function runStep(step: PlanStep, ctx: StepContext, workflowName: string, d: ExecDeps, prev: string | null = null): Promise<StepResult> {
+async function runStep(step: PlanStep, ctx: StepContext, workflowName: string, d: ExecDeps, w?: Work): Promise<StepResult2> {
   const waits = retryDelays(step.node.retries);
-  let r = await tryStep(step, ctx, workflowName, d, prev);
+  let r = await tryStep(step, ctx, workflowName, d, w);
   for (const ms of waits) {
     if (r.ok || !r.retryable) break;
     await d.sleep(ms);
-    r = await tryStep(step, ctx, workflowName, d, prev);
+    r = await tryStep(step, ctx, workflowName, d, w);
   }
   return r;
 }
@@ -161,7 +164,7 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   if (wf.permission === "black") throw new ExecRefused("هالورك فلو أسود — ممنوع على الوكلاء وعلى الموقع", 403);
   const graph = GraphSchema.parse(wf.graph);
   const { doers, names } = await loadDoerContext();
-  const full = planWorkflow(graph, d.cfg, { adapters: adapterKeys(), doers, jobAssignee: wf.assigneeKey, names });
+  const full = planWorkflow(graph, d.cfg, { adapters: adapterSupports, doers, jobAssignee: wf.assigneeKey, names });
   // a run that goes on: the pieces already done (by the site, or by whoever took them) are not done again
   const resumed = opts.resume && opts.ref ? await db.workflowRun.findFirst({ where: { workflowId: wf.id, ref: opts.ref } }) : null;
   const states = ((resumed?.nodeStates ?? {}) as unknown as NodeStates) ?? {};
@@ -189,10 +192,12 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
     { timeout: 20_000 },
   );
 
+  // what passes between the pieces of this run (LEGO · L10): the list and the last number
+  let bag: Bag = cleanBag((await db.workflowRun.findFirst({ where: { workflowId: wf.id, ref }, select: { bag: true } }))?.bag);
   const ran: ExecResult["ran"] = [];
   // the sentence rules that are on: the one who takes a piece is told the ones that touch it
   const sentenceRules = (await listSentenceRules().catch(() => [])).map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled }));
-  const promptOf = (step: PlanStep) => handoffPrompt(step.node, prev, undefined, step.node.piece ? rulesTouching(step.node.piece, sentenceRules, key) : []);
+  const promptOf = (step: PlanStep) => handoffPrompt(step.node, prev, undefined, step.node.piece ? rulesTouching(step.node.piece, sentenceRules, key) : [], bag.items ?? []);
   const handoff = async (step: PlanStep, kind: "node_failed" | "needs_input", why: string, lastError?: string) => {
     await createHandoff(
       {
@@ -214,8 +219,12 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
 
   for (const step of mine) {
     await logRun({ job: key, ref, node: { id: step.node.id, status: "running" } }, actor, "ui", d.now());
-    const r = await runStep(step, { workflow: key, runRef: ref, node: step.node }, wf.name, d, prev);
+    const r = await runStep(step, { workflow: key, runRef: ref, node: step.node }, wf.name, d, { prev, bag, workflowId: wf.id });
     if (r.ok) {
+      if (r.bag) {
+        bag = r.bag;
+        await db.workflowRun.updateMany({ where: { workflowId: wf.id, ref }, data: { bag: bag as never } });
+      }
       prev = shortResult(r.note) ?? prev;
       ran.push({ id: step.node.id, label: step.node.label, status: "done", note: r.note });
       await logRun({ job: key, ref, node: { id: step.node.id, status: "done", note: r.note } }, actor, "ui", d.now());

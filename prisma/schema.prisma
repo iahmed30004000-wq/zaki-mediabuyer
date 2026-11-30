@@ -1063,6 +1063,8 @@ model WorkflowRun {
   graphVersion Int?
   /// v6: missed · lost · cancelled · owner_skipped · error
   endReason    String?
+  /// LEGO · L10: what passes between the pieces of this run — a short list of items and the last number found (src/core/run-bag.ts)
+  bag          Json?
 
   @@unique([workflowId, ref])
   @@index([startedAt])

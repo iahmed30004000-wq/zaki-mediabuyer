@@ -19,19 +19,22 @@ const GRAPH = {
     { id: "start", type: "trigger" as const, label: "كل يوم 9:30", permission: "green" as const },
     N("a", "read", "اقرا من الشيت", { sys: "sheets", obj: "ورقة العيّنة" }, ["agent", "claude"]),
     N("b", "calc", "احسب الطلبات", { metric: "ordersIn" }, ["system", "site"]),
+    N("b2", "compare", "قارن مع مبارح", { with: "مبارح" }, ["system", "site"]),
     N("c", "write", "اكتب رسالة", { kind: "رسالة" }, ["agent", "gem"]),
     N("d", "notify", "نبّهني برنّة", { how: "برنّة" }, ["system", "site"]),
   ],
-  edges: [{ from: "start", to: "a" }, { from: "a", to: "b" }, { from: "b", to: "c" }, { from: "c", to: "d" }],
+  edges: [{ from: "start", to: "a" }, { from: "a", to: "b" }, { from: "b", to: "b2" }, { from: "b2", to: "c" }, { from: "c", to: "d" }],
 } as unknown as WfGraph;
 
-const STATES: Record<string, PieceState> = { a: "done", b: "done", c: "running", d: "resting" };
-const RESULTS = { a: "قرينا 42 صف", b: "الطلبات 118" };
+const STATES: Record<string, PieceState> = { a: "done", b: "done", b2: "done", c: "running", d: "resting" };
+const RESULTS = { a: "قرينا 42 صف", b: "الطلبات الداخلة اليوم: 118", b2: "118 مقابل 100 مبارح (+18٪)" };
 
 const DRY: DryStep[] = [
   { id: "start", line: "كل يوم 9:30", who: null, how: "trigger", from: null, link: null, rules: [], missing: [] },
   { id: "a", line: "اقرا من الشيت: ورقة العيّنة", who: "Claude", how: "handoff", from: "الشيت", link: "cut", rules: [], missing: ["Claude مقطوع عن الشيت — كمّلها بإيدك أو أعد الوصل"] },
-  { id: "b", line: "احسب الطلبات", who: "الموقع", how: "handoff", from: null, link: null, rules: [], missing: ["الموقع لسا ما بينفّذها بنفسه"] },
+  { id: "b", line: "احسب الطلبات الداخلة", who: "الموقع", how: "site", from: null, link: null, rules: [], missing: [] },
+  { id: "b2", line: "قارن مع مبارح", who: "الموقع", how: "site", from: null, link: null, rules: [], missing: [] },
+  { id: "b3", line: "اختار أقوى 5 حسب التقييم", who: "الموقع", how: "site", from: null, link: null, rules: [], missing: [] },
   { id: "c", line: "اكتب رسالة", who: "Gem", how: "handoff", from: null, link: null, rules: ["ممنوع الرسائل اللي فيها كلمة ممنوعة"], missing: [] },
   { id: "d", line: "نبّهني برنّة", who: "الموقع", how: "site", from: null, link: null, rules: [], missing: [] },
 ];
