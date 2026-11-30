@@ -1064,6 +1064,8 @@ model Workflow {
   /// A16: true: it waits for a busy executor (the same day); false: it must start within lateMin, else it goes to fallbackKey
   /// A16: the queue's order — high · normal · low, then the earlier due
   priority     String   @default("normal")
+  /// A16: «العقل» of a site task — server · claude_api (the server, with one short judgement from Claude when a run needs it)
+  brain        String   @default("server")
   flexible          Boolean  @default(true)
   lateMin           Int?
   fallbackKey       String?
@@ -1126,6 +1128,8 @@ model WorkflowRun {
   graphVersion Int?
   /// v6: missed · lost · cancelled · owner_skipped · error
   endReason    String?
+  /// A16: what Claude was paid for this run (USD); null when nothing was
+  costUsd      Decimal? @db.Decimal(10, 4)
   /// LEGO · L10: what passes between the pieces of this run — a short list of items and the last number found (src/core/run-bag.ts)
   bag          Json?
 

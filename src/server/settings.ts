@@ -41,6 +41,8 @@ export const DEFAULT_SETTINGS = {
   /** agents' daily caps in USD (spec 11.2) and the monthly cap for all of them */
   "agents.daily_caps": { M01: 0.5, M02: 3, M03: 3, M04: 1, M05: 2, M06: 2, M07: 2, M09: 1, M10: 5, M11: 0.5, M12: 3 } as Record<string, number>,
   "agents.monthly_cap": 80,
+  /** audit A16: the most Claude's paid interface may cost the tasks in a month (USD). 0 = no call at all */
+  "tasks.claude_cap": 0,
   /** the replies inbox limits (spec 9.3): above them message campaigns are not raised — src/core/replies.ts */
   "replies.limits": { maxUnanswered: 50, maxP50Min: 30, staleHours: 2 } as { maxUnanswered: number; maxP50Min: number; staleHours: number },
   /** audit A16: «the site runs these tasks» per agent — on, since when, and the task keys whose waking it took over (so switching off gives exactly those back) */

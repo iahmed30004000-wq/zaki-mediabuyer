@@ -390,6 +390,7 @@ export const WorkflowPatch = z
     lateMin: z.number().int().min(1).max(240).nullable().optional(),
     fallbackKey: z.enum(["claude", "muse", "hermes", "n8n"]).nullable().optional(),
     priority: z.enum(["high", "normal", "low"]).optional(),
+    brain: z.enum(["server", "claude_api"]).optional(),
     graph: GraphSchema.optional(),
     /** LEGO · L14: the start piece is an event («لما …»): set it, or null to take it off (the job then has the clock `schedule`/`kind` this patch gives) */
     event: z.object({ on: z.string().trim().max(30), detail: z.string().trim().max(80).optional() }).strict().nullable().optional(),
@@ -505,6 +506,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.lateMin !== undefined ? { lateMin: patch.lateMin } : {}),
           ...(patch.fallbackKey !== undefined ? { fallbackKey: patch.fallbackKey } : {}),
           ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
+          ...(patch.brain !== undefined ? { brain: patch.brain } : {}),
           ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : {}),
           ...(patch.archived === undefined ? {} : { archivedAt: patch.archived ? new Date() : null }),
         },

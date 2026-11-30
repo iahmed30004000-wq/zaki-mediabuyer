@@ -49,6 +49,8 @@ export interface ViewRun {
   nodeStates: NodeStates;
   /** whoever the request of a queued run is open for (`Handoff.assignee`) */
   assignee?: string | null;
+  /** what Claude was paid for this run (USD) */
+  costUsd?: number | null;
 }
 
 export interface ViewTask {

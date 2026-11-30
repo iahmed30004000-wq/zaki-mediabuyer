@@ -4,6 +4,10 @@
  * task table says what happened. The model gets the assistant's read tools, the replies counts, the task table and `ask_owner`; nothing that writes outside.
  */
 import { z } from "zod";
+import { ASK_PER_RUN, brainOf } from "@/core/brain";
+import { askClaude } from "./brain";
+import { createHandoff } from "./handoffs";
+import { getSetting } from "./settings";
 import { queueOrder } from "@/core/executors";
 import { engineError, engineSteps, engineSystem, NO_STEPS, oneLine, pickModel, REPORT_MAX, stepQuestion } from "@/core/engine";
 import { toolData, toolError } from "@/core/assistant";
@@ -62,6 +66,53 @@ export async function serverModels(cfg: Pick<EngineConfig, "baseUrl" | "apiKey">
 export const isEngineJob = (wf: { assigneeKey: string | null; recipe: string | null; graph: unknown; wake: string }): boolean =>
   wf.assigneeKey === SITE_DOER && !wf.recipe && wf.wake !== "site_run" && !GraphSchema.safeParse(wf.graph).data?.nodes.some((n) => !!n.piece);
 
+/** What a run may ask Claude (D131): its own row, so the cost lands on it. */
+export interface ClaudeAsk {
+  id: string;
+  jobName: string;
+  llm?: Llm;
+}
+
+/** The two ways up from the server: a short paid judgement (when the task's brain allows it), and a decision handed to Claude on the owner's subscription. */
+function brainTools(runRef: string, jobKey: string, now: Date, claude: ClaudeAsk | null): Tool[] {
+  let asked = 0;
+  let handed = false;
+  const tools: Tool[] = [];
+  if (claude) {
+    tools.push({
+      name: "ask_claude",
+      description: `اسأل Claude حكم قصير لما الخطوة بدها تقدير ما بتحسمه القاعدة. ابعت السؤال والأرقام اللي طلعت من الأدوات بس (بلا أسماء ولا أرقام زبائن). مدفوعة: حتى ${ASK_PER_RUN} مرات بالتشغيل.`,
+      input: z.object({ question: z.string().trim().min(1).max(600), facts: z.string().trim().min(1).max(2000) }).strict(),
+      access: "write",
+      status: "عم بسأل Claude",
+      opinion: true,
+      run: async (a) => {
+        if (asked >= ASK_PER_RUN) return toolError("خلصت أسئلة Claude لهالتشغيل");
+        asked++;
+        const r = await askClaude(a as { question: string; facts: string }, { id: claude.id, jobKey, jobName: claude.jobName }, now, { llm: claude.llm });
+        return r.ok ? toolData({ judgement: r.text }) : toolError(r.why);
+      },
+    });
+  }
+  tools.push({
+    name: "hand_to_claude",
+    description: "لما القاعدة بتقول «قرار» (تحليل أو قرار أكبر من حكم قصير): سلّمه لـClaude باشتراك المالك. ما بيستنى الرد، وهالتشغيل بيكمّل.",
+    input: z.object({ title: z.string().trim().min(1).max(160), why: z.string().trim().min(1).max(500) }).strict(),
+    access: "write",
+    status: "عم بسلّم القرار لـClaude",
+    run: async (a) => {
+      // nothing goes to Claude while the owner keeps its executor off
+      if (!(await getSetting("routine.claude")).on) return toolError("منفّذ Claude مطفي — اطلب القرار من المالك بـ ask_owner");
+      if (handed) return toolError("انسلّم قرار من هالتشغيل");
+      const x = a as { title: string; why: string };
+      const r = await createHandoff({ workflow: jobKey, kind: "needs_input", title: x.title, need: x.why, assignee: "claude" }, ENGINE_ACTOR, now);
+      handed = true;
+      return toolData({ handed: true, id: r.handoff.id });
+    },
+  });
+  return tools;
+}
+
 function ownTools(runRef: string, jobKey: string, now: Date): Tool[] {
   return [
     {
@@ -106,8 +157,8 @@ function ownTools(runRef: string, jobKey: string, now: Date): Tool[] {
 }
 
 /** The assistant's read tools (it may only look) and the engine's own. */
-export function engineTools(runRef: string, jobKey: string, now: Date, base: Tool[] = makeTools()): Tool[] {
-  return [...base.filter((t) => t.access === "read" && t.name !== "explain"), ...ownTools(runRef, jobKey, now)];
+export function engineTools(runRef: string, jobKey: string, now: Date, base: Tool[] = makeTools(), claude: ClaudeAsk | null = null): Tool[] {
+  return [...base.filter((t) => t.access === "read" && t.name !== "explain"), ...ownTools(runRef, jobKey, now), ...brainTools(runRef, jobKey, now, claude)];
 }
 
 async function rulesText(jobKey: string): Promise<string> {
@@ -156,7 +207,7 @@ export async function runEngine(now = new Date(), deps: { llm?: Llm; tools?: Too
   const llm = deps.llm ?? makeCompatLlm({ baseUrl: cfg!.baseUrl, apiKey: cfg!.apiKey });
   const model = cfg?.model || (deps.llm ? "test" : pickModel(await serverModels(cfg!).catch(() => [])));
   if (!model) return fail("ما لقيت نموذج DeepSeek على السيرفر — اكتب اسم النموذج (الإعدادات ← الربط ← المحرّك)");
-  const tools = deps.tools ?? engineTools(ref, wf.key, now);
+  const tools = deps.tools ?? engineTools(ref, wf.key, now, undefined, brainOf(wf) === "claude_api" ? { id: next.id, jobName: wf.name } : null);
   const system = engineSystem({ name: wf.name, description: wf.description, rules: await (deps.rules ?? rulesText)(wf.key), today: ammanKey(now) });
   const ctx: ToolCtx = { caller: { id: SITE_DOER, role: "OWNER", demo: false }, now, place: null };
 

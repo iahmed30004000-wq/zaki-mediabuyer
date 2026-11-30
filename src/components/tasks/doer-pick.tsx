@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { BRAINS, BRAIN_AR, brainOf, type Brain } from "@/core/brain";
 import { safeFetch } from "@/lib/call";
 
 const DOERS = [
@@ -22,6 +23,7 @@ export interface Timing {
   lateMin: number | null;
   fallbackKey: string | null;
   priority: string;
+  brain: string;
 }
 
 /** «مين ينفّذ» (A16) and how its time bends: each choice saves the task at once. */
@@ -44,6 +46,16 @@ export function DoerPick({ jobKey, doer, timing }: { jobKey: string; doer: strin
     } finally {
       setBusy(false);
     }
+  }
+
+  const brain: Brain | null = brainOf({ assigneeKey: doer, brain: timing.brain });
+
+  /** «Claude باشتراكك» is a change of executor; the two others are the site's, with or without a question to Claude */
+  async function think(next: Brain) {
+    if (next === brain) return;
+    if (next === "claude_sub") return pick("claude");
+    if (doer !== "site") await pick("site");
+    await save({ brain: next });
   }
 
   async function save(patch: Partial<Timing>) {
@@ -71,6 +83,17 @@ export function DoerPick({ jobKey, doer, timing }: { jobKey: string; doer: strin
           ))}
         </Select>
       </Field>
+      {brain ? (
+        <Field label="العقل">
+          <Select value={brain} disabled={busy} onChange={(e) => void think(e.target.value as Brain)}>
+            {BRAINS.map((b) => (
+              <option key={b} value={b}>
+                {BRAIN_AR[b]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
       <Field label="مرونة الوقت">
         <Select value={timing.flexible ? "flex" : String(timing.lateMin ?? 15)} disabled={busy} onChange={(e) => void save(e.target.value === "flex" ? { flexible: true, lateMin: null } : { flexible: false, lateMin: Number(e.target.value) })}>
           <option value="flex">مرنة — بتستنى دورها بنفس اليوم</option>

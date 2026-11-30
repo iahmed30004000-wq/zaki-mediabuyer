@@ -75,7 +75,7 @@ export function RoutinePanel() {
       ))}
       <p className="text-base text-fg">
         آخر ساعة: <span dir="ltr" className="tabular-nums">{s.lastHour}</span> من <span dir="ltr" className="tabular-nums">{s.perHour}</span> · اليوم: <span dir="ltr" className="tabular-nums">{s.today}</span>
-        {s.dailyCap === null ? " (ما حطّيت حد لليوم)" : ` من ${s.dailyCap}`}
+        {s.dailyCap === null ? " (ما حطّيت حد لليوم)" : ` من ${s.dailyCap} · باقي ${Math.max(0, s.dailyCap - s.today)}`}
       </p>
       {s.last.length ? (
         <ul className="m-0 list-none divide-y divide-border p-0" aria-label="آخر الطلبات للمنفّذ">

@@ -99,9 +99,10 @@ describe("carrying a task out", () => {
 });
 
 describe("what the engine may do", () => {
-  it("is handed nothing that writes outside: every tool is a read, except asking the owner", () => {
+  it("is handed nothing that writes outside: every tool is a read, except the two requests inside the site (the owner, Claude's queue)", () => {
     const tools = engineTools("ref", "loop", NOW);
-    expect(tools.filter((t) => t.access === "write").map((t) => t.name)).toEqual(["ask_owner"]);
+    // asking Claude through the paid interface is there only for a task whose brain allows it (tests/audit-a16-brain.test.ts)
+    expect(tools.filter((t) => t.access === "write").map((t) => t.name)).toEqual(["ask_owner", "hand_to_claude"]);
     expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["get_numbers", "get_replies", "get_task_runs"]));
     expect(tools.map((t) => t.name)).not.toEqual(expect.arrayContaining(["propose_change"]));
     expect(engineSystem({ name: "n", description: null, rules: "", today: "2026-11-30" })).toContain("ask_owner");
