@@ -1134,6 +1134,8 @@ model WorkflowRun {
   endReason    String?
   /// A16: what Claude was paid for this run (USD); null when nothing was
   costUsd      Decimal? @db.Decimal(10, 4)
+  /// D134: what this run did to the task's Workspace card — done · back · stays · no:<status>; null = nothing yet
+  wsCard       String?
   /// LEGO · L10: what passes between the pieces of this run — a short list of items and the last number found (src/core/run-bag.ts)
   bag          Json?
 

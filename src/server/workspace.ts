@@ -93,6 +93,15 @@ export async function syncWorkspace(d: DoorDeps | null, now = new Date()): Promi
 
   // ── back: once the owner matched stages to columns and the key holds the extension, every change of a card is read (W2) ──
   const { columnMap, peopleStats, pullChanges } = await import("./workspace-w2");
+  // D134: the cards of the recurring tasks follow their runs, once the owner picked the two columns
+  const { jobColumns, moveJobCards } = await import("./workspace-jobs");
+  if ((await jobColumns()).since && (await peopleStats(d, now.getTime())).linked) {
+    const j = await moveJobCards(d, now);
+    if (j.problem) {
+      out.failed += j.failed;
+      out.note = `كروت المهام: ${j.problem}`;
+    }
+  }
   if (Object.keys((await columnMap()).columns).length && (await peopleStats(d, now.getTime())).linked) {
     const c = await pullChanges(d, now);
     if (c.linked) return { ...out, checked: c.read, closed: c.applied, ...(c.problem ? { failed: out.failed + 1, note: `الورك سبيس: ${c.problem}` } : {}) };
