@@ -1,0 +1,272 @@
+{
+  "base": "http://localhost:3140",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "deviceScaleFactor": 2,
+  "renderer": "chromium + SwiftShader (software): the frame rate is a record, not a phone's",
+  "modeMatched": true,
+  "consoleErrors": [],
+  "noDbErrors": [
+    {
+      "where": "3d-light /settings/rules",
+      "text": "%o\n\n%s PrismaClientInitializationError: \nInvalid `__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$server$2f$db$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__[\"db\"].productEconomics.findMany()` invocation in\n/home/user/zaki-mediabuyer/.next/dev/server/chunks/ssr/[root-of-the-server]__1by1m7c0"
+    },
+    {
+      "where": "3d-dark /settings/rules",
+      "text": "%o\n\n%s PrismaClientInitializationError: \nInvalid `__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$server$2f$db$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__[\"db\"].productEconomics.findMany()` invocation in\n/home/user/zaki-mediabuyer/.next/dev/server/chunks/ssr/[root-of-the-server]__1by1m7c0"
+    }
+  ],
+  "consoleErrorCount": 0,
+  "fps": {
+    "default-light": 9.9,
+    "rooms-light": 4.2,
+    "default-dark": 12.2,
+    "rooms-dark": 4.2
+  },
+  "checks": {
+    "assets": {
+      "checked": 25,
+      "models": 8,
+      "chars": 17,
+      "failed": []
+    },
+    "world3d-light": {
+      "expected": "3d",
+      "gotCanvas": true,
+      "flatPresent": false
+    },
+    "theme-light": {
+      "dataTheme": "zaki",
+      "dark": false
+    },
+    "credits-light": "رسومات الناس: Humaaans، Pablo Stanley · شخصيات 3D: Quaternius وRobotExpressive (CC0)",
+    "rulesPage-light": "needs the database (the site's own error screen without one): /dev/rules sample shown instead",
+    "charPickerImages-light": {
+      "total": 17,
+      "loaded": 17
+    },
+    "world3d-dark": {
+      "expected": "3d",
+      "gotCanvas": true,
+      "flatPresent": false
+    },
+    "theme-dark": {
+      "dataTheme": "zaki-dark",
+      "dark": true
+    },
+    "credits-dark": "رسومات الناس: Humaaans، Pablo Stanley · شخصيات 3D: Quaternius وRobotExpressive (CC0)",
+    "rulesPage-dark": "needs the database (the site's own error screen without one): /dev/rules sample shown instead",
+    "charPickerImages-dark": {
+      "total": 17,
+      "loaded": 17
+    },
+    "fallback-light": {
+      "expected": "flat",
+      "flatShown": true,
+      "webglAvailableInThisBrowser": false,
+      "canvas3dPresent": false
+    },
+    "fallback-dark": {
+      "expected": "flat",
+      "flatShown": true,
+      "webglAvailableInThisBrowser": false,
+      "canvas3dPresent": false
+    }
+  },
+  "shots": [
+    {
+      "file": "W1/world-default-light.png",
+      "what": "المكتب ثلاثي الأبعاد بوضعه الأول على صفحة المهام (3D world at its default zoom)",
+      "bytes": 234968,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W2/characters-close-light.png",
+      "what": "الشخصيات من قريب: اسم فوق كل واحد (the characters up close, name tags)",
+      "bytes": 195286,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W2/office-wide-light.png",
+      "what": "المكتب كله بصفّ الوكلاء والموظفين (the whole office, the desks in a row)",
+      "bytes": 217321,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W3/rooms-top-light.png",
+      "what": "تبعيد: الغرف بالصفوف تحت المكتب (zoomed out, the rooms under the office)",
+      "bytes": 253292,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W3/rooms-rows-light.png",
+      "what": "سحب لصفوف الغرف: لوحات الأنظمة، الأسلاك، الشاشات (panned to the rows: signs, wires, screens)",
+      "bytes": 393274,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W3/rooms-far-light.png",
+      "what": "أبعد صفوف الغرف بالشارع (the far rows of the street)",
+      "bytes": 431602,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W6/credits-light.png",
+      "what": "سطر الشكر تحت المكتب (the credits line)",
+      "bytes": 191103,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W4/tasks-top-light.png",
+      "what": "صفحة المهام: عدّادات وبطاقات القرار (the tasks page: counters and decision cards)",
+      "bytes": 202031,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W4/tasks-all-light.png",
+      "what": "كل المهام ببطاقات (all the tasks as cards)",
+      "bytes": 186998,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W4/rules-light.png",
+      "what": "صفحة القواعد بالعيّنة المخترعة: الجُمل وأيقونات القواعد (the rules sample page: sentences and rule icons; /settings/rules needs the database)",
+      "bytes": 198167,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W4/run-light.png",
+      "what": "تشغيل مهمة: سلسلة القطع بحالاتها (a run: the chain of pieces and their states, an invented sample)",
+      "bytes": 205637,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W5/desk-sheet-light.png",
+      "what": "ورقة المكتب لبوت: اختار شخصية وحط شعار (a bot's desk sheet with the two buttons)",
+      "bytes": 152523,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W5/char-picker-light.png",
+      "what": "شبكة الشخصيات الجاهزة + صورة من عندك (the character grid + upload)",
+      "bytes": 203088,
+      "retakenSmaller": true
+    },
+    {
+      "file": "W5/logo-sheet-light.png",
+      "what": "ورقة حط شعار للبوت: صورة من عندك واحفظ (the logo sheet of a bot)",
+      "bytes": 133116,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W1/world-default-dark.png",
+      "what": "المكتب ثلاثي الأبعاد بوضعه الأول على صفحة المهام (3D world at its default zoom)",
+      "bytes": 239636,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W2/characters-close-dark.png",
+      "what": "الشخصيات من قريب: اسم فوق كل واحد (the characters up close, name tags)",
+      "bytes": 197172,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W2/office-wide-dark.png",
+      "what": "المكتب كله بصفّ الوكلاء والموظفين (the whole office, the desks in a row)",
+      "bytes": 221432,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W3/rooms-top-dark.png",
+      "what": "تبعيد: الغرف بالصفوف تحت المكتب (zoomed out, the rooms under the office)",
+      "bytes": 263009,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W3/rooms-rows-dark.png",
+      "what": "سحب لصفوف الغرف: لوحات الأنظمة، الأسلاك، الشاشات (panned to the rows: signs, wires, screens)",
+      "bytes": 428508,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W3/rooms-far-dark.png",
+      "what": "أبعد صفوف الغرف بالشارع (the far rows of the street)",
+      "bytes": 471877,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W6/credits-dark.png",
+      "what": "سطر الشكر تحت المكتب (the credits line)",
+      "bytes": 194568,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W4/tasks-top-dark.png",
+      "what": "صفحة المهام: عدّادات وبطاقات القرار (the tasks page: counters and decision cards)",
+      "bytes": 200418,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W4/tasks-all-dark.png",
+      "what": "كل المهام ببطاقات (all the tasks as cards)",
+      "bytes": 185286,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W4/rules-dark.png",
+      "what": "صفحة القواعد بالعيّنة المخترعة: الجُمل وأيقونات القواعد (the rules sample page: sentences and rule icons; /settings/rules needs the database)",
+      "bytes": 197319,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W4/run-dark.png",
+      "what": "تشغيل مهمة: سلسلة القطع بحالاتها (a run: the chain of pieces and their states, an invented sample)",
+      "bytes": 207032,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W5/desk-sheet-dark.png",
+      "what": "ورقة المكتب لبوت: اختار شخصية وحط شعار (a bot's desk sheet with the two buttons)",
+      "bytes": 151806,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W5/char-picker-dark.png",
+      "what": "شبكة الشخصيات الجاهزة + صورة من عندك (the character grid + upload)",
+      "bytes": 201986,
+      "retakenSmaller": true
+    },
+    {
+      "file": "W5/logo-sheet-dark.png",
+      "what": "ورقة حط شعار للبوت: صورة من عندك واحفظ (the logo sheet of a bot)",
+      "bytes": 131006,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W6/flat-fallback-light.png",
+      "what": "من غير WebGL: الخريطة المسطّحة بدل الثلاثية (the flat 2D map when WebGL is off)",
+      "bytes": 187495,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W6/flat-fallback-rooms-light.png",
+      "what": "الخريطة المسطّحة: الغرف وتحتها سطر الشكر (the flat map's rooms and the credits)",
+      "bytes": 193216,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W6/flat-fallback-dark.png",
+      "what": "من غير WebGL: الخريطة المسطّحة بدل الثلاثية (the flat 2D map when WebGL is off)",
+      "bytes": 186865,
+      "retakenSmaller": false
+    },
+    {
+      "file": "W6/flat-fallback-rooms-dark.png",
+      "what": "الخريطة المسطّحة: الغرف وتحتها سطر الشكر (the flat map's rooms and the credits)",
+      "bytes": 188860,
+      "retakenSmaller": false
+    }
+  ]
+}
