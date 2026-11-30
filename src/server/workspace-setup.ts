@@ -8,6 +8,7 @@ import { audit } from "./audit";
 import { HttpError } from "./auth";
 import { db } from "./db";
 import { setSetting } from "./settings";
+import { jobColumns } from "./workspace-jobs";
 import { realDoorDeps, type DoorDeps } from "./workspace";
 import { boardCards, boards, columnMap, peopleStats } from "./workspace-w2";
 
@@ -16,7 +17,7 @@ export async function loadSetup(boardId: string | null, d: DoorDeps | null = rea
   const board = boardId ?? map.boardId;
   const [list, found] = d && stats.linked ? await Promise.all([boards(d), board ? boardCards(d, board) : Promise.resolve(null)]) : [[], null];
   const columns = new Map((found?.cards ?? []).flatMap((c) => (c.column ? [[c.column.id, c.column.name ?? c.column.id] as const] : [])));
-  return { connected: !!d, linked: stats.linked, actors, people: stats.rows.map((p) => ({ id: p.id, name: p.name })), boards: list, boardId: board, columns: [...columns].map(([id, name]) => ({ id, name })), map };
+  return { connected: !!d, linked: stats.linked, actors, people: stats.rows.map((p) => ({ id: p.id, name: p.name })), boards: list, boardId: board, columns: [...columns].map(([id, name]) => ({ id, name })), map, jobs: await jobColumns() };
 }
 
 const Id = z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9_-]+$/);
@@ -24,6 +25,7 @@ export const SetupSave = z
   .object({
     people: z.record(z.string().max(40), Id.nullable()).optional(),
     map: z.object({ boardId: Id, columns: z.partialRecord(z.enum(STAGES), Id) }).strict().optional(),
+    jobs: z.object({ boardId: Id, done: Id, planned: Id }).strict().refine((j) => j.done !== j.planned, "العمودين لازم يختلفوا").optional(),
   })
   .strict();
 
@@ -47,6 +49,8 @@ export async function saveSetup(input: z.infer<typeof SetupSave>, userId: string
     if (new Set(ids).size !== ids.length) throw new HttpError(400, "نفس العمود مختار لأكتر من مرحلة");
     await setSetting("workspace.map", input.map, userId);
   }
+  // runs that ended before this moment move nothing
+  if (input.jobs) await setSetting("workspace.jobs", { ...input.jobs, since: new Date().toISOString() }, userId);
 }
 
 export interface TeamNumbers {
