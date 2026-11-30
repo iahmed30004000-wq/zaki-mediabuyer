@@ -18,9 +18,10 @@ import { metricLabel } from "@/lib/glossary";
 import { connectedFrom, missingConnection, type ConnKey } from "@/core/connected";
 import { createTextFile, driveFromEnv, listNewFiles } from "@/adapters/drive";
 import { allowedChats, sendTelegram, telegramFromEnv } from "@/adapters/telegram";
+import { isPrivateIp, replyNote, resolveTarget, signBody, siteConfigFrom, type SiteConfig } from "@/core/step-exec";
 import { SheetsError, appendRows, parseRef, readRows } from "@/adapters/sheets";
 import { refuseIfPrivate } from "@/core/push-rows";
-import type { Item } from "@/core/run-bag";
+import { cleanItems, type Item } from "@/core/run-bag";
 import type { Breach } from "@/core/run-rules";
 import type { RuleLike } from "@/core/sentence-rules";
 import { db } from "./db";
@@ -37,6 +38,8 @@ export interface AdapterCtx {
   /** what passes between the pieces of this run */
   bag: Bag;
   now: Date;
+  /** LEGO · L23: the way out to the network — the same one the old steps use (a name that points to a private address is refused) */
+  deps?: { fetch: typeof fetch; resolve: (host: string) => Promise<string[]>; cfg: SiteConfig };
 }
 export type AdapterResult = { ok: true; note: string; bag?: Bag } | { ok: false; error: string; retryable: boolean; /** LEGO · L21: a rule was broken — what its «وإذا انكسرت» says happens to the run (instead of the plain fallback) */ breach?: Breach; rule?: RuleLike };
 export type Adapter = (c: AdapterCtx) => Promise<AdapterResult>;
@@ -394,12 +397,7 @@ const readOrders: AdapterDef = {
   },
 };
 
-/** `read` is carried out by the system the piece is for: a sheet, or the orders system. */
-const readAny: AdapterDef = {
-  needs: (s) => readSheet.needs!(s) ?? readOrders.needs!(s),
-  supports: (s) => readSheet.supports!(s) || readOrders.supports!(s),
-  run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : readSheet.run(c)),
-};
+
 
 // ───────────────────────────── the words that go out, and the Workspace (L21) ─────────────────────────────
 
@@ -494,7 +492,100 @@ const postAny: AdapterDef = {
   run: (c) => (onTelegram(c.node.slots ?? {}) ? postTelegram.run(c) : postWorkspace.run(c)),
 };
 
-export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readAny, rows: rowsToSheet, watch: watchDrive, save: saveToDrive, post: postAny, msg: msgTelegram };
+/** `read` is carried out by the system the piece is for: a sheet, the orders system or a web address. */
+const readAny: AdapterDef = {
+  needs: (s) => readSheet.needs!(s) ?? readOrders.needs!(s) ?? readWeb.needs!(s),
+  supports: (s) => readSheet.supports!(s) || readOrders.supports!(s) || readWeb.supports!(s),
+  run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : onWeb(c.node.slots ?? {}) ? readWeb.run(c) : readSheet.run(c)),
+};
+
+// ───────────────────────────── a web address and n8n (L23) ─────────────────────────────
+
+const onWeb = (s: Slots) => s.sys === "web";
+const onN8n = (s: Slots) => s.sys === "n8n";
+const netOf = (c: AdapterCtx) => c.deps ?? { fetch, resolve: async () => [] as string[], cfg: siteConfigFrom(process.env) };
+const retryable = (status: number) => status >= 500 || status === 429 || status === 408;
+
+/**
+ * «اقرا {عنوان} من الويب»: one GET to an address the owner listed himself (`STEP_HTTP_ALLOW`), https only, no redirect followed, and a name that points to a private address is refused. A JSON list of objects becomes the items, a JSON object one item,
+ * plain text the text for the pieces that send words. Anything with a customer's data in it is not kept.
+ */
+const readWeb: AdapterDef = {
+  needs: (s) => (onWeb(s) ? "web" : null),
+  supports: (s) => onWeb(s) && !!s.what?.trim(),
+  run: async (c) => {
+    const net = netOf(c);
+    if (!connectedFrom(process.env).web) return refuse(missingConnection("web"));
+    const what = c.node.slots?.what ?? "";
+    const row = await db.systemObject.findFirst({ where: { system: "web", capability: "read", label: what, active: true } });
+    if (!row?.ref) return refuse(`«${what}» ما إله عنوان — ضيفه بأغراض النظام «الويب»`);
+    const target = resolveTarget({ executor: "http", target: row.ref }, net.cfg);
+    if (!target.ok) return refuse(target.why);
+    const url = new URL(target.url!);
+    let addrs: string[];
+    try {
+      addrs = await net.resolve(url.hostname);
+    } catch {
+      return { ok: false, error: "ما انحلّ اسم الموقع", retryable: true };
+    }
+    if (!addrs.length || addrs.some(isPrivateIp)) return refuse("الاسم بيدلّ على عنوان داخلي — ممنوع");
+    try {
+      const res = await net.fetch(url, { method: "GET", headers: { accept: "application/json, text/plain", "user-agent": "ZakiMediaBuyer/1" }, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+      if (res.status >= 300 && res.status < 400) return refuse(`الرد تحويل (${res.status}) — ما بنتّبع التحويلات`);
+      if (!res.ok) return { ok: false, error: `ردّ ${res.status}`, retryable: retryable(res.status) };
+      const raw = (await res.text()).slice(0, 200_000);
+      const priv = refuseIfPrivate(raw);
+      if (priv) return refuse(`الرد فيه بيانات زبون أو مفاتيح — ما بنخزّنه`);
+      let json: unknown = null;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        json = null;
+      }
+      const list = Array.isArray(json) ? json : json && typeof json === "object" ? [json] : null;
+      if (list) {
+        const items = cleanItems(list);
+        return { ok: true, note: `قرينا ${items.length} عنصر من «${what}»`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+      }
+      const text = raw.trim().slice(0, 1500);
+      return { ok: true, note: `قرينا نص من «${what}»`, bag: { ...c.bag, text } };
+    } catch {
+      return { ok: false, error: "ما ردّ بوقته أو انقطع الاتصال", retryable: true };
+    }
+  },
+};
+
+/** «نفّذ {what} بـn8n»: a signed call to a webhook the owner listed (`N8N_ALLOWED_PATHS`), with the text and the first items of the run (short, no customer data); once per piece in a run. A yellow piece: after an approval. */
+const actN8n: AdapterDef = {
+  needs: (s) => (onN8n(s) ? "n8n" : null),
+  supports: (s) => onN8n(s) && !!s.what?.trim(),
+  run: async (c) => {
+    const net = netOf(c);
+    if (!connectedFrom(process.env).n8n) return refuse(missingConnection("n8n"));
+    const what = c.node.slots?.what ?? "";
+    const row = await db.systemObject.findFirst({ where: { system: "n8n", capability: "act", label: what, active: true } });
+    if (!row?.ref) return refuse(`«${what}» ما إله webhook — ضيفه بأغراض النظام «n8n»`);
+    const target = resolveTarget({ executor: "n8n", target: row.ref }, net.cfg);
+    if (!target.ok) return refuse(target.why);
+    if (c.bag.sent?.includes(c.node.id)) return { ok: true, note: "النداء انبعت قبل" };
+    const body = JSON.stringify({ workflow: c.workflow, run_ref: c.runRef, node: { id: c.node.id, label: c.node.label }, text: c.bag.text ?? "", items: (c.bag.items ?? []).slice(0, 20), sent_at: c.now.toISOString() });
+    const priv = refuseIfPrivate(body);
+    if (priv) return refuse(priv);
+    if (body.length > 4000) return refuse(`الحمولة ${body.length} حرف — الحد 4000`);
+    const ts = String(Math.floor(c.now.getTime() / 1000));
+    try {
+      const res = await net.fetch(new URL(target.url!), { method: "POST", headers: { "content-type": "application/json", "user-agent": "ZakiMediaBuyer/1", "x-mb-run-ref": c.runRef, "x-mb-timestamp": ts, "x-mb-signature": signBody(net.cfg.n8nSecret!, ts, body) }, body, redirect: "manual", signal: AbortSignal.timeout(30_000) });
+      const text = (await res.text().catch(() => "")).slice(0, 2000);
+      if (res.status >= 200 && res.status < 300) return { ok: true, note: replyNote(res.status, text), bag: { ...c.bag, sent: [...(c.bag.sent ?? []), c.node.id] } };
+      if (res.status >= 300 && res.status < 400) return refuse(`الرد تحويل (${res.status}) — ما بنتّبع التحويلات`);
+      return { ok: false, error: `ردّ ${res.status}`, retryable: retryable(res.status) };
+    } catch {
+      return { ok: false, error: "ما ردّ بوقته أو انقطع الاتصال", retryable: true };
+    }
+  },
+};
+
+export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readAny, rows: rowsToSheet, watch: watchDrive, save: saveToDrive, post: postAny, msg: msgTelegram, act: actN8n };
 
 /** Why the site cannot run this piece yet because a connection is not made («ناقصها ربط: …»); null when nothing is missing. */
 export const adapterMissing = (piece: string, slots?: Slots): string | null => {

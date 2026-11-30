@@ -65,7 +65,7 @@ async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d
     const adapter = ADAPTERS[step.adapter];
     if (!adapter) return fail("الموقع ما بينفّذ هاي القطعة");
     try {
-      const r = await adapter.run({ workflow: ctx.workflow, workflowId: w.workflowId, workflowName, runRef: ctx.runRef, node: ctx.node as never, prev: w.prev, bag: w.bag, now: d.now() });
+      const r = await adapter.run({ workflow: ctx.workflow, workflowId: w.workflowId, workflowName, runRef: ctx.runRef, node: ctx.node as never, prev: w.prev, bag: w.bag, now: d.now(), deps: { fetch: d.fetch, resolve: d.resolve, cfg: d.cfg } });
       return r.ok ? { ok: true, note: shortResult(r.note) ?? "تمّت", ...(r.bag ? { bag: r.bag } : {}) } : { ...fail(r.error, r.retryable), ...(r.breach ? { breach: r.breach } : {}), ...(r.rule ? { rule: r.rule } : {}) };
     } catch {
       return fail("القطعة فشلت من الموقع", true);
