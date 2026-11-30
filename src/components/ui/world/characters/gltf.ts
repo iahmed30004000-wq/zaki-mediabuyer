@@ -1,12 +1,20 @@
 /**
- * LANE W2-gltf-characters — the 3D people and bots (Quaternius Ultimate Animated Characters for people, RobotExpressive for bots): `w3Model` of the mockup — recolouring by role and skin, Ahmad as `Casual2_Male` (dark grey t-shirt, black hair, dark pants), the clips
- * walk · idle · work · yes · fail with cross-fades. No «Worker» models. Reads `ctx.assets.models`.
- * STUB from Phase 0: replace the body of `gltfFactory`. Owned paths: this file, `characters/nametag.ts`, `characters/bubble.ts`.
+ * LANE W2-gltf-characters — the 3D people and bots (Quaternius Ultimate Animated Characters for people, RobotExpressive for bots): the mockup's `w3Model`. A desk with no picture of its own is drawn here: recoloured by role and skin, Ahmad as `Casual2_Male`
+ * (dark grey t-shirt, black hair and beard, dark pants), the clips walk · idle · work · yes · fail cross-faded from the pose the driver passes. No «Worker» models. Models come from `ctx.assets.models` (else `/world/models/<Name>.glb`), loaded once per host.
+ * The name tag and the bubble are attached by the driver, not here. The pure half (model, colours, clip choice) is `gltf/look.ts`.
  */
 import type { CharacterFactory } from "../types";
+import { acquireModel, releaseModel } from "./gltf/load";
+import { characterLook, hsh } from "./gltf/look";
+import { buildRig } from "./gltf/rig";
 
 export const gltfFactory: CharacterFactory = {
   id: "gltf",
-  accepts: () => true,
-  build: async () => null,
+  accepts: (desk) => !desk.avatarUrl,
+  build: async (desk, ctx) => {
+    const look = characterLook(desk);
+    const model = await acquireModel(ctx, look.model);
+    if (!model) return null;
+    return buildRig(model, look, { reducedMotion: ctx.opts.reducedMotion, seed: hsh(desk.key), onDispose: () => releaseModel(ctx, model) });
+  },
 };
