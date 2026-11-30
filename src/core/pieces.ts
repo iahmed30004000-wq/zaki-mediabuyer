@@ -481,9 +481,9 @@ export const RULE_SHAPES: readonly RuleShape[] = [
   { key: "banact", tone: "red", sentence: "ممنوع على {who} {act}", slots: [actor("who", "على مين؟", { default: EVERYONE }), pick("act", "شو الممنوع؟", ["تسجيل الخروج من أي موقع", "الموافقة بدال المالك", "النشر من حساب غير حسابه", "الدفع أو كتابة كلمة سر"])] },
   { key: "once", tone: "red", sentence: "ممنوع يتكرر {what} خلال {period}", slots: [pick("what", "شو؟", ["نفس المنتج", "نفس الفكرة", "نفس الفيديو", "نفس الرسالة"]), pick("period", "خلال قديش؟", ["ساعة", "يوم", "أسبوع", "شهر"], { closed: true, default: "يوم" })] },
   { key: "halt", tone: "red", sentence: "وقّف كل شي إذا {what}", slots: [pick("what", "إذا شو؟", ["طلع تحذير نشاط غير عادي بأي موقع", "فشلت 3 قطع ورا بعض", "انقطعت وصلة مهمة"])] },
-  { key: "must", tone: "green", sentence: "لازم {target} {how} {value}", slots: [pick("target", "شو؟", ["كل تشغيل"]), pick("how", "كيف؟", ["يكون فيها", "تكون بصيغة", "يخلص مع"]), ruleText("value", "القيمة")] },
+  { key: "must", tone: "green", sentence: "لازم {target} {how} {value}", slots: [pick("target", "شو؟", ["كل تشغيل", "كل رسالة", "كل منشور", "كل فيديو"]), pick("how", "كيف؟", ["يكون فيها", "تكون بصيغة", "يخلص مع"]), ruleText("value", "القيمة")] },
   { key: "mix", tone: "green", sentence: "لازم {percent} على الأقل من {what} تكون {value}", slots: [{ key: "percent", type: "num", label: "كم بالمية؟", default: "50" }, pick("what", "من شو؟", ["المصادر", "الفيديوهات المرجعية", "الأفكار"]), ruleText("value", "تكون كيف؟")] },
-  { key: "time", tone: "gold", sentence: "{what} بس {window}", slots: [pick("what", "شو؟", ["أي قطعة بدها موافقتي", "تغييرات الحملات", "الرسائل للفريق", "النشر على الصفحات"]), ruleText("window", "بأي وقت؟")] },
+  { key: "time", tone: "gold", sentence: "{what} بس {window}", slots: [pick("what", "شو؟", ["أي قطعة بدها موافقتي", "تغييرات الحملات", "الرسائل للفريق", "النشر على الصفحات"]), { key: "window", type: "text", label: "بأي وقت؟ (من ساعة لساعة)", default: "10:00-22:00" }] },
   { key: "appr", tone: "gold", sentence: "{what} لازم بموافقتي", slots: [pick("what", "شو؟", ["حملة جديدة", "صرف زيادة", "رسالة لزبون", "تغيير سعر", "أي حذف نهائي"])] },
   { key: "limit", tone: "gold", sentence: "إذا {cond}", slots: [cond()] },
 ];
@@ -592,6 +592,12 @@ export function slotDisplay(spec: SlotSpec, value: string | null | undefined, ct
   }
 }
 export const splitList = (v: string): string[] => v.split(",").map((x) => x.trim()).filter(Boolean);
+
+/** A sentence template cut into text and chips for any list of slots (a piece's, or a sentence rule's): the same grammar everywhere. */
+export function lineFromTemplate(template: string, specs: readonly SlotSpec[], values: Slots, ctx?: PieceContext): Line {
+  const def = { slots: specs, tail: undefined } as unknown as PieceDef;
+  return lineOf(template, def, values, undefined, ctx);
+}
 
 function lineOf(template: string, def: PieceDef, slots: Slots, otherwise: string | undefined, ctx?: PieceContext): Line {
   const specs = new Map<string, SlotSpec>([...def.slots.map((s) => [s.key, s] as const), ...(def.tail ? [[def.tail.slot.key, def.tail.slot] as const] : [])]);

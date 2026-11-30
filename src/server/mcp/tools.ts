@@ -35,6 +35,7 @@ import { VideoRequestComplete, claimVideoRequest, completeVideoRequest, listVide
 import { PushCountersInput, PushDirectoryInput, PushGoalsInput, PushSentenceRulesInput, PushSystemsInput, ReportReachInput } from "@/core/lego-push";
 import { instructionFor, pieceContext, renderSentence, isPieceKey } from "@/core/pieces";
 import { loadPieceCatalog } from "../lego";
+import { sentencesForAgents } from "../sentence-rules";
 import { LegoRefused, pushCounters, pushDirectory, pushGoals, pushSentenceRules, pushSystems, reportReach, reportText as legoReportText } from "../lego-push";
 import { HandoffComplete, HandoffCreate, HandoffRefused, claimHandoff, completeHandoff, createHandoff, listHandoffs } from "../handoffs";
 
@@ -393,13 +394,15 @@ export const TOOLS: ToolDef<McpCtx>[] = [
   {
     name: "get_rules",
     title: "قواعد الحملات",
-    description: "القواعد الحالية (الإصدار الأخير دايماً): الأرقام والنصوص الـ 14، و standing_orders = الأوامر السارية (تعليمات المالك المؤقتة اللي بتأثّر على مهام). اقراها بأول كل تشغيل: الأمر اللي بيشدّد (restrict) بيغلب أي قاعدة. إذا في أرقام ناقصة (missing) قول للمالك بدل ما تخمّن — وما تنفّذ قاعدة رقمها ناقص.",
+    description: "القواعد الحالية (الإصدار الأخير دايماً): الأرقام والنصوص الـ 14، و standing_orders = الأوامر السارية (تعليمات المالك المؤقتة اللي بتأثّر على مهام)، و sentences = قواعد المالك كجمل (ممنوع · لازم · وقّف · موافقتي · وقت · حد) مع «وإذا انكسرت» لكل وحدة: اشتغل عليها وإذا انكسرت وحدة اعمل اللي بتقوله. اقراها بأول كل تشغيل: الأمر اللي بيشدّد (restrict) بيغلب أي قاعدة. إذا في أرقام ناقصة (missing) قول للمالك بدل ما تخمّن — وما تنفّذ قاعدة رقمها ناقص.",
     input: z.object({}).strict(),
     readOnly: true,
     run: async () => {
       const r = await getRules();
       const standing_orders = await standingOrdersForClaude();
-      return ok(`القواعد v${r.version}${r.missing.length ? ` — ناقص ${r.missing.length} رقم` : ""}${standing_orders.length ? ` — ${standing_orders.length} أمر ساري` : ""}`, { version: r.version, updated_at: r.updatedAt, rules: r.rules, text: r.text, missing: r.missing, standing_orders });
+      // LEGO · L7: the owner's rules as sentences (the ones that are on), with what to do when one is broken
+      const sentences = await sentencesForAgents();
+      return ok(`القواعد v${r.version}${r.missing.length ? ` — ناقص ${r.missing.length} رقم` : ""}${standing_orders.length ? ` — ${standing_orders.length} أمر ساري` : ""}${sentences.length ? ` — ${sentences.length} قاعدة جمل` : ""}`, { version: r.version, updated_at: r.updatedAt, rules: r.rules, text: r.text, missing: r.missing, standing_orders, sentences });
     },
   },
   {

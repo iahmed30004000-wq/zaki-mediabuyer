@@ -6,6 +6,7 @@ import { Panel } from "@/components/mb/section";
 import { CapsEditor, CurrencyEditor } from "@/components/settings/editors";
 import { LevelPicker } from "@/components/settings/level-picker";
 import { RulesEditor } from "@/components/settings/rules-editor";
+import { SentenceRules } from "@/components/settings/sentence-rules";
 import { OrdersSection } from "@/components/work/orders-section";
 import { Pill } from "@/components/ui/pill";
 import { missingRateText } from "@/core/currency";
@@ -17,15 +18,17 @@ import { loadEditView, loadSettingsView } from "@/lib/settings-view";
 import { currentCaller, requirePage } from "@/server/auth";
 import { db } from "@/server/db";
 import { listOrders } from "@/server/orders";
+import { loadPieceCatalog } from "@/server/lego";
 import { getRules } from "@/server/rules";
+import { listSentenceRules } from "@/server/sentence-rules";
 
 export const metadata = { title: "القواعد" };
 export const dynamic = "force-dynamic";
 
 /** A folded card: a one-line summary, and the editor inside. Several are open at once, none is long. */
-function RuleCard({ id, title, summary, children }: { id: string; title: string; summary: string; children: ReactNode }) {
+function RuleCard({ id, title, summary, children, open = false }: { id: string; title: string; summary: string; children: ReactNode; open?: boolean }) {
   return (
-    <details id={id} className="group scroll-mt-24 rounded-card border border-border bg-surface-1">
+    <details id={id} open={open} className="group scroll-mt-24 rounded-card border border-border bg-surface-1">
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3">
         <span className="min-w-0 flex-1">
           <span className="block text-base font-extrabold text-fg">{title}</span>
@@ -56,9 +59,15 @@ export default async function RulesPage() {
   ]);
   const demo = isDemo(process.env);
   const owner = !!me && !me.demo && can(me.role, "owner_only");
+  // the rules as sentences (LEGO · L7): first on the page. In the demo there is nothing to read.
+  const [sentences, catalog, taskRows] = await Promise.all([demo ? Promise.resolve([]) : listSentenceRules().catch(() => []), loadPieceCatalog(), demo ? Promise.resolve([]) : db.workflow.findMany({ where: { archivedAt: null, mergedInto: null }, select: { key: true, name: true }, orderBy: { number: "asc" }, take: 200 })]);
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
     <div className="space-y-4">
+      <RuleCard id="sentences" open title="قواعد بجمل" summary={sentences.length ? `${sentences.filter((r) => r.enabled).length} شغّالة من ${sentences.length} · ممنوع · لازم · وقّف · موافقتي · وقت · حد` : "ممنوع · لازم · وقّف · موافقتي · وقت · حد — بجمل بسيطة، وكل واحدة إلها مفتاح"}>
+        <SentenceRules initial={sentences} catalog={catalog} tasks={taskRows} canEdit={owner && !demo} />
+      </RuleCard>
+
       <RuleCard id="money" title="السقوف وتوزيع الميزانية" summary="ولا دولار فوق السقف، ولا حملة جديدة بلا سقف معروف">
         {edit ? <CapsEditor accounts={edit.accounts} split={edit.split} uploadAccounts={edit.uploadAccounts} /> : <p className="text-sm text-fg-muted">السقوف بتنكتب لما يشتغل الموقع على البيانات الحقيقية.</p>}
       </RuleCard>
