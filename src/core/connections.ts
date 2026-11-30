@@ -64,7 +64,8 @@ export const ROWS: readonly ConnRow[] = [
     kind: "internal",
     fields: [
       { name: "REPLIES_BASE_URL", label: "عنوان نظام الردود", kind: "url", example: "https://replies.example.com" },
-      { name: "REPLIES_TOKEN", label: "توكن النظام", kind: "secret", hint: "من نظام الردود ← توكنات الأنظمة، بصلاحية قراءة قدرة الرد بس." },
+      { name: "REPLIES_ACCOUNT_ID", label: "رقم الحساب (إذا مش 1)", kind: "text", example: "1", hint: "الرقم اللي بالرابط بعد accounts. إذا تركته فاضي = 1." },
+      { name: "REPLIES_TOKEN", label: "توكن المستخدم", kind: "secret", hint: "من Chatwoot ← صورتك ← Profile settings ← Access Token. المستخدم لازم يكون بكل الصناديق، و«مدير» عشان أوقات الرد." },
     ],
     testable: true,
   },

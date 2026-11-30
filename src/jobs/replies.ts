@@ -7,26 +7,34 @@
 import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { readCapacity, type RepliesOptions } from "@/adapters/replies";
-import { judgeCapacity, REPLIES_FREEZE_MARK, type CapacityReading, type CapacityVerdict } from "@/core/replies";
+import { judgeCapacity, REPLIES_FREEZE_MARK, type CapacityReading, type CapacityVerdict, type CapacityWindow, type InboxCapacity } from "@/core/replies";
 
 export interface RepliesStats extends Record<string, unknown> {
   ok: boolean;
   cause: CapacityVerdict["cause"];
   sentence: string | null;
   unanswered: number | null;
-  firstResponseP50Min: number | null;
+  firstResponseMin: number | null;
+  replyMin: number | null;
+  hour: CapacityWindow | null;
+  day: CapacityWindow | null;
+  inboxes: InboxCapacity[];
   measuredAt: string | null;
   frozenAdSets: number;
   lifted: number;
   error?: string;
+  /** read only in part: said on the connection row */
+  partial?: string;
 }
+
+export const TIMES_REFUSED = "نظام الردود أعطى عدد المنتظرين بس: أوقات الرد بدها مستخدم «مدير» بـChatwoot";
 
 export async function syncReplies(o: RepliesOptions | null, now = new Date()): Promise<RepliesStats | { skipped: string }> {
   if (!o) return { skipped: "Replies system not linked yet (T2.4)" };
   let reading: CapacityReading | null = null;
   let error: string | undefined;
   try {
-    reading = await readCapacity(o);
+    reading = await readCapacity(o, now);
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
@@ -57,5 +65,20 @@ export async function syncReplies(o: RepliesOptions | null, now = new Date()): P
       lifted = gone.length;
     }
   }
-  return { ok: verdict.ok, cause: verdict.cause, sentence: verdict.sentence, unanswered: reading?.unanswered ?? null, firstResponseP50Min: reading?.firstResponseP50Min ?? null, measuredAt: reading?.at.toISOString() ?? null, frozenAdSets, lifted, ...(error ? { error } : {}) };
+  return {
+    ok: verdict.ok,
+    cause: verdict.cause,
+    sentence: verdict.sentence,
+    unanswered: reading?.unanswered ?? null,
+    firstResponseMin: reading?.firstResponseMin ?? null,
+    replyMin: reading?.replyMin ?? null,
+    hour: reading?.hour ?? null,
+    day: reading?.day ?? null,
+    inboxes: reading?.inboxes ?? [],
+    measuredAt: reading?.at.toISOString() ?? null,
+    frozenAdSets,
+    lifted,
+    ...(error ? { error } : {}),
+    ...(reading?.timesRefused ? { partial: TIMES_REFUSED } : {}),
+  };
 }

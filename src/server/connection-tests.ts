@@ -6,7 +6,7 @@ import { driveFromEnv, getFile } from "@/adapters/drive";
 import { checkOrdersDoor, readCatalogue } from "@/adapters/oms";
 import { omsErrorSentence } from "@/core/oms-error";
 import { checkFcmAccess, fcmFromEnv, firebaseMissing } from "@/adapters/fcm";
-import { readCapacity, repliesFromEnv } from "@/adapters/replies";
+import { readWaiting, repliesFromEnv } from "@/adapters/replies";
 import { missingText } from "@/core/readiness";
 import { statusWords } from "@/core/connections";
 import { audit } from "./audit";
@@ -110,13 +110,16 @@ const TESTS: Record<string, Tester> = {
   async replies(fetchImpl) {
     const o = repliesFromEnv(fetchImpl);
     if (!o) return { ok: false, message: missingText("replies") ?? "نظام الردود مش مربوط" };
+    // ONE call: the counts of the open conversations
     try {
-      const c = await readCapacity(o);
-      return { ok: true, message: `تمام — ${c.unanswered} محادثة بلا رد${c.firstResponseP50Min !== null ? `، وسيط أول ردّ ${c.firstResponseP50Min} دقيقة` : ""}` };
+      const waiting = await readWaiting(o);
+      return { ok: true, message: `تمام — نظام الردود ردّ: ${waiting} محادثة منتظرة بلا موظف. قراءة بس` };
     } catch (e) {
       const m = /answered (\d+)/.exec(e instanceof Error ? e.message : "");
       if (m) return { ok: false, message: statusWords(Number(m[1]), "نظام الردود") };
-      return { ok: false, message: e instanceof Error && /Zod|invalid|Unrecognized/i.test(e.name + e.message) ? "نظام الردود ردّ بشكل مش المتفق عليه (حقل زيادة أو ناقص)" : unreachable(hostOf(o.baseUrl)) };
+      if (e instanceof Error && e.name === "ZodError") return { ok: false, message: "نظام الردود ردّ بشكل مش متل Chatwoot — اتأكد من العنوان" };
+      if (e instanceof Error && e.message.startsWith("رقم حساب")) return { ok: false, message: e.message };
+      return { ok: false, message: unreachable(hostOf(o.baseUrl)) };
     }
   },
 

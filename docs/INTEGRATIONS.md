@@ -56,7 +56,7 @@ it pulls performance + the request queue, and (later) posts launch requests. Med
 | Studio request queue | ✅ GET queue, claim, result (**result now accepts the studio's body shape**) | ✅ `queue_worker.py` | ready |
 | Studio launch requests | ✅ `POST /api/v1/vp/launch-requests` (+ `GET …/{id}`, `POST …/{id}/cancel`, product facts) — E1, D17; needs deploy + `prisma migrate deploy` | ✅ `launch.py` calls it | verify on production after deploy |
 | Studio product-market / failure-reasons / library | ❌ not served | ✅ studio calls `/product-market`, `/failure-reasons` | **MB work (follow-up)** |
-| Replies capacity | ✅ **new** `src/adapters/replies.ts` + `src/jobs/replies.ts` + alert + scale freeze | ✅ `GET /api/v1/capacity` exists (scope `capacity.read`) | needs token minted for system `mediabuyer` |
+| Replies capacity (Chatwoot, D124) | ✅ `src/adapters/replies.ts` + `src/jobs/replies.ts` + alert + scale freeze | ✅ Chatwoot read endpoints (`contracts/replies-mediabuyer.v1.json`) | needs a Chatwoot user Access Token pasted on the site |
 | Replies ad signals | ❌ not consumed (no contract yet) | ❌ no ad-level aggregate | **Replies work, §4.3 (new feature)** |
 | Replies quality score («تقييم الردود») | — | ❌ no reply rating exists | **Replies work, §4.3 (new feature)** |
 
@@ -126,7 +126,7 @@ Needed:
 
 Facts: webhooks only; comments are stored but **not** auto-answered (manual, Meta approval pending); AI answers DMs (Messenger, Instagram, WhatsApp, Telegram). `/api/v1/*` door with hashed Bearer tokens and scopes; the `mediabuyer` system has the single scope `capacity.read`; every outbound payload passes a PII guard.
 
-1. **Now (no code):** mint a token for system `mediabuyer`, scope `capacity.read`, in Replies' integrations; owner puts `REPLIES_BASE_URL` and `REPLIES_TOKEN` in Coolify. Check `GET /api/v1/capacity` returns `{unanswered, first_response_p50_min, by_channel, at}` with `at` as an ISO date-time **with offset** (Media Buyer rejects anything else, and any extra field).
+1. **Capacity (D124):** the replies system is Chatwoot. Paste a Chatwoot user's Access Token in «الإعدادات ← الربط ← نظام الردود» (Administrator for the response times, member of every inbox). The `/api/v1/capacity` door described above this line in older notes is gone.
 2. **«الردود لازم تتقيم» — new feature in Replies (separate task, own repo):**
    - *Capacity* (Media Buyer already judges it): unanswered, first-response p50, by channel.
    - *Quality* (does not exist today; nearest signals are `HandoffReason` COMPLAINT / LOW_CONFIDENCE / AI_FAILURE / REPEATED_FAILURE and `AIUsageLog`): a rule-based, local score per conversation (handoff yes/no · customer repeated the question · human edited the AI draft · order drafted → confirmed). Computed **inside Replies**; only aggregates leave.
@@ -155,7 +155,7 @@ Registry = truth: `CreativeAsset(crCode, md5, source, sourceRef=VP id, driveFile
 ## 5. Go-live order for these links (owner does the credentials, in Coolify only)
 
 0. Owner account + `OWNER_EMAIL` first (HANDOFF / ONBOARDING §10). Nothing below before that.
-1. **Replies capacity** (lowest risk, read-only): token `capacity.read` → `REPLIES_BASE_URL`, `REPLIES_TOKEN`. Check `/api/health` → `links.replies:true`; next 15-min tick shows `replies.sync` ok in job runs.
+1. **Replies capacity** (lowest risk, read-only): Chatwoot Access Token on the site → «اختبر الربط»; next 15-min tick shows `replies.sync` ok in job runs.
 2. **Studio Drive**: share «Zakiai» → `DRIVE_STUDIO_FOLDER_ID` (+ `GOOGLE_SERVICE_ACCOUNT_JSON` once for both Drive trees). Add aliases for each studio product. Next tick: videos land in `/creatives` as «بانتظار / جاهز» with `CR#####`.
 3. **OMS**: the read door is already live on the OMS main; the web-attribution branch is optional but improves ad-level numbers. Mint the token → `OMS_BASE_URL`, `OMS_TOKEN` → `MOCK_MODE=0` per the SOP in HANDOFF. Check truth numbers against the OMS's own attribution screen on a few orders by hand.
 4. **Meta read** (`META_SYSTEM_USER_TOKEN`), then the test ad account, then (separately, with the owner) `live` writes. `CAPI_TEST_EVENT_CODE` first; switch off the OMS conversions for the same pixel only after the test events match.
@@ -163,7 +163,7 @@ Registry = truth: `CreativeAsset(crCode, md5, source, sourceRef=VP id, driveFile
 
 ## 6. How to test each link without secrets
 
-- Replies: unit tests `tests/replies.test.ts` (verdicts, strict schema, token header, 503 = error not zero). Live: `curl -H "authorization: Bearer $REPLIES_TOKEN" $REPLIES_BASE_URL/api/v1/capacity` from your own shell, never in chat.
+- Replies: unit tests `tests/replies.test.ts` (verdicts, Chatwoot shapes, header, 401 = «مفصول», nothing but counts kept). Live: «اختبر الربط» on the site; never paste the token in a chat.
 - Studio tree: `tests/studio-contract.test.ts` (`vpIdOfFile`, `latestVersions`). Live: put a test mp4 named `VP-<code>-1-v1.mp4` under a test `Zakiai/<product>/VP-<code>-1/6-نهائي`.
 - OMS: `tests/oms-contract.test.ts` (the frozen contract, golden pages); in the OMS `the-media-buyers-door.test.ts`. Live: with the token in your own shell, `curl -H "authorization: Bearer $OMS_TOKEN" "$OMS_BASE_URL/api/v1/orders/attribution?updated_since=<ISO, ≤31 days back>"`.
 

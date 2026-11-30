@@ -4,18 +4,41 @@
  * (or we cannot see it) the ladder does not raise message campaigns. Website campaigns are never touched by this.
  * Nothing here reads customer text: only counts and minutes.
  */
+/** What one stretch of time (the last hour, the last day) measured. Null = nothing measured, never zero. */
+export interface CapacityWindow {
+  firstResponseMin: number | null;
+  replyMin: number | null;
+  conversations: number | null;
+  incoming: number | null;
+}
+
+export interface InboxCapacity {
+  id: number;
+  name: string;
+  unanswered: number | null;
+  hour: CapacityWindow | null;
+  day: CapacityWindow | null;
+}
+
 export interface CapacityReading {
+  /** open conversations nobody holds yet */
   unanswered: number;
-  firstResponseP50Min: number | null;
-  byChannel: Record<string, number>;
-  /** when the replies system measured it */
+  /** average minutes to the first answer, and to the answers after it (the last hour, else the last day) */
+  firstResponseMin: number | null;
+  replyMin: number | null;
+  hour: CapacityWindow | null;
+  day: CapacityWindow | null;
+  inboxes: InboxCapacity[];
+  /** the replies system gave the waiting count but not the response times (the token's user may not see its reports) */
+  timesRefused: boolean;
+  /** when it was read */
   at: Date;
 }
 
 export interface CapacityLimits {
-  /** unanswered messages above this = the inbox is behind */
+  /** unanswered conversations above this = the inbox is behind */
   maxUnanswered: number;
-  /** median minutes to the first answer above this = too slow */
+  /** minutes to the first answer above this = too slow (the stored name is from when the system gave a median; Chatwoot gives an average) */
   maxP50Min: number;
   /** a reading (or a sync) older than this = we can not see the inbox */
   staleHours: number;
@@ -41,8 +64,8 @@ export function judgeCapacity(reading: CapacityReading | null, ageHours: number 
   const measuredHours = (now.getTime() - reading.at.getTime()) / 3_600_000;
   const old = Math.max(ageHours ?? Infinity, measuredHours);
   if (old > limits.staleHours) return { ok: false, cause: "stale", sentence: `قياس نظام الردود قديم (${Math.round(old)} ساعات) — تكبير حملات الرسائل مجمّد` };
-  if (reading.unanswered > limits.maxUnanswered) return { ok: false, cause: "behind", sentence: `${reading.unanswered} رسالة بلا رد (الحد ${limits.maxUnanswered}) — ما منكبّر حملات الرسائل لحد ما الفريق يلحق` };
-  if (reading.firstResponseP50Min !== null && reading.firstResponseP50Min > limits.maxP50Min) return { ok: false, cause: "slow", sentence: `أول رد بياخد ${reading.firstResponseP50Min} دقيقة (الحد ${limits.maxP50Min}) — تكبير حملات الرسائل مجمّد` };
+  if (reading.unanswered > limits.maxUnanswered) return { ok: false, cause: "behind", sentence: `${reading.unanswered} محادثة منتظرة بلا موظف (الحد ${limits.maxUnanswered}) — ما منكبّر حملات الرسائل لحد ما الفريق يلحق` };
+  if (reading.firstResponseMin !== null && reading.firstResponseMin > limits.maxP50Min) return { ok: false, cause: "slow", sentence: `متوسط أول رد ${reading.firstResponseMin} دقيقة (الحد ${limits.maxP50Min}) — تكبير حملات الرسائل مجمّد` };
   return { ok: true, cause: null, sentence: null };
 }
 

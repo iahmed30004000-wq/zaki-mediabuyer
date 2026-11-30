@@ -63,7 +63,9 @@ describe("what may be written from the site", () => {
     expect(rowOf("telegram")?.note).toContain("الـOMS");
     expect(rowOf("telegram")?.fields).toEqual([]);
     // each token field says where it is made and which scopes it needs
-    for (const n of ["OMS_TOKEN", "REPLIES_TOKEN", "WORKSPACE_API_TOKEN"]) expect(fieldOf(n)!.hint, n).toMatch(/توكنات الأنظمة/);
+    for (const n of ["OMS_TOKEN", "WORKSPACE_API_TOKEN"]) expect(fieldOf(n)!.hint, n).toMatch(/توكنات الأنظمة/);
+    // the replies system is Chatwoot (D124): its token is a user's Access Token, and the hint says what that user needs
+    expect(fieldOf("REPLIES_TOKEN")!.hint).toMatch(/Chatwoot.*Access Token.*كل الصناديق.*مدير/);
     expect(fieldOf("OMS_TOKEN")!.hint).toMatch(/قراءة المنتجات والعروض.*قراءة تكلفة المنتج.*قراءة مصدر الطلبات.*قراءة صرف الإعلانات.*الإشعارات/);
   });
   it("secrets and files are secret; addresses and ids are not", () => {
