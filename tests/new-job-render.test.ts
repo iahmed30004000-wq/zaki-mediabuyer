@@ -16,7 +16,7 @@ import { NewJob, type DoerOption } from "@/components/tasks/new-job";
 import { EditSteps } from "@/components/tasks/edit-steps";
 import { PieceBuilder } from "@/components/tasks/piece-builder";
 import { starterCatalog } from "@/core/pieces";
-import { PLUS_ITEMS } from "@/components/shell/plus-sheet";
+import { PLUS_ITEMS } from "@/lego/shell/plus-items";
 import { MAX_STEPS, type DraftStep } from "@/core/job-draft";
 import { ROLES, canOpenPath, can } from "@/core/roles";
 import { SEED_WORKFLOWS } from "@/core/workflow";

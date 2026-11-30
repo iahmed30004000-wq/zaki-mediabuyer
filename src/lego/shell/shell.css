@@ -1,0 +1,71 @@
+/* THE SHELL (LEGO PARITY · P3-5): the bottom bar, the header and the desktop sidebar, made of the mockup's own classes and tokens (the mockup's stylesheet: `#top` `.tic` `.ib` `#nav` `.nv` `.btn` `.opt`).
+   Only what the mockup does not have is written here: the centre «＋», the number on a place, the vertical bar for ≥ 900 px, and the frame that holds a page. Everything is under `.lego`,
+   the colours are the mockup's tokens, the lips are the mockup's 4px / 2px lips. Motion: none (the press is the mockup's own `translateY` on :active). */
+
+/* WHY THE SHELL'S BARS ARE FIXED, AND THE PAGE IS NOT INSIDE `.lego`: `.lego` resets margin and padding on everything under it, which would strip the spacing of the site's own pages (settings, inbox, the numbers…).
+   So `.lego` (the `shl-chrome` root: display:contents) holds only the three bars and their panels — each `position:fixed` — and the page sits beside it, in a plain column that leaves room for them.
+   A mockup screen brings its own `<LegoRoot>` (so it gets its tokens); a page of the site's own keeps its own look. The floor colour behind both is the mockup's `--floor`, written once here (light + dark). */
+.shl{--shl-top:calc(68px + env(safe-area-inset-top));min-height:100dvh;background:#F1F2F9;color:inherit}
+html.dark .shl,html[data-theme="dark"] .shl{background:#0D0F17}
+.lego.shl-chrome{display:contents;background:none;min-height:0}
+.shl-col{min-width:0;padding-top:var(--shl-top)}
+.lego .shl-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* the header: the mockup's `#top`, kept at the top while the page scrolls */
+.lego #top{position:fixed;inset-block-start:0;inset-inline:0;z-index:14;height:var(--shl-top);box-sizing:border-box;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));border-bottom:2px solid var(--line)}
+.lego .shl-top-in{flex:1;min-width:0;display:flex;align-items:center;gap:10px;max-width:1180px;margin-inline:auto}
+.lego .shl-ttl{flex:1;min-width:0;display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;line-height:1.3}
+.lego .shl-ttl>div{min-width:0}
+.lego .shl-ttl h1{font-size:19px;font-weight:800;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lego .shl-sub{color:var(--ink2);font-size:15px;font-weight:500;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lego .shl-clock{direction:ltr;unicode-bidi:isolate}
+.lego .shl-acts{flex:none;display:flex;align-items:center;gap:8px}
+.lego .shl-acts .ib{position:relative;box-shadow:0 3px 0 var(--lip),inset 0 0 0 2px var(--line)}
+.lego .shl-acts .ib:active{transform:translateY(2px);box-shadow:0 1px 0 var(--lip),inset 0 0 0 2px var(--line)}
+/* the full stop is the site's own component (its two confirmations); only its button is dressed as the mockup's `.ib`, the danger colour being the mockup's `--bad` */
+.lego .shl-stop button{width:44px;height:44px;border-radius:15px;background:var(--paper);color:var(--bad);display:grid;place-items:center;font-size:19px;box-shadow:0 3px 0 var(--lip),inset 0 0 0 2px var(--line)}
+.lego .shl-stop button:active{transform:translateY(2px)}
+.lego .shl-stop button svg{width:1.2em;height:1.2em}
+/* a number on a button or a place: the mockup's «ناطر» colour (`--warn`), a pill like `.pill` */
+.lego .shl-bdg{position:absolute;inset-block-start:-5px;inset-inline-end:-5px;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--warn);color:var(--cta-t);font-size:13.5px;font-weight:800;line-height:22px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--paper)}
+
+/* the strip under the header while there is no internet: the site's own tokens (it sits in the page column, outside `.lego`) */
+.shl-off{display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 14px;font-size:14.5px;font-weight:700;text-align:center;background:rgb(var(--surface-2));color:rgb(var(--fg))}
+
+/* the frame that holds a page: a mockup screen (`.pg`, inside its own `.lego`) brings its own padding; a page of the site's own gets the same gutters from here */
+.shl-main{--g:max(16px,env(safe-area-inset-left));min-width:0;width:100%;max-width:1180px;margin-inline:auto;padding:16px var(--g) calc(92px + env(safe-area-inset-bottom))}
+.shl-main>.lego{margin-inline:calc(-1 * var(--g))}
+.shl-main>.lego:first-child{margin-top:-16px}
+.shl-main .pg{max-width:640px;margin-inline:auto}
+
+/* the bottom bar: the mockup's `#nav` + `.nv`, pinned to the bottom of the window */
+.lego #nav{position:fixed;inset-inline:0;bottom:0;z-index:15;padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
+.lego #nav .nv{position:relative;min-width:0}
+.lego #nav .nv>span:not(.shl-bdg){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:2px}
+.lego .nv .shl-bdg{inset-block-start:0;inset-inline-end:auto;inset-inline-start:calc(50% + 6px);box-shadow:0 0 0 2px var(--paper)}
+.lego .nv.on .shl-bdg{box-shadow:0 0 0 2px var(--paper2)}
+/* the «＋» in the middle: the mockup's `.btn` (ink, 4px lip) in a slot of its own */
+.lego .nv.add{justify-content:center;padding:2px 0}
+.lego .nv.add .pl{width:52px;height:44px;border-radius:16px;background:var(--cta);color:var(--cta-t);display:grid;place-items:center;font-size:24px;box-shadow:0 4px 0 var(--cta-lip);transition:transform .08s,box-shadow .08s}
+.lego .nv.add:active .pl{transform:translateY(3px);box-shadow:0 1px 0 var(--cta-lip)}
+
+/* the side bar (≥ 900 px): the same bar, upright — same icons, same names, same order, same `.on` */
+.lego .shl-side{display:none}
+@media (min-width:900px){
+  .lego #nav{display:none}
+  .lego #top{inset-inline-start:248px}
+  .shl-col{margin-inline-start:248px}
+  .shl-main{--g:24px;padding-bottom:48px}
+  .lego .shl-side{display:flex;flex-direction:column;gap:6px;position:fixed;inset-block:0;inset-inline-start:0;z-index:16;width:248px;overflow-y:auto;padding:18px 12px 14px;background:var(--paper);border-inline-end:2px solid var(--line)}
+  .lego .shl-brand{display:flex;align-items:center;gap:10px;padding:0 6px 14px;margin-bottom:6px;border-bottom:2px solid var(--line)}
+  .lego .shl-brand b{display:block;font-size:19px;font-weight:800;line-height:1.3}
+  .lego .shl-brand small{display:block;color:var(--ink2);font-size:14px;font-weight:500;line-height:1.3}
+  .lego .shl-mark{width:40px;height:40px;flex:none;font-size:26px;font-weight:800;line-height:1;color:var(--flow)}
+  .lego .shl-side .nv{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;padding:10px 14px;font-size:17px}
+  .lego .shl-side .nv .i{font-size:24px}
+  .lego .shl-side .nv .shl-bdg{position:static;margin-inline-start:auto;box-shadow:none}
+  .lego .shl-side .btn{margin:6px 0;width:100%}
+  .lego .shl-side .btn .i{font-size:20px}
+  .lego .shl-grow{flex:1}
+  .lego .shl-side .shl-set{border-top:2px solid var(--line);padding-top:10px}
+}
