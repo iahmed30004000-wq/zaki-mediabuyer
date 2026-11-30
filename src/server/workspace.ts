@@ -33,7 +33,7 @@ export type SyncResult = {
 type Answer = { ok: true; status: number; data: Record<string, unknown> | null; list: unknown[] | null } | { ok: false; status: number; code?: string };
 
 /** One call. Never throws, never logs or returns the token; an answer's body is read for `data` and `error.code` only. */
-async function call(d: DoorDeps, method: "GET" | "POST", path: string, body?: unknown, idempotencyKey?: string): Promise<Answer> {
+export async function doorCall(d: DoorDeps, method: "GET" | "POST", path: string, body?: unknown, idempotencyKey?: string): Promise<Answer> {
   let res: Response;
   try {
     res = await d.fetch(`${d.cfg.base}${path}`, {
@@ -65,7 +65,7 @@ export async function syncWorkspace(d: DoorDeps | null, now = new Date()): Promi
   const open = await db.task.findMany({ where: { wsId: null, archivedAt: null, status: { not: "done" } }, orderBy: { createdAt: "asc" }, take: 200 });
   const toPush = open.filter(shouldPush).slice(0, PUSH_LIMIT);
   if (toPush.length) {
-    const boards = await call(d, "GET", "/api/v1/boards");
+    const boards = await doorCall(d, "GET", "/api/v1/boards");
     if (!boards.ok) return { ...out, note: doorError(boards.status, boards.code).why };
     const board = pickBoard((boards.list ?? []) as { id: string }[], d.cfg.boardId);
     if (!board.ok) return { ...out, note: board.why };
@@ -76,7 +76,7 @@ export async function syncWorkspace(d: DoorDeps | null, now = new Date()): Promi
         out.failed++;
         continue;
       }
-      const r = await call(d, "POST", "/api/v1/tasks", toDoorTask(t, board.id), idempotencyKeyOf(t.id));
+      const r = await doorCall(d, "POST", "/api/v1/tasks", toDoorTask(t, board.id), idempotencyKeyOf(t.id));
       if (r.ok && typeof r.data?.id === "string") {
         // being sent is not an edit: updatedAt stays as it was
         await db.task.update({ where: { id: t.id }, data: { wsId: r.data.id, wsSyncedAt: now, wsError: null, updatedAt: t.updatedAt } });
@@ -94,7 +94,7 @@ export async function syncWorkspace(d: DoorDeps | null, now = new Date()): Promi
   // ── back: what the team finished there ──
   const sent = await db.task.findMany({ where: { wsId: { not: null }, archivedAt: null, status: { not: "done" } }, take: 200 });
   for (const t of pullQueue(sent)) {
-    const r = await call(d, "GET", `/api/v1/tasks/${encodeURIComponent(t.wsId!)}`);
+    const r = await doorCall(d, "GET", `/api/v1/tasks/${encodeURIComponent(t.wsId!)}`);
     out.checked++;
     if (r.ok && remoteDone(r.data)) {
       await db.task.update({ where: { id: t.id }, data: { status: "done", wsSyncedAt: now, wsError: null } });

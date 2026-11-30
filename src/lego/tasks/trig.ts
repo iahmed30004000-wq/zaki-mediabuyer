@@ -84,7 +84,7 @@ export function trigOfCron(cron: string | null | undefined): Partial<Trig> | nul
   } catch {
     return null;
   }
-  if (p.dom || p.month.length !== 12 || p.minute.length !== 1) return null;
+  if (p.dom || p.every || p.month.length !== 12 || p.minute.length !== 1) return null;
   const m = p.minute[0]!;
   const hours = [...p.hour].sort((a, b) => a - b);
   const everyDay = !p.dow || p.dow.length === 7;
