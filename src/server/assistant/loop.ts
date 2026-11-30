@@ -80,7 +80,7 @@ export function toAssistantError(e: unknown): AssistantError {
   const text = `${err?.message ?? ""} ${err?.error?.error?.message ?? ""}`.toLowerCase();
   if (status === 401 || status === 403) return new AssistantError(502, "مفتاح Claude مش مقبول — راجعه من الإعدادات ← الربط ← «ربط Claude».", "auth");
   if (status === 429) return new AssistantError(503, "في ضغط على Claude هلأ — جرّب بعد شوي.", "rate");
-  if (status === 404) return new AssistantError(502, "الموديل المطلوب مش موجود عند Claude — راجع ASSISTANT_MODEL.", "model");
+  if (status === 404) return new AssistantError(502, "الموديل المطلوب مش موجود عند Claude — راجع اسم الموديل بإعدادات الخادم.", "model");
   if (status === 400 && /credit|balance|billing/.test(text)) return new AssistantError(502, "رصيد حساب Claude خلص — اشحنه من لوحة Anthropic وجرّب.", "billing");
   if (status === 400) return new AssistantError(502, "Claude رفض الطلب (400) — بلّغني بالسؤال اللي ما زبط.", "server");
   if (status >= 500 || status === 529) return new AssistantError(503, "Claude مشغول أو واقف مؤقتاً — جرّب بعد شوي.", "server");

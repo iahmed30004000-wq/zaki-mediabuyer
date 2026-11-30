@@ -102,13 +102,13 @@ export function toChatRequest(req: LlmRequest): Record<string, unknown> {
 
 /** A status (or nothing) as a sentence for the owner — the variable to check, never the key or the body. */
 export function compatError(status: number): AssistantError {
-  if (status === 401 || status === 403) return new AssistantError(502, "مفتاح موديل المساعد مش مقبول — راجع ASSISTANT_API_KEY بإعدادات الخادم.", "auth");
-  if (status === 404) return new AssistantError(502, "الموديل أو العنوان مش موجود — راجع ASSISTANT_MODEL وASSISTANT_BASE_URL بإعدادات الخادم.", "model");
+  if (status === 401 || status === 403) return new AssistantError(502, "مفتاح موديل المساعد مش مقبول — راجع مفتاح موديل المساعد بإعدادات الخادم.", "auth");
+  if (status === 404) return new AssistantError(502, "الموديل أو العنوان مش موجود — راجع اسم الموديل وعنوانه بإعدادات الخادم.", "model");
   if (status === 429) return new AssistantError(503, "في ضغط على موديل المساعد هلأ — جرّب بعد شوي.", "rate");
   if (status === 402) return new AssistantError(502, "رصيد مزوّد موديل المساعد خلص — اشحنه وجرّب.", "billing");
   if (status === 400 || status === 422) return new AssistantError(502, `موديل المساعد رفض الطلب (${status}) — يمكن ما بيدعم الأدوات (function calling). بلّغني بالسؤال اللي ما زبط.`, "server");
   if (status >= 500) return new AssistantError(503, "موديل المساعد مشغول أو واقف مؤقتاً — جرّب بعد شوي.", "server");
-  return new AssistantError(503, "ما قدرت أوصل لموديل المساعد — اتأكد من ASSISTANT_BASE_URL وجرّب كمان مرة.", "connection");
+  return new AssistantError(503, "ما قدرت أوصل لموديل المساعد — اتأكد من عنوان الموديل وجرّب كمان مرة.", "connection");
 }
 
 export function makeCompatLlm(cfg: CompatConfig, fetchImpl: typeof fetch = fetch): Llm {
@@ -134,7 +134,7 @@ export function makeCompatLlm(cfg: CompatConfig, fetchImpl: typeof fetch = fetch
       try {
         body = (await res.json()) as ChatAnswer;
       } catch {
-        throw new AssistantError(502, "موديل المساعد ردّ بشي مش JSON — اتأكد إنو ASSISTANT_BASE_URL بينتهي بـ /v1.", "server");
+        throw new AssistantError(502, "موديل المساعد ردّ بشي مش JSON — اتأكد إنو عنوان الموديل بينتهي بـ /v1.", "server");
       }
       if (!Array.isArray(body.choices) || !body.choices.length) throw new AssistantError(502, "موديل المساعد ردّ بلا جواب — جرّب كمان مرة.", "server");
       return fromChatAnswer(body);

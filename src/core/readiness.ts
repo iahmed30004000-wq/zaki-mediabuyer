@@ -10,6 +10,7 @@
  */
 
 import { fieldOf, rowOfField } from "./connections";
+import { keyWords } from "./key-words";
 
 export type Env = Record<string, string | undefined>;
 
@@ -31,7 +32,7 @@ export interface Integration {
 }
 
 export const INTEGRATIONS: Integration[] = [
-  { key: "assistant", label: "المساعد الذكي (Claude)", needs: [["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"]], writes: false, jobs: [], probe: "assistant", why: "بيجاوب من أرقامك ويعمل مهام ومسودات (ومعه PRIVACY_MODE=off)" },
+  { key: "assistant", label: "المساعد الذكي (Claude)", needs: [["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"]], writes: false, jobs: [], probe: "assistant", why: "بيجاوب من أرقامك ويعمل مهام ومسودات (بدّه السماح للموديل الخارجي)" },
   { key: "meta", label: "ميتا (قراءة)", needs: [["META_SYSTEM_USER_TOKEN"]], writes: false, jobs: ["meta.sync"], why: "سحب الصرف والنتائج" },
   { key: "metaWrite", label: "ميتا (كتابة)", needs: [["META_SYSTEM_USER_TOKEN"], ["META_WRITE_MODE"], ["META_LIVE_VERIFIED"]], writes: true, jobs: ["meta.upload"], why: "أي تغيير على الحملات — مقفولة لحد ما يتفحص على الحساب التجريبي" },
   { key: "oms", label: "الـ OMS", needs: [["OMS_BASE_URL"], ["OMS_TOKEN", "OMS_API_TOKEN"]], writes: false, jobs: ["oms.sync"], why: "الطلبات الحقيقية — الحقيقة اللي بنقرر عليها" },
@@ -76,7 +77,7 @@ export function missingText(key: string, env: Env = process.env): string | null 
     const rows = [...new Set(boxes.map((b) => `«${b!.row!.title}»`))];
     return `${i.label} مش مربوط — ناقص: ${boxes.map((b) => `«${b!.field!.label}»`).join(" و ")}. الصق${groups.length > 1 ? "هم" : "ه"} بالإعدادات ← الربط ← سطر ${rows.join(" و ")}.`;
   }
-  return `${i.label} مش مربوط — ناقص: ${missingGroups(i, env).join(" و ")}. ${groups.length > 1 ? "بينحطوا" : "بينحط"} بإعدادات الخادم.`;
+  return `${i.label} مش مربوط — ناقص: ${missingGroups(i, env).map(keyWords).join(" و")}. ${groups.length > 1 ? "بينحطوا" : "بينحط"} بإعدادات الخادم.`;
 }
 
 /** Thrown where a path would otherwise do nothing, or pretend. Its message is the sentence for the owner. */
@@ -127,7 +128,7 @@ export interface WriteGate {
  */
 export function metaWriteGate(env: Env = process.env, hasToken: boolean = has(env, "META_SYSTEM_USER_TOKEN")): WriteGate {
   if (env.META_WRITE_MODE !== "live") return { mode: "dry_run", error: null };
-  if (env.META_LIVE_VERIFIED !== "1") return { mode: "dry_run", error: "الكتابة على ميتا مقفولة: META_WRITE_MODE=live موجود بس META_LIVE_VERIFIED=1 مش محطوط. حطّه لما تقرّر تسمح بالكتابة الحقيقية — وأول فحص لازم يكون على حساب إعلاني تجريبي بتوكن مش شايف غيره (docs/LIVE_CHECKS.md)" };
-  if (!hasToken) return { mode: "dry_run", error: "الكتابة على ميتا ما بتمشي — ناقص META_SYSTEM_USER_TOKEN (الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)»)" };
+  if (env.META_LIVE_VERIFIED !== "1") return { mode: "dry_run", error: "الكتابة على ميتا مقفولة: وضع الكتابة الحقيقية محطوط بس تأكيدك على التجربة لأ. حطّه بإعدادات الخادم لما تقرّر تسمح بالكتابة الحقيقية." };
+  if (!hasToken) return { mode: "dry_run", error: "الكتابة على ميتا ما بتمشي — ناقص توكن ميتا (الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)»)" };
   return { mode: "live", error: null };
 }

@@ -70,7 +70,7 @@ describe("a web address", () => {
     expect(await ADAPTERS.read!.run(ctx({ sys: "web", what: "الأسعار" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("داخلي") });
     addrs = ["93.184.216.34"];
     await h.db.systemObject.create({ data: { system: "web", capability: "read", label: "برّا", ref: "https://evil.example.org/x", active: true } });
-    expect(await ADAPTERS.read!.run(ctx({ sys: "web", what: "برّا" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("STEP_HTTP_ALLOW") });
+    expect(await ADAPTERS.read!.run(ctx({ sys: "web", what: "برّا" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("مش بقائمتك المسموحة") });
     expect(await ADAPTERS.read!.run(ctx({ sys: "web", what: "مجهول" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ما إله عنوان") });
   });
   it("a server error is worth trying again; a missing list means «ناقصها ربط»", async () => {
@@ -99,7 +99,7 @@ describe("n8n", () => {
   });
   it("refused: a webhook not on the list, customer data in what would be sent, no webhook for the name; no link means «ناقصها ربط»", async () => {
     await h.db.systemObject.create({ data: { system: "n8n", capability: "act", label: "غريب", ref: "other-hook", active: true } });
-    expect(await ADAPTERS.act!.run(ctx({ sys: "n8n", what: "غريب" }, bag) as never)).toMatchObject({ ok: false, error: expect.stringContaining("N8N_ALLOWED_PATHS") });
+    expect(await ADAPTERS.act!.run(ctx({ sys: "n8n", what: "غريب" }, bag) as never)).toMatchObject({ ok: false, error: expect.stringContaining("مش بقائمتك المسموحة") });
     expect(await ADAPTERS.act!.run(ctx({ sys: "n8n", what: "جولة" }, { text: "اتصل 0791234567" }) as never)).toMatchObject({ ok: false });
     expect(await ADAPTERS.act!.run(ctx({ sys: "n8n", what: "مجهول" }, bag) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ما إله webhook") });
     expect(calls).toHaveLength(0);

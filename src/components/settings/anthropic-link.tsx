@@ -56,7 +56,7 @@ export function AnthropicLink() {
   const line = !st
     ? "…"
     : linkedEnv
-      ? "موصول من إعدادات الخادم (ANTHROPIC_API_KEY) — هو اللي بيشتغل."
+      ? "موصول من إعدادات الخادم — هو اللي بيشتغل."
       : linkedHere
         ? `موصول من الموقع — المفتاح ${st.hint} · آخر فحص ${when(st.checkedAt)}`
         : "مش موصول — الصق مفتاحك تحت.";
@@ -79,7 +79,7 @@ export function AnthropicLink() {
       {st?.demo ? (
         <p className="text-sm text-fg-muted">الموقع على البيانات التجريبية — الربط بيشتغل لما الموقع يشتغل على أرقامك الحقيقية وتفتح كمالك مسجّل دخول.</p>
       ) : st?.privacyOff ? (
-        <p className="text-sm text-fg-muted">PRIVACY_MODE=internal_only شغّال — أي موديل خارجي مقفول. غيّره لـ off بإعدادات الخادم لو بدك تربط.</p>
+        <p className="text-sm text-fg-muted">وضع الخصوصية شغّال — أي موديل خارجي مقفول. غيّره بإعدادات الخادم لو بدك تربط.</p>
       ) : !st ? null : linkedEnv ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => act({ action: "check" }, "المفتاح شغّال")}>
@@ -88,7 +88,7 @@ export function AnthropicLink() {
         </div>
       ) : (
         <div className="space-y-2">
-          {!st.canStore ? <p className="text-sm text-danger">ما في ENCRYPTION_KEY بإعدادات الخادم — بدونه الموقع ما بيخزّن مفاتيح.</p> : null}
+          {!st.canStore ? <p className="text-sm text-danger">ما في مفتاح تشفير بإعدادات الخادم — بدونه الموقع ما بيخزّن مفاتيح.</p> : null}
           <div className="flex flex-wrap items-center gap-2">
             <Input
               type="password"

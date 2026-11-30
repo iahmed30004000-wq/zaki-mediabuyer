@@ -61,8 +61,8 @@ function Steps({ status }: { status: RequestStatus }) {
 }
 
 const NEXT: Partial<Record<RequestStatus, { to: RequestStatus; label: string }>> = {
-  asked: { to: "with_hermes", label: "صار عند هيرمز" },
-  with_hermes: { to: "ready", label: "هيرمز خلّص" },
+  asked: { to: "with_hermes", label: "بلّش الشغل" },
+  with_hermes: { to: "ready", label: "خلص الشغل" },
   ready: { to: "uploaded", label: "انرفع" },
 };
 
@@ -78,11 +78,6 @@ function RequestRow({ r, move }: { r: BoardRequest; move: (r: BoardRequest, to: 
         <Link href="/tasks/team" className="text-sm font-medium text-accent hover:underline">شوفه بالمهام</Link>
       </div>
       <Steps status={r.status} />
-      {r.via === "none" && r.status === "asked" ? (
-        <p className="text-sm leading-5 text-fg-muted">{r.deliveryError ? `ما وصل لهيرمز (${r.deliveryError}). ` : ""}محفوظ بالمهام، وهيرمز بيسحبه لما يتصل.</p>
-      ) : r.via !== "none" ? (
-        <p className="text-sm text-fg-muted">وصل لهيرمز {r.via === "api" ? "بالربط المباشر" : "بتيليجرام"}.</p>
-      ) : null}
       {r.status === "ready" && r.resultNote ? <p className="rounded-lg bg-ok/10 p-2 text-sm leading-5 text-fg">{r.resultNote}</p> : null}
       <div className="flex flex-wrap gap-2">
         {next ? (
@@ -379,8 +374,7 @@ export function BoardView({ data }: { data: BoardData; canEdit?: boolean }) {
       if (!r.ok) return toast(d.error ?? "صار خطأ", "error");
       if (d.demo) return toast("بالوضع التجريبي ما انبعت شي لحدا", "info");
       if (d.created === false) toast("في طلب مفتوح من هالنوع على هالفيديو", "info");
-      else if (d.request?.via === "none") toast("انحفظ بالمهام. لسا ما في قناة لهيرمز، وهو بيسحبه لما يتصل.", "info");
-      else mission({ title: "انطلب ✓", detail: `${REQUEST_KIND_AR[kind]} — صار عند هيرمز` });
+      else mission({ title: "انطلب ✓", detail: `${REQUEST_KIND_AR[kind]} — انحفظ بالمهام` });
       router.refresh();
     } finally {
       setBusy(null);
@@ -415,11 +409,7 @@ export function BoardView({ data }: { data: BoardData; canEdit?: boolean }) {
 
       <div className="space-y-2 rounded-xl border border-border bg-surface-1 p-3">
         <MinSpend typed={data.typedMinSpend} />
-        <p className="text-sm leading-5 text-fg-muted">
-          {direct || data.hermes.chat
-            ? `الطلبات بتوصل لهيرمز ${direct ? "بالربط المباشر" : "بتيليجرام"}، وبتنزل كبطاقة بالمهام.`
-            : "لسا ما في قناة لهيرمز (بتنضبط من «الإعدادات ← الربط»). الطلب بينحفظ بالمهام، وهيرمز بيسحبه لما يتصل."}
-        </p>
+        <p className="text-sm leading-5 text-fg-muted">كل طلب بينحفظ وبينزل كبطاقة بالمهام.</p>
       </div>
 
       {data.products.length ? (
@@ -434,7 +424,7 @@ export function BoardView({ data }: { data: BoardData; canEdit?: boolean }) {
 
       <Section title="شو بتعمل الأزرار؟" hint="كل زر بيعمل طلب واحد، مش أكتر" tour="help">
         <Panel className="space-y-1 text-sm leading-6 text-fg-muted">
-          <p>كل طلب بيوصل لهيرمز ومعه رقم الـ JOB وملف السيناريو وأرقام الفيديو (من الكود)، وبينزل كبطاقة بالمهام. حالته: طلب ← عند هيرمز ← جاهز ← مرفوع.</p>
+          <p>كل طلب بينزل كبطاقة بالمهام ومعه رقم الشغلة وملف السيناريو وأرقام الفيديو (من الكود). حالته: طلب ← قيد الشغل ← جاهز ← مرفوع.</p>
           <p>ما في تعديل على أي فيديو، وما في تصنيف سياسات هون. «تعب» بيعلّم الفيديو تعبان بالبنك بس.</p>
         </Panel>
       </Section>

@@ -439,7 +439,7 @@ const onTelegram = (s: Slots) => s.sys === "telegram";
 async function sendToChat(c: AdapterCtx, chat: string, text: string, said: string): Promise<AdapterResult> {
   const o = telegramFromEnv();
   if (!o) return refuse(missingConnection("telegram"));
-  if (!allowedChats().has(chat)) return refuse("المحادثة مش من المسموحات للبوت (TELEGRAM_ALLOWED_CHAT_IDS)");
+  if (!allowedChats().has(chat)) return refuse("المحادثة مش من المسموحات للبوت");
   if (c.bag.sent?.includes(c.node.id)) return { ok: true, note: "الرسالة انبعتت قبل" };
   try {
     await sendTelegram({ ...o, chatId: chat }, text);

@@ -143,7 +143,7 @@ async function deliver(payload: RequestPayload): Promise<{ via: "api" | "telegra
     }
   }
   // nothing to send it through: say what is missing instead of leaving a request that looks sent
-  if (!api && !chat) error = "هيرمز مش مربوط — ناقص HERMES_BASE_URL و HERMES_TOKEN (أو TELEGRAM_HERMES_CHAT_ID). الطلب انحفظ بالمهام وبيستنى";
+  if (!api && !chat) error = "الطلب انحفظ بالمهام وبيستنى حدا ياخده";
   return { via: "none", error };
 }
 

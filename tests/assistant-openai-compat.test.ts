@@ -88,9 +88,9 @@ describe("the client", () => {
     const err = await makeCompatLlm({ baseUrl: "https://glm.example/v1", apiKey: KEY }, s.fetchImpl).create(REQ).catch((e) => e);
     expect(err).toBeInstanceOf(AssistantError);
     expect(err.code).toBe("auth");
-    expect(err.message).toContain("ASSISTANT_API_KEY");
+    expect(err.message).toContain("مفتاح موديل المساعد");
     expect(err.message).not.toContain(KEY);
-    expect(compatError(404).message).toContain("ASSISTANT_MODEL");
+    expect(compatError(404).message).toContain("اسم الموديل");
     expect(compatError(429).code).toBe("rate");
   });
 

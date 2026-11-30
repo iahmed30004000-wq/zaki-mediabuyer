@@ -47,7 +47,7 @@ export function CreativesView({ creatives, duplicates = [], flow, products }: { 
     if (!c.live) return toast("تجربة: ما انبعت لأحد — هاد فيديو تجريبي", "info");
     const r = await callJson<{ created?: boolean }>("/api/videos/request", { method: "POST", body: { key: c.code, kind, ...(note ? { note } : {}) } });
     if (!r.ok) return toast(r.error ?? "صار خطأ", "error");
-    toast(r.data?.created === false ? "الطلب منبعت من قبل — لسا بانتظار الرد" : "انبعت الطلب لهيرمز", "success");
+    toast(r.data?.created === false ? "الطلب منبعت من قبل — لسا بانتظار الرد" : "انحفظ الطلب بالمهام", "success");
   };
 
   return (

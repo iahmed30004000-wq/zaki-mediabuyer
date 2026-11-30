@@ -54,7 +54,7 @@ export interface ApplyResult {
 
 export async function applyItem(item: ChangeItemDraft, mode: WriteMode, client: MetaClient | null): Promise<ApplyResult> {
   // a live write with no client is never a quiet dry-run: it stops, saying what is missing
-  if (mode === "live" && !client) throw new Error("الكتابة على ميتا ما بتمشي — ناقص META_SYSTEM_USER_TOKEN (الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)»)");
+  if (mode === "live" && !client) throw new Error("الكتابة على ميتا ما بتمشي — ناقص توكن ميتا (الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)»)");
   const payload = payloadOf(item);
   if (item.op === "create") {
     const ref = item.after.ref ?? "object";

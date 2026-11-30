@@ -12,6 +12,7 @@ import { envProblems, type EnvProblem } from "@/core/env-check";
 import { jobReason, ROW_JOBS, withoutCoolify, type ConnStatus } from "@/core/connection-status";
 import { rowOf } from "@/core/connections";
 import { connectionStatuses } from "@/server/connection-status";
+import { keyWords } from "@/core/key-words";
 
 export interface LastCall {
   /** ISO time of the last real call, or null when there never was one */
@@ -47,6 +48,8 @@ export interface Readiness {
   /** the Meta write lock, said in one line */
   metaWrite: { mode: "dry_run" | "live"; line: string };
 }
+
+const GONE = new Set(["hermes"]);
 
 /** An integration that is a part of one connection row. */
 const ROW_OF: Record<string, string> = { metaWrite: "meta", driveLibrary: "drive", studioDrive: "drive" };
@@ -109,7 +112,8 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
   const gate = metaWriteGate(env, token);
   const rows: ReadinessRow[] = [];
   const statuses: Record<string, ConnStatus> = await connectionStatuses().catch(() => ({}));
-  for (const i of INTEGRATIONS) {
+  // A9: Hermes stopped: it is not a link to get ready (the site's own Telegram bot still sends, so its lines stay)
+  for (const i of INTEGRATIONS.filter((x) => !GONE.has(x.key))) {
     let missing = missingGroups(i, env);
     // the token may be the encrypted connection in the database
     if ((i.key === "meta" || i.key === "metaWrite") && token) missing = missing.filter((m) => m !== "META_SYSTEM_USER_TOKEN");
@@ -121,7 +125,7 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
     }
     // the Claude key may be the one linked from the site (encrypted in the database)
     if (i.key === "assistant" && missing.length && (await assistantConfigured())) missing = [];
-    if (i.key === "assistant" && !missing.length && externalModelsOff()) missing = ["PRIVACY_MODE=off (هلأ internal_only)"];
+    if (i.key === "assistant" && !missing.length && externalModelsOff()) missing = ["PRIVACY_MODE=off"];
     let last: LastCall = NONE;
     try {
       last = i.key === "metaWrite" ? await lastMetaWrite() : i.probe && i.probe !== "none" ? await lastProbe(i) : await lastJob(i.jobs);
@@ -131,9 +135,9 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
     // A2: the same «مفصول» the connection row says, on the same facts
     const status = statuses[ROW_OF[i.key] ?? i.key];
     const broken = missing.length === 0 && status?.state === "failed" ? status.reason : null;
-    rows.push({ key: i.key, label: i.label, why: i.why, writes: i.writes, later: !!i.later, linked: missing.length === 0, missing, last, broken });
+    rows.push({ key: i.key, label: i.label, why: i.why, writes: i.writes, later: !!i.later, linked: missing.length === 0, missing: missing.map(keyWords), last, broken });
   }
   const line =
-    gate.mode === "live" ? "حقيقية — كل قرار بيوصل لميتا" : gate.error ? gate.error : "تجريبية (dry-run) — كل قرار بيسجّل شو كان رح ينبعت وما بينبعت. بتتفتح بـ META_WRITE_MODE=live و META_LIVE_VERIFIED=1 بعد فحص الحساب التجريبي";
+    gate.mode === "live" ? "حقيقية — كل قرار بيوصل لميتا" : gate.error ? gate.error : "تجريبية — كل قرار بيتسجّل شو كان رح ينبعت وما بينبعت. بتتفتح لما ينحط وضع الكتابة الحقيقية وتأكيدك على تجربة ناجحة، بإعدادات الخادم.";
   return { demo: isDemo(env), rows, env: envProblems(env, process.env.NODE_ENV === "production"), metaWrite: { mode: gate.mode, line } };
 }

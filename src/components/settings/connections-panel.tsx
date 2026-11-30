@@ -236,7 +236,7 @@ export function ConnectionsPanel() {
         <Panel className="space-y-1 border-warn/40">
           <p className="text-sm font-semibold text-warn">مفتاح التشفير ناقص</p>
           <p className="text-sm leading-5 text-fg-muted">
-            بدّك تحط <code dir="ltr" className="rounded bg-surface-2 px-1.5 py-0.5 text-fg">SECRETS_MASTER_KEY</code> بإعدادات الخادم مرة وحدة (32 بايت base64 أو 64 خانة hex) وتعيد التشغيل. لحد هيك الأسرار ما بتنحفظ من الموقع، والعناوين والمعرّفات بتنحفظ عادي، ومفاتيح Coolify بتضل شغّالة.
+            بدّك تحط مفتاح تشفير الأسرار بإعدادات الخادم مرة وحدة (32 بايت base64 أو 64 خانة hex) وتعيد التشغيل. لحد هيك الأسرار ما بتنحفظ من الموقع، والعناوين والمعرّفات بتنحفظ عادي، ومفاتيح Coolify بتضل شغّالة.
           </p>
         </Panel>
       ) : null}

@@ -58,7 +58,7 @@ async function call(d: DoorDeps, method: "GET" | "POST", path: string, body?: un
 
 export async function syncWorkspace(d: DoorDeps | null, now = new Date()): Promise<SyncResult> {
   const out: SyncResult = { pushed: 0, closed: 0, checked: 0, failed: 0 };
-  if (!d) return { ...out, note: "Workspace مش مربوط (WORKSPACE_BASE_URL وWORKSPACE_API_TOKEN)" };
+  if (!d) return { ...out, note: "Workspace مش مربوط — الصق العنوان والتوكن بالإعدادات ← الربط" };
   const system = { type: "system", id: "workspace.sync" } as const;
 
   // ── out: a person's open task that has not gone yet ──

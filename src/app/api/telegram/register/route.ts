@@ -41,7 +41,7 @@ export async function POST() {
     if (isDemo(process.env) || caller.demo) return NextResponse.json({ ok: true, demo: true });
     const { tg, secret } = keys();
     await registerWebhook(tg, hookUrl(), secret).catch(() => {
-      throw new HttpError(502, "تيليجرام رفض التسجيل — اتأكد من TELEGRAM_BOT_TOKEN");
+      throw new HttpError(502, "تيليجرام رفض التسجيل — اتأكد من مفتاح البوت بإعدادات الخادم");
     });
     await audit({ type: "user", id: caller.id }, "telegram.register_webhook", { type: "telegram", id: "webhook" }, { after: { url: hookUrl() } });
     return NextResponse.json({ ok: true, url: hookUrl() });

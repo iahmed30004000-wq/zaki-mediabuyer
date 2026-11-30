@@ -89,13 +89,13 @@ export type Target = { ok: true; executor: SiteExecutor; url?: string; host?: st
 export function resolveTarget(node: Pick<WfNode, "executor" | "target">, cfg: SiteConfig): Target {
   const ex = node.executor;
   if (!isSiteExecutor(ex)) return { ok: false, why: "منفّذها مش الموقع" };
-  if (ex === "telegram") return cfg.telegram ? { ok: true, executor: ex } : { ok: false, why: "تيليجرام مش مربوط (TELEGRAM_BOT_TOKEN وTELEGRAM_OWNER_CHAT_ID)" };
+  if (ex === "telegram") return cfg.telegram ? { ok: true, executor: ex } : { ok: false, why: "تيليجرام مش مربوط بإعدادات الخادم" };
   const t = (node.target ?? "").trim();
   if (!t) return { ok: false, why: ex === "n8n" ? "ما انكتب اسم الـ webhook بالخطوة (الهدف)" : "ما انكتب رابط الهدف بالخطوة" };
   if (ex === "n8n") {
-    if (!cfg.n8nBase || !cfg.n8nSecret) return { ok: false, why: "n8n مش مربوط (N8N_BASE_URL بـ https وN8N_WEBHOOK_SECRET)" };
+    if (!cfg.n8nBase || !cfg.n8nSecret) return { ok: false, why: "n8n مش مربوط (بدّه عنوان https وسرّ بإعدادات الخادم)" };
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(t)) return { ok: false, why: "اسم الـ webhook حروف وأرقام وشرطات بس" };
-    if (!cfg.n8nPaths.includes(t.toLowerCase())) return { ok: false, why: `الـ webhook «${t}» مش بقائمتك المسموحة (N8N_ALLOWED_PATHS)` };
+    if (!cfg.n8nPaths.includes(t.toLowerCase())) return { ok: false, why: `الـ webhook «${t}» مش بقائمتك المسموحة بإعدادات الخادم` };
     return { ok: true, executor: ex, url: `${cfg.n8nBase}/webhook/${t}`, host: new URL(cfg.n8nBase).hostname };
   }
   let u: URL;
@@ -110,7 +110,7 @@ export function resolveTarget(node: Pick<WfNode, "executor" | "target">, cfg: Si
   const host = u.hostname.toLowerCase();
   if (isIP(host.replace(/^\[|\]$/g, "")) && isPrivateIp(host.replace(/^\[|\]$/g, ""))) return { ok: false, why: "عنوان داخلي ممنوع" };
   if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return { ok: false, why: "عنوان داخلي ممنوع" };
-  if (!hostAllowed(host, cfg.httpHosts)) return { ok: false, why: `الموقع «${host}» مش بقائمتك المسموحة (STEP_HTTP_ALLOW)` };
+  if (!hostAllowed(host, cfg.httpHosts)) return { ok: false, why: `الموقع «${host}» مش بقائمتك المسموحة بإعدادات الخادم` };
   return { ok: true, executor: ex, url: u.href, host };
 }
 
