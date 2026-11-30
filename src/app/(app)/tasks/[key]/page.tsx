@@ -11,7 +11,7 @@ import { can } from "@/core/roles";
 import { renderRule } from "@/core/sentence-rules";
 import { pieceContext } from "@/core/pieces";
 import { eventOfNode } from "@/core/triggers";
-import type { Executor } from "@/core/workflow";
+import { stepOrder, type Executor } from "@/core/workflow";
 import { LegoRoot } from "@/lego";
 import { mapTasks } from "@/lego/adapter";
 import { nodesOf } from "@/lego/adapter-tasks";
@@ -79,9 +79,11 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       {canControl && !card.recipe ? (
         <div className="flex flex-wrap items-end gap-4">
           {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
-      {days && (owner || days.week) ? <WeekStrip jobKey={job.key} week={days.week} today={ammanKey(new Date())} canEdit={owner} /> : null}
           <TryRun jobKey={job.key} enabled={job.enabled} />
         </div>
+      ) : null}
+      {days && (owner || days.week) ? (
+        <WeekStrip jobKey={job.key} week={days.week} today={ammanKey(now)} canEdit={owner} steps={stepOrder(card.graph).filter((n) => n.type !== "trigger" && !n.disabled).map((n) => n.label)} />
       ) : null}
       <LegoRoot>
         <TaskPage
