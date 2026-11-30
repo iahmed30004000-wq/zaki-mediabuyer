@@ -5,8 +5,8 @@
  */
 import { systemColor } from "./world-map";
 
-/** How often the page asks for the snapshot while the world is on screen and the tab is open (the outage must show within 3 s). */
-export const WORLD_POLL_MS = 3000;
+/** How often the page asks for the snapshot while the world is on screen and the tab is seen (an outage shows within 5 s; a hidden tab asks for nothing). */
+export const WORLD_POLL_MS = 5000;
 /** A fix, a packet and an outage's «since» are stated with `at` in ISO; the client plays an event once, by `id`, and never an older one than this. */
 export const WORLD_EVENT_MAX_AGE_S = 30;
 

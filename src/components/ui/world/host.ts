@@ -7,13 +7,18 @@ import type { WorldSnapshot } from "@/core/world";
 import { ASSETS } from "./assets";
 import { createDriver } from "./characters/driver";
 import { MODULES } from "./modules";
-import type { WorldContext, WorldOptions } from "./types";
+import type { WorldContext, WorldModule, WorldOptions } from "./types";
+
+/** The modules that are not needed for the first frame: the racks, lamps and panels of the rooms (`room-props`) and the screens (they paint what the props lane added too, so they come right after it). Same order as `MODULES`. */
+const LATER: ReadonlySet<string> = new Set(["room-props", "screens"]);
 
 export class WorldHost {
   readonly ctx: WorldContext;
   private raf = 0;
   private last = 0;
   private disposed = false;
+  /** the modules whose `init` has run (only those are updated and disposed) */
+  private inited = new Set<WorldModule>();
   private driver: ReturnType<typeof createDriver>;
 
   constructor(opts: WorldOptions, state: WorldSnapshot) {
@@ -40,21 +45,63 @@ export class WorldHost {
     this.driver = createDriver(this.ctx);
   }
 
-  /** Builds the world (every module's init, in order), puts the canvas in the host element and starts drawing. */
+  /**
+   * Builds the world and draws its FIRST FRAME, then returns. The first frame is the environment: ground, the office, the rooms and their signs (the modules of `FIRST_FRAME`, quick and synchronous). The canvas goes in the page, one frame is drawn, the loop
+   * starts, and only then come the things that are not needed to see the office (`LATER`: the racks and lamps of the rooms, the screens), one init per turn so the frames keep coming, and the characters (placeholders in their spots at once, the real ones
+   * swapped in one by one as their files arrive: `characters/driver.ts`). Nothing slow is waited for: an init that answers with a promise carries on beside the loop. A module that throws loses only itself, never the office.
+   */
   async mount(): Promise<void> {
     const { ctx } = this;
-    for (const m of MODULES) await m.init?.(ctx);
+    for (const m of MODULES) if (!LATER.has(m.id)) this.initModule(m);
     if (this.disposed) return;
     ctx.opts.host.appendChild(ctx.renderer.domElement);
     this.resize();
-    await this.driver.sync();
+    // the people: a placeholder in every desk's spot (synchronous), the real characters follow without blocking anything
+    this.syncDriver();
+    this.drawFrame(0);
     this.start();
+    this.initLater();
   }
 
-  /** The site's latest word (every 3 s). Characters for new desks are built, gone desks removed. */
+  private initModule(m: WorldModule): void {
+    try {
+      const r = m.init?.(this.ctx);
+      if (r && typeof (r as Promise<void>).then === "function") (r as Promise<void>).catch((e: unknown) => console.error(`world module ${m.id} failed:`, e instanceof Error ? e.message : e));
+    } catch (e) {
+      console.error(`world module ${m.id} failed:`, e instanceof Error ? e.message : e);
+    }
+    this.inited.add(m);
+  }
+
+  /** The modules of `LATER`, in their order, one per turn (after the first frame). */
+  private initLater(): void {
+    const todo = MODULES.filter((m) => LATER.has(m.id));
+    const next = () => {
+      const m = todo.shift();
+      if (!m || this.disposed) return;
+      this.initModule(m);
+      setTimeout(next, 0);
+    };
+    setTimeout(next, 0);
+  }
+
+  /** The site's latest word (every 5 s). Characters for new desks are built, gone desks removed. The rooms are never rebuilt here: the signs repaint in place. */
   setState(state: WorldSnapshot): void {
     this.ctx.state = state;
-    void this.driver.sync();
+    this.syncDriver();
+  }
+
+  private syncDriver(): void {
+    this.driver.sync().catch((e: unknown) => console.error("world characters failed:", e instanceof Error ? e.message : e));
+  }
+
+  /** One frame: the walkers, the modules that are built, the picture. */
+  private drawFrame(dt: number): void {
+    const { ctx } = this;
+    ctx.time += dt;
+    this.driver.step(dt);
+    for (const m of MODULES) if (this.inited.has(m)) m.update?.(ctx, dt, ctx.time);
+    ctx.renderer.render(ctx.scene, ctx.camera);
   }
 
   resize(): void {
@@ -84,11 +131,7 @@ export class WorldHost {
     this.raf = requestAnimationFrame((n) => this.loop(n));
     const dt = this.last ? Math.min(0.1, (ts - this.last) / 1000) : 0;
     this.last = ts;
-    const { ctx } = this;
-    ctx.time += dt;
-    this.driver.step(dt);
-    for (const m of MODULES) m.update?.(ctx, dt, ctx.time);
-    ctx.renderer.render(ctx.scene, ctx.camera);
+    this.drawFrame(dt);
   }
 
   destroy(): void {
@@ -97,7 +140,7 @@ export class WorldHost {
     this.raf = 0;
     const { ctx } = this;
     this.driver.dispose();
-    for (const m of [...MODULES].reverse()) m.dispose?.(ctx);
+    for (const m of [...MODULES].reverse()) if (this.inited.has(m)) m.dispose?.(ctx);
     ctx.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose?.();

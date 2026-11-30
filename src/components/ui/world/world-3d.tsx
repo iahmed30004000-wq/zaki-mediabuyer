@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { preload } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { iconByName } from "@/components/ui/piece-icons";
 import type { WorldSnapshot } from "@/core/world";
@@ -8,6 +9,8 @@ import { CameraControls } from "./camera-controls";
 import { WorldCredits } from "./credits";
 import { WorldFallback } from "./fallback";
 import type { WorldHost } from "./host";
+import { ASSETS } from "./assets";
+import { LOAD_TIMEOUT_MS, modelNeeds, roomsKey } from "./loading";
 import { useWorld } from "./use-world";
 
 /** Does this browser have WebGL? (A phone with it switched off, an old one, a test browser: the world falls back.) */
@@ -27,7 +30,7 @@ export function iconSvg(name: string): string {
 }
 
 /**
- * THE SHELL OF THE WORLD (docs/lego/world-pack/LANES.md): «وين كل واحد هلق». It owns nothing that is drawn — it loads three.js in the browser, builds the host with the modules of `modules/index.ts`, keeps it fed with the snapshot (every 3 s), and shows the fallback
+ * THE SHELL OF THE WORLD (docs/lego/world-pack/LANES.md): «وين كل واحد هلق». It owns nothing that is drawn — it loads three.js in the browser, builds the host with the modules of `modules/index.ts`, keeps it fed with the snapshot (every 5 s, only while the tab is seen), and shows the fallback
  * without WebGL. Owned by Phase 0 only.
  */
 export function World3D({ initial, onRoom, onDesk, live = true }: { initial: WorldSnapshot; onRoom?: (key: string) => void; onDesk?: (key: string) => void; live?: boolean }) {
@@ -39,8 +42,10 @@ export function World3D({ initial, onRoom, onDesk, live = true }: { initial: Wor
   latest.current = world;
   const cb = useRef({ onRoom, onDesk });
   cb.current = { onRoom, onDesk };
-  // the world is built again when the rooms change (a system added or renamed), not on every refresh of the snapshot
-  const roomsKey = world.systems.map((s) => `${s.key}:${s.name}`).join("|");
+  // the world is built ONCE per mount: again only when the SET of rooms changes (a system added or removed). A new name, logo or icon repaints the sign in place; a refresh of the snapshot never rebuilds anything.
+  const rooms = roomsKey(world.systems);
+  // the model files the people on screen wear start coming down now (in parallel with the three.js chunk, but at low priority so the script wins), not when the world asks for them
+  for (const m of modelNeeds(world.desks, ASSETS.models)) preload(m.url, { as: "fetch", crossOrigin: "anonymous", fetchPriority: "low" });
 
   useEffect(() => {
     const node = el.current;
@@ -59,7 +64,13 @@ export function World3D({ initial, onRoom, onDesk, live = true }: { initial: Wor
           { host: node, dark: document.documentElement.classList.contains("dark"), reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, iconSvg, onRoom: (k) => cb.current.onRoom?.(k), onDesk: (k) => cb.current.onDesk?.(k) },
           latest.current,
         );
-        await built.mount();
+        // mount() returns right after the first frame; the guard is for a browser that stalls, so the overlay can never stay for ever
+        let stalled: ReturnType<typeof setTimeout> | undefined;
+        const guard = new Promise<void>((res) => {
+          stalled = setTimeout(res, LOAD_TIMEOUT_MS);
+        });
+        await Promise.race([built.mount(), guard]);
+        clearTimeout(stalled);
         if (dead) {
           built.destroy();
           return;
@@ -80,7 +91,7 @@ export function World3D({ initial, onRoom, onDesk, live = true }: { initial: Wor
       built?.destroy();
       setHost(null);
     };
-  }, [roomsKey]);
+  }, [rooms]);
 
   useEffect(() => {
     host?.setState(world);

@@ -76,6 +76,8 @@ export interface CharacterRig {
   object: THREE.Object3D;
   /** drawn height in world units (the name tag and the bubble sit above it) */
   height: number;
+  /** the rig draws its own name tag and bubble (the picture characters); else the driver puts them on */
+  labelled?: boolean;
   update(pose: Pose): void;
   /** the hit area for taps (userData.k is the desk key) */
   hit: THREE.Object3D;
@@ -93,6 +95,8 @@ export interface CharHandle {
   key: string;
   rig: CharacterRig;
   walker: Walker;
+  /** false while the rig is only the placeholder standing in for a character that is still coming */
+  ready: boolean;
 }
 
 /** The camera as the camera module drives it. */

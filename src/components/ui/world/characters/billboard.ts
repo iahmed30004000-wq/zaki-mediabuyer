@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import type { WorldDeskView } from "@/core/world";
 import { DEFAULT_AVATAR_PRESETS } from "../assets";
+import { LOAD_TIMEOUT_MS } from "../loading";
 import type { CharacterFactory, CharacterRig, Pose, WorldContext } from "../types";
 import { billStep, billboardSize, nameTagKey, resolveAvatar, wantsBillboard } from "./billboard/logic";
 import { makeBubble } from "./bubble";
@@ -15,16 +16,30 @@ import { makeNameTag } from "./nametag";
 /** The picture as a texture (sRGB), or null when it cannot be loaded. */
 function loadTexture(url: string): Promise<THREE.Texture | null> {
   return new Promise((res) => {
+    // a picture that never answers must not keep the desk waiting for ever: after the timeout he is drawn without it
+    let over = false;
+    const timer = setTimeout(() => {
+      over = true;
+      res(null);
+    }, LOAD_TIMEOUT_MS);
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin("anonymous");
     loader.load(
       url,
       (t) => {
+        clearTimeout(timer);
+        if (over) {
+          t.dispose();
+          return;
+        }
         t.colorSpace = THREE.SRGBColorSpace;
         res(t);
       },
       undefined,
-      () => res(null),
+      () => {
+        clearTimeout(timer);
+        res(null);
+      },
     );
   });
 }
@@ -81,6 +96,7 @@ async function buildBillboard(desk: WorldDeskView, ctx: WorldContext): Promise<C
     object: g,
     height,
     hit,
+    labelled: true,
     update(pose: Pose) {
       if (disposed) return;
       const s = billStep({ t: pose.t, phase: pose.phase, working: pose.desk.at !== null, round, H, lift, reduced: ctx.opts.reducedMotion });
