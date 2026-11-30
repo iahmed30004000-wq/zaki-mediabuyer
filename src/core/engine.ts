@@ -25,6 +25,15 @@ export function engineSteps(graph: Pick<WfGraph, "nodes">, description: string |
   return d ? [{ id: null, title: "المهمة", instruction: d }] : [];
 }
 
+/** «الأيام»: the day's own steps after the task's, or in their place; the day's line goes with the first of them. */
+export function withDay(steps: EngineStep[], day: { text: string | null; steps: string[]; instead: boolean } | null): EngineStep[] {
+  if (!day) return steps;
+  const extra = day.steps.map((s) => ({ id: null, title: s, instruction: s }));
+  const all = day.instead && extra.length ? extra : [...steps, ...extra];
+  if (!day.text) return all.slice(0, MAX_STEPS);
+  return all.length ? [{ ...all[0]!, instruction: `${day.text}\n${all[0]!.instruction}` }, ...all.slice(1)].slice(0, MAX_STEPS) : [{ id: null, title: "شغل اليوم", instruction: day.text }];
+}
+
 /** The model to use when none is typed: the server's DeepSeek one. */
 export const pickModel = (ids: readonly string[]): string | null => ids.find((m) => /deepseek/i.test(m)) ?? null;
 

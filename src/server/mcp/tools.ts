@@ -15,6 +15,7 @@
  *
  * A tool never throws at the model: what is wrong with a call comes back in words (`isError`) so it can fix the call.
  */
+import { dayBlock, dayText } from "@/core/week";
 import { z } from "zod";
 import { MetricRow, StockRow, VideoRow, refuseIfPrivate } from "@/core/push-rows";
 import type { ToolDef, ToolResult } from "@/core/mcp-rpc";
@@ -239,6 +240,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         assignee: c.assigneeKey ?? "claude",
         // what the owner wrote about the task: read it with the steps
         description: c.description ?? null,
+        // «الأيام»: today's part of a task that differs by day (and whether it runs today at all)
+        ...(c.week ? (() => { const d = dayBlock(c.week, now)!; return { runs_today: d.runs, today: dayText(d) }; })() : {}),
         schedule: c.schedule,
         schedule_text: c.scheduleText,
         runs_at: c.runsAt,

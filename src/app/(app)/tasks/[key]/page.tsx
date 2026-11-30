@@ -21,6 +21,8 @@ import type { NodeRun } from "@/lego/tasks/builder-model";
 import { graphToSteps } from "@/core/job-draft";
 import { loadWorkflowCards } from "@/lib/workflow-view";
 import { loadJobPage } from "@/lib/tasks-view";
+import { WeekStrip } from "@/components/tasks/week-strip";
+import { readWeek } from "@/core/week";
 import { currentCaller, requirePage } from "@/server/auth";
 import { db } from "@/server/db";
 import { loadJob } from "@/server/job-map";
@@ -65,7 +67,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       nodeRun[n.id] = { lamp: stepLamp(st), note: st?.note ?? null, error: st?.error ?? null };
     }
   }
-  const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true } });
+  const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, week: true } });
+  const days = timing ? { week: readWeek(timing.week) } : null;
   const lineRead = graphToSteps(job.graph);
   const ctx = pieceContext(catalog);
   const rules = demo ? [] : (await listSentenceRules().catch(() => [])).filter((r) => r.enabled && (r.scope === "all" || r.scope === key)).map((r) => ({ id: r.id, text: renderRule(r.kind, r.segs, ctx), then: r.then }));
@@ -76,6 +79,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       {canControl && !card.recipe ? (
         <div className="flex flex-wrap items-end gap-4">
           {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
+      {days && (owner || days.week) ? <WeekStrip jobKey={job.key} week={days.week} today={ammanKey(new Date())} canEdit={owner} /> : null}
           <TryRun jobKey={job.key} enabled={job.enabled} />
         </div>
       ) : null}

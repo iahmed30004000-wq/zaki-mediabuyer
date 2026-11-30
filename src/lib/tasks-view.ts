@@ -3,6 +3,7 @@
  * `loadResults()` · and the pages of one job and one run. A fixed number of queries whatever the number of jobs (W-20); everything that decides a word, a lamp or a lane is
  * in `src/core/tasks-view.ts` (pure) — this file only reads rows and hands them over. A demo site has the seeded jobs and no run.
  */
+import { runDays } from "@/core/week";
 import { cache } from "react";
 import { ammanKey } from "@/core/dates";
 import { collapseDayItems, type CollapsedLine } from "@/core/day-collapse";
@@ -32,6 +33,8 @@ const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() 
 // ───────────────────────────── the rows ─────────────────────────────
 
 interface JobRow {
+  /** «الأيام» as stored */
+  week?: unknown;
   id: string;
   key: string;
   number: number | null;
@@ -66,6 +69,7 @@ const asJob = (j: JobRow): ViewJob => ({
   graceMin: j.graceMin,
   assigneeKey: j.assigneeKey,
   finishedAt: iso(j.finishedAt),
+  ...(runDays(j.week) ? { weekdays: runDays(j.week) } : {}),
   ...(j.recipe ? { recipe: j.recipe } : {}),
   graph: GraphSchema.safeParse(j.graph).data ?? EMPTY,
 });

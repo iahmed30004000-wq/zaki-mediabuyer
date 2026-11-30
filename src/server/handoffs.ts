@@ -17,6 +17,7 @@ import { AGENT_HANDOFF_KINDS, KIND_AR, STATUS_AR, assigneeLabel, canMove, claimG
 import { refuseIfPrivate } from "@/core/push-rows";
 import { stringsIn } from "@/core/lego-push";
 import { cleanBag, cleanItems } from "@/core/run-bag";
+import { dayBlock, dayText } from "@/core/week";
 import { cutLinkFor } from "./reach-guard";
 import { enforceRepeats, loadRuleLikes } from "./run-rules";
 import { isTerminalRun, nodeStatusOnComplete, statusOnComplete } from "@/core/run-state";
@@ -80,7 +81,7 @@ export interface HandoffView {
   kind: HandoffKind;
   kindLabel: string;
   title: string;
-  context: { job?: string; need?: string; lastError?: string; prompt?: string; inputs?: Record<string, string | number>; steps?: { id: string; label: string }[]; how?: string };
+  context: { job?: string; need?: string; lastError?: string; prompt?: string; inputs?: Record<string, string | number>; steps?: { id: string; label: string }[]; day?: string; how?: string };
   assignee: string;
   assigneeLabel: string;
   status: HandoffStatus;
@@ -239,6 +240,8 @@ export async function createHandoff(input: HandoffCreateT, actor: Actor, now = n
   const ref = input.run_ref ?? newRunRef(kind, now, randomBytes(3).toString("hex"));
   const steps = graph.nodes.filter((n) => n.type !== "trigger" && !n.disabled).map((n) => ({ id: n.id, label: n.label }));
   const assignee = input.assignee ?? queueAssignee(wf.assigneeKey);
+  // «الأيام»: what the day of this run adds (or puts in place of the steps) travels with the request
+  const day = dayBlock(wf.week, opts.scheduledFor ?? now);
   const row = await db.handoff.create({
     data: {
       workflowKey: wf.key,
@@ -253,7 +256,8 @@ export async function createHandoff(input: HandoffCreateT, actor: Actor, now = n
         ...(input.prompt ? { prompt: input.prompt } : {}),
         ...(input.inputs ? { inputs: input.inputs } : {}),
         steps,
-        how: `خذها بـ claim_handoff (بيرجّعلك رمز claim)، نفّذ الخطوات وسجّلها بـ log_run (job=${wf.key}, ref=${ref})، وبعدها complete_handoff مع الرمز.`,
+        ...(day ? { day: dayText(day) } : {}),
+        how: `${day ? "اقرا «day» أول: هو شغل هاليوم. " : ""}خذها بـ claim_handoff (بيرجّعلك رمز claim)، نفّذ الخطوات وسجّلها بـ log_run (job=${wf.key}, ref=${ref})، وبعدها complete_handoff مع الرمز.`,
       }),
       assignee,
       createdBy: actorKey(actor),

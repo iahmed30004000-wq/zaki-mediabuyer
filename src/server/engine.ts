@@ -3,6 +3,8 @@
  * `queued` run by the clock or by a press; this takes one at a time, carries its steps out with the owner's model and writes each step on the run — so the
  * task table says what happened. The model gets the assistant's read tools, the replies counts, the task table and `ask_owner`; nothing that writes outside.
  */
+import { dayBlock } from "@/core/week";
+import { withDay } from "@/core/engine";
 import { z } from "zod";
 import { ASK_PER_RUN, brainOf } from "@/core/brain";
 import { askClaude } from "./brain";
@@ -200,7 +202,8 @@ export async function runEngine(now = new Date(), deps: { llm?: Llm; tools?: Too
   };
 
   if (off && !deps.llm) return fail(off);
-  const steps = engineSteps(GraphSchema.parse(wf.graph), wf.description);
+  const day = dayBlock(wf.week, next.scheduledFor ?? now);
+  const steps = withDay(engineSteps(GraphSchema.parse(wf.graph), wf.description), day?.runs ? day : null);
   if (!steps.length) return fail(NO_STEPS);
 
   const cfg = engineConfig();
@@ -208,7 +211,7 @@ export async function runEngine(now = new Date(), deps: { llm?: Llm; tools?: Too
   const model = cfg?.model || (deps.llm ? "test" : pickModel(await serverModels(cfg!).catch(() => [])));
   if (!model) return fail("ما لقيت نموذج DeepSeek على السيرفر — اكتب اسم النموذج (الإعدادات ← الربط ← المحرّك)");
   const tools = deps.tools ?? engineTools(ref, wf.key, now, undefined, brainOf(wf) === "claude_api" ? { id: next.id, jobName: wf.name } : null);
-  const system = engineSystem({ name: wf.name, description: wf.description, rules: await (deps.rules ?? rulesText)(wf.key), today: ammanKey(now) });
+  const system = engineSystem({ name: wf.name, description: day?.topic ? `${wf.description ?? ""}\nموضوع اليوم: ${day.topic}`.trim() : wf.description, rules: await (deps.rules ?? rulesText)(wf.key), today: ammanKey(now) });
   const ctx: ToolCtx = { caller: { id: SITE_DOER, role: "OWNER", demo: false }, now, place: null };
 
   const results: string[] = [];

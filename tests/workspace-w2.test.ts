@@ -18,7 +18,7 @@ vi.mock("@/server/triggers", () => ({ fireEvent: async (e: unknown) => void h.ev
 
 import { logLine, moveRefusal, nextCursorOf, NO_CURSOR, readCard, sinceOf, stageOfCard } from "@/core/workspace-w2";
 import { boardCards, cardLog, forgetDoorCache, linkCard, peopleStats, pullChanges, sendMove } from "@/server/workspace-w2";
-import { saveSetup, teamNumbers } from "@/server/workspace-setup";
+import { saveSetup, SetupSave, teamNumbers } from "@/server/workspace-setup";
 import type { DoorDeps } from "@/server/workspace";
 
 const NOW = new Date("2026-11-30T12:00:00.000Z");
@@ -168,6 +168,10 @@ describe("linking, the log, the numbers", () => {
     expect(x.sent).toHaveLength(2);
     expect(await teamNumbers(null, x.d)).toMatchObject([{ key: "p1", stats: { completed: 3, onTimePercent: null } }]);
     expect(await teamNumbers(["someone"], x.d)).toEqual([]);
+  });
+  it("a column map may leave stages without a column", () => {
+    expect(SetupSave.safeParse({ map: { boardId: "board1", columns: { doing: "colDoing" } } }).success).toBe(true);
+    expect(SetupSave.safeParse({ map: { boardId: "board1", columns: { nonsense: "colDoing" } } }).success).toBe(false);
   });
   it("NEGATIVE: a person is matched only to somebody Workspace lists, and only once", async () => {
     const x = door();

@@ -7,8 +7,9 @@
 import { randomBytes } from "node:crypto";
 import { executorOf } from "@/core/executors";
 import { z } from "zod";
-import type { Prisma, Workflow, WorkflowRun } from "@prisma/client";
+import { Prisma, type Workflow, type WorkflowRun } from "@prisma/client";
 import { nextRuns, isValidCron } from "@/core/cron";
+import { readWeek, runDays, weekdayOf, WeekSchema, type Week } from "@/core/week";
 import { SEED_JOB_META } from "@/core/jobs";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { isHttpsUrl } from "@/core/safe-url";
@@ -200,7 +201,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         actorKey: doneByOf(actor, opts.actorKey),
         site: opts.site,
         endReason: opts.endReason,
-        job: { kind: wf.kind, schedule: wf.schedule, runsAt: wf.runsAt, endsAt: wf.endsAt, graceMin: wf.graceMin },
+        job: { kind: wf.kind, schedule: wf.schedule, runsAt: wf.runsAt, endsAt: wf.endsAt, graceMin: wf.graceMin, weekdays: runDays(wf.week) },
       });
       if (!plan.ok) throw new RunRefused(plan.error);
 
@@ -261,6 +262,8 @@ export interface WorkflowCard {
   updatedAt: string;
   graph: WfGraph;
   nextRun: string | null;
+  /** «الأيام», when the task has them */
+  week?: Week | null;
   lastRun: RunView | null;
   /** a run that is going on right now (started in the last 6 hours and not finished) */
   live: RunView | null;
@@ -296,6 +299,14 @@ export interface WorkflowCard {
 }
 
 const LIVE_HOURS = 6;
+
+/** The next moment of a schedule that falls on one of the task's days. */
+function nextOnItsDays(schedule: string, days: number[] | null, now: Date): Date | undefined {
+  return days ? nextRuns(schedule, now, 200, 15).find((d) => days.includes(weekdayOf(d))) : nextRuns(schedule, now, 1)[0];
+}
+
+/** Every sentence of «الأيام», for the privacy check. */
+const weekTexts = (w: Week): string[] => [...Object.values(w.days).flatMap((d) => [d?.text ?? "", ...(d?.steps ?? [])]), ...(w.topics?.list ?? [])];
 
 /**
  * Every workflow with its last run, the run that is moving now, and when it runs next (the Amman clock). A fixed number of queries whatever the number of
@@ -333,7 +344,8 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       version: w.version,
       updatedAt: w.updatedAt.toISOString(),
       graph: graph.success ? graph.data : { nodes: [], edges: [] },
-      nextRun: w.enabled && w.schedule && isValidCron(w.schedule) ? (nextRuns(w.schedule, now, 1)[0]?.toISOString() ?? null) : null,
+      nextRun: w.enabled && w.schedule && isValidCron(w.schedule) ? (nextOnItsDays(w.schedule, runDays(w.week), now)?.toISOString() ?? null) : null,
+      week: readWeek(w.week),
       lastRun: last ? runView(last) : null,
       live: live ? runView(live) : null,
       number: w.number,
@@ -391,6 +403,8 @@ export const WorkflowPatch = z
     fallbackKey: z.enum(["claude", "muse", "hermes", "n8n"]).nullable().optional(),
     priority: z.enum(["high", "normal", "low"]).optional(),
     brain: z.enum(["server", "claude_api"]).optional(),
+    /** «الأيام»; null takes them off and the task runs as its schedule says */
+    week: WeekSchema.nullable().optional(),
     graph: GraphSchema.optional(),
     /** LEGO · L14: the start piece is an event («لما …»): set it, or null to take it off (the job then has the clock `schedule`/`kind` this patch gives) */
     event: z.object({ on: z.string().trim().max(30), detail: z.string().trim().max(80).optional() }).strict().nullable().optional(),
@@ -448,7 +462,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     if (patch.schedule) throw new RunRefused("المرة الوحدة ما إلها جدول");
   }
   if (patch.schedule && !isValidCron(patch.schedule)) throw new RunRefused("schedule: الجدولة لازم cron من 5 خانات (دقيقة ساعة يوم شهر يوم-بالأسبوع)");
-  const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, ...(patch.graph ? graphTexts(patch.graph) : []));
+  const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, ...(patch.graph ? graphTexts(patch.graph) : []), ...(patch.week ? weekTexts(patch.week) : []));
   if (refusal) throw new RunRefused(refusal);
   // one of the five executors is in the team from the moment a task is given to it
   const exec = patch.assigneeKey ? executorOf(patch.assigneeKey) : undefined;
@@ -507,6 +521,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.fallbackKey !== undefined ? { fallbackKey: patch.fallbackKey } : {}),
           ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
           ...(patch.brain !== undefined ? { brain: patch.brain } : {}),
+          // a change of days is a change of time: nothing before it reads «فاتت»
+          ...(patch.week !== undefined ? { week: patch.week === null ? Prisma.DbNull : json(patch.week), ...(JSON.stringify(runDays(patch.week)) !== JSON.stringify(runDays(before.week)) ? { scheduleChangedAt: now } : {}) } : {}),
           ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : {}),
           ...(patch.archived === undefined ? {} : { archivedAt: patch.archived ? new Date() : null }),
         },
