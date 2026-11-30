@@ -306,7 +306,7 @@ describe("P3-3 · mapGoals", () => {
     const d = mapGoals({ goals: [goalView(), goalView({ key: "orders", counts: "confirmed", unit: null, name: "طلبات مؤكدة", reading: { reached: null, expected: null, left: null, neededPerDay: null, perDay: null, daysLeft: 4.9, fraction: null, state: "unknown", bounds } })], now: NOW });
     expect(d.goals[0]).toMatchObject({ id: "likes", per: "أسبوعي", target: "5000", unit: "لايك", on: "كل المنتجات", got: 1180, ifb: "اقترح خطة", key: "likes", counts: "likes" });
     expect(d.goals[0]!.calc).toMatchObject({ st: "behind", got: 1180, exp: 1500, T: 5000, P: 7 });
-    expect(d.goals[0]!.calc!.line).toBe("لازم 780 لايك باليوم، وإحنا على 562");
+    expect(d.goals[0]!.calc!.line).toBe("لازم 780 باليوم، وإحنا على 562");
     expect(d.goals[1]).toMatchObject({ got: null, unit: "طلبات مؤكدة" });
     expect(d.goals[1]!.calc).toMatchObject({ st: "unknown", got: null, pct: 0, line: "—" });
     expect(d.canEdit).toBeUndefined();
@@ -367,7 +367,7 @@ describe("P3-3 · the screens render the mockup's markup", () => {
     expect(html).toContain("متأخرين");
     expect(html).toContain('class="bar"');
     expect(html).toContain("<s ");
-    expect(html).toContain("لازم 780 لايك باليوم، وإحنا على 562");
+    expect(html).toContain("لازم 780 باليوم، وإحنا على 562");
     expect(html).toContain("وإذا تأخرنا:");
     expect(html).toContain("كيف نوصل؟");
     expect(html).toContain("هدف</button>");

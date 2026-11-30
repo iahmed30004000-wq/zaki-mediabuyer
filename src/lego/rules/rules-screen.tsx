@@ -101,6 +101,7 @@ export function LegoRulesScreen({
   ctx,
   actors = EMPTY_ACTORS,
   canEdit,
+  catches: fed,
   children,
 }: {
   rules: RuleView[];
@@ -108,6 +109,8 @@ export function LegoRulesScreen({
   ctx?: PieceContext;
   actors?: RuleActor[];
   canEdit: boolean;
+  /** A SEAM FOR THE DEV HARNESS ONLY (`/dev/parity/*`): when given, the screen reads the rule catches from here and never asks the network. Production pages leave it out. */
+  catches?: RuleCatchesLive;
   /** what goes under the rules inside the page (the goals section) */
   children?: ReactNode;
 }) {
@@ -126,12 +129,13 @@ export function LegoRulesScreen({
   const live = useQuery({
     queryKey: ["rule-catches"],
     queryFn: fetchCatches,
-    enabled: anyOn,
+    enabled: anyOn && !fed,
     staleTime: 4_000,
     refetchInterval: POLL_MS,
     refetchIntervalInBackground: false,
   });
-  const data = useMemo(() => mapRules({ rules: rows, jobs, ctx, actors, catches: live.data?.today }), [rows, jobs, ctx, actors, live.data?.today]);
+  const liveData = fed ?? live.data;
+  const data = useMemo(() => mapRules({ rules: rows, jobs, ctx, actors, catches: liveData?.today }), [rows, jobs, ctx, actors, liveData?.today]);
   const RS: Record<string, RuleShape> = useMemo(() => (Object.keys(data.RS).length ? data.RS : ruleShapes(ctx)), [data.RS, ctx]);
   const taskName = (id: string) => jobs.find((j) => j.key === id)?.name ?? id;
 
@@ -143,7 +147,7 @@ export function LegoRulesScreen({
   const [caught, setCaught] = useState<Record<string, string>>({});
   const [ticked, setTicked] = useState<string | null>(null);
   useEffect(() => {
-    const d = live.data;
+    const d = liveData;
     if (!d) return;
     const news = freshCatches(d.catches, Date.parse(d.now), played.current);
     if (!news.length) return;
@@ -165,12 +169,12 @@ export function LegoRulesScreen({
       later(() => setCaught((m) => (m[rule.id] === c.id ? without(m, rule.id) : m)), CAUGHT_MS);
     }
     setTicked(news[news.length - 1]!.id);
-  }, [live.data]);
+  }, [liveData]);
   useEffect(() => {
     const all = timers.current;
     return () => all.forEach((t) => window.clearTimeout(t));
   }, []);
-  const newest = live.data?.catches[0] ?? null;
+  const newest = liveData?.catches[0] ?? null;
   const tickNew = !!newest && ticked === newest.id;
 
   // the counter rolls when today's number changes

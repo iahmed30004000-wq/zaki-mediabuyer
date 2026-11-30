@@ -66,6 +66,9 @@ export interface GoalsAdapterInput {
   edit?: GoalEditing;
 }
 
+/** «وإذا تأخرنا»: the mockup's words (data.js:239 `GIF`; the site's own `IF_BEHIND_AR` says «نبّهني» only). */
+const IF_BEHIND_WORDS: Record<GoalIfBehind, string> = { ...IF_BEHIND_AR, notify: "نبّهني بس" };
+
 const COL: Record<string, RuleCol> = { red: "no", green: "yes", gold: "ask" };
 const pad = (n: number) => String(n).padStart(2, "0");
 const clock = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
@@ -81,12 +84,22 @@ function shown(spec: SlotSpec, raw: string | null, display: string): string {
   return display;
 }
 
+/** «تكلفة الطلب أكتر من 5$»: the thing, the way, the number. */
+const COND_WORDS = /^(.+?)\s+(أكتر من|أقل من)\s+(.+)$/;
+
 /** A sentence cut into strings and chips (`Seg` + the site's slot). */
 function segsOf(line: Line): Array<string | SegX> {
   const out: Array<string | SegX> = [];
   for (const s of line) {
     if (s.t === "text") out.push(s.text);
-    else
+    else if (s.slot.type === "cond" && COND_WORDS.test(shown(s.slot, s.value, s.display))) {
+      // the mockup draws a number test as three words (`C('تكلفة الطلب')` `C('أكتر من')` `C('5$')`, data.js:231): three chips, each opens the same test
+      const [, what, op, num] = COND_WORDS.exec(shown(s.slot, s.value, s.display))!;
+      [what!, op!, num!].forEach((v, i) => {
+        if (i) out.push(" ");
+        out.push({ v, c: 1, slot: s.slot.key, spec: s.slot, raw: s.value });
+      });
+    } else
       out.push({
         v: shown(s.slot, s.value, s.display),
         ...(s.slot.type === "pick" && s.slot.options ? { o: [...s.slot.options] } : {}),
@@ -206,6 +219,9 @@ function calcOf(g: GoalView, now: Date): GoalCalcX {
   // the line: the site's own pace line («لازم 620 باليوم، وإحنا على 540»); a daily goal says what is left of the day, like the mockup
   let line = paceLine(r, g.unit, g.counts);
   if (g.period === "day" && st !== "done" && st !== "unknown" && r.left !== null) line = `باقي ${fmtN(r.left)} لآخر اليوم`;
+  // the mockup's own words (app.js:146 `goalH`): the unit is already in the chip above, the numbers are whole, and a goal that is reached says «خلص الهدف قبل وقته»
+  if (st === "done") line = "خلص الهدف قبل وقته";
+  else if (line && st !== "unknown" && r.neededPerDay !== null && g.period !== "day") line = `لازم ${fmtN(Math.round(r.neededPerDay))} باليوم${r.perDay === null ? "" : `، وإحنا على ${fmtN(Math.round(r.perDay))}`}`;
   if (st === "unknown") line = DASH;
   else if (!line && r.reached !== null) line = `الحالي ${fmtN(r.reached)}`;
   return {
@@ -231,7 +247,7 @@ export function goalOf(g: GoalView, now: Date): GoalRow {
     on: scopeWord(g.scope),
     got: g.reading.reached,
     el: calc.el,
-    ifb: IF_BEHIND_AR[g.ifBehind as GoalIfBehind] ?? "…",
+    ifb: IF_BEHIND_WORDS[g.ifBehind as GoalIfBehind] ?? "…",
     key: g.key,
     name: g.name,
     counts: g.counts,

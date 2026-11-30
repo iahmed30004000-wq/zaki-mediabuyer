@@ -6,6 +6,7 @@
 import { FAMILIES, FREE_PIECE, NEXT, PIECES, pieceBlurb, pieceVerb, type FamilyKey, type PieceDef, type SlotSpec } from "@/core/pieces";
 import type { Fam, FamMap, Kind, KindMap, NextMap, PickSlot, SentencePart, Service, SlotDef, SysMap, WhoSlot } from "../types";
 import { FREE_ICON, kindIcon, sysIcon } from "./icons";
+import { MOCKUP_WORDS } from "./mockup-words";
 
 const FAM_ICON: Record<FamilyKey, string> = { get: "tray-arrow-down", proc: "faders", ai: "sparkle", flow: "signpost", ppl: "users-three", out: "paper-plane-tilt" };
 
@@ -48,9 +49,9 @@ function kindOf(def: PieceDef): Kind {
   const k: Kind = {
     f: def.family as FamilyKey,
     ic: kindIcon(def.key),
-    v: pieceVerb(def.key),
-    g: pieceVerb(def.key),
-    h: pieceBlurb(def.key),
+    v: MOCKUP_WORDS[def.key]?.v ?? pieceVerb(def.key),
+    g: MOCKUP_WORDS[def.key]?.g ?? pieceVerb(def.key),
+    h: MOCKUP_WORDS[def.key]?.h ?? pieceBlurb(def.key),
     s: parts,
   };
   if (def.cap) k.sv = def.cap as Service;

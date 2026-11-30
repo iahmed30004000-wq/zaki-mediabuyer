@@ -6,7 +6,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { iconByName } from "@/components/ui/piece-icons";
 import type { WorldSnapshot } from "@/core/world";
 import { CameraControls } from "./camera-controls";
-import { WorldCredits } from "./credits";
 import { WorldFallback } from "./fallback";
 import type { WorldHost } from "./host";
 import { ASSETS } from "./assets";
@@ -101,7 +100,6 @@ export function World3D({ initial, onRoom, onDesk, live = true }: { initial: Wor
     return (
       <div className="space-y-2">
         <WorldFallback world={world} {...(onRoom ? { onRoom } : {})} {...(onDesk ? { onDesk } : {})} />
-        <WorldCredits />
       </div>
     );
   return (
@@ -110,7 +108,6 @@ export function World3D({ initial, onRoom, onDesk, live = true }: { initial: Wor
         <CameraControls host={host} />
         {mode === "loading" ? <p className="absolute inset-0 grid place-items-center text-base text-fg-muted">عم نجهّز المكتب…</p> : null}
       </div>
-      <WorldCredits />
     </div>
   );
 }

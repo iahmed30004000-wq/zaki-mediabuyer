@@ -13,7 +13,7 @@
  *    (`@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){…}}`) is dropped: the site's theme comes from the owner's cookie, never from the OS.
  *  - `html,body{height:100%}` / `body{…overflow:hidden}` → `.lego{min-height:100%}` and no `overflow:hidden`: the root is a <div> inside the site's page, which scrolls itself.
  *  - `--font` starts with `var(--font-baloo)` (the next/font face of src/lego/font.ts) and keeps the mockup's stack after it.
- *  - a short block at the END (`SITE_ADAPT`) paints the root with `--floor` (what the mockup shows inside its `#app` column; the mockup's `body` colour only shows beside that column on a desktop), and undoes two global rules of the site that would otherwise reach into `.lego`: titles wear the display face (`h1,h2,h3{font-family:var(--font-display)}` in globals.css; the mockup's
+ *  - a short block at the END (`SITE_ADAPT`) paints the root with `--floor` (what the mockup shows inside its `#app` column; the mockup's `body` colour only shows beside that column on a desktop), and undoes the global rules of the site (the body's letter-spacing / text-rendering / font smoothing, and two more) that would otherwise reach into `.lego`: titles wear the display face (`h1,h2,h3{font-family:var(--font-display)}` in globals.css; the mockup's
  *    titles inherit the page face) and the site's focus ring (a Tailwind `ring` on `*:focus-visible`; the mockup has only its own 3px outline).
  *  - the keyframes `pulse` and `spin` are named `lego-pulse` / `lego-spin` (the other names stay): Tailwind emits keyframes with those two names, and keyframes are global.
  */
@@ -33,6 +33,10 @@ export const SITE_ADAPT = `
 /* the site's globals, undone inside .lego (scripts/lego-css.ts · SITE_ADAPT) */
 .lego{background:var(--floor)}
 .lego h1,.lego h2,.lego h3{font-family:inherit}
+/* the site's body tightens the letters (-0.011em), asks for legibility kerning and smooths the glyphs; the mockup's text is plain: the same face laid out the same way */
+.lego{letter-spacing:normal;text-rendering:auto;-webkit-font-smoothing:auto;-moz-osx-font-smoothing:auto}
+/* the mockup's icon «flash of light» (.flash{opacity:0;background:#fff}) shares its class name with the rules strip's green flash (.rlive.flash): the strip would stay invisible after its first flash */
+.lego .rlive.flash{opacity:1;background:var(--paper)}
 .lego :focus-visible{--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000}
 /* the mockup draws its sheet, scrim and toast inside a phone-sized frame (position:absolute); on the site the frame is the window */
 .lego #scrim,.lego #sheet,.lego #toast{position:fixed}
@@ -51,6 +55,8 @@ export function scopeSelector(sel: string): string[] {
   if (s === "html" || s === "body") return [".lego"];
   if (/^(?:html|body)(?![\w-])/.test(s)) throw new Error(`lego-css: an unhandled html/body selector «${s}»`);
   if (s === "*") return [".lego", ".lego *"];
+  // the mockup puts `dir="rtl"` on <html>, an ANCESTOR of every rule; here `.lego` carries it itself, so `[dir=rtl] .x` must match under `.lego[dir=rtl]` too (P6: the rules' scan band sat in the middle of the card)
+  if (s.startsWith("[dir=rtl]")) return [`.lego ${s}`, `.lego${s}`];
   return [`.lego ${s}`];
 }
 

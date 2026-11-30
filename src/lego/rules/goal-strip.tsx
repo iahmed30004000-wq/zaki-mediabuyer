@@ -25,7 +25,7 @@ type Sheet =
   | null;
 
 const IFB: [string, string][] = [
-  ["notify", "نبّهني"],
+  ["notify", "نبّهني بس"],
   ["plan", "اقترح خطة"],
   ["task", "شغّل مهمة"],
 ];
@@ -225,11 +225,24 @@ export function GoalStrip({ goals }: { goals: LegoGoals }) {
       <div key={g.id} className={`gl${cls ? ` ${cls}` : ""}`} style={off ? { opacity: 0.6 } : undefined}>
         <div className="gl-tx">
           <b>هدف</b> {chip("per", g.per)}، نوصل {chip("target", g.target)} {chip("unit", g.unit)} على {chip("on", g.on, !sited)}
+        </div>
+        <div className="gl-n">
+          <b>{c.got === null ? DASH : fmtN(c.got)}</b>
+          <span>من {fmtN(c.T)}</span>
+          <span className={`pill${cls ? ` ${cls}` : ""}`}>{off ? "موقّف" : word}</span>
+        </div>
+        <div className="bar" role="img" aria-label={c.got === null ? "الرقم مش معروف" : `وصلنا ${Math.round(c.pct)} بالمية`}>
+          <i style={{ width: `${c.pct}%` }} />
+          {c.exp !== null ? <s style={{ insetInlineStart: `${c.epct}%` }} /> : null}
+        </div>
+        <p className="gl-l">{c.line}</p>
+        <div className="gl-f">
+          <span className="tl">وإذا تأخرنا: {chip("ifb", g.ifb)}</span>
           {editable ? (
             <button
               type="button"
               className="mini"
-              style={{ marginInlineStart: 6, padding: "3px 10px" }}
+              style={{ padding: "3px 10px" }}
               aria-label="تعديل الهدف"
               onClick={() =>
                 setSheet({
@@ -244,19 +257,6 @@ export function GoalStrip({ goals }: { goals: LegoGoals }) {
               <Icon n="pencil-simple" />
             </button>
           ) : null}
-        </div>
-        <div className="gl-n">
-          <b>{c.got === null ? DASH : fmtN(c.got)}</b>
-          <span>من {fmtN(c.T)}</span>
-          <span className={`pill${cls ? ` ${cls}` : ""}`}>{off ? "موقّف" : word}</span>
-        </div>
-        <div className="bar" role="img" aria-label={c.got === null ? "الرقم مش معروف" : `وصلنا ${Math.round(c.pct)} بالمية`}>
-          <i style={{ width: `${c.pct}%` }} />
-          {c.exp !== null ? <s style={{ insetInlineStart: `${c.epct}%` }} /> : null}
-        </div>
-        <p className="gl-l">{c.line}</p>
-        <div className="gl-f">
-          <span className="tl">وإذا تأخرنا: {chip("ifb", g.ifb)}</span>
           {editable && c.st !== "done" ? (
             <button type="button" className="mini ok" onClick={() => void ghow(g)}>
               <Icon n="magic-wand" />

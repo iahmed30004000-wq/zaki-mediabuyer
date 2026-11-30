@@ -489,7 +489,7 @@ html.dark .lego,html[data-theme="dark"] .lego{
 .lego .pc .scanw i{position:absolute;top:0;bottom:0;width:38%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);transform:translateX(-120%);animation:scan 5.5s ease-in-out infinite}
 .lego .chain.rules .pc:nth-child(2n) .scanw i{animation-delay:1.4s}.lego .chain.rules .pc:nth-child(3n) .scanw i{animation-delay:2.7s}.lego .chain.rules .pc:nth-child(5n) .scanw i{animation-delay:3.9s}
 @keyframes scan{0%,55%{transform:translateX(-120%)}100%{transform:translateX(300%)}}
-.lego [dir=rtl] .pc .scanw i{right:auto;left:0}
+.lego [dir=rtl] .pc .scanw i,.lego[dir=rtl] .pc .scanw i{right:auto;left:0}
 .lego .pc.caught{animation:caughtr .7s ease-out}
 @keyframes caughtr{0%{box-shadow:0 4px 0 var(--fd),0 0 0 0 rgba(255,255,255,.9)}100%{box-shadow:0 4px 0 var(--fd),0 0 0 16px rgba(255,255,255,0)}}
 .lego .pc.caught .pc-ic{animation:grabic .7s ease-in-out}
@@ -635,6 +635,10 @@ html.dark .lego,html[data-theme="dark"] .lego{
 /* the site's globals, undone inside .lego (scripts/lego-css.ts · SITE_ADAPT) */
 .lego{background:var(--floor)}
 .lego h1,.lego h2,.lego h3{font-family:inherit}
+/* the site's body tightens the letters (-0.011em), asks for legibility kerning and smooths the glyphs; the mockup's text is plain: the same face laid out the same way */
+.lego{letter-spacing:normal;text-rendering:auto;-webkit-font-smoothing:auto;-moz-osx-font-smoothing:auto}
+/* the mockup's icon «flash of light» (.flash{opacity:0;background:#fff}) shares its class name with the rules strip's green flash (.rlive.flash): the strip would stay invisible after its first flash */
+.lego .rlive.flash{opacity:1;background:var(--paper)}
 .lego :focus-visible{--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000}
 /* the mockup draws its sheet, scrim and toast inside a phone-sized frame (position:absolute); on the site the frame is the window */
 .lego #scrim,.lego #sheet,.lego #toast{position:fixed}

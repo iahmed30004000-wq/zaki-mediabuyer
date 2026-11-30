@@ -1,0 +1,190 @@
+{
+  "threshold": 0.02,
+  "tolerance": 10,
+  "radius": 1,
+  "view": {
+    "width": 390,
+    "height": 844
+  },
+  "at": "2026-11-09T23:24:00.000Z",
+  "screens": [
+    {
+      "screen": "office",
+      "theme": "light",
+      "ratio": 0.003428954275591065,
+      "percent": "0.34%",
+      "strictPercent": "0.38%",
+      "differing": 5466,
+      "counted": 1594072,
+      "masked": 209288,
+      "mockup": {
+        "width": 390,
+        "height": 4624
+      },
+      "site": {
+        "width": 390,
+        "height": 4624
+      },
+      "masks": [
+        "the map: the mockup's is a three.js canvas (cdnjs, not reachable from the sandbox) or a flat drawing, the site's is the 3D world; both are replaced by the same grey block and that block is left out of the count",
+        "the line under the map: the mockup writes who walks where from its own timers and `Math.random`, the site writes what the world snapshot says; both show «الكل بمكانه هلق» and are left out of the count"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "office",
+      "theme": "dark",
+      "ratio": 0.0034126438454473826,
+      "percent": "0.34%",
+      "strictPercent": "0.37%",
+      "differing": 5440,
+      "counted": 1594072,
+      "masked": 209288,
+      "mockup": {
+        "width": 390,
+        "height": 4624
+      },
+      "site": {
+        "width": 390,
+        "height": 4624
+      },
+      "masks": [
+        "the map: the mockup's is a three.js canvas (cdnjs, not reachable from the sandbox) or a flat drawing, the site's is the 3D world; both are replaced by the same grey block and that block is left out of the count",
+        "the line under the map: the mockup writes who walks where from its own timers and `Math.random`, the site writes what the world snapshot says; both show «الكل بمكانه هلق» and are left out of the count"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "tasks",
+      "theme": "light",
+      "ratio": 0.00018264354363939426,
+      "percent": "0.02%",
+      "strictPercent": "0.02%",
+      "differing": 103,
+      "counted": 563940,
+      "masked": 19890,
+      "mockup": {
+        "width": 390,
+        "height": 1497
+      },
+      "site": {
+        "width": 390,
+        "height": 1459
+      },
+      "masks": [
+        "«رجّع المثال متل ما كان» is the mockup's own reset of its sample data (it keeps its state in the browser); the site has no such button"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "tasks",
+      "theme": "dark",
+      "ratio": 0.0001507252544596943,
+      "percent": "0.02%",
+      "strictPercent": "0.02%",
+      "differing": 85,
+      "counted": 563940,
+      "masked": 19890,
+      "mockup": {
+        "width": 390,
+        "height": 1497
+      },
+      "site": {
+        "width": 390,
+        "height": 1459
+      },
+      "masks": [
+        "«رجّع المثال متل ما كان» is the mockup's own reset of its sample data (it keeps its state in the browser); the site has no such button"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "builder",
+      "theme": "light",
+      "ratio": 0.012281990086286028,
+      "percent": "1.23%",
+      "strictPercent": "1.40%",
+      "differing": 6021,
+      "counted": 490230,
+      "masked": 0,
+      "mockup": {
+        "width": 390,
+        "height": 1257
+      },
+      "site": {
+        "width": 390,
+        "height": 1257
+      },
+      "masks": [
+        "«آخر التشغيلات» and «كل التشغيلات والنتائج» (the task's last runs, and the link to all of them) are the site's own and sit under the chain; the mockup has no run history, so they are taken out of the page before the shot"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "builder",
+      "theme": "dark",
+      "ratio": 0.012265671215551884,
+      "percent": "1.23%",
+      "strictPercent": "1.40%",
+      "differing": 6013,
+      "counted": 490230,
+      "masked": 0,
+      "mockup": {
+        "width": 390,
+        "height": 1257
+      },
+      "site": {
+        "width": 390,
+        "height": 1257
+      },
+      "masks": [
+        "«آخر التشغيلات» and «كل التشغيلات والنتائج» (the task's last runs, and the link to all of them) are the site's own and sit under the chain; the mockup has no run history, so they are taken out of the page before the shot"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "rules",
+      "theme": "light",
+      "ratio": 0.00035564083183130805,
+      "percent": "0.04%",
+      "strictPercent": "0.04%",
+      "differing": 367,
+      "counted": 1031940,
+      "masked": 307320,
+      "mockup": {
+        "width": 390,
+        "height": 2659
+      },
+      "site": {
+        "width": 390,
+        "height": 3434
+      },
+      "masks": [
+        "«أهدافنا» sits under the rules on the site (the «+ هدف» of the office leads here and every goal is edited here); the mockup's rules screen has no goals, so the part is left out of the count"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "rules",
+      "theme": "dark",
+      "ratio": 0.00034401224877415355,
+      "percent": "0.03%",
+      "strictPercent": "0.04%",
+      "differing": 355,
+      "counted": 1031940,
+      "masked": 307320,
+      "mockup": {
+        "width": 390,
+        "height": 2659
+      },
+      "site": {
+        "width": 390,
+        "height": 3434
+      },
+      "masks": [
+        "«أهدافنا» sits under the rules on the site (the «+ هدف» of the office leads here and every goal is edited here); the mockup's rules screen has no goals, so the part is left out of the count"
+      ],
+      "pass": true
+    }
+  ]
+}

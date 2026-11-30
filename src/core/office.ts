@@ -139,6 +139,8 @@ export interface DeskView {
   silent: boolean;
   lastSeenAt: string | null;
   deskOrder: number | null;
+  /** a colour for his character (`#RRGGBB`) when the source knows one; the site's own desks leave it out and take the colour of their tone (only the parity harness sets it, src/lego/fixtures) */
+  color?: string;
 }
 export interface Room {
   key: string;
