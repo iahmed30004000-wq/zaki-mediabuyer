@@ -38,7 +38,10 @@ export async function POST(req: Request, { params: paramsP }: { params: Promise<
     const body = (await req.json().catch(() => null)) as { value?: unknown } | null;
     const parsed = schema.safeParse(body?.value);
     if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "القيمة مش صحيحة");
-    if (isDemo(process.env)) return NextResponse.json({ ok: true, demo: true });
+    // On the demo nothing is saved — except the demo switch of a production site: it is a real row, and the only way out of the demo (D122).
+    // A dev / test server's demo (from its environment) keeps saving nothing.
+    const leavingOrEntering = key === "demo.enabled" && process.env.NODE_ENV === "production";
+    if (isDemo(process.env) && !leavingOrEntering) return NextResponse.json({ ok: true, demo: true });
     const version = await setSetting(key, parsed.data, caller.id);
     if (key === "demo.enabled") rememberDemoSwitch(parsed.data === true);
     return NextResponse.json({ ok: true, version });
