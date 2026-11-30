@@ -14,6 +14,11 @@ import type { Slots } from "@/core/pieces";
 import type { WfNode } from "@/core/workflow";
 import { loadNumbers } from "@/lib/numbers-view";
 import { metricLabel } from "@/lib/glossary";
+import { connectedFrom, missingConnection, type ConnKey } from "@/core/connected";
+import { driveFromEnv } from "@/adapters/drive";
+import { SheetsError, appendRows, parseRef, readRows } from "@/adapters/sheets";
+import { refuseIfPrivate } from "@/core/push-rows";
+import type { Item } from "@/core/run-bag";
 import { db } from "./db";
 import { createNotification } from "./notify";
 
@@ -33,6 +38,8 @@ export type AdapterResult = { ok: true; note: string; bag?: Bag } | { ok: false;
 export type Adapter = (c: AdapterCtx) => Promise<AdapterResult>;
 export interface AdapterDef {
   run: Adapter;
+  /** the connection this piece needs (a system the owner links in «الإعدادات ← الربط») — when it is not made the piece says «ناقصها ربط» and goes to its fallback */
+  needs?: (slots: Slots) => ConnKey | null;
   /** can the site carry out THIS piece with these words? (default yes) */
   supports?: (slots: Slots) => boolean;
 }
@@ -227,7 +234,73 @@ const match: AdapterDef = {
   },
 };
 
-export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match };
+// ───────────────────────────── Google Sheets (L18) ─────────────────────────────
+
+const onSheets = (s: Slots) => s.sys === "sheets";
+/** The ref of an object of a system for a capability (a sheet's id): what the owner named it, or an id he typed himself. */
+async function refOf(system: string, capability: string, what: string): Promise<string | null> {
+  const row = await db.systemObject.findFirst({ where: { system, capability, label: what, active: true } });
+  if (row?.ref) return row.ref;
+  return parseRef(what) ? what : null;
+}
+const numeric = (v: string): string | number => (/^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v);
+
+/** «اقرا {what} من الشيت»: the rows of the sheet become items (the first row is the header) — and a list under its name, for the pieces that match against it. */
+const readSheet: AdapterDef = {
+  needs: (s) => (onSheets(s) ? "sheets" : null),
+  supports: (s) => onSheets(s) && !!s.what?.trim(),
+  run: async (c) => {
+    const o = driveFromEnv();
+    if (!o) return refuse(missingConnection("sheets"));
+    const what = c.node.slots?.what ?? "";
+    const ref = await refOf("sheets", "read", what);
+    if (!ref) return refuse(`«${what}» ما إله رابط — ضيفه بأغراض النظام «Google Sheets»`);
+    try {
+      const { rows } = await readRows(o, ref);
+      const items: Item[] = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, numeric(v)])));
+      // a sheet with a customer's name or phone in it is not read: the rows go to a model and to other people
+      const priv = refuseIfPrivate(JSON.stringify(items));
+      if (priv) return refuse(`الشيت «${what}» فيه بيانات زبون أو مفاتيح — ما بنقراه`);
+      return { ok: true, note: `قرينا ${items.length} صف من «${what}»`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items, "الشيت": items } } };
+    } catch (e) {
+      return e instanceof SheetsError ? { ok: false, error: e.message, retryable: e.status === 429 || e.status >= 500 } : { ok: false, error: "ما قدرنا نقرا الشيت", retryable: true };
+    }
+  },
+};
+
+/** «سجّل {what} على الشيت»: the items are added as rows, in the order of the sheet's own header row (nothing is overwritten). */
+const rowsToSheet: AdapterDef = {
+  needs: (s) => (onSheets(s) ? "sheets" : null),
+  supports: (s) => onSheets(s) && !!s.what?.trim(),
+  run: async (c) => {
+    const o = driveFromEnv();
+    if (!o) return refuse(missingConnection("sheets"));
+    const bad = needItems(c);
+    if (bad) return bad;
+    const what = c.node.slots?.what ?? "";
+    const ref = await refOf("sheets", "rows", what);
+    if (!ref) return refuse(`«${what}» ما إله رابط — ضيفه بأغراض النظام «Google Sheets»`);
+    const items = c.bag.items!;
+    const priv = refuseIfPrivate(JSON.stringify(items));
+    if (priv) return refuse(priv);
+    try {
+      const { headers } = await readRows(o, ref).catch(() => ({ headers: [] as string[] }));
+      const cols = headers.length ? headers : [...new Set(items.flatMap((i) => Object.keys(i)))].slice(0, 12);
+      const n = await appendRows(o, ref, items.map((i) => cols.map((h) => i[h] ?? "")));
+      return { ok: true, note: `سجّلنا ${n} صف بـ«${what}»` };
+    } catch (e) {
+      return e instanceof SheetsError ? { ok: false, error: e.message, retryable: e.status === 429 || e.status >= 500 } : { ok: false, error: "ما قدرنا نسجّل بالشيت", retryable: true };
+    }
+  },
+};
+
+export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readSheet, rows: rowsToSheet };
+
+/** Why the site cannot run this piece yet because a connection is not made («ناقصها ربط: …»); null when nothing is missing. */
+export const adapterMissing = (piece: string, slots?: Slots): string | null => {
+  const k = ADAPTERS[piece]?.needs?.(slots ?? {});
+  return k && !connectedFrom(process.env)[k] ? missingConnection(k) : null;
+};
 /** Can the site carry out this piece with these words? (An adapter exists and supports them.) */
 export const adapterSupports = (piece: string, slots?: Slots): boolean => {
   const a = ADAPTERS[piece];

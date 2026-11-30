@@ -63,6 +63,11 @@ async function token(o: DriveOptions): Promise<string> {
   return j.access_token;
 }
 
+/** One call to a Google API with the service account's token (LEGO · L18: Sheets uses the same account; the token's scope covers it). Never returns the token. */
+export async function googleFetch(o: DriveOptions, url: string, init: RequestInit = {}): Promise<Response> {
+  return (o.fetch ?? fetch)(url, { ...init, headers: { authorization: `Bearer ${await token(o)}`, ...(init.headers ?? {}) } });
+}
+
 async function call<T>(o: DriveOptions, pathAndQuery: string, init: RequestInit = {}): Promise<T> {
   const res = await (o.fetch ?? fetch)(`${API}${pathAndQuery}`, { ...init, headers: { authorization: `Bearer ${await token(o)}`, ...(init.headers ?? {}) } });
   if (!res.ok) throw new Error(`Drive ${pathAndQuery.split("?")[0]} answered ${res.status}`);

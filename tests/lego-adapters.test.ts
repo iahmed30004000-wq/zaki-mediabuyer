@@ -69,8 +69,8 @@ describe("which pieces the site runs", () => {
     expect(adapterSupports("dedupe", { against: "شي تاني" })).toBe(false);
     expect(adapterSupports("dedupe", { against: "آخر 30 يوم" })).toBe(true);
     expect(adapterSupports("split", { actors: "a,b", how: "كلمة غريبة" })).toBe(false);
-    expect(adapterSupports("read", { sys: "sheets" })).toBe(false);
-    expect(Object.keys(ADAPTERS).sort()).toEqual(["calc", "compare", "count", "dedupe", "filter", "match", "name", "notify", "split", "top"]);
+    expect(adapterSupports("read", { sys: "orders" })).toBe(false);
+    expect(Object.keys(ADAPTERS).sort()).toEqual(["calc", "compare", "count", "dedupe", "filter", "match", "name", "notify", "read", "rows", "split", "top"]);
   });
 });
 

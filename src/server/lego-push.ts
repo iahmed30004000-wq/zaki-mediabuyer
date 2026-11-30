@@ -86,11 +86,11 @@ export async function pushSystems(input: PushSystemsInputT, actor: Actor): Promi
       }
       named.add(`${o.capability}|${o.label}`);
       const there = await db.systemObject.findFirst({ where: { system: s.key, capability: o.capability, label: o.label } });
-      const w = { permission: o.permission ?? there?.permission ?? "green", active: o.active ?? there?.active ?? true };
+      const w = { permission: o.permission ?? there?.permission ?? "green", active: o.active ?? there?.active ?? true, ref: o.ref ?? there?.ref ?? null };
       if (!there) {
         objects.created++;
         if (!dryRun) await db.systemObject.create({ data: { system: s.key, capability: o.capability, label: o.label, ...w } });
-      } else if (there.permission !== w.permission || there.active !== w.active) {
+      } else if (there.permission !== w.permission || there.active !== w.active || (there.ref ?? null) !== w.ref) {
         objects.updated++;
         if (!dryRun) await db.systemObject.update({ where: { id: there.id }, data: w });
       } else objects.unchanged++;

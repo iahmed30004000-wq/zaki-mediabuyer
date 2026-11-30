@@ -1448,6 +1448,8 @@ model SystemObject {
   label      String
   permission String   @default("green")
   active     Boolean  @default(true)
+  /// LEGO · L18: where it lives in its system (a spreadsheet's id, a folder's id, a chat's id) — what the site's own adapters read and write; never shown on a screen
+  ref        String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

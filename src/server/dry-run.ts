@@ -7,7 +7,7 @@ import { pieceContext } from "@/core/pieces";
 import { stepOrder, GraphSchema } from "@/core/workflow";
 import { db } from "./db";
 import { loadJob } from "./job-map";
-import { adapterSupports } from "./piece-adapters";
+import { adapterMissing, adapterSupports } from "./piece-adapters";
 import { listSentenceRules } from "./sentence-rules";
 import { loadDoerContext } from "./step-exec";
 
@@ -26,7 +26,7 @@ export async function dryRunJob(key: string): Promise<DryResult | null> {
   const nameOf: Record<string, string> = Object.fromEntries(actors.map((a) => [a.key, a.name]));
   const steps = dryRun(
     stepOrder(graph),
-    { adapters: adapterSupports, doers, jobAssignee: wf.assigneeKey },
+    { adapters: adapterSupports, missing: adapterMissing, doers, jobAssignee: wf.assigneeKey },
     {
       names: nameOf,
       systems: systems.map((s) => ({ key: s.key, name: s.name, active: s.active })),
