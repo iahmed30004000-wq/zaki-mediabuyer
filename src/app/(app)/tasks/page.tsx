@@ -1,39 +1,49 @@
-import Link from "next/link";
 import { LiveRefresh } from "@/components/tasks/live";
-import { NowLanes } from "@/components/tasks/now-lanes";
-import { SectionTitle } from "@/components/ui/section-title";
+import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
-import { loadNow } from "@/lib/tasks-view";
+import { LegoRoot } from "@/lego";
+import { mapTasks } from "@/lego/adapter";
+import { Frame, TasksScreen } from "@/lego/tasks";
+import { assistantConfigured, externalModelsOff } from "@/server/assistant/config";
 import { currentCaller, requirePage } from "@/server/auth";
-import { taskKeysFor } from "@/server/directory";
+import { loadPieceCatalog } from "@/server/lego";
+import { loadTasksInput } from "./load-list";
 
 export const metadata = { title: "المهام" };
 export const dynamic = "force-dynamic";
 
 /**
- * المهام ← هلق: the lanes — what waits for somebody, what was missed, what is going, what comes today, what the team owes, what finished. (The office, who is working now as desks with
- * «ناطرين قرارك», is «المكتب» since LEGO PARITY · P2.) The page follows what is going on by itself: the live answer every 5 seconds while a run is going.
+ * المهام (LEGO PARITY · P3-2): THE TASKS LIST like the mockup and nothing else — a card per task with the mini chain of its pieces, when it starts, the switch, the state pill and who carries it out. The cards move with the REAL run
+ * (the page follows what is going on by itself: the live answer every 5 seconds while a run goes). The old tabs (هلق · جدول اليوم · كل المهام · النتائج) are not tabs of this page any more: the day board, the whole list, the results and the team's
+ * tasks still open at their own addresses, and each task's page links to them.
  */
 export default async function TasksPage() {
   await requirePage("work.view");
   const me = await currentCaller();
-  const keys = me ? await taskKeysFor(me) : [];
-  const data = await loadNow({ taskKeys: keys });
+  const [input, catalog, assistantOn] = await Promise.all([loadTasksInput(), loadPieceCatalog(), assistantOnNow()]);
+  const data = mapTasks(input);
+  const real = !!me && !me.demo;
   return (
-    <div className="space-y-6">
+    <LegoRoot>
       <LiveRefresh />
-      <section aria-label="الشغل الجاري" className="space-y-4">
-        <SectionTitle hint="الواقف والشغّال والجاي والخالص">الشغل الجاري</SectionTitle>
-        {data.needs > 0 ? (
-          <p role="status" className="text-base font-bold text-warn">
-            {data.needs === 1 ? "مهمة وحدة بدها حدا" : `${data.needs} مهام بدها حدا`}
-          </p>
-        ) : null}
-        <NowLanes data={data} canControl={!!me && !me.demo && can(me.role, "work.control")} />
-        <Link href="/tasks/all" className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">
-          كل المهام
-        </Link>
-      </section>
-    </div>
+      <Frame>
+        <TasksScreen
+          data={data}
+          canControl={real && can(me!.role, "work.control")}
+          owner={real && can(me!.role, "owner_only")}
+          canCreate={!!me && can(me.role, "work.create")}
+          newTask={{ assistantOn, systems: catalog.systems, actors: catalog.actors.map((a) => ({ key: a.key, name: a.name, kind: a.kind })) }}
+        />
+      </Frame>
+    </LegoRoot>
   );
 }
+
+async function assistantOnNow(): Promise<boolean> {
+  try {
+    return !isDemo(process.env) && (await assistantConfigured()) && !externalModelsOff();
+  } catch {
+    return false;
+  }
+}
+
