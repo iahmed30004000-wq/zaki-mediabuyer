@@ -4,6 +4,7 @@
  * Pure types and two tiny helpers. The layout is `world-map.ts`, the walking `world-walk.ts`.
  */
 import { systemColor } from "./world-map";
+import type { OfficeView } from "./office";
 
 /** How often the page asks for the snapshot while the world is on screen and the tab is seen (an outage shows within 5 s; a hidden tab asks for nothing). */
 export const WORLD_POLL_MS = 5000;
@@ -93,6 +94,8 @@ export interface WorldSnapshot {
 export interface WorldAnswer {
   ok: true;
   world: WorldSnapshot;
+  /** the office the snapshot was drawn from (same moment): the office screen writes it into its own cache, so one request feeds the counters, the desk cards and the map */
+  office?: OfficeView;
 }
 
 /** The rooms from the owner's systems (the colour is the site's own for the starter ones). */

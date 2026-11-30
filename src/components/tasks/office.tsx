@@ -11,9 +11,11 @@ import { Input } from "@/components/ui/input";
 import { OfficeRoom } from "@/components/ui/office-room";
 import { PIECE_ICONS } from "@/components/ui/piece-icons";
 import { Tap } from "@/components/ui/tap";
+import { OFFICE_KEY } from "@/core/office-poll";
 import { searchDesks, type DeskView, type OfficeView, type Room } from "@/core/office";
 import type { WorldSnapshot } from "@/core/world";
 import { callJson } from "@/lib/call";
+import { officeQueryOptions } from "@/lib/office-query";
 import { buzz } from "@/lib/haptic";
 import { cn } from "@/lib/utils";
 import { DeskOrderSheet } from "./desk-order-sheet";
@@ -25,25 +27,14 @@ import { OfficeWall } from "./office-wall";
 /** The 3D world is loaded only in the browser (three.js is not part of the page until it is on it). */
 const World3D = dynamic(() => import("@/components/ui/world/world-3d").then((m) => m.World3D), { ssr: false, loading: () => <div className="-mx-2 grid h-40 place-items-center rounded-3xl bg-surface-2 text-base text-fg-muted">عم نجهّز المكتب…</div> });
 
-export const OFFICE_KEY = ["office"] as const;
+export { OFFICE_KEY };
 
-async function fetchOffice(): Promise<OfficeView> {
-  const r = await callJson<OfficeView>("/api/office", { cache: "no-store" });
-  if (!r.ok || !r.data) throw new Error(r.error ?? "ما قدرنا نقرا المكتب");
-  return r.data;
-}
-
-/** The office as the site sees it, kept fresh: every 5 seconds while somebody works, every 20 otherwise, and not at all while the tab is hidden. */
-export function useOffice(initial?: OfficeView, enabled = true) {
-  return useQuery({
-    queryKey: OFFICE_KEY,
-    queryFn: fetchOffice,
-    enabled,
-    ...(initial ? { initialData: initial } : {}),
-    staleTime: 4_000,
-    refetchInterval: (q) => ((q.state.data?.counters.working ?? 0) > 0 ? 5_000 : 20_000),
-    refetchIntervalInBackground: false,
-  });
+/**
+ * The office as the site sees it, kept fresh: every 5 seconds (the same as the world) whoever is working or not, and not at all while the tab is hidden. `followWorld`: the world's own poll (`useWorld`, whose answer carries the office) feeds this
+ * query, so this one never asks by itself: one request every 5 s feeds the counters, the desk cards and the map.
+ */
+export function useOffice(initial?: OfficeView, enabled = true, followWorld = false) {
+  return useQuery(officeQueryOptions({ initial, enabled, followWorld }));
 }
 
 function Counter({ label, n, tone }: { label: string; n: number; tone: "ok" | "warn" | "danger" }) {

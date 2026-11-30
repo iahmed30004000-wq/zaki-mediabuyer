@@ -45,7 +45,7 @@ const counterWord = (n: number, one: string, many: string): string => (n === 1 ?
 
 /**
  * THE OFFICE SCREEN (mockup scene2.js `officeV2`), in the mockup's order: the header with the clock, the three counters, the map («وين كل واحد هلق», the 3D world of the site), «مكتبك» with the decisions waiting at the
- * door, the goals, the agents room and the team room (a station per desk; a tap opens its sheet). Everything comes from the site: the office the site saw (`useOffice`: every 5 s while somebody works, 20 s otherwise, nothing
+ * door, the goals, the agents room and the team room (a station per desk; a tap opens its sheet). Everything comes from the site: the office the site saw (`useOffice`: every 5 s, nothing
  * while the tab is hidden), the world snapshot and the owner's open decisions. The owner also sees «ترتيب» and «مكتب جديد».
  * The screen draws what it is given: the route's client part (src/app/(app)/office) keeps `view` and `world` fresh (`useOffice`, `useWorld`) and hands the 3D world of the site in `renderMap` — src/lego never imports the site's components.
  */
