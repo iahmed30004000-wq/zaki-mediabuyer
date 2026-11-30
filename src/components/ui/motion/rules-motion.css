@@ -1,1 +1,125 @@
-/* LANE W4-rules-motion — the scan sweep over an active rule, `.caught`, the `.grab` chip, the rolling counter, the ticker line. Transform/opacity/light only; off under prefers-reduced-motion. STUB from Phase 0: empty. */
+/*
+ * LANE W4-rules-motion — the rules that scan and catch. Transform / opacity / light only (no scale-pulsing), every colour a theme token, nothing moves under `prefers-reduced-motion: reduce`.
+ * Calm by default: the sweep is a slow pass of light over the icon of a rule that is ON (one pass in 5.5 s, the rest of the time it rests). A catch is real: the screen adds `.caught`
+ * once per catch (never on a timer of its own), shows the `.grab` chip with the real message, and the counter rolls.
+ */
+.rm-sweep {
+  display: none;
+}
+.rm-ring {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* the scan sweep: a band of light passes over the icon, then rests */
+  .rm-sweep {
+    display: block;
+    animation: rm-scan 5.5s ease-in-out infinite;
+    animation-delay: var(--rm-delay, 0s);
+    background: linear-gradient(90deg, transparent, rgb(var(--accent-fg) / 0.28), transparent);
+    transform: translateX(-120%);
+  }
+  @keyframes rm-scan {
+    0%,
+    55% {
+      transform: translateX(-120%);
+    }
+    100% {
+      transform: translateX(300%);
+    }
+  }
+
+  /* a catch: one fast, brighter pass of light, the icon grabs, a ring of light fades */
+  .rm-rule.caught .rm-sweep {
+    animation: rm-scanfast 0.6s ease-out;
+    background: linear-gradient(90deg, transparent, rgb(var(--accent-fg) / 0.6), transparent);
+  }
+  @keyframes rm-scanfast {
+    from {
+      transform: translateX(-120%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+  .rm-rule.caught .rm-ic {
+    animation: rm-grabic 0.7s ease-in-out;
+  }
+  @keyframes rm-grabic {
+    0%,
+    100% {
+      transform: rotate(0);
+    }
+    25% {
+      transform: rotate(-14deg);
+    }
+    55% {
+      transform: rotate(10deg);
+    }
+    80% {
+      transform: rotate(-4deg);
+    }
+  }
+  .rm-ring {
+    display: block;
+    animation: rm-ring 0.8s ease-out forwards;
+  }
+  @keyframes rm-ring {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  /* the chip with the real message: slides in, stays, lifts away */
+  .rm-grab {
+    animation: rm-grab 2.6s ease-in-out forwards;
+  }
+  @keyframes rm-grab {
+    0% {
+      transform: translateX(30px);
+      opacity: 0;
+    }
+    12%,
+    80% {
+      transform: none;
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(-8px);
+      opacity: 0;
+    }
+  }
+
+  /* the counter rolls up when it changes */
+  .rm-roll {
+    animation: rm-roll 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  @keyframes rm-roll {
+    from {
+      transform: translateY(100%);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+
+  /* the ticker line: the new message rises in, a ring of light fades (the ring is drawn only for a catch) */
+  .rm-tick {
+    animation: rm-up 0.4s ease-out;
+  }
+  @keyframes rm-up {
+    from {
+      transform: translateY(14px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
