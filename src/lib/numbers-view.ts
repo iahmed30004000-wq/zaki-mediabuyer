@@ -7,6 +7,10 @@
  * Where a number comes from, in order: what was pushed for the product-day; else what the OMS orders / Meta's archive say;
  * else nothing (null, a dash). A screen is real or it is demo — never both.
  *
+ * Shipping from the OMS (audit A13, D125): «انشحن» counts the orders whose ship date falls on the day (whatever day they came in); «عند المندوب» and «عالق»
+ * are how the orders stand NOW, so only a window that reaches today has them. A delivered order the OMS gave no ship date is delivered, not shipped, and the
+ * screen says so. The OMS sends no quantity: pieces stay a dash.
+ *
  * v6 · P11: every line is a product IN A MARKET (a product seen in two markets is two lines, src/core/markets.ts), and Meta's spend is turned into dollars at
  * the owner's rates before it is added; spend with no rate leaves the line's spend unknown and names the currency. A pushed day carries no market: for a
  * product in two markets it is placed only when nothing else tells that day, and then on the «unknown market» line — never added on top of one market.
@@ -25,6 +29,8 @@ import { loadRates } from "@/server/money";
 import { isDemo } from "@/core/readiness";
 
 const LEVELS = ["ad", "adset", "campaign"] as const;
+/** out with the courier this long with no delivery and no return = «عالق» */
+export const STUCK_DAYS = 7;
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 const add = (a: number | null, b: number | null) => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
@@ -46,6 +52,8 @@ export interface NumbersData {
   missingRates: string[];
   /** products in two markets whose pushed days could not be placed in one (so they are not counted) */
   unplacedPushed: string[];
+  /** delivered orders of this window the OMS gave no ship date: in «تسلّم», not in «انشحن» */
+  deliveredNoShipDate: number;
 }
 
 interface Ads {
@@ -83,17 +91,20 @@ interface PD {
  * windows or days asked of it. `rawOf` sums a product over a window; `ctxOf` is the product's context as it stood on a day (its delivery rate over the 30 days before it, its pieces a day).
  * The arithmetic is src/core/numbers.ts: nothing here computes a number, it only gathers and sums.
  */
-async function gather(spanFrom: string, to: string) {
+async function gather(spanFrom: string, to: string, now: Date) {
   const rules = readRules(await getSetting("campaign.rules"));
   const fx = Number(await getSetting("economics.fx_fee"));
   const gte = new Date(keyMs(spanFrom));
   const lte = new Date(keyMs(to));
 
   const rates = await loadRates();
+  /** the span in Amman days, as the instants of the orders */
+  const span = { gte: new Date(keyMs(spanFrom) - 3 * 3_600_000), lt: new Date(keyMs(to) + 21 * 3_600_000) };
   const [pdRows, spendRows, orderRows, econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket] = await Promise.all([
     db.productDay.findMany({ where: { date: { gte, lte } } }),
     db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte, lte } }, _sum: { spend: true, impressions: true, linkClicks: true, purchases: true } }),
-    db.attributedOrder.findMany({ where: { createdAtOms: { gte: new Date(keyMs(spanFrom) - 3 * 3_600_000), lt: new Date(keyMs(to) + 21 * 3_600_000) }, isFake: false }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true } }),
+    // ONE read of the orders: the ones that came in during the span, the ones shipped during it (whenever they came in), and the ones still out with the courier
+    db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true } }),
     db.productEconomics.findMany(),
     db.campaign.findMany({ select: { metaId: true, productCode: true, parsedMarket: true, account: { select: { market: true, currency: true } } } }),
     db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
@@ -141,7 +152,8 @@ async function gather(spanFrom: string, to: string) {
   const omsDay = new Map<string, { orders: number; confirmed: number; delivered: number; returned: number }>();
   /** `line|day` → currencies of that day's delivered orders with no rate (the truth and the profit cannot stand on them) */
   const orderFx = new Map<string, string[]>();
-  for (const o of orderRows) {
+  const cameIn = orderRows.filter((o) => o.createdAtOms >= span.gte && o.createdAtOms < span.lt);
+  for (const o of cameIn) {
     const day = ammanKey(o.createdAtOms);
     placed.add(`${o.productCode}|${day}`);
     const k = `${markets.keyOf(o.productCode, o.market)}|${day}`;
@@ -153,6 +165,38 @@ async function gather(spanFrom: string, to: string) {
     if (o.status === "delivered") cur.delivered++;
     if (o.status === "returned") cur.returned++;
     omsDay.set(k, cur);
+  }
+
+  // ── the OMS's shipping: orders shipped per day, and how the ones still out stand now ──
+  /** `line|day` → orders that left on that day */
+  const shipDay = new Map<string, number>();
+  /** line → out with the courier now, and out for longer than STUCK_DAYS */
+  const outNow = new Map<string, { out: number; stuck: number }>();
+  // a pushed («mcp») order carries a made-up ship time, so it says nothing about shipping
+  for (const o of orderRows.filter((x) => x.method !== "mcp")) {
+    const line = markets.keyOf(o.productCode, o.market);
+    if (o.shippedAt) {
+      const day = ammanKey(o.shippedAt);
+      if (day >= spanFrom && day <= to) {
+        placed.add(`${o.productCode}|${day}`);
+        shipDay.set(`${line}|${day}`, (shipDay.get(`${line}|${day}`) ?? 0) + 1);
+      }
+    }
+    if (o.status === "shipped") {
+      const cur = outNow.get(line) ?? { out: 0, stuck: 0 };
+      cur.out++;
+      // with no ship date nobody knows how long it has been out
+      if (o.shippedAt && now.getTime() - o.shippedAt.getTime() >= STUCK_DAYS * 86_400_000) cur.stuck++;
+      outNow.set(line, cur);
+    }
+  }
+  const today = ammanKey(now);
+  /** `line|day` of the order → delivered with no ship date */
+  const noShipDate = new Map<string, number>();
+  for (const o of cameIn) {
+    if (o.status !== "delivered" || o.shippedAt || o.method === "mcp") continue;
+    const k = `${markets.keyOf(o.productCode, o.market)}|${ammanKey(o.createdAtOms)}`;
+    noShipDate.set(k, (noShipDate.get(k) ?? 0) + 1);
   }
 
   // ── the product-days Claude pushed ──
@@ -175,7 +219,7 @@ async function gather(spanFrom: string, to: string) {
   }
 
   const econ = new Map(econRows.map((e) => [e.productCode, e]));
-  const keys = new Set<string>([...pd.keys(), ...archive.keys(), ...omsDay.keys()].map((k) => k.split("|")[0]!));
+  const keys = new Set<string>([...[...pd.keys(), ...archive.keys(), ...omsDay.keys(), ...shipDay.keys()].map((k) => k.split("|")[0]!), ...(to >= today ? outNow.keys() : [])]);
 
   /** The currencies with no rate among one line's spend, delivered orders and product prices in a window. */
   const missingIn = (key: string, w: { from: string; to: string }) =>
@@ -205,7 +249,7 @@ async function gather(spanFrom: string, to: string) {
       out.confirmed = add(out.confirmed, row?.confirmed ?? oms?.confirmed ?? null);
       out.rejected = add(out.rejected, row?.rejected ?? null);
       out.cancelled = add(out.cancelled, row?.cancelled ?? null);
-      out.shippedOrders = add(out.shippedOrders, row?.shippedOrders ?? null);
+      out.shippedOrders = add(out.shippedOrders, row?.shippedOrders ?? shipDay.get(`${code}|${d}`) ?? null);
       out.shippedPieces = add(out.shippedPieces, row?.shippedPieces ?? null);
       out.delivered = add(out.delivered, row?.delivered ?? oms?.delivered ?? null);
       out.returned = add(out.returned, row?.returned ?? oms?.returned ?? null);
@@ -226,6 +270,14 @@ async function gather(spanFrom: string, to: string) {
       if (row?.stuck != null) out.stuck = row.stuck;
       if (row?.stockUnits != null) out.stockUnits = row.stockUnits;
     }
+    // how the orders stand now: only for a window that reaches today, and only when nobody pushed a reading
+    const standing = w.to >= today ? outNow.get(code) : undefined;
+    if (standing) {
+      out.outForDelivery ??= standing.out;
+      out.stuck ??= standing.stuck;
+    }
+    // pieces summed over days where some shipments have no quantity would be too few: unknown
+    if (eachDay(w.from, w.to).some((d) => shipDay.has(`${code}|${d}`) && pd.get(`${code}|${d}`)?.shippedPieces == null)) out.shippedPieces = null;
     out.aovRevenue = aovOrders ? aovRev : null;
     out.aovOrders = aovOrders || null;
     out.rejectReasons = reasons;
@@ -261,7 +313,9 @@ async function gather(spanFrom: string, to: string) {
     };
   };
 
-  return { rules, fx, econ, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf };
+  const deliveredNoShipDate = (code: string, w: { from: string; to: string }) => eachDay(w.from, w.to).reduce((n, d) => n + (noShipDate.get(`${code}|${d}`) ?? 0), 0);
+
+  return { rules, fx, econ, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate };
 }
 
 export interface NumbersQuery {
@@ -280,7 +334,7 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
   const prevW = previousRange(range);
   const baseW = baselineWindow(range);
   const spanFrom = [prevW.from, baseW.from, addDays(range.to, -29)].sort()[0]!;
-  const { rules, fx, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf } = await gather(spanFrom, range.to);
+  const { rules, fx, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate } = await gather(spanFrom, range.to, now);
 
   const factor = range.days / baseW.days;
   const parts = [...keys].filter((k) => !market || markets.marketOfKey(k) === market).map((code) => {
@@ -291,7 +345,7 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
     const set = computeSet(cur, ctx);
     // the stock's days of cover: from the pieces shipped a day, else the reading somebody pushed
     if (set.stockCover === null && cover !== null) set.stockCover = cover;
-    const has = [cur, prev, avg].some((r) => r.metaSpend !== null || !!r.fxMissing?.length || r.ordersIn !== null || r.shippedOrders !== null);
+    const has = [cur, prev, avg].some((r) => r.metaSpend !== null || !!r.fxMissing?.length || r.ordersIn !== null || r.shippedOrders !== null || r.outForDelivery !== null);
     return { code, ctx, cur, prev, avg, set, setPrev: computeSet(prev, ctx), setAvg: computeSet(avg, ctx), has };
   });
 
@@ -309,7 +363,7 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
     offers: p.cur.offers,
     breakeven: breakevenOf(rules, splitKey(p.code).code),
     stockUrgency: coverUrgency(p.set.stockCover, rules.stock),
-    hasData: p.cur.metaSpend !== null || !!p.cur.fxMissing?.length || p.cur.ordersIn !== null || p.cur.shippedOrders !== null,
+    hasData: p.cur.metaSpend !== null || !!p.cur.fxMissing?.length || p.cur.ordersIn !== null || p.cur.shippedOrders !== null || p.cur.outForDelivery !== null,
   }));
   const whole = (pick: "cur" | "prev" | "avg", setOf: "set" | "setPrev" | "setAvg") => totalSet(shown.map((p) => ({ raw: p[pick], set: p[setOf], piecesPerDay: p.ctx.piecesPerDay })), fx);
   return {
@@ -324,6 +378,7 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
     market,
     missingRates: mergeMissing(...parts.flatMap((p) => [p.cur.fxMissing, p.prev.fxMissing, missingIn(p.code, range), missingIn(p.code, prevW)])),
     unplacedPushed: [...unplaced].map((code) => nameOf(labels, code)),
+    deliveredNoShipDate: parts.reduce((n, p) => n + deliveredNoShipDate(p.code, range), 0),
   };
 }
 
@@ -347,7 +402,7 @@ export async function loadSeriesMany(keys: readonly MetricKey[], opts: { days?: 
     return forViewer(out);
   }
   const first = addDays(to, -(days - 1));
-  const g = await gather(addDays(first, -29), to);
+  const g = await gather(addDays(first, -29), to, now);
   const market = isMarket(opts.market) ? opts.market : null;
   const codes = [...g.keys].filter((c) => (!opts.product || c === opts.product) && (!market || g.markets.marketOfKey(c) === market));
   const sets = new Map<string, NumbersSet | null>();
@@ -402,7 +457,7 @@ function demoNumbers(range: Range, market: string | null): NumbersData {
     code: p.code, key: p.code, market: "SY", name: p.name, current: cur[i]!.set, prev: prev[i]!.set, avg7: avg[i]!.set, rejectReasons: topReasons(cur[i]!.raw.rejectReasons, 3), offers: cur[i]!.raw.offers,
     breakeven: breakevenOf(rules, p.code), stockUrgency: coverUrgency(cur[i]!.set.stockCover, rules.stock), hasData: true,
   }));
-  return { demo: true, range, label: rangeLabel(range), totals: { current: totalSet(cur, fx), prev: totalSet(prev, fx), avg7: totalSet(avg, fx) }, products, target: 3, stockLevels: rules.stock, rulesMissing: false, market, missingRates: [], unplacedPushed: [] };
+  return { demo: true, range, label: rangeLabel(range), totals: { current: totalSet(cur, fx), prev: totalSet(prev, fx), avg7: totalSet(avg, fx) }, products, target: 3, stockLevels: rules.stock, rulesMissing: false, market, missingRates: [], unplacedPushed: [], deliveredNoShipDate: 0 };
 }
 
 /** loadNumbers for a screen: without `money.view` no profit, margin, product cost or break-even leaves the server (docs/rebuild/05-permissions.md §3). */

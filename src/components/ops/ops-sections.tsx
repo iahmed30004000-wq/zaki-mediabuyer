@@ -23,6 +23,17 @@ import { MarketSwitcher } from "@/components/numbers/market-switcher";
 const pctText = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const num = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
 
+/** What the OMS leaves out of the shipping figures, said under them. */
+function ShipGaps({ data }: { data: { demo: boolean; deliveredNoShipDate: number; totals: { current: { shippedOrders: number | null; shippedPieces: number | null } } } }) {
+  const c = data.totals.current;
+  return (
+    <>
+      {data.deliveredNoShipDate > 0 ? <p className="text-sm text-fg-muted">بعض المسلّم بلا تاريخ شحن من الـOMS ({data.deliveredNoShipDate}) — محسوب بـ«تسلّم» ومش بـ«انشحن».</p> : null}
+      {!data.demo && c.shippedOrders !== null && c.shippedPieces === null ? <p className="text-sm text-fg-muted">عدد القطع «—»: الـOMS ما بيبعت كمية الطلب.</p> : null}
+    </>
+  );
+}
+
 /** The funnel: دخل ← مؤكد ← نزل على الشحن ← انشحن ← تسلّم, each with its share of the step before. The «landed» step shows only when the shipments check said it. */
 export async function FunnelSection({ market = null }: { market?: string | null } = {}) {
   // the shipments check's «landed» carries no market: it is not shown beside one market's numbers
@@ -37,6 +48,7 @@ export async function FunnelSection({ market = null }: { market?: string | null 
           <Stat key={s.key} label={s.label} value={s.value} note={s.pctOfPrev === null ? undefined : `${s.pctOfPrev}% من اللي قبله`} />
         ))}
       </div>
+      <ShipGaps data={data} />
     </section>
   );
 }
@@ -243,6 +255,8 @@ export async function ShippingPage({ market = null }: { market?: string | null }
       <section className="space-y-3">
         <SectionTitle hint="آخر 7 أيام">العالق والمرتجع</SectionTitle>
         <DataTable columns={cols} rows={rows} rowKey={(r) => r.key ?? r.code} label="الشحن" empty={<p className="rounded-card border border-dashed border-border p-4 text-sm text-fg-muted">ما في أرقام شحن لسا — بتيجي من نظام الطلبات أو لما Claude يبعتها.</p>} />
+        <p className="text-sm text-fg-muted">«انشحن» بآخر 7 أيام حسب تاريخ الشحن. «عند المندوب» و«عالق» حسب حالة الطلبات هلق.</p>
+        <ShipGaps data={data} />
       </section>
     </div>
   );

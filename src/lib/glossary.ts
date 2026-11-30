@@ -54,7 +54,7 @@ export const GLOSSARY = {
   aov: { name: "متوسط قيمة الطلب", formula: "مجموع قيمة الطلبات ÷ عددها", meaning: "كل ما زاد، تكلفة الطلب المقبولة بتزيد.", source: "truth" },
   shippedOrders: { name: "طلبات انشحنت", formula: "عدد الطلبات اللي خرجت بالشحن بالفترة", meaning: "بيوم شحنها، مش يوم إجتها.", source: "truth" },
   shippedPieces: { name: "قطع انشحنت", formula: "مجموع الكمية (quantity) للطلبات اللي انشحنت", meaning: "اللي طلع من المخزن فعلاً.", source: "truth" },
-  outForDelivery: { name: "خارجة للتوصيل", formula: "طلبات مع المندوب وقت القراءة", meaning: "حالة: آخر قراءة بالفترة.", source: "truth" },
+  outForDelivery: { name: "خارجة للتوصيل", formula: "طلبات مع المندوب وقت القراءة", meaning: "حالة: كيف هي هلق (أو آخر قراءة انبعتت بالفترة).", source: "truth" },
   deliveredN: { name: "المُسلَّم", formula: "عدد الطلبات اللي وصلت وانتحصّلت بالفترة", meaning: "بيوم التسليم.", source: "truth" },
   returnedN: { name: "المرتجع", formula: "عدد الطلبات اللي رجعت بالفترة", meaning: "بيوم رجوعها.", source: "truth" },
   stuckN: { name: "عالق أكتر من 7 أيام", formula: "طلبات انشحنت من أكتر من 7 أيام وما انحسمت (لا تسليم ولا مرتجع)", meaning: "كل واحد منهم بدو متابعة مع الشحن.", source: "truth" },
