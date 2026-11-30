@@ -116,17 +116,24 @@ describe("no storm out of the past", () => {
 describe("no storm out of the past — the runs", () => {
   const j = job("long", { maxRunMin: 90, schedule: null });
 
-  it("a run left `running` or `waiting` from before the watchdog's first pass is not lost or stuck now", () => {
-    const zombie = run("long", { status: "running", startedAt: Z(1, 0), updatedAt: Z(1, 0) });
+  it("a run left `waiting` or `queued` from before the watchdog's first pass is not stuck now (nothing is told about the past)", () => {
     const waiting = run("long", { status: "waiting", startedAt: Z(1, 0), updatedAt: Z(1, 0) });
     const queued = run("long", { status: "queued", scheduledFor: Z(1, 0), startedAt: Z(1, 0), updatedAt: Z(1, 0) });
-    expect(watchPlan(snap({ jobs: [j], runs: [zombie, waiting, queued], since: Z(9, 0) }), Z(9, 0))).toEqual([]);
-    expect(watchPlan(snap({ jobs: [j], runs: [zombie, waiting, queued], since: Z(9, 0) }), Z(10, 0))).toEqual([]);
+    expect(watchPlan(snap({ jobs: [j], runs: [waiting, queued], since: Z(9, 0) }), Z(9, 0))).toEqual([]);
+    expect(watchPlan(snap({ jobs: [j], runs: [waiting, queued], since: Z(9, 0) }), Z(10, 0))).toEqual([]);
   });
 
-  it("nor one older than the 6 hours, whatever the first pass was; one inside them is still told", () => {
+  it("a run still `running` from before the first pass, silent past its maxRunMin, is closed QUIETLY (S2b): it does not stay «شغّالة» for ever, and nothing is announced", () => {
+    const zombie = run("long", { status: "running", startedAt: Z(1, 0), updatedAt: Z(1, 0) });
+    expect(watchPlan(snap({ jobs: [j], runs: [zombie], since: Z(9, 0) }), Z(9, 0))).toEqual([{ type: "lose", runId: zombie.id, quiet: true }]);
+    // inside its maxRunMin it is a run that is going: left alone
+    const young = run("long", { status: "running", startedAt: Z(8, 0), heartbeatAt: Z(8, 10), updatedAt: Z(8, 0) });
+    expect(watchPlan(snap({ jobs: [j], runs: [young], since: Z(9, 0) }), Z(9, 0))).toEqual([]);
+  });
+
+  it("one older than the 6 hours is closed quietly; one inside them is lost and told", () => {
     const old = run("long", { status: "running", startedAt: Z(1, 0), updatedAt: Z(1, 0) });
-    expect(watchPlan(snap({ jobs: [j], runs: [old] }), Z(12, 0))).toEqual([]);
+    expect(watchPlan(snap({ jobs: [j], runs: [old] }), Z(12, 0))).toEqual([{ type: "lose", runId: old.id, quiet: true }]);
     const fresh = run("long", { status: "running", startedAt: Z(8, 0), updatedAt: Z(8, 0) });
     expect(watchPlan(snap({ jobs: [j], runs: [fresh], since: Z(7, 0) }), Z(12, 0))).toEqual([{ type: "lose", runId: fresh.id }]);
   });

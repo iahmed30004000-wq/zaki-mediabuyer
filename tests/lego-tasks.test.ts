@@ -5,6 +5,8 @@ import { buildFam, buildKinds, buildNext, sentenceParts } from "@/lego/tasks/cat
 import { startOfJob, startPatch, trigOfCron, trigText, cronOfTrig, mkTrig, daysText, siteDay, mockDay } from "@/lego/tasks/trig";
 import { atWords, liveOfRun, pickRun } from "@/lego/tasks/live";
 import { KIND_ICON } from "@/lego/tasks/icons";
+import { pillOf } from "@/lego/tasks/pill";
+import { colOf } from "@/lego/tasks/views/model";
 import { PIECES, pieceDef } from "@/core/pieces";
 import { draftGraph, pieceStep } from "@/core/job-draft";
 import type { ViewJob, ViewRun } from "@/core/tasks-view";
@@ -212,6 +214,17 @@ describe("the live state of a card is the REAL run", () => {
     const missed = run(j, { status: "missed", finishedAt: null, states: {} });
     expect(mapTasks(input([j], [missed])).tasks[0]!.live).toMatchObject({ s: "stop", note: "فاتت" });
     expect(mapTasks(input([j], [])).tasks[0]!.live).toEqual({ s: "none" });
+  });
+  it("S2b: a run that went silent says «انقطعت» (not «وقفت»), and still stands in the «واقفة» column", () => {
+    const lost = run(j, { status: "lost", finishedAt: "2026-11-30T05:14:00.000Z", states: st("done", "failed") });
+    const t = mapTasks(input([j], [lost])).tasks[0]!;
+    expect(t.live).toEqual({ s: "stop", at: "08:14", note: "انقطعت" });
+    expect(pillOf(t, { claudeHandoff: false, zap: null, waitOn: null }, {})).toEqual({ cls: "pill s-bad", text: "انقطعت 08:14" });
+    expect(colOf(t, [])).toBe("stuck");
+    // a failed one is still «وقفت»; a lost one that Claude took over says so
+    const bad = run(j, { status: "failed", finishedAt: "2026-11-30T05:14:00.000Z", states: st("done", "failed") });
+    expect(pillOf(mapTasks(input([j], [bad])).tasks[0]!, { claudeHandoff: false, zap: null, waitOn: null }, {}).text).toBe("وقفت 08:14");
+    expect(pillOf(t, { claudeHandoff: true, zap: 1, waitOn: null }, {}).text).toBe("انقطعت · Claude استلم");
   });
   it("shows the run that is going, else the newest", () => {
     const old = run(j, { id: "old", status: "ok", startedAt: "2026-11-29T10:00:00.000Z", finishedAt: "2026-11-29T10:05:00.000Z" });

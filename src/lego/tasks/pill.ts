@@ -29,7 +29,7 @@ export function pillOf(t: Pick<Task, "on" | "live">, x: Pick<CardExtra, "claudeH
       return { cls: "pill s-ok", text: `${o.lap ? "خلصت" : "اشتغلت"} ${lv.at ?? ""}`.trim() };
     case "stop":
       if (lv.note === "فاتت") return { cls: "pill", text: `فاتت ${lv.at ?? ""}`.trim() };
-      return took ? { cls: "pill s-bad", text: CLAUDE_TOOK } : { cls: "pill s-bad", text: `وقفت ${lv.at ?? ""}`.trim() };
+      return took ? { cls: "pill s-bad", text: CLAUDE_TOOK } : { cls: "pill s-bad", text: `${lv.note === "انقطعت" ? "انقطعت" : "وقفت"} ${lv.at ?? ""}`.trim() };
     default:
       return { cls: "pill", text: "ما اشتغلت لسا" };
   }

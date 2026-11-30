@@ -53,14 +53,17 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   const ids = new Map(wfs.map((w) => [w.id, w.key]));
   const recent = new Date(now.getTime() - (WATCH_LOOKBACK_H + 2) * 3_600_000);
   const onceIds = wfs.filter((w) => w.kind === "once" && !w.finishedAt && w.enabled).map((w) => w.id);
-  const [live, ranOnce, handoffs, approvals] = await Promise.all([
-    db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, OR: [{ status: { in: ["queued", "running", "waiting"] }, updatedAt: { gte: new Date(watchFloor(since, now)) } }, { startedAt: { gte: recent } }, { scheduledFor: { gte: recent } }] }, orderBy: { startedAt: "desc" }, take: 2000 }),
+  const floor = new Date(watchFloor(since, now));
+  const [live, ancient, ranOnce, handoffs, approvals] = await Promise.all([
+    db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, OR: [{ status: { in: ["queued", "running", "waiting"] }, updatedAt: { gte: floor } }, { startedAt: { gte: recent } }, { scheduledFor: { gte: recent } }] }, orderBy: { startedAt: "desc" }, take: 2000 }),
+    // a run still `running` that nobody has written to since before the floor: the plan closes it quietly, so it does not stay «شغّالة» for ever
+    db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, status: "running", updatedAt: { lt: floor } }, orderBy: { startedAt: "desc" }, take: 200 }),
     onceIds.length ? db.workflowRun.findMany({ where: { workflowId: { in: onceIds }, status: "ok" }, take: 200 }) : Promise.resolve([]),
     db.handoff.findMany({ where: { status: { in: ["open", "claimed"] } }, take: 500 }),
     db.approval.findMany({ where: { status: { in: ["pending", "postponed"] }, expiresAt: { lt: now } }, take: 200 }),
   ]);
   const seen = new Set<string>();
-  const runs = [...live, ...ranOnce]
+  const runs = [...live, ...ancient, ...ranOnce]
     .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), ids.has(r.workflowId))))
     .map((r) => ({ id: r.id, jobKey: ids.get(r.workflowId)!, ref: r.ref, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, updatedAt: r.updatedAt }));
   return {
@@ -167,18 +170,22 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           const cut = new Date(now.getTime() - wf.maxRunMin * 60_000);
           // a job the site itself runs has nobody to wait for: it failed; one an agent runs is «انقطعت»
           const lost = wf.wake !== "site_run";
+          // a quiet burial (a run from before the floor) ends where its news stopped, not today
+          const endedAt = a.quiet ? (run.heartbeatAt ?? run.startedAt) : now;
           const r = await db.workflowRun.updateMany({
             where: { id: run.id, status: "running", OR: [{ heartbeatAt: { lt: cut } }, { heartbeatAt: null, startedAt: { lt: cut } }] },
-            data: { status: lost ? "lost" : "failed", endReason: lost ? "lost" : "error", finishedAt: now },
+            data: { status: lost ? "lost" : "failed", endReason: lost ? "lost" : "error", finishedAt: endedAt },
           });
           if (!r.count) { skip(); continue; }
           const who = (await whoIs(run.doneBy ?? wf.assigneeKey)) ?? "المنفّذ";
           const states = ((run.nodeStates as unknown as NodeStates) ?? {}) as NodeStates;
           const next: NodeStates = { ...states };
-          for (const [id, s] of Object.entries(states)) if (s.status === "running") next[id] = { ...s, status: "failed", at: now.toISOString(), endedAt: now.toISOString(), error: `انقطع الخبر من ${who}`, inferred: true };
+          for (const [id, s] of Object.entries(states)) if (s.status === "running") next[id] = { ...s, status: "failed", at: endedAt.toISOString(), endedAt: endedAt.toISOString(), error: `انقطع الخبر من ${who}`, inferred: true };
           if (JSON.stringify(next) !== JSON.stringify(states)) await db.workflowRun.update({ where: { id: run.id }, data: { nodeStates: next as unknown as Prisma.InputJsonValue } });
           const minutes = Math.round((now.getTime() - (run.heartbeatAt ?? run.startedAt).getTime()) / 60_000);
-          await audit(ACTOR, "workflow.lost", { type: "workflow_run", id: run.id }, { after: { job: wf.key, minutes } });
+          await audit(ACTOR, "workflow.lost", { type: "workflow_run", id: run.id }, { after: { job: wf.key, minutes, ...(a.quiet ? { quiet: true } : {}) } });
+          // nothing is told about the past: a run closed from before the floor is written down, not announced
+          if (a.quiet) { done("lose"); break; }
           await emit({ kind: lost ? "run.lost" : "run.failed", runId: run.id, jobKey: wf.key, jobName: wf.name, scheduledFor: run.scheduledFor, minutes, who, detail: lost ? null : `انقطع الخبر من ${who}` }, wf.notifyOn);
           done("lose");
           break;
