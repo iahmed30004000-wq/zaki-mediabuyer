@@ -40,7 +40,7 @@ export function ReadinessPanel({ data }: { data: Readiness }) {
           <p className="text-sm font-semibold text-warn">ناقص من إعدادات الموقع نفسه</p>
           {data.env.map((p) => (
             <p key={p.name} className="text-sm text-fg-muted">
-              <code dir="ltr" className="rounded bg-surface-2 px-1.5 py-0.5 text-sm text-fg">{p.name}</code> — {p.why}
+              {p.why}
             </p>
           ))}
         </Panel>

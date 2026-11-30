@@ -313,7 +313,7 @@ export const REQUEST_KIND_AR: Record<RequestKind, string> = { new_hooks: "بدو
 
 export const REQUEST_STATUSES = ["asked", "with_hermes", "ready", "uploaded", "cancelled"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
-export const REQUEST_STATUS_AR: Record<RequestStatus, string> = { asked: "طلب", with_hermes: "عند هيرمز", ready: "جاهز", uploaded: "مرفوع", cancelled: "انلغى" };
+export const REQUEST_STATUS_AR: Record<RequestStatus, string> = { asked: "طلب", with_hermes: "قيد الشغل", ready: "جاهز", uploaded: "مرفوع", cancelled: "انلغى" };
 /** The four steps the strip on a request shows, in order. */
 export const REQUEST_STEPS = ["asked", "with_hermes", "ready", "uploaded"] as const;
 

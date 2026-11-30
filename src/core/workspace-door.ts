@@ -102,8 +102,8 @@ export interface DoorError {
 export function doorError(status: number, code?: string): DoorError {
   const c = code ?? "";
   if (status === 401) return { why: "الباب رفض المفتاح (انتهى أو انسحب) — سوّي مفتاح جديد بـ Workspace", retry: false, stop: true };
-  if (status === 403) return { why: "المفتاح ما معه صلاحية «tasks.write» و«tasks.read»", retry: false, stop: true };
-  if (status === 404 && c === "door.board_not_found") return { why: "اللوح مش لوح من مساحة المفتاح — غيّر WORKSPACE_BOARD_ID", retry: false, stop: true };
+  if (status === 403) return { why: "المفتاح ما معه صلاحيتي قراءة المهام وكتابتها", retry: false, stop: true };
+  if (status === 404 && c === "door.board_not_found") return { why: "اللوح مش لوح من مساحة المفتاح — غيّر خانة «اللوح» بالربط", retry: false, stop: true };
   if (status === 404) return { why: "باب الربط مقفول بـ Workspace (apiDoor) أو المهمة مش موجودة", retry: false, stop: false };
   if (status === 409) return { why: "نفس المفتاح انستعمل بمحتوى تاني", retry: false, stop: false };
   if (status === 422 && c === "door.customer_data_rejected") return { why: "الباب رفض اسم حقل (بيانات زبون)", retry: false, stop: false };
@@ -118,7 +118,7 @@ export function pickBoard(boards: { id: string; name?: string; project?: string 
   if (wanted) return boards.some((b) => b.id === wanted) ? { ok: true, id: wanted } : { ok: false, why: "اللوح المحدد مش من اللي بيعرضها الباب" };
   if (boards.length === 1) return { ok: true, id: boards[0]!.id };
   if (!boards.length) return { ok: false, why: "ما في لوح مفتوح لهالمفتاح بـ Workspace" };
-  return { ok: false, why: `في ${boards.length} ألواح — حدّد واحد بـ WORKSPACE_BOARD_ID` };
+  return { ok: false, why: `في ${boards.length} ألواح — حدّد واحد بخانة «اللوح» بالربط` };
 }
 
 /** The team finished it there: `done`, or a finish time. Only a close comes back — a reopened task is the owner's to move here. */

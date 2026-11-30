@@ -53,7 +53,7 @@ export const ROWS: readonly ConnRow[] = [
     kind: "internal",
     fields: [
       { name: "OMS_BASE_URL", label: "عنوان الـOMS", kind: "url", example: "https://crm.zakiai.io" },
-      { name: "OMS_TOKEN", label: "توكن النظام", kind: "secret", hint: "من الـOMS ← الإعدادات ← توكنات الأنظمة ← «الميديا باير». صلاحياته: products.read · products.costs.read · orders.attribution.read · ads.spend.read · notify.send." },
+      { name: "OMS_TOKEN", label: "توكن النظام", kind: "secret", hint: "من الـOMS ← الإعدادات ← توكنات الأنظمة ← «الميديا باير». صلاحياته: قراءة المنتجات والعروض · قراءة تكلفة المنتج وأجرة التوصيل والإرجاع ومدة المخزون · قراءة مصدر الطلبات وحالتها · قراءة صرف الإعلانات · الإشعارات." },
       { name: "OMS_EVENT_SECRET", label: "سرّ توقيع أحداث الـOMS (اختياري)", kind: "secret", hint: "بيطلع مع التوكن. بيوقّع حدث «اوقف» اللي بيبعته الـOMS لنا." },
     ],
     testable: true,
@@ -64,7 +64,7 @@ export const ROWS: readonly ConnRow[] = [
     kind: "internal",
     fields: [
       { name: "REPLIES_BASE_URL", label: "عنوان نظام الردود", kind: "url", example: "https://replies.example.com" },
-      { name: "REPLIES_TOKEN", label: "توكن النظام", kind: "secret", hint: "من نظام الردود ← توكنات الأنظمة، بصلاحية capacity.read بس." },
+      { name: "REPLIES_TOKEN", label: "توكن النظام", kind: "secret", hint: "من نظام الردود ← توكنات الأنظمة، بصلاحية قراءة قدرة الرد بس." },
     ],
     testable: true,
   },
@@ -75,7 +75,7 @@ export const ROWS: readonly ConnRow[] = [
     fields: [
       { name: "WORKSPACE_BASE_URL", label: "عنوان Workspace", kind: "url", example: "https://workspace.zakiai.io" },
       { name: "WORKSPACE_BOARD_ID", label: "اللوح (إذا في أكتر من وحد)", kind: "text", example: "brd_example" },
-      { name: "WORKSPACE_API_TOKEN", label: "توكن النظام", kind: "secret", hint: "من Workspace ← توكنات الأنظمة، بصلاحيات tasks.write وtasks.read." },
+      { name: "WORKSPACE_API_TOKEN", label: "توكن النظام", kind: "secret", hint: "من Workspace ← توكنات الأنظمة، بصلاحيتي قراءة المهام وكتابتها." },
     ],
     testable: true,
   },
@@ -92,10 +92,9 @@ export const ROWS: readonly ConnRow[] = [
       { name: "FIREBASE_SERVICE_ACCOUNT_JSON", label: "ملف الـService Account (JSON)", kind: "file", hint: "سرّي: ارفعه مرة وما بيرجع يظهر. من Project settings ← Service accounts." },
     ],
     testable: true,
-    note: "بلا هالست ما بتوصل إشعارات للجوال: بتضل بالجرس بالموقع بس (وتيليجرام لو مربوط). كل القيم بتنلصق هون بالموقع، مش بإعدادات السيرفر.",
+    note: "بلا هالست ما بتوصل إشعارات للجوال: بتضل بالجرس بالموقع بس. كل القيم بتنلصق هون بالموقع، مش بإعدادات السيرفر.",
   },
-  { key: "telegram", title: "تيليجرام", kind: "info", fields: [], testable: false, note: "التنبيهات وتقرير الصبح لسا بتنبعت من بوت الموقع نفسه، ومفاتيحه (TELEGRAM_BOT_TOKEN · TELEGRAM_OWNER_CHAT_ID) بتنكتب بإعدادات الخادم مش من هون. بعد ما ينتقل الإرسال إلى الـOMS (`/api/v1/notify`) بيصير عنده البوت." },
-  { key: "hermes", title: "هيرمز", kind: "info", fields: [], testable: false, note: "هيرمز هو اللي بيسحب منّا بتوكن بنعمله هون من «الفريق ← توكنات الوكلاء». ما في شي يتكتب بهالسطر." },
+  { key: "telegram", title: "تيليجرام", kind: "info", fields: [], testable: false, note: "التنبيهات وتقرير الصبح لسا بتنبعت من بوت الموقع نفسه، ومفاتيحه بتنكتب بإعدادات الخادم مش من هون. بعد ما ينتقل الإرسال إلى الـOMS (`/api/v1/notify`) بيصير عنده البوت." },
   { key: "assistant", title: "مفتاح الذكاء الاصطناعي (Claude)", kind: "info", fields: [], testable: false, note: "من «ربط مفتاح Claude» تحت." },
 ];
 

@@ -39,7 +39,7 @@ describe("sealing a secret (AES-256-GCM, key from SECRETS_MASTER_KEY)", () => {
   });
   it("without a key nothing is sealed (no silent plaintext), and the sentence says what to do", () => {
     expect(() => sealSecret("A_B", SECRET, null)).toThrow();
-    expect(MASTER_KEY_MISSING).toContain("SECRETS_MASTER_KEY");
+    expect(MASTER_KEY_MISSING).toContain("مفتاح تشفير الأسرار");
     expect(MASTER_KEY_MISSING).not.toContain(SECRET);
   });
 });
@@ -64,7 +64,7 @@ describe("what may be written from the site", () => {
     expect(rowOf("telegram")?.fields).toEqual([]);
     // each token field says where it is made and which scopes it needs
     for (const n of ["OMS_TOKEN", "REPLIES_TOKEN", "WORKSPACE_API_TOKEN"]) expect(fieldOf(n)!.hint, n).toMatch(/توكنات الأنظمة/);
-    expect(fieldOf("OMS_TOKEN")!.hint).toMatch(/products.read.*products.costs.read.*orders.attribution.read.*ads.spend.read.*notify.send/);
+    expect(fieldOf("OMS_TOKEN")!.hint).toMatch(/قراءة المنتجات والعروض.*قراءة تكلفة المنتج.*قراءة مصدر الطلبات.*قراءة صرف الإعلانات.*الإشعارات/);
   });
   it("secrets and files are secret; addresses and ids are not", () => {
     expect(isSecretField(fieldOf("META_SYSTEM_USER_TOKEN")!)).toBe(true);

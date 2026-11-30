@@ -39,7 +39,7 @@ export async function checkOutbound(raw: string, allow: string[], d: Pick<Outbou
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost")) throw new OutboundRefused("عنوان داخلي ممنوع");
   if (isIP(host) && isPrivateIp(host)) throw new OutboundRefused("عنوان داخلي ممنوع");
-  if (allow.length && !hostAllowed(host, allow)) throw new OutboundRefused(`الموقع «${host}» مش بقائمة المسموح (STUDIO_URL_ALLOW)`);
+  if (allow.length && !hostAllowed(host, allow)) throw new OutboundRefused(`الموقع «${host}» مش بقائمة المسموح بإعدادات الخادم`);
   if (!isIP(host)) {
     const addrs = await d.resolve(host).catch(() => []);
     if (!addrs.length || addrs.some(isPrivateIp)) throw new OutboundRefused("الاسم بيدلّ على عنوان داخلي أو ما انحلّ — ممنوع");

@@ -125,7 +125,7 @@ export function NotificationsPanel({ prefs: initial, devices, missing, canLink, 
             <Pill tone="warn">لازم تجهّز Firebase</Pill>
             <p className="text-base font-extrabold text-fg">إشعارات الجوال مش شغّالة لسا</p>
           </div>
-          <p className="text-base text-fg">لحد ما تربط Firebase، كل إشعار بيضل بالجرس بالموقع (وبتيليجرام لو مربوط). ولا شي ضايع.</p>
+          <p className="text-base text-fg">لحد ما تربط Firebase، كل إشعار بيضل بالجرس بالموقع. ولا شي ضايع.</p>
           <p className="text-sm text-fg-muted">
             ناقص: <span dir="ltr">{missing.join(" · ")}</span>
           </p>

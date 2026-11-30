@@ -112,8 +112,8 @@ function link(key: string, label: string, configured: boolean, at: Date | null, 
 }
 
 async function assistantLink(): Promise<SourceHealth> {
-  if (!(await assistantConfigured())) return { key: "assistant", label: "المساعد الذكي (Claude)", state: "off", detail: "مش مربوط — اربط المفتاح من «ربط مفتاح Claude» تحت، أو ضيف ANTHROPIC_API_KEY بإعدادات الخادم" };
-  if (externalModelsOff()) return { key: "assistant", label: "المساعد الذكي (Claude)", state: "late", detail: "المفتاح موجود، بس PRIVACY_MODE=internal_only مقفّله — غيّره لـ off" };
+  if (!(await assistantConfigured())) return { key: "assistant", label: "المساعد الذكي (Claude)", state: "off", detail: "مش مربوط — اربط المفتاح من «ربط مفتاح Claude» تحت، أو بإعدادات الخادم" };
+  if (externalModelsOff()) return { key: "assistant", label: "المساعد الذكي (Claude)", state: "late", detail: "المفتاح موجود، بس وضع الخصوصية مقفّله — غيّره بإعدادات الخادم" };
   return { key: "assistant", label: "المساعد الذكي (Claude)", state: "ok", detail: `موصول — ${assistantModel()}` };
 }
 
@@ -142,8 +142,8 @@ async function workspaceLink(): Promise<SourceHealth> {
 function stepRunnerLink(): SourceHealth {
   const c = siteConfigFrom(process.env);
   const label = "تنفيذ الخطوات من الموقع (n8n · HTTP)";
-  if (!c.n8nBase || !c.n8nSecret) return { key: "stepRunner", label, state: "off", detail: "مش مربوط — N8N_BASE_URL (https) وN8N_WEBHOOK_SECRET بإعدادات الخادم" };
-  if (!c.n8nPaths.length && !c.httpHosts.length) return { key: "stepRunner", label, state: "late", detail: "مربوط، بس ما في ولا هدف مسموح — ضيف N8N_ALLOWED_PATHS أو STEP_HTTP_ALLOW" };
+  if (!c.n8nBase || !c.n8nSecret) return { key: "stepRunner", label, state: "off", detail: "مش مربوط — بدّه عنوان n8n (https) وسرّه بإعدادات الخادم" };
+  if (!c.n8nPaths.length && !c.httpHosts.length) return { key: "stepRunner", label, state: "late", detail: "مربوط، بس ما في ولا هدف مسموح — ضيف قائمة الأهداف المسموحة بإعدادات الخادم" };
   return { key: "stepRunner", label, state: "ok", detail: `موصول — ${c.n8nPaths.length} webhook و${c.httpHosts.length} موقع مسموح` };
 }
 

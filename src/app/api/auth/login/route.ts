@@ -31,7 +31,7 @@ export async function POST(req: Request) {
       // become the owner.
       const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
       // in production the owner address must be set (OWNER_EMAIL)
-      if (!ownerEmail && process.env.NODE_ENV === "production") throw new HttpError(403, "حساب المالك بيتعمل بعد ما يتحدد إيميل المالك بإعدادات السيرفر (OWNER_EMAIL)");
+      if (!ownerEmail && process.env.NODE_ENV === "production") throw new HttpError(403, "حساب المالك بيتعمل بعد ما يتحدد إيميل المالك بإعدادات السيرفر");
       if (ownerEmail && email !== ownerEmail) throw new HttpError(403, "حساب المالك بيتعمل بس بإيميل المالك المحدّد بإعدادات السيرفر");
       const owner = await db.user.create({ data: { email, name: parsed.data.name ?? "المالك", role: "OWNER", passwordHash: await bcrypt.hash(parsed.data.password, 12) } });
       await audit({ type: "user", id: owner.id }, "user.first_owner", { type: "user", id: owner.id });

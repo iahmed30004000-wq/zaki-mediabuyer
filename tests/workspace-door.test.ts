@@ -61,7 +61,7 @@ describe("the board", () => {
     expect(pickBoard(boards, "b2")).toEqual({ ok: true, id: "b2" });
     expect(pickBoard(boards, "zzz")).toMatchObject({ ok: false });
     expect(pickBoard([boards[0]!], null)).toEqual({ ok: true, id: "b1" });
-    expect(pickBoard(boards, null)).toMatchObject({ ok: false, why: expect.stringContaining("WORKSPACE_BOARD_ID") });
+    expect(pickBoard(boards, null)).toMatchObject({ ok: false, why: expect.stringContaining("خانة «اللوح»") });
     expect(pickBoard([], null)).toMatchObject({ ok: false });
   });
 });

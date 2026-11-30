@@ -33,13 +33,13 @@ describe("what each link needs", () => {
     expect(t).not.toContain("ws.example.com");
     expect(t).toContain("الإعدادات ← الربط");
     expect(t).not.toMatch(/Coolify/);
-    expect(missingText("telegram", NOTHING)).toContain("TELEGRAM_BOT_TOKEN و TELEGRAM_OWNER_CHAT_ID");
+    expect(missingText("telegram", NOTHING)).toContain("مفتاح بوت تيليجرام ورقم محادثة المالك");
     expect(missingText("telegram", { TELEGRAM_BOT_TOKEN: "x", TELEGRAM_OWNER_CHAT_ID: "1" })).toBeNull();
   });
 
   it("a path that needs a link stops when it is missing — except in the labelled demo", () => {
     expect(() => requireKeys("telegram", { MOCK_MODE: "0" })).toThrow(MissingKeyError);
-    expect(() => requireKeys("telegram", NOTHING)).toThrow(/TELEGRAM_BOT_TOKEN/);
+    expect(() => requireKeys("telegram", NOTHING)).toThrow(/مفتاح بوت تيليجرام/);
     expect(() => requireKeys("telegram", { MOCK_MODE: "1" })).not.toThrow();
     expect(isDemo({ MOCK_MODE: "1" })).toBe(true);
     expect(isDemo({ MOCK_MODE: "0" })).toBe(false);
@@ -65,13 +65,13 @@ describe("no write to Meta without META_LIVE_VERIFIED", () => {
   it("asking for live without the verified flag is refused out loud, never run as a quiet dry-run", () => {
     const g = metaWriteGate(live);
     expect(g.mode).toBe("dry_run");
-    expect(g.error).toContain("META_LIVE_VERIFIED=1");
+    expect(g.error).toContain("تأكيدك على التجربة");
     expect(writeMode(live)).toBe("dry_run");
-    for (const v of ["0", "true", "yes", ""]) expect(metaWriteGate({ ...live, META_LIVE_VERIFIED: v }).error).toContain("META_LIVE_VERIFIED");
+    for (const v of ["0", "true", "yes", ""]) expect(metaWriteGate({ ...live, META_LIVE_VERIFIED: v }).error).toContain("تأكيدك على التجربة");
   });
 
   it("verified but no token: refused, naming the token", () => {
-    expect(metaWriteGate({ META_WRITE_MODE: "live", META_LIVE_VERIFIED: "1" }).error).toContain("META_SYSTEM_USER_TOKEN");
+    expect(metaWriteGate({ META_WRITE_MODE: "live", META_LIVE_VERIFIED: "1" }).error).toContain("توكن ميتا");
     // the token may be the encrypted connection in the database
     expect(metaWriteGate({ META_WRITE_MODE: "live", META_LIVE_VERIFIED: "1" }, true)).toEqual({ mode: "live", error: null });
   });
@@ -84,7 +84,7 @@ describe("no write to Meta without META_LIVE_VERIFIED", () => {
 
   it("a live item with no client throws instead of recording a made-up success", async () => {
     const item = { op: "pause", objectType: "campaign", objectId: "120001", before: {}, after: {} } as never;
-    await expect(applyItem(item, "live", null)).rejects.toThrow(/META_SYSTEM_USER_TOKEN/);
+    await expect(applyItem(item, "live", null)).rejects.toThrow(/توكن ميتا/);
     // dry-run stays honest: it records what would be sent
     await expect(applyItem(item, "dry_run", null)).resolves.toMatchObject({ verified: true, response: { dryRun: true } });
   });
