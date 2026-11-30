@@ -1,0 +1,446 @@
+[
+  {
+    "id": "W1-assets",
+    "round": 1,
+    "title": "LEGO W1 · assets: the models and the pictures",
+    "owns": [
+      "public/world/**",
+      "src/components/ui/world/assets.ts",
+      "tests/world-assets.test.ts"
+    ],
+    "reads": [
+      "docs/lego/world-pack/assets/**",
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W1-scene-env",
+    "round": 1,
+    "title": "LEGO W1 · scene: sky, ground, streets, trees, lamps, lights and the room shells with their signs",
+    "owns": [
+      "src/components/ui/world/modules/env.ts",
+      "src/components/ui/world/modules/rooms.ts",
+      "src/components/ui/world/env/**",
+      "tests/world-env.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W1-home-room",
+    "round": 1,
+    "title": "LEGO W1 · home: the office room (rug, TV, desks, sofa, coffee bar)",
+    "owns": [
+      "src/components/ui/world/modules/home.ts",
+      "src/components/ui/world/home/**",
+      "tests/world-home.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W1-camera-input",
+    "round": 1,
+    "title": "LEGO W1 · camera: drag, wheel, zoom buttons, pitch formula, taps",
+    "owns": [
+      "src/components/ui/world/modules/camera.ts",
+      "src/components/ui/world/camera-controls.tsx",
+      "src/core/world-camera.ts",
+      "tests/world-camera.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W2-gltf-characters",
+    "round": 1,
+    "title": "LEGO W2 · people and bots in 3D (Quaternius + RobotExpressive)",
+    "owns": [
+      "src/components/ui/world/characters/gltf.ts",
+      "src/components/ui/world/characters/gltf/**",
+      "tests/world-gltf.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W2-billboard-chars",
+    "round": 1,
+    "title": "LEGO W2 · picture characters that walk, name tags and bubbles",
+    "owns": [
+      "src/components/ui/world/characters/billboard.ts",
+      "src/components/ui/world/characters/billboard/**",
+      "src/components/ui/world/characters/nametag.ts",
+      "src/components/ui/world/characters/bubble.ts",
+      "tests/world-billboard.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W3-room-props",
+    "round": 1,
+    "title": "LEGO W3 · room props: server rack, lamp, standing stations, power panel, pole",
+    "owns": [
+      "src/components/ui/world/modules/room-props.ts",
+      "src/components/ui/world/props/**",
+      "tests/world-props.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W3-screens-canvas",
+    "round": 1,
+    "title": "LEGO W3 · the animated canvas screens (working, outage, fixed)",
+    "owns": [
+      "src/components/ui/world/modules/screens.ts",
+      "src/components/ui/world/screens/**",
+      "tests/world-screens.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W3-power-pulses",
+    "round": 1,
+    "title": "LEGO W3 · the cable, the pulses, the overhead lines, and the outage / fix look of a room",
+    "owns": [
+      "src/components/ui/world/modules/power.ts",
+      "src/components/ui/world/power/**",
+      "tests/world-power.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W3-outage-fix-server",
+    "round": 1,
+    "title": "LEGO W3 · the real outage / fix / packet events from the database",
+    "owns": [
+      "src/core/world-events.ts",
+      "src/server/world.ts",
+      "tests/world-events.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W3-packets-steam",
+    "round": 2,
+    "title": "LEGO W3 · data packets to the office, coffee steam, swaying trees",
+    "owns": [
+      "src/components/ui/world/modules/packets-steam.ts",
+      "src/components/ui/world/packets/**",
+      "tests/world-packets.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W4-icon-motion-css",
+    "round": 2,
+    "title": "LEGO W4 · icon motion: the .ax-* classes and the icon map",
+    "owns": [
+      "src/components/ui/motion/icon-motion.tsx",
+      "src/components/ui/motion/icon-motion.css",
+      "src/core/icon-motion.ts",
+      "tests/icon-motion.test.ts"
+    ],
+    "reads": [
+      "docs/lego/world-pack/mockup/src/style.css",
+      "docs/lego/world-pack/mockup/src/app.js",
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W4-task-card-motion",
+    "round": 2,
+    "title": "LEGO W4 · task cards that move with the real run",
+    "owns": [
+      "src/components/ui/motion/task-card-motion.ts",
+      "src/components/ui/motion/task-card-motion.css",
+      "src/components/tasks/run-card.tsx",
+      "src/components/ui/mini-chain.tsx",
+      "tests/task-card-motion.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W4-builder-run-motion",
+    "round": 2,
+    "title": "LEGO W4 · the running piece in the builder's run view",
+    "owns": [
+      "src/components/ui/motion/run-motion.ts",
+      "src/components/ui/motion/run-motion.css",
+      "src/components/ui/run-steps.tsx",
+      "src/components/tasks/piece-chain-view.tsx",
+      "src/components/tasks/task-chain.tsx",
+      "tests/run-motion.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W4-rules-motion",
+    "round": 2,
+    "title": "LEGO W4 · rules that scan and catch, from the real run log",
+    "owns": [
+      "src/components/ui/motion/rules-motion.ts",
+      "src/components/ui/motion/rules-motion.css",
+      "src/core/rule-catches.ts",
+      "src/server/rule-catches.ts",
+      "src/app/api/rules/catches/**",
+      "src/components/settings/sentence-rules.tsx",
+      "tests/rule-catches.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W5-char-picker",
+    "round": 2,
+    "title": "LEGO W5 · «اختار شخصية» in the bot's desk sheet",
+    "owns": [
+      "src/components/tasks/char-picker.tsx",
+      "src/components/tasks/desk-sheet.tsx",
+      "tests/char-picker.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W5-logo-picker",
+    "round": 2,
+    "title": "LEGO W5 · «حط شعار …» for a system and a bot",
+    "owns": [
+      "src/components/tasks/logo-picker.tsx",
+      "tests/logo-picker.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W5-upload-api",
+    "round": 2,
+    "title": "LEGO W5 · upload and save the picture / logo (server + client resize)",
+    "owns": [
+      "src/app/api/world/upload/**",
+      "src/app/api/world/appearance/**",
+      "src/app/api/world/files/**",
+      "src/server/world-upload.ts",
+      "src/server/world-appearance.ts",
+      "src/lib/world-image.ts",
+      "tests/world-upload.test.ts",
+      "tests/world-appearance.test.ts",
+      "tests/world-image.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W6-perf-fallback",
+    "round": 2,
+    "title": "LEGO W6 · pause when hidden, pixel ratio cap, reduced motion, the 2D fallback, the credits line",
+    "owns": [
+      "src/components/ui/world/modules/perf.ts",
+      "src/components/ui/world/fallback.tsx",
+      "src/components/ui/world/credits.tsx",
+      "src/components/ui/world/flat/**",
+      "tests/world-perf.test.ts"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  },
+  {
+    "id": "W6-tests-shots",
+    "round": 2,
+    "title": "LEGO W6 · proof: end-to-end tests and the screenshots",
+    "owns": [
+      "scripts/world-shots.ts",
+      "tests/world/**",
+      "docs/lego/shots/**"
+    ],
+    "reads": [
+      "src/components/ui/world/types.ts",
+      "src/components/ui/world/host.ts",
+      "src/components/ui/world/draw.ts",
+      "src/core/world.ts",
+      "src/core/world-map.ts",
+      "src/core/world-walk.ts",
+      "src/core/world-state.ts",
+      "docs/lego/world-pack/mockup/**",
+      "origin/lego/w1-prototype (reference, read only)"
+    ]
+  }
+]

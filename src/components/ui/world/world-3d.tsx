@@ -1,0 +1,99 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { iconByName } from "@/components/ui/piece-icons";
+import type { WorldSnapshot } from "@/core/world";
+import { CameraControls } from "./camera-controls";
+import { WorldCredits } from "./credits";
+import { WorldFallback } from "./fallback";
+import type { WorldHost } from "./host";
+import { useWorld } from "./use-world";
+
+/** Does this browser have WebGL? (A phone with it switched off, an old one, a test browser: the world falls back.) */
+export function hasWebGL(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") ?? c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+/** An icon of a lucide name as a white svg string (the world draws it on a canvas). */
+export function iconSvg(name: string): string {
+  const Icon = iconByName(name);
+  return renderToStaticMarkup(<Icon color="#ffffff" size={256} strokeWidth={2.2} />).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ');
+}
+
+/**
+ * THE SHELL OF THE WORLD (docs/lego/world-pack/LANES.md): «وين كل واحد هلق». It owns nothing that is drawn — it loads three.js in the browser, builds the host with the modules of `modules/index.ts`, keeps it fed with the snapshot (every 3 s), and shows the fallback
+ * without WebGL. Owned by Phase 0 only.
+ */
+export function World3D({ initial, onRoom, onDesk, live = true }: { initial: WorldSnapshot; onRoom?: (key: string) => void; onDesk?: (key: string) => void; live?: boolean }) {
+  const el = useRef<HTMLDivElement | null>(null);
+  const [host, setHost] = useState<WorldHost | null>(null);
+  const [mode, setMode] = useState<"loading" | "3d" | "flat">("loading");
+  const world = useWorld(initial, live);
+  const latest = useRef(world);
+  latest.current = world;
+  const cb = useRef({ onRoom, onDesk });
+  cb.current = { onRoom, onDesk };
+  // the world is built again when the rooms change (a system added or renamed), not on every refresh of the snapshot
+  const roomsKey = world.systems.map((s) => `${s.key}:${s.name}`).join("|");
+
+  useEffect(() => {
+    const node = el.current;
+    if (!node) return;
+    if (!hasWebGL()) {
+      setMode("flat");
+      return;
+    }
+    let dead = false;
+    let built: WorldHost | null = null;
+    (async () => {
+      try {
+        const { WorldHost: Host } = await import("./host");
+        if (dead) return;
+        built = new Host(
+          { host: node, dark: document.documentElement.classList.contains("dark"), reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, iconSvg, onRoom: (k) => cb.current.onRoom?.(k), onDesk: (k) => cb.current.onDesk?.(k) },
+          latest.current,
+        );
+        await built.mount();
+        if (dead) {
+          built.destroy();
+          return;
+        }
+        setHost(built);
+        setMode("3d");
+      } catch (e) {
+        console.error("world failed:", e instanceof Error ? e.message : e);
+        built?.destroy();
+        if (!dead) setMode("flat");
+      }
+    })();
+    const ro = new ResizeObserver(() => built?.resize());
+    ro.observe(node);
+    return () => {
+      dead = true;
+      ro.disconnect();
+      built?.destroy();
+      setHost(null);
+    };
+  }, [roomsKey]);
+
+  useEffect(() => {
+    host?.setState(world);
+  }, [host, world]);
+
+  if (mode === "flat") return <WorldFallback world={world} />;
+  return (
+    <div className="space-y-2">
+      <div ref={el} className="relative -mx-2 h-[min(68vh,560px)] touch-none overflow-hidden rounded-3xl bg-surface-2 [&_canvas]:block [&_canvas]:h-full [&_canvas]:w-full" data-world="3d" role="group" aria-label="خريطة المكتب والأنظمة بالثلاثي الأبعاد">
+        <CameraControls host={host} />
+        {mode === "loading" ? <p className="absolute inset-0 grid place-items-center text-base text-fg-muted">عم نجهّز المكتب…</p> : null}
+      </div>
+      <WorldCredits />
+    </div>
+  );
+}

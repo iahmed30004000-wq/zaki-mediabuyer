@@ -65,6 +65,10 @@ model Actor {
   way       String?
   /// LEGO · L5: the owner's order of desks in the office (null = by name)
   deskOrder Int?
+  /// WORLD: the character picture of this desk (an address of the site's own storage: a preset under /world/chars or an upload); null = the 3D model of its kind
+  avatarUrl String?
+  /// WORLD: a logo shown next to this desk's name tag in the 3D world
+  logoUrl   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -1434,6 +1438,8 @@ model SystemRow {
   icon         String   @default("Plug")
   /// read · search · watch · post · msg · card · act · upload · save · rows · publish · image · voice · video
   capabilities String[] @default([])
+  /// WORLD: a logo shown on the room's sign in the 3D world (an address of the site's own storage)
+  logoUrl      String?
   active       Boolean  @default(true)
   order        Int      @default(0)
   createdAt    DateTime @default(now())
