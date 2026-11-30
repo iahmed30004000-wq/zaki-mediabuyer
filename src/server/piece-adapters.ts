@@ -17,6 +17,7 @@ import { loadNumbers } from "@/lib/numbers-view";
 import { metricLabel } from "@/lib/glossary";
 import { connectedFrom, missingConnection, type ConnKey } from "@/core/connected";
 import { createTextFile, driveFromEnv, listNewFiles } from "@/adapters/drive";
+import { allowedChats, sendTelegram, telegramFromEnv } from "@/adapters/telegram";
 import { SheetsError, appendRows, parseRef, readRows } from "@/adapters/sheets";
 import { refuseIfPrivate } from "@/core/push-rows";
 import type { Item } from "@/core/run-bag";
@@ -432,7 +433,68 @@ const postWorkspace: AdapterDef = {
   },
 };
 
-export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readAny, rows: rowsToSheet, watch: watchDrive, save: saveToDrive, post: postWorkspace };
+// ───────────────────────────── Telegram (L22) ─────────────────────────────
+
+const onTelegram = (s: Slots) => s.sys === "telegram";
+
+/** Sends the text to a chat the bot may talk to — once for this piece in this run. */
+async function sendToChat(c: AdapterCtx, chat: string, text: string, said: string): Promise<AdapterResult> {
+  const o = telegramFromEnv();
+  if (!o) return refuse(missingConnection("telegram"));
+  if (!allowedChats().has(chat)) return refuse("المحادثة مش من المسموحات للبوت (TELEGRAM_ALLOWED_CHAT_IDS)");
+  if (c.bag.sent?.includes(c.node.id)) return { ok: true, note: "الرسالة انبعتت قبل" };
+  try {
+    await sendTelegram({ ...o, chatId: chat }, text);
+  } catch (e) {
+    // the token is part of Telegram's address: only the status is said, never the error
+    return { ok: false, error: e instanceof Error && /answered (\d+)/.test(e.message) ? `تيليجرام ردّ ${e.message.match(/answered (\d+)/)![1]}` : "تيليجرام ما ردّ", retryable: true };
+  }
+  return { ok: true, note: said, bag: { ...c.bag, sent: [...(c.bag.sent ?? []), c.node.id] } };
+}
+
+/** «ابعت رسالة لـ{شخص} على تيليجرام»: to the owner (his own chat) or to a person whose chat was linked as an object of the system (`ref` = the chat). Only chats the bot is allowed to talk to. */
+const msgTelegram: AdapterDef = {
+  needs: (s) => (onTelegram(s) ? "telegram" : null),
+  supports: (s) => onTelegram(s) && !!s.actor?.trim() && s.actor !== "all",
+  run: async (c) => {
+    if (!telegramFromEnv()) return refuse(missingConnection("telegram"));
+    const who = c.node.slots?.actor?.trim() ?? "";
+    let chat: string | null = who === "owner" ? (telegramFromEnv()?.chatId ?? null) : null;
+    if (!chat) {
+      const a = await db.actor.findUnique({ where: { key: who }, select: { name: true } });
+      const row = (await db.systemObject.findMany({ where: { system: "telegram", capability: "msg", active: true } })).find((o) => o.label === who || (!!a && o.label === a.name));
+      chat = row?.ref ?? null;
+    }
+    if (!chat) return refuse(`ما في محادثة تيليجرام مربوطة لـ«${who}» — ضيفها بأغراض النظام «تيليجرام»`);
+    const t = await textToSend(c);
+    if (isResult(t)) return t;
+    return sendToChat(c, chat, t.text, `بعتنا رسالة لـ${who} على تيليجرام`);
+  },
+};
+
+/** «انشر بـ{what} على تيليجرام»: to the chat or channel the object stands for. */
+const postTelegram: AdapterDef = {
+  needs: (s) => (onTelegram(s) ? "telegram" : null),
+  supports: (s) => onTelegram(s) && !!s.what?.trim(),
+  run: async (c) => {
+    if (!telegramFromEnv()) return refuse(missingConnection("telegram"));
+    const what = c.node.slots?.what ?? "";
+    const chat = await refOf("telegram", "post", what);
+    if (!chat) return refuse(`«${what}» ما إله محادثة — ضيفه بأغراض النظام «تيليجرام»`);
+    const t = await textToSend(c);
+    if (isResult(t)) return t;
+    return sendToChat(c, chat, t.text, `نشرنا بـ«${what}» على تيليجرام`);
+  },
+};
+
+/** `post` is carried out by the system the piece is for: the Workspace (a card) or Telegram (a message). */
+const postAny: AdapterDef = {
+  needs: (s) => postWorkspace.needs!(s) ?? postTelegram.needs!(s),
+  supports: (s) => postWorkspace.supports!(s) || postTelegram.supports!(s),
+  run: (c) => (onTelegram(c.node.slots ?? {}) ? postTelegram.run(c) : postWorkspace.run(c)),
+};
+
+export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readAny, rows: rowsToSheet, watch: watchDrive, save: saveToDrive, post: postAny, msg: msgTelegram };
 
 /** Why the site cannot run this piece yet because a connection is not made («ناقصها ربط: …»); null when nothing is missing. */
 export const adapterMissing = (piece: string, slots?: Slots): string | null => {

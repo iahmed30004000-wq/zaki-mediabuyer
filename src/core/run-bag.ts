@@ -8,6 +8,8 @@ export interface Bag {
   items?: Item[];
   /** the last number a «احسب» found: its key and value (null: not known) */
   metric?: { key: string; value: number | null; label?: string };
+  /** LEGO · L22: the pieces that already sent their words in this run (so a retry never sends twice) */
+  sent?: string[];
   /** LEGO · L21: the text a piece before left for the pieces that send words (a message, a post, a summary): short, never a customer's data */
   text?: string;
   /** LEGO · L17: other lists a reader left for the pieces that compare against them («الشيت» · «البنك» · the name of an object) */
@@ -42,9 +44,10 @@ export const cleanBag = (raw: unknown): Bag => {
   const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const m = b.metric as { key?: unknown; value?: unknown; label?: unknown } | undefined;
   const lists = b.lists && typeof b.lists === "object" && !Array.isArray(b.lists) ? Object.fromEntries(Object.entries(b.lists as Record<string, unknown>).slice(0, 6).map(([k, v]) => [k.slice(0, 60), cleanItems(v)])) : null;
+  const sent = Array.isArray(b.sent) ? (b.sent as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 60).map((x) => x.slice(0, 40)) : [];
   const text = typeof b.text === "string" && b.text.trim() ? b.text.trim().slice(0, MAX_TEXT) : null;
   const hold = b.hold as { node?: unknown; rule?: unknown } | undefined;
-  return { ...(Array.isArray(b.items) ? { items: cleanItems(b.items) } : {}), ...(lists ? { lists } : {}), ...(text ? { text } : {}), ...(hold && typeof hold.node === "string" ? { hold: { node: hold.node.slice(0, 40), ...(typeof hold.rule === "string" ? { rule: hold.rule.slice(0, 200) } : {}) } } : {}), ...(m && typeof m.key === "string" ? { metric: { key: m.key, value: typeof m.value === "number" && Number.isFinite(m.value) ? m.value : null, ...(typeof m.label === "string" ? { label: m.label } : {}) } } : {}) };
+  return { ...(Array.isArray(b.items) ? { items: cleanItems(b.items) } : {}), ...(lists ? { lists } : {}), ...(text ? { text } : {}), ...(sent.length ? { sent } : {}), ...(hold && typeof hold.node === "string" ? { hold: { node: hold.node.slice(0, 40), ...(typeof hold.rule === "string" ? { rule: hold.rule.slice(0, 200) } : {}) } } : {}), ...(m && typeof m.key === "string" ? { metric: { key: m.key, value: typeof m.value === "number" && Number.isFinite(m.value) ? m.value : null, ...(typeof m.label === "string" ? { label: m.label } : {}) } } : {}) };
 };
 
 /** What identifies an item: its `id`, else `key`, else its name/title/text, else all its fields. */
