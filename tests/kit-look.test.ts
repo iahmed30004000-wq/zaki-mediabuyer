@@ -283,22 +283,24 @@ describe("the identity: the gold is the logo and the job number, nowhere else", 
     const allowed = new Set(["src/lib/themes/palettes.ts", "src/lib/themes/contrast.ts", "src/components/ui/job-number.tsx", "src/components/ui/brand-mark.tsx", "src/core/world-map.ts"]);
     // the 3D world draws a scene (lights, a sky, a rug) on canvases and meshes: its colours are the mockup's, not the screens' tokens (D111)
     const world = "src/components/ui/world/";
+    // …and src/lego is the owner-approved mockup ported as it is (D113): its colours are the mockup's too
+    const lego = "src/lego/";
     const bad = files(path.join(root, "src"))
       .map((f) => path.relative(root, f).split(path.sep).join("/"))
-      .filter((rel) => !allowed.has(rel) && !rel.startsWith(world) && /#[0-9A-Fa-f]{6}\b/.test(readFileSync(path.join(root, rel), "utf8")));
+      .filter((rel) => !allowed.has(rel) && !rel.startsWith(world) && !rel.startsWith(lego) && /#[0-9A-Fa-f]{6}\b/.test(readFileSync(path.join(root, rel), "utf8")));
     expect(bad).toEqual([]);
   });
 
   it("the gold token (accent-2) is used by no screen: only the two identity components write the gold", () => {
     const bad = files(path.join(root, "src"))
       .map((f) => path.relative(root, f).split(path.sep).join("/"))
-      .filter((rel) => !rel.startsWith("src/lib/themes/") && rel !== "src/components/dev/kit-showcase.tsx" /* the swatch of the token itself */ && /(?:bg|text|border|ring|fill|stroke|from|to|via)-accent-2/.test(readFileSync(path.join(root, rel), "utf8")));
+      .filter((rel) => !rel.startsWith("src/lib/themes/") && !rel.startsWith("src/lego/") && rel !== "src/components/dev/kit-showcase.tsx" /* the swatch of the token itself */ && /(?:bg|text|border|ring|fill|stroke|from|to|via)-accent-2/.test(readFileSync(path.join(root, rel), "utf8")));
     expect(bad).toEqual([]);
   });
 
   it("no mono face is left in the screens", () => {
     const bad = files(path.join(root, "src"))
-      .filter((f) => /(?<![\w-])font-mono(?![\w-])/.test(readFileSync(f, "utf8")))
+      .filter((f) => !path.relative(root, f).split(path.sep).join("/").startsWith("src/lego/") && /(?<![\w-])font-mono(?![\w-])/.test(readFileSync(f, "utf8")))
       .map((f) => path.relative(root, f));
     expect(bad).toEqual([]);
   });

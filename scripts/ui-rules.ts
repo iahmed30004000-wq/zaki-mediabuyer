@@ -179,6 +179,8 @@ const OLD_ROUTE = /(?:href\s*[=:]\s*\{?\s*|\.push\(\s*|\.replace\(\s*|redirect\(
 /** The counts for ONE file's source. `file` is its repo-relative path with forward slashes. */
 export function countSource(source: string, file: string): Counts {
   const c = emptyCounts();
+  // D113: src/lego is the owner-approved mockup ported as it is (raw elements, its own colours and sizes, its own face). The walk below never reaches it; this line says so for a caller that passes it in.
+  if (file.startsWith("src/lego/")) return c;
   const screen = isScreen(file) || !/^src\//.test(file);
   const words = textOnly(file) && !AGENT_FACING.includes(file);
   if (screen) {
