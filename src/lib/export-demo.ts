@@ -1,5 +1,5 @@
 /**
- * The export of the demo site (`MOCK_MODE=1`, or no truth rows yet): the demo numbers as rows of the workbook. It lives here, not in the route, so that the route (a part of the app) never
+ * The export of the demo site (`MOCK_MODE=1` on a dev server, or the owner's «وضع التجربة»): the demo numbers as rows of the workbook. It lives here, not in the route, so that the route (a part of the app) never
  * imports the demo data itself — v6 · P8, `mockInUi` of the ratchet. Every figure still goes through the real calculator (`productView` → src/core/economics.ts).
  */
 import { allAds, campaignCounts, productView } from "@/core/ads-model";

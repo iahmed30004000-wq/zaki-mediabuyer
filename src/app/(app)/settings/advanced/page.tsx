@@ -1,14 +1,23 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { ADVANCED_PAGES } from "@/lib/settings-nav";
-import { requirePage } from "@/server/auth";
+import { DemoSwitch } from "@/components/settings/demo-switch";
+import { can } from "@/core/roles";
+import { isDemo } from "@/core/readiness";
+import { currentCaller, requirePage } from "@/server/auth";
+import { getSetting } from "@/server/settings";
 
 export const metadata = { title: "متقدّم" };
 
 /** الإعدادات ← متقدّم: اللي بتحتاجه قليل — التخصيص، الأتمتة والجدولة، الإدخال اليدوي، السجل، الدليل. */
 export default async function AdvancedPage() {
   await requirePage("settings.view");
+  const me = (await currentCaller())!;
+  // the owner's switch for the sample numbers («وضع التجربة»): his alone, off by default; a dev server on the sample data shows it as on
+  const owner = can(me.role, "owner_only") && !me.demo;
+  const demoOn = owner ? isDemo(process.env) || (await getSetting("demo.enabled").catch(() => false)) === true : false;
   return (
+    <div className="space-y-4">
     <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface-1">
       {ADVANCED_PAGES.map((p) => (
         <li key={p.href}>
@@ -22,5 +31,7 @@ export default async function AdvancedPage() {
         </li>
       ))}
     </ul>
+    {owner ? <DemoSwitch initial={demoOn} /> : null}
+    </div>
   );
 }

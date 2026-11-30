@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-/** GET /api/export — the truth as Excel. Real rows from the database when there are any; the demo numbers otherwise. */
+/** GET /api/export — the truth as Excel. Real rows from the database when there are any; the demo numbers only on a demo site (D115), otherwise an empty sheet. */
 export async function GET() {
   try {
     const caller = await requireCapability("money.view");
@@ -39,8 +39,12 @@ export async function GET() {
       });
       // R-23: the file says whether its figures are «حقيقي» or «تقدير» (the OMS silent for three hours turns them into an estimate)
       title = `الحقيقة — ${latest.date.toISOString().slice(0, 10)} — ${stampOf(await loadSourceFacts())}`;
-    } else {
+    } else if (isDemo(process.env)) {
       ({ rows, title } = demoExport());
+    } else {
+      // a real site with no truth rows yet: an empty sheet that says so — never the sample numbers (D115)
+      rows = [];
+      title = "الحقيقة — ما في أرقام حقيقية لسا (اربط ميتا والـ OMS)";
     }
     const file = await buildWorkbook(rows, title);
     if (!caller.demo) await audit({ type: "user", id: caller.id }, "export.truth_xlsx");

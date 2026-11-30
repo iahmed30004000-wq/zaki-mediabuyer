@@ -11,12 +11,13 @@ import { nameOf, productLabels } from "@/core/product-name";
 import { rank, searchScopeOf, type SearchHit, type SearchItem } from "@/core/search";
 import type { RoleKey } from "@/core/roles";
 import { db } from "./db";
+import { isDemo } from "@/core/readiness";
 
 const PER_KIND = 300;
 
 /** `role` is who is searching (null: a job or a test — everything); `taskKeys` the assignees whose tasks he may find (null: all, an empty list: none). */
 export async function searchData(query: string, opts: { role: RoleKey | null; taskKeys: string[] | null; limit?: number }): Promise<SearchHit[]> {
-  if (process.env.MOCK_MODE === "1") return [];
+  if (isDemo(process.env)) return [];
   const scope = searchScopeOf(opts.role);
   const [products, workflows, tasks, videos, ads, campaigns, aliases] = await Promise.all([
     scope.products ? db.productEconomics.findMany({ select: { productCode: true, name: true }, take: 200 }) : [],

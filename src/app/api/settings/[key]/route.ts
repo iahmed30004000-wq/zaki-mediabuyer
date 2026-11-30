@@ -4,6 +4,7 @@ import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { setSetting, type SettingKey } from "@/server/settings";
 import { MARKETS } from "@/core/naming";
 import { isDemo } from "@/core/readiness";
+import { rememberDemoSwitch } from "@/server/demo";
 
 const money = z.number().finite().min(0).max(100_000);
 const code = z.string().regex(/^[A-Z]{3}\d{2}$/);
@@ -22,6 +23,8 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
   "creative.upload_accounts": z.partialRecord(z.enum(MARKETS), z.string().regex(/^act_[A-Za-z0-9_]{1,60}$/)),
   "agents.daily_caps": z.record(z.string().regex(/^[MH]\d{2}$/), z.number().min(0).max(50)),
   "agents.monthly_cap": z.number().min(0).max(1000),
+  /** «وضع التجربة» — one switch, default off (src/server/demo.ts) */
+  "demo.enabled": z.boolean(),
 };
 
 /** POST /api/settings/:key {value} — the owner changes one setting; the old one stays as a version to go back to. */
@@ -37,6 +40,7 @@ export async function POST(req: Request, { params: paramsP }: { params: Promise<
     if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "القيمة مش صحيحة");
     if (isDemo(process.env)) return NextResponse.json({ ok: true, demo: true });
     const version = await setSetting(key, parsed.data, caller.id);
+    if (key === "demo.enabled") rememberDemoSwitch(parsed.data === true);
     return NextResponse.json({ ok: true, version });
   } catch (e) {
     return errorResponse(e);

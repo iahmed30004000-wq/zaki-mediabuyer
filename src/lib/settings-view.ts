@@ -19,6 +19,7 @@ import { lastSuccess } from "@/jobs/runner";
 import { productTargets } from "@/server/launch";
 import { ROLE_AR, type RoleKey } from "@/core/roles";
 import { safetyNetState } from "@/server/safety-net";
+import { isDemo } from "@/core/readiness";
 
 export interface LevelRow {
   metaId: string;
@@ -41,7 +42,7 @@ export interface AgentRow {
 }
 
 export async function loadSettingsView(): Promise<{ levels: LevelRow[]; agents: AgentRow[]; monthUsd: number; monthCap: number; modelConnected: boolean } | null> {
-  if (process.env.MOCK_MODE === "1") return null;
+  if (isDemo(process.env)) return null;
   const levels: LevelRow[] = [];
   for (const a of await db.adAccount.findMany({ orderBy: { name: "asc" } })) {
     const first = await db.changeSet.findFirst({ where: { accountMetaId: a.metaId }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
@@ -156,7 +157,7 @@ async function n8nPulse(): Promise<SourceHealth> {
 }
 
 export async function loadEditView(): Promise<EditView | null> {
-  if (process.env.MOCK_MODE === "1") return null;
+  if (isDemo(process.env)) return null;
   const has = (k: string) => Boolean(process.env[k]?.trim());
   const lastTelegram = (await db.report.findFirst({ where: { sentAt: { not: null } }, orderBy: { sentAt: "desc" }, select: { sentAt: true } }))?.sentAt ?? null;
   const { modelConnected } = await import("@/gateway");
@@ -215,7 +216,7 @@ const ACTION_AR: Record<string, string> = {
 
 /** The audit trail (S18): who (a person, a rule, an agent) did what, to what, before and after, when. */
 export async function loadAudit(o: { actor?: string; take?: number } = {}): Promise<AuditRow[] | null> {
-  if (process.env.MOCK_MODE === "1") return null;
+  if (isDemo(process.env)) return null;
   const rows = await db.auditLog.findMany({ where: o.actor ? { actorType: o.actor } : {}, orderBy: { createdAt: "desc" }, take: o.take ?? 60 });
   const names = new Map((await db.user.findMany({ select: { id: true, name: true } })).map((u) => [u.id, u.name]));
   const when = (d: Date) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);

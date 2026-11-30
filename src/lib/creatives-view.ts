@@ -1,13 +1,14 @@
 /** The creatives as the screen draws them: the demo list, or the registry (MOCK_MODE=0) mapped to the same card. */
 import { db } from "@/server/db";
 import { CREATIVES, type Creative, type CreativeStage } from "@/lib/mock/data";
+import { isDemo } from "@/core/readiness";
 
 export type CreativeView = Creative & { live: boolean; thumb?: string | null; fileName?: string | null; metaVideoId?: string | null; studioMode?: "test" | "active" };
 
 const STAGE: Record<string, CreativeStage> = { inbox: "inbox", review: "review", ready: "ready", uploaded: "ready", dead: "ready", live: "live", paused: "live", winner: "live", fatigued: "fatigued", excluded: "excluded" };
 
 export async function loadCreatives(): Promise<CreativeView[]> {
-  if (process.env.MOCK_MODE === "1") return CREATIVES.map((c) => ({ ...c, live: false }));
+  if (isDemo(process.env)) return CREATIVES.map((c) => ({ ...c, live: false }));
   const rows = await db.creativeAsset.findMany({ orderBy: { dateIn: "desc" }, take: 200, include: { thumbnails: { orderBy: { frameIndex: "asc" }, take: 1 } } });
   // a creative the studio sent as a launch request wears a small badge (E1): its mode is the studio's, never ours to change
   const requests = await db.launchRequest.findMany({ where: { crCode: { in: rows.map((r) => r.crCode) } }, orderBy: { createdAt: "asc" }, select: { crCode: true, mode: true } });
@@ -34,7 +35,7 @@ export async function loadCreatives(): Promise<CreativeView[]> {
 
 /** The excluded-by-duplicate files are not registry rows: they are DriveFile rows. */
 export async function loadDuplicates(): Promise<{ name: string; product: string; dupOf: string | null; reason: string | null }[]> {
-  if (process.env.MOCK_MODE === "1") return [];
+  if (isDemo(process.env)) return [];
   const rows = await db.driveFile.findMany({ where: { status: "excluded" }, orderBy: { createdAt: "desc" }, take: 50 });
   return rows.map((r) => ({ name: r.originalName, product: r.productCode ?? "—", dupOf: r.error?.match(/CR\d{5}/)?.[0] ?? null, reason: r.error }));
 }

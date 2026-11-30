@@ -79,8 +79,20 @@ export class MissingKeyError extends Error {
   }
 }
 
-/** The demo (`MOCK_MODE=1`) is the one labelled mock: it never stops here. */
-export const isDemo = (env: Env = process.env): boolean => env.MOCK_MODE === "1";
+/**
+ * The site's own switch for the demo (the setting `demo.enabled`, default OFF), as last read from the database by `src/server/demo.ts`.
+ * Only a PRODUCTION site looks at it; a dev/test server is on the demo when `MOCK_MODE=1` (that is how the team looks at the screens).
+ */
+let demoSwitch = false;
+export const setDemoSwitch = (on: boolean): void => {
+  demoSwitch = on;
+};
+
+/** The one truth table of the demo (pure): production → only the owner's switch; anywhere else → `MOCK_MODE=1`. The env var alone NEVER turns the demo on in production. */
+export const demoFor = (env: Env, switchOn: boolean): boolean => (env.NODE_ENV === "production" ? switchOn : env.MOCK_MODE === "1");
+
+/** The demo (sample numbers, decisions, rules) is on: the one labelled mock, it never stops here. Every screen and loader asks THIS, never `MOCK_MODE` itself. */
+export const isDemo = (env: Env = process.env): boolean => demoFor(env, demoSwitch);
 
 /** Stops with the sentence when the link is not there (never in the demo). */
 export function requireKeys(key: string, env: Env = process.env): void {

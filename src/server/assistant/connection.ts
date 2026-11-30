@@ -11,6 +11,7 @@ import { encryptSecrets, encryptionKeyConfigured } from "../crypto";
 import { db } from "../db";
 import { OFF_BY_PRIVACY, externalModelsOff } from "./config";
 import { forgetKeyCache, resolveKey, type KeySource } from "./key";
+import { isDemo } from "@/core/readiness";
 
 export interface ConnectionStatus {
   /** where the key in use comes from — «none» when the assistant has no key */
@@ -35,7 +36,7 @@ export async function connectionStatus(): Promise<ConnectionStatus> {
     checkedAt: site?.checkedAt?.toISOString() ?? null,
     canStore: encryptionKeyConfigured(),
     privacyOff: externalModelsOff(),
-    demo: process.env.MOCK_MODE === "1",
+    demo: isDemo(process.env),
   };
 }
 

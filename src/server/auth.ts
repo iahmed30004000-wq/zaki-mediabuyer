@@ -10,6 +10,7 @@ import { ROLE_START, can, canOpenPath, hasHome, type Capability, type RoleKey } 
 import { DUMMY_PASSWORD_HASH } from "@/core/auth-guards";
 import { SESSION_COOKIE, SESSION_DAYS, authRequired, readSession, signSession } from "@/lib/session-token";
 import { db } from "./db";
+import { primeDemo } from "./demo";
 
 export interface Caller {
   id: string;
@@ -25,6 +26,7 @@ export class HttpError extends Error {
 }
 
 export async function currentCaller(): Promise<Caller | null> {
+  await primeDemo(); // every page and route asks who is calling first: the owner's «وضع التجربة» switch is read here (production only)
   if (!authRequired()) return { id: "demo-owner", role: "OWNER", demo: true };
   const s = await readSession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!s) return null;

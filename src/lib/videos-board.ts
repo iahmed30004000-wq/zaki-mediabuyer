@@ -47,6 +47,7 @@ import { demoSource, realSource, type Source } from "@/lib/ads-table";
 import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { forViewer } from "@/server/redact";
+import { isDemo } from "@/core/readiness";
 
 // ───────────────────────────── what a screen reads ─────────────────────────────
 
@@ -346,7 +347,7 @@ async function loadOpenRequests(): Promise<RequestRowIn[]> {
 
 async function loadBoardRaw(now = new Date()): Promise<BoardData> {
   const today = ammanKey(now);
-  const demo = process.env.MOCK_MODE === "1";
+  const demo = isDemo(process.env);
   const rules = readRules(await getSetting("campaign.rules"));
   const typedMinSpend = await getSetting("videos.min_spend");
   const range = parseRange({ d: "7d" }, now);

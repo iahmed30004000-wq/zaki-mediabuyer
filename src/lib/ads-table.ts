@@ -20,6 +20,7 @@ import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { forViewer } from "@/server/redact";
 import { loadProductMarkets, spendConverter } from "@/server/money";
+import { isDemo } from "@/core/readiness";
 
 // ───────────────────────────── what a screen row is ─────────────────────────────
 
@@ -412,7 +413,7 @@ async function loadAdsTableRaw(q: { d?: string | null; from?: string | null; to?
   const today = ammanKey(now);
   const rules = readRules(await getSetting("campaign.rules"));
   const [fx, split, stepPct] = await Promise.all([getSetting("economics.fx_fee"), getSetting("budget.split"), getSetting("scale.step_pct")]);
-  const demo = process.env.MOCK_MODE === "1";
+  const demo = isDemo(process.env);
   const src = demo ? demoSource(today, now.getTime()) : await realSource(range, today);
   return assembleTable(src, range, now, {
     fx: Number(fx),
