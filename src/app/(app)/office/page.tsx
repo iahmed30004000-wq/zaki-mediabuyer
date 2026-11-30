@@ -1,9 +1,9 @@
-import { InboxCard } from "@/components/inbox/inbox-card";
+import { LegoRoot, mapGoals } from "@/lego";
+import { OfficeLive } from "./office-live";
 import { LiveRefresh } from "@/components/tasks/live";
-import { Office } from "@/components/tasks/office";
-import { SectionTitle } from "@/components/ui/section-title";
 import { can } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
+import { listGoals } from "@/server/goals";
 import { countInbox, loadInbox } from "@/server/inbox";
 import { loadOffice } from "@/server/office";
 import { loadWorldSnapshot } from "@/server/world-snapshot";
@@ -11,38 +11,29 @@ import { loadWorldSnapshot } from "@/server/world-snapshot";
 export const metadata = { title: "المكتب" };
 export const dynamic = "force-dynamic";
 
+/** How many of the owner's open decisions the office reads (the three at the door are drawn; the sheet of a desk shows the ones of his job). */
+const DECISIONS_READ = 24;
+
 /**
- * المكتب (LEGO PARITY · P2): THE OFFICE — who is working now, drawn as desks (the agents two to a row, the people three), with three counters and «ناطرين قرارك» (the decision cards) on top. It is
- * what «المهام ← هلق» showed above its lanes; the lanes stayed in «المهام». The page follows what is going on by itself (the live answer every 5 seconds while a run is going) and the office reads itself
- * again too; pull down at the top to refresh.
+ * المكتب (LEGO PARITY · P3-1): THE OFFICE like the mockup (`vOffice` / `officeV2`) — the header with the clock of Amman, the three counters (working · waiting · cut off), the map of the world, «مكتبك» with the decisions
+ * at the door, the goals, the agents and the team as stations. The data is what the site already loads (the office, the world snapshot, «بانتظارك», the goals); `mapOffice` turns it into the mockup's shape. Roles and
+ * permissions are untouched: the screen is for `work.view`, the buttons that change the team are the owner's. The page follows what is going on by itself (the live answer, the office polling).
  */
 export default async function OfficePage() {
   await requirePage("work.view");
   const me = await currentCaller();
-  const [office, decisions, decisionCount] = await Promise.all([loadOffice(), me ? loadInbox(me, { limit: 3 }).catch(() => []) : Promise.resolve([]), me ? countInbox(me).catch(() => 0) : Promise.resolve(0)]);
+  const [office, decisions, decisionCount, goals] = await Promise.all([
+    loadOffice(),
+    me ? loadInbox(me, { limit: DECISIONS_READ }).catch(() => []) : Promise.resolve([]),
+    me ? countInbox(me).catch(() => 0) : Promise.resolve(0),
+    listGoals().catch(() => []),
+  ]);
   const owner = !!me && !me.demo && can(me.role, "owner_only");
   const world = await loadWorldSnapshot(new Date(), office).catch(() => null);
   return (
-    <div className="space-y-6">
+    <LegoRoot>
       <LiveRefresh />
-      <Office
-        initial={office}
-        world={world}
-        canEdit={owner}
-        decisions={
-          decisions.length ? (
-            <section aria-label="ناطرين قرارك" className="space-y-3" data-tour="pending">
-              <SectionTitle href="/inbox" linkLabel="كل القرارات">
-                ناطرين قرارك
-                <span className="ms-2 rounded-full bg-warn px-2.5 py-0.5 align-middle font-display text-base font-bold tabular-nums text-warn-fg">{Math.max(decisionCount, decisions.length)}</span>
-              </SectionTitle>
-              {decisions.map((d) => (
-                <InboxCard key={d.id} item={d} compact />
-              ))}
-            </section>
-          ) : null
-        }
-      />
-    </div>
+      <OfficeLive initial={office} world={world} items={decisions} decisionCount={decisionCount} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} />
+    </LegoRoot>
   );
 }
