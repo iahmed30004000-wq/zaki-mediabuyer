@@ -973,8 +973,8 @@ export function pieceContext(c: { systems: readonly { key: string; name: string;
 export const capabilitiesOf = (systems: readonly { capabilities: readonly string[]; active: boolean }[]): string[] => [...new Set(systems.filter((s) => s.active).flatMap((s) => s.capabilities))];
 
 /** What a builder offers when nothing was loaded (a test, a fresh database): the generic starter systems, no objects, no team, no remembered words. */
-export function starterCatalog(): { systems: { key: string; name: string; icon: string; capabilities: string[]; active: boolean }[]; objects: { system: string; capability: string; label: string; permission: string }[]; actors: { key: string; name: string; kind: "person" | "agent"; thinks: boolean }[]; slotValues: { piece: string; slot: string; value: string }[] } {
-  return { systems: STARTER_SYSTEMS.map((s) => ({ key: s.key, name: s.name, icon: s.icon, capabilities: [...s.capabilities], active: true })), objects: [], actors: [], slotValues: [] };
+export function starterCatalog(): { systems: { key: string; name: string; icon: string; capabilities: string[]; active: boolean }[]; objects: { system: string; capability: string; label: string; permission: string }[]; actors: { key: string; name: string; kind: "person" | "agent"; thinks: boolean; deskOrder: number | null }[]; slotValues: { piece: string; slot: string; value: string }[]; reach: { actorKey: string; system: string; state: string }[] } {
+  return { systems: STARTER_SYSTEMS.map((s) => ({ key: s.key, name: s.name, icon: s.icon, capabilities: [...s.capabilities], active: true })), objects: [], actors: [], slotValues: [], reach: [] };
 }
 
 // ───────────────────────────── what a model is told about the pieces ─────────────────────────────

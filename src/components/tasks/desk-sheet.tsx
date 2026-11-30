@@ -50,6 +50,11 @@ export function DeskSheet({ desk, onClose, canEdit }: { desk: DeskView | null; o
                       <Link href={`/tasks/${encodeURIComponent(desk.work.jobKey)}`} className="block text-sm font-semibold text-info hover:underline">
                         من مهمة «{desk.work.jobName}»
                       </Link>
+                      {desk.work.blocked ? (
+                        <b className="mt-1 block rounded-lg border border-danger px-2.5 py-1.5 text-sm text-danger">
+                          وصلته مقطوعة عن {desk.work.blocked.name}{desk.work.blocked.note ? ` — ${desk.work.blocked.note}` : ""}. القطعة ما رح تمشي لحد ما يرجع الوصل، أو تعطيها لحدا تاني.
+                        </b>
+                      ) : null}
                     </span>
                   </p>
                 ) : (

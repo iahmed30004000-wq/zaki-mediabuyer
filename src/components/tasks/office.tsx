@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Plus, RefreshCw } from "lucide-react";
+import { ArrowDownUp, ChevronDown, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Desk } from "@/components/ui/desk";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import { searchDesks, type DeskView, type OfficeView, type Room } from "@/core/o
 import { callJson } from "@/lib/call";
 import { buzz } from "@/lib/haptic";
 import { cn } from "@/lib/utils";
+import { DeskOrderSheet } from "./desk-order-sheet";
 import { DeskSheet } from "./desk-sheet";
 import { NewDeskSheet } from "./new-desk-sheet";
 import { OfficeWall } from "./office-wall";
@@ -59,6 +60,7 @@ export function Office({ initial, decisions, canEdit, live = true }: { initial: 
   const { data: view = initial, refetch, isFetching } = useOffice(initial, live);
   const [open, setOpen] = useState<DeskView | null>(null);
   const [adding, setAdding] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const [q, setQ] = useState("");
   const [folded, setFolded] = useState<Record<string, boolean>>({});
 
@@ -116,6 +118,11 @@ export function Office({ initial, decisions, canEdit, live = true }: { initial: 
         <>
           <div className="flex items-center gap-2">
             {view.big ? <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="دوّر على مكتب…" aria-label="دوّر على مكتب" className="flex-1" /> : <span className="flex-1" />}
+            {canEdit && view.total > 1 ? (
+              <Button variant="secondary" size="md" aria-label="رتّب المكاتب" onClick={() => setOrdering(true)}>
+                <ArrowDownUp className="size-5" aria-hidden />
+              </Button>
+            ) : null}
             {canEdit ? (
               <Button variant="secondary" size="md" onClick={() => setAdding(true)}>
                 <Plus className="size-5" aria-hidden /> مكتب جديد
@@ -165,6 +172,7 @@ export function Office({ initial, decisions, canEdit, live = true }: { initial: 
       </p>
 
       <DeskSheet desk={open} onClose={() => setOpen(null)} canEdit={canEdit} />
+      {canEdit ? <DeskOrderSheet open={ordering} onClose={() => setOrdering(false)} view={view} /> : null}
       <NewDeskSheet open={adding} onClose={() => setAdding(false)} takenKeys={taken} />
     </div>
   );

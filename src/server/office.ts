@@ -5,6 +5,7 @@ import { buildOffice, type OfficeView } from "@/core/office";
 import { isDemo } from "@/core/readiness";
 import { GraphSchema, type WfGraph } from "@/core/workflow";
 import { STARTER_SYSTEMS } from "@/core/pieces";
+import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { loadDirectory } from "./directory";
 
@@ -41,4 +42,24 @@ export async function loadOffice(now = new Date()): Promise<OfficeView> {
     taskAssignees: tasks.map((t) => t.assignee),
     carried: carried.map((j) => ({ key: j.key, name: j.name, assigneeKey: j.assigneeKey })),
   });
+}
+
+export class DeskOrderRefused extends Error {}
+
+/**
+ * The owner's order of desks (L6): each listed desk gets its place (0, 1, 2 …) and the others keep theirs after them; the agents are picked in this order when a piece has no doer (`bestActor`). A key that is not in the
+ * directory refuses the whole order (nothing is written). Never changes who is who: only `deskOrder`.
+ */
+export async function setDeskOrder(keys: readonly string[], actor: Actor): Promise<{ saved: number }> {
+  const unique = [...new Set(keys)];
+  if (!unique.length || unique.length > 500) throw new DeskOrderRefused("ابعت ترتيب المكاتب");
+  const rows = await db.actor.findMany({ where: { key: { in: unique } }, select: { key: true } });
+  const known = new Set(rows.map((r) => r.key));
+  const unknown = unique.filter((k) => !known.has(k));
+  if (unknown.length) throw new DeskOrderRefused(`مكاتب مش موجودة: ${unknown.slice(0, 5).join("، ")}`);
+  await db.$transaction(async (tx) => {
+    for (const [i, key] of unique.entries()) await tx.actor.update({ where: { key }, data: { deskOrder: i } });
+  });
+  await audit(actor, "team.desk_order", { type: "actor", id: "desks" }, { after: { count: unique.length } });
+  return { saved: unique.length };
 }
