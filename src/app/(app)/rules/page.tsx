@@ -49,7 +49,7 @@ function RuleCard({ id, title, summary, children, open = false }: { id: string; 
 /**
  * القواعد (LEGO PARITY · P3-3): the rules as the mockup draws them — each sentence rule a card with its words as chips, «وإذا انكسرت» under it, the switch inside it, «مسكت N اليوم» from the run log —
  * and under them «أهدافنا» (the goals, with «كيف نوصل؟»). They are the site's own sentence rules and goals (src/server/sentence-rules.ts · goals.ts), nothing new.
- * Everything this page held before stays under «السقوف والأحكام والأوامر»: the caps and the budget split, the exchange rates, each account's level, the campaign rules and the standing orders.
+ * The screen replaces `<SentenceRules>` (src/components/settings/sentence-rules.tsx, which stays for «الإعدادات»). Everything this page held before stays under «السقوف والأحكام والأوامر»: the caps and the budget split, the exchange rates, each account's level, the campaign rules and the standing orders.
  */
 export default async function RulesPage() {
   await requirePage("settings.view");
