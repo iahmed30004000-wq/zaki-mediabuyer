@@ -118,7 +118,7 @@ async function openRequests(): Promise<Map<string, string>> {
   return new Map(rows.map((h) => [`${h.workflowKey}:${h.runRef}`, h.assignee]));
 }
 
-async function runsWhere(where: object, take: number, jobs: { ids: Map<string, string> }): Promise<ViewRun[]> {
+export async function runsWhere(where: object, take: number, jobs: { ids: Map<string, string> }): Promise<ViewRun[]> {
   const [rows, req] = await Promise.all([db.workflowRun.findMany({ where, orderBy: { startedAt: "desc" }, take }), openRequests()]);
   return rows
     .filter((r) => jobs.ids.has(r.workflowId))
