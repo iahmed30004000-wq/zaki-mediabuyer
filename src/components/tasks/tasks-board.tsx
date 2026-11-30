@@ -397,7 +397,7 @@ export function TasksBoard({ initial, canEdit, nowIso, custom, lockedBoard, defa
       <div className="flex flex-wrap items-center gap-2">
         {lockedBoard ? null : (
           <div className="max-w-full overflow-x-auto">
-            <Segmented label="اللوحات" value={board} onChange={setBoard} options={tabs.map((b) => ({ value: b.key, label: `${b.label} ${countOf(b.key)}` }))} />
+            <Segmented className="max-w-full flex-wrap" label="اللوحات" value={board} onChange={setBoard} options={tabs.map((b) => ({ value: b.key, label: `${b.label} ${countOf(b.key)}` }))} />
           </div>
         )}
         <Select aria-label="المسؤول" value={who} onChange={(e) => setWho(e.target.value)} className="w-auto shrink-0">

@@ -64,3 +64,31 @@ describe("the upload says it in words when the storage cannot be written", () =>
     expect(body.error).not.toContain("صار خطأ، جرّب");
   });
 });
+
+describe("the audit's small fixes stay fixed (source guards)", () => {
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
+  it("the «بانتظارك» strip sits in the page column's flow, never fixed over a page's title bar", () => {
+    const ringer = read("src/components/approvals/approval-ringer.tsx");
+    expect(ringer).not.toMatch(/className="fixed[^"]*top-\[4\.75rem\]/);
+    const layout = read("src/app/(app)/layout.tsx");
+    expect(layout.indexOf("<ApprovalRinger />")).toBeGreaterThan(layout.indexOf("banner={"));
+    expect(layout.indexOf("<ApprovalRinger />")).toBeLessThan(layout.indexOf("</LegoShell>"));
+    // a role without an inbox is not polled for decisions (it would only get a 403 on every page)
+    expect(layout).toMatch(/can\(me\.role, "inbox\.view"\) \? <ApprovalRinger \/>/);
+  });
+  it("a sheet that sends the person to another page does not close first (its Back cancelled the push)", () => {
+    const sheets = read("src/lego/tasks/task-sheets.tsx");
+    expect(sheets).toMatch(/if \(after\) return after\(\);\s*onClose\(\);/);
+    const nt = read("src/lego/tasks/new-task.tsx");
+    expect(nt).not.toMatch(/onClose\(\);\s*router\.push/);
+    expect(nt).not.toMatch(/onClick=\{\(\) => \{ onClose\(\); router\.push/);
+  });
+  it("the task page opens on the builder (its title bar), the old settings come after it", () => {
+    const page = read("src/app/(app)/tasks/[key]/page.tsx");
+    expect(page.indexOf("<LegoRoot>")).toBeLessThan(page.indexOf("<DoerPick"));
+    expect(page.indexOf("<LegoRoot>")).toBeLessThan(page.indexOf("<WeekStrip"));
+  });
+  it("the boards of the team's tasks wrap on a phone instead of scrolling the page sideways", () => {
+    expect(read("src/components/tasks/tasks-board.tsx")).toMatch(/<Segmented className="max-w-full flex-wrap" label="اللوحات"/);
+  });
+});
