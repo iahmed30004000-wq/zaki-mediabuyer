@@ -94,6 +94,8 @@ export interface DryStep {
   rules: string[];
   /** what is missing or wrong, in words (empty: ready) */
   missing: string[];
+  /** an approval piece: what happens on «رفض» */
+  ifNo?: string;
 }
 
 export interface DryEnv {
@@ -156,6 +158,7 @@ export function dryRun(nodes: readonly WfNode[], opts: PlanOpts, env: DryEnv): D
         link,
         rules: n.piece ? rulesTouching(n.piece, env.rules, env.workflowKey, env.ctx) : [],
         missing,
+        ...(n.piece === "approve" ? { ifNo: n.otherwise?.trim() || "وقّف" } : {}),
       };
     });
 }

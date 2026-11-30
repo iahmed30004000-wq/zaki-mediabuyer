@@ -191,7 +191,7 @@ const cond = (): SlotSpec => ({ key: "cond", type: "cond", label: "الشرط" }
 const GUARD_READ = "اقرا بس، وما تعدّل ولا تحذف شي.";
 
 /** What the owner can pick for «وإذا…» on the pieces that wait for somebody. */
-const IF_REFUSED = ["وقّف", "ذكّرني بعد ساعة", "رجّعها لـClaude يعدّل"] as const;
+export const IF_REFUSED = ["وقّف", "ذكّرني بعد ساعة", "رجّعها لـClaude يعدّل"] as const;
 const IF_FALSE = ["خلّص بهدوء", "نبّهني ووقّف", "رجّعها لـClaude"] as const;
 const IF_NO_REPLY = ["تذكير كل ساعة", "بلّغني", "حوّلها لحدا تاني", "كمّل بدون رد"] as const;
 
