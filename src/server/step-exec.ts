@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { sendTelegram, telegramFromEnv } from "@/adapters/telegram";
 import { isPrivateIp, overdueNodes, planWorkflow, replyNote, retryDelays, signBody, siteConfigFrom, siteRun, stepBody, stepMessage, timeoutMs, type PlanStep, type SiteConfig, type StepContext } from "@/core/step-exec";
+import { fallbackAssignee } from "@/core/doer";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
@@ -162,6 +163,8 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
       {
         workflow: key,
         kind,
+        // a piece its doer could not carry out goes to Claude through the queue — and to the owner when Claude was the doer (LEGO · L6); an old step goes where it always went
+        ...(kind === "node_failed" && step.node.piece ? { assignee: fallbackAssignee(step.node.assignee ?? wf.assigneeKey) } : {}),
         node: step.node.id,
         title: sec(`${step.node.label}: ${why}`, 160),
         need: sec(step.node.fallback ?? (kind === "node_failed" ? "الخطوة فشلت من الموقع — كمّلها أو أعد المحاولة" : why), 500),
@@ -218,6 +221,7 @@ export async function sweepTimeouts(now = new Date()): Promise<{ checked: number
         {
           workflow: run.workflow.key,
           kind: "timeout",
+          ...(node.piece ? { assignee: fallbackAssignee(node.assignee ?? run.workflow.assigneeKey) } : {}),
           node: node.id,
           title: sec(`انتهت مهلة «${node.label}»`, 160),
           need: sec(node.fallback ?? "الخطوة ما خلصت بوقتها — كمّلها أو أعد المحاولة", 500),

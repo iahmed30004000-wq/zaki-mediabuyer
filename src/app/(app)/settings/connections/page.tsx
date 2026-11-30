@@ -2,6 +2,7 @@ import { FoldCard } from "@/components/settings/fold-card";
 import { AnthropicLink } from "@/components/settings/anthropic-link";
 import { ClaudeLink } from "@/components/settings/claude-link";
 import { ConnectionsPanel } from "@/components/settings/connections-panel";
+import { ReachPanel } from "@/components/settings/reach-panel";
 import { StudioLink } from "@/components/settings/studio-link";
 import { ReadinessPanel } from "@/components/setup/readiness-panel";
 import { Panel } from "@/components/mb/section";
@@ -37,6 +38,11 @@ export default async function ConnectionsPage() {
           <ClaudeLink mock={isDemo(process.env)} />
         </div>
       </FoldCard>
+      {isDemo(process.env) ? null : (
+        <FoldCard id="reach" title="وصلات الوكلاء" summary="كل وكيل ووين بيوصل (ok · limited · cut)">
+          <ReachPanel />
+        </FoldCard>
+      )}
       <FoldCard id="studio" title="ربط الاستوديو" summary="توكن للاستوديو اللي بيطلب ويسلّم الفيديوهات">
         <StudioLink />
       </FoldCard>

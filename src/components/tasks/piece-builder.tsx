@@ -12,6 +12,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { SuggestRow } from "@/components/ui/suggest-row";
 import { Tap } from "@/components/ui/tap";
 import { SET_KEYS } from "@/core/numbers";
+import { bestActor, cutFor, type DoerCtx } from "@/core/doer";
 import {
   FREE_PIECE,
   capabilitiesOf,
@@ -210,13 +211,17 @@ export function PieceBuilder({
     window.setTimeout(() => setPopped(null), 400);
   };
 
-  const doerOf = (s: DraftStep): { doer: Doer; name: string; kind: CharacterKind } | null => {
+  // who carries a piece out: the owner's choice, or — when he chose nobody — the one the site would pick (the site first, then the agents in the order of their desks), and the system he cannot reach
+  const doerCtx: DoerCtx = useMemo(() => ({ actors: catalog.actors.map((a) => ({ key: a.key, kind: a.kind, active: true, thinks: a.thinks, deskOrder: a.deskOrder })), reach: catalog.reach }), [catalog.actors, catalog.reach]);
+  const systemName = (key: string) => catalog.systems.find((x) => x.key === key)?.name ?? key;
+  const doerOf = (s: DraftStep): { doer: Doer | null; name: string; kind: CharacterKind; auto: boolean; cutFrom: string | null; none: boolean } | null => {
     const def = s.piece ? pieceDef(s.piece) : undefined;
-    const rule = def ? doerRuleOf(def) : null;
-    const d: Doer | null = s.doer ?? (rule === "site" ? { key: "site", kind: "site" } : rule === "owner" ? { key: "owner", kind: "person" } : null);
-    if (!d) return null;
+    if (!def) return null;
+    const pick = bestActor({ key: def.key, slots: s.slots }, doerCtx, s.doer ?? null);
+    const d = pick.doer;
+    if (!d) return pick.skipped.length ? { doer: null, name: "ما في حدا بيوصل", kind: "agent", auto: true, cutFrom: pick.skipped.find((k) => k.reason === "cut")?.system ?? null, none: true } : null;
     const known = catalog.actors.find((a) => a.key === d.key);
-    return { doer: d, name: d.key === "site" ? "الموقع" : d.key === "owner" ? "المالك" : (known?.name ?? d.key), kind: d.key === "owner" ? "owner" : d.kind === "person" ? "person" : "agent" };
+    return { doer: d, name: d.key === "site" ? "الموقع" : d.key === "owner" ? "المالك" : (known?.name ?? d.key), kind: d.key === "owner" ? "owner" : d.kind === "person" ? "person" : "agent", auto: !s.doer, cutFrom: cutFor(d, { slots: s.slots }, catalog.reach), none: false };
   };
 
   const suggestions = useMemo(() => {
@@ -315,8 +320,9 @@ export function PieceBuilder({
                   setSelected(i);
                   setActions(i);
                 }}
-                doer={who ? <Character kind={who.kind} tone={toneOf(who.doer.key)} state="ready" size={32} /> : undefined}
-                doerLabel={who ? `${who.name} — بدّل المنفّذ` : "بدّل المنفّذ"}
+                doer={who ? <Character kind={who.kind} tone={toneOf(who.doer?.key ?? "none")} state={who.cutFrom ? "cut" : "ready"} size={32} /> : undefined}
+                doerCut={!!who?.cutFrom}
+                doerLabel={who ? (who.none ? `${who.name}${who.cutFrom ? ` — مقطوعين عن ${systemName(who.cutFrom)}` : ""} — اختار منفّذ` : `${who.auto ? "الأنسب: " : ""}${who.name}${who.cutFrom ? ` — مقطوع عن ${systemName(who.cutFrom)}` : ""} — بدّل المنفّذ`) : "بدّل المنفّذ"}
                 onDoerTap={() => setDoerFor(i)}
                 label={`${i + 1}. ${lineText(sentenceSegments({ key: def.key, slots: s.slots, otherwise: s.otherwise }, ctx).main)}`}
               >
@@ -444,7 +450,12 @@ export function PieceBuilder({
                     <Character kind={o.key === "site" ? "agent" : o.kind === "person" ? "person" : "agent"} tone={toneOf(o.key)} size={32} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{o.name}</span>
-                      <span className="block text-sm font-normal text-fg-muted">{o.hint}</span>
+                      <span className={cn("block text-sm font-normal", cutFor({ key: o.key, kind: o.kind }, { slots: list[doerFor]?.slots }, catalog.reach) ? "font-semibold text-danger" : "text-fg-muted")}>
+                        {(() => {
+                          const c = cutFor({ key: o.key, kind: o.kind }, { slots: list[doerFor]?.slots }, catalog.reach);
+                          return c ? `مقطوع عن ${systemName(c)}` : o.hint;
+                        })()}
+                      </span>
                     </span>
                   </Tap>
                 ))}
@@ -477,10 +488,11 @@ export function PieceBuilder({
                     {s.off ? " (مطفية)" : ""}
                   </p>
                   <p className="text-sm text-fg-muted">
-                    {who ? who.name : (jobDoerName ?? "اللي عنده المهمة")}
+                    {who ? `${who.auto ? "الأنسب: " : ""}${who.name}` : (jobDoerName ?? "اللي عنده المهمة")}
                     {sys ? ` · من ${sys.name}` : ""}
                     {def?.family === "flow" && def.node === "approval" ? " · بتوقف لحد ما توافق" : ""}
                   </p>
+                  {who?.cutFrom ? <p className="text-sm font-semibold text-danger">{who.none ? "كل الوكلاء المتاحين مقطوعين عن " : `${who.name} مقطوع عن `}{systemName(who.cutFrom)} — اختار منفّذ تاني</p> : null}
                   {check && !check.ok ? <p className="text-sm font-semibold text-warn">{check.errors[0]}</p> : null}
                 </div>
               );

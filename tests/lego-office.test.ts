@@ -87,6 +87,16 @@ describe("a desk says what the site saw", () => {
     expect(desk(v, "claude").carries.map((j) => j.key)).toEqual(["b", "c"]);
   });
 
+  it("a piece whose doer cannot reach its system says so on the desk: the system, and what he said about it", () => {
+    const reach = [{ actorKey: "gemini", system: "orders", state: "cut", note: "الجلسة انتهت", checkedAt: min(5) }];
+    const runs = [{ id: "r1", workflowId: "j1", status: "running", startedAt: min(3), nodeStates: { s1: { status: "running" as const, at: "x" } } }];
+    const v = buildOffice(base({ actors: [actor("gemini")], reach, runs }));
+    expect(desk(v, "gemini").work).toMatchObject({ system: "orders", blocked: { system: "orders", name: "نظام الطلبات", note: "الجلسة انتهت" } });
+    // a cut link to a system the piece is not on does not block it
+    const other = buildOffice(base({ actors: [actor("gemini")], reach: [{ actorKey: "gemini", system: "sheets", state: "cut", note: null, checkedAt: null }], runs }));
+    expect(desk(other, "gemini").work).toMatchObject({ system: "orders", blocked: null });
+  });
+
   it("an inactive actor is an empty chair: «موقوف», whatever else the rows say", () => {
     const v = buildOffice(base({ actors: [actor("gemini", { active: false })], runs: [{ id: "r1", workflowId: "j1", status: "running", startedAt: min(3), nodeStates: { s1: { status: "running" as const, at: "x" } } }] }));
     expect(desk(v, "gemini")).toMatchObject({ state: "off", line: "موقوف", inactive: true, work: null });

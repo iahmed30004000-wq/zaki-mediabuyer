@@ -93,6 +93,10 @@ export interface DeskWork {
   sentence: string;
   /** the name of the piece's icon (the screen maps it), null for an old step */
   icon: string | null;
+  /** the system the piece is on (its `sys` word), null when it has none */
+  system: string | null;
+  /** L6: that system is one the doer reported CUT — the piece he is on cannot reach it (the desk and the piece say so) */
+  blocked: DeskCut | null;
 }
 export interface DeskCut {
   system: string;
@@ -222,7 +226,7 @@ const actorOfNode = (n: WfNode, job: OfficeJob): string => n.assignee ?? job.ass
 /** The icon of a node's piece, or null for an old step. */
 const iconOf = (n: WfNode): string | null => (n.piece && isPieceKey(n.piece) ? (pieceDef(n.piece)?.icon ?? null) : null);
 
-const workOf = (job: OfficeJob, n: WfNode | null): DeskWork => ({ jobKey: job.key, jobName: job.name, nodeId: n?.id ?? null, sentence: n?.label ?? job.name, icon: n ? iconOf(n) : null });
+const workOf = (job: OfficeJob, n: WfNode | null): DeskWork => ({ jobKey: job.key, jobName: job.name, nodeId: n?.id ?? null, sentence: n?.label ?? job.name, icon: n ? iconOf(n) : null, system: n?.slots?.sys ?? null, blocked: null });
 
 // ───────────────────────────── the office ─────────────────────────────
 
@@ -264,7 +268,7 @@ export function buildOffice(input: OfficeInput): OfficeView {
     if (r.status === "claimed" && r.claimedBy) {
       if (!working.has(r.claimedBy)) {
         const job = jobByKey.get(r.workflowKey);
-        working.set(r.claimedBy, { jobKey: r.workflowKey, jobName: job?.name ?? r.workflowKey, nodeId: null, sentence: r.title, icon: null });
+        working.set(r.claimedBy, { jobKey: r.workflowKey, jobName: job?.name ?? r.workflowKey, nodeId: null, sentence: r.title, icon: null, system: null, blocked: null });
       }
     } else if (r.status === "open") {
       for (const a of input.actors) if (actorOwnsAssignee(a.key, r.assignee)) queued.set(a.key, (queued.get(a.key) ?? 0) + 1);
@@ -275,7 +279,7 @@ export function buildOffice(input: OfficeInput): OfficeView {
     const job = ap.workflowKey ? jobByKey.get(ap.workflowKey) : undefined;
     if (!job) continue;
     const who = job.assigneeKey ?? "claude";
-    if (!waiting.has(who)) waiting.set(who, { jobKey: job.key, jobName: job.name, nodeId: null, sentence: ap.title, icon: "ShieldCheck" });
+    if (!waiting.has(who)) waiting.set(who, { jobKey: job.key, jobName: job.name, nodeId: null, sentence: ap.title, icon: "ShieldCheck", system: null, blocked: null });
   }
 
   const tasksOf = (key: string) => input.taskAssignees.filter((a) => a === key).length;
@@ -297,9 +301,11 @@ export function buildOffice(input: OfficeInput): OfficeView {
     const silent = a.kind === "agent" && !awake;
     const queueNote = base.queued > 0 ? ` — عنده ${base.queued} بالانتظار` : "";
     if (!a.active) return { ...base, kind, state: "off", line: "موقوف", work: null, inactive: true, silent: false };
-    const wait = waiting.get(a.key);
+    // the piece he is on is on a system he reported cut: it cannot reach it
+    const mark = (w: DeskWork | undefined): DeskWork | undefined => (w && w.system ? { ...w, blocked: cutFrom.find((c) => c.system === w.system) ?? null } : w);
+    const wait = mark(waiting.get(a.key));
     if (wait) return { ...base, kind, state: "waiting", line: "ناطر موافقتك", work: wait, inactive: false, silent };
-    const work = working.get(a.key);
+    const work = mark(working.get(a.key));
     if (work) return { ...base, kind, state: "working", line: presentLine(work.sentence), work, inactive: false, silent: false };
     if (cutFrom.length) return { ...base, kind, state: "cut", line: `مقطوع عن ${cutFrom.map((c) => c.name).join(" و")}`, work: null, inactive: false, silent };
     if (a.kind === "person") return { ...base, kind, state: "ready", line: base.tasks > 0 ? `عنده ${base.tasks === 1 ? "مهمة وحدة" : `${base.tasks} مهام`}${queueNote}` : `ما عنده شي هلق${queueNote}`, work: null, inactive: false, silent: false };
@@ -341,3 +347,18 @@ export function searchDesks(view: OfficeView, q: string): DeskView[] {
   if (!needle) return all;
   return all.filter((d) => d.name.toLowerCase().includes(needle) || d.line.toLowerCase().includes(needle) || (d.work?.jobName ?? "").toLowerCase().includes(needle));
 }
+
+// ───────────────────────────── the order of desks (L6) ─────────────────────────────
+
+/** The same list with one key moved up (−1) or down (+1); at the edge, or for a key that is not there, the list as it was. */
+export function moveKey(keys: readonly string[], key: string, by: -1 | 1): string[] {
+  const at = keys.indexOf(key);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= keys.length) return [...keys];
+  const out = [...keys];
+  [out[at], out[to]] = [out[to]!, out[at]!];
+  return out;
+}
+
+/** The order to save: each room's desks in the order the owner left them, one list after the other (the order inside a room is all that matters, a desk never changes room). */
+export const orderOfRooms = (rooms: readonly Pick<Room, "desks">[]): string[] => rooms.flatMap((r) => r.desks.map((d) => d.key));

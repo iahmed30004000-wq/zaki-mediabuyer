@@ -9,7 +9,8 @@ import { PIECE_ICONS } from "@/components/ui/piece-icons";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
-import { FREE_PIECE, doerRuleOf, isPieceKey, pieceContext, pieceDef, pieceVerb, sentenceSegments, starterCatalog } from "@/core/pieces";
+import { FREE_PIECE, isPieceKey, pieceContext, pieceDef, pieceVerb, sentenceSegments, starterCatalog } from "@/core/pieces";
+import { bestActor, cutFor } from "@/core/doer";
 import { stepOrder, type WfGraph, type WfNode } from "@/core/workflow";
 import { TYPE_AR } from "@/core/workflow-edit";
 import { callJson } from "@/lib/call";
@@ -30,11 +31,16 @@ export function PieceChainView({ graph, jobKey, catalog = starterCatalog(), stat
   const [open, setOpen] = useState<WfNode | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const doerOf = (n: WfNode): { name: string; kind: CharacterKind; key: string } | null => {
-    const key = n.assignee;
-    if (!key) return null;
-    const found = catalog.actors.find((a) => a.key === key);
-    return { key, name: key === "site" ? "الموقع" : key === "owner" ? "المالك" : (found?.name ?? key), kind: key === "owner" ? "owner" : n.executor === "person" ? "person" : "agent" };
+  const systemName = (key: string) => catalog.systems.find((x) => x.key === key)?.name ?? key;
+  // who carries a node out: the one it names, or — for a piece nobody was chosen for — the one the site would pick; and the system he cannot reach (the red ring)
+  const doerOf = (n: WfNode): { name: string; kind: CharacterKind; key: string; auto: boolean; cutFrom: string | null } | null => {
+    const named = n.assignee ? { key: n.assignee, kind: (n.executor === "person" ? "person" : n.assignee === "site" ? "site" : "agent") as "person" | "site" | "agent" } : null;
+    const piece = n.piece && isPieceKey(n.piece) ? n.piece : null;
+    const pick = piece ? bestActor({ key: piece, slots: n.slots }, { actors: catalog.actors.map((a) => ({ key: a.key, kind: a.kind, active: true, thinks: a.thinks, deskOrder: a.deskOrder })), reach: catalog.reach }, named) : null;
+    const d = pick?.doer ?? named;
+    if (!d) return null;
+    const found = catalog.actors.find((a) => a.key === d.key);
+    return { key: d.key, name: d.key === "site" ? "الموقع" : d.key === "owner" ? "المالك" : (found?.name ?? d.key), kind: d.key === "owner" ? "owner" : d.kind === "person" ? "person" : "agent", auto: !named, cutFrom: cutFor(d, { slots: n.slots }, catalog.reach) };
   };
 
   return (
@@ -48,10 +54,7 @@ export function PieceChainView({ graph, jobKey, catalog = starterCatalog(), stat
           const legacy = def.key === "free";
           const family: PieceFamily = legacy ? "legacy" : (def.family as PieceFamily);
           const state: PieceState = n.disabled ? "off" : (states[n.id] ?? "resting");
-          const who = doerOf(n) ?? (() => {
-            const rule = legacy ? null : doerRuleOf(def);
-            return rule === "site" ? { key: "site", name: "الموقع", kind: "agent" as CharacterKind } : null;
-          })();
+          const who = legacy && !n.assignee ? null : doerOf(n);
           let verb: string;
           let children: React.ReactNode;
           let tail: React.ReactNode;
@@ -76,8 +79,9 @@ export function PieceChainView({ graph, jobKey, catalog = starterCatalog(), stat
               tail={tail}
               badge={numbers[n.id] != null ? String(numbers[n.id]) : undefined}
               onTap={owner ? () => setOpen(n) : undefined}
-              doer={who ? <Character kind={who.kind} tone={toneOf(who.key)} state={state === "running" ? "working" : state === "waiting" ? "waiting" : "ready"} size={32} /> : undefined}
-              doerLabel={who ? who.name : undefined}
+              doer={who ? <Character kind={who.kind} tone={toneOf(who.key)} state={who.cutFrom ? "cut" : state === "running" ? "working" : state === "waiting" ? "waiting" : "ready"} size={32} /> : undefined}
+              doerCut={!!who?.cutFrom}
+              doerLabel={who ? `${who.auto ? "الأنسب: " : ""}${who.name}${who.cutFrom ? ` — مقطوع عن ${systemName(who.cutFrom)}` : ""}` : undefined}
               label={`${i + 1}. ${n.label}`}
             >
               {children}
