@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { ADVANCED_PAGES } from "@/lib/settings-nav";
 import { DemoSwitch } from "@/components/settings/demo-switch";
+import { FoldCard } from "@/components/settings/fold-card";
+import { TaskMapPanel } from "@/components/settings/task-map-panel";
 import { can } from "@/core/roles";
 import { isDemo } from "@/core/readiness";
 import { currentCaller, requirePage } from "@/server/auth";
@@ -31,6 +33,11 @@ export default async function AdvancedPage() {
         </li>
       ))}
     </ul>
+    {owner && !demoOn ? (
+      <FoldCard id="task-map" title="خريطة المهام المعتمدة" summary="الصق الخريطة، عاين، وبعدين نفّذ">
+        <TaskMapPanel />
+      </FoldCard>
+    ) : null}
     {owner ? <DemoSwitch initial={demoOn} /> : null}
     </div>
   );

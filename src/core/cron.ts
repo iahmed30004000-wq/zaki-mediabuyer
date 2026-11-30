@@ -12,6 +12,16 @@ interface Parsed {
   dom: number[] | null;
   month: number[];
   dow: number[] | null;
+  /** «/2@2026-11-29»: every N days counted from that Amman day; null: every day that matches */
+  every: { days: number; from: number } | null;
+}
+
+function everyField(src: string): { days: number; from: number } {
+  const m = /^\/(\d{1,2})@(\d{4})-(\d{2})-(\d{2})$/.exec(src);
+  const days = m ? Number(m[1]) : 0;
+  const from = m ? Date.UTC(Number(m[2]), Number(m[3]) - 1, Number(m[4])) : NaN;
+  if (!m || days < 2 || days > 31 || new Date(from).getUTCDate() !== Number(m[4])) throw new Error(`جدول التشغيل: «${src}» مش مفهوم (كل كم يوم ومن أي تاريخ: /2@2026-11-29)`);
+  return { days, from };
 }
 
 function field(src: string, min: number, max: number, name: string): number[] | null {
@@ -43,6 +53,7 @@ function field(src: string, min: number, max: number, name: string): number[] | 
 
 export function parseCron(expr: string): Parsed {
   const f = expr.trim().split(/\s+/);
+  const every = f.length === 6 ? everyField(f.pop()!) : null;
   if (f.length !== 5) throw new Error("جدول التشغيل: لازم 5 خانات (دقيقة ساعة يوم-بالشهر شهر يوم-بالأسبوع)");
   const dow = field(f[4]!, 0, 7, "اليوم بالأسبوع");
   return {
@@ -51,12 +62,19 @@ export function parseCron(expr: string): Parsed {
     dom: field(f[2]!, 1, 31, "اليوم بالشهر"),
     month: field(f[3]!, 1, 12, "الشهر") ?? Array.from({ length: 12 }, (_, i) => i + 1),
     dow: dow ? [...new Set(dow.map((d) => d % 7))].sort((x, y) => x - y) : null,
+    every,
   };
 }
 
+/** A schedule may be several crons joined by «;» (a task due at 05:00, 06:30 and 08:00, or at another hour on Friday). */
+const partsOf = (expr: string): string[] => expr.split(";").map((x) => x.trim());
+const MAX_PARTS = 8;
+
 export function isValidCron(expr: string): boolean {
   try {
-    parseCron(expr);
+    const parts = partsOf(expr);
+    if (parts.length > MAX_PARTS) return false;
+    parts.forEach(parseCron);
     return true;
   } catch {
     return false;
@@ -79,7 +97,12 @@ function ammanDay(at: number): number {
 
 /** The next `count` runs strictly after `from`, looking at most `horizonDays` ahead. */
 export function nextRuns(expr: string, from: Date, count = 1, horizonDays = 14): Date[] {
-  const c = parseCron(expr);
+  const parts = partsOf(expr);
+  if (parts.length > 1) {
+    const all = parts.flatMap((x) => nextRuns(x, from, count, horizonDays).map((d) => d.getTime()));
+    return [...new Set(all)].sort((a, b) => a - b).slice(0, count).map((t) => new Date(t));
+  }
+  const c = parseCron(parts[0]!);
   const out: Date[] = [];
   const start = from.getTime();
   const day0 = ammanDay(start);
@@ -89,6 +112,10 @@ export function nextRuns(expr: string, from: Date, count = 1, horizonDays = 14):
     const month = day.getUTCMonth() + 1;
     const dow = day.getUTCDay();
     if (!c.month.includes(month)) continue;
+    if (c.every) {
+      const since = Math.round((day.getTime() - c.every.from) / 86_400_000);
+      if (since < 0 || since % c.every.days !== 0) continue;
+    }
     const domOk = c.dom ? c.dom.includes(dom) : true;
     const dowOk = c.dow ? c.dow.includes(dow) : true;
     const dayOk = c.dom && c.dow ? domOk || dowOk : domOk && dowOk;

@@ -1055,6 +1055,8 @@ model Workflow {
   notifyOn          String[] @default(["missed", "stuck", "failed"])
   /// v6: the fields the owner edited — a push of the agent's map does not write over them
   ownerEdited       String[] @default([])
+  /// A10: the id of this task's card in Zaki Workspace
+  wsCardId          String?
   /// v6: the key of the job this one was merged into (a duplicate)
   mergedInto        String?
   scheduleChangedAt DateTime?
