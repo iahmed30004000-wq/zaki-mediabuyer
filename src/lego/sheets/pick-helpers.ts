@@ -4,7 +4,7 @@
  */
 import type { WorldAppearanceInput, WorldSnapshot, WorldUploadAnswer } from "@/core/world";
 import type { CallResult } from "@/lib/call";
-import { resizeToPng } from "@/lib/world-image";
+import { resizeToWebp } from "@/lib/world-image";
 import { saveWorldAppearance, uploadWorldImage } from "@/lib/world-api";
 
 export { CHAR_NAMES, CHAR_PRESETS } from "./char-presets";
@@ -92,7 +92,7 @@ export interface LogoSaveDeps {
   upload: (file: Blob) => Promise<CallResult<WorldUploadAnswer>>;
   save: (input: WorldAppearanceInput) => Promise<CallResult<{ ok: true }>>;
 }
-export const LOGO_DEPS: LogoSaveDeps = { resize: resizeToPng, upload: uploadWorldImage, save: saveWorldAppearance };
+export const LOGO_DEPS: LogoSaveDeps = { resize: resizeToWebp, upload: uploadWorldImage, save: saveWorldAppearance };
 
 /** The whole logo save: shrink → send → write to the desk/room. Never throws; the answer is the new address (null = logo taken off) or the sentence to show. */
 export async function saveLogo(kind: "desk" | "system", keyOf: string, choice: LogoChoice, current: string | null, deps: LogoSaveDeps = LOGO_DEPS): Promise<{ ok: true; url: string | null } | { ok: false; error: string }> {

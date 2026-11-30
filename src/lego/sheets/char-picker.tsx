@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { WorldSnapshot } from "@/core/world";
-import { resizeToPng } from "@/lib/world-image";
+import { resizeToWebp } from "@/lib/world-image";
 import { saveWorldAppearance, uploadWorldImage } from "@/lib/world-api";
 import { Icon } from "../icon";
 import { CHAR_PRESETS, charTiles, isPictureFile, nameOf, ownPicture, pickErrorSentence } from "./pick-helpers";
@@ -58,7 +58,7 @@ export function LegoCharPicker({ deskKey, current, onClose, onSaved }: { deskKey
       }
       let png: Blob;
       try {
-        png = await resizeToPng(file, 512);
+        png = await resizeToWebp(file, 512);
       } catch {
         setError(pickErrorSentence("resize", null));
         return;

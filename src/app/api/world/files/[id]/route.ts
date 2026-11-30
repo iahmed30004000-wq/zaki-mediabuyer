@@ -4,7 +4,7 @@ import { parseFileName, readWorldImage } from "@/server/world-upload";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/world/files/<id>.png — an uploaded picture from the site's own storage. The name must be exactly `<a-z0-9_->.png|webp`; the type comes from the extension, never sniffed by the browser; cached for good (the name is the picture's hash). */
+/** GET /api/world/files/<id>.png — an uploaded picture from the site's database (an old file on disk is copied in on first view). The name must be exactly `<a-z0-9_->.png|webp`; the type is the stored one, never sniffed by the browser; cached for good (the name is the picture's hash). */
 export async function GET(_req: Request, { params: paramsP }: { params: Promise<{ id: string }> }) {
   const { id } = await paramsP;
   try {

@@ -10,7 +10,7 @@ import { Tap } from "@/components/ui/tap";
 import { useToast } from "@/components/ui/toast";
 import { CHAR_PRESETS } from "@/components/ui/world/assets";
 import type { WorldSnapshot } from "@/core/world";
-import { resizeToPng } from "@/lib/world-image";
+import { resizeToWebp } from "@/lib/world-image";
 import { saveWorldAppearance, uploadWorldImage } from "@/lib/world-api";
 import { cn } from "@/lib/utils";
 
@@ -95,7 +95,7 @@ export function CharPicker({ deskKey, current, onClose, onSaved }: { deskKey: st
       }
       let png: Blob;
       try {
-        png = await resizeToPng(file, 512);
+        png = await resizeToWebp(file, 512);
       } catch {
         setError(pickErrorSentence("resize", null));
         return;

@@ -5,13 +5,20 @@
 import { createElement as createEl, type ReactElement } from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/auth", async () => {
   const actual = await vi.importActual<typeof import("@/server/auth")>("@/server/auth");
   return { ...actual, requireCapability: async () => ({ id: "u1", role: "OWNER", demo: false }) };
+});
+
+// a database that cannot be written (the one thing that can still make a save fail)
+vi.mock("@/server/db", () => {
+  const down = async () => {
+    throw new Error("db down");
+  };
+  return { db: { worldImage: { findUnique: down, count: down, create: down, findMany: down } } };
 });
 
 import { OfficeSheet } from "@/lego/office/layer";
@@ -47,21 +54,16 @@ describe("the tasks screens draw the picture a desk was given", () => {
   });
 });
 
-describe("the upload says it in words when the storage cannot be written", () => {
-  const old = process.env.STORAGE_DIR;
-  afterEach(() => {
-    if (old === undefined) delete process.env.STORAGE_DIR;
-    else process.env.STORAGE_DIR = old;
-  });
-  it("answers 500 with a plain Arabic sentence, never the generic one", async () => {
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "qa-store-")), "a-file");
-    fs.writeFileSync(file, "x");
-    process.env.STORAGE_DIR = path.join(file, "nested"); // a folder under a regular file can never be made
-    const res = await upload(new Request("http://localhost/api/world/upload", { method: "POST", headers: { "content-type": "multipart/form-data; boundary=zz" }, body: "--zz--\r\n" }));
+describe("the upload says it in words when the picture cannot be kept", () => {
+  it("answers 500 with a plain Arabic sentence (no mention of a disk), never the generic one", async () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const body = Buffer.concat([Buffer.from('--zz\r\ncontent-disposition: form-data; name="file"; filename="a.png"\r\ncontent-type: image/png\r\n\r\n'), png, Buffer.from("\r\n--zz--\r\n")]);
+    const res = await upload(new Request("http://localhost/api/world/upload", { method: "POST", headers: { "content-type": "multipart/form-data; boundary=zz" }, body }));
     expect(res.status).toBe(500);
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toContain("مجلد التخزين");
-    expect(body.error).not.toContain("صار خطأ، جرّب");
+    const out = (await res.json()) as { error: string };
+    expect(out.error).toContain("ما قدرت أحفظ الصورة");
+    expect(out.error).not.toMatch(/مجلد|تخزين|سيرفر/);
+    expect(out.error).not.toContain("صار خطأ، جرّب");
   });
 });
 
