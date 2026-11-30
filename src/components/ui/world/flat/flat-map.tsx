@@ -90,11 +90,11 @@ function Room({ r, onRoom, onDesk }: { r: FlatRoom; onRoom?: (key: string) => vo
   );
 }
 
-/** The 2D map of the office and its rooms, drawn from `flatMap`. RTL: the text runs from the right, the map keeps the mockup's own coordinates. */
+/** The 2D map of the office and its rooms, drawn from `flatMap`. The svg itself runs left to right (so `text-anchor: end` means the right edge of the number-line, as the map was laid out); the Arabic text inside still reads right to left. */
 export function FlatMapSvg({ map, onRoom, onDesk }: { map: FlatMap; onRoom?: (key: string) => void; onDesk?: (key: string) => void }) {
   const h = map.layout.home;
   return (
-    <svg viewBox={`0 0 ${MW} ${map.H}`} role="group" aria-label="خريطة الأنظمة: مين بأي نظام هلق" className="block h-auto w-full" direction="rtl">
+    <svg viewBox={`0 0 ${MW} ${map.H}`} role="group" aria-label="خريطة الأنظمة: مين بأي نظام هلق" className="block h-auto w-full" direction="ltr">
       <rect x={0} y={0} width={MW} height={map.H} rx={24} className="fill-surface-2" />
       <rect x={h.x} y={h.y} width={h.w} height={h.h} rx={20} className="fill-surface-1 stroke-border" strokeWidth={1.5} />
       <text x={h.x + h.w - 12} y={h.y + 24} textAnchor="end" fontSize={15} fontWeight={800} className="fill-fg">
