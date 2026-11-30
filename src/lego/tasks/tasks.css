@@ -1,0 +1,12 @@
+/*
+ * LANE P3-tasks — the few adaptations the site needs around the mockup's own CSS (src/lego/the lego stylesheet is generated from the mockup and is not edited). Everything is scoped under `.lego`, uses the mockup's tokens, and only
+ * places things: the phone frame of the mockup (`#app`) lives inside the site's page, and the builder's dock sticks above the site's bottom bar (60px on a phone, none on a desktop).
+ */
+.lego #app.tk-app{height:auto;min-height:70vh;overflow:visible}
+.lego .tk-app #view{overflow:visible}
+.lego .tk-app #dock{position:sticky;bottom:calc(60px + env(safe-area-inset-bottom));z-index:6}
+@media (min-width:768px){.lego .tk-app #dock{bottom:0}}
+.lego .tk-app #sheet,.lego .tk-app #scrim{z-index:60}
+.lego .tk-note{color:var(--ink2);font-size:14.5px}
+.lego .tk-runs .opt{align-items:flex-start}
+.lego .tk-more{display:flex;flex-direction:column;gap:6px}

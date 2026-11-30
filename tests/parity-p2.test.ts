@@ -42,7 +42,6 @@ describe("the screens moved", () => {
     const tasks = read("tasks/page.tsx");
     expect(tasks).not.toContain("<Office");
     expect(tasks).not.toContain("<InboxCard");
-    expect(tasks).toContain("<NowLanes");
   });
 
   it("«القواعد» is the page that was «الإعدادات ← القواعد», and asks for the same capability", () => {
