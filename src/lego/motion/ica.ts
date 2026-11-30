@@ -1,6 +1,6 @@
 /**
  * THE ICON MOTION DATA — copied from the mockup (docs/lego/world-pack/mockup/src/app.js:160–163), nothing invented: `ICA` (icon name → motion name), `fxH` (the effect children of each motion: floating numbers, dust, bubbles…) and `axOf`.
- * The CSS of every motion (`.ax-*`, `.fx`, `.nums`, `.dust`…) is the mockup's, already in src/lego/lego.css. tests/lego-sheets.test.ts holds this file equal to the mockup's own functions.
+ * The CSS of every motion (`.ax-*`, `.fx`, `.nums`, `.dust`…) is the mockup's, already in the lego stylesheet. tests/lego-sheets.test.ts holds this file equal to the mockup's own functions.
  */
 import type { IconMotion, IconMotionMap } from "../types";
 

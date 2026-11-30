@@ -40,7 +40,7 @@ const focusables = (root: HTMLElement): HTMLElement[] =>
 
 /**
  * THE SHEET (mockup app.js `sheet(title, body)` / `closeSheet`): a scrim and a bottom sheet with the grab bar, the title row with the close button (`.ib`, icon `x`) and the body (`.sh-b`). Same ids and classes as the mockup (`#scrim`, `#sheet`, `.grab`, `.sh-h`, `.sh-b`):
- * its CSS is the mockup's (src/lego/lego.css). What it does, like the mockup:
+ * its CSS is the mockup's (the lego stylesheet). What it does, like the mockup:
  *  - closes on the scrim, the × button, Escape, a pull down on the grab bar / the title (touch and mouse: the sheet follows the finger, past 90 px it closes, else it slides back),
  *    a pull down in the body when the body is at its top (not from a field), and the phone's Back (it pushes one history entry `{sh:1}`; a close any other way goes back over it);
  *  - keeps the Tab key inside it and gives the focus back to what opened it; no motion beyond the mockup's own (its CSS turns off under `prefers-reduced-motion`).
