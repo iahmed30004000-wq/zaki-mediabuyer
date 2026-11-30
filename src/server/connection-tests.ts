@@ -161,7 +161,10 @@ const TESTS: Record<string, Tester> = {
     const j = r.json as { data?: unknown; boards?: unknown } | unknown[] | null;
     const list = Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : Array.isArray(j?.boards) ? j.boards : [];
     const n = list.length;
-    return { ok: true, message: `تمام — Workspace ردّ: ${n} لوح. قراءة بس` };
+    // W2: does the key hold the extension (moves, the card's log, the people numbers)? One read that only the new key may make
+    const more = await bearerGet(process.env.WORKSPACE_BASE_URL!, "/api/v1/people/stats", process.env.WORKSPACE_API_TOKEN!, "Workspace", fetchImpl);
+    const extension = more.ok ? "الباب الجديد (النقل والسجل وأرقام الناس) شغّال" : "الباب الجديد لسا مش مربوط: اعمل مفتاح جديد من «توكنات الأنظمة» بالورك سبيس والصقه هون، وبعدين الغِ القديم";
+    return { ok: true, message: `تمام — Workspace ردّ: ${n} لوح. ${extension}` };
   },
 };
 

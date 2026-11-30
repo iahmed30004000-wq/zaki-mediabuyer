@@ -61,6 +61,8 @@ export interface TaskView {
   linkType: string | null;
   linkId: string | null;
   source: string;
+  /** the task is a Workspace card */
+  workspace?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -78,11 +80,18 @@ export const taskView = (t: Task): TaskView => ({
   linkType: t.linkType,
   linkId: t.linkId,
   source: t.source,
+  ...(t.wsId ? { workspace: true } : {}),
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
 });
 
 export class TaskRefused extends Error {}
+
+async function moveCard(task: { id: string; wsId: string | null }, status: TaskStatus, actor: Actor): Promise<void> {
+  const { sendMove } = await import("./workspace-w2");
+  const m = await sendMove(task, status, actor);
+  if (m.kind === "refused") throw new TaskRefused(m.why);
+}
 
 function dueOf(s: string | undefined | null): Date | null | undefined {
   if (s === undefined) return undefined;
@@ -126,6 +135,8 @@ export async function updateTask(i: TaskUpdateT, actor: Actor): Promise<TaskView
   if (refusal) throw new TaskRefused(refusal);
   const before = await db.task.findUnique({ where: { id: i.id } });
   if (!before) return null;
+  // Workspace W2: a task that is a card moves there first; a move Workspace refuses does not happen here
+  if (i.status && before.wsId && i.status !== before.status) await moveCard(before, i.status, actor);
   const row = await db.task.update({
     where: { id: i.id },
     data: {
@@ -165,13 +176,28 @@ export const TaskBulkInput = z
 export type TaskBulkT = z.infer<typeof TaskBulkInput>;
 
 /** The same change on many tasks at once (up to a hundred). Archiving is the only «removal»: nothing is deleted. */
-export async function bulkUpdateTasks(i: TaskBulkT, actor: Actor): Promise<{ updated: number }> {
+export async function bulkUpdateTasks(i: TaskBulkT, actor: Actor): Promise<{ updated: number; refused: string[] }> {
+  // the ones that are Workspace cards move there one by one; a refused one is left as it was
+  const held = new Set<string>();
+  const refused: string[] = [];
+  if (i.status) {
+    const cards = await db.task.findMany({ where: { id: { in: i.ids }, wsId: { not: null }, status: { not: i.status } }, select: { id: true, wsId: true } });
+    for (const t of cards) {
+      try {
+        await moveCard(t, i.status, actor);
+      } catch (e) {
+        if (!(e instanceof TaskRefused)) throw e;
+        held.add(t.id);
+        refused.push(e.message);
+      }
+    }
+  }
   const r = await db.task.updateMany({
-    where: { id: { in: i.ids } },
+    where: { id: { in: i.ids.filter((id) => !held.has(id)) } },
     data: { ...(i.status ? { status: i.status } : {}), ...(i.assignee ? { assignee: i.assignee } : {}), ...(i.priority ? { priority: i.priority } : {}), ...(i.board ? { board: await resolveBoardKey(i.board) } : {}), ...(i.archived === undefined ? {} : { archivedAt: i.archived ? new Date() : null }) },
   });
   await audit(actor, "task.bulk_update", { type: "task", id: String(i.ids.length) }, { after: { ids: i.ids.slice(0, 20), status: i.status, assignee: i.assignee, priority: i.priority, board: i.board, archived: i.archived, updated: r.count } });
-  return { updated: r.count };
+  return { updated: r.count, refused };
 }
 
 const PRIORITY_RANK: Record<string, number> = { low: 0, normal: 1, high: 2, urgent: 3 };

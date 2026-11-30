@@ -91,6 +91,13 @@ export async function syncWorkspace(d: DoorDeps | null, now = new Date()): Promi
     }
   }
 
+  // ── back: once the owner matched stages to columns and the key holds the extension, every change of a card is read (W2) ──
+  const { columnMap, peopleStats, pullChanges } = await import("./workspace-w2");
+  if (Object.keys((await columnMap()).columns).length && (await peopleStats(d, now.getTime())).linked) {
+    const c = await pullChanges(d, now);
+    if (c.linked) return { ...out, checked: c.read, closed: c.applied, ...(c.problem ? { failed: out.failed + 1, note: `الورك سبيس: ${c.problem}` } : {}) };
+  }
+
   // ── back: what the team finished there ──
   const sent = await db.task.findMany({ where: { wsId: { not: null }, archivedAt: null, status: { not: "done" } }, take: 200 });
   for (const t of pullQueue(sent)) {

@@ -7,6 +7,7 @@ import { CouriersPanel } from "@/components/settings/couriers-panel";
 import { ReachPanel } from "@/components/settings/reach-panel";
 import { RoutinePanel } from "@/components/settings/routine-panel";
 import { StudioLink } from "@/components/settings/studio-link";
+import { WorkspaceSetup } from "@/components/settings/workspace-setup";
 import { ReadinessPanel } from "@/components/setup/readiness-panel";
 import { Panel } from "@/components/mb/section";
 import { isDemo } from "@/core/readiness";
@@ -35,6 +36,11 @@ export default async function ConnectionsPage() {
       {isDemo(process.env) ? null : (
         <FoldCard id="routine" title="منفّذ Claude" summary="الموقع هو الساعة: بيشغّل المهام بمواعيدها">
           <RoutinePanel />
+        </FoldCard>
+      )}
+      {isDemo(process.env) ? null : (
+        <FoldCard id="workspace" title="الورك سبيس: الأشخاص والأعمدة" summary="مهمة الشخص هي كرته: مين هو هونيك، وأي عمود لكل مرحلة">
+          <WorkspaceSetup />
         </FoldCard>
       )}
       {isDemo(process.env) ? null : (
