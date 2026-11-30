@@ -29,6 +29,21 @@ vi.mock("@/lib/numbers-view", () => ({ loadNumbers: async () => ({ demo: false, 
 vi.mock("@/adapters/drive", async (orig) => ({ ...(await orig<typeof import("@/adapters/drive")>()), driveFromEnv: () => (h.linked ? { account: { client_email: "sa@x.test", private_key: key }, fetch: fakeFetch } : null) }));
 
 import { ADAPTERS, adapterMissing, adapterSupports } from "@/server/piece-adapters";
+import { readFileSync } from "node:fs";
+import { createElement as el } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ASSETS, CHAR_PRESETS as SITE_CHARS } from "@/components/ui/world/assets";
+import * as W5char from "@/components/tasks/char-picker";
+import * as W5logo from "@/components/tasks/logo-picker";
+import type { WorldDeskView, WorldSystemView } from "@/core/world";
+import { mapShared, PHOSPHOR_OF, systemIcon } from "@/lego/adapter-shared";
+import { AxFx, AxIcon, axOf, FX, ICA, motionOf } from "@/lego/motion";
+import { LegoCharPicker, LegoLogoPicker, LegoPickSheet, LegoSheet, LegoToastHost, useLegoToast } from "@/lego/sheets";
+import { CHAR_PRESETS, charTiles, logoErrorSentence, logoFileProblem, logoPlan, ownPicture, pickErrorSentence } from "@/lego/sheets/pick-helpers";
+import { createSheetHistory, DRAG_CLOSE_PX, dragCloses, dragOffset, dragStarts, trapTarget, type HistoryEnv } from "@/lego/sheets/sheet-logic";
+import { toastMs } from "@/lego/sheets/toast";
+import { ICON_NAMES } from "@/lego/sprite";
 
 const SA = { account: { client_email: "sa@x.test", private_key: key }, fetch: fakeFetch };
 const SID = "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms";
@@ -119,5 +134,246 @@ describe("the pieces", () => {
     expect(dryRun([node], { adapters: adapterSupports, missing: adapterMissing }, { names: {}, systems: [{ key: "sheets", name: "الشيت", active: true }], rules: [], workflowKey: "j" })[0]!.missing).toContain("ناقصها ربط: Google Sheets");
     expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "المنتجات" }) as never)).toMatchObject({ ok: false, error: "ناقصها ربط: Google Sheets" });
     process.env = prev;
+  });
+});
+
+
+// ───────────────────────── LEGO PARITY P3-4 · the sheets, the pickers, the icon motion, the toast ─────────────────────────
+const APP_JS = readFileSync("docs/lego/world-pack/mockup/src/app.js", "utf8");
+const LEGO_CSS = readFileSync("src/lego/lego.css", "utf8");
+/** the mockup's `I(n)`, as markup */
+const I = (n: string) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+/** React writes `<use …></use>`; the mockup `<use …/>` — the same markup */
+const norm = (html: string) => html.replace(/<use href="([^"]+)"><\/use>/g, '<use href="$1"/>');
+
+describe("parity P3-4 · the sheet's behaviour (pure parts)", () => {
+  it("drag: follows the finger only downwards, closes strictly past 90 px", () => {
+    expect(DRAG_CLOSE_PX).toBe(90);
+    expect(dragOffset(100, 160)).toBe(60);
+    expect(dragOffset(100, 40)).toBe(0);
+    expect(dragCloses(90)).toBe(false);
+    expect(dragCloses(91)).toBe(true);
+  });
+  it("drag starts on the grab bar / title, or in a body scrolled to the top that is not a field", () => {
+    expect(dragStarts({ onHandle: true, bodyScrollTop: 300, onField: true })).toBe(true);
+    expect(dragStarts({ onHandle: false, bodyScrollTop: 0, onField: false })).toBe(true);
+    expect(dragStarts({ onHandle: false, bodyScrollTop: 12, onField: false })).toBe(false);
+    expect(dragStarts({ onHandle: false, bodyScrollTop: 0, onField: true })).toBe(false);
+    expect(dragStarts({ onHandle: false, bodyScrollTop: null, onField: false })).toBe(false);
+  });
+  const fakeEnv = () => {
+    const log: string[] = [];
+    const later: (() => void)[] = [];
+    let entry = false;
+    const env: HistoryEnv = {
+      hasEntry: () => entry,
+      push: () => {
+        entry = true;
+        log.push("push");
+      },
+      back: () => {
+        entry = false;
+        log.push("back");
+      },
+      later: (fn) => void later.push(fn),
+    };
+    return { env, log, flush: () => later.splice(0).forEach((f) => f()), popped: () => void (entry = false) };
+  };
+  it("history: a sheet pushes one entry, and goes back over it when it closes any other way", () => {
+    const t = fakeEnv();
+    const hs = createSheetHistory(t.env);
+    hs.opened();
+    expect(t.log).toEqual(["push"]);
+    hs.closed();
+    t.flush();
+    expect(t.log).toEqual(["push", "back"]);
+  });
+  it("history: the phone's Back already popped the entry, so the close does not go back again", () => {
+    const t = fakeEnv();
+    const hs = createSheetHistory(t.env);
+    hs.opened();
+    t.popped();
+    hs.closed();
+    t.flush();
+    expect(t.log).toEqual(["push"]);
+  });
+  it("history: a pick that opens the next sheet in the same task keeps the one entry", () => {
+    const t = fakeEnv();
+    const hs = createSheetHistory(t.env);
+    hs.opened();
+    hs.closed();
+    hs.opened();
+    t.flush();
+    expect(t.log).toEqual(["push"]);
+    hs.closed();
+    t.flush();
+    expect(t.log).toEqual(["push", "back"]);
+    expect(hs.openCount).toBe(0);
+  });
+  it("Tab trap: wraps at both ends, lets the browser move inside, keeps focus on the sheet when nothing can take it", () => {
+    expect(trapTarget(3, 2, false)).toBe(0);
+    expect(trapTarget(3, 0, true)).toBe(2);
+    expect(trapTarget(3, -1, true)).toBe(2);
+    expect(trapTarget(3, -1, false)).toBe(0);
+    expect(trapTarget(3, 1, false)).toBeNull();
+    expect(trapTarget(3, 1, true)).toBeNull();
+    expect(trapTarget(0, -1, false)).toBe("self");
+  });
+});
+
+describe("parity P3-4 · the sheet, the pick sheet and the toast markup", () => {
+  it("LegoSheet is the mockup's #scrim + #sheet (.grab .sh-h .sh-b), nothing when closed", () => {
+    expect(renderToStaticMarkup(el(LegoSheet, { open: false, title: "x", onClose: () => {}, children: "y" }))).toBe("");
+    const out = renderToStaticMarkup(el(LegoSheet, { open: true, title: "خيارات المهمة", onClose: () => {}, children: el("p", null, "جسم") }));
+    expect(out).toMatch(/<div id="scrim"[^>]*><\/div>/);
+    expect(out).toMatch(/<section id="sheet"[^>]*role="dialog"[^>]*aria-modal="true"/);
+    expect(out).toContain('<div class="grab" aria-hidden="true"');
+    expect(out).toMatch(/<div class="sh-h"[^>]*><h2[^>]*>خيارات المهمة<\/h2><button type="button" class="ib" aria-label="سكّر">/);
+    expect(out).toContain('<use href="#i-x"></use>');
+    expect(out).toMatch(/<div class="sh-b"[^>]*><p>جسم<\/p><\/div><\/section>/);
+  });
+  it("LegoPickSheet is the mockup's pickSheet: note, .opts > .opt (.on + check, .dis, .red, .oi / small), «أو اكتب غيرها»", () => {
+    const pick = { title: "كل قديش؟", note: "ملاحظة", cur: "ساعة", custom: true as const, onPick: () => {}, opts: [{ v: "نص ساعة", l: "نص ساعة" }, { v: "ساعة", l: "ساعة", sub: "كل ساعة", ic: "clock" }, { v: "x", l: "ما بيشتغل", dis: true }, { v: "d", l: "احذف", red: true }] };
+    const out = norm(renderToStaticMarkup(el(LegoPickSheet, { pick, onClose: () => {} })));
+    expect(out).toContain("<p>ملاحظة</p>");
+    expect(out).toContain('<div class="opts">');
+    expect(out).toContain('<button type="button" class="opt">');
+    expect(out).toContain(`<button type="button" class="opt on"><span class="oi">${I("clock")}</span><span>ساعة<small>كل ساعة</small></span>${I("check")}</button>`);
+    expect(out).toMatch(/class="opt dis"/);
+    expect(out).toMatch(/class="opt red"/);
+    expect(out).toContain('<div class="field"><input id="cus" type="text" placeholder="أو اكتب غيرها" autoComplete="off"/><button type="button" class="btn">تم</button></div>');
+    expect(renderToStaticMarkup(el(LegoPickSheet, { pick: null, onClose: () => {} }))).toBe("");
+  });
+  it("the mockup's pickSheet template has these same classes (so the test above is the mockup's markup)", () => {
+    const t = /function pickSheet\(o\)\{[\s\S]*?\n\n/.exec(APP_JS)![0];
+    for (const c of ['class="opts"', "opt${x.v===o.cur?' on':''}${x.dis?' dis':''}${x.red?' red':''}", 'class="oi"', "<small>", 'class="field"', 'id="cus"', "أو اكتب غيرها", ">تم<"]) expect(t).toContain(c);
+  });
+  it("the toast: 5.2 s with an undo, 2.4 s without; always in the page (hidden), a polite live region", () => {
+    expect(toastMs(true)).toBe(5200);
+    expect(toastMs(false)).toBe(2400);
+    const out = renderToStaticMarkup(el(LegoToastHost, null, el("i", null)));
+    expect(out).toMatch(/^<i><\/i><div id="toast" role="status" aria-live="polite" hidden=""[^>]*><\/div>$/);
+    expect(typeof useLegoToast).toBe("function");
+  });
+});
+
+describe("parity P3-4 · the pickers", () => {
+  const withQuery = (child: ReturnType<typeof el>) => el(QueryClientProvider, { client: new QueryClient() }, child);
+  it("the character picker: the sheet, 17 .chop pictures in the mockup's order, .chop.up «صورة من عندك», «بدون صورة (3D)» only when he has one", () => {
+    const some = norm(renderToStaticMarkup(withQuery(el(LegoCharPicker, { deskKey: "muse", current: "/world/chars/grok.webp", onClose: () => {} }))));
+    expect(some).toContain("<h2");
+    expect(some).toContain("اختار شخصية");
+    expect(some).toContain('<div class="chgrid"');
+    expect(some.match(/class="chop( on)?"/g)).toHaveLength(17);
+    expect(some).toContain('class="chop on"');
+    expect(some.indexOf("/world/chars/muse.webp")).toBeLessThan(some.indexOf("/world/chars/claude.webp"));
+    expect(some.indexOf("/world/chars/girl.webp")).toBeLessThan(some.indexOf("/world/chars/dot0.webp"));
+    expect(some).toContain(`class="chop up"`);
+    expect(some).toContain(`${I("upload-simple")}<span>صورة من عندك</span>`);
+    expect(some).toContain("بدون صورة (3D)");
+    const none = renderToStaticMarkup(withQuery(el(LegoCharPicker, { deskKey: "muse", current: null, onClose: () => {} })));
+    expect(none).not.toContain("بدون صورة (3D)");
+    expect(none).not.toContain('class="chop on"');
+    const own = renderToStaticMarkup(withQuery(el(LegoCharPicker, { deskKey: "muse", current: "/api/world/files/abc.png", onClose: () => {} })));
+    expect(own.match(/class="chop( on)?"/g)).toHaveLength(18);
+  });
+  it("the logo picker: «حط شعار» with no logo; «غيّر الشعار» + the picture + «شيله» with one", () => {
+    const none = norm(renderToStaticMarkup(withQuery(el(LegoLogoPicker, { kind: "system", keyOf: "orders", current: null, onClose: () => {} }))));
+    expect(none).toContain("حط شعار");
+    expect(none).toContain(`<div class="logo-row">`);
+    expect(none).toContain(`${I("image")}حط شعار`);
+    expect(none).not.toContain("شيله");
+    const has = norm(renderToStaticMarkup(withQuery(el(LegoLogoPicker, { kind: "desk", keyOf: "muse", current: "/api/world/files/logo1.png", onClose: () => {} }))));
+    expect(has).toContain('<img src="/api/world/files/logo1.png" alt=""/>');
+    expect(has).toContain(`${I("image")}غيّر الشعار`);
+    expect(has).toContain(`${I("trash")}شيله`);
+  });
+  it("the preset list is the site's: same files, same order as ASSETS.chars (and the mockup's CHOPT)", () => {
+    expect(CHAR_PRESETS).toEqual(SITE_CHARS);
+    const chopt = /const CHOPT=\[([^\]]*)\]\.concat\(Array\.from\(\{length:(\d+)\}/.exec(APP_JS)!;
+    const first = [...chopt[1]!.matchAll(/chars\/([a-z0-9]+)\.webp/g)].map((m) => m[1]);
+    expect(CHAR_PRESETS.map((p) => p.key)).toEqual([...first, ...Array.from({ length: Number(chopt[2]) }, (_, i) => "dot" + i)]);
+    expect(CHAR_PRESETS.map((p) => p.url)).toEqual(Object.values(ASSETS.chars));
+  });
+  it("the ported helpers behave like the W5 ones they come from", () => {
+    for (const cur of [null, "/world/chars/grok.webp", "/api/world/files/x.png"]) {
+      expect(charTiles(CHAR_PRESETS, cur)).toEqual(W5char.charTiles(CHAR_PRESETS, cur));
+      expect(ownPicture(CHAR_PRESETS, cur)).toEqual(W5char.ownPicture(CHAR_PRESETS, cur));
+      for (const f of [{ file: null, clear: true }, { file: { type: "image/png", size: 5 } as unknown as File, clear: false }, { file: null, clear: false }]) expect(logoPlan(f, cur)).toEqual(W5logo.logoPlan(f, cur));
+    }
+    for (const step of ["resize", "upload", "save"] as const) for (const said of [null, "", "صار خطأ (500)", "جملة الموقع"]) expect(pickErrorSentence(step, said)).toBe(W5char.pickErrorSentence(step, said));
+    for (const f of [{ type: "image/png", size: 10 }, { type: "image/gif", size: 10 }, { type: "image/png", size: 0 }, { type: "image/png", size: 11 * 1024 * 1024 }]) expect(logoFileProblem(f)).toBe(W5logo.logoFileProblem(f));
+    for (const r of [{ error: null, offline: true }, { error: "x", offline: false }, { error: null, offline: false }]) expect(logoErrorSentence(r)).toBe(W5logo.logoErrorSentence(r));
+  });
+});
+
+describe("parity P3-4 · the icon motion", () => {
+  const mockupICA = new Function("return " + /const ICA=(\{[^}]*\});/.exec(APP_JS)![1]!)() as Record<string, string>;
+  const fxSrc = /function fxH\([\s\S]*?\n(?=function axOf)/.exec(APP_JS)![0];
+  const mockupFx = new Function("I", fxSrc + "; return fxH;")(I) as (g: string, ic: string) => string;
+  const sprite = new Set(ICON_NAMES);
+  it("ICA is the mockup's table, entry for entry", () => {
+    expect(ICA).toEqual(mockupICA);
+    expect(Object.keys(ICA).length).toBeGreaterThan(40);
+  });
+  it("every ICA key names an icon that is in the sprite", () => {
+    expect(Object.keys(ICA).filter((k) => !sprite.has(k))).toEqual([]);
+  });
+  it("every motion has its CSS: a `.ax-<motion>` rule, or (split · type · dup) its effect classes", () => {
+    const hasRule = (sel: string) => LEGO_CSS.includes(sel);
+    const noRule = [...new Set(Object.values(ICA))].filter((g) => !hasRule(`.lego .ax-${g}>.i{`));
+    expect(noRule.sort()).toEqual(["dup", "split", "type"]);
+    for (const g of noRule) expect(mockupFx(g, "x")).not.toBe("");
+    // every class an effect uses has a rule
+    const classes = new Set<string>();
+    for (const g of new Set(Object.values(ICA))) for (const m of mockupFx(g, "x").matchAll(/class="fx ?([^"]*)"/g)) m[1]!.split(" ").filter(Boolean).forEach((c) => classes.add(c));
+    expect([...classes].filter((c) => !new RegExp(`\\.lego \\.${c}[ ,.{:>]`).test(LEGO_CSS) && !new RegExp(`\\.lego \\.[a-z0-9 .]*\\.${c}[ ,.{:>]`).test(LEGO_CSS))).toEqual([]);
+  });
+  it("the effect children are the mockup's fxH, byte for byte (markup of the same icon)", () => {
+    for (const g of new Set(Object.values(ICA))) {
+      const ic = Object.keys(ICA).find((k) => ICA[k] === g)!;
+      expect(norm(renderToStaticMarkup(el(AxFx, { g, n: ic })))).toBe(mockupFx(g, ic));
+    }
+    expect(Object.keys(FX).filter((g) => !Object.values(ICA).includes(g) && !["dup"].includes(g))).toEqual([]);
+  });
+  it("axOf: the classes only while `on` and only when the icon has a motion", () => {
+    expect(axOf("cursor-click", true)).toEqual({ c: " ax ax-click", g: "click" });
+    expect(axOf("cursor-click", false)).toEqual({ c: "", g: null });
+    expect(axOf("rocket", true)).toEqual({ c: "", g: null });
+    expect(motionOf("toString")).toBeNull();
+  });
+  it("AxIcon: the plain icon when !on or no motion; the mockup's wrapper and effect children when on", () => {
+    expect(norm(renderToStaticMarkup(el(AxIcon, { n: "calculator" })))).toBe(I("calculator"));
+    expect(norm(renderToStaticMarkup(el(AxIcon, { n: "rocket", on: true })))).toBe(I("rocket"));
+    const on = norm(renderToStaticMarkup(el(AxIcon, { n: "calculator", on: true })));
+    expect(on).toMatch(/^<span class="ax ax-calc"[^>]*>/);
+    expect(on).toContain(I("calculator") + mockupFx("calc", "calculator"));
+  });
+});
+
+describe("parity P3-4 · mapShared", () => {
+  const sys = (o: Partial<WorldSystemView> & { key: string }): WorldSystemView => ({ name: o.key, icon: "Plug", color: "#000", logoUrl: null, ...o });
+  const desk = (o: Partial<WorldDeskView> & { key: string }) => ({ name: o.key, kind: "agent", tone: 1, preset: null, avatarUrl: null, logoUrl: null, fem: false, ...o }) as WorldDeskView;
+  it("S, CHOPT, ICA, logos and pictures from the real snapshot", () => {
+    const r = mapShared({
+      systems: [sys({ key: "orders", name: "نظام الطلبات", icon: "ShoppingCart", logoUrl: "/api/world/files/a1.png" }), sys({ key: "custom1", name: "نظام تاني", icon: "SomethingNew" }), sys({ key: "noname", name: "  " })],
+      actors: [desk({ key: "muse", avatarUrl: "/world/chars/muse.webp", logoUrl: "/api/world/files/b2.webp" }), desk({ key: "sara", avatarUrl: "data:image/png;base64,AAAA", logoUrl: "http://evil/x.png" })],
+    });
+    expect(r.S).toEqual({ orders: { n: "نظام الطلبات", ic: "shopping-cart", ob: {} }, custom1: { n: "نظام تاني", ic: "plugs-connected", ob: {} } });
+    expect(r.CHOPT).toHaveLength(17);
+    expect(r.CHOPT[0]).toBe("/world/chars/muse.webp");
+    expect(r.ICA).toEqual(ICA);
+    expect(r.logo).toEqual({ orders: "/api/world/files/a1.png", muse: "/api/world/files/b2.webp" });
+    expect(r.cimg).toEqual({ muse: "/world/chars/muse.webp" });
+  });
+  it("nothing known gives empty maps, never a guess", () => {
+    const r = mapShared({ systems: [], actors: [] });
+    expect(r.S).toEqual({});
+    expect(r.logo).toEqual({});
+    expect(r.cimg).toEqual({});
+  });
+  it("every icon the map gives exists in the sprite", () => {
+    for (const v of [...Object.values(PHOSPHOR_OF), systemIcon("whatever"), systemIcon(null)]) expect(ICON_NAMES).toContain(v);
+    expect(systemIcon("rocket")).toBe("rocket");
   });
 });
