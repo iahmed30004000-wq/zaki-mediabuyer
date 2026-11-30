@@ -21,6 +21,7 @@ vi.mock("@/server/db", () => ({
     productDay: { findFirst: vi.fn(async () => h.rows.pushed) },
     jobRun: { findMany: vi.fn(async () => h.rows.oms), findFirst: vi.fn(async () => h.rows.drive) },
     stockSnapshot: { findFirst: vi.fn(async () => h.rows.stock) },
+    productEconomics: { count: vi.fn(async () => 3) },
   },
 }));
 
@@ -78,7 +79,7 @@ describe("the tiles", () => {
     const c = await loadCompare({ now: NOW });
     expect(c.allMissing).toBe(true);
     expect(c.tiles.map((t) => t.missing)).toEqual(["ميتا مش مربوطة", "نظام الطلبات مش مربوط", "نظام الطلبات مش مربوط", "ميتا مش مربوطة"]);
-    expect(c.readiness.filter((r) => !r.ok).map((r) => r.key)).toEqual(["spend", "orders", "stock"]);
+    expect(c.readiness.filter((r) => !r.ok).map((r) => r.key)).toEqual(["spend", "orders", "breakeven", "stock"]);
   });
 
   it("only some missing: the tiles that have a number show it, the others say why — the card is not drawn", async () => {
@@ -110,6 +111,8 @@ describe("loadSourceFacts — read once, nothing made up", () => {
       omsLastPullAt: "2026-11-22T06:02:00.000Z",
       omsProblem: null,
       productsWithoutBreakeven: 1,
+      productsKnown: 3,
+      productsChecked: 2,
       unmappedFolders: 3,
       productsWithoutName: 1,
       stockFresh: true,

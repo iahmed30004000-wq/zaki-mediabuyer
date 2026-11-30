@@ -28,7 +28,7 @@ export async function loadSourceFacts(opts: { now?: Date; products?: readonly { 
     return { now: now.toISOString(), metaLinked: true, metaLastSyncAt: now.toISOString(), spendYesterday: true, omsLinked: true, omsLastPullAt: now.toISOString(), productsWithoutBreakeven: gaps.withoutBreakeven, unmappedFolders: 0, productsWithoutName: gaps.withoutName, stockFresh: true };
   }
   const yesterday = new Date(keyMs(addDays(ammanKey(now), -1)));
-  const [token, insight, pushed, oms, drive, stock, metaRun] = await Promise.all([
+  const [token, insight, pushed, oms, drive, stock, metaRun, productsKnown] = await Promise.all([
     metaToken().then((t) => t !== null, () => false),
     db.insightDaily.findFirst({ where: { date: yesterday }, select: { id: true } }),
     db.productDay.findFirst({ where: { date: yesterday, spend: { not: null } }, select: { id: true } }),
@@ -36,6 +36,7 @@ export async function loadSourceFacts(opts: { now?: Date; products?: readonly { 
     db.jobRun.findFirst({ where: { job: "drive.library", status: "ok" }, orderBy: { startedAt: "desc" }, select: { stats: true } }),
     db.stockSnapshot.findFirst({ where: { at: { gte: new Date(now.getTime() - 24 * 3_600_000) } }, select: { id: true } }),
     db.jobRun.findFirst({ where: { job: "meta.sync", status: "ok" }, orderBy: { startedAt: "desc" }, select: { finishedAt: true, startedAt: true } }),
+    db.productEconomics.count(),
   ]);
   const problem = omsLastProblem(oms);
   const folders = (drive?.stats as { unmappedFolders?: unknown } | null)?.unmappedFolders;
@@ -48,6 +49,8 @@ export async function loadSourceFacts(opts: { now?: Date; products?: readonly { 
     omsLastPullAt: lastOmsSync(oms)?.toISOString() ?? null,
     omsProblem: problem ? omsErrorSentence(problem.error) : null,
     productsWithoutBreakeven: gaps.withoutBreakeven,
+    productsKnown,
+    ...(opts.products ? { productsChecked: opts.products.filter((x) => x.hasData).length } : {}),
     unmappedFolders: Array.isArray(folders) ? folders.length : 0,
     productsWithoutName: gaps.withoutName,
     stockFresh: !!stock,

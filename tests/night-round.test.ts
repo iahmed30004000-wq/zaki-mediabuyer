@@ -66,7 +66,8 @@ describe("what the round refuses to decide on", () => {
     s.accounts = [account([adset([ad("AD1"), ad("AD2")])])];
     const p = await planNight(NOW);
     expect(p.decisions).toEqual([]);
-    expect(p.gate).toContain("متأخرة");
+    expect(p.gate).toContain("ما في سحب ناجح");
+    expect(p.gate).not.toContain("؟");
   });
   it("R-01: nobody tells us the sales of the ads (no OMS ad ids, no pixel purchases) → nothing is judged, nothing is «zero orders»", async () => {
     s.accounts = [account([adset([ad("AD1"), ad("AD2")])])];

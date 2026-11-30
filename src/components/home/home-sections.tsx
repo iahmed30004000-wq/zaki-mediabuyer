@@ -10,16 +10,14 @@ import { ReadinessCard } from "@/components/ui/readiness-card";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StateWord } from "@/components/ui/state-word";
-import { asksSomething, isUrgent, needsOf, type HomePlan } from "@/core/home";
-import { canOpenPath, can } from "@/core/roles";
+import { needsOf, type HomePlan } from "@/core/home";
+import { canOpenPath } from "@/core/roles";
 import { runWordState } from "@/core/state-word";
-import type { TodayAlert } from "@/core/today";
 import { loadCompare } from "@/lib/compare-view";
 import { loadHomeTasks, loadResults } from "@/lib/tasks-view";
-import { loadToday } from "@/lib/today-view";
 import { currentCaller } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
-import { loadInbox } from "@/server/inbox";
+import { loadNeeds } from "@/server/needs";
 
 /** The loading shape of a section: a title line and a block, so a slow section never moves the others. */
 export function SectionSkeleton({ rows = 2 }: { rows?: number }) {
@@ -43,13 +41,8 @@ const linkClass = "inline-flex min-h-11 items-center text-base font-semibold tex
  */
 export async function NeedsSection({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
-  const keys = me && plan.tasks ? await taskKeysFor(me) : [];
-  const [decisions, tasks, today] = await Promise.all([me && plan.decisions ? loadInbox(me) : Promise.resolve([]), plan.tasks ? loadHomeTasks(keys) : Promise.resolve(null), loadToday()]);
-  const urgent: TodayAlert[] = today.alerts.filter(isUrgent);
-  const warns: TodayAlert[] = today.alerts.filter((a) => a.tone === "warn");
-  const told: TodayAlert[] = today.alerts.filter((a) => !asksSomething(a));
-  const needs = needsOf({ decisions, stuck: tasks?.stuck.cards ?? [], alerts: warns, urgent });
-  const canControl = !!me && !me.demo && can(me.role, "work.control");
+  const { decisions, stuck, urgent, warns, told, canControl } = await loadNeeds(me, plan);
+  const needs = needsOf({ decisions, stuck, alerts: warns, urgent });
   const shownAlerts = needs.shown.flatMap((n) => (n.kind === "alert" ? [n.item] : []));
   return (
     <section className="space-y-3" data-tour="needs" aria-label="ناطرين قرارك">

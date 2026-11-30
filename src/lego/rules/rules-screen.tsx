@@ -332,7 +332,9 @@ export function LegoRulesScreen({
       k: "pick",
       back,
       spec: {
-        title: "اختار",
+        // A7: the sheet says which word of the sentence is being chosen, and that he may write his own
+        title: spec.label || "اختار",
+        customHint: spec.type === "num" ? "أو اكتب رقم" : "أو اكتب اللي بدك ياه",
         opts,
         cur: valueNow(g.slot),
         custom,

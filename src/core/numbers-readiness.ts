@@ -23,6 +23,10 @@ export interface SourceFacts {
   omsLastPullAt: string | null;
   /** products that have numbers in the window but no break-even point */
   productsWithoutBreakeven: number;
+  /** A5: how many products the site knows at all (they come from the OMS); absent: not read */
+  productsKnown?: number;
+  /** A5: how many products had numbers to be checked in this window; absent: the screen did not say */
+  productsChecked?: number;
   /** drive folders (found by the last library read) that belong to no product */
   unmappedFolders: number;
   /** products that have numbers but no Arabic name */
@@ -86,13 +90,21 @@ export function numbersReadiness(f: SourceFacts): ReadinessItem[] {
         action: { label: "افتح الربط", href: LINK },
       };
 
+  // A5: «written for every product» over no products is not a check that passed
+  const NO_PRODUCTS = "ما في منتجات لسا — بتيجي من نظام الطلبات";
   const breakeven: ReadinessItem =
-    f.productsWithoutBreakeven === 0
+    f.productsKnown === 0
+      ? { key: "breakeven", ok: false, text: `نقاط التعادل: ${NO_PRODUCTS}`, action: { label: "افتح الربط", href: LINK } }
+      : f.productsChecked === 0 && f.productsWithoutBreakeven === 0
+        ? { key: "breakeven", ok: false, text: "نقاط التعادل: ما في منتج بأرقام لسا لنفحصه", action: null }
+        : f.productsWithoutBreakeven === 0
       ? { key: "breakeven", ok: true, text: "نقاط التعادل: مكتوبة لكل منتج شغّال", action: null }
       : { key: "breakeven", ok: false, text: `${f.productsWithoutBreakeven} ${f.productsWithoutBreakeven === 1 ? "منتج بلا نقطة تعادل" : "منتجات بلا نقطة تعادل"} — اللون والحكم واقفين عليهم`, action: { label: "اكتبها", href: "/settings/rules#campaign-rules" } };
 
   const names: ReadinessItem =
-    f.unmappedFolders === 0 && f.productsWithoutName === 0
+    f.productsKnown === 0 && f.unmappedFolders === 0
+      ? { key: "names", ok: false, text: `أسماء المنتجات: ${NO_PRODUCTS}`, action: { label: "افتح الربط", href: LINK } }
+      : f.unmappedFolders === 0 && f.productsWithoutName === 0
       ? { key: "names", ok: true, text: "أسماء المنتجات: كل رمز إله اسم", action: null }
       : {
           key: "names",

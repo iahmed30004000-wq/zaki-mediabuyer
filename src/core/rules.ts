@@ -69,7 +69,7 @@ export function watchAccount(a: AccountFacts): Alert[] {
     out.push({ rule: "spend_spike", level: "account", targetId: a.accountId, tone: "danger", sentence: `قفزة صرف: ${why}.` });
   }
   if (a.dataAgeHours > WATCH.staleHours) {
-    out.push({ rule: "stale_data", level: "account", targetId: a.accountId, tone: "warn", sentence: `البيانات متأخرة ${Number.isFinite(a.dataAgeHours) ? Math.round(a.dataAgeHours) : "؟"} ساعات — جولة الليل ما بتقرر على أرقام قديمة لحد ما ترجع.` });
+    out.push({ rule: "stale_data", level: "account", targetId: a.accountId, tone: "warn", sentence: `${Number.isFinite(a.dataAgeHours) ? `البيانات متأخرة ${Math.round(a.dataAgeHours)} ساعات` : "ما في سحب ناجح لسا"} — جولة الليل ما بتقرر على أرقام قديمة لحد ما ترجع.` });
   }
   return out;
 }

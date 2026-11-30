@@ -3,7 +3,10 @@ import { InboxCard } from "@/components/inbox/inbox-card";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/card";
 import { DOMAIN_AR, type InboxDomain } from "@/core/inbox";
-import { loadInbox } from "@/server/inbox";
+import { loadNeeds } from "@/server/needs";
+import { homePlan } from "@/core/home";
+import { AlertStrip } from "@/components/home/alert-strip";
+import { RunCard } from "@/components/tasks/run-card";
 import { currentCaller, requirePage } from "@/server/auth";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +24,12 @@ export default async function InboxPage({ searchParams: searchParamsP }: { searc
   const searchParams = await searchParamsP;
   const caller = await currentCaller();
   const domain = (DOMAINS as readonly string[]).includes(searchParams.domain ?? "") && searchParams.domain !== "all" ? (searchParams.domain as InboxDomain) : undefined;
-  const items = caller ? await loadInbox(caller, domain ? { domain } : {}) : [];
+  // A4: the same list the dashboard counts — the decisions, then the runs that stopped (they are «work»), then the alerts that ask something (shown under «الكل»)
+  const needs = caller ? await loadNeeds(caller, homePlan(caller.role)) : null;
+  const items = (needs?.decisions ?? []).filter((i) => !domain || i.domain === domain);
+  const stuck = !domain || domain === "work" ? (needs?.stuck ?? []) : [];
+  const alerts = !domain ? [...(needs?.urgent ?? []), ...(needs?.warns ?? [])] : [];
+  const nothing = !items.length && !stuck.length && !alerts.length;
   return (
     <div className="space-y-4" data-tour="pending">
       <div className="flex flex-wrap gap-2" role="group" aria-label="المجال">
@@ -34,15 +42,18 @@ export default async function InboxPage({ searchParams: searchParamsP }: { searc
           );
         })}
       </div>
-      {items.length ? (
+      {items.length || stuck.length ? (
         <div id="approval" className="grid scroll-mt-24 gap-3 lg:grid-cols-2">
           {items.map((i) => (
             <InboxCard key={i.id} item={i} />
           ))}
+          {stuck.map((card) => (
+            <RunCard key={card.id} card={card} canControl={needs!.canControl} />
+          ))}
         </div>
-      ) : (
-        <EmptyState title="ما في شي بانتظارك ✓" hint="لما قاعدة أو Claude يقترح صرف أو سؤال، بيوصلك هون وعلى تيليجرام كتنبيه." />
-      )}
+      ) : null}
+      {alerts.length ? <AlertStrip alerts={alerts} /> : null}
+      {nothing ? <EmptyState title="ما في شي بانتظارك ✓" hint="لما قاعدة أو Claude يقترح صرف أو سؤال، بيوصلك هون وبالجرس." /> : null}
     </div>
   );
 }
