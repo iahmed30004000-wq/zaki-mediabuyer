@@ -1,0 +1,90 @@
+/**
+ * The site names the icon of a piece / a system by a lucide name (src/core/pieces.ts); the mockup draws Phosphor icons from its sprite (src/lego/sprite.tsx). This is the map between them, ONLY for the names the catalog
+ * uses; a name that is not here falls back to «plugs-connected» (a system) or «puzzle-piece» (a piece). A test holds that every target is in the sprite.
+ */
+export const PHOSPHOR_OF: Record<string, string> = {
+  AudioLines: "microphone",
+  Ban: "prohibit",
+  Bell: "bell",
+  BellRing: "bell-ringing",
+  BookMarked: "books",
+  BookOpen: "book-open",
+  Calculator: "calculator",
+  CalendarCheck: "check-circle",
+  CalendarDays: "alarm",
+  CircleCheck: "check-circle",
+  Clapperboard: "film-slate",
+  ClipboardCheck: "check-circle",
+  Clock: "watch",
+  Eye: "eye",
+  FilePen: "file-text",
+  FileText: "file-text",
+  Film: "film-reel",
+  Filter: "funnel",
+  Flag: "flag-banner",
+  FolderTree: "folder",
+  Gauge: "gauge",
+  GitBranch: "signpost",
+  Globe: "globe",
+  Handshake: "handshake",
+  HardDrive: "folders",
+  Hash: "hash",
+  Image: "image",
+  ImagePlus: "image",
+  Instagram: "camera",
+  Layers: "stack",
+  LayoutGrid: "kanban",
+  LayoutTemplate: "browser",
+  Link2: "plugs",
+  ListTodo: "list-numbers",
+  Mail: "envelope-simple",
+  Megaphone: "megaphone",
+  MessageCircle: "chat-circle",
+  MessageCircleQuestion: "chat-teardrop-dots",
+  MessagesSquare: "chats-circle",
+  Mic: "microphone",
+  MousePointerClick: "cursor-click",
+  Music2: "music-notes",
+  PenLine: "pencil-simple",
+  Plug: "plugs-connected",
+  Send: "paper-plane-tilt",
+  Repeat: "recycle",
+  Save: "floppy-disk",
+  Scale: "scales",
+  ScanEye: "eye",
+  Search: "magnifying-glass",
+  Sheet: "table",
+  ShieldCheck: "shield-check",
+  ShoppingCart: "shopping-cart",
+  Smartphone: "laptop",
+  Sparkles: "sparkle",
+  Split: "arrows-split",
+  Star: "star",
+  Store: "storefront",
+  Sun: "lightbulb",
+  Table2: "table",
+  Tag: "tag",
+  Telescope: "binoculars",
+  Timer: "hourglass-medium",
+  Trophy: "trophy",
+  Truck: "truck",
+  Twitter: "chat-circle",
+  Type: "pen-nib",
+  Upload: "upload",
+  Users: "users-three",
+  Video: "video",
+  Workflow: "stack",
+  Youtube: "video",
+  Zap: "lightning",
+};
+
+/** The sprite icon of a lucide name the site gave a piece (`DeskWork.icon`); null when there is none. */
+export function pieceIcon(lucide: string | null | undefined): string | null {
+  if (!lucide) return null;
+  return PHOSPHOR_OF[lucide] ?? "puzzle-piece";
+}
+
+/** The sprite icon of a system's lucide name (`WorldSystemView.icon`). */
+export function systemIcon(lucide: string | null | undefined): string {
+  return (lucide ? PHOSPHOR_OF[lucide] : undefined) ?? "plugs-connected";
+}

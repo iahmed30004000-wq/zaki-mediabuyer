@@ -35,8 +35,9 @@ describe("the bar and the side menu (one list)", () => {
 describe("the screens moved", () => {
   it("«المكتب» draws the office and the decisions; «المهام ← هلق» keeps its lanes and no longer draws the office", () => {
     const office = read("office/page.tsx");
-    expect(office).toContain("<Office");
-    expect(office).toContain("<InboxCard");
+    // P3-1: the office is the mockup's screen (src/lego/office) fed by the same loaders: the office, the world, the owner's decisions
+    expect(office).toContain("<OfficeLive");
+    expect(office).toContain("loadInbox(");
     expect(office).toMatch(/await requirePage\("work.view"\)/);
     const tasks = read("tasks/page.tsx");
     expect(tasks).not.toContain("<Office");
