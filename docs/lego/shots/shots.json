@@ -11,18 +11,18 @@
   "noDbErrors": [
     {
       "where": "3d-light /settings/rules",
-      "text": "%o\n\n%s PrismaClientInitializationError: \nInvalid `__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$server$2f$db$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__[\"db\"].productEconomics.findMany()` invocation in\n/home/user/zaki-mediabuyer/.next/dev/server/chunks/ssr/[root-of-the-server]__1by1m7c0"
+      "text": "%o\n\n%s PrismaClientInitializationError: \nInvalid `__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$server$2f$db$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__[\"db\"].productEconomics.findMany()` invocation in\n./.next/dev/server/chunks/ssr/[root-of-the-server]__1by1m7c0"
     },
     {
       "where": "3d-dark /settings/rules",
-      "text": "%o\n\n%s PrismaClientInitializationError: \nInvalid `__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$server$2f$db$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__[\"db\"].productEconomics.findMany()` invocation in\n/home/user/zaki-mediabuyer/.next/dev/server/chunks/ssr/[root-of-the-server]__1by1m7c0"
+      "text": "%o\n\n%s PrismaClientInitializationError: \nInvalid `__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$server$2f$db$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__[\"db\"].productEconomics.findMany()` invocation in\n./.next/dev/server/chunks/ssr/[root-of-the-server]__1by1m7c0"
     }
   ],
   "consoleErrorCount": 0,
   "fps": {
-    "default-light": 9.9,
-    "rooms-light": 4.2,
-    "default-dark": 12.2,
+    "default-light": 12.8,
+    "rooms-light": 4.3,
+    "default-dark": 12,
     "rooms-dark": 4.2
   },
   "checks": {
@@ -79,49 +79,49 @@
     {
       "file": "W1/world-default-light.png",
       "what": "المكتب ثلاثي الأبعاد بوضعه الأول على صفحة المهام (3D world at its default zoom)",
-      "bytes": 234968,
+      "bytes": 234544,
       "retakenSmaller": false
     },
     {
       "file": "W2/characters-close-light.png",
       "what": "الشخصيات من قريب: اسم فوق كل واحد (the characters up close, name tags)",
-      "bytes": 195286,
+      "bytes": 197614,
       "retakenSmaller": false
     },
     {
       "file": "W2/office-wide-light.png",
       "what": "المكتب كله بصفّ الوكلاء والموظفين (the whole office, the desks in a row)",
-      "bytes": 217321,
+      "bytes": 216064,
       "retakenSmaller": false
     },
     {
       "file": "W3/rooms-top-light.png",
       "what": "تبعيد: الغرف بالصفوف تحت المكتب (zoomed out, the rooms under the office)",
-      "bytes": 253292,
+      "bytes": 252428,
       "retakenSmaller": false
     },
     {
       "file": "W3/rooms-rows-light.png",
       "what": "سحب لصفوف الغرف: لوحات الأنظمة، الأسلاك، الشاشات (panned to the rows: signs, wires, screens)",
-      "bytes": 393274,
+      "bytes": 393480,
       "retakenSmaller": false
     },
     {
       "file": "W3/rooms-far-light.png",
       "what": "أبعد صفوف الغرف بالشارع (the far rows of the street)",
-      "bytes": 431602,
+      "bytes": 433109,
       "retakenSmaller": false
     },
     {
       "file": "W6/credits-light.png",
       "what": "سطر الشكر تحت المكتب (the credits line)",
-      "bytes": 191103,
+      "bytes": 190563,
       "retakenSmaller": false
     },
     {
       "file": "W4/tasks-top-light.png",
       "what": "صفحة المهام: عدّادات وبطاقات القرار (the tasks page: counters and decision cards)",
-      "bytes": 202031,
+      "bytes": 202251,
       "retakenSmaller": false
     },
     {
@@ -139,13 +139,13 @@
     {
       "file": "W4/run-light.png",
       "what": "تشغيل مهمة: سلسلة القطع بحالاتها (a run: the chain of pieces and their states, an invented sample)",
-      "bytes": 205637,
+      "bytes": 206417,
       "retakenSmaller": false
     },
     {
       "file": "W5/desk-sheet-light.png",
       "what": "ورقة المكتب لبوت: اختار شخصية وحط شعار (a bot's desk sheet with the two buttons)",
-      "bytes": 152523,
+      "bytes": 153227,
       "retakenSmaller": false
     },
     {
@@ -163,49 +163,49 @@
     {
       "file": "W1/world-default-dark.png",
       "what": "المكتب ثلاثي الأبعاد بوضعه الأول على صفحة المهام (3D world at its default zoom)",
-      "bytes": 239636,
+      "bytes": 239689,
       "retakenSmaller": false
     },
     {
       "file": "W2/characters-close-dark.png",
       "what": "الشخصيات من قريب: اسم فوق كل واحد (the characters up close, name tags)",
-      "bytes": 197172,
+      "bytes": 196535,
       "retakenSmaller": false
     },
     {
       "file": "W2/office-wide-dark.png",
       "what": "المكتب كله بصفّ الوكلاء والموظفين (the whole office, the desks in a row)",
-      "bytes": 221432,
+      "bytes": 222405,
       "retakenSmaller": false
     },
     {
       "file": "W3/rooms-top-dark.png",
       "what": "تبعيد: الغرف بالصفوف تحت المكتب (zoomed out, the rooms under the office)",
-      "bytes": 263009,
+      "bytes": 266233,
       "retakenSmaller": false
     },
     {
       "file": "W3/rooms-rows-dark.png",
       "what": "سحب لصفوف الغرف: لوحات الأنظمة، الأسلاك، الشاشات (panned to the rows: signs, wires, screens)",
-      "bytes": 428508,
+      "bytes": 425213,
       "retakenSmaller": false
     },
     {
       "file": "W3/rooms-far-dark.png",
       "what": "أبعد صفوف الغرف بالشارع (the far rows of the street)",
-      "bytes": 471877,
+      "bytes": 469445,
       "retakenSmaller": false
     },
     {
       "file": "W6/credits-dark.png",
       "what": "سطر الشكر تحت المكتب (the credits line)",
-      "bytes": 194568,
+      "bytes": 194209,
       "retakenSmaller": false
     },
     {
       "file": "W4/tasks-top-dark.png",
       "what": "صفحة المهام: عدّادات وبطاقات القرار (the tasks page: counters and decision cards)",
-      "bytes": 200418,
+      "bytes": 201040,
       "retakenSmaller": false
     },
     {
@@ -223,13 +223,13 @@
     {
       "file": "W4/run-dark.png",
       "what": "تشغيل مهمة: سلسلة القطع بحالاتها (a run: the chain of pieces and their states, an invented sample)",
-      "bytes": 207032,
+      "bytes": 207058,
       "retakenSmaller": false
     },
     {
       "file": "W5/desk-sheet-dark.png",
       "what": "ورقة المكتب لبوت: اختار شخصية وحط شعار (a bot's desk sheet with the two buttons)",
-      "bytes": 151806,
+      "bytes": 152421,
       "retakenSmaller": false
     },
     {
@@ -247,25 +247,25 @@
     {
       "file": "W6/flat-fallback-light.png",
       "what": "من غير WebGL: الخريطة المسطّحة بدل الثلاثية (the flat 2D map when WebGL is off)",
-      "bytes": 187495,
+      "bytes": 199467,
       "retakenSmaller": false
     },
     {
       "file": "W6/flat-fallback-rooms-light.png",
       "what": "الخريطة المسطّحة: الغرف وتحتها سطر الشكر (the flat map's rooms and the credits)",
-      "bytes": 193216,
+      "bytes": 202889,
       "retakenSmaller": false
     },
     {
       "file": "W6/flat-fallback-dark.png",
       "what": "من غير WebGL: الخريطة المسطّحة بدل الثلاثية (the flat 2D map when WebGL is off)",
-      "bytes": 186865,
+      "bytes": 199897,
       "retakenSmaller": false
     },
     {
       "file": "W6/flat-fallback-rooms-dark.png",
       "what": "الخريطة المسطّحة: الغرف وتحتها سطر الشكر (the flat map's rooms and the credits)",
-      "bytes": 188860,
+      "bytes": 199123,
       "retakenSmaller": false
     }
   ]
