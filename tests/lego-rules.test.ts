@@ -22,6 +22,15 @@ vi.mock("@/adapters/telegram", () => ({ sendTelegram: async () => undefined, tel
 vi.mock("@/server/settings", () => ({ getSetting: async () => ({ mode: "awake", schedule: { enabled: false, awake: "10:00", asleep: "23:00" }, switch: "manual" }) }));
 vi.mock("@/server/rules", async (orig) => ({ ...(await orig<typeof import("@/server/rules")>()), getRules: async () => ({ version: 3, updatedAt: "x", rules: {}, text: {}, missing: [] }) }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), usePathname: () => "/rules", useSearchParams: () => new URLSearchParams() }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined }) }));
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { mapGoals, mapRules, ruleShapes } from "@/lego/adapter-rules";
+import { GoalStrip, LegoRulesScreen } from "@/lego/rules";
+import type { RuleView } from "@/server/sentence-rules";
+import type { GoalView } from "@/server/goals";
 import { RuleRefused, copySentenceRule, createSentenceRule, deleteSentenceRule, listSentenceRules, sentencesForAgents, updateSentenceRule } from "@/server/sentence-rules";
 import { TOOLS } from "@/server/mcp/tools";
 
@@ -240,5 +249,139 @@ describe("the server: make, change, copy, delete — and refuse what contradicts
     }
     expect(fs.readFileSync(path.resolve(__dirname, "../src/app/api/rules/sentences/[id]/route.ts"), "utf8")).toContain("isDemo(process.env) || caller.demo");
     for (const f of ["src/core/sentence-rules.ts", "src/server/sentence-rules.ts"]) expect(fs.readFileSync(path.resolve(__dirname, "..", f), "utf8"), f).not.toMatch(/^import .*(rules-v2|"\.\/rules"|"\.\.\/server\/rules")/m);
+  });
+});
+
+
+// ───────────────────────────── LEGO PARITY · P3-3: the rules screen and the goals strip like the mockup ─────────────────────────────
+
+const view = (over: Partial<RuleView> & { kind: string; segs: { slot: string; value: string }[] }): RuleView => ({ id: "r1", key: null, then: null, scope: "all", enabled: true, order: 0, source: "ui", ...over });
+const BAN = view({ kind: "ban", segs: seg({ kind: "المحتوى", field: "بلده", value: "الهند" }), then: "ارفضه وكمّل" });
+const MIX = view({ id: "r2", kind: "mix", segs: seg({ percent: "50", what: "المصادر", value: "عربية" }), then: "كمّل من غيره", scope: "morning" });
+const TIME = view({ id: "r3", kind: "time", segs: seg({ what: "أي قطعة بدها موافقتي", window: "14:00-23:00" }), enabled: false });
+
+describe("P3-3 · mapRules", () => {
+  it("nothing to map keeps the empty shape; the nine shapes come from the site's own", () => {
+    expect(mapRules({ rules: [], jobs: [] })).toEqual({ rules: [], RS: {}, VAL: {}, THEN: [], tasks: [] });
+    const RS = ruleShapes();
+    expect(Object.keys(RS)).toEqual(RULE_SHAPES.map((r) => r.key));
+    expect(RS.ban).toMatchObject({ n: "ممنوع شي معيّن", ic: "prohibit", col: "no" });
+    expect(RS.must!.col).toBe("yes");
+    expect(RS.appr!.col).toBe("ask");
+    // a new rule starts with the first words and the free ones empty («…»)
+    const mk = RS.ban!.mk();
+    expect(mk.map((g) => (typeof g === "string" ? g : g.v)).join("")).toBe("ممنوع المحتوى اللي بلده …");
+  });
+  it("a rule becomes the mockup's card: chips with the slot, the percent as «50%», the window as «بين …», hits only when the log was read", () => {
+    const d = mapRules({ rules: [BAN, MIX, TIME], jobs: [{ key: "morning", name: "جولة الصبح" }], catches: { r1: 3, r2: 0 } });
+    expect(d.rules.map((r) => [r.kind, r.on, r.scope, r.hits])).toEqual([["ban", true, "all", 3], ["mix", true, "morning", 0], ["time", false, "all", 0]]);
+    expect(d.tasks).toEqual([{ id: "morning", n: "جولة الصبح" }]);
+    expect(d.THEN).toContain("اسألني");
+    const text = (i: number) => d.rules[i]!.seg.map((g) => (typeof g === "string" ? g : g.v)).join("");
+    expect(text(0)).toBe("ممنوع المحتوى اللي بلده الهند");
+    expect(text(1)).toBe("لازم 50% على الأقل من المصادر تكون عربية");
+    expect(text(2)).toBe("أي قطعة بدها موافقتي بس بين 14:00 و23:00");
+    const chips = d.rules[0]!.seg.filter((g) => typeof g !== "string");
+    expect(chips.map((g) => (g as { slot: string }).slot)).toEqual(["kind", "field", "value"]);
+    // «ممنوع … اللي بلده» suggests the words of that field for the last chip
+    expect((chips[2] as { o?: string[]; dep?: number }).o).toEqual(["الهند", "أي بلد مش عربي", "الصين"]);
+    expect(d.rules[0]!.segs).toEqual(BAN.segs);
+    expect(d.rules[0]!.thenRaw).toBe("ارفضه وكمّل");
+  });
+  it("the counter is the site's key-or-id count of today: not known stays undefined (the screen writes «—»)", () => {
+    expect(mapRules({ rules: [BAN], jobs: [] }).rules[0]!.hits).toBeUndefined();
+    expect(mapRules({ rules: [view({ ...BAN, key: "ban-in" })], jobs: [], catches: { "ban-in": 2, r1: 1 } }).rules[0]!.hits).toBe(3);
+  });
+  it("a rule without «وإذا انكسرت» is not given one", () => {
+    expect(mapRules({ rules: [view({ ...BAN, then: null })], jobs: [] }).rules[0]!.then).toBe("");
+  });
+});
+
+const bounds = { from: "2026-11-29", to: "2026-12-05", days: 7 };
+const goalView = (over: Partial<GoalView> = {}): GoalView =>
+  ({ id: "g1", key: "likes", name: "لايك", counts: "likes", unit: "لايك", target: 5000, period: "week", scope: "all", ifBehind: "plan", ifBehindTask: null, enabled: true, order: 0, source: "counter", plan: null, reading: { reached: 1180, expected: 1500, left: 3820, neededPerDay: 780, perDay: 562, daysLeft: 4.9, fraction: 0.236, state: "behind", bounds }, ...over }) as GoalView;
+
+describe("P3-3 · mapGoals", () => {
+  it("the goal is the mockup's, the numbers are the site's reading; unknown is null and the line is «—»", () => {
+    const d = mapGoals({ goals: [goalView(), goalView({ key: "orders", counts: "confirmed", unit: null, name: "طلبات مؤكدة", reading: { reached: null, expected: null, left: null, neededPerDay: null, perDay: null, daysLeft: 4.9, fraction: null, state: "unknown", bounds } })], now: NOW });
+    expect(d.goals[0]).toMatchObject({ id: "likes", per: "أسبوعي", target: "5000", unit: "لايك", on: "كل المنتجات", got: 1180, ifb: "اقترح خطة", key: "likes", counts: "likes" });
+    expect(d.goals[0]!.calc).toMatchObject({ st: "behind", got: 1180, exp: 1500, T: 5000, P: 7 });
+    expect(d.goals[0]!.calc!.line).toBe("لازم 780 لايك باليوم، وإحنا على 562");
+    expect(d.goals[1]).toMatchObject({ got: null, unit: "طلبات مؤكدة" });
+    expect(d.goals[1]!.calc).toMatchObject({ st: "unknown", got: null, pct: 0, line: "—" });
+    expect(d.canEdit).toBeUndefined();
+  });
+  it("a daily goal says what is left of the day", () => {
+    const d = mapGoals({ goals: [goalView({ period: "day", target: 100, reading: { reached: 40, expected: 20, left: 60, neededPerDay: 60, perDay: 40, daysLeft: 0.6, fraction: 0.4, state: "ahead", bounds: { from: "2026-11-30", to: "2026-11-30", days: 1 } } })], now: NOW });
+    expect(d.goals[0]!.calc!.line).toBe("باقي 60 لآخر اليوم");
+    expect(d.goals[0]!.per).toBe("يومي");
+  });
+});
+
+describe("P3-3 · the live moves", () => {
+  it("freshCatches in the lego screen is the kit's, line for line", async () => {
+    const { freshCatches: mine } = await import("@/lego/rules/rules-screen");
+    const { freshCatches: kit } = await import("@/components/ui/motion/rules-motion");
+    const now = Date.parse("2026-11-30T10:00:00Z");
+    const all = [0, 5_000, 11_000, 13_000, -4_000].map((d, i) => ({ id: `c${i}`, rule: "r1", message: "m", at: new Date(now - d).toISOString() }));
+    expect(mine(all, now, new Set(["c1"]))).toEqual(kit(all, now, new Set(["c1"])));
+    expect(mine(all, now).map((c) => c.id)).toEqual(kit(all, now).map((c) => c.id));
+  });
+});
+
+describe("P3-3 · the screens render the mockup's markup", () => {
+  it("the rules screen: the title, the live strip, the new-rule button, a card per rule with its chips, the counter and the switch", () => {
+    const html = renderToStaticMarkup(createElement(LegoRulesScreen, { rules: [BAN, TIME], jobs: [], canEdit: true }));
+    expect(html).toContain("<h1>القواعد</h1>");
+    expect(html).toContain("1 قاعدة شغّالة، وبتتفحص لحالها بكل مهمة");
+    expect(html).toContain('class="rlive"');
+    expect(html).toContain("القواعد بتحرس كل تشغيل");
+    expect(html).toContain("قاعدة جديدة");
+    expect(html).toContain("pc r-no");
+    expect(html).toContain("pc r-ask off");
+    expect(html).toContain('class="scanw"');
+    expect(html).toContain('class="chip"');
+    expect(html).toContain("<b>ممنوع </b>");
+    expect(html).toContain("موقّفة");
+    expect(html).toContain('class="tg on"');
+    expect(html).toContain('data-tour="sentences"');
+    // before the first answer of the run log the count is «—», never 0
+    expect(html).toContain("—");
+    expect(html).not.toContain("ما انكسرت اليوم");
+  });
+  it("no rules: the empty state; a viewer who cannot edit gets no button and no live chips", () => {
+    const html = renderToStaticMarkup(createElement(LegoRulesScreen, { rules: [], jobs: [], canEdit: false }));
+    expect(html).toContain("ما في قواعد لسا");
+    expect(html).not.toContain("قاعدة جديدة");
+    expect(html).not.toContain('class="rlive"');
+    const ro = renderToStaticMarkup(createElement(LegoRulesScreen, { rules: [BAN], jobs: [], canEdit: false }));
+    expect(ro).not.toContain('<button type="button" class="chip"');
+  });
+  it("the goals strip: «أهدافنا», the sentence chips, the number, the pill, the bar with the pace tick, the line, «وإذا تأخرنا» and «كيف نوصل؟» for the owner", () => {
+    const d = mapGoals({ goals: [goalView()], now: NOW, canEdit: true, edit: { counts: [["likes", "عدّاد: likes"]], tasks: [], products: [] } });
+    const html = renderToStaticMarkup(createElement(GoalStrip, { goals: d }));
+    expect(html).toContain("<h2>أهدافنا</h2>");
+    expect(html).toContain("<b>هدف</b>");
+    expect(html).toContain("gl s-bad");
+    expect(html).toContain("1,180");
+    expect(html).toContain("متأخرين");
+    expect(html).toContain('class="bar"');
+    expect(html).toContain("<s ");
+    expect(html).toContain("لازم 780 لايك باليوم، وإحنا على 562");
+    expect(html).toContain("وإذا تأخرنا:");
+    expect(html).toContain("كيف نوصل؟");
+    expect(html).toContain("هدف</button>");
+    // a viewer who cannot edit sees the numbers only; with no goals he sees nothing
+    const ro = renderToStaticMarkup(createElement(GoalStrip, { goals: mapGoals({ goals: [goalView()], now: NOW }) }));
+    expect(ro).not.toContain("كيف نوصل؟");
+    expect(ro).not.toContain('<button type="button" class="chip"');
+    expect(renderToStaticMarkup(createElement(GoalStrip, { goals: mapGoals({ goals: [], now: NOW }) }))).toBe("");
+  });
+  it("a goal whose number is not known writes «—»", () => {
+    const d = mapGoals({ goals: [goalView({ reading: { reached: null, expected: null, left: null, neededPerDay: null, perDay: null, daysLeft: 4.9, fraction: null, state: "unknown", bounds } })], now: NOW });
+    const html = renderToStaticMarkup(createElement(GoalStrip, { goals: d }));
+    expect(html).toContain("<b>—</b>");
+    expect(html).toContain("مش معروف");
+    expect(html).not.toContain("<s ");
   });
 });
