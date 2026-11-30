@@ -119,7 +119,18 @@ export const ROWS: readonly ConnRow[] = [
     testable: false,
     note: "تجربة الربط: زر «جرّب تشغيل واحد» على أي مهمة لـClaude. التشغيل بيصير على سيرفرات Claude، مش على كمبيوترك.",
   },
-  { key: "telegram", title: "تيليجرام", kind: "info", fields: [], testable: false, note: "التنبيهات وتقرير الصبح لسا بتنبعت من بوت الموقع نفسه، ومفاتيحه بتنكتب بإعدادات الخادم مش من هون. بعد ما ينتقل الإرسال إلى الـOMS (`/api/v1/notify`) بيصير عنده البوت." },
+  {
+    key: "telegram",
+    title: "تيليجرام",
+    kind: "external",
+    note: "التنبيهات وتقرير الصبح بتنبعت لمحادثتك. أمر «اوقف» بيرجع للموقع. الصرف وزيادة الميزانية بتضل بموافقة من الموقع دايماً.",
+    fields: [
+      { name: "TELEGRAM_BOT_TOKEN", label: "مفتاح البوت (Token)", kind: "secret", hint: "من تيليجرام: افتح @BotFather ← اكتب /mybots ← اختار البوت ← API Token ← انسخه (شكله 123456789:AA…). بوت جديد: /newbot." },
+      { name: "TELEGRAM_OWNER_CHAT_ID", label: "رقم محادثتك", kind: "text", example: "123456789", hint: "ابعت أي رسالة للبوت أول، وبعدين ابعت رسالة لـ@userinfobot وهو بيرد برقمك (Id). البوت ما بيحكي إلا مع هالمحادثة." },
+      { name: "TELEGRAM_WEBHOOK_SECRET", label: "كلمة سر الاستقبال (بتتولّد لحالها)", kind: "secret", hint: "بتنعمل لحالها أول ما تحفظ مفتاح البوت. بتحتاجها بس إذا بدك تغيّرها." },
+    ],
+    testable: true,
+  },
   { key: "assistant", title: "مفتاح الذكاء الاصطناعي (Claude)", kind: "info", fields: [], testable: false, note: "من «ربط مفتاح Claude» تحت." },
 ];
 

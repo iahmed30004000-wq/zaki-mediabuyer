@@ -33,13 +33,14 @@ describe("what each link needs", () => {
     expect(t).not.toContain("ws.example.com");
     expect(t).toContain("الإعدادات ← الربط");
     expect(t).not.toMatch(/Coolify/);
-    expect(missingText("telegram", NOTHING)).toContain("مفتاح بوت تيليجرام ورقم محادثة المالك");
+    expect(missingText("telegram", NOTHING)).toContain("«مفتاح البوت (Token)» و «رقم محادثتك»");
+    expect(missingText("telegram", NOTHING)).toContain("سطر «تيليجرام»"); // D136: the keys are typed in the site now
     expect(missingText("telegram", { TELEGRAM_BOT_TOKEN: "x", TELEGRAM_OWNER_CHAT_ID: "1" })).toBeNull();
   });
 
   it("a path that needs a link stops when it is missing — except in the labelled demo", () => {
     expect(() => requireKeys("telegram", { MOCK_MODE: "0" })).toThrow(MissingKeyError);
-    expect(() => requireKeys("telegram", NOTHING)).toThrow(/مفتاح بوت تيليجرام/);
+    expect(() => requireKeys("telegram", NOTHING)).toThrow(/مفتاح البوت/);
     expect(() => requireKeys("telegram", { MOCK_MODE: "1" })).not.toThrow();
     expect(isDemo({ MOCK_MODE: "1" })).toBe(true);
     expect(isDemo({ MOCK_MODE: "0" })).toBe(false);

@@ -46,22 +46,21 @@ describe("sealing a secret (AES-256-GCM, key from SECRETS_MASTER_KEY)", () => {
 
 describe("what may be written from the site", () => {
   it("only the names of the rows; the Meta write locks, MOCK_MODE and the master key itself are not among them", () => {
-    for (const bad of ["META_WRITE_MODE", "MOCK_MODE", "SECRETS_MASTER_KEY", "DATABASE_URL", "AUTH_SECRET", "TELEGRAM_BOT_TOKEN", "PRIVACY_MODE", "ANTHROPIC_API_KEY"]) {
+    for (const bad of ["META_WRITE_MODE", "MOCK_MODE", "SECRETS_MASTER_KEY", "DATABASE_URL", "AUTH_SECRET", "PRIVACY_MODE", "ANTHROPIC_API_KEY"]) {
       expect(FIELD_NAMES, bad).not.toContain(bad);
       expect(fieldOf(bad)).toBeUndefined();
     }
     expect(FIELD_NAMES).toContain("META_SYSTEM_USER_TOKEN");
     expect(FIELD_NAMES).toContain("GOOGLE_SERVICE_ACCOUNT_JSON");
   });
-  it("the rule of 17/11 (17:30): a system's token is made by the system that owns the data (scopes + expiry) and pasted here — write-only; no bot token, no Hermes token", () => {
+  it("the rule of 17/11 (17:30): a system's token is made by the system that owns the data (scopes + expiry) and pasted here — write-only. D136 (30/11, the owner): the Telegram bot key is written here too; still no Hermes token", () => {
     const secrets = (k: string) => rowOf(k)!.fields.filter((f) => f.kind === "secret").map((f) => f.name);
     expect(secrets("oms")).toEqual(["OMS_TOKEN", "OMS_EVENT_SECRET"]);
     expect(secrets("replies")).toEqual(["REPLIES_TOKEN"]);
     expect(secrets("workspace")).toEqual(["WORKSPACE_API_TOKEN"]);
     expect(secrets("meta")).toEqual(["META_SYSTEM_USER_TOKEN"]);
-    expect(ROWS.flatMap((r) => r.fields).some((f) => /TELEGRAM|HERMES/.test(f.name))).toBe(false);
-    expect(rowOf("telegram")?.note).toContain("الـOMS");
-    expect(rowOf("telegram")?.fields).toEqual([]);
+    expect(secrets("telegram")).toEqual(["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"]);
+    expect(ROWS.flatMap((r) => r.fields).some((f) => /HERMES/.test(f.name))).toBe(false);
     // each token field says where it is made and which scopes it needs
     for (const n of ["OMS_TOKEN", "WORKSPACE_API_TOKEN"]) expect(fieldOf(n)!.hint, n).toMatch(/توكنات الأنظمة/);
     // the replies system is Chatwoot (D124): its token is a user's Access Token, and the hint says what that user needs

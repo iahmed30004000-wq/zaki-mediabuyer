@@ -1,5 +1,6 @@
 "use client";
 
+import { TelegramHook } from "@/components/setup/telegram-hook";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { Panel } from "@/components/mb/section";
@@ -200,6 +201,12 @@ function RowCard({ row, masterKey, onChanged }: { row: RowView; masterKey: boole
           ) : (
             <p className="text-sm text-fg-muted">مكالمة وحدة حقيقية للقراءة بس — ما بتغيّر ولا بتبعت شي.</p>
           )}
+        </div>
+      ) : null}
+      {row.key === "telegram" && row.linked ? (
+        <div className="space-y-1.5 border-t border-border pt-3">
+          <p className="text-sm leading-5 text-fg-muted">عشان تيليجرام يبعت «اوقف» للموقع: سجّل الربط مرة وحدة بعد ما تحفظ المفتاح ورقم محادثتك.</p>
+          <TelegramHook />
         </div>
       ) : null}
     </Panel>
