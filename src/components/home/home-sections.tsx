@@ -36,7 +36,7 @@ export function SectionSkeleton({ rows = 2 }: { rows?: number }) {
 const linkClass = "inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline";
 
 /**
- * «بدّها منك» (section 1): everything that waits for him in ONE list — the decisions first, then the runs that stopped or were missed, then the alerts that ask something of him —
+ * «ناطرين قرارك» (section 1; it was «بدّها منك» — the mockup's word): everything that waits for him in ONE list — the decisions first, then the runs that stopped or were missed, then the alerts that ask something of him —
  * the first three shown, the rest counted behind «كل القرارات» and «كل اللي واقف». A red alert is never cut off by the three; the orange ones past the three are behind «كل التنبيهات (n)»;
  * the informational ones are a quiet «للعلم» line (the bell is not claimed until P7 writes alerts to it). With nothing waiting it says so in one line (never an empty block). The number beside the title is
  * everything that waits, shown or not. A decision is the same card as the inbox's, a run the same card as «هلق»: pressing is the same press.
@@ -52,9 +52,9 @@ export async function NeedsSection({ plan }: { plan: HomePlan }) {
   const canControl = !!me && !me.demo && can(me.role, "work.control");
   const shownAlerts = needs.shown.flatMap((n) => (n.kind === "alert" ? [n.item] : []));
   return (
-    <section className="space-y-3" data-tour="needs" aria-label="بدّها منك">
+    <section className="space-y-3" data-tour="needs" aria-label="ناطرين قرارك">
       <SectionTitle {...(plan.decisions ? { href: "/inbox", linkLabel: "كل القرارات" } : {})}>
-        بدّها منك
+        ناطرين قرارك
         {needs.total > 0 ? <span className="ms-2 rounded-full bg-warn px-2.5 py-0.5 align-middle font-display text-base font-bold tabular-nums text-warn-fg">{needs.total}</span> : null}
       </SectionTitle>
       {needs.total === 0 ? (

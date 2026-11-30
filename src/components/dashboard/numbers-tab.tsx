@@ -1,5 +1,3 @@
-import { Suspense } from "react";
-import { GoalsSection } from "@/components/goals/goals-section";
 import { FunnelView, PeriodSwitcher, ProductsCompareTable, RangeLine, ReadinessBlock, SummaryChart, TileView, TodaySoFar } from "@/components/numbers/summary";
 import { FxNotice } from "@/components/numbers/fx-notice";
 import { MarketSwitcher } from "@/components/numbers/market-switcher";
@@ -43,9 +41,6 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
   const query = withMarket(periodQuery({ period: c.period, from: c.range.from, to: c.range.to }), market);
   return (
     <div className="space-y-6">
-      <Suspense fallback={null}>
-        <GoalsSection where="numbers" />
-      </Suspense>
       {c.demo ? <p className="rounded-card border border-dashed border-warn/50 bg-warn/5 p-3 text-base text-warn">بيانات تجريبية — أرقام مثال بنفس الحسابات.</p> : null}
       <div className="space-y-2">
         <PeriodSwitcher period={c.period} from={c.range.from} to={c.range.to} yesterday={addDays(ammanKey(now), -1)} />
