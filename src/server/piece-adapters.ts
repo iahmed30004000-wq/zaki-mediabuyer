@@ -352,7 +352,52 @@ const saveToDrive: AdapterDef = {
   },
 };
 
-export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readSheet, rows: rowsToSheet, watch: watchDrive, save: saveToDrive };
+// ───────────────────────────── the orders system (L20) ─────────────────────────────
+
+const onOrders = (s: Slots) => s.sys === "orders";
+/** The words a view of the orders is asked for in: today · yesterday · the last 7 days (the object's own `ref` says it, else its name does). */
+export function ordersView(label: string, ref?: string | null): "today" | "yesterday" | "7d" | null {
+  const w = `${ref ?? ""} ${label}`;
+  if (/\b7d\b|7 أيام|اسبوع|أسبوع/.test(w)) return "7d";
+  if (/yesterday|مبارح|امبارح/.test(w)) return "yesterday";
+  if (/today|اليوم|هلق/.test(w)) return "today";
+  return null;
+}
+
+/**
+ * «اقرا {طلبات} من نظام الطلبات»: COUNTS AND TOTALS ONLY — a line per product with its orders, confirmed, rejected, cancelled, shipped, delivered, returned and the confirmation rate, from the numbers the site already holds of that system
+ * (`loadNumbers`). No order, no customer, no phone, no address, no money figure ever leaves it.
+ */
+const readOrders: AdapterDef = {
+  needs: (s) => (onOrders(s) ? "oms" : null),
+  supports: (s) => onOrders(s) && !!s.what?.trim(),
+  run: async (c) => {
+    if (!connectedFrom(process.env).oms) return refuse(missingConnection("oms"));
+    const what = c.node.slots?.what ?? "";
+    const row = await db.systemObject.findFirst({ where: { system: "orders", capability: "read", label: what, active: true } });
+    const view = ordersView(what, row?.ref);
+    if (!view) return refuse(`«${what}» مش عرض بعرفه: اليوم · مبارح · آخر 7 أيام`);
+    const n = await loadNumbers({ d: view }, c.now);
+    if (n.demo) return refuse("نظام الطلبات مش مربوط بأرقام حقيقية");
+    const items: Item[] = [];
+    for (const p of n.products.slice(0, 200)) {
+      const x = p.current;
+      const item: Item = { product: p.name.slice(0, 80) };
+      for (const [k, v] of Object.entries({ orders: x.ordersIn, confirmed: x.confirmed, rejected: x.rejected, cancelled: x.cancelled, shipped: x.shippedOrders, delivered: x.delivered, returned: x.returned, confirmRate: x.confirmRate })) if (typeof v === "number" && Number.isFinite(v)) item[k] = v;
+      items.push(item);
+    }
+    return { ok: true, note: `${items.length} منتج بـ«${what}» من نظام الطلبات`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+  },
+};
+
+/** `read` is carried out by the system the piece is for: a sheet, or the orders system. */
+const readAny: AdapterDef = {
+  needs: (s) => readSheet.needs!(s) ?? readOrders.needs!(s),
+  supports: (s) => readSheet.supports!(s) || readOrders.supports!(s),
+  run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : readSheet.run(c)),
+};
+
+export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readAny, rows: rowsToSheet, watch: watchDrive, save: saveToDrive };
 
 /** Why the site cannot run this piece yet because a connection is not made («ناقصها ربط: …»); null when nothing is missing. */
 export const adapterMissing = (piece: string, slots?: Slots): string | null => {
