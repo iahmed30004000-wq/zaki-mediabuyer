@@ -4,7 +4,7 @@
  * task table says what happened. The model gets the assistant's read tools, the replies counts, the task table and `ask_owner`; nothing that writes outside.
  */
 import { z } from "zod";
-import { engineError, engineSteps, engineSystem, NO_STEPS, oneLine, REPORT_MAX, stepQuestion } from "@/core/engine";
+import { engineError, engineSteps, engineSystem, NO_STEPS, oneLine, pickModel, REPORT_MAX, stepQuestion } from "@/core/engine";
 import { toolData, toolError } from "@/core/assistant";
 import { ammanKey } from "@/core/dates";
 import { countRows, stampOf } from "@/core/run-table";
@@ -39,14 +39,22 @@ export interface EngineConfig {
 export function engineConfig(): EngineConfig | null {
   const baseUrl = process.env.ENGINE_BASE_URL?.trim().replace(/\/+$/, "");
   const apiKey = process.env.ENGINE_API_KEY?.trim();
-  const model = process.env.ENGINE_MODEL?.trim();
-  return baseUrl && apiKey && model ? { baseUrl, apiKey, model } : null;
+  const model = process.env.ENGINE_MODEL?.trim() ?? "";
+  return baseUrl && apiKey ? { baseUrl, apiKey, model } : null;
 }
 
 /** Why the engine cannot work now, or null. */
 export function engineOff(): string | null {
   if (externalModelsOff()) return "وضع الخصوصية (الداخلي بس) شغّال بالخادم — المحرّك مقفول";
-  return engineConfig() ? null : "المحرّك مش مربوط (الإعدادات ← الربط ← المحرّك: العنوان والمفتاح واسم النموذج)";
+  return engineConfig() ? null : "المحرّك مش مربوط (الإعدادات ← الربط ← المحرّك: العنوان والمفتاح)";
+}
+
+/** The names of the models the server offers. */
+export async function serverModels(cfg: Pick<EngineConfig, "baseUrl" | "apiKey">, fetchImpl: typeof fetch = fetch): Promise<string[]> {
+  const res = await fetchImpl(`${cfg.baseUrl}/models`, { headers: { authorization: `Bearer ${cfg.apiKey}`, accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`engine /models answered ${res.status}`);
+  const list = ((await res.json()) as { data?: { id?: unknown }[] } | null)?.data;
+  return Array.isArray(list) ? list.map((m) => m.id).filter((x): x is string => typeof x === "string") : [];
 }
 
 /** Is this a task the engine carries out? Not a fixed recipe, not a chain of pieces, and not the older «the site runs these steps» wiring (`site_run`). */
@@ -144,6 +152,8 @@ export async function runEngine(now = new Date(), deps: { llm?: Llm; tools?: Too
 
   const cfg = engineConfig();
   const llm = deps.llm ?? makeCompatLlm({ baseUrl: cfg!.baseUrl, apiKey: cfg!.apiKey });
+  const model = cfg?.model || (deps.llm ? "test" : pickModel(await serverModels(cfg!).catch(() => [])));
+  if (!model) return fail("ما لقيت نموذج DeepSeek على السيرفر — اكتب اسم النموذج (الإعدادات ← الربط ← المحرّك)");
   const tools = deps.tools ?? engineTools(ref, wf.key, now);
   const system = engineSystem({ name: wf.name, description: wf.description, rules: await (deps.rules ?? rulesText)(wf.key), today: ammanKey(now) });
   const ctx: ToolCtx = { caller: { id: SITE_DOER, role: "OWNER", demo: false }, now, place: null };
@@ -155,7 +165,7 @@ export async function runEngine(now = new Date(), deps: { llm?: Llm; tools?: Too
     if (step.id) await write({ node: { id: step.id, status: "running" } });
     let answer: string;
     try {
-      const r = await runLoop<ToolCtx>({ llm, model: cfg?.model ?? "test", system, tools, ctx, canWrite: true, now, price: () => 0 }, { question: stepQuestion(step, i + 1, steps.length, results), history: [] });
+      const r = await runLoop<ToolCtx>({ llm, model, system, tools, ctx, canWrite: true, now, price: () => 0 }, { question: stepQuestion(step, i + 1, steps.length, results), history: [] });
       if (r.stop !== "answered") return fail(r.stop === "limit" ? `«${step.title}»: وصلت لحد المحاولات بلا نتيجة` : `«${step.title}»: ${engineError(null)}`, step.id);
       answer = r.answer;
       unchecked ||= !r.verified;

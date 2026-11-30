@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/toast";
 import { safeFetch } from "@/lib/call";
 
 const DOERS = [
-  { key: "site", label: "الموقع (المحرّك)", executor: "system" },
+  { key: "site", label: "الموقع — سيرفري (DeepSeek)", executor: "system" },
   { key: "claude", label: "Claude — بدها متصفح أحمد", executor: "claude_mcp" },
   { key: "muse", label: "ميوز — بدها متصفح", executor: "muse" },
 ] as const;
