@@ -168,7 +168,7 @@ export function buildRunTable(input: TableInput): TableRow[] {
   const jobOf = new Map(on.map((j) => [j.key, j]));
   const runs = input.runs.filter((r) => jobOf.has(r.jobKey));
   const runOf = new Map(runs.map((r) => [r.id, r]));
-  const lineJobs: LineJob[] = on.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: true, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays }));
+  const lineJobs: LineJob[] = on.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: true, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null }));
   const lineRuns: LineRun[] = runs.map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
   const line = dayLine(lineJobs, lineRuns, input.window.bounds, input.now);
 
@@ -180,7 +180,6 @@ export function buildRunTable(input: TableInput): TableRow[] {
       rows.push(rowOfRun(job, run, run.trigger === "manual" ? null : dot.at, input));
       continue;
     }
-    if (job.since && Date.parse(dot.at) < Date.parse(job.since)) continue;
     const state: TableState = dot.state === "missed" ? "missed" : "next";
     rows.push({ ...blank(job, input.names), id: `slot:${job.key}:${dot.at}`, state, word: state === "next" ? `${TABLE_WORD.next} ${clockOf(dot.at)}` : TABLE_WORD.missed, broke: state === "missed" ? missedLine(job.graceMin) : null, planned: dot.at });
   }

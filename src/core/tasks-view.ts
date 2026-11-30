@@ -10,7 +10,7 @@ import type { StripStep } from "./light-strip";
 import { runLamp, runSentence, runSteps, stepLamp, isLiveRun, type Lamp } from "./run-state";
 import { STATE_WORDS, runWordState, wordOf, type WordState } from "./state-word";
 import { dueState } from "./tasks";
-import { dayLine, workdayBounds, type LineJob, type LineRun } from "./timeline";
+import { dayLine, missedMoments, workdayBounds, type LineJob, type LineRun, type MissedMoment } from "./timeline";
 import type { NodeStates, WfGraph } from "./workflow";
 
 // ───────────────────────────── the rows the loaders hand in ─────────────────────────────
@@ -29,6 +29,8 @@ export interface ViewJob {
   graceMin: number;
   assigneeKey: string | null;
   finishedAt?: string | null;
+  /** ISO of the newer of «the job was made» and «its schedule last changed»: a slot before it was never expected (so it is never «فاتت»; src/core/missed-rule.ts) */
+  since?: string | null;
   /** «الأيام»: the weekdays it runs on, when the task says */
   weekdays?: number[] | null;
   /** one of the site's own recipes: nobody in the queue could resume it, so a stopped run is run again */
@@ -233,23 +235,29 @@ export function isSuperseded(run: ViewRun, runs: readonly ViewRun[]): boolean {
 function cardOf(job: ViewJob, run: ViewRun, names: Names, now: Date, more = 0): NowCard {
   const state = stateOfRun(run);
   const who = run.assignee ?? run.doneBy ?? job.assigneeKey;
+  // a missed moment nobody wrote a run for (`runOfMoment`) has no run page and nothing to dismiss: its card opens the task, and offers «شغّلها هلق» only
+  const slot = run.id.startsWith("slot:");
   return {
     id: run.id,
     jobKey: job.key,
-    runId: run.id,
+    runId: slot ? null : run.id,
     number: job.number,
     name: job.name,
     who: whoIs(who, names),
     state,
     sentence: sentenceOf(job, run, names, now),
     steps: stripOf(job, run),
-    actions: actionsFor(state, { recipe: !!job.recipe }),
-    href: runHref(job.key, run.id),
+    actions: actionsFor(state, { recipe: !!job.recipe }).filter((a) => !(slot && a.key === "dismiss")),
+    href: slot ? jobHref(job.key) : runHref(job.key, run.id),
     at: run.scheduledFor ?? run.startedAt,
     more,
     ...(run.assignee === "claude" ? { claudeHandoff: true } : {}),
   };
 }
+
+/** The jobs and runs as `dayLine` reads them: the one place that builds them, for the board and for the lanes, so they lay the same day out. */
+const lineJobsOf = (jobs: readonly ViewJob[]): LineJob[] => jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null }));
+const lineRunsOf = (runs: readonly ViewRun[], jobOf: ReadonlyMap<string, unknown>): LineRun[] => runs.filter((r) => jobOf.has(r.jobKey)).map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
 
 export interface NowInput {
   jobs: readonly ViewJob[];
@@ -260,22 +268,27 @@ export interface NowInput {
   now: Date;
 }
 
-/** Which lane a run belongs in (the ONE rule «هلق» and the home share, so the two never disagree): واقفة · فاتت · شغّالة · خلصت اليوم — or none. */
-export function laneOfRun(run: ViewRun, job: Pick<ViewJob, "graceMin">, runs: readonly ViewRun[], now: Date, workday: { from: number; to: number }): "stuck" | "missed" | "running" | "done" | null {
+/** Which lane a run belongs in (the ONE rule «هلق» and the home share, so the two never disagree): واقفة · شغّالة · خلصت اليوم — or none. «فاتت» is not a run's lane: it is a moment's (`missedMoments`, src/core/timeline.ts: the one rule of src/core/missed-rule.ts). */
+export function laneOfRun(run: ViewRun, job: Pick<ViewJob, "graceMin">, runs: readonly ViewRun[], now: Date, workday: { from: number; to: number }): "stuck" | "running" | "done" | null {
   if (run.status === "waiting") return "stuck";
   if (run.status === "queued") return (now.getTime() - moment(run)) / 60_000 > job.graceMin ? "stuck" : "running";
   if (run.status === "running") return "running";
   if ((run.status === "failed" || run.status === "lost") && now.getTime() - T(run.finishedAt ?? run.startedAt) <= 24 * HOUR && !isSuperseded(run, runs)) return "stuck";
-  if (run.status === "missed" && moment(run) >= workday.from && moment(run) < workday.to) return "missed";
   if (run.status === "ok" && T(run.finishedAt ?? run.startedAt) >= workday.from && T(run.finishedAt ?? run.startedAt) < workday.to) return "done";
   return null;
 }
 
-/** One card a job for the missed slots: the latest slot, and how many came before it. */
-function missedCards(byJob: ReadonlyMap<string, ViewRun[]>, jobOf: ReadonlyMap<string, ViewJob>, names: Names, now: Date): NowCard[] {
+/** The run a missed moment stands for: the `missed` run the watchdog wrote, or — when it has not written one (a worker that was down) — a run made of the slot itself, so the card reads the same either way. */
+const runOfMoment = (m: MissedMoment, runOf: ReadonlyMap<string, ViewRun>): ViewRun =>
+  (m.runId ? runOf.get(m.runId) : undefined) ?? { id: `slot:${m.jobKey}:${m.at}`, jobKey: m.jobKey, status: "missed", trigger: "schedule", scheduledFor: m.at, startedAt: m.at, heartbeatAt: null, finishedAt: null, endReason: "missed", summary: null, doneBy: null, nodeStates: {} };
+
+/** One card a job for the missed moments: the latest, and how many came before it. */
+function missedCards(moments: readonly MissedMoment[], runOf: ReadonlyMap<string, ViewRun>, jobOf: ReadonlyMap<string, ViewJob>, names: Names, now: Date): NowCard[] {
+  const byJob = new Map<string, MissedMoment[]>();
+  for (const m of moments) byJob.set(m.jobKey, [...(byJob.get(m.jobKey) ?? []), m]);
   return [...byJob.entries()].map(([key, list]) => {
-    const sorted = [...list].sort((a, b) => moment(b) - moment(a));
-    return cardOf(jobOf.get(key)!, sorted[0]!, names, now, sorted.length - 1);
+    const sorted = [...list].sort((a, b) => T(b.at) - T(a.at));
+    return cardOf(jobOf.get(key)!, runOfMoment(sorted[0]!, runOf), names, now, sorted.length - 1);
   });
 }
 
@@ -315,7 +328,6 @@ export function buildNow(input: NowInput): NowData {
 
   const stuck: NowCard[] = [];
   const running: NowCard[] = [];
-  const missedByJob = new Map<string, ViewRun[]>();
   const done: ViewRun[] = [];
 
   for (const r of runs) {
@@ -323,12 +335,12 @@ export function buildNow(input: NowInput): NowData {
     const lane = laneOfRun(r, job, runs, now, workday);
     if (lane === "stuck") stuck.push(cardOf(job, r, names, now));
     else if (lane === "running") running.push(cardOf(job, r, names, now));
-    else if (lane === "missed") missedByJob.set(r.jobKey, [...(missedByJob.get(r.jobKey) ?? []), r]);
     else if (lane === "done") done.push(r);
   }
 
-  // one card a job for the missed ones: the latest slot, and how many before it
-  const missed = missedCards(missedByJob, jobOf, names, now);
+  // one card a job for the missed moments of the working day: the latest, and how many before it. The SAME moments the day board (`buildDayBoard`) draws as «فاتت»
+  const runOf = new Map(runs.map((r) => [r.id, r]));
+  const missed = missedCards(missedMoments(lineJobsOf(input.jobs), lineRunsOf(runs, jobOf), bounds, now), runOf, jobOf, names, now);
 
   stuck.sort(byAtAsc);
   missed.sort(byAtAsc);
@@ -453,9 +465,7 @@ export function buildDayBoard(input: BoardInput): DayBoardData {
   const jobs = input.jobs.filter((j) => (!input.filter?.who || j.assigneeKey === input.filter.who) && (!input.filter?.domain || j.domain === input.filter.domain));
   const jobOf = new Map(jobs.map((j) => [j.key, j]));
   const runOf = new Map(input.runs.map((r) => [r.id, r]));
-  const lineJobs: LineJob[] = jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays }));
-  const lineRuns: LineRun[] = input.runs.filter((r) => jobOf.has(r.jobKey)).map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
-  const line = dayLine(lineJobs, lineRuns, { from: input.bounds.from, to: input.bounds.to }, now);
+  const line = dayLine(lineJobsOf(jobs), lineRunsOf(input.runs, jobOf), { from: input.bounds.from, to: input.bounds.to }, now);
 
   const rows: BoardRow[] = [];
   for (const d of line.dots) {

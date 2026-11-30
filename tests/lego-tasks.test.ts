@@ -5,6 +5,8 @@ import { buildFam, buildKinds, buildNext, sentenceParts } from "@/lego/tasks/cat
 import { startOfJob, startPatch, trigOfCron, trigText, cronOfTrig, mkTrig, daysText, siteDay, mockDay } from "@/lego/tasks/trig";
 import { atWords, liveOfRun, pickRun } from "@/lego/tasks/live";
 import { KIND_ICON } from "@/lego/tasks/icons";
+import { pillOf } from "@/lego/tasks/pill";
+import { colOf } from "@/lego/tasks/views/model";
 import { PIECES, pieceDef } from "@/core/pieces";
 import { draftGraph, pieceStep } from "@/core/job-draft";
 import type { ViewJob, ViewRun } from "@/core/tasks-view";
@@ -253,5 +255,23 @@ describe("the card's motion follows two real renders", () => {
     expect(completedPieces(null, [])).toEqual([]);
     expect(currentIndex([{ lamp: "done" }, { lamp: "run" }])).toBe(1);
     expect(snapSignature(snap("run", ["run"], true))).toBe("run|1|s0:run");
+  });
+});
+
+describe("S2c: the card says «فاتت» when the day board does (one rule)", () => {
+  // 07:35 Amman = 04:35Z, four and a half hours before NOW (12:00 Amman): nothing ran
+  const j = job("late", ["read"], { schedule: "35 7 * * *" });
+  it("a moment missed with no run written: the pill and the column say it", () => {
+    const m = mapTasks(input([j], []));
+    expect(m.tasks[0]!.live).toMatchObject({ s: "stop", note: "فاتت" });
+    expect(m.extra.late).toMatchObject({ state: "missed" });
+    expect(pillOf(m.tasks[0]!, m.extra.late!, m.A).text).toMatch(/^فاتت/);
+    expect(colOf(m.tasks[0]!, (m.day ?? []).filter((d) => d.jobKey === "late"))).toBe("missed");
+  });
+  it("not when a run started after the moment, nor when the job was made after it", () => {
+    const after = run(j, { status: "ok", startedAt: "2026-11-30T08:00:00.000Z", finishedAt: "2026-11-30T08:05:00.000Z", states: { read: { status: "done", at: "x" } } });
+    expect(mapTasks(input([j], [after])).tasks[0]!.live).toMatchObject({ s: "ok" });
+    const newborn = job("late", ["read"], { schedule: "35 7 * * *", since: "2026-11-30T05:00:00.000Z" });
+    expect(mapTasks(input([newborn], [])).tasks[0]!.live).toEqual({ s: "none" });
   });
 });

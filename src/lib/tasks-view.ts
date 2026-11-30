@@ -49,6 +49,9 @@ interface JobRow {
   graceMin: number;
   assigneeKey: string | null;
   finishedAt: Date | null;
+  /** when the job was made, and when its schedule last changed: a slot before the newer of the two was never expected (it is never «فاتت») */
+  createdAt?: Date;
+  scheduleChangedAt?: Date | null;
   /** one of the site's own recipes (it runs itself: a failed run is run again, not asked of an agent) */
   recipe?: string | null;
   graph: unknown;
@@ -69,6 +72,7 @@ const asJob = (j: JobRow): ViewJob => ({
   graceMin: j.graceMin,
   assigneeKey: j.assigneeKey,
   finishedAt: iso(j.finishedAt),
+  since: iso(j.scheduleChangedAt && j.createdAt && j.scheduleChangedAt > j.createdAt ? j.scheduleChangedAt : (j.createdAt ?? j.scheduleChangedAt ?? null)),
   ...(runDays(j.week) ? { weekdays: runDays(j.week) } : {}),
   ...(j.recipe ? { recipe: j.recipe } : {}),
   graph: GraphSchema.safeParse(j.graph).data ?? EMPTY,
