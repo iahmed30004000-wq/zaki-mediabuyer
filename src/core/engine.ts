@@ -25,6 +25,9 @@ export function engineSteps(graph: Pick<WfGraph, "nodes">, description: string |
   return d ? [{ id: null, title: "المهمة", instruction: d }] : [];
 }
 
+/** The model to use when none is typed: the server's DeepSeek one. */
+export const pickModel = (ids: readonly string[]): string | null => ids.find((m) => /deepseek/i.test(m)) ?? null;
+
 export const NO_STEPS = "ما في خطوات ولا وصف مكتوب لهالمهمة";
 
 export function engineSystem(o: { name: string; description: string | null; rules: string; today: string }): string {

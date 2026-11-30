@@ -8,6 +8,7 @@ import { omsErrorSentence } from "@/core/oms-error";
 import { checkFcmAccess, fcmFromEnv, firebaseMissing } from "@/adapters/fcm";
 import { readWaiting, repliesFromEnv } from "@/adapters/replies";
 import { missingText } from "@/core/readiness";
+import { pickModel } from "@/core/engine";
 import { statusWords } from "@/core/connections";
 import { audit } from "./audit";
 
@@ -107,20 +108,32 @@ const TESTS: Record<string, Tester> = {
     }
   },
 
-  // one read: the list of the models the server offers — and whether the typed one is among them
+  // the model list, then ONE tiny chat call: the model's name and how long it took
   async engine(fetchImpl) {
-    const base = process.env.ENGINE_BASE_URL?.trim();
+    const base = process.env.ENGINE_BASE_URL?.trim().replace(/\/+$/, "");
     const key = process.env.ENGINE_API_KEY?.trim();
-    if (!base || !key) return { ok: false, message: "الصق عنوان سيرفر النموذج ومفتاحه أول" };
-    const r = await bearerGet(base, "/models", key, "سيرفر النموذج", fetchImpl);
+    if (!base || !key) return { ok: false, message: "الصق عنوان سيرفرك ومفتاحه أول" };
+    const r = await bearerGet(base, "/models", key, "سيرفري", fetchImpl);
     if (!r.ok) return r;
     const list = (r.json as { data?: { id?: unknown }[] } | null)?.data;
     const ids = Array.isArray(list) ? list.map((m) => m.id).filter((x): x is string => typeof x === "string") : [];
     if (!ids.length) return { ok: false, message: "السيرفر ردّ بلا أسماء نماذج — اتأكد إنو العنوان بينتهي بـ /v1" };
-    const model = process.env.ENGINE_MODEL?.trim();
     const some = ids.slice(0, 12).join(" · ");
-    if (!model) return { ok: false, message: `المفتاح مقبول. اكتب اسم النموذج — الموجود: ${some}` };
-    return ids.includes(model) ? { ok: true, message: `تمام — النموذج «${model}» موجود (${ids.length} نموذج). قراءة بس` } : { ok: false, message: `النموذج «${model}» مش بالقائمة. الموجود: ${some}` };
+    const typed = process.env.ENGINE_MODEL?.trim();
+    const model = typed || pickModel(ids);
+    if (!model) return { ok: false, message: `المفتاح مقبول، بس ما في نموذج DeepSeek. اكتب اسم نموذج — الموجود: ${some}` };
+    if (!ids.includes(model)) return { ok: false, message: `النموذج «${model}» مش بالقائمة. الموجود: ${some}` };
+    const t0 = Date.now();
+    let res: Response;
+    try {
+      res = await fetchImpl(`${base}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, max_tokens: 16, messages: [{ role: "user", content: "قل: تمام" }] }), redirect: "error", signal: AbortSignal.timeout(45_000) });
+    } catch {
+      return { ok: false, message: `النموذج «${model}» ما ردّ خلال 45 ثانية` };
+    }
+    if (!res.ok) return { ok: false, message: statusWords(res.status, "سيرفري") };
+    const answered = Array.isArray(((await res.json().catch(() => null)) as { choices?: unknown[] } | null)?.choices);
+    if (!answered) return { ok: false, message: "السيرفر ردّ بشكل مش متل OpenAI" };
+    return { ok: true, message: `تمام — «${model}» ردّ خلال ${Date.now() - t0} ملّي ثانية. نماذج السيرفر: ${some}` };
   },
 
   async replies(fetchImpl) {
