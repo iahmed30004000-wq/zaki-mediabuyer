@@ -19,7 +19,7 @@ export function safeNext(next: string | null | undefined): string {
 }
 
 /** Paths whose callers carry their own proof (a Bearer token, a signed body, a PKCE verifier), not the browser cookie — no Origin is expected from them. */
-export const TOKEN_ROUTES: readonly RegExp[] = [/^\/api\/telegram\/webhook/, /^\/api\/inbound\/oms$/, /^\/api\/vidpattern\//, /^\/api\/v1\/vp\//, /^\/api\/v1\/handoffs/, /^\/api\/v1\/video-requests/, /^\/mcp$/, /^\/\.well-known\//, /^\/oauth\/(register|token)$/];
+export const TOKEN_ROUTES: readonly RegExp[] = [/^\/api\/telegram\/webhook/, /^\/api\/inbound\/oms$/, /^\/api\/vidpattern\//, /^\/api\/v1\/vp\//, /^\/api\/v1\/handoffs/, /^\/api\/v1\/video-requests/, /^\/api\/executor\/report$/, /^\/mcp$/, /^\/\.well-known\//, /^\/oauth\/(register|token)$/];
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 

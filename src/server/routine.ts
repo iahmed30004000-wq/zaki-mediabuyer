@@ -38,8 +38,8 @@ async function counts(now: Date) {
   const hourAgo = new Date(now.getTime() - 3_600_000);
   const dayStart = new Date(keyMs(ammanKey(now)) - 3 * 3_600_000);
   const [lastHour, today] = await Promise.all([
-    db.routineFire.count({ where: { OR: [{ sentAt: { gte: hourAgo } }, { status: "sending", updatedAt: { gte: hourAgo } }] } }),
-    db.routineFire.count({ where: { OR: [{ sentAt: { gte: dayStart } }, { status: "sending", updatedAt: { gte: dayStart } }] } }),
+    db.routineFire.count({ where: { target: "claude", OR: [{ sentAt: { gte: hourAgo } }, { status: "sending", updatedAt: { gte: hourAgo } }] } }),
+    db.routineFire.count({ where: { target: "claude", OR: [{ sentAt: { gte: dayStart } }, { status: "sending", updatedAt: { gte: dayStart } }] } }),
   ]);
   return { lastHour, today, dailyCap: readCap(process.env.CLAUDE_ROUTINE_DAILY_CAP) };
 }
@@ -82,7 +82,7 @@ export async function dispatchRoutine(now = new Date(), opts: { handoffId?: stri
     if (!room.ok) {
       const data = { status: "retry", note: room.note, nextTryAt: new Date(now.getTime() + 5 * 60_000), handoffId: h.id };
       await db.routineFire.upsert({ where, create: { jobKey: wf.key, runRef: fireKey, attempts: 0, ...data }, update: data });
-      await tell(wf.key, h.runRef, room.note, now);
+      await tell(wf.id, h.runRef, room.note);
       out.held++;
       out.note = room.note;
       continue;
@@ -111,12 +111,12 @@ export async function dispatchRoutine(now = new Date(), opts: { handoffId?: stri
       out.note = "انبعت للمنفّذ — بيبلّش خلال دقايق";
     } else if (answer.kind === "retry") {
       await db.routineFire.update({ where, data: { status: "retry", httpStatus: answer.status, note: answer.note, nextTryAt: new Date(now.getTime() + answer.afterS * 1000) } });
-      await tell(wf.key, h.runRef, answer.note, now);
+      await tell(wf.id, h.runRef, answer.note);
       out.held++;
       out.note = answer.note;
     } else if (answer.kind === "unknown") {
       await db.routineFire.update({ where, data: { status: "unknown", sentAt: now, note: answer.note, nextTryAt: null } });
-      await tell(wf.key, h.runRef, answer.note, now);
+      await tell(wf.id, h.runRef, answer.note);
       out.held++;
       out.note = answer.note;
     } else {
@@ -133,9 +133,9 @@ export async function dispatchRoutine(now = new Date(), opts: { handoffId?: stri
   return out;
 }
 
-/** The waiting run says why it is still waiting (kept when it later reads «فاتت»). */
-async function tell(job: string, ref: string, summary: string, now: Date) {
-  await logRun({ job, ref, summary }, SITE, "worker", now, { site: true }).catch(() => undefined);
+/** The waiting run says why it is still waiting (kept when it later reads «فاتت»). Only the line: a run that waits stays waiting. */
+async function tell(workflowId: string, ref: string, summary: string) {
+  await db.workflowRun.updateMany({ where: { workflowId, ref, status: "queued" }, data: { summary } }).catch(() => undefined);
 }
 
 /**
@@ -171,7 +171,7 @@ export async function routineStatus(now = new Date()) {
     getSetting("routine.claude"),
     getSetting("routine.muse"),
     counts(now),
-    db.routineFire.findMany({ orderBy: { createdAt: "desc" }, take: 8, select: { id: true, jobKey: true, status: true, note: true, createdAt: true, sessionUrl: true } }),
+    db.routineFire.findMany({ where: { target: "claude" }, orderBy: { createdAt: "desc" }, take: 8, select: { id: true, jobKey: true, status: true, note: true, createdAt: true, sessionUrl: true } }),
   ]);
   const names = new Map((await db.workflow.findMany({ where: { key: { in: last.map((l) => l.jobKey) } }, select: { key: true, name: true } })).map((w) => [w.key, w.name]));
   return {

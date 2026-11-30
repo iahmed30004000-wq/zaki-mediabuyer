@@ -91,6 +91,7 @@ import { courierSlot } from "../src/core/couriers";
 import { runCourierCheck } from "../src/jobs/courier-check";
 import { dispatchRoutine } from "../src/server/routine";
 import { runEngine } from "../src/server/engine";
+import { dispatchPush } from "../src/server/executors";
 
 const DAY = 86_400_000;
 
@@ -196,6 +197,7 @@ export async function tick(now = new Date()) {
   await runWatchdog(now).catch((e) => console.error("watchdog failed:", e instanceof Error ? e.message : e));
   // A16: what the clock just asked of Claude goes to the routine (once per run; nothing while the owner's switch is off)
   await dispatchRoutine(now).catch((e) => console.error("routine dispatch failed:", e instanceof Error ? e.message : e));
+  await dispatchPush(now).catch((e) => console.error("push dispatch failed:", e instanceof Error ? e.message : e));
   // A16: the site's own tasks, one at a time and beside the clock — a long model answer never holds the other jobs back
   if (!engineBusy) {
     engineBusy = true;

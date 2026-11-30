@@ -4,6 +4,7 @@
  * task table says what happened. The model gets the assistant's read tools, the replies counts, the task table and `ask_owner`; nothing that writes outside.
  */
 import { z } from "zod";
+import { queueOrder } from "@/core/executors";
 import { engineError, engineSteps, engineSystem, NO_STEPS, oneLine, pickModel, REPORT_MAX, stepQuestion } from "@/core/engine";
 import { toolData, toolError } from "@/core/assistant";
 import { ammanKey } from "@/core/dates";
@@ -125,7 +126,8 @@ export interface EngineResult {
 /** Takes the oldest queued run of a site task and carries it out. One at a time. */
 export async function runEngine(now = new Date(), deps: { llm?: Llm; tools?: Tool[]; rules?: (key: string) => Promise<string> } = {}): Promise<EngineResult> {
   const queued = await db.workflowRun.findMany({ where: { status: "queued", workflow: { assigneeKey: SITE_DOER, recipe: null, archivedAt: null } }, orderBy: { startedAt: "asc" }, take: 20, include: { workflow: true } });
-  const next = queued.find((r) => r.workflow.enabled && r.workflow.permission !== "black" && isEngineJob(r.workflow));
+  // the more urgent task first, then the one that was due earlier
+  const next = queueOrder(queued, (r) => ({ priority: r.workflow.priority, due: r.scheduledFor ?? r.startedAt })).find((r) => r.workflow.enabled && r.workflow.permission !== "black" && isEngineJob(r.workflow));
   if (!next) return { ran: null };
   // one at a time: a run of the engine that is still alive holds the queue
   const alive = await db.workflowRun.findFirst({ where: { status: "running", doneBy: SITE_DOER, heartbeatAt: { gte: new Date(now.getTime() - 15 * 60_000) } }, select: { id: true } });

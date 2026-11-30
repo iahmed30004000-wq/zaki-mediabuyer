@@ -5,6 +5,7 @@
  * workflow tells Claude so in the answer of every `log_run`).
  */
 import { randomBytes } from "node:crypto";
+import { executorOf } from "@/core/executors";
 import { z } from "zod";
 import type { Prisma, Workflow, WorkflowRun } from "@prisma/client";
 import { nextRuns, isValidCron } from "@/core/cron";
@@ -144,7 +145,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
 
   const ref = input.ref;
   // LEGO · L13: an agent cut from the system of a piece does not log that piece as running or done — the piece is marked and goes to the fallback (Claude, then the owner), and the agent is told
-  if (source === "mcp" && opts.actorKey && updates.some((u) => u.status === "running" || u.status === "done")) {
+  if ((source === "mcp" || source === "n8n") && opts.actorKey && updates.some((u) => u.status === "running" || u.status === "done")) {
     const wf0 = await loadJob(input.job);
     const parsed = wf0 ? GraphSchema.safeParse(wf0.graph) : null;
     if (wf0 && parsed?.success) {
@@ -384,6 +385,11 @@ export const WorkflowPatch = z
     assigneeKey: z.string().trim().min(2).max(32).regex(/^[a-z][a-z0-9_-]*$/).optional(),
     permission: z.enum(PERMISSIONS).optional(),
     enabled: z.boolean().optional(),
+    /** D130: it waits for a busy executor the same day (true), or must start within `lateMin`, else it goes to `fallbackKey` */
+    flexible: z.boolean().optional(),
+    lateMin: z.number().int().min(1).max(240).nullable().optional(),
+    fallbackKey: z.enum(["claude", "muse", "hermes", "n8n"]).nullable().optional(),
+    priority: z.enum(["high", "normal", "low"]).optional(),
     graph: GraphSchema.optional(),
     /** LEGO · L14: the start piece is an event («لما …»): set it, or null to take it off (the job then has the clock `schedule`/`kind` this patch gives) */
     event: z.object({ on: z.string().trim().max(30), detail: z.string().trim().max(80).optional() }).strict().nullable().optional(),
@@ -443,6 +449,9 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   if (patch.schedule && !isValidCron(patch.schedule)) throw new RunRefused("schedule: الجدولة لازم cron من 5 خانات (دقيقة ساعة يوم شهر يوم-بالأسبوع)");
   const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, ...(patch.graph ? graphTexts(patch.graph) : []));
   if (refusal) throw new RunRefused(refusal);
+  // one of the five executors is in the team from the moment a task is given to it
+  const exec = patch.assigneeKey ? executorOf(patch.assigneeKey) : undefined;
+  if (exec) await db.actor.createMany({ data: [{ key: exec.key, name: exec.name, kind: "agent", concurrency: exec.concurrency, way: exec.receives === "push" ? "push" : "tools" }], skipDuplicates: true });
   const actors = patch.executor || patch.assigneeKey || patch.graph ? await db.actor.findMany({ select: { key: true, kind: true, active: true } }) : [];
 
   // one write to a job at a time: the lock makes the check of the base, the version row and the write one step (two saves at once cannot both win)
@@ -492,6 +501,10 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.assigneeKey || followsExecutor ? { assigneeKey: nextAssignee } : {}),
           ...(patch.permission ? { permission: patch.permission } : {}),
           ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+          ...(patch.flexible !== undefined ? { flexible: patch.flexible } : {}),
+          ...(patch.lateMin !== undefined ? { lateMin: patch.lateMin } : {}),
+          ...(patch.fallbackKey !== undefined ? { fallbackKey: patch.fallbackKey } : {}),
+          ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
           ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : {}),
           ...(patch.archived === undefined ? {} : { archivedAt: patch.archived ? new Date() : null }),
         },

@@ -11,10 +11,21 @@ const DOERS = [
   { key: "site", label: "الموقع — سيرفري (DeepSeek)", executor: "system" },
   { key: "claude", label: "Claude — بدها متصفح أحمد", executor: "claude_mcp" },
   { key: "muse", label: "ميوز — بدها متصفح", executor: "muse" },
+  { key: "hermes", label: "هيرميز — سيرفرك", executor: "hermes" },
+  { key: "n8n", label: "n8n — أتمتة ثابتة", executor: "n8n" },
 ] as const;
 
-/** «مين ينفّذ» (A16): the site itself, or an outside agent for work that needs a browser. Changing it saves the task at once. */
-export function DoerPick({ jobKey, doer }: { jobKey: string; doer: string | null }) {
+const LATE = [5, 15, 30, 60];
+
+export interface Timing {
+  flexible: boolean;
+  lateMin: number | null;
+  fallbackKey: string | null;
+  priority: string;
+}
+
+/** «مين ينفّذ» (A16) and how its time bends: each choice saves the task at once. */
+export function DoerPick({ jobKey, doer, timing }: { jobKey: string; doer: string | null; timing: Timing }) {
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -35,16 +46,58 @@ export function DoerPick({ jobKey, doer }: { jobKey: string; doer: string | null
     }
   }
 
+  async function save(patch: Partial<Timing>) {
+    setBusy(true);
+    try {
+      const r = await safeFetch(`/api/workflow/${encodeURIComponent(jobKey)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
+      const body = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok) return toast(body.error ?? "صار خطأ", "error");
+      toast("انحفظ", "success");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Field label="مين ينفّذ">
-      <Select value={known ? (doer as string) : ""} disabled={busy} onChange={(e) => void pick(e.target.value)}>
-        {known ? null : <option value="">غيرهم</option>}
-        {DOERS.map((d) => (
-          <option key={d.key} value={d.key}>
-            {d.label}
-          </option>
-        ))}
-      </Select>
-    </Field>
+    <div className="flex flex-wrap items-end gap-4">
+      <Field label="مين ينفّذ">
+        <Select value={known ? (doer as string) : ""} disabled={busy} onChange={(e) => void pick(e.target.value)}>
+          {known ? null : <option value="">غيرهم</option>}
+          {DOERS.map((d) => (
+            <option key={d.key} value={d.key}>
+              {d.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="مرونة الوقت">
+        <Select value={timing.flexible ? "flex" : String(timing.lateMin ?? 15)} disabled={busy} onChange={(e) => void save(e.target.value === "flex" ? { flexible: true, lateMin: null } : { flexible: false, lateMin: Number(e.target.value) })}>
+          <option value="flex">مرنة — بتستنى دورها بنفس اليوم</option>
+          {LATE.map((n) => (
+            <option key={n} value={n}>{`بوقتها — لازم تبلّش خلال ${n} دقيقة`}</option>
+          ))}
+        </Select>
+      </Field>
+      {timing.flexible ? null : (
+        <Field label="البديل">
+          <Select value={timing.fallbackKey ?? ""} disabled={busy} onChange={(e) => void save({ fallbackKey: e.target.value || null })}>
+            <option value="">بلا بديل — بتفوت</option>
+            {DOERS.filter((d) => d.key !== doer && d.key !== "site").map((d) => (
+              <option key={d.key} value={d.key}>
+                {d.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      <Field label="الأولوية بالدور">
+        <Select value={timing.priority} disabled={busy} onChange={(e) => void save({ priority: e.target.value })}>
+          <option value="high">مستعجلة — قبل غيرها</option>
+          <option value="normal">عادية</option>
+          <option value="low">بتستنى</option>
+        </Select>
+      </Field>
+    </div>
   );
 }
