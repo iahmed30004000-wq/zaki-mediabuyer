@@ -16,7 +16,7 @@ import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { createHandoff } from "./handoffs";
 import { loadJob } from "./job-map";
-import { ADAPTERS, adapterSupports } from "./piece-adapters";
+import { ADAPTERS, adapterMissing, adapterSupports } from "./piece-adapters";
 import { cleanBag, type Bag } from "@/core/run-bag";
 import { openApprovalGate } from "./approval-gate";
 import { applyBreach, enforceRepeats, timeCheck } from "./run-rules";
@@ -166,7 +166,7 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   if (wf.permission === "black") throw new ExecRefused("هالورك فلو أسود — ممنوع على الوكلاء وعلى الموقع", 403);
   const graph = GraphSchema.parse(wf.graph);
   const { doers, names } = await loadDoerContext();
-  const full = planWorkflow(graph, d.cfg, { adapters: adapterSupports, doers, jobAssignee: wf.assigneeKey, names });
+  const full = planWorkflow(graph, d.cfg, { adapters: adapterSupports, missing: adapterMissing, doers, jobAssignee: wf.assigneeKey, names });
   // a run that goes on: the pieces already done (by the site, or by whoever took them) are not done again
   const resumed = opts.resume && opts.ref ? await db.workflowRun.findFirst({ where: { workflowId: wf.id, ref: opts.ref } }) : null;
   const states = ((resumed?.nodeStates ?? {}) as unknown as NodeStates) ?? {};

@@ -1015,6 +1015,13 @@
                     ],
                     "description": "green · yellow · red · black — صلاحية الغرض نفسه"
                   },
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z0-9_\\-!:.'$ ]+$",
+                    "description": "وين عايش الغرض بنظامه (معرّف الشيت أو المجلد أو المحادثة) — بيستعمله الموقع لما بينفّذ القطعة لحاله"
+                  },
                   "active": {
                     "type": "boolean"
                   }

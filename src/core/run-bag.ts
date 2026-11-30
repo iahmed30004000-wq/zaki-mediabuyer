@@ -8,6 +8,8 @@ export interface Bag {
   items?: Item[];
   /** the last number a «احسب» found: its key and value (null: not known) */
   metric?: { key: string; value: number | null; label?: string };
+  /** LEGO · L17: other lists a reader left for the pieces that compare against them («الشيت» · «البنك» · the name of an object) */
+  lists?: Record<string, Item[]>;
   /** LEGO · L15: the piece held back by a rule's time window — the site lets it go when the window opens */
   hold?: { node: string; rule?: string };
 }
@@ -36,8 +38,9 @@ export function cleanItems(raw: unknown): Item[] {
 export const cleanBag = (raw: unknown): Bag => {
   const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const m = b.metric as { key?: unknown; value?: unknown; label?: unknown } | undefined;
+  const lists = b.lists && typeof b.lists === "object" && !Array.isArray(b.lists) ? Object.fromEntries(Object.entries(b.lists as Record<string, unknown>).slice(0, 6).map(([k, v]) => [k.slice(0, 60), cleanItems(v)])) : null;
   const hold = b.hold as { node?: unknown; rule?: unknown } | undefined;
-  return { ...(Array.isArray(b.items) ? { items: cleanItems(b.items) } : {}), ...(hold && typeof hold.node === "string" ? { hold: { node: hold.node.slice(0, 40), ...(typeof hold.rule === "string" ? { rule: hold.rule.slice(0, 200) } : {}) } } : {}), ...(m && typeof m.key === "string" ? { metric: { key: m.key, value: typeof m.value === "number" && Number.isFinite(m.value) ? m.value : null, ...(typeof m.label === "string" ? { label: m.label } : {}) } } : {}) };
+  return { ...(Array.isArray(b.items) ? { items: cleanItems(b.items) } : {}), ...(lists ? { lists } : {}), ...(hold && typeof hold.node === "string" ? { hold: { node: hold.node.slice(0, 40), ...(typeof hold.rule === "string" ? { rule: hold.rule.slice(0, 200) } : {}) } } : {}), ...(m && typeof m.key === "string" ? { metric: { key: m.key, value: typeof m.value === "number" && Number.isFinite(m.value) ? m.value : null, ...(typeof m.label === "string" ? { label: m.label } : {}) } } : {}) };
 };
 
 /** What identifies an item: its `id`, else `key`, else its name/title/text, else all its fields. */
@@ -128,4 +131,89 @@ export function compareNumbers(label: string, now: number | null, then: number |
   if (now === null || then === null) return { ok: true, note: `${label}: ${now === null ? "—" : nf.format(now)} مقابل ${then === null ? "—" : nf.format(then)} ${against} (ناقص رقم، ما بنحسب فرق)` };
   const diff = then === 0 ? null : ((now - then) / Math.abs(then)) * 100;
   return { ok: true, note: `${label}: ${nf.format(now)} مقابل ${nf.format(then)} ${against}${diff === null ? "" : ` (${diff >= 0 ? "+" : "−"}${nf.format(Math.abs(Math.round(diff * 10) / 10))}٪)`}` };
+}
+
+// ───────────────────────────── LEGO · L17: keep only · match · split by performance ─────────────────────────────
+
+export interface ItemCond {
+  field: string;
+  op: ">" | "<" | ">=" | "<=" | "=" | "has";
+  value: string;
+}
+
+const WORD_OPS: Record<string, ItemCond["op"]> = { "أكتر من": ">", "أقل من": "<", "يساوي": "=", "فيه": "has", "بيحتوي": "has" };
+
+/** «score > 7» · «السعر أقل من 5» · «البلد = الأردن» · «الاسم فيه كلمة»: a test on a field of each item. `null` when it is not one (a metric test «set:…» is about a number of the site, not a field). */
+export function parseItemCond(raw: string | undefined): ItemCond | null {
+  const s = (raw ?? "").trim();
+  if (!s || /^(set|counter):/.test(s)) return null;
+  const sym = /^(.+?)\s*(>=|<=|>|<|=)\s*(.+)$/.exec(s);
+  if (sym) return { field: sym[1]!.trim(), op: sym[2] as ItemCond["op"], value: sym[3]!.trim() };
+  const word = /^(.+?)\s+(أكتر من|أقل من|يساوي|فيه|بيحتوي)\s+(.+)$/.exec(s);
+  if (word) return { field: word[1]!.trim(), op: WORD_OPS[word[2]!]!, value: word[3]!.trim() };
+  return null;
+}
+
+/** «خلّي بس اللي …»: the items that pass; an item without the field does not pass (it is never guessed). The note says how many had no field. */
+export function filterItems(items: readonly Item[], cond: ItemCond): Out {
+  const want = num(cond.value);
+  let nofield = 0;
+  const out = items.filter((i) => {
+    const v = i[cond.field];
+    if (v === undefined) {
+      nofield++;
+      return false;
+    }
+    if (cond.op === "has") return String(v).toLowerCase().includes(cond.value.toLowerCase());
+    if (cond.op === "=") return want !== null && num(v) !== null ? num(v) === want : String(v).trim().toLowerCase() === cond.value.toLowerCase();
+    const x = num(v);
+    if (x === null || want === null) return false;
+    return cond.op === ">" ? x > want : cond.op === "<" ? x < want : cond.op === ">=" ? x >= want : x <= want;
+  });
+  return { ok: true, items: out, note: `بقي ${out.length} من ${items.length}${nofield ? ` (${nofield} بلا «${cond.field}»)` : ""}` };
+}
+
+/** «طابق مع …»: each item is marked `matched` when the other list has the same key; the note says how many did not. */
+export function matchItems(items: readonly Item[], other: readonly Item[]): Out {
+  const keys = new Set(other.map(itemKey));
+  const out = items.map((i) => ({ ...i, matched: keys.has(itemKey(i)) }));
+  const yes = out.filter((i) => i.matched).length;
+  return { ok: true, items: out, note: `طابق ${yes} من ${out.length}${out.length - yes ? `، وما طابق ${out.length - yes}` : ""}` };
+}
+
+/** Largest-remainder shares of `total` by weight: the shares add up to `total`, and nobody with a bigger weight gets less. */
+export function shares(total: number, weights: readonly number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (!(sum > 0)) return weights.map(() => 0);
+  const raw = weights.map((w) => (total * w) / sum);
+  const base = raw.map(Math.floor);
+  let left = total - base.reduce((a, b) => a + b, 0);
+  const order = raw.map((r, i) => ({ i, f: r - Math.floor(r) })).sort((a, b) => b.f - a.f || weights[b.i]! - weights[a.i]!);
+  for (const o of order) {
+    if (left <= 0) break;
+    base[o.i]! += 1;
+    left--;
+  }
+  return base;
+}
+
+/**
+ * «وزّع حسب الأداء»: more to who finished more (`weights`: what each one finished in the last thirty days, from the site's own records). With nothing known for anyone, or nothing finished by anyone, it is «بالتساوي» and
+ * the note says so. A person with nothing finished still gets a share by the plain turn rule below the others (never none).
+ */
+export function splitByPerformance(items: readonly Item[], actors: readonly string[], weights: Readonly<Record<string, number | null>>): Out {
+  if (!actors.length) return { ok: false, error: "ما في أسماء نوزّع عليها" };
+  const known = actors.map((a) => weights[a] ?? null);
+  if (known.every((w) => w === null || w === 0)) {
+    const r = splitItems(items, actors, "بالتساوي");
+    return r.ok ? { ...r, note: `ما في أداء مسجّل — وزّعنا بالتساوي. ${r.note}`.slice(0, 200) } : r;
+  }
+  const w = known.map((x) => (x ?? 0) + 1);
+  const quota = shares(items.length, w);
+  const out: Item[] = [];
+  let at = 0;
+  actors.forEach((a, k) => {
+    for (let j = 0; j < quota[k]!; j++) out.push({ ...items[at++]!, owner: a });
+  });
+  return { ok: true, items: out, note: `وزّعنا حسب الأداء: ${actors.map((a, k) => `${a} ${quota[k]}`).join("، ")}`.slice(0, 200) };
 }

@@ -26,6 +26,7 @@ export const SystemObjectIn = z
     capability: z.enum(CAPABILITIES),
     label: text(120).describe("اسم الغرض بكلام المالك (شيت · مجلد · صفحة · لوح)"),
     permission: z.enum(PERMISSIONS).optional().describe("green · yellow · red · black — صلاحية الغرض نفسه"),
+    ref: z.string().trim().min(1).max(200).regex(/^[A-Za-z0-9_\-!:.'$ ]+$/, "ref: معرّف الغرض عند نظامه (حروف وأرقام و - _ ! : .)").optional().describe("وين عايش الغرض بنظامه (معرّف الشيت أو المجلد أو المحادثة) — بيستعمله الموقع لما بينفّذ القطعة لحاله"),
     active: z.boolean().optional(),
   })
   .strict();

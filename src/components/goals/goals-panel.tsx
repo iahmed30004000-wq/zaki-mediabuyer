@@ -23,6 +23,7 @@ import { buzz } from "@/lib/haptic";
 import { metricLabel } from "@/lib/glossary";
 import { cn } from "@/lib/utils";
 import type { PieceCatalog } from "@/server/lego";
+import type { Proposal } from "@/server/goal-plan";
 import type { GoalView } from "@/server/goals";
 
 const PERIODS = Object.entries(PERIOD_AR) as [string, string][];
@@ -52,17 +53,17 @@ function GoalWhy({ g }: { g: GoalView }) {
   );
 }
 
-function planItem(g: GoalView): InboxItem | null {
-  if (!g.plan) return null;
+/** The plan the site or the assistant proposed, as the one decision card of the site. */
+function planItem(g: GoalView, p: Proposal): InboxItem {
   return {
     id: `goal:${g.key}`,
     kind: "advice",
     domain: "ads",
-    title: g.plan.why,
-    why: "إذا وافقت بنعمل مهمة بتتابع الهدف كل 6 ساعات لحد ما تخلص المدّة. ما بتشتغل قبل ما توافق.",
+    title: p.why || g.plan?.why || `خطة لهدف «${g.name}»`,
+    why: `${p.note ? `${p.note} ` : ""}إذا وافقت بنعمل مهمة بتتابع الهدف كل 6 ساعات لحد ما تخلص المدّة. ما بتشتغل قبل ما توافق، وأي قطعة بتغيّر أو بتبعت بتسبقها موافقتك.`,
     effect: null,
-    preview: g.plan.steps.map((s, i) => `${i + 1}. ${renderSentence({ key: s.piece, slots: s.slots })}`).join("\n"),
-    from: { label: "الموقع" },
+    preview: p.lines,
+    from: { label: p.source === "assistant" ? "المساعد" : "الموقع" },
     at: new Date(0).toISOString(),
     urgency: "yellow",
     expiresAt: null,
@@ -95,6 +96,8 @@ export function GoalsPanel({ goals, counters, tasks, catalog, canEdit, where }: 
   const [target, setTarget] = useState<SlotTarget | null>(null);
   const [typing, setTyping] = useState(false);
   const [plan, setPlan] = useState<string | null>(null);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [asking, setAsking] = useState(false);
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -159,10 +162,28 @@ export function GoalsPanel({ goals, counters, tasks, catalog, canEdit, where }: 
     }
   };
 
+  // «كيف نوصل؟»: the plan is asked for (the assistant's when it is connected, else the ready one) and shown as a card; nothing is made before «اعملها مهمة»
+  const ask = async (key: string) => {
+    if (plan === key) return setPlan(null);
+    setPlan(key);
+    setProposal(null);
+    setAsking(true);
+    try {
+      const r = await callJson<{ proposal?: Proposal; demo?: boolean }>(`/api/goals/${key}/propose`, { method: "POST" });
+      if (!r.ok || !r.data?.proposal) {
+        setPlan(null);
+        return toast(r.error ?? (r.data?.demo ? "بالوضع التجريبي ما في خطة" : "ما قدرنا نجهّز الخطة"), r.data?.demo ? "info" : "error");
+      }
+      setProposal(r.data.proposal);
+    } finally {
+      setAsking(false);
+    }
+  };
+
   const accept = async (key: string) => {
     setBusy(true);
     try {
-      const r = await callJson<{ href?: string; demo?: boolean }>(`/api/goals/${key}/plan`, { method: "POST" });
+      const r = await callJson<{ href?: string; demo?: boolean }>(`/api/goals/${key}/plan`, { method: "POST", body: { draft: proposal?.draft } });
       if (!r.ok) return toast(r.error ?? "ما انعملت المهمة", "error");
       if (r.data?.demo) return toast("بالوضع التجريبي ما تغيّر شي", "info");
       buzz();
@@ -211,7 +232,7 @@ export function GoalsPanel({ goals, counters, tasks, catalog, canEdit, where }: 
           {goals.map((g) => {
             const r = g.reading;
             const state = r.state === "ahead" || r.state === "reached" ? "ahead" : r.state === "pace" ? "onpace" : r.state === "behind" ? "behind" : null;
-            const item = canEdit && plan === g.key ? planItem(g) : null;
+            const item = canEdit && plan === g.key && proposal ? planItem(g, proposal) : null;
             return (
               <li key={g.key} className={cn("space-y-2", !g.enabled && "opacity-60")}>
                 <GoalBar
@@ -228,7 +249,7 @@ export function GoalsPanel({ goals, counters, tasks, catalog, canEdit, where }: 
                 {canEdit || g.plan ? (
                   <div className="flex flex-wrap items-center gap-2">
                     {canEdit && g.plan && !dismissed.includes(g.key) ? (
-                      <Button size="sm" onClick={() => setPlan(plan === g.key ? null : g.key)} aria-expanded={plan === g.key}>
+                      <Button size="sm" loading={asking && plan === g.key} onClick={() => void ask(g.key)} aria-expanded={plan === g.key}>
                         <Target className="size-5" aria-hidden /> كيف نوصل؟
                       </Button>
                     ) : null}
