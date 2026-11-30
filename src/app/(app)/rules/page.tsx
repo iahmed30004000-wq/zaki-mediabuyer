@@ -6,17 +6,22 @@ import { Panel } from "@/components/mb/section";
 import { CapsEditor, CurrencyEditor } from "@/components/settings/editors";
 import { LevelPicker } from "@/components/settings/level-picker";
 import { RulesEditor } from "@/components/settings/rules-editor";
-import { SentenceRules } from "@/components/settings/sentence-rules";
 import { OrdersSection } from "@/components/work/orders-section";
 import { Pill } from "@/components/ui/pill";
 import { missingRateText } from "@/core/currency";
 import { DOMAIN_AR, EFFECT_AR, untilWords, type OrderDomain } from "@/core/orders";
+import { SET_KEYS } from "@/core/numbers";
+import { pieceContext } from "@/core/pieces";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
 import { loadCurrencyView } from "@/lib/currency-view";
+import { metricLabel } from "@/lib/glossary";
 import { loadEditView, loadSettingsView } from "@/lib/settings-view";
 import { currentCaller, requirePage } from "@/server/auth";
 import { db } from "@/server/db";
+import { counterKeys, listGoals } from "@/server/goals";
+import { LegoRoot, mapGoals } from "@/lego";
+import { GoalStrip, LegoRulesScreen } from "@/lego/rules";
 import { listOrders } from "@/server/orders";
 import { loadPieceCatalog } from "@/server/lego";
 import { getRules } from "@/server/rules";
@@ -42,8 +47,9 @@ function RuleCard({ id, title, summary, children, open = false }: { id: string; 
 }
 
 /**
- * القواعد (LEGO PARITY · P2: it was «الإعدادات ← القواعد», `/settings/rules` still opens here): every rule in a folded card with its one-line summary — the caps and the budget split, each account's level, the campaign
- * rules, the awake / asleep hours — and the archive of the standing orders. The editors are the ones that already existed, moved here whole.
+ * القواعد (LEGO PARITY · P3-3): the rules as the mockup draws them — each sentence rule a card with its words as chips, «وإذا انكسرت» under it, the switch inside it, «مسكت N اليوم» from the run log —
+ * and under them «أهدافنا» (the goals, with «كيف نوصل؟»). They are the site's own sentence rules and goals (src/server/sentence-rules.ts · goals.ts), nothing new.
+ * Everything this page held before stays under «السقوف والأحكام والأوامر»: the caps and the budget split, the exchange rates, each account's level, the campaign rules and the standing orders.
  */
 export default async function RulesPage() {
   await requirePage("settings.view");
@@ -52,30 +58,85 @@ export default async function RulesPage() {
     loadEditView(),
     currentCaller(),
     getRules(),
-    db.productEconomics.findMany({ select: { productCode: true }, orderBy: { productCode: "asc" } }),
+    db.productEconomics.findMany({
+      select: { productCode: true },
+      orderBy: { productCode: "asc" },
+    }),
     listOrders({ archive: true, limit: 200 }),
     listOrders({}),
     loadCurrencyView(),
   ]);
   const demo = isDemo(process.env);
   const owner = !!me && !me.demo && can(me.role, "owner_only");
-  // the rules as sentences (LEGO · L7): first on the page. In the demo there is nothing to read.
-  const [sentences, catalog, taskRows] = await Promise.all([demo ? Promise.resolve([]) : listSentenceRules().catch(() => []), loadPieceCatalog(), demo ? Promise.resolve([]) : db.workflow.findMany({ where: { archivedAt: null, mergedInto: null }, select: { key: true, name: true }, orderBy: { number: "asc" }, take: 200 })]);
+  // the rules as sentences: in the demo there is nothing to read (the screen then shows its empty state)
+  const [sentences, catalog, taskRows] = await Promise.all([
+    demo ? Promise.resolve([]) : listSentenceRules().catch(() => []),
+    loadPieceCatalog(),
+    demo
+      ? Promise.resolve([])
+      : db.workflow.findMany({
+          where: { archivedAt: null, mergedInto: null },
+          select: { key: true, name: true },
+          orderBy: { number: "asc" },
+          take: 200,
+        }),
+  ]);
+  // the goals (L8): a role without `work.view` sees none; money goals are left out by the loader for a role without `money.view`
+  const seesGoals = !!me && can(me.role, "work.view");
+  const [goalList, counters] = await Promise.all([seesGoals ? listGoals({ includeOff: owner }).catch(() => []) : Promise.resolve([]), owner ? counterKeys().catch(() => []) : Promise.resolve([])]);
+  const canEditGoals = owner && !demo;
+  const goals = mapGoals({
+    goals: goalList,
+    now: new Date(),
+    canEdit: canEditGoals,
+    ...(canEditGoals
+      ? {
+          edit: {
+            counts: [...SET_KEYS.map((k) => [k, metricLabel(k)] as [string, string]), ...counters.map((k) => [k, `عدّاد: ${k}`] as [string, string])],
+            tasks: taskRows.map((t) => [t.key, t.name] as [string, string]),
+            products: productRows.map((p) => [p.productCode, p.productCode] as [string, string]),
+          },
+        }
+      : {}),
+  });
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
-    <div className="space-y-4">
-      <RuleCard id="sentences" open title="قواعد بجمل" summary={sentences.length ? `${sentences.filter((r) => r.enabled).length} شغّالة من ${sentences.length} · ممنوع · لازم · وقّف · موافقتي · وقت · حد` : "ممنوع · لازم · وقّف · موافقتي · وقت · حد — بجمل بسيطة، وكل واحدة إلها مفتاح"}>
-        <SentenceRules initial={sentences} catalog={catalog} tasks={taskRows} canEdit={owner && !demo} />
-      </RuleCard>
+    <div className="space-y-6">
+      <LegoRoot>
+        <LegoRulesScreen
+          rules={sentences}
+          jobs={taskRows.map((t) => ({ key: t.key, name: t.name }))}
+          ctx={pieceContext(catalog, Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)])))}
+          actors={catalog.actors.map((a) => ({
+            key: a.key,
+            name: a.name,
+            kind: a.kind,
+          }))}
+          canEdit={owner && !demo}
+        >
+          <GoalStrip goals={goals} />
+        </LegoRulesScreen>
+      </LegoRoot>
 
+      <h2 className="font-display text-xl font-extrabold">السقوف والأحكام والأوامر</h2>
       <RuleCard id="money" title="السقوف وتوزيع الميزانية" summary="ولا دولار فوق السقف، ولا حملة جديدة بلا سقف معروف">
-        {edit ? <CapsEditor accounts={edit.accounts} split={edit.split} uploadAccounts={edit.uploadAccounts} /> : <p className="text-sm text-fg-muted">السقوف بتنكتب لما يشتغل الموقع على البيانات الحقيقية.</p>}
+        {edit ? (
+          <CapsEditor accounts={edit.accounts} split={edit.split} uploadAccounts={edit.uploadAccounts} />
+        ) : (
+          <p className="text-sm text-fg-muted">السقوف بتنكتب لما يشتغل الموقع على البيانات الحقيقية.</p>
+        )}
       </RuleCard>
 
       <RuleCard
         id="currency"
         title="أسعار الصرف"
-        summary={currency.missing.length ? missingRateText(currency.missing) : currency.updatedAt ? `آخر تحديث ${new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", day: "numeric", month: "numeric", year: "numeric" }).format(new Date(currency.updatedAt))}` : "كل مبلغ بيتحوّل لدولار قبل ما ينجمع"}
+        summary={
+          currency.missing.length
+            ? missingRateText(currency.missing)
+            : currency.updatedAt
+              ? `آخر تحديث ${new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", day: "numeric", month: "numeric", year: "numeric" }).format(new Date(currency.updatedAt))}`
+              : "كل مبلغ بيتحوّل لدولار قبل ما ينجمع"
+        }
       >
         <CurrencyEditor view={currency} demo={demo || !owner} />
       </RuleCard>
@@ -113,7 +174,8 @@ export default async function RulesPage() {
                   <Pill tone="neutral">{o.status === "rejected" ? "انرفض" : "انتهى"}</Pill>
                   <span className="min-w-0 flex-1 text-fg">{o.text}</span>
                   <span className="text-sm text-fg-muted">
-                    {EFFECT_AR[o.effect]} · {DOMAIN_AR[o.domain as OrderDomain] ?? o.domain} · {o.endedBy ? `${untilWords(o.endsAt)} · ${o.endedBy === "system" ? "انتهى لحاله" : "إنت"}` : untilWords(o.endsAt)}
+                    {EFFECT_AR[o.effect]} · {DOMAIN_AR[o.domain as OrderDomain] ?? o.domain} ·{" "}
+                    {o.endedBy ? `${untilWords(o.endsAt)} · ${o.endedBy === "system" ? "انتهى لحاله" : "إنت"}` : untilWords(o.endsAt)}
                   </span>
                 </li>
               ))}
