@@ -48,7 +48,7 @@ describe("the screens moved", () => {
   it("«القواعد» is the page that was «الإعدادات ← القواعد», and asks for the same capability", () => {
     const rules = read("rules/page.tsx");
     expect(rules).toContain('requirePage("settings.view")');
-    expect(rules).toContain("<SentenceRules");
+    expect(rules).toContain("<LegoRulesScreen");
     expect(rules).toContain("<RulesEditor");
   });
 
