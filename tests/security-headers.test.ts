@@ -12,8 +12,8 @@ describe("next.config", () => {
   it("sends the headers on every path", async () => {
     const { default: config, SECURITY_HEADERS } = await load();
     const rules = await config.headers();
-    // the security headers on every path, and the long cache of the 3D office's own files (`/world/*`, tests/world-models.test.ts)
-    expect(rules.map((r) => r.source)).toEqual(["/:path*", "/world/:path*"]);
+    // the security headers on every path, the long cache of the 3D office's own files (`/world/*`, tests/world-models.test.ts), and the early hint of the office's picture (`/office`, two rules by theme cookie: tests/world-poster.test.ts)
+    expect(rules.map((r) => r.source)).toEqual(["/:path*", "/world/:path*", "/office", "/office"]);
     expect(rules[0]!.source).toBe("/:path*");
     const h = Object.fromEntries(rules[0]!.headers.map((x) => [x.key, x.value]));
     expect(h["Content-Security-Policy"]).toContain("frame-ancestors 'none'");

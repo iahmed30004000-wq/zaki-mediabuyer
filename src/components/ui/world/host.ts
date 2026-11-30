@@ -6,11 +6,15 @@ import { mapLayout, sectionsFor } from "@/core/world-map";
 import type { WorldSnapshot } from "@/core/world";
 import { ASSETS } from "./assets";
 import { createDriver } from "./characters/driver";
+import { mark } from "./marks";
 import { MODULES } from "./modules";
 import type { WorldContext, WorldModule, WorldOptions } from "./types";
 
-/** The modules that are not needed for the first frame: the racks, lamps and panels of the rooms (`room-props`) and the screens (they paint what the props lane added too, so they come right after it). Same order as `MODULES`. */
-const LATER: ReadonlySet<string> = new Set(["room-props", "screens"]);
+/**
+ * The modules that are not needed for the first frame: the rooms of the street themselves (off-screen at the default camera: the first frame is the office) and the racks, lamps and panels in them (`room-props`). Same order as `MODULES`.
+ * The screens are NOT here: the TV and the monitors of the office are in the first frame (a blue plate there would show for seconds), and the screens module looks for the slots of the rooms again every frame, so a room that comes later is painted by itself.
+ */
+const LATER: ReadonlySet<string> = new Set(["rooms", "room-props"]);
 
 export class WorldHost {
   readonly ctx: WorldContext;
@@ -47,42 +51,65 @@ export class WorldHost {
 
   /**
    * Builds the world and draws its FIRST FRAME, then returns. The first frame is the environment: ground, the office, the rooms and their signs (the modules of `FIRST_FRAME`, quick and synchronous). The canvas goes in the page, one frame is drawn, the loop
-   * starts, and only then come the things that are not needed to see the office (`LATER`: the racks and lamps of the rooms, the screens), one init per turn so the frames keep coming, and the characters (placeholders in their spots at once, the real ones
+   * starts, and only then come the things that are not needed to see the office (`LATER`: the rooms of the street and the racks and lamps in them), one module after the other and each in small turns so the frames keep coming, and the characters (placeholders in their spots at once, the real ones
    * swapped in one by one as their files arrive: `characters/driver.ts`). Nothing slow is waited for: an init that answers with a promise carries on beside the loop. A module that throws loses only itself, never the office.
    */
   async mount(): Promise<void> {
     const { ctx } = this;
+    mark("world:mount");
     for (const m of MODULES) if (!LATER.has(m.id)) this.initModule(m);
     if (this.disposed) return;
+    mark("world:first-modules");
     ctx.opts.host.appendChild(ctx.renderer.domElement);
     this.resize();
     // the people: a placeholder in every desk's spot (synchronous), the real characters follow without blocking anything
     this.syncDriver();
+    mark("world:characters-stand-in");
     this.drawFrame(0);
+    mark("world:first-frame");
     this.start();
     this.initLater();
   }
 
-  private initModule(m: WorldModule): void {
+  /** Runs a module's `init`. A module that answers with a promise (it builds in turns) carries on beside the loop; the promise comes back so the later modules can wait for it. A module that throws loses only itself. */
+  private initModule(m: WorldModule): Promise<void> | undefined {
+    let pending: Promise<void> | undefined;
     try {
       const r = m.init?.(this.ctx);
-      if (r && typeof (r as Promise<void>).then === "function") (r as Promise<void>).catch((e: unknown) => console.error(`world module ${m.id} failed:`, e instanceof Error ? e.message : e));
+      mark(`world:init:${m.id}`);
+      if (r && typeof (r as Promise<void>).then === "function") {
+        pending = (r as Promise<void>).then(
+          () => mark(`world:done:${m.id}`),
+          (e: unknown) => console.error(`world module ${m.id} failed:`, e instanceof Error ? e.message : e),
+        );
+      }
     } catch (e) {
       console.error(`world module ${m.id} failed:`, e instanceof Error ? e.message : e);
     }
     this.inited.add(m);
+    return pending;
   }
 
-  /** The modules of `LATER`, in their order, one per turn (after the first frame). */
+  /**
+   * The modules of `LATER`, in their order, one per turn. They start AFTER the first frame has been given to the screen (the next animation frame), not in the same breath: a long turn straight after the draw kept the picture from reaching the screen, and kept the page from
+   * swapping its stand-in picture for the map. A tab that is hidden has no animation frames, so a timer starts them anyway.
+   */
   private initLater(): void {
     const todo = MODULES.filter((m) => LATER.has(m.id));
+    // one after the other: the racks need the rooms to be all there
     const next = () => {
       const m = todo.shift();
       if (!m || this.disposed) return;
-      this.initModule(m);
+      void Promise.resolve(this.initModule(m)).then(() => setTimeout(next, 0));
+    };
+    let started = false;
+    const go = () => {
+      if (started) return;
+      started = true;
       setTimeout(next, 0);
     };
-    setTimeout(next, 0);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => go());
+    setTimeout(go, 1000);
   }
 
   /** The site's latest word (every 5 s). Characters for new desks are built, gone desks removed. The rooms are never rebuilt here: the signs repaint in place. */

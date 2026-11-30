@@ -68,6 +68,15 @@ export const SECURITY_HEADERS = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
 ];
 
+/**
+ * The office page's first picture (S3): the poster of the empty office. It is in the HTML, but the HTML reaches it late (the page's own markup comes first), so the answer's HEADER tells the browser to fetch it at once, as the first bytes arrive: the dark picture for
+ * a browser whose theme cookie (`mb_theme`) says dark, the light one for every other. The same files as `POSTER_SRC` (src/components/ui/world/poster.ts; a test holds that they agree).
+ */
+export const POSTER_PRELOAD_RULES = [
+  { source: "/office", has: [{ type: "cookie", key: "mb_theme", value: "zaki-dark" }], headers: [{ key: "Link", value: "</world/poster-dark.webp>; rel=preload; as=image; fetchpriority=high" }] },
+  { source: "/office", missing: [{ type: "cookie", key: "mb_theme", value: "zaki-dark" }], headers: [{ key: "Link", value: "</world/poster-light.webp>; rel=preload; as=image; fetchpriority=high" }] },
+];
+
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -83,6 +92,7 @@ const nextConfig = {
       { source: "/:path*", headers: SECURITY_HEADERS },
       // the models and pictures of the 3D office never change under the same name: the browser keeps them for a year (a phone's second visit costs no bytes). Uploaded pictures are not here (`/api/world/files`).
       { source: "/world/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      ...POSTER_PRELOAD_RULES,
     ];
   },
 };
