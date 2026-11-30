@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { UserRound } from "lucide-react";
+import { ImagePlus, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Character } from "@/components/ui/character";
 import { PIECE_ICONS } from "@/components/ui/piece-icons";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { DeskReach, DeskView } from "@/core/office";
 import { DeskCharPicker } from "./char-picker";
+import { DeskLogoPicker } from "./logo-picker";
 
 const REACH_AR: Record<DeskReach["state"], { label: string; cls: string }> = {
   ok: { label: "بيوصل", cls: "bg-ok/15 text-ok" },
@@ -29,6 +30,7 @@ const ago = (iso: string | null): string => {
 export function DeskSheet({ desk, onClose, canEdit }: { desk: DeskView | null; onClose: () => void; canEdit: boolean }) {
   const Icon = desk?.work?.icon ? (PIECE_ICONS[desk.work.icon] ?? null) : null;
   const [picking, setPicking] = useState(false);
+  const [logoing, setLogoing] = useState(false);
   return (
     <Sheet open={desk !== null} onOpenChange={(o) => !o && onClose()}>
       <SheetContent>
@@ -126,6 +128,13 @@ export function DeskSheet({ desk, onClose, canEdit }: { desk: DeskView | null; o
                 </Button>
               ) : null}
               {picking && desk.kind === "agent" && canEdit ? <DeskCharPicker deskKey={desk.key} onClose={() => setPicking(false)} /> : null}
+              {desk.kind === "agent" && canEdit ? (
+                <Button variant="secondary" block onClick={() => setLogoing(true)}>
+                  <ImagePlus className="size-4" aria-hidden />
+                  حط شعار {desk.name}
+                </Button>
+              ) : null}
+              {logoing && desk.kind === "agent" && canEdit ? <DeskLogoPicker deskKey={desk.key} onClose={() => setLogoing(false)} /> : null}
               <Button variant="secondary" block onClick={onClose}>
                 سكّر
               </Button>

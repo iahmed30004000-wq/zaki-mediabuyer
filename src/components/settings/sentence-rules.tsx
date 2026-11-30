@@ -25,7 +25,7 @@ import type { RuleView } from "@/server/sentence-rules";
 
 const ICON: Record<string, LucideIcon> = { ban: Ban, banact: UserX, once: Repeat, halt: OctagonX, must: CircleCheck, mix: Percent, time: Clock, appr: ShieldCheck, limit: Gauge };
 /** The icons that exist in the kit's own list (`MotionIcon` draws them by name): the rest stay the plain icon until the list has them. */
-const MOTION_NAME: Record<string, string> = { once: "Repeat", appr: "ShieldCheck", limit: "Gauge" };
+const MOTION_NAME: Record<string, string> = { ban: "Ban", banact: "UserX", once: "Repeat", halt: "OctagonX", must: "CircleCheck", mix: "Percent", time: "Clock", appr: "ShieldCheck", limit: "Gauge" };
 
 /**
  * The icon of a rule as the piece draws it. A rule that is ON gets the scan sweep: a slow band of light that passes over the icon and rests (the icon's own move is `MotionIcon`'s).

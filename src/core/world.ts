@@ -111,7 +111,7 @@ export interface WorldAppearanceInput {
   avatarUrl?: string | null;
   logoUrl?: string | null;
 }
-/** What `POST /api/world/upload` (multipart, one part `file`: a PNG/WebP/JPEG up to 1 MB, 512 px high) answers: the address of the site's own copy. */
+/** What `POST /api/world/upload` (multipart, one part `file`: a PNG or WebP up to 1 MB — the client resizes to a PNG 512 px high; JPEG and the rest are refused) answers: the address of the site's own copy. */
 export interface WorldUploadAnswer {
   ok: true;
   url: string;

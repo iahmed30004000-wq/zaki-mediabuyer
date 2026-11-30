@@ -86,7 +86,13 @@ export function World3D({ initial, onRoom, onDesk, live = true }: { initial: Wor
     host?.setState(world);
   }, [host, world]);
 
-  if (mode === "flat") return <WorldFallback world={world} />;
+  if (mode === "flat")
+    return (
+      <div className="space-y-2">
+        <WorldFallback world={world} {...(onRoom ? { onRoom } : {})} {...(onDesk ? { onDesk } : {})} />
+        <WorldCredits />
+      </div>
+    );
   return (
     <div className="space-y-2">
       <div ref={el} className="relative -mx-2 h-[min(68vh,560px)] touch-none overflow-hidden rounded-3xl bg-surface-2 [&_canvas]:block [&_canvas]:h-full [&_canvas]:w-full" data-world="3d" role="group" aria-label="خريطة المكتب والأنظمة بالثلاثي الأبعاد">

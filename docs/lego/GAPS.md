@@ -14,5 +14,14 @@ The site runs by itself, with the owner's links: **نبّهني · احسب · �
 | **Real-time enforcement for an agent that runs a whole task alone** | the site enforces what it can while IT drives a run (D94, D100); an agent working alone is told the rules by the handoff and `get_rules` | an agent that logs every piece through `log_run` is already refused when cut (D98); time windows for such runs are told, not enforced |
 | **Drive «ملف جديد» for a folder with no link** | an object needs its own `ref` (D103) | the planner loads folders through `push_systems` |
 
+## World pack (W1–W6)
+| what | why | what it needs |
+|---|---|---|
+| **40 fps on a mid-range Android phone** | measured only on a software renderer (7 fps, which says nothing about a phone); `modules/perf.ts` lowers the pixel ratio and turns shadows off when frames are slow | one run on a real phone at the default zoom |
+| **Rule icons Ban · UserX · OctagonX · CircleCheck · Percent · Clock** | were not in the kit's icon list; added in D112 (they now animate) | nothing |
+| **Mockup icons with no twin in the kit** (broom, hand-palm, puzzle-piece, pie, hourglass, alarm) | their `.ax-*` CSS exists, but no piece uses them yet | a piece that uses the icon, then one line in `src/core/icon-motion.ts` |
+| **Step icons in the vertical rope for runs saved without a piece** | only steps with a piece have an icon | nothing — plain lamps stay |
+| **A kit `FilePicker` and `Logo` tile** | the pickers use a hidden kit `Input type="file"` and a raw `<img>` with an eslint note, as `ads-table.tsx` does | a kit component (later) |
+
 ## Other Zaki systems
 Only one gap was found in another system (the Workspace edit endpoint above). No other Zaki repo was touched.

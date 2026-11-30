@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { DeskOrderSheet } from "./desk-order-sheet";
 import { DeskSheet } from "./desk-sheet";
 import { NewDeskSheet } from "./new-desk-sheet";
+import { LogoPicker } from "./logo-picker";
 import { OfficeWall } from "./office-wall";
 
 /** The 3D world is loaded only in the browser (three.js is not part of the page until it is on it). */
@@ -65,6 +66,7 @@ export function Office({ initial, world = null, decisions, canEdit, live = true 
   const { data: view = initial, refetch, isFetching, isError } = useOffice(initial, live);
   const [open, setOpen] = useState<DeskView | null>(null);
   const [adding, setAdding] = useState(false);
+  const [logoFor, setLogoFor] = useState<string | null>(null);
   const [ordering, setOrdering] = useState(false);
   const [q, setQ] = useState("");
   const [folded, setFolded] = useState<Record<string, boolean>>({});
@@ -118,7 +120,7 @@ export function Office({ initial, world = null, decisions, canEdit, live = true 
       {world?.systems.length ? (
         <section className="space-y-2" aria-label="وين كل واحد هلق" data-tour="world">
           <h2 className="px-1.5 font-display text-xl font-extrabold">وين كل واحد هلق</h2>
-          <World3D initial={world} live={live} onDesk={(k) => setOpen(view.rooms.flatMap((r) => r.desks).find((d) => d.key === k) ?? null)} />
+          <World3D initial={world} live={live} {...(canEdit ? { onRoom: (k: string) => setLogoFor(k) } : {})} onDesk={(k) => setOpen(view.rooms.flatMap((r) => r.desks).find((d) => d.key === k) ?? null)} />
         </section>
       ) : null}
 
@@ -189,6 +191,7 @@ export function Office({ initial, world = null, decisions, canEdit, live = true 
         </Link>
       </p>
 
+      {logoFor ? <LogoPicker kind="system" keyOf={logoFor} current={world?.systems.find((s) => s.key === logoFor)?.logoUrl ?? null} onClose={() => setLogoFor(null)} /> : null}
       <DeskSheet desk={open} onClose={() => setOpen(null)} canEdit={canEdit} />
       {canEdit ? <DeskOrderSheet open={ordering} onClose={() => setOrdering(false)} view={view} /> : null}
       <NewDeskSheet open={adding} onClose={() => setAdding(false)} takenKeys={taken} />

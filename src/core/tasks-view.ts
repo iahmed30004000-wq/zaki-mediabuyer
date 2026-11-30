@@ -168,6 +168,8 @@ export interface NowCard {
   at: string;
   /** how many more of the same job were folded into this card («فاتت 3 مرات») */
   more: number;
+  /** a request for Claude is open on the step where the run stopped (the card says «Claude استلم» only then) */
+  claudeHandoff?: boolean;
 }
 
 export interface NowLine {
@@ -241,6 +243,7 @@ function cardOf(job: ViewJob, run: ViewRun, names: Names, now: Date, more = 0): 
     href: runHref(job.key, run.id),
     at: run.scheduledFor ?? run.startedAt,
     more,
+    ...(run.assignee === "claude" ? { claudeHandoff: true } : {}),
   };
 }
 
