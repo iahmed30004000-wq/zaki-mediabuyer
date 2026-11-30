@@ -81,7 +81,7 @@ import { repliesFromEnv } from "../src/adapters/replies";
 import { sendTelegram, telegramFromEnv } from "../src/adapters/telegram";
 import { sweepTimeouts } from "../src/server/step-exec";
 import { evaluateGoals } from "../src/server/goals";
-import { pollNumbers, pollTaskEnded } from "../src/server/triggers";
+import { pollFiles, pollNumbers, pollTaskEnded } from "../src/server/triggers";
 import { releaseHeldRuns } from "../src/server/run-rules";
 import { realDoorDeps, syncWorkspace } from "../src/server/workspace";
 import { runWatchdog } from "../src/jobs/watchdog";
@@ -173,7 +173,7 @@ export async function tick(now = new Date()) {
   await runOnce("alerts.send", five, () => queueAlerts(now));
   await runOnce("workflow.timeouts", five, () => sweepTimeouts(now));
   await runOnce("rules.release", five, async () => ({ released: await releaseHeldRuns(now) }));
-  await runOnce("triggers.poll", five, async () => ({ taskEnded: await pollTaskEnded(now), numbers: await pollNumbers(now) }));
+  await runOnce("triggers.poll", five, async () => ({ taskEnded: await pollTaskEnded(now), numbers: await pollNumbers(now), files: await pollFiles(now) }));
   if (t.minute >= 25) await runOnce("goals.eval", `${t.date}T${t.hour}`, async () => ({ ...(await evaluateGoals(now)) }));
   await runOnce("workspace.sync", five, async () => {
     requireKeys("workspace");

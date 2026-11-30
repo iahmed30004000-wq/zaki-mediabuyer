@@ -11,6 +11,7 @@ import { queueAssignee } from "@/core/handoff";
 import { db } from "./db";
 import { audit } from "./audit";
 import { createHandoff, HandoffRefused } from "./handoffs";
+import { driveFromEnv, listNewFiles } from "@/adapters/drive";
 import { numberOf } from "./piece-adapters";
 import { ExecRefused, executeWorkflow, realDeps } from "./step-exec";
 
@@ -84,6 +85,23 @@ export async function pollTaskEnded(now = new Date()): Promise<number> {
   const runs = await db.workflowRun.findMany({ where: { status: { in: ["ok", "failed"] }, finishedAt: { gte: new Date(now.getTime() - 30 * 60_000) } }, include: { workflow: { select: { key: true } } }, take: 200 });
   let n = 0;
   for (const r of runs) n += (await fireEvent({ kind: "task_ended", id: r.id, detail: r.workflow.key }, now)).started.length;
+  return n;
+}
+
+/** «لما وصل ملف جديد»: the files that arrived in the folder the job watches in the last 35 minutes (the poll runs every 5; a file is one event, so the overlap starts nothing twice). No link made → nothing is read. */
+export async function pollFiles(now = new Date()): Promise<number> {
+  const jobs = await eventJobs("file_new");
+  if (!jobs.length) return 0;
+  const o = driveFromEnv();
+  if (!o) return 0;
+  let n = 0;
+  for (const { key, spec } of jobs) {
+    const label = spec.detail ?? "";
+    const row = await db.systemObject.findFirst({ where: { system: "drive", capability: "watch", label, active: true } });
+    if (!row?.ref) continue;
+    const files = await listNewFiles(o, row.ref, new Date(now.getTime() - 35 * 60_000)).catch(() => []);
+    for (const f of files) n += (await fireEvent({ kind: "file_new", id: f.id, detail: label, only: key }, now)).started.length;
+  }
   return n;
 }
 
