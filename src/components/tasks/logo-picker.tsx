@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import type { WorldAppearanceInput, WorldSnapshot, WorldUploadAnswer } from "@/core/world";
 import type { CallResult } from "@/lib/call";
 import { saveWorldAppearance, uploadWorldImage } from "@/lib/world-api";
-import { resizeToPng } from "@/lib/world-image";
+import { resizeToWebp } from "@/lib/world-image";
 
 /** The kinds of picture the site takes (the same list the upload answers to); the picture is shrunk to 512 px high before it is sent. */
 export const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
@@ -54,7 +54,7 @@ export interface LogoSaveDeps {
   upload: (file: Blob) => Promise<CallResult<WorldUploadAnswer>>;
   save: (input: WorldAppearanceInput) => Promise<CallResult<{ ok: true }>>;
 }
-export const LOGO_DEPS: LogoSaveDeps = { resize: resizeToPng, upload: uploadWorldImage, save: saveWorldAppearance };
+export const LOGO_DEPS: LogoSaveDeps = { resize: resizeToWebp, upload: uploadWorldImage, save: saveWorldAppearance };
 
 /** The whole save: shrink → send → write to the desk/room. Never throws; the answer is the new address (null = logo taken off) or the sentence to show. */
 export async function saveLogo(kind: "desk" | "system", keyOf: string, choice: LogoChoice, current: string | null, deps: LogoSaveDeps = LOGO_DEPS): Promise<{ ok: true; url: string | null } | { ok: false; error: string }> {

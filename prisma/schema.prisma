@@ -1647,3 +1647,13 @@ model RoutineFire {
   @@index([sentAt])
   @@index([status, nextTryAt])
 }
+
+/// An uploaded desk picture or room logo, kept in the database so a new deploy never loses it. `id` is the first 16 characters of the sha256 (the same name the address `/api/world/files/<id>.<ext>` carries).
+model WorldImage {
+  id        String   @id
+  ext       String
+  mime      String
+  bytes     Bytes
+  size      Int
+  createdAt DateTime @default(now())
+}

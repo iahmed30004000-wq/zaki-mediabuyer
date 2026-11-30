@@ -8,11 +8,13 @@ import { worldSystems, type WorldDeskView, type WorldSnapshot } from "@/core/wor
 import { db } from "./db";
 import { loadOffice } from "./office";
 import { loadWorldEvents } from "./world";
+import { migrateWorldFilesOnce } from "./world-upload";
 
 const asBool = (v: unknown): boolean => v === true || v === "true" || v === 1;
 
 export async function loadWorldSnapshot(now = new Date(), office?: OfficeView): Promise<WorldSnapshot> {
   const demo = isDemo(process.env);
+  if (!demo) migrateWorldFilesOnce();
   const view = office ?? (await loadOffice(now));
   const [systems, actors, events] = await Promise.all([
     demo ? Promise.resolve(STARTER_SYSTEMS.map((s) => ({ key: s.key, name: s.name, icon: s.icon, logoUrl: null as string | null }))) : db.systemRow.findMany({ where: { active: true }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { key: true, name: true, icon: true, logoUrl: true } }),

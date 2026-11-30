@@ -4,10 +4,10 @@
 import type { WorldAppearanceInput, WorldUploadAnswer } from "@/core/world";
 import { callJson, safeFetch, type CallResult } from "./call";
 
-/** Sends one picture (already resized, see `world-image.ts`) and gets the address of the site's own copy. */
+/** Sends one picture (already resized and compressed, see `world-image.ts`) and gets the address of the site's own copy. */
 export async function uploadWorldImage(file: Blob): Promise<CallResult<WorldUploadAnswer>> {
   const form = new FormData();
-  form.append("file", file, "image.png");
+  form.append("file", file, file.type === "image/webp" ? "image.webp" : "image.png");
   const r = await safeFetch("/api/world/upload", { method: "POST", body: form });
   const data = (await r.json().catch(() => null)) as WorldUploadAnswer | null;
   const sentence = (data as { error?: unknown } | null)?.error;
