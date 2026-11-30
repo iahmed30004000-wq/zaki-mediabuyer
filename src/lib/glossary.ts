@@ -2,6 +2,8 @@
  * «ليش؟» — every number on a screen can say what it is, how it is computed and where it comes from
  * (spec 6.1–6.3, written for the owner). The source badge (ميتا · حقيقي · تقدير) opens this.
  */
+import { SET_LABEL_AR } from "@/core/set-labels";
+
 export type Source = "meta" | "truth" | "estimate";
 
 export const SOURCE_AR: Record<Source, string> = { meta: "ميتا", truth: "حقيقي", estimate: "تقدير" };
@@ -124,6 +126,6 @@ export const METRIC_AR: Readonly<Record<string, string>> = {
 };
 
 /** The word for a metric key: the owner's, else the key as it is with `_` as a space. */
-export const metricLabel = (key: string): string => METRIC_AR[key] ?? key.replace(/[_-]+/g, " ").trim();
+export const metricLabel = (key: string): string => METRIC_AR[key] ?? (SET_LABEL_AR as Record<string, string>)[key] ?? key.replace(/[_-]+/g, " ").trim();
 /** Which of these keys have no word yet (what goes to NOTES.md). */
 export const unnamedMetrics = (keys: readonly string[]): string[] => [...new Set(keys.filter((k) => !(k in METRIC_AR)))];

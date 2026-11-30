@@ -14,6 +14,8 @@ import { z } from "zod";
 import type { Handoff, Prisma } from "@prisma/client";
 import { AGENT_HANDOFF_KINDS, KIND_AR, STATUS_AR, assigneeLabel, canMove, claimGate, completeGate, expiryFor, firstStep, isExpired, leaseUntil, newRunRef, queueAssignee, waitingMinutes, type HandoffKind, type HandoffStatus } from "@/core/handoff";
 import { refuseIfPrivate } from "@/core/push-rows";
+import { stringsIn } from "@/core/lego-push";
+import { cleanBag, cleanItems } from "@/core/run-bag";
 import { isTerminalRun, nodeStatusOnComplete, statusOnComplete } from "@/core/run-state";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
 import { audit, type Actor } from "./audit";
@@ -58,6 +60,7 @@ export const HandoffComplete = z
   .object({
     note: text(300).optional().describe("سطر: شو انعمل"),
     result: z.record(z.string(), z.union([z.string().max(80), z.number().finite()])).refine((o) => Object.keys(o).length <= 20, "حتى 20 رقم").optional().describe("النتيجة {الاسم: القيمة}"),
+    items: z.array(z.record(z.string().max(24), z.union([z.string().max(120), z.number().finite(), z.boolean()])).refine((o) => Object.keys(o).length <= 12, "حتى 12 خانة للعنصر")).max(200).optional().describe("قائمة العناصر اللي بتكمّل عليها القطعة الجاية: [{اسم: قيمة}] قصيرة، بلا بيانات زبون"),
     run_status: z.enum(["running", "ok", "failed"]).optional().describe("كيف انتهى التشغيل: ok · failed · running. بلا run_status التشغيل بيضل على حالته (تشغيل فشل ما بينقلب نجاح)؛ تشغيل طلبه المالك ما فشلت خطوة منه بيصير ok"),
     claim: z.string().trim().min(1).max(80).optional().describe("رمز الاستلام اللي إجاك بـ claim_handoff — بلاه بيطلب إنك تكون المكلّف"),
   })
@@ -324,7 +327,7 @@ export async function claimHandoff(id: string, by: string, actor: Actor, now = n
  * closed («doneBy: auto») may still be answered once, to leave its note.
  */
 export async function completeHandoff(id: string, input: HandoffCompleteT, by: string, actor: Actor, now = new Date(), who: HandoffWho = {}): Promise<{ handoff: HandoffView; run: RunView | null }> {
-  const refusal = refuseIfPrivate(input.note, ...Object.values(input.result ?? {}).map(String));
+  const refusal = refuseIfPrivate(input.note, ...Object.values(input.result ?? {}).map(String), ...stringsIn(input.items ?? []));
   if (refusal) throw new HandoffRefused(refusal);
   const row = await mustFind(id);
   const gate = completeGate(row, { actorKey: who.actorKey ?? null, claim: input.claim, owner: who.owner });
@@ -359,6 +362,10 @@ export async function completeHandoff(id: string, input: HandoffCompleteT, by: s
     now,
   );
   await audit(actor, "handoff.complete", { type: "handoff", id }, { after: { by, runStatus: status ?? "unchanged" } });
+  // LEGO · L10: the list the piece leaves for the next one (short items, no customer data) is kept with the run
+  if (input.items?.length && found?.run) {
+    await db.workflowRun.update({ where: { id: found.run.id }, data: { bag: { ...cleanBag(found.run.bag), items: cleanItems(input.items) } as never } });
+  }
   // LEGO · L9: a piece of a run the site started is done by somebody else — the site goes on with the rest of the chain (a dynamic import: step-exec uses this file)
   if (done.runRef && done.nodeId && done.workflowKey && nodeStatus === "done") {
     const { continueRun } = await import("./step-exec");
