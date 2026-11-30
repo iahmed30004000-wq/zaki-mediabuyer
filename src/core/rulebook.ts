@@ -91,7 +91,7 @@ export interface Gate {
 
 /** Stale data stops the whole round (not for an hour: for as long as it is stale, said once per round). */
 export function dataGate(dataAgeHours: number, staleHours: number): Gate {
-  return dataAgeHours > staleHours ? { ok: false, why: `البيانات متأخرة ${Number.isFinite(dataAgeHours) ? Math.round(dataAgeHours) : "؟"} ساعة — ما بنقرر على أرقام قديمة` } : { ok: true, why: null };
+  return dataAgeHours > staleHours ? { ok: false, why: Number.isFinite(dataAgeHours) ? `البيانات متأخرة ${Math.round(dataAgeHours)} ساعة — ما بنقرر على أرقام قديمة` : "ما في سحب ناجح لسا من ميتا ونظام الطلبات — ما بنقرر بلا أرقام" } : { ok: true, why: null };
 }
 
 /**

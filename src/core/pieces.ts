@@ -472,7 +472,10 @@ export interface RuleShape {
   sentence: string;
   slots: readonly SlotSpec[];
 }
-const ruleText = (key: string, label: string): SlotSpec => ({ key, type: "text", label });
+/** A free word of a rule; `options` are suggestions only — he may always write his own. */
+const ruleText = (key: string, label: string, options?: readonly string[]): SlotSpec => ({ key, type: "text", label, ...(options ? { options } : {}) });
+/** What «لازم N٪ من المصادر تكون …» is usually asked to be. */
+export const MIX_VALUES = ["عربية", "إنجليزي", "فيها فيديو", "من صفحاتنا"] as const;
 
 /** «وإذا انكسرت» — what happens when a rule is broken. */
 export const BREAK_ACTIONS = ["ارفضه وكمّل", "وقّف وارجع لـClaude", "اسألني", "نبّهني بس", "صلّحه لحالك", "أجّله للوقت المسموح", "بدّل الصياغة", "كمّل من غيره"] as const;
@@ -483,7 +486,7 @@ export const RULE_SHAPES: readonly RuleShape[] = [
   { key: "once", tone: "red", sentence: "ممنوع يتكرر {what} خلال {period}", slots: [pick("what", "شو؟", ["نفس المنتج", "نفس الفكرة", "نفس الفيديو", "نفس الرسالة"]), pick("period", "خلال قديش؟", ["ساعة", "يوم", "أسبوع", "شهر"], { closed: true, default: "يوم" })] },
   { key: "halt", tone: "red", sentence: "وقّف كل شي إذا {what}", slots: [pick("what", "إذا شو؟", ["طلع تحذير نشاط غير عادي بأي موقع", "فشلت 3 قطع ورا بعض", "انقطعت وصلة مهمة"])] },
   { key: "must", tone: "green", sentence: "لازم {target} {how} {value}", slots: [pick("target", "شو؟", ["كل تشغيل", "كل رسالة", "كل منشور", "كل فيديو"]), pick("how", "كيف؟", ["يكون فيها", "تكون بصيغة", "يخلص مع"]), ruleText("value", "القيمة")] },
-  { key: "mix", tone: "green", sentence: "لازم {percent} على الأقل من {what} تكون {value}", slots: [{ key: "percent", type: "num", label: "كم بالمية؟", default: "50" }, pick("what", "من شو؟", ["المصادر", "الفيديوهات المرجعية", "الأفكار"]), ruleText("value", "تكون كيف؟")] },
+  { key: "mix", tone: "green", sentence: "لازم {percent} على الأقل من {what} تكون {value}", slots: [{ key: "percent", type: "num", label: "كم بالمية؟", default: "50" }, pick("what", "من شو؟", ["المصادر", "الفيديوهات المرجعية", "الأفكار"]), ruleText("value", "تكون كيف؟", MIX_VALUES)] },
   { key: "time", tone: "gold", sentence: "{what} بس {window}", slots: [pick("what", "شو؟", ["أي قطعة بدها موافقتي", "تغييرات الحملات", "الرسائل للفريق", "النشر على الصفحات"]), { key: "window", type: "text", label: "بأي وقت؟ (من ساعة لساعة)", default: "10:00-22:00" }] },
   { key: "appr", tone: "gold", sentence: "{what} لازم بموافقتي", slots: [pick("what", "شو؟", ["حملة جديدة", "صرف زيادة", "رسالة لزبون", "تغيير سعر", "أي حذف نهائي"])] },
   { key: "limit", tone: "gold", sentence: "إذا {cond}", slots: [cond()] },

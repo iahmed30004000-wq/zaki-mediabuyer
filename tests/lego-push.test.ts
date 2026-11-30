@@ -72,7 +72,7 @@ describe("the six doors are in the scope table and have strict schemas", () => {
     expect(isCountable("likes_week")).toBe(true);
     expect(isCountable("Bad Key")).toBe(false);
     expect(ruleSegsRefusal("ban", [{ slot: "kind", value: "المحتوى" }, { slot: "field", value: "بلده" }, { slot: "value", value: "x" }])).toBeNull();
-    expect(ruleSegsRefusal("ban", [{ slot: "colour", value: "red" }])).toContain("colour");
+    expect(ruleSegsRefusal("ban", [{ slot: "colour", value: "red" }])).toContain("خانة مش من هالقاعدة");
     expect(ruleSegsRefusal("ban", [{ slot: "kind", value: "شي غريب" }])).toContain("خيارات");
     expect(ruleSegsRefusal("ban", [{ slot: "kind", value: "المحتوى" }])).toContain("ناقص");
     expect(ruleSegsRefusal("appr", [{ slot: "what", value: "" }])).toContain("فاضية");
@@ -204,7 +204,7 @@ describe("push_sentence_rules", () => {
     expect(rows(h.db.sentenceRule)).toHaveLength(1);
     expect(rows(h.db.sentenceRule)[0]).toMatchObject({ enabled: false, scope: "daily-check" });
     const bad = await call("push_sentence_rules", { rules: [{ key: "bad", kind: "once", segs: [{ slot: "colour", value: "red" }] }] });
-    expect(bad.data.items[0].error).toContain("colour");
+    expect(bad.data.items[0].error).toContain("خانة مش من هالقاعدة");
     expect(rows(h.db.sentenceRule)).toHaveLength(1);
   });
 

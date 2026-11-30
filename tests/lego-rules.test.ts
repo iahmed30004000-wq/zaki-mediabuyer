@@ -69,7 +69,7 @@ describe("is it sound", () => {
     expect(validateRule({ ...ban("x"), then: "اعمل شي غريب" })).toContain("وإذا انكسرت");
     expect(validateRule({ ...ban("x"), scope: "BAD SCOPE" })).toContain("النطاق");
     expect(validateRule({ ...ban(""), scope: "all" })).toContain("فاضية");
-    expect(validateRule({ kind: "ban", segs: seg({ colour: "red" }), scope: "all" })).toContain("colour");
+    expect(validateRule({ kind: "ban", segs: seg({ colour: "red" }), scope: "all" })).toContain("خانة مش من هالقاعدة");
     expect(validateRule(R("time", { what: "تغييرات الحملات", window: "بكرا" }))).toContain("من ساعة لساعة");
     expect(validateRule(R("time", { what: "تغييرات الحملات", window: "10:00-22:00" }))).toBeNull();
     expect(validateRule(R("mix", { percent: "150", what: "المصادر", value: "x" }))).toContain("1 لـ 100");

@@ -102,7 +102,7 @@ function segsOf(line: Line): Array<string | SegX> {
     } else
       out.push({
         v: shown(s.slot, s.value, s.display),
-        ...(s.slot.type === "pick" && s.slot.options ? { o: [...s.slot.options] } : {}),
+        ...((s.slot.type === "pick" || s.slot.type === "text") && s.slot.options ? { o: [...s.slot.options] } : {}),
         c: s.slot.closed ? 0 : 1,
         slot: s.slot.key,
         spec: s.slot,
