@@ -4,6 +4,7 @@ import { ClaudeLink } from "@/components/settings/claude-link";
 import { ConnectionsPanel } from "@/components/settings/connections-panel";
 import { CouriersPanel } from "@/components/settings/couriers-panel";
 import { ReachPanel } from "@/components/settings/reach-panel";
+import { RoutinePanel } from "@/components/settings/routine-panel";
 import { StudioLink } from "@/components/settings/studio-link";
 import { ReadinessPanel } from "@/components/setup/readiness-panel";
 import { Panel } from "@/components/mb/section";
@@ -27,9 +28,14 @@ export default async function ConnectionsPage() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-fg-muted">اكتب المفتاح هون مرة وحدة وما بيرجع يظهر. توكن كل نظام من أنظمتنا (الـOMS · الردود · Workspace) بتعمله من صفحة «توكنات الأنظمة» عنده، وبتلصقه هون. وإذا ما كتبت شي هون بيضل اللي بإعدادات الخادم شغّال.</p>
-      <FoldCard id="keys" open title="المفاتيح والروابط" summary="ميتا · جوجل درايف · الـOMS · الردود · Workspace">
+      <FoldCard id="keys" open title="المفاتيح والروابط" summary="ميتا · جوجل درايف · الـOMS · الردود · Workspace · منفّذ Claude">
         <ConnectionsPanel />
       </FoldCard>
+      {isDemo(process.env) ? null : (
+        <FoldCard id="routine" title="منفّذ Claude" summary="الموقع هو الساعة: بيشغّل المهام بمواعيدها">
+          <RoutinePanel />
+        </FoldCard>
+      )}
       {isDemo(process.env) ? null : (
         <FoldCard id="couriers" title="شركات الشحن" summary="حالة الطرود من الشركة نفسها — قراءة بس">
           <CouriersPanel />

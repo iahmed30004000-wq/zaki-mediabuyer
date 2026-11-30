@@ -237,6 +237,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         finished: !!c.finishedAt,
         wake: c.wake,
         assignee: c.assigneeKey ?? "claude",
+        // what the owner wrote about the task: read it with the steps
+        description: c.description ?? null,
         schedule: c.schedule,
         schedule_text: c.scheduleText,
         runs_at: c.runsAt,

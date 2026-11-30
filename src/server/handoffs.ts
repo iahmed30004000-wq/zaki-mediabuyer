@@ -135,6 +135,9 @@ async function views(rows: Handoff[]): Promise<HandoffView[]> {
   return rows.map((r) => toView(r, names, now));
 }
 
+/** how long Muse has to take a request before it reads «ميوز ما استلم» */
+const MUSE_CLAIM_MIN = 30;
+
 const actorKey = (a: Actor) => (a.id ? `${a.type}:${a.id}` : a.type).slice(0, 60);
 
 /**
@@ -142,7 +145,7 @@ const actorKey = (a: Actor) => (a.id ? `${a.type}:${a.id}` : a.type).slice(0, 60
  * request still being open, so two callers (the watchdog and a reader) end it once. Returns the run it missed, when there was one.
  */
 export async function expireHandoff(id: string, now = new Date()): Promise<{ ended: boolean; runId: string | null; jobKey: string | null }> {
-  const h = await db.handoff.findUnique({ where: { id }, select: { id: true, workflowKey: true, runRef: true } });
+  const h = await db.handoff.findUnique({ where: { id }, select: { id: true, workflowKey: true, runRef: true, assignee: true } });
   if (!h) return { ended: false, runId: null, jobKey: null };
   const r = await db.handoff.updateMany({ where: { id, status: "open", expiresAt: { lte: now } }, data: { status: "cancelled", doneBy: "auto", doneAt: now, resultNote: "انتهت مهلتها — ما حدا أخدها" } });
   if (!r.count) return { ended: false, runId: null, jobKey: h.workflowKey };
@@ -151,7 +154,7 @@ export async function expireHandoff(id: string, now = new Date()): Promise<{ end
     const wf = await db.workflow.findUnique({ where: { key: h.workflowKey }, select: { id: true } });
     if (wf) {
       const run = await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref: h.runRef } }, select: { id: true, status: true } });
-      const m = await db.workflowRun.updateMany({ where: { workflowId: wf.id, ref: h.runRef, status: { in: ["queued", "waiting"] } }, data: { status: "missed", endReason: "missed", finishedAt: now } });
+      const m = await db.workflowRun.updateMany({ where: { workflowId: wf.id, ref: h.runRef, status: { in: ["queued", "waiting"] } }, data: { status: "missed", endReason: "missed", finishedAt: now, ...(h.assignee === "muse" ? { summary: "ميوز ما استلم" } : {}) } });
       if (m.count && run) runId = run.id;
     }
   }
@@ -224,7 +227,8 @@ export async function createHandoff(input: HandoffCreateT, actor: Actor, now = n
       createdBy: actorKey(actor),
       createdAt: now,
       ...(opts.scheduledFor ? { scheduledFor: opts.scheduledFor } : {}),
-      ...(queued ? { expiresAt: expiryFor({ scheduledFor: opts.scheduledFor, graceMin: wf.graceMin, now }) } : {}),
+      // A16: Muse reads its requests every half hour, so it has at least that long to take one
+      ...(queued ? { expiresAt: expiryFor({ scheduledFor: opts.scheduledFor, graceMin: assignee === "muse" ? Math.max(wf.graceMin, MUSE_CLAIM_MIN) : wf.graceMin, now }) } : {}),
     },
   });
   const waitingOn = `بانتظار ${assigneeLabel(assignee)}`;

@@ -95,6 +95,18 @@ export const ROWS: readonly ConnRow[] = [
     testable: true,
     note: "بلا هالست ما بتوصل إشعارات للجوال: بتضل بالجرس بالموقع بس. كل القيم بتنلصق هون بالموقع، مش بإعدادات السيرفر.",
   },
+  {
+    key: "routine",
+    title: "منفّذ Claude",
+    kind: "external",
+    fields: [
+      { name: "CLAUDE_ROUTINE_URL", label: "عنوان التشغيل (Fire URL)", kind: "url", example: "https://api.anthropic.com/v1/claude_code/routines/trig_example/fire", hint: "من claude.ai/code/routines ← المنفّذ ← Trigger: API ← انسخ العنوان متل ما هو." },
+      { name: "CLAUDE_ROUTINE_TOKEN", label: "توكن المنفّذ", kind: "secret", hint: "نفس الصفحة ← Generate token. بيظهر عند Claude مرة وحدة." },
+      { name: "CLAUDE_ROUTINE_DAILY_CAP", label: "حدّي لليوم (اختياري)", kind: "text", example: "40", hint: "أكتر عدد تشغيلات باليوم. حد Claude الموثّق: 30 بالساعة." },
+    ],
+    testable: false,
+    note: "تجربة الربط: زر «جرّب تشغيل واحد» على أي مهمة لـClaude. التشغيل بيصير على سيرفرات Claude، مش على كمبيوترك.",
+  },
   { key: "telegram", title: "تيليجرام", kind: "info", fields: [], testable: false, note: "التنبيهات وتقرير الصبح لسا بتنبعت من بوت الموقع نفسه، ومفاتيحه بتنكتب بإعدادات الخادم مش من هون. بعد ما ينتقل الإرسال إلى الـOMS (`/api/v1/notify`) بيصير عنده البوت." },
   { key: "assistant", title: "مفتاح الذكاء الاصطناعي (Claude)", kind: "info", fields: [], testable: false, note: "من «ربط مفتاح Claude» تحت." },
 ];

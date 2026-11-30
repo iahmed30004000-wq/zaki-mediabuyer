@@ -5,6 +5,8 @@ import { HandoffRefused, requestRun } from "@/server/handoffs";
 import { loadJob } from "@/server/job-map";
 import { RecipeRefused, runRecipe } from "@/server/recipes";
 import { isDemo } from "@/core/readiness";
+import { db } from "@/server/db";
+import { dispatchRoutine } from "@/server/routine";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,10 @@ export async function POST(_req: Request, { params: paramsP }: { params: Promise
         return NextResponse.json({ ok: true, created: true, site: true, status: r.status, summary: r.summary, runId: r.runId });
       }
       const r = await requestRun(params.key, { type: "user", id: caller.id });
-      return NextResponse.json({ ok: true, created: r.created, ...(r.since ? { since: r.since } : {}), handoff: r.handoff });
+      // A16: a press goes to the Claude routine at once (the same request never twice); a failure to send never undoes the request
+      const sent = r.handoff.assignee === "claude" ? await dispatchRoutine(new Date(), { handoffId: r.handoff.id }).catch(() => null) : null;
+      const run = r.handoff.runRef && job ? await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: job.id, ref: r.handoff.runRef } }, select: { id: true } }).catch(() => null) : null;
+      return NextResponse.json({ ok: true, created: r.created, ...(r.since ? { since: r.since } : {}), handoff: r.handoff, runId: run?.id ?? null, routine: sent?.note ?? null });
     } catch (e) {
       if (e instanceof HandoffRefused || e instanceof RecipeRefused) throw new HttpError(e.status, e.message);
       throw e;
