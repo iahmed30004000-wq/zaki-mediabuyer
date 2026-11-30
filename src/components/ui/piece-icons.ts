@@ -67,6 +67,7 @@ import {
   Users,
   Video,
   Youtube,
+  Workflow,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -144,6 +145,7 @@ export const PIECE_ICONS: Record<string, LucideIcon> = {
   Users,
   Video,
   Youtube,
+  Workflow,
   Zap,
 };
 

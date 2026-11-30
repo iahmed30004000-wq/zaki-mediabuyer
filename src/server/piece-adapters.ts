@@ -9,6 +9,7 @@ import { SET_KEYS } from "@/core/numbers";
 import { isMoneyKey } from "@/core/redact-money";
 import { compareNumbers, countItems, countPerSupported, dedupeItems, filterItems, matchItems, nameItems, parseItemCond, splitByPerformance, splitItems, topBySupported, topItems, type Bag } from "@/core/run-bag";
 import { getRules } from "./rules";
+import { guardOutgoing } from "./run-rules";
 import { shortResult } from "@/core/piece-run";
 import type { Slots } from "@/core/pieces";
 import type { WfNode } from "@/core/workflow";
@@ -16,9 +17,13 @@ import { loadNumbers } from "@/lib/numbers-view";
 import { metricLabel } from "@/lib/glossary";
 import { connectedFrom, missingConnection, type ConnKey } from "@/core/connected";
 import { createTextFile, driveFromEnv, listNewFiles } from "@/adapters/drive";
+import { allowedChats, sendTelegram, telegramFromEnv } from "@/adapters/telegram";
+import { isPrivateIp, replyNote, resolveTarget, signBody, siteConfigFrom, type SiteConfig } from "@/core/step-exec";
 import { SheetsError, appendRows, parseRef, readRows } from "@/adapters/sheets";
 import { refuseIfPrivate } from "@/core/push-rows";
-import type { Item } from "@/core/run-bag";
+import { cleanItems, type Item } from "@/core/run-bag";
+import type { Breach } from "@/core/run-rules";
+import type { RuleLike } from "@/core/sentence-rules";
 import { db } from "./db";
 import { createNotification } from "./notify";
 
@@ -33,8 +38,10 @@ export interface AdapterCtx {
   /** what passes between the pieces of this run */
   bag: Bag;
   now: Date;
+  /** LEGO · L23: the way out to the network — the same one the old steps use (a name that points to a private address is refused) */
+  deps?: { fetch: typeof fetch; resolve: (host: string) => Promise<string[]>; cfg: SiteConfig };
 }
-export type AdapterResult = { ok: true; note: string; bag?: Bag } | { ok: false; error: string; retryable: boolean };
+export type AdapterResult = { ok: true; note: string; bag?: Bag } | { ok: false; error: string; retryable: boolean; /** LEGO · L21: a rule was broken — what its «وإذا انكسرت» says happens to the run (instead of the plain fallback) */ breach?: Breach; rule?: RuleLike };
 export type Adapter = (c: AdapterCtx) => Promise<AdapterResult>;
 export interface AdapterDef {
   run: Adapter;
@@ -390,14 +397,195 @@ const readOrders: AdapterDef = {
   },
 };
 
-/** `read` is carried out by the system the piece is for: a sheet, or the orders system. */
-const readAny: AdapterDef = {
-  needs: (s) => readSheet.needs!(s) ?? readOrders.needs!(s),
-  supports: (s) => readSheet.supports!(s) || readOrders.supports!(s),
-  run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : readSheet.run(c)),
+
+
+// ───────────────────────────── the words that go out, and the Workspace (L21) ─────────────────────────────
+
+/** The text a piece sends: the one an earlier piece left (`Bag.text`), checked against the rules that are on (no customer data, what a rule says it must hold, the mention alone on the last line). A broken rule does what its «وإذا انكسرت» says. */
+async function textToSend(c: AdapterCtx): Promise<{ text: string } | AdapterResult> {
+  const text = (c.bag.text ?? "").trim();
+  if (!text) return refuse("ما في نص جاهز — اكتبه بقطعة قبل هاي");
+  const g = await guardOutgoing(text, c.node, c.workflow);
+  if (!g.ok) return { ok: false, error: g.why ?? "الرسالة ما مرّت", retryable: false, ...(g.breach ? { breach: g.breach } : {}), ...(g.rule ? { rule: g.rule } : {}) };
+  return { text };
+}
+const isResult = (x: { text: string } | AdapterResult): x is AdapterResult => "ok" in x;
+
+const onWorkspace = (s: Slots) => s.sys === "workspace";
+/** «انشر بـ{what} على الورك سبيس»: a card for the person named in «المنشن» — made as a task of the team's board; the site's own door to the Workspace sends it within minutes (once). */
+const postWorkspace: AdapterDef = {
+  needs: (s) => (onWorkspace(s) ? "workspace" : null),
+  supports: (s) => onWorkspace(s) && !!s.what?.trim(),
+  run: async (c) => {
+    if (!connectedFrom(process.env).workspace) return refuse(missingConnection("workspace"));
+    const who = c.node.slots?.mention?.trim();
+    if (!who || who === "none") return refuse("اختار الشخص بالمنشن — الكرت بينعمل إله");
+    const t = await textToSend(c);
+    if (isResult(t)) return t;
+    const what = c.node.slots?.what ?? "";
+    const linkId = `${c.workflow}:${c.runRef}:${c.node.id}`.slice(0, 120);
+    if (await db.task.findFirst({ where: { linkType: "workflow", linkId } })) return { ok: true, note: "الكرت انعمل قبل" };
+    const first = t.text.split("\n")[0]!.trim();
+    await db.task.create({ data: { title: `${what}: ${first}`.slice(0, 160), note: t.text.slice(0, 1500), assignee: who, executor: "person", status: "new", board: "main", source: "workflow", linkType: "workflow", linkId } });
+    return { ok: true, note: `جهّزنا كرت لـ${who} بالورك سبيس` };
+  },
 };
 
-export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readAny, rows: rowsToSheet, watch: watchDrive, save: saveToDrive };
+// ───────────────────────────── Telegram (L22) ─────────────────────────────
+
+const onTelegram = (s: Slots) => s.sys === "telegram";
+
+/** Sends the text to a chat the bot may talk to — once for this piece in this run. */
+async function sendToChat(c: AdapterCtx, chat: string, text: string, said: string): Promise<AdapterResult> {
+  const o = telegramFromEnv();
+  if (!o) return refuse(missingConnection("telegram"));
+  if (!allowedChats().has(chat)) return refuse("المحادثة مش من المسموحات للبوت (TELEGRAM_ALLOWED_CHAT_IDS)");
+  if (c.bag.sent?.includes(c.node.id)) return { ok: true, note: "الرسالة انبعتت قبل" };
+  try {
+    await sendTelegram({ ...o, chatId: chat }, text);
+  } catch (e) {
+    // the token is part of Telegram's address: only the status is said, never the error
+    return { ok: false, error: e instanceof Error && /answered (\d+)/.test(e.message) ? `تيليجرام ردّ ${e.message.match(/answered (\d+)/)![1]}` : "تيليجرام ما ردّ", retryable: true };
+  }
+  return { ok: true, note: said, bag: { ...c.bag, sent: [...(c.bag.sent ?? []), c.node.id] } };
+}
+
+/** «ابعت رسالة لـ{شخص} على تيليجرام»: to the owner (his own chat) or to a person whose chat was linked as an object of the system (`ref` = the chat). Only chats the bot is allowed to talk to. */
+const msgTelegram: AdapterDef = {
+  needs: (s) => (onTelegram(s) ? "telegram" : null),
+  supports: (s) => onTelegram(s) && !!s.actor?.trim() && s.actor !== "all",
+  run: async (c) => {
+    if (!telegramFromEnv()) return refuse(missingConnection("telegram"));
+    const who = c.node.slots?.actor?.trim() ?? "";
+    let chat: string | null = who === "owner" ? (telegramFromEnv()?.chatId ?? null) : null;
+    if (!chat) {
+      const a = await db.actor.findUnique({ where: { key: who }, select: { name: true } });
+      const row = (await db.systemObject.findMany({ where: { system: "telegram", capability: "msg", active: true } })).find((o) => o.label === who || (!!a && o.label === a.name));
+      chat = row?.ref ?? null;
+    }
+    if (!chat) return refuse(`ما في محادثة تيليجرام مربوطة لـ«${who}» — ضيفها بأغراض النظام «تيليجرام»`);
+    const t = await textToSend(c);
+    if (isResult(t)) return t;
+    return sendToChat(c, chat, t.text, `بعتنا رسالة لـ${who} على تيليجرام`);
+  },
+};
+
+/** «انشر بـ{what} على تيليجرام»: to the chat or channel the object stands for. */
+const postTelegram: AdapterDef = {
+  needs: (s) => (onTelegram(s) ? "telegram" : null),
+  supports: (s) => onTelegram(s) && !!s.what?.trim(),
+  run: async (c) => {
+    if (!telegramFromEnv()) return refuse(missingConnection("telegram"));
+    const what = c.node.slots?.what ?? "";
+    const chat = await refOf("telegram", "post", what);
+    if (!chat) return refuse(`«${what}» ما إله محادثة — ضيفه بأغراض النظام «تيليجرام»`);
+    const t = await textToSend(c);
+    if (isResult(t)) return t;
+    return sendToChat(c, chat, t.text, `نشرنا بـ«${what}» على تيليجرام`);
+  },
+};
+
+/** `post` is carried out by the system the piece is for: the Workspace (a card) or Telegram (a message). */
+const postAny: AdapterDef = {
+  needs: (s) => postWorkspace.needs!(s) ?? postTelegram.needs!(s),
+  supports: (s) => postWorkspace.supports!(s) || postTelegram.supports!(s),
+  run: (c) => (onTelegram(c.node.slots ?? {}) ? postTelegram.run(c) : postWorkspace.run(c)),
+};
+
+/** `read` is carried out by the system the piece is for: a sheet, the orders system or a web address. */
+const readAny: AdapterDef = {
+  needs: (s) => readSheet.needs!(s) ?? readOrders.needs!(s) ?? readWeb.needs!(s),
+  supports: (s) => readSheet.supports!(s) || readOrders.supports!(s) || readWeb.supports!(s),
+  run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : onWeb(c.node.slots ?? {}) ? readWeb.run(c) : readSheet.run(c)),
+};
+
+// ───────────────────────────── a web address and n8n (L23) ─────────────────────────────
+
+const onWeb = (s: Slots) => s.sys === "web";
+const onN8n = (s: Slots) => s.sys === "n8n";
+const netOf = (c: AdapterCtx) => c.deps ?? { fetch, resolve: async () => [] as string[], cfg: siteConfigFrom(process.env) };
+const retryable = (status: number) => status >= 500 || status === 429 || status === 408;
+
+/**
+ * «اقرا {عنوان} من الويب»: one GET to an address the owner listed himself (`STEP_HTTP_ALLOW`), https only, no redirect followed, and a name that points to a private address is refused. A JSON list of objects becomes the items, a JSON object one item,
+ * plain text the text for the pieces that send words. Anything with a customer's data in it is not kept.
+ */
+const readWeb: AdapterDef = {
+  needs: (s) => (onWeb(s) ? "web" : null),
+  supports: (s) => onWeb(s) && !!s.what?.trim(),
+  run: async (c) => {
+    const net = netOf(c);
+    if (!connectedFrom(process.env).web) return refuse(missingConnection("web"));
+    const what = c.node.slots?.what ?? "";
+    const row = await db.systemObject.findFirst({ where: { system: "web", capability: "read", label: what, active: true } });
+    if (!row?.ref) return refuse(`«${what}» ما إله عنوان — ضيفه بأغراض النظام «الويب»`);
+    const target = resolveTarget({ executor: "http", target: row.ref }, net.cfg);
+    if (!target.ok) return refuse(target.why);
+    const url = new URL(target.url!);
+    let addrs: string[];
+    try {
+      addrs = await net.resolve(url.hostname);
+    } catch {
+      return { ok: false, error: "ما انحلّ اسم الموقع", retryable: true };
+    }
+    if (!addrs.length || addrs.some(isPrivateIp)) return refuse("الاسم بيدلّ على عنوان داخلي — ممنوع");
+    try {
+      const res = await net.fetch(url, { method: "GET", headers: { accept: "application/json, text/plain", "user-agent": "ZakiMediaBuyer/1" }, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+      if (res.status >= 300 && res.status < 400) return refuse(`الرد تحويل (${res.status}) — ما بنتّبع التحويلات`);
+      if (!res.ok) return { ok: false, error: `ردّ ${res.status}`, retryable: retryable(res.status) };
+      const raw = (await res.text()).slice(0, 200_000);
+      const priv = refuseIfPrivate(raw);
+      if (priv) return refuse(`الرد فيه بيانات زبون أو مفاتيح — ما بنخزّنه`);
+      let json: unknown = null;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        json = null;
+      }
+      const list = Array.isArray(json) ? json : json && typeof json === "object" ? [json] : null;
+      if (list) {
+        const items = cleanItems(list);
+        return { ok: true, note: `قرينا ${items.length} عنصر من «${what}»`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+      }
+      const text = raw.trim().slice(0, 1500);
+      return { ok: true, note: `قرينا نص من «${what}»`, bag: { ...c.bag, text } };
+    } catch {
+      return { ok: false, error: "ما ردّ بوقته أو انقطع الاتصال", retryable: true };
+    }
+  },
+};
+
+/** «نفّذ {what} بـn8n»: a signed call to a webhook the owner listed (`N8N_ALLOWED_PATHS`), with the text and the first items of the run (short, no customer data); once per piece in a run. A yellow piece: after an approval. */
+const actN8n: AdapterDef = {
+  needs: (s) => (onN8n(s) ? "n8n" : null),
+  supports: (s) => onN8n(s) && !!s.what?.trim(),
+  run: async (c) => {
+    const net = netOf(c);
+    if (!connectedFrom(process.env).n8n) return refuse(missingConnection("n8n"));
+    const what = c.node.slots?.what ?? "";
+    const row = await db.systemObject.findFirst({ where: { system: "n8n", capability: "act", label: what, active: true } });
+    if (!row?.ref) return refuse(`«${what}» ما إله webhook — ضيفه بأغراض النظام «n8n»`);
+    const target = resolveTarget({ executor: "n8n", target: row.ref }, net.cfg);
+    if (!target.ok) return refuse(target.why);
+    if (c.bag.sent?.includes(c.node.id)) return { ok: true, note: "النداء انبعت قبل" };
+    const body = JSON.stringify({ workflow: c.workflow, run_ref: c.runRef, node: { id: c.node.id, label: c.node.label }, text: c.bag.text ?? "", items: (c.bag.items ?? []).slice(0, 20), sent_at: c.now.toISOString() });
+    const priv = refuseIfPrivate(body);
+    if (priv) return refuse(priv);
+    if (body.length > 4000) return refuse(`الحمولة ${body.length} حرف — الحد 4000`);
+    const ts = String(Math.floor(c.now.getTime() / 1000));
+    try {
+      const res = await net.fetch(new URL(target.url!), { method: "POST", headers: { "content-type": "application/json", "user-agent": "ZakiMediaBuyer/1", "x-mb-run-ref": c.runRef, "x-mb-timestamp": ts, "x-mb-signature": signBody(net.cfg.n8nSecret!, ts, body) }, body, redirect: "manual", signal: AbortSignal.timeout(30_000) });
+      const text = (await res.text().catch(() => "")).slice(0, 2000);
+      if (res.status >= 200 && res.status < 300) return { ok: true, note: replyNote(res.status, text), bag: { ...c.bag, sent: [...(c.bag.sent ?? []), c.node.id] } };
+      if (res.status >= 300 && res.status < 400) return refuse(`الرد تحويل (${res.status}) — ما بنتّبع التحويلات`);
+      return { ok: false, error: `ردّ ${res.status}`, retryable: retryable(res.status) };
+    } catch {
+      return { ok: false, error: "ما ردّ بوقته أو انقطع الاتصال", retryable: true };
+    }
+  },
+};
+
+export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readAny, rows: rowsToSheet, watch: watchDrive, save: saveToDrive, post: postAny, msg: msgTelegram, act: actN8n };
 
 /** Why the site cannot run this piece yet because a connection is not made («ناقصها ربط: …»); null when nothing is missing. */
 export const adapterMissing = (piece: string, slots?: Slots): string | null => {

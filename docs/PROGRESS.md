@@ -159,6 +159,9 @@
 | LEGO-L18 | Google Sheets كقطع بينفّذها الموقع: اقرا من الشيت (صفوف ← عناصر وقائمة بإسمها) وسجّل على الشيت (بترتيب رأس الشيت)؛ ولو الربط ناقص «ناقصها ربط» وبتروح للبديل | `done-live` | D103 · هجرة `20261130140000_lego_object_ref` · `src/adapters/sheets.ts` · `tests/lego-sheets.test.ts` |
 | LEGO-L19 | Google Drive كقطع: راقب مجلد (ملفات جديدة بالاسم والنوع بس) واحفظ على Drive (ملف CSV جديد)، ومشغّل «لما وصل ملف جديد» | `done-live` | D104 · `src/adapters/drive.ts` (listNewFiles, createTextFile) · `tests/lego-drive.test.ts` |
 | LEGO-L20 | نظام الطلبات كقطعة قراءة: عدّادات ومجاميع بس لكل منتج (طلبات، مؤكد، مرفوض، ملغي، مشحون، مُسلَّم، مرتجع، نسبة التأكيد) — بلا زبون ولا هاتف ولا عنوان ولا فلوس | `done-live` | D105 · `tests/lego-orders.test.ts` |
+| LEGO-L21 | الورك سبيس كقطعة نشر: كرت للشخص اللي بالمنشن (مرة وحدة)، بنص مفحوص بالقواعد؛ وقطعة بلون أصفر بينفّذها الموقع بس بعد قطعة موافقة بنفس السلسلة | `done-live` | D106 · `src/server/piece-adapters.ts` (post) · `tests/lego-workspace.test.ts` · «حدّث الكرت» فجوة مكتوبة بـ `docs/lego/GAPS.md` |
+| LEGO-L22 | تيليجرام كقطع: ابعت رسالة لشخص (أو للمالك) وانشر بمحادثة/قناة — بس لمحادثات البوت المسموحة، ببنص مفحوص بالقواعد، ومرة وحدة لكل قطعة | `done-live` | D107 · `tests/lego-telegram.test.ts` |
+| LEGO-L23 | عنوان ويب وn8n كقطع: اقرا من عنوان (https، من قائمتك، بلا تحويل) ونفّذ بـn8n (webhook موقّع من قائمتك، بعد موافقة، مرة وحدة) | `done-live` | D108 · هجرة `20261130150000_lego_starter_n8n_web` · `tests/lego-web-n8n.test.ts` |
 
 **الكتابة على ميتا:** `META_WRITE_MODE=dry_run` افتراضياً — كل قرار بيسجّل شو كان رح ينبعت وما بيبعت. **ما في كتابة على ميتا بدون `META_WRITE_MODE=live` و`META_LIVE_VERIFIED=1` مع بعض** (الثاني بيحطه المالك بقراره؛ أول مرة بتوكن شايف الحساب الإعلاني التجريبي بس — docs/LIVE_CHECKS.md).
 

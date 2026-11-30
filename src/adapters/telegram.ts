@@ -66,3 +66,8 @@ export async function webhookInfo(o: Pick<TelegramOptions, "token" | "fetch">): 
   const j = (await res.json()) as { result?: { url?: string; pending_update_count?: number; last_error_message?: string } };
   return { url: j.result?.url ?? "", pending: j.result?.pending_update_count ?? 0, lastError: j.result?.last_error_message?.slice(0, 160) ?? null };
 }
+
+/** The chats the bot may talk to: the owner's and the ones he listed (`TELEGRAM_ALLOWED_CHAT_IDS`). */
+export function allowedChats(env: Record<string, string | undefined> = process.env): Set<string> {
+  return new Set([env.TELEGRAM_OWNER_CHAT_ID, ...(env.TELEGRAM_ALLOWED_CHAT_IDS ?? "").split(",")].map((x) => x?.trim()).filter((x): x is string => !!x));
+}

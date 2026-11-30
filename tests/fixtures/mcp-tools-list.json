@@ -2376,6 +2376,12 @@
               },
               "description": "النتيجة {الاسم: القيمة}"
             },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1500,
+              "description": "النص اللي بتكمّل عليه القطعة الجاية (رسالة، منشور، ملخص) — بلا بيانات زبون"
+            },
             "items": {
               "type": "array",
               "items": {

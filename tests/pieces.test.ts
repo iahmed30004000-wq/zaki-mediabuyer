@@ -106,9 +106,9 @@ describe("the catalog is consistent", () => {
     }
   });
 
-  it("the starter systems are the 26 of A.4, generic, with known capabilities and icons that exist", () => {
-    expect(STARTER_SYSTEMS).toHaveLength(26);
-    expect(new Set(STARTER_SYSTEMS.map((s) => s.key)).size).toBe(26);
+  it("the starter systems are the 26 of A.4 and n8n (L23), generic, with known capabilities and icons that exist", () => {
+    expect(STARTER_SYSTEMS).toHaveLength(27);
+    expect(new Set(STARTER_SYSTEMS.map((s) => s.key)).size).toBe(27);
     for (const s of STARTER_SYSTEMS) for (const c of s.capabilities) expect(CAPABILITIES).toContain(c);
   });
 
@@ -469,9 +469,11 @@ describe("the migration (20261130100000_lego_foundation)", () => {
 
   it("seeds exactly the starter systems of the catalog, with their capabilities, and nothing else", () => {
     const inserts = [...sql.matchAll(/^\s+\('sys_(\w+)', '(\w+)', '([^']+)', '(\w+)', ARRAY\[([^\]]*)\]::TEXT\[\], true, (\d+),/gm)];
-    expect(inserts).toHaveLength(STARTER_SYSTEMS.length);
+    // the 26 of the foundation; n8n and the web's «read» came with L23 (their own migration)
+    const first = STARTER_SYSTEMS.slice(0, 26).map((s) => (s.key === "web" ? { ...s, capabilities: ["search"] } : s));
+    expect(inserts).toHaveLength(first.length);
     inserts.forEach((m, i) => {
-      const s = STARTER_SYSTEMS[i]!;
+      const s = first[i]!;
       expect(m[2]).toBe(s.key);
       expect(m[3]).toBe(s.name);
       expect(m[4]).toBe(s.icon);

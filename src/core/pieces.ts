@@ -173,11 +173,12 @@ export const STARTER_SYSTEMS: readonly StarterSystem[] = [
   { key: "sheets", name: "Google Sheets", icon: "Sheet", capabilities: ["read", "rows"] },
   { key: "drive", name: "Google Drive", icon: "HardDrive", capabilities: ["read", "watch", "save"] },
   { key: "shipping", name: "موقع شركة الشحن", icon: "Truck", capabilities: ["read"] },
-  { key: "web", name: "الويب", icon: "Globe", capabilities: ["search"] },
+  { key: "web", name: "الويب", icon: "Globe", capabilities: ["search", "read"] },
   { key: "imagetool", name: "أداة صور", icon: "ImagePlus", capabilities: ["image"] },
   { key: "voicetool", name: "أداة صوت", icon: "AudioLines", capabilities: ["voice"] },
   { key: "videotool", name: "أداة فيديو", icon: "Clapperboard", capabilities: ["video"] },
   { key: "device", name: "جهاز المالك", icon: "Smartphone", capabilities: ["read", "save"] },
+  { key: "n8n", name: "n8n", icon: "Workflow", capabilities: ["act"] },
 ];
 
 // ───────────────────────────── A.4 · the pieces ─────────────────────────────
