@@ -376,7 +376,9 @@ export const WorkflowPatch = z
     /** the schedule in words («كل يوم 09:30»), written with a change of time from the task page */
     scheduleText: z.string().trim().max(120).nullable().optional(),
     /** recurring (it has a clock) · manual (the owner presses it): the two a change of time moves between */
-    kind: z.enum(["recurring", "manual"]).optional(),
+    kind: z.enum(["recurring", "manual", "once"]).optional(),
+    /** LEGO · L24: the moment of a one-time job («مرة وحدة»): an instant, changed from the task page; null when the job is not a one-time one */
+    runsAt: z.string().datetime({ offset: true }).nullable().optional(),
     executor: z.enum(EXECUTORS).optional(),
     /** who carries it out (an Actor key). The executor `agent` needs one: an active agent of the directory */
     assigneeKey: z.string().trim().min(2).max(32).regex(/^[a-z][a-z0-9_-]*$/).optional(),
@@ -432,6 +434,12 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     const { event, ...rest } = patch;
     patch = { ...rest, graph: { ...g.data, nodes: g.data.nodes.map((n) => (n === trig ? nextTrig : n)) }, ...(event ? { schedule: null, scheduleText: eventWords(event), kind: "manual" as const } : {}) };
   }
+  // «مرة وحدة»: a one-time job needs a moment that has not passed yet, and has no clock
+  if (patch.kind === "once") {
+    if (!patch.runsAt) throw new RunRefused("اختار اليوم والساعة");
+    if (Date.parse(patch.runsAt) <= now.getTime()) throw new RunRefused("هالموعد فات — اختار وقت جاي");
+    if (patch.schedule) throw new RunRefused("المرة الوحدة ما إلها جدول");
+  }
   if (patch.schedule && !isValidCron(patch.schedule)) throw new RunRefused("schedule: الجدولة لازم cron من 5 خانات (دقيقة ساعة يوم شهر يوم-بالأسبوع)");
   const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, ...(patch.graph ? graphTexts(patch.graph) : []));
   if (refusal) throw new RunRefused(refusal);
@@ -477,6 +485,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.schedule !== undefined && patch.schedule !== before.schedule ? { scheduleChangedAt: now } : {}),
           ...(patch.scheduleText !== undefined ? { scheduleText: patch.scheduleText } : {}),
           ...(patch.kind ? { kind: patch.kind } : {}),
+          // a new moment (or taking it off) is a new start: what had finished starts again, and the change of time is remembered
+          ...(patch.runsAt !== undefined ? { runsAt: patch.runsAt ? new Date(patch.runsAt) : null, finishedAt: null, scheduleChangedAt: now } : {}),
           ...(patch.executor ? { executor: patch.executor } : {}),
           // who carries it out follows the executor — unless somebody chose a key by hand (it no longer matches what the old executor gave); the executor `agent` keeps the key it was given
           ...(patch.assigneeKey || followsExecutor ? { assigneeKey: nextAssignee } : {}),
