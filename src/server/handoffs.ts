@@ -10,6 +10,7 @@
  * into a success.
  */
 import { randomBytes } from "node:crypto";
+import { RUN_KINDS, executorOf, hasRoom, isRunKind, onExpiry, queueOrder } from "@/core/executors";
 import { z } from "zod";
 import type { Handoff, Prisma } from "@prisma/client";
 import { AGENT_HANDOFF_KINDS, KIND_AR, STATUS_AR, assigneeLabel, canMove, claimGate, completeGate, expiryFor, firstStep, isExpired, leaseUntil, newRunRef, queueAssignee, waitingMinutes, type HandoffKind, type HandoffStatus } from "@/core/handoff";
@@ -138,15 +139,43 @@ async function views(rows: Handoff[]): Promise<HandoffView[]> {
 /** how long Muse has to take a request before it reads «ميوز ما استلم» */
 const MUSE_CLAIM_MIN = 30;
 
+const knownExecutor = (key: string): boolean => !!executorOf(key);
+
+/** How many runs an executor holds now, and how many it may. */
+async function load(key: string): Promise<{ holding: number; concurrency: number }> {
+  const [holding, who] = await Promise.all([db.handoff.count({ where: { status: "claimed", assignee: key, kind: { in: [...RUN_KINDS] } } }), db.actor.findUnique({ where: { key }, select: { concurrency: true } })]);
+  return { holding, concurrency: who?.concurrency ?? executorOf(key)!.concurrency };
+}
+
 const actorKey = (a: Actor) => (a.id ? `${a.type}:${a.id}` : a.type).slice(0, 60);
+
+/**
+ * D130: before a request ends — a task that bends waits while its executor is full («بالدور»), a task that must start on time goes to its fallback executor
+ * («راحت للبديل»). True when the request lives on.
+ */
+async function keepWaiting(h: { id: string; workflowKey: string; runRef: string | null; assignee: string; scheduledFor: Date | null; createdAt: Date }, now: Date): Promise<boolean> {
+  if (!knownExecutor(h.assignee)) return false;
+  const wf = await db.workflow.findUnique({ where: { key: h.workflowKey }, select: { id: true, flexible: true, lateMin: true, fallbackKey: true, graceMin: true, enabled: true } });
+  if (!wf || !wf.enabled) return false;
+  const next = onExpiry({ ...(await load(h.assignee)), flexible: wf.flexible, due: h.scheduledFor ?? h.createdAt, now, assignee: h.assignee, fallback: wf.fallbackKey });
+  if (next.do === "miss") return false;
+  const data = next.do === "wait" ? { expiresAt: next.until } : { assignee: next.to, expiresAt: new Date(now.getTime() + (wf.lateMin ?? wf.graceMin) * 60_000) };
+  const r = await db.handoff.updateMany({ where: { id: h.id, status: "open", expiresAt: { lte: now } }, data });
+  if (!r.count) return false;
+  const summary = next.do === "wait" ? "بالدور — المنفّذ مشغول" : `راحت للمنفّذ البديل: ${executorOf(next.to)?.name ?? next.to}`;
+  if (h.runRef) await db.workflowRun.updateMany({ where: { workflowId: wf.id, ref: h.runRef, status: "queued" }, data: { summary } });
+  if (next.do === "fallback") await audit({ type: "system", id: "queue" }, "handoff.fallback", { type: "handoff", id: h.id }, { before: { assignee: h.assignee }, after: { assignee: next.to } });
+  return true;
+}
 
 /**
  * One request whose time is up ends here (nobody took it by `expiresAt`), and the run it held up is `missed`: it never started. Conditional on the
  * request still being open, so two callers (the watchdog and a reader) end it once. Returns the run it missed, when there was one.
  */
 export async function expireHandoff(id: string, now = new Date()): Promise<{ ended: boolean; runId: string | null; jobKey: string | null }> {
-  const h = await db.handoff.findUnique({ where: { id }, select: { id: true, workflowKey: true, runRef: true, assignee: true } });
+  const h = await db.handoff.findUnique({ where: { id }, select: { id: true, workflowKey: true, runRef: true, assignee: true, scheduledFor: true, createdAt: true } });
   if (!h) return { ended: false, runId: null, jobKey: null };
+  if (await keepWaiting(h, now)) return { ended: false, runId: null, jobKey: h.workflowKey };
   const r = await db.handoff.updateMany({ where: { id, status: "open", expiresAt: { lte: now } }, data: { status: "cancelled", doneBy: "auto", doneAt: now, resultNote: "انتهت مهلتها — ما حدا أخدها" } });
   if (!r.count) return { ended: false, runId: null, jobKey: h.workflowKey };
   let runId: string | null = null;
@@ -154,7 +183,10 @@ export async function expireHandoff(id: string, now = new Date()): Promise<{ end
     const wf = await db.workflow.findUnique({ where: { key: h.workflowKey }, select: { id: true } });
     if (wf) {
       const run = await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref: h.runRef } }, select: { id: true, status: true } });
-      const m = await db.workflowRun.updateMany({ where: { workflowId: wf.id, ref: h.runRef, status: { in: ["queued", "waiting"] } }, data: { status: "missed", endReason: "missed", finishedAt: now, ...(h.assignee === "muse" ? { summary: "ميوز ما استلم" } : {}) } });
+      // n8n's run keeps what the push said went wrong; only a run still «waiting for it» reads «ما استلم»
+      if (h.assignee === "n8n") await db.workflowRun.updateMany({ where: { workflowId: wf.id, ref: h.runRef, status: "queued", summary: { startsWith: "بانتظار" } }, data: { summary: "n8n ما استلم" } });
+      const silent = h.assignee === "muse" || h.assignee === "hermes" ? `${executorOf(h.assignee)!.name} ما استلم` : null;
+      const m = await db.workflowRun.updateMany({ where: { workflowId: wf.id, ref: h.runRef, status: { in: ["queued", "waiting"] } }, data: { status: "missed", endReason: "missed", finishedAt: now, ...(silent ? { summary: silent } : {}) } });
       if (m.count && run) runId = run.id;
     }
   }
@@ -228,7 +260,8 @@ export async function createHandoff(input: HandoffCreateT, actor: Actor, now = n
       createdAt: now,
       ...(opts.scheduledFor ? { scheduledFor: opts.scheduledFor } : {}),
       // A16: Muse reads its requests every half hour, so it has at least that long to take one
-      ...(queued ? { expiresAt: expiryFor({ scheduledFor: opts.scheduledFor, graceMin: assignee === "muse" ? Math.max(wf.graceMin, MUSE_CLAIM_MIN) : wf.graceMin, now }) } : {}),
+      // a task that must start on time has its own window (D130)
+      ...(queued ? { expiresAt: expiryFor({ scheduledFor: opts.scheduledFor, graceMin: !wf.flexible && wf.lateMin ? wf.lateMin : assignee === "muse" ? Math.max(wf.graceMin, MUSE_CLAIM_MIN) : wf.graceMin, now }) } : {}),
     },
   });
   const waitingOn = `بانتظار ${assigneeLabel(assignee)}`;
@@ -272,7 +305,9 @@ export async function listHandoffs(f: HandoffFilter = {}, now = new Date()): Pro
     orderBy: { createdAt: "asc" },
     take: Math.min(f.limit ?? 50, 200),
   });
-  return views(rows);
+  // the queue's order: the more urgent task first, then the one due earlier
+  const priority = new Map((await db.workflow.findMany({ where: { key: { in: [...new Set(rows.map((r) => r.workflowKey))] } }, select: { key: true, priority: true } })).map((w) => [w.key, w.priority]));
+  return views(queueOrder(rows, (r) => ({ priority: priority.get(r.workflowKey), due: r.scheduledFor ?? r.createdAt })));
 }
 
 async function mustFind(id: string): Promise<Handoff> {
@@ -325,6 +360,11 @@ export async function claimHandoff(id: string, by: string, actor: Actor, now = n
       await audit(actor, "handoff.cut_refused", { type: "handoff", id }, { after: { by: who.actorKey, system: cut.system, to: cut.fallback } });
       throw new HandoffRefused(`${cut.say}. التسليم راح لـ${cut.fallback === "owner" ? "المالك" : "Claude"}.`, 409);
     }
+  }
+  // D130: an executor holds only so many runs at once; the next one stays in its queue
+  if (!who.owner && isRunKind(row.kind) && knownExecutor(row.assignee)) {
+    const { holding, concurrency } = await load(row.assignee);
+    if (!hasRoom(holding, concurrency)) throw new HandoffRefused(`إنت ماسك ${holding} هلق (حدّك ${concurrency}) — خلّصها وارجع خدها، هي بالدور`, 409);
   }
   const nonce = randomBytes(12).toString("base64url");
   const r = await db.handoff.updateMany({

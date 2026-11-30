@@ -22,6 +22,7 @@ import { graphToSteps } from "@/core/job-draft";
 import { loadWorkflowCards } from "@/lib/workflow-view";
 import { loadJobPage } from "@/lib/tasks-view";
 import { currentCaller, requirePage } from "@/server/auth";
+import { db } from "@/server/db";
 import { loadJob } from "@/server/job-map";
 import { loadPieceCatalog } from "@/server/lego";
 import { listOrders } from "@/server/orders";
@@ -64,6 +65,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       nodeRun[n.id] = { lamp: stepLamp(st), note: st?.note ?? null, error: st?.error ?? null };
     }
   }
+  const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true } });
   const lineRead = graphToSteps(job.graph);
   const ctx = pieceContext(catalog);
   const rules = demo ? [] : (await listSentenceRules().catch(() => [])).filter((r) => r.enabled && (r.scope === "all" || r.scope === key)).map((r) => ({ id: r.id, text: renderRule(r.kind, r.segs, ctx), then: r.then }));
@@ -73,7 +75,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       <LiveRefresh jobKey={job.key} />
       {canControl && !card.recipe ? (
         <div className="flex flex-wrap items-end gap-4">
-          {owner ? <DoerPick jobKey={job.key} doer={job.assigneeKey} /> : null}
+          {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
           <TryRun jobKey={job.key} enabled={job.enabled} />
         </div>
       ) : null}

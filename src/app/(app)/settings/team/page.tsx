@@ -2,12 +2,14 @@ import { FoldCard } from "@/components/settings/fold-card";
 import { AgentTokens, ActorsPanel, ConnectedApps, type TokenRow } from "@/components/settings/team-directory";
 import { AgentsTable, MatrixLegend, RolesTable } from "@/components/settings/permission-matrix";
 import { TeamPanel } from "@/components/settings/editors";
+import { ExecutorsPanel } from "@/components/settings/executors-panel";
 import { agentMatrix, roleMatrix } from "@/core/permissions";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
 import { fmt } from "@/lib/format";
 import { loadEditView, loadSettingsView } from "@/lib/settings-view";
 import { currentCaller, requirePage } from "@/server/auth";
+import { ensureExecutors } from "@/server/executors";
 import { db } from "@/server/db";
 import { appOrigin } from "@/server/env";
 import { loadDirectory } from "@/server/directory";
@@ -32,6 +34,8 @@ export default async function TeamSettingsPage() {
   const me = await currentCaller();
   const owner = !!me && !me.demo && can(me.role, "owner_only");
   const demo = isDemo(process.env);
+  // the five executors are in the team, so a token can be made for any of them
+  if (owner && !demo) await ensureExecutors();
   const [directory, edit, real, tokens, accounts, connected] = await Promise.all([
     loadDirectory({ includeInactive: true }),
     loadEditView(),
@@ -57,6 +61,12 @@ export default async function TeamSettingsPage() {
       <FoldCard id="directory" title="دليل الفريق" summary={`${directory.filter((a) => a.active).length} بالدليل — الأسماء والفرق ورقم تيليجرام: بيانات، مش كود`}>
         {owner ? <ActorsPanel actors={directory} users={edit?.team.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, email: u.email })) ?? []} /> : <p className="text-sm text-fg-muted">التعديل للمالك.</p>}
       </FoldCard>
+
+      {owner && !demo ? (
+        <FoldCard id="executors" title="المنفّذين" summary="الموقع · Claude · ميوز · هيرميز · n8n: وين بيوصل كل واحد وكم مهمة بنفس الوقت">
+          <ExecutorsPanel />
+        </FoldCard>
+      ) : null}
 
       {owner ? (
         <FoldCard id="agents" title="توكنات الوكلاء" summary={`${tokenRows.filter((t) => !t.revoked).length} توكن شغّال · ${connected.filter((c) => c.active).length} تطبيق موصّل · كل واحد بيفتح أدوات معيّنة بس`}>

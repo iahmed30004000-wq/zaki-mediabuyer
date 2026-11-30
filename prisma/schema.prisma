@@ -69,6 +69,10 @@ model Actor {
   avatarUrl String?
   /// WORLD: a logo shown next to this desk's name tag in the 3D world
   logoUrl   String?
+  /// A16: how many jobs this executor holds at once; the next ones wait their turn
+  concurrency Int @default(1)
+  /// A16: where the site posts a new job for an executor that cannot ask for it (n8n)
+  pushUrl   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -1057,6 +1061,12 @@ model Workflow {
   ownerEdited       String[] @default([])
   /// A10: the id of this task's card in Zaki Workspace
   wsCardId          String?
+  /// A16: true: it waits for a busy executor (the same day); false: it must start within lateMin, else it goes to fallbackKey
+  /// A16: the queue's order — high · normal · low, then the earlier due
+  priority     String   @default("normal")
+  flexible          Boolean  @default(true)
+  lateMin           Int?
+  fallbackKey       String?
   /// v6: the key of the job this one was merged into (a duplicate)
   mergedInto        String?
   scheduleChangedAt DateTime?
@@ -1609,6 +1619,8 @@ model RoutineFire {
   jobKey     String
   runRef     String
   handoffId  String?
+  /// whom it was sent to: claude · n8n
+  target     String    @default("claude")
   /// sending · sent · retry · failed · unknown (no answer: never sent again)
   status     String
   attempts   Int       @default(0)

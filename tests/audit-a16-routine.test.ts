@@ -31,7 +31,8 @@ vi.mock("@/server/db", () => {
         findMany: async ({ where }: Row = {}) => s.jobs.filter((j) => !where || match(j, where)),
         updateMany: async ({ where, data }: Row) => ({ count: s.jobs.filter((j) => match(j, where)).map((j) => Object.assign(j, data)).length }),
       },
-      workflowRun: { findUnique: async () => ({ id: "run1", trigger: "schedule", scheduledFor: new Date("2026-11-30T12:00:00Z") }) },
+      // a waiting run only takes a new line (never a status): kept in the same list the other writes are
+      workflowRun: { findUnique: async () => ({ id: "run1", trigger: "schedule", scheduledFor: new Date("2026-11-30T12:00:00Z") }), updateMany: async ({ data }: Row) => (s.logs.push(data), { count: 1 }) },
       routineFire: {
         findUnique: async ({ where }: Row) => s.fires.find((f) => f.jobKey === where.jobKey_runRef.jobKey && f.runRef === where.jobKey_runRef.runRef) ?? null,
         findMany: async () => [...s.fires],
@@ -190,7 +191,7 @@ describe("what comes back", () => {
   });
 
   it("the hourly limit and the owner's daily cap hold the run and say why", async () => {
-    s.fires = Array.from({ length: 30 }, (_, i) => ({ id: `x${i}`, jobKey: "z", runRef: `${i}`, status: "sent", sentAt: new Date(now.getTime() - 60_000) }));
+    s.fires = Array.from({ length: 30 }, (_, i) => ({ id: `x${i}`, target: "claude", jobKey: "z", runRef: `${i}`, status: "sent", sentAt: new Date(now.getTime() - 60_000) }));
     const c = claude();
     expect((await run(c)).note).toContain("حد الساعة");
     expect(c.sent).toEqual([]);
