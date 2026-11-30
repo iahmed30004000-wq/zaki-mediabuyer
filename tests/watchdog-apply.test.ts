@@ -166,6 +166,23 @@ describe("the watchdog", () => {
       expect(rows("notification")).toHaveLength(1);
     });
 
+    it("S2b: a zombie from before the floor (silent since the evening before, the worker was down) is closed quietly: lost, dated at its last word, no notification", async () => {
+      await h.db.setting.deleteMany({ where: { key: WATCHDOG_SINCE_KEY } });
+      await setSince(Z(9, 0)); // the watchdog's first pass ever was at 09:00; the run's last word was the evening before (older than the lookback: only the dedicated query finds it)
+      const LONG_AGO = new Date(Date.UTC(2026, 10, 21, 12, 0));
+      const wf = await addJob("long", { schedule: null, maxRunMin: 90 });
+      const r = await h.db.workflowRun.create({ data: { workflowId: wf.id, ref: "z1", status: "running", startedAt: LONG_AGO, heartbeatAt: LONG_AGO, updatedAt: LONG_AGO, doneBy: "claude", nodeStates: { read: { status: "running", at: LONG_AGO.toISOString() } } } });
+      const out = await runWatchdog(Z(9, 0));
+      expect(out.planned).toEqual({ lose: 1 });
+      expect(out.applied).toEqual({ lose: 1 });
+      const run = rows("workflowRun").find((x) => x.id === r.id)!;
+      expect(run).toMatchObject({ status: "lost", endReason: "lost" });
+      expect(run.finishedAt).toEqual(LONG_AGO);
+      expect(run.nodeStates.read).toMatchObject({ status: "failed", inferred: true });
+      expect(rows("notification")).toHaveLength(0);
+      expect((await runWatchdog(Z(9, 1))).applied).toEqual({});
+    });
+
     it("a heartbeat that came in between is not overwritten (the conditional write finds the run alive)", async () => {
       const r = await runningRun();
       const snap = await loadSnapshot(Z(6, 41));

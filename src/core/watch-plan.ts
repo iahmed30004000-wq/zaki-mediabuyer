@@ -5,7 +5,7 @@
  *
  *   fire             wake = site / site_run and the slot came: ask for the run (a run `queued` + a request for the one who carries it out)
  *   miss             the slot is older than graceMin and nothing answered it: a run `missed`
- *   lose             a run `running` whose last word is older than maxRunMin: `lost`
+ *   lose             a run `running` whose last word is older than maxRunMin: `lost` (one from before the floor is closed quietly — see below)
  *   stuck            waiting more than 30 minutes, or queued past graceMin: a notification, once per run
  *   reopen_handoff   somebody took a request and went silent past its lease: it is open again
  *   expire_handoff   nobody took it by its end: it ends, and the run it held up is missed
@@ -26,7 +26,7 @@ export const STUCK_WAITING_MIN = 30;
 export type WatchAction =
   | { type: "fire"; jobKey: string; slot: string }
   | { type: "miss"; jobKey: string; slot: string }
-  | { type: "lose"; runId: string }
+  | { type: "lose"; runId: string; /** a run from before the floor: closed with no notice (nothing is told about the past) and dated at its last word */ quiet?: true }
   | { type: "reopen_handoff"; id: string }
   | { type: "expire_handoff"; id: string }
   | { type: "close_handoff"; id: string }
@@ -144,8 +144,12 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
   for (const run of [...s.runs].sort((a, b) => a.id.localeCompare(b.id))) {
     const job = byKey.get(run.jobKey);
     if (!job) continue;
-    // no storm out of the past: a run last heard from before the floor is left alone (it is not «lost» or «stuck» today)
-    if (lastActivity(run) < runFloor) continue;
+    // no storm out of the past: a run last heard from before the floor is not «lost» or «stuck» TODAY — nothing is told. But a run still marked `running` whose news stopped longer ago than its maxRunMin is not left «شغّالة» for ever
+    // (a worker that was down for a day, a zombie from before the first pass): it is closed quietly, no notice, dated at its last word
+    if (lastActivity(run) < runFloor) {
+      if (run.status === "running" && t - (run.heartbeatAt ?? run.startedAt).getTime() > job.maxRunMin * MIN) out.push({ type: "lose", runId: run.id, quiet: true });
+      continue;
+    }
     if (run.status === "running") {
       const last = (run.heartbeatAt ?? run.startedAt).getTime();
       if (t - last > job.maxRunMin * MIN) out.push({ type: "lose", runId: run.id });

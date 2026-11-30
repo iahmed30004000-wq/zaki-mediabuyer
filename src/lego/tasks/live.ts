@@ -75,7 +75,8 @@ export function liveOfRun(nodes: readonly Pick<WfNode, "id" | "disabled" | "type
     return { live: { s: "wait", i }, state, cur: i, zap, claudeHandoff, waitOn, lamps };
   }
   if (state === "done") return { live: { s: "ok", ...(at ? { at } : {}) }, state, cur: null, zap: null, claudeHandoff: false, waitOn: null, lamps };
-  if (state === "fail" || state === "lost" || state === "missed") return { live: { s: "stop", ...(at ? { at } : {}), ...(state === "missed" ? { note: "فاتت" } : {}) }, state, cur: zap, zap, claudeHandoff, waitOn: null, lamps };
+  // «فاتت» and «انقطعت» are not «وقفت»: the card says which one it was (the state words of the whole site: src/core/state-word.ts)
+  if (state === "fail" || state === "lost" || state === "missed") return { live: { s: "stop", ...(at ? { at } : {}), ...(state === "missed" ? { note: "فاتت" } : state === "lost" ? { note: "انقطعت" } : {}) }, state, cur: zap, zap, claudeHandoff, waitOn: null, lamps };
   return { live: { s: "none" }, state, cur: null, zap: null, claudeHandoff: false, waitOn: null, lamps };
 }
 
