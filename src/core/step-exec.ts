@@ -175,14 +175,18 @@ export interface PlanStep {
 
 /** The steps in running order, and for each: does the site run it or hand it over? (A trigger is not a step: it is done at the start.) */
 export function planWorkflow(graph: WfGraph, cfg: SiteConfig, pieces?: PlanOpts & { names?: (key: string) => string }): PlanStep[] {
+  // LEGO · L21: a piece that changes or sends something (yellow) is the site's to run only after an approval piece of the same chain — the owner's yes comes first
+  let gated = false;
   return stepOrder(graph)
     .filter((n) => n.type !== "trigger" && !n.disabled)
     .map((node): PlanStep => {
+      const wasGated = gated;
+      if (node.piece === "approve") gated = true;
       if (node.type === "condition") return { node, mode: "handoff", reason: "شرط — الموقع ما بيحكم، بدها قرار" };
       if (node.type === "approval") return { node, mode: "handoff", reason: "بوّابة موافقة — بدها موافقتك" };
       if (node.type === "wait") return { node, mode: "handoff", reason: "انتظار — بدها حدا يكمّل بعده" };
       // LEGO · L9: a piece is carried out by its own doer — the site when it has an adapter for it, else the agent or person it is for (a link reported cut sends it to the fallback)
-      const piece = pieces && !isSiteExecutor(node.executor) ? planPiece(node, pieces, pieces.names) : null;
+      const piece = pieces && !isSiteExecutor(node.executor) ? planPiece(node, { ...pieces, gated: wasGated }, pieces.names) : null;
       if (piece) return piece.mode === "site" ? { node, mode: "site", adapter: piece.adapter } : { node, mode: "handoff", reason: piece.reason, ...(piece.assignee ? { assignee: piece.assignee } : {}), ...(piece.cut ? { cut: piece.cut } : {}) };
       if (!isSiteExecutor(node.executor)) return { node, mode: "handoff", reason: "منفّذها Claude أو شخص" };
       if (node.permission !== "green") return { node, mode: "handoff", reason: "الصلاحية مش خضراء — الموقع بينفّذ الأخضر بس" };

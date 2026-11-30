@@ -9,6 +9,7 @@ import { SET_KEYS } from "@/core/numbers";
 import { isMoneyKey } from "@/core/redact-money";
 import { compareNumbers, countItems, countPerSupported, dedupeItems, filterItems, matchItems, nameItems, parseItemCond, splitByPerformance, splitItems, topBySupported, topItems, type Bag } from "@/core/run-bag";
 import { getRules } from "./rules";
+import { guardOutgoing } from "./run-rules";
 import { shortResult } from "@/core/piece-run";
 import type { Slots } from "@/core/pieces";
 import type { WfNode } from "@/core/workflow";
@@ -19,6 +20,8 @@ import { createTextFile, driveFromEnv, listNewFiles } from "@/adapters/drive";
 import { SheetsError, appendRows, parseRef, readRows } from "@/adapters/sheets";
 import { refuseIfPrivate } from "@/core/push-rows";
 import type { Item } from "@/core/run-bag";
+import type { Breach } from "@/core/run-rules";
+import type { RuleLike } from "@/core/sentence-rules";
 import { db } from "./db";
 import { createNotification } from "./notify";
 
@@ -34,7 +37,7 @@ export interface AdapterCtx {
   bag: Bag;
   now: Date;
 }
-export type AdapterResult = { ok: true; note: string; bag?: Bag } | { ok: false; error: string; retryable: boolean };
+export type AdapterResult = { ok: true; note: string; bag?: Bag } | { ok: false; error: string; retryable: boolean; /** LEGO · L21: a rule was broken — what its «وإذا انكسرت» says happens to the run (instead of the plain fallback) */ breach?: Breach; rule?: RuleLike };
 export type Adapter = (c: AdapterCtx) => Promise<AdapterResult>;
 export interface AdapterDef {
   run: Adapter;
@@ -397,7 +400,39 @@ const readAny: AdapterDef = {
   run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : readSheet.run(c)),
 };
 
-export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readAny, rows: rowsToSheet, watch: watchDrive, save: saveToDrive };
+// ───────────────────────────── the words that go out, and the Workspace (L21) ─────────────────────────────
+
+/** The text a piece sends: the one an earlier piece left (`Bag.text`), checked against the rules that are on (no customer data, what a rule says it must hold, the mention alone on the last line). A broken rule does what its «وإذا انكسرت» says. */
+async function textToSend(c: AdapterCtx): Promise<{ text: string } | AdapterResult> {
+  const text = (c.bag.text ?? "").trim();
+  if (!text) return refuse("ما في نص جاهز — اكتبه بقطعة قبل هاي");
+  const g = await guardOutgoing(text, c.node, c.workflow);
+  if (!g.ok) return { ok: false, error: g.why ?? "الرسالة ما مرّت", retryable: false, ...(g.breach ? { breach: g.breach } : {}), ...(g.rule ? { rule: g.rule } : {}) };
+  return { text };
+}
+const isResult = (x: { text: string } | AdapterResult): x is AdapterResult => "ok" in x;
+
+const onWorkspace = (s: Slots) => s.sys === "workspace";
+/** «انشر بـ{what} على الورك سبيس»: a card for the person named in «المنشن» — made as a task of the team's board; the site's own door to the Workspace sends it within minutes (once). */
+const postWorkspace: AdapterDef = {
+  needs: (s) => (onWorkspace(s) ? "workspace" : null),
+  supports: (s) => onWorkspace(s) && !!s.what?.trim(),
+  run: async (c) => {
+    if (!connectedFrom(process.env).workspace) return refuse(missingConnection("workspace"));
+    const who = c.node.slots?.mention?.trim();
+    if (!who || who === "none") return refuse("اختار الشخص بالمنشن — الكرت بينعمل إله");
+    const t = await textToSend(c);
+    if (isResult(t)) return t;
+    const what = c.node.slots?.what ?? "";
+    const linkId = `${c.workflow}:${c.runRef}:${c.node.id}`.slice(0, 120);
+    if (await db.task.findFirst({ where: { linkType: "workflow", linkId } })) return { ok: true, note: "الكرت انعمل قبل" };
+    const first = t.text.split("\n")[0]!.trim();
+    await db.task.create({ data: { title: `${what}: ${first}`.slice(0, 160), note: t.text.slice(0, 1500), assignee: who, executor: "person", status: "new", board: "main", source: "workflow", linkType: "workflow", linkId } });
+    return { ok: true, note: `جهّزنا كرت لـ${who} بالورك سبيس` };
+  },
+};
+
+export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readAny, rows: rowsToSheet, watch: watchDrive, save: saveToDrive, post: postWorkspace };
 
 /** Why the site cannot run this piece yet because a connection is not made («ناقصها ربط: …»); null when nothing is missing. */
 export const adapterMissing = (piece: string, slots?: Slots): string | null => {

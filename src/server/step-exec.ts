@@ -19,6 +19,8 @@ import { loadJob } from "./job-map";
 import { ADAPTERS, adapterMissing, adapterSupports } from "./piece-adapters";
 import { cleanBag, type Bag } from "@/core/run-bag";
 import { openApprovalGate } from "./approval-gate";
+import type { Breach } from "@/core/run-rules";
+import type { RuleLike } from "@/core/sentence-rules";
 import { applyBreach, enforceRepeats, timeCheck } from "./run-rules";
 import { listSentenceRules } from "./sentence-rules";
 import { UnknownJob, logRun } from "./workflows";
@@ -51,7 +53,7 @@ export function realDeps(): ExecDeps {
   };
 }
 
-type StepResult = { ok: true; note: string } | { ok: false; error: string; retryable: boolean };
+type StepResult = { ok: true; note: string } | { ok: false; error: string; retryable: boolean; breach?: Breach; rule?: RuleLike };
 const fail = (error: string, retryable = false): StepResult => ({ ok: false, error, retryable });
 
 /** One try of one step. Never throws: a failure is a result. */
@@ -64,7 +66,7 @@ async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d
     if (!adapter) return fail("الموقع ما بينفّذ هاي القطعة");
     try {
       const r = await adapter.run({ workflow: ctx.workflow, workflowId: w.workflowId, workflowName, runRef: ctx.runRef, node: ctx.node as never, prev: w.prev, bag: w.bag, now: d.now() });
-      return r.ok ? { ok: true, note: shortResult(r.note) ?? "تمّت", ...(r.bag ? { bag: r.bag } : {}) } : fail(r.error, r.retryable);
+      return r.ok ? { ok: true, note: shortResult(r.note) ?? "تمّت", ...(r.bag ? { bag: r.bag } : {}) } : { ...fail(r.error, r.retryable), ...(r.breach ? { breach: r.breach } : {}), ...(r.rule ? { rule: r.rule } : {}) };
     } catch {
       return fail("القطعة فشلت من الموقع", true);
     }
@@ -252,6 +254,15 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
       ran.push({ id: step.node.id, label: step.node.label, status: "done", note: r.note });
       await logRun({ job: key, ref, node: { id: step.node.id, status: "done", note: r.note } }, actor, "ui", d.now());
       continue;
+    }
+    // LEGO · L21: a rule was broken by what the piece was about to send — the rule's own answer happens, not the plain fallback
+    if (r.breach) {
+      const o = await applyBreach(r.breach, { wf, node: step.node, ref, why: r.error, ...(r.rule ? { rule: r.rule } : {}), now: d.now() });
+      if (o === "skipped" || o === "continued") {
+        ran.push({ id: step.node.id, label: step.node.label, status: "done", note: o === "skipped" ? "اتخطّت بقاعدة" : "انكسرت قاعدة — نبّهنا المالك" });
+        continue;
+      }
+      return { ref, status: "waiting", ran, handedOver: { id: step.node.id, label: step.node.label, why: r.error } };
     }
     ran.push({ id: step.node.id, label: step.node.label, status: "failed", note: r.error });
     await logRun({ job: key, ref, node: { id: step.node.id, status: "failed", note: sec(r.error, 200) } }, actor, "ui", d.now());

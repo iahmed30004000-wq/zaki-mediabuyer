@@ -28,6 +28,8 @@ export interface PlanOpts {
   /** LEGO · L18: why a piece the site could run cannot yet — a connection is not made («ناقصها ربط: …»); null when nothing is missing */
   missing?: (piece: string, slots?: Slots) => string | null;
   doers?: DoerCtx;
+  /** LEGO · L21: an approval piece comes before this one in the chain — a piece of the «yellow» kind (it changes or sends something) may then be the site's to run */
+  gated?: boolean;
   /** the job's own assignee (where a piece nobody was chosen for goes) */
   jobAssignee?: string | null;
 }
@@ -60,12 +62,12 @@ export function planPiece(node: Pick<WfNode, "type" | "piece" | "slots" | "execu
   const jobDoer = queueAssignee(opts.jobAssignee);
   if (!doer) return { mode: "handoff", assignee: jobDoer, doer: null, reason: "ما لقينا مين بينفّذها — بتروح للمسؤول عن المهمة" };
   if (doer.kind === "site") {
-    if (canAdapt(opts.adapters, node.piece, node.slots) && node.permission === "green") {
+    if (canAdapt(opts.adapters, node.piece, node.slots) && (node.permission === "green" || (node.permission === "yellow" && opts.gated))) {
       const why = opts.missing?.(node.piece, node.slots);
       if (why) return { mode: "handoff", assignee: jobDoer, doer, reason: why };
       return { mode: "site", adapter: node.piece, doer };
     }
-    return { mode: "handoff", assignee: jobDoer, doer, reason: node.permission !== "green" ? "الصلاحية مش خضراء — الموقع بينفّذ الأخضر بس" : `الموقع لسا ما بينفّذ «${def.key}» بنفسه — بتروح للوكيل` };
+    return { mode: "handoff", assignee: jobDoer, doer, reason: node.permission !== "green" && !(node.permission === "yellow" && opts.gated) ? "الصلاحية مش خضراء — الموقع بينفّذ الأخضر بس" : `الموقع لسا ما بينفّذ «${def.key}» بنفسه — بتروح للوكيل` };
   }
   if (doer.kind === "person") return { mode: "handoff", assignee: doer.key, doer, reason: node.type === "approval" ? "بوّابة موافقة — بدها موافقتك" : "بدها شخص" };
   const cut = opts.doers ? cutFor(doer, { slots: node.slots }, opts.doers.reach) : null;
@@ -139,9 +141,12 @@ export function rulesTouching(pieceKey: string, rules: readonly RuleLike[], work
 /** The dry run of a whole chain, in running order: nothing is touched, nothing is sent. `nodes` are the nodes in the order they run. */
 export function dryRun(nodes: readonly WfNode[], opts: PlanOpts, env: DryEnv): DryStep[] {
   const name = (k: string) => (k === "site" ? "الموقع" : k === "owner" ? "المالك" : (env.names[k] ?? k));
+  let gated = false;
   return nodes
     .filter((n) => !n.disabled)
     .map((n): DryStep => {
+      const wasGated = gated;
+      if (n.piece === "approve") gated = true;
       if (n.type === "trigger") {
         const ev = eventOfNode(n);
         const def = ev ? eventDef(ev.on) : undefined;
@@ -153,7 +158,7 @@ export function dryRun(nodes: readonly WfNode[], opts: PlanOpts, env: DryEnv): D
         }
         return { id: n.id, line: n.label, who: null, how: "trigger", from: def?.from ?? null, link: null, rules: [], missing };
       }
-      const plan = planPiece(n, opts, name);
+      const plan = planPiece(n, { ...opts, gated: wasGated }, name);
       const sys = systemOf(n.slots);
       const system = sys ? env.systems.find((s) => s.key === sys) : undefined;
       const missing: string[] = [];
