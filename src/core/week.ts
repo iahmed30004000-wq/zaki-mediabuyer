@@ -27,8 +27,10 @@ export const WeekSchema = z
         list: z.array(line(40)).min(1).max(40),
         /** the date the first topic of the list is on */
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-        /** weekdays that take no topic */
+        /** weekdays that take no topic: the turn waits */
         skip: z.array(z.number().int().min(0).max(6)).max(6),
+        /** weekdays that show no topic while the turn moves on (another task of the same rotation works that day) */
+        hide: z.array(z.number().int().min(0).max(6)).max(6).optional(),
       })
       .strict()
       .optional(),
@@ -57,7 +59,7 @@ const DAY_MS = 86_400_000;
 /** The topic of a date, or null when the task has none or that weekday takes none. */
 export function topicOf(week: Week | null, key: string): string | null {
   const t = week?.topics;
-  if (!t || t.skip.includes(weekdayOfKey(key)) || t.skip.length >= 7) return null;
+  if (!t || t.skip.includes(weekdayOfKey(key)) || t.hide?.includes(weekdayOfKey(key)) || t.skip.length >= 7) return null;
   const days = Math.round((keyMs(key) - keyMs(t.from)) / DAY_MS);
   if (Math.abs(days) > 40_000) return null;
   // how many topic days lie between the first date and this one (backwards for an earlier date)
