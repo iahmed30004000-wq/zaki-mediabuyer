@@ -9,14 +9,14 @@ import { Field } from "@/components/ui/field";
 import { Select, Textarea } from "@/components/ui/input";
 import { Pill } from "@/components/ui/pill";
 import { useToast } from "@/components/ui/toast";
-import { topicOf, WEEK_ORDER, WEEKDAY_AR, weekdayOfKey, type Week } from "@/core/week";
+import { dayFlow, topicOf, WEEK_ORDER, WEEKDAY_AR, weekdayOfKey, type Week } from "@/core/week";
 import { safeFetch } from "@/lib/call";
 import { cn } from "@/lib/utils";
 
 type Mode = "off" | "add" | "instead";
 
-/** «الأيام»: the week from Saturday, today marked. Each day says what it adds to the task (or puts in its place); a day that is off does not run. */
-export function WeekStrip({ jobKey, week, today, canEdit }: { jobKey: string; week: Week | null; today: string; canEdit: boolean }) {
+/** «الأيام»: the week from Saturday, today marked. Under the picked day: its line and its whole flow of work; a day that is off does not run. */
+export function WeekStrip({ jobKey, week, today, canEdit, steps: base }: { jobKey: string; week: Week | null; today: string; canEdit: boolean; /** the task's own steps, in order */ steps: string[] }) {
   const router = useRouter();
   const { toast } = useToast();
   const todayDay = weekdayOfKey(today);
@@ -27,6 +27,7 @@ export function WeekStrip({ jobKey, week, today, canEdit }: { jobKey: string; we
   const entry = week?.days[String(picked) as keyof Week["days"]];
   const runs = (d: number) => !week || !!week.days[String(d) as keyof Week["days"]];
   const topicToday = topicOf(week, today);
+  const flow = dayFlow(base, week, picked);
 
   const open = () =>
     setEdit({ day: picked, mode: !runs(picked) ? "off" : entry?.instead ? "instead" : "add", text: entry?.text ?? "", steps: (entry?.steps ?? []).join("\n") });
@@ -115,19 +116,33 @@ export function WeekStrip({ jobKey, week, today, canEdit }: { jobKey: string; we
         <div className="space-y-2">
           {!week ? <p className="text-sm text-fg-muted">هالمهمة نفسها كل يوم. اختار يوم وعدّله إذا بيختلف.</p> : !runs(picked) ? <p className="text-base text-fg-muted">ما بتشتغل يوم {WEEKDAY_AR[picked]}.</p> : null}
           {entry?.text ? <p className="whitespace-pre-line break-words text-base text-fg">{entry.text}</p> : null}
-          {entry?.steps?.length ? (
-            <>
-              <p className="text-sm text-fg-muted">{entry.instead ? "خطوات اليوم (بدل خطوات المهمة):" : "زيادة اليوم:"}</p>
-              <ol className="m-0 list-inside list-decimal space-y-1 p-0">
-                {entry.steps.map((s, i) => (
-                  <li key={i} className="break-words text-base text-fg">
-                    {s}
+          {flow.length ? (
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-sm font-semibold text-fg-muted">{`خط سير يوم ${WEEKDAY_AR[picked]}`}</p>
+              <ol className="m-0 list-none p-0">
+                {flow.map((s, i) => (
+                  <li key={i} className="relative flex gap-3 pb-3 last:pb-0">
+                    {/* the line that joins one step to the next */}
+                    {i < flow.length - 1 ? <span aria-hidden className="absolute bottom-0 start-4 top-8 w-px bg-border" /> : null}
+                    <span dir="ltr" className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-bold tabular-nums", s.ofDay ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface-2 text-fg")}>
+                      {i + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 pt-1">
+                      <span className="block break-words text-base text-fg">{s.title}</span>
+                      {s.time || s.ofDay ? (
+                        <span className="mt-1 flex flex-wrap gap-2">
+                          {s.time ? <Pill tone="neutral">{s.time}</Pill> : null}
+                          {s.ofDay ? <Pill tone="info">خاصة بهاليوم</Pill> : null}
+                        </span>
+                      ) : null}
+                    </span>
                   </li>
                 ))}
               </ol>
-            </>
+            </div>
+          ) : runs(picked) ? (
+            <p className="text-base text-fg-muted">ما في خطوات مكتوبة لهالمهمة.</p>
           ) : null}
-          {week && entry && !entry.text && !entry.steps?.length ? <p className="text-base text-fg-muted">بتشتغل بخطواتها العادية.</p> : null}
           {canEdit ? (
             <Button size="sm" variant="secondary" onClick={open}>
               عدّل هاليوم

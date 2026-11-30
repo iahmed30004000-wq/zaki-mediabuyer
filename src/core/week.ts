@@ -91,6 +91,25 @@ export function dayBlock(value: unknown, at: Date): DayBlock | null {
   return { weekday, name: WEEKDAY_AR[weekday]!, runs: !!d, topic: topicOf(week, key), text: d?.text ?? null, steps: d?.steps ?? [], instead: !!d?.instead };
 }
 
+export interface FlowStep {
+  title: string;
+  /** the first clock the step names («05:00»), when it names one */
+  time: string | null;
+  /** true: this step is the day's, not one of the task's own */
+  ofDay: boolean;
+}
+
+const CLOCK = /(?<![\d:])([01]?\d|2[0-3]):[0-5]\d(?![\d:])/;
+
+/** The line of work of one weekday, in order: the task's own steps and then the day's, or the day's alone in their place. A day the task does not run has none. */
+export function dayFlow(base: readonly string[], week: Week | null, weekday: number): FlowStep[] {
+  const entry = week?.days[String(weekday) as keyof Week["days"]];
+  if (week && !entry) return [];
+  const step = (title: string, ofDay: boolean): FlowStep => ({ title, time: CLOCK.exec(title)?.[0] ?? null, ofDay });
+  const extra = (entry?.steps ?? []).map((s) => step(s, true));
+  return entry?.instead && extra.length ? extra : [...base.map((s) => step(s, false)), ...extra];
+}
+
 /** The same, as the lines an executor reads. */
 export function dayText(b: DayBlock): string {
   if (!b.runs) return `${b.name}: هالمهمة ما بتشتغل اليوم.`;

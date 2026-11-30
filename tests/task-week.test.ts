@@ -3,7 +3,7 @@
  * its rotation with none repeated before all are done, and a task with no days behaves as before.
  */
 import { describe, expect, it } from "vitest";
-import { dayBlock, dayText, readWeek, runDays, topicOf, weekdayOfKey, WEEK_ORDER, type Week } from "@/core/week";
+import { dayBlock, dayFlow, dayText, readWeek, runDays, topicOf, weekdayOfKey, WEEK_ORDER, type Week } from "@/core/week";
 import { jobSlots, slotFor } from "@/core/slot-for";
 import { dayLine } from "@/core/timeline";
 import { engineSteps, withDay } from "@/core/engine";
@@ -52,6 +52,22 @@ describe("today's topic", () => {
     expect(topicOf(week, "2026-11-30")).toBe("t5");
     expect(topicOf(week, "2026-11-28")).toBe("t3");
     expect(topicOf({ days: { "0": {} } }, "2026-12-01")).toBeNull();
+  });
+});
+
+describe("the flow under a day", () => {
+  const base = ["دفعة 1 — 05:00", "اختيار الفكرة"];
+  it("the task's steps, then the day's, with each step's clock", () => {
+    expect(dayFlow(base, week, 2)).toEqual([
+      { title: "دفعة 1 — 05:00", time: "05:00", ofDay: false },
+      { title: "اختيار الفكرة", time: null, ofDay: false },
+      { title: "زيادة", time: null, ofDay: true },
+    ]);
+  });
+  it("the day's alone when they stand in place; none on an off day; the task's own when it has no days", () => {
+    expect(dayFlow(base, { days: { "5": { steps: ["11:00 حصاد"], instead: true } } }, 5)).toEqual([{ title: "11:00 حصاد", time: "11:00", ofDay: true }]);
+    expect(dayFlow(base, week, 5)).toEqual([]);
+    expect(dayFlow(base, null, 5).map((s) => s.title)).toEqual(base);
   });
 });
 
