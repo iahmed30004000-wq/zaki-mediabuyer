@@ -33,6 +33,7 @@ import { HANDOFF_STATUSES, actorOwnsAssignee } from "@/core/handoff";
 import { REQUEST_STATUSES } from "@/core/video-board";
 import { VideoRequestComplete, claimVideoRequest, completeVideoRequest, listVideoRequests } from "../video-requests";
 import { PushCountersInput, PushDirectoryInput, PushGoalsInput, PushSentenceRulesInput, PushSystemsInput, ReportReachInput } from "@/core/lego-push";
+import { systemOf } from "@/core/doer";
 import { instructionFor, pieceContext, renderSentence, isPieceKey } from "@/core/pieces";
 import { loadPieceCatalog } from "../lego";
 import { sentencesForAgents } from "../sentence-rules";
@@ -226,6 +227,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       const mine = cards.filter((c) => (q.key ? c.key === q.key : q.all || actorOwnsAssignee(ctx.actorKey, c.assigneeKey ?? "claude")));
       // the words of each step: its piece, its chips, the sentence it reads as, and what the one who carries it out reads (LEGO · L4)
       const pctx = pieceContext(await loadPieceCatalog());
+      const cutSystems = new Set(ctx.actorKey ? (await db.actorReach.findMany({ where: { actorKey: ctx.actorKey, state: "cut" }, select: { system: true } })).map((r) => r.system) : []);
       const jobs = mine.map((c) => ({
         key: c.key,
         number: c.number,
@@ -256,6 +258,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
               doer: n.assignee ?? null,
               sentence: piece ? renderSentence(input, pctx) : n.label,
               instruction: piece ? instructionFor(input, pctx) : (n.prompt?.trim() || n.label),
+              // LEGO · L13: this piece's system is one the caller reported cut from — it will not be able to take it
+              ...(cutSystems.has(systemOf(n.slots) ?? "") && piece ? { blocked: `إنت مقطوع عن «${systemOf(n.slots)}» — ما بتقدر تاخدها، بتروح للبديل` } : {}),
             };
           }),
         next_run: c.nextRun,
