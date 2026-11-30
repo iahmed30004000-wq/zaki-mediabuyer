@@ -68,4 +68,16 @@ html.dark .shl,html[data-theme="dark"] .shl{background:#0D0F17}
   .lego .shl-side .btn .i{font-size:20px}
   .lego .shl-grow{flex:1}
   .lego .shl-side .shl-set{border-top:2px solid var(--line);padding-top:10px}
+  /* the office and the rules on a computer (D117): the whole frame, not the phone's 640px column; what was one under the other stands side by side */
+  .shl-main .pg.office2{max-width:none}
+  .shl-main .pg.office2 .grid2{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+  .shl-main .pg.office2 .boss-in{grid-template-columns:repeat(auto-fit,minmax(360px,1fr));align-items:center}
+  /* the flat map (a browser without 3D) grows as tall as it is wide: it keeps the phone's width, in the middle */
+  .shl-main .pg.office2 [data-world="flat"]{max-width:588px;margin-inline:auto}
+  /* the rules' screen lines up with the site's own cards under it (they have the frame's gutters already) */
+  .shl-main .pg[data-tour="sentences"]{max-width:none;padding-inline:0}
+  .shl-main .pg[data-tour="sentences"]>.btn.full{width:auto;min-width:320px;align-self:flex-start}
+  .shl-main .pg[data-tour="sentences"] .chain.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));align-items:start}
+  .shl-main .pg.office2 #goals,.shl-main .pg[data-tour="sentences"] #goals{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));align-items:start}
+  .shl-main .pg.office2 #goals>.blk-h,.shl-main .pg.office2 #goals>.gl-l,.shl-main .pg[data-tour="sentences"] #goals>.blk-h,.shl-main .pg[data-tour="sentences"] #goals>.gl-l{grid-column:1/-1}
 }

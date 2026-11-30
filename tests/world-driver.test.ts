@@ -122,13 +122,12 @@ describe("driver · placeholders and one-by-one arrival", () => {
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(done).toBe(true);
-    expect(ctx.chars.a!.ready).toBe(true);
+    // the swap waits for real work too (the name tag imports a module), which fake timers cannot hurry: wait for it, never count turns
+    await vi.waitFor(() => expect(ctx.chars.a!.ready).toBe(true));
     expect(ctx.chars.b!.ready).toBe(false);
     // …and it still swaps in if it arrives late
     h.gates.get("b")!(rigOf());
-    // the swap takes a few microtask turns (the settled build, the placeholder swap): give it turns, not a fixed number of milliseconds
-    for (let i = 0; i < 20 && !ctx.chars.b!.ready; i++) await vi.advanceTimersByTimeAsync(10);
-    expect(ctx.chars.b!.ready).toBe(true);
+    await vi.waitFor(() => expect(ctx.chars.b!.ready).toBe(true));
   });
 
   it("a desk that goes is removed, one that comes gets a placeholder at once; nothing is rebuilt that did not change", async () => {
