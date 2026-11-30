@@ -48,6 +48,13 @@ describe("today's topic", () => {
     const keys = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"];
     expect(keys.map((k) => topicOf(week, k))).toEqual(["t1", "t2", "t3", null, "t4", "t5", "t1"]);
   });
+  it("a day may show no topic while the turn moves on, so two tasks of one rotation stay together", () => {
+    const every: Week = { days: week.days, topics: { list: TOPICS, from: "2026-12-01", skip: [] } };
+    const quietFriday: Week = { days: week.days, topics: { list: TOPICS, from: "2026-12-01", skip: [], hide: [5] } };
+    const keys = ["2026-12-03", "2026-12-04", "2026-12-05"];
+    expect(keys.map((k) => topicOf(every, k))).toEqual(["t3", "t4", "t5"]);
+    expect(keys.map((k) => topicOf(quietFriday, k))).toEqual(["t3", null, "t5"]);
+  });
   it("reads backwards before its first date, and a task with no topics has none", () => {
     expect(topicOf(week, "2026-11-30")).toBe("t5");
     expect(topicOf(week, "2026-11-28")).toBe("t3");
