@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { LiveRefresh } from "@/components/tasks/live";
 import { TryRun } from "@/components/tasks/try-run";
+import { DoerPick } from "@/components/tasks/doer-pick";
 import { OrdersSection } from "@/components/work/orders-section";
 import { FactsTable } from "@/components/ui/facts-table";
 import { ammanKey } from "@/core/dates";
@@ -70,7 +71,12 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
-      {canControl && !card.recipe ? <TryRun jobKey={job.key} enabled={job.enabled} /> : null}
+      {canControl && !card.recipe ? (
+        <div className="flex flex-wrap items-end gap-4">
+          {owner ? <DoerPick jobKey={job.key} doer={job.assigneeKey} /> : null}
+          <TryRun jobKey={job.key} enabled={job.enabled} />
+        </div>
+      ) : null}
       <LegoRoot>
         <TaskPage
           data={data}
