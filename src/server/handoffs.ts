@@ -16,6 +16,7 @@ import { AGENT_HANDOFF_KINDS, KIND_AR, STATUS_AR, assigneeLabel, canMove, claimG
 import { refuseIfPrivate } from "@/core/push-rows";
 import { stringsIn } from "@/core/lego-push";
 import { cleanBag, cleanItems } from "@/core/run-bag";
+import { cutLinkFor } from "./reach-guard";
 import { isTerminalRun, nodeStatusOnComplete, statusOnComplete } from "@/core/run-state";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
 import { audit, type Actor } from "./audit";
@@ -307,7 +308,18 @@ export async function claimHandoff(id: string, by: string, actor: Actor, now = n
     throw new HandoffRefused("انتهت مهلة هالتسليم — ما حدا أخدها بوقتها", 409);
   }
   if (!canMove(row.status as HandoffStatus, "claimed") || row.status === "claimed") throw new HandoffRefused(`هالتسليم ${STATUS_AR[row.status as HandoffStatus] ?? row.status} — ما بينفع تاخده`, 409);
-  const wf = await db.workflow.findUnique({ where: { key: row.workflowKey }, select: { maxRunMin: true } });
+  const wf = await db.workflow.findUnique({ where: { key: row.workflowKey }, select: { maxRunMin: true, graph: true } });
+  // LEGO · L13: an agent cut from the piece's system does not take it — it is marked and goes down the fallback chain
+  if (who.actorKey && row.nodeId && wf) {
+    const parsed = GraphSchema.safeParse(wf.graph);
+    const cut = parsed.success ? await cutLinkFor(who.actorKey, parsed.data.nodes.find((n) => n.id === row.nodeId)) : null;
+    if (cut) {
+      await db.handoff.updateMany({ where: { id, status: "open" }, data: { assignee: cut.fallback } });
+      await moveRun(row, { node: { id: row.nodeId, status: "failed", note: `${cut.say} — راحت لـ${cut.fallback === "owner" ? "المالك" : "Claude"}`.slice(0, 200) } }, actor, now);
+      await audit(actor, "handoff.cut_refused", { type: "handoff", id }, { after: { by: who.actorKey, system: cut.system, to: cut.fallback } });
+      throw new HandoffRefused(`${cut.say}. التسليم راح لـ${cut.fallback === "owner" ? "المالك" : "Claude"}.`, 409);
+    }
+  }
   const nonce = randomBytes(12).toString("base64url");
   const r = await db.handoff.updateMany({
     where: { id, status: "open", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },

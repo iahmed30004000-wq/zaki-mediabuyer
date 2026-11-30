@@ -142,6 +142,24 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
   for (const a of input.artifacts ?? []) if (a.url && !isHttpsUrl(a.url)) throw new RunRefused("artifacts: الرابط لازم https:// صريح (بلا اسم مستخدم)");
 
   const ref = input.ref;
+  // LEGO · L13: an agent cut from the system of a piece does not log that piece as running or done — the piece is marked and goes to the fallback (Claude, then the owner), and the agent is told
+  if (source === "mcp" && opts.actorKey && updates.some((u) => u.status === "running" || u.status === "done")) {
+    const wf0 = await loadJob(input.job);
+    const parsed = wf0 ? GraphSchema.safeParse(wf0.graph) : null;
+    if (wf0 && parsed?.success) {
+      const { cutLinkFor } = await import("./reach-guard");
+      for (const u of updates) {
+        if (u.status !== "running" && u.status !== "done") continue;
+        const cut = await cutLinkFor(opts.actorKey, parsed.data.nodes.find((n) => n.id === u.id));
+        if (!cut) continue;
+        const to = cut.fallback === "owner" ? "المالك" : "Claude";
+        const { createHandoff } = await import("./handoffs");
+        await createHandoff({ workflow: wf0.key, kind: "needs_input", node: u.id, assignee: cut.fallback, title: `${cut.say}`.slice(0, 160), need: cut.say.slice(0, 500), run_ref: ref }, { type: "system", id: "reach-guard" }, now).catch(() => undefined);
+        await logRun({ job: wf0.key, ref, node: { id: u.id, status: "failed", note: `${cut.say} — راحت لـ${to}`.slice(0, 200) } }, { type: "system", id: "reach-guard" }, "ui", now, { site: true }).catch(() => undefined);
+        throw new RunRefused(`${cut.say}. ما بتنفع تنفّذها — راحت لـ${to}.`);
+      }
+    }
+  }
   const out = await db.$transaction(
     async (tx) => {
       // one run at a time: a second call for the same (job, ref) waits here until the first is written

@@ -151,6 +151,7 @@
 | LEGO-L10 | الموقع بينفّذ لحاله: احسب · قارن · شيل المكرر · اختار أقوى · عدّ · وزّع · سمّي (والحقيبة بين القطع) فوق نبّهني | `done-local-only` | D95 · هجرة `20261130130000_lego_run_bag` · `src/core/run-bag.ts` + `src/server/piece-adapters.ts` · `items` بـ`complete_handoff` (لقطة العقد محدّثة قصداً) · `tests/lego-adapters.test.ts` · `docs/lego/GAPS.md` (أنظمة الشيت والمجلد والطلبات وتيليجرام وWorkspace والعنوان/n8n كل واحد بـPR لحاله) · لقطات `docs/lego/shots/L10` |
 | LEGO-L11 | الصقل: جولات الدليل للجديد، حالة تعذّر تحديث المكتب، `docs/STATE.md` محدّث لليغو، لقطات نهائية | `done-local-only` | D96 · لقطات `docs/lego/shots/L11` |
 | LEGO-L12 | قطعة الموافقة قرار حقيقي: بطاقة بزرّين، التشغيل بيستنى، والجواب بيكمّل أو بيوقّف حسب «وإذا رفضت»؛ و«جرّبها» بتقول هيك | `done-live` | D97 · `src/server/approval-gate.ts` · `tests/lego-gate.test.ts` |
+| LEGO-L13 | فحص الوصلة بكل مكان: الوكيل المقطوع عن نظام القطعة ما بياخدها (claim_handoff · log_run) وبتروح للبديل بكلام عربي، و get_jobs بتقوله قبل ما يجرّب | `done-live` | D98 · `src/server/reach-guard.ts` · `tests/lego-reach-guard.test.ts` |
 
 **الكتابة على ميتا:** `META_WRITE_MODE=dry_run` افتراضياً — كل قرار بيسجّل شو كان رح ينبعت وما بيبعت. **ما في كتابة على ميتا بدون `META_WRITE_MODE=live` و`META_LIVE_VERIFIED=1` مع بعض** (الثاني بيحطه المالك بقراره؛ أول مرة بتوكن شايف الحساب الإعلاني التجريبي بس — docs/LIVE_CHECKS.md).
 
