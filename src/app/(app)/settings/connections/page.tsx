@@ -2,6 +2,7 @@ import { FoldCard } from "@/components/settings/fold-card";
 import { AnthropicLink } from "@/components/settings/anthropic-link";
 import { ClaudeLink } from "@/components/settings/claude-link";
 import { ConnectionsPanel } from "@/components/settings/connections-panel";
+import { CouriersPanel } from "@/components/settings/couriers-panel";
 import { ReachPanel } from "@/components/settings/reach-panel";
 import { StudioLink } from "@/components/settings/studio-link";
 import { ReadinessPanel } from "@/components/setup/readiness-panel";
@@ -29,6 +30,11 @@ export default async function ConnectionsPage() {
       <FoldCard id="keys" open title="المفاتيح والروابط" summary="ميتا · جوجل درايف · الـOMS · الردود · Workspace">
         <ConnectionsPanel />
       </FoldCard>
+      {isDemo(process.env) ? null : (
+        <FoldCard id="couriers" title="شركات الشحن" summary="حالة الطرود من الشركة نفسها — قراءة بس">
+          <CouriersPanel />
+        </FoldCard>
+      )}
       <FoldCard id="readiness" title="جاهزية الربط" summary={`${linked} من ${readiness.rows.length} مربوطين`}>
         <ReadinessPanel data={readiness} />
       </FoldCard>

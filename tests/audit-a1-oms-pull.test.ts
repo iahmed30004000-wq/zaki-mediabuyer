@@ -77,6 +77,12 @@ describe("the two halves of a pull fail apart", () => {
     expect(s.orders).toHaveLength(1);
   });
 
+  it("a key missing both permissions fails with both named", async () => {
+    const { o } = oms({ products: costless, orders: () => refused("orders.attribution.read") });
+    await expect(syncOms(o, new Date("2026-11-27T00:00:00Z"))).rejects.toThrow(/orders\.attribution\.read.*products\.economics\.read/);
+    expect(s.econ).toHaveLength(1);
+  });
+
   it("an answer in another shape is refused, not stored", async () => {
     const { o } = oms({ orders: () => json({ items: [{ ...ORDER, status: "lost" }] }) });
     await expect(syncOms(o, new Date("2026-11-27T00:00:00Z"))).rejects.toThrow(/status/);
@@ -101,6 +107,12 @@ describe("what the owner reads", () => {
       expect(t).toContain("توكنات الأنظمة");
       expect(t).not.toMatch(/products\.|SCOPE|answered/);
     }
+  });
+
+  it("two missing permissions are said in one sentence", () => {
+    const t = omsErrorSentence("OMS /orders/attribution answered 403 (SCOPE_MISSING orders.attribution.read) · OMS /products answered 403 (SCOPE_MISSING products.economics.read)");
+    expect(t).toContain("قراءة مصدر الطلبات");
+    expect(t).toContain("قراءة تكلفة المنتج");
   });
 
   it("never echoes what it does not know", () => {

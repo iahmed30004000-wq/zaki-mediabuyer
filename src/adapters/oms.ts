@@ -31,6 +31,11 @@ export const OmsOrder = z.object({
   is_fake: z.boolean().optional(),
   first_contact_at: z.string().nullable().optional(),
   capi_ref: z.string().nullable().optional(),
+  // A8: the shipping company and the parcel (optional until the OMS sends them)
+  courier: z.object({ code: z.string().nullable().optional(), name: z.string().nullable().optional(), has_api: z.boolean().nullable().optional() }).nullable().optional(),
+  barcode: z.string().nullable().optional(),
+  city: z.union([z.string(), z.number()]).nullable().optional(),
+  region: z.union([z.string(), z.number()]).nullable().optional(),
 });
 export type OmsOrder = z.infer<typeof OmsOrder>;
 
@@ -208,6 +213,26 @@ export function toAttributedOrder(o: OmsOrder, confirmWindowH: number) {
     isFake: o.is_fake ?? false,
     capiRef: o.capi_ref ?? null,
     matureAt: maturesAt(created, confirmWindowH),
+    ...courierFields(o),
+  };
+}
+
+/** A courier, a parcel number and a place — each kept only in its own shape (a phone-like or long free text is dropped, never stored). */
+export function courierFields(o: Pick<OmsOrder, "courier" | "barcode" | "city" | "region">) {
+  const word = (v: string | number | null | undefined, max: number) => {
+    const t = v == null ? "" : String(v).trim();
+    return t && t.length <= max && !PHONE.test(t) && !/\d{7,}|@/.test(t) ? t : null;
+  };
+  const code = o.courier?.code?.trim();
+  const courierCode = code && /^[A-Za-z0-9_-]{1,40}$/.test(code) ? code : null;
+  const barcode = o.barcode?.trim();
+  return {
+    courierCode,
+    courierName: courierCode ? word(o.courier?.name, 80) : null,
+    courierHasApi: courierCode ? o.courier?.has_api ?? false : null,
+    barcode: barcode && /^[A-Za-z0-9-]{4,40}$/.test(barcode) ? barcode : null,
+    city: word(o.city, 60),
+    region: word(o.region, 60),
   };
 }
 

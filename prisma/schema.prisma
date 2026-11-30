@@ -334,11 +334,58 @@ model AttributedOrder {
   isFake       Boolean   @default(false)
   capiRef      String?
   matureAt     DateTime
+  /// A8: the shipping company and the parcel, as the OMS sends them (no name, phone or street)
+  courierCode   String?
+  courierName   String?
+  courierHasApi Boolean?
+  barcode       String?
+  city          String?
+  region        String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   @@index([adId])
   @@index([productCode, createdAtOms])
+  @@index([courierCode, status])
+}
+
+/// A8: a shipping company. «source oms»: its name and «has an API» follow the OMS; the address and company number are the owner's.
+model Courier {
+  code      String    @id
+  name      String
+  hasApi    Boolean   @default(false)
+  baseUrl   String?
+  companyId String?
+  source    String    @default("owner")
+  testOk    Boolean?
+  testNote  String?
+  testedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+/// A8: the last answer of the courier about a parcel the OMS shows «shipped»
+model ParcelCheck {
+  barcode     String   @id
+  courierCode String
+  omsOrderId  String
+  status      String
+  checkedAt   DateTime
+
+  @@index([checkedAt])
+}
+
+/// A8: the villages of the courier platform (seeded by its migration), to put a parcel in its region
+model Village {
+  id         Int    @id
+  name       String
+  arabicName String
+  cityId     Int
+  cityName   String
+  regionId   Int
+  regionName String
+
+  @@index([regionId])
 }
 
 /// The computed truth (spec 6.2 / 6.3) per level per day — what the screens and the report read.

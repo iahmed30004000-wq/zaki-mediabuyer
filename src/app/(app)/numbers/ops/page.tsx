@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { SectionSkeleton } from "@/components/home/home-sections";
 import { ConfirmPage, FunnelSection, LeakSection, OpsJobs, OpsOrders, ShippingPage } from "@/components/ops/ops-sections";
 import { MarketSwitcher } from "@/components/numbers/market-switcher";
+import { CouriersSection } from "@/components/ops/couriers-section";
 import { isMarket } from "@/core/markets";
 import { requirePage } from "@/server/auth";
 
@@ -31,6 +32,9 @@ export default async function NumbersOpsPage({ searchParams: searchParamsP }: { 
       </Suspense>
       <Suspense fallback={<SectionSkeleton rows={2} />}>
         <ShippingPage market={market} />
+      </Suspense>
+      <Suspense fallback={<SectionSkeleton rows={2} />}>
+        <CouriersSection market={market} />
       </Suspense>
       <Suspense fallback={<SectionSkeleton rows={2} />}>
         <OpsJobs />
