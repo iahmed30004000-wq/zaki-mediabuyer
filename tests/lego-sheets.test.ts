@@ -81,7 +81,7 @@ describe("the pieces", () => {
   });
   it("only a sheet is the site's to read and write", () => {
     expect(adapterSupports("read", { sys: "sheets", what: "المنتجات" })).toBe(true);
-    expect(adapterSupports("read", { sys: "orders", what: "x" })).toBe(false);
+    expect(adapterSupports("read", { sys: "email", what: "x" })).toBe(false);
     expect(adapterSupports("rows", { sys: "sheets", what: "السجل" })).toBe(true);
     expect(adapterSupports("rows", { sys: "sheets" })).toBe(false);
   });
@@ -112,7 +112,7 @@ describe("the pieces", () => {
     const prev = { ...process.env };
     delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
     expect(adapterMissing("read", { sys: "sheets", what: "x" })).toBe("ناقصها ربط: Google Sheets");
-    expect(adapterMissing("read", { sys: "orders" })).toBeNull();
+    expect(adapterMissing("read", { sys: "email" })).toBeNull();
     const node = { id: "a", type: "step", label: "x", permission: "green", piece: "read", slots: { sys: "sheets", what: "المنتجات" }, executor: "system", assignee: "site" } as never;
     const plan = planPiece(node, { adapters: adapterSupports, missing: adapterMissing, jobAssignee: "gem" });
     expect(plan).toMatchObject({ mode: "handoff", assignee: "gem", reason: "ناقصها ربط: Google Sheets" });
