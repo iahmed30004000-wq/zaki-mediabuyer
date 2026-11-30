@@ -27,6 +27,7 @@
  *   alerts.send    every 5 min — every unsent danger/warning alert becomes a notice (a Notification row); the sender below takes it from there
  *   (notify)       every minute, no slot row — the ONE sender of notices: the phone (Firebase), Telegram when no phone can be reached, the bell; src/jobs/notify-dispatch.ts
  *   workflow.timeouts every 5 min — a workflow step «running» past its own timeout goes to the handoff queue (once each)
+ *   goals.eval     every hour at :25 — a goal that is behind says so once a day (a notice, or its task is asked for); LEGO · L8
  *   (watchdog)     every minute, no slot row (N-14): the site's one clock — asks for the runs of the jobs it wakes, writes «فاتت» and «انقطعت», src/jobs/watchdog.ts
  *   db.cleanup     Sunday from 04:00 — the tables that grow are trimmed (30 days of worker slots, 90 of tool-call audit rows, expired codes), src/jobs/cleanup.ts
  *   safety.month   the 1st at 06:00 — the account cap on Meta reset for the new month (waits for the owner)
@@ -77,6 +78,7 @@ import { syncReplies } from "../src/jobs/replies";
 import { repliesFromEnv } from "../src/adapters/replies";
 import { sendTelegram, telegramFromEnv } from "../src/adapters/telegram";
 import { sweepTimeouts } from "../src/server/step-exec";
+import { evaluateGoals } from "../src/server/goals";
 import { realDoorDeps, syncWorkspace } from "../src/server/workspace";
 import { runWatchdog } from "../src/jobs/watchdog";
 import { weeklyCleanup } from "../src/jobs/cleanup";
@@ -166,6 +168,7 @@ export async function tick(now = new Date()) {
   // v6 · P7: the alerts become notices (rows); the one sender below takes them to the phone / Telegram / the bell, so no key is required for this to run
   await runOnce("alerts.send", five, () => queueAlerts(now));
   await runOnce("workflow.timeouts", five, () => sweepTimeouts(now));
+  if (t.minute >= 25) await runOnce("goals.eval", `${t.date}T${t.hour}`, async () => ({ ...(await evaluateGoals(now)) }));
   await runOnce("workspace.sync", five, async () => {
     requireKeys("workspace");
     return syncWorkspace(realDoorDeps(), now);
