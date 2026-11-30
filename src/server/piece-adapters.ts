@@ -7,7 +7,8 @@
 import { addDays, ammanKey } from "@/core/dates";
 import { SET_KEYS } from "@/core/numbers";
 import { isMoneyKey } from "@/core/redact-money";
-import { compareNumbers, countItems, countPerSupported, dedupeItems, nameItems, splitItems, topBySupported, topItems, type Bag } from "@/core/run-bag";
+import { compareNumbers, countItems, countPerSupported, dedupeItems, filterItems, matchItems, nameItems, parseItemCond, splitByPerformance, splitItems, topBySupported, topItems, type Bag } from "@/core/run-bag";
+import { getRules } from "./rules";
 import { shortResult } from "@/core/piece-run";
 import type { Slots } from "@/core/pieces";
 import type { WfNode } from "@/core/workflow";
@@ -80,15 +81,28 @@ const calc: AdapterDef = {
   },
 };
 
-const COMPARE = ["مبارح", "آخر 7 أيام", "الأسبوع الماضي"];
+const COMPARE = ["مبارح", "آخر 7 أيام", "الأسبوع الماضي", "مرجع القواعد"];
+/** The number of the owner's campaign rules a metric is compared with («مرجع القواعد»): only the ones that mean the same thing. */
+const RULE_OF_METRIC: Record<string, (r: Awaited<ReturnType<typeof getRules>>["rules"]) => number | null> = {
+  costPerOrder: (r) => r.targetCost,
+  costPerConfirmed: (r) => r.scale.maxCost,
+};
 /** «قارن مع …»: the number «احسب» just found against yesterday, the average of the last 7 days, or the same day last week. Needs that number. */
 const compare: AdapterDef = {
+  // «مرجع القواعد» only for the numbers that have one (a metric with no rule number goes to someone)
   supports: (s) => COMPARE.includes(s.with ?? ""),
   run: async (c) => {
     const m = c.bag.metric;
     if (!m) return refuse("ما في رقم نقارنه — حط «احسب» قبلها");
     const today = ammanKey(c.now);
     const against = c.node.slots?.with ?? "";
+    if (against === "مرجع القواعد") {
+      const pick = RULE_OF_METRIC[m.key];
+      if (!pick) return refuse(`«${m.label ?? m.key}» ما إلها رقم بقواعد الحملات — قارنها بغير مرجع`);
+      const ref = pick((await getRules()).rules);
+      const out = compareNumbers(m.label ?? labelOf(m.key), m.value, ref, "مرجع القواعد");
+      return out.ok ? { ok: true, note: ref === null ? `${out.note.replace(/\(ناقص رقم.*\)/, "")}(المرجع مش مكتوب بقواعد الحملات)`.slice(0, 200) : out.note } : refuse(out.error);
+    }
     const then =
       against === "مبارح" ? await numberOf(m.key, addDays(today, -1), addDays(today, -1), c.now)
       : against === "الأسبوع الماضي" ? await numberOf(m.key, addDays(today, -7), addDays(today, -7), c.now)
@@ -103,16 +117,25 @@ const FLOW_ADD = new Set(["spend", "pixelPurchases", "ordersIn", "uniqueCustomer
 
 // ───────────────────────────── lists ─────────────────────────────
 
+const itemKeyOf = (i: import("@/core/run-bag").Item): string => String(i.id ?? i.key ?? i["اسم"] ?? i.name ?? i.title ?? i.text ?? JSON.stringify(i)).trim().toLowerCase();
 const needItems = (c: AdapterCtx) => (c.bag.items?.length ? null : refuse("ما في قائمة من القطعة اللي قبل"));
 
 const dedupe: AdapterDef = {
-  supports: (s) => s.against === "السجل" || s.against === "آخر 30 يوم",
+  supports: (s) => ["السجل", "آخر 30 يوم", "الشيت", "البنك"].includes(s.against ?? ""),
   run: async (c) => {
     const bad = needItems(c);
     if (bad) return bad;
+    // against a list a reader left (the sheet, the bank): its keys are what was done
+    const against = c.node.slots?.against ?? "";
+    if (against === "الشيت" || against === "البنك") {
+      const list = c.bag.lists?.[against];
+      if (!list) return refuse(`ما في قائمة «${against}» — اقراها بقطعة قبل هاي`);
+      const r = dedupeItems(c.bag.items!, new Set(list.map((i) => itemKeyOf(i))));
+      return r.ok ? { ok: true, note: r.note, bag: { ...c.bag, items: r.items! } } : refuse(r.error);
+    }
     const since = new Date(c.now.getTime() - (c.node.slots?.against === "آخر 30 يوم" ? 30 : 365) * 86_400_000);
     const past = await db.workflowRun.findMany({ where: { workflowId: c.workflowId, ref: { not: c.runRef }, startedAt: { gte: since } }, select: { bag: true }, take: 200 });
-    const { itemKey } = await import("@/core/run-bag");
+    const itemKey = itemKeyOf;
     const seen = new Set<string>();
     for (const r of past) for (const i of (r.bag as Bag | null)?.items ?? []) seen.add(itemKey(i));
     const r = dedupeItems(c.bag.items!, seen);
@@ -140,12 +163,29 @@ const count: AdapterDef = {
   },
 };
 
+/** What each one finished in the last thirty days, from the site's own records: the runs an agent logged as done, the tasks a person finished. Nobody on the list with nothing recorded is `null` (not known). */
+async function performanceOf(actors: readonly string[], now: Date): Promise<Record<string, number | null>> {
+  const since = new Date(now.getTime() - 30 * 86_400_000);
+  const [runs, tasks] = await Promise.all([db.workflowRun.findMany({ where: { status: "ok", startedAt: { gte: since } }, select: { doneBy: true }, take: 2000 }), db.task.findMany({ where: { status: "done", updatedAt: { gte: since } }, select: { assignee: true }, take: 2000 })]);
+  const out: Record<string, number | null> = {};
+  for (const a of actors) {
+    const n = runs.filter((r) => r.doneBy === a).length + tasks.filter((t) => t.assignee === a).length;
+    out[a] = n > 0 ? n : null;
+  }
+  return out;
+}
+
 const split: AdapterDef = {
-  supports: (s) => s.how === "بالتساوي" || s.how === "بالدور",
+  supports: (s) => ["بالتساوي", "بالدور", "حسب الأداء"].includes(s.how ?? ""),
   run: async (c) => {
     const bad = needItems(c);
     if (bad) return bad;
-    const r = splitItems(c.bag.items!, (c.node.slots?.actors ?? "").split(",").map((x) => x.trim()).filter(Boolean), c.node.slots?.how ?? "");
+    const who = (c.node.slots?.actors ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (c.node.slots?.how === "حسب الأداء") {
+      const p = splitByPerformance(c.bag.items!, who, await performanceOf(who, c.now));
+      return p.ok ? { ok: true, note: p.note, bag: { ...c.bag, items: p.items! } } : refuse(p.error);
+    }
+    const r = splitItems(c.bag.items!, who, c.node.slots?.how ?? "");
     return r.ok ? { ok: true, note: r.note, bag: { ...c.bag, items: r.items! } } : refuse(r.error);
   },
 };
@@ -160,7 +200,34 @@ const name: AdapterDef = {
   },
 };
 
-export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name };
+/** «خلّي بس اللي {شرط}» on the fields of the items the piece before left («score > 7», «السعر أقل من 5»). */
+const filter: AdapterDef = {
+  supports: (s) => parseItemCond(s.cond) !== null,
+  run: async (c) => {
+    const bad = needItems(c);
+    if (bad) return bad;
+    const cond = parseItemCond(c.node.slots?.cond);
+    if (!cond) return refuse("الشرط مش مفهوم");
+    const r = filterItems(c.bag.items!, cond);
+    return r.ok ? { ok: true, note: r.note, bag: { ...c.bag, items: r.items! } } : refuse(r.error);
+  },
+};
+
+/** «طابق مع {what}»: the items against the list a reader left under that name; each item is marked `matched`. */
+const match: AdapterDef = {
+  supports: (s) => !!s.what?.trim(),
+  run: async (c) => {
+    const bad = needItems(c);
+    if (bad) return bad;
+    const what = c.node.slots?.what ?? "";
+    const other = c.bag.lists?.[what] ?? c.bag.lists?.[Object.keys(c.bag.lists ?? {}).find((k) => k.toLowerCase() === what.toLowerCase()) ?? ""];
+    if (!other) return refuse(`ما في قائمة باسم «${what}» — اقراها بقطعة قبل هاي`);
+    const r = matchItems(c.bag.items!, other);
+    return r.ok ? { ok: true, note: r.note, bag: { ...c.bag, items: r.items! } } : refuse(r.error);
+  },
+};
+
+export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match };
 /** Can the site carry out this piece with these words? (An adapter exists and supports them.) */
 export const adapterSupports = (piece: string, slots?: Slots): boolean => {
   const a = ADAPTERS[piece];
