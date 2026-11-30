@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BREAK_ACTIONS, EVERYONE, RULE_SHAPES, type PieceContext } from "@/core/pieces";
-import { catchClock, type RuleCatchesLive } from "@/core/rule-catches";
+import type { RuleCatch } from "@/core/motion";
+import { FRESH_MS, catchClock, type RuleCatchesLive } from "@/core/rule-catches";
 import { findConflicts, validateRule, type RuleLike } from "@/core/sentence-rules";
-import { freshCatches } from "@/components/ui/motion/rules-motion";
 import { callJson } from "@/lib/call";
 import type { RuleView } from "@/server/sentence-rules";
 import { mapRules, ruleShapes, shapeSentence, startValue } from "../adapter-rules";
@@ -49,6 +49,17 @@ function useReducedMotion(): boolean {
   }, []);
   return r;
 }
+
+/**
+ * Which catches have just happened and not played yet, oldest first (the same rule as `freshCatches` of the site's motion kit, src/components/ui/motion/rules-motion.ts; src/lego does not import the kit, so it is kept here and a test holds the two equal).
+ */
+export const freshCatches = (all: readonly RuleCatch[], nowMs: number, played: ReadonlySet<string> = new Set()): RuleCatch[] =>
+  all
+    .filter((c) => {
+      const at = Date.parse(c.at);
+      return Number.isFinite(at) && nowMs - at <= FRESH_MS && at - nowMs <= FRESH_MS && !played.has(c.id);
+    })
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
 const like = (r: RuleView): RuleLike => ({
   id: r.id,

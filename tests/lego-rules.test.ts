@@ -318,6 +318,17 @@ describe("P3-3 · mapGoals", () => {
   });
 });
 
+describe("P3-3 · the live moves", () => {
+  it("freshCatches in the lego screen is the kit's, line for line", async () => {
+    const { freshCatches: mine } = await import("@/lego/rules/rules-screen");
+    const { freshCatches: kit } = await import("@/components/ui/motion/rules-motion");
+    const now = Date.parse("2026-11-30T10:00:00Z");
+    const all = [0, 5_000, 11_000, 13_000, -4_000].map((d, i) => ({ id: `c${i}`, rule: "r1", message: "m", at: new Date(now - d).toISOString() }));
+    expect(mine(all, now, new Set(["c1"]))).toEqual(kit(all, now, new Set(["c1"])));
+    expect(mine(all, now).map((c) => c.id)).toEqual(kit(all, now).map((c) => c.id));
+  });
+});
+
 describe("P3-3 · the screens render the mockup's markup", () => {
   it("the rules screen: the title, the live strip, the new-rule button, a card per rule with its chips, the counter and the switch", () => {
     const html = renderToStaticMarkup(createElement(LegoRulesScreen, { rules: [BAN, TIME], jobs: [], canEdit: true }));
