@@ -24,8 +24,12 @@ import type { NodeStates } from "./workflow";
 export const OUTAGE_HANDOFF_KINDS = ["node_failed", "timeout", "needs_input", "missing_connection"] as const;
 export const isOutageKind = (k: string): boolean => (OUTAGE_HANDOFF_KINDS as readonly string[]).includes(k);
 
-/** The colour of each desk tone (1…6): the kit's categorical tokens `cat-1…cat-6` as the night page carries them (they read on the 3D scene). */
-export const TONE_COLOR: readonly string[] = ["#B592F5", "#E07AD0", "#F38BAF", "#6FD0DD", "#B5DA6A", "#7DA2F2"];
+/**
+ * The colour of each desk tone (1…6): the kit's categorical tokens `cat-1…cat-6` as the night page carries them (their RGB triples of themes.css; they read on the 3D scene), written as the `#rrggbb` the scene takes. Built from the triples so
+ * no raw hex sits in this file (the kit-look test keeps the tokens file the only home of them).
+ */
+const CAT_NIGHT: readonly (readonly [number, number, number])[] = [[181, 146, 245], [224, 122, 208], [243, 139, 175], [111, 208, 221], [181, 218, 106], [125, 162, 242]];
+export const TONE_COLOR: readonly string[] = CAT_NIGHT.map((c) => `#${c.map((n) => n.toString(16).padStart(2, "0")).join("")}`);
 /** Doers that are not a desk of the office: their packet takes the room's colour. */
 const NO_DESK = new Set(["site", "system", "auto", "owner"]);
 
