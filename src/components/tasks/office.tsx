@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownUp, ChevronDown, Plus, RefreshCw } from "lucide-react";
@@ -11,6 +12,7 @@ import { OfficeRoom } from "@/components/ui/office-room";
 import { PIECE_ICONS } from "@/components/ui/piece-icons";
 import { Tap } from "@/components/ui/tap";
 import { searchDesks, type DeskView, type OfficeView, type Room } from "@/core/office";
+import type { WorldSnapshot } from "@/core/world";
 import { callJson } from "@/lib/call";
 import { buzz } from "@/lib/haptic";
 import { cn } from "@/lib/utils";
@@ -18,6 +20,9 @@ import { DeskOrderSheet } from "./desk-order-sheet";
 import { DeskSheet } from "./desk-sheet";
 import { NewDeskSheet } from "./new-desk-sheet";
 import { OfficeWall } from "./office-wall";
+
+/** The 3D world is loaded only in the browser (three.js is not part of the page until it is on it). */
+const World3D = dynamic(() => import("@/components/ui/world/world-3d").then((m) => m.World3D), { ssr: false, loading: () => <div className="-mx-2 grid h-40 place-items-center rounded-3xl bg-surface-2 text-base text-fg-muted">عم نجهّز المكتب…</div> });
 
 export const OFFICE_KEY = ["office"] as const;
 
@@ -56,7 +61,7 @@ const busy = (r: Room) => r.desks.filter((d) => d.state === "working" || d.state
  * two desks to a row, the people three. A tap on a desk opens its sheet. With more than twelve desks the rooms fold (the ones with something going on stay open), the silent desks sit at the end, and a search appears.
  * Pull down at the top to refresh. Everything is what the site saw; with nobody in the directory it says how to start.
  */
-export function Office({ initial, decisions, canEdit, live = true }: { initial: OfficeView; decisions?: React.ReactNode; canEdit: boolean; /** false: draw `initial` as it is and never ask (the sample on /dev/office) */ live?: boolean }) {
+export function Office({ initial, world = null, decisions, canEdit, live = true }: { initial: OfficeView; /** the world as the site says it now (the 3D map «وين كل واحد هلق»); null: not drawn */ world?: WorldSnapshot | null; decisions?: React.ReactNode; canEdit: boolean; /** false: draw `initial` as it is and never ask (the sample on /dev/office) */ live?: boolean }) {
   const { data: view = initial, refetch, isFetching, isError } = useOffice(initial, live);
   const [open, setOpen] = useState<DeskView | null>(null);
   const [adding, setAdding] = useState(false);
@@ -109,6 +114,13 @@ export function Office({ initial, decisions, canEdit, live = true }: { initial: 
       </ul>
 
       {decisions}
+
+      {world?.systems.length ? (
+        <section className="space-y-2" aria-label="وين كل واحد هلق" data-tour="world">
+          <h2 className="px-1.5 font-display text-xl font-extrabold">وين كل واحد هلق</h2>
+          <World3D initial={world} live={live} onDesk={(k) => setOpen(view.rooms.flatMap((r) => r.desks).find((d) => d.key === k) ?? null)} />
+        </section>
+      ) : null}
 
       {view.total === 0 ? (
         <div className="space-y-3 rounded-2xl border border-dashed border-border bg-surface-1 p-4">

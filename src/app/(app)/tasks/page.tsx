@@ -10,6 +10,7 @@ import { currentCaller, requirePage } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
 import { countInbox, loadInbox } from "@/server/inbox";
 import { loadOffice } from "@/server/office";
+import { loadWorldSnapshot } from "@/server/world-snapshot";
 
 export const metadata = { title: "المهام" };
 export const dynamic = "force-dynamic";
@@ -25,11 +26,13 @@ export default async function TasksPage() {
   const keys = me ? await taskKeysFor(me) : [];
   const [data, office, decisions, decisionCount] = await Promise.all([loadNow({ taskKeys: keys }), loadOffice(), me ? loadInbox(me, { limit: 3 }).catch(() => []) : Promise.resolve([]), me ? countInbox(me).catch(() => 0) : Promise.resolve(0)]);
   const owner = !!me && !me.demo && can(me.role, "owner_only");
+  const world = await loadWorldSnapshot(new Date(), office).catch(() => null);
   return (
     <div className="space-y-6">
       <LiveRefresh />
       <Office
         initial={office}
+        world={world}
         canEdit={owner}
         decisions={
           decisions.length ? (

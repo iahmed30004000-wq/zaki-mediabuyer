@@ -280,10 +280,12 @@ describe("the identity: the gold is the logo and the job number, nowhere else", 
     });
 
   it("no raw #RRGGBB outside the tokens file — except those two components and the contrast maths", () => {
-    const allowed = new Set(["src/lib/themes/palettes.ts", "src/lib/themes/contrast.ts", "src/components/ui/job-number.tsx", "src/components/ui/brand-mark.tsx"]);
+    const allowed = new Set(["src/lib/themes/palettes.ts", "src/lib/themes/contrast.ts", "src/components/ui/job-number.tsx", "src/components/ui/brand-mark.tsx", "src/core/world-map.ts"]);
+    // the 3D world draws a scene (lights, a sky, a rug) on canvases and meshes: its colours are the mockup's, not the screens' tokens (D111)
+    const world = "src/components/ui/world/";
     const bad = files(path.join(root, "src"))
       .map((f) => path.relative(root, f).split(path.sep).join("/"))
-      .filter((rel) => !allowed.has(rel) && /#[0-9A-Fa-f]{6}\b/.test(readFileSync(path.join(root, rel), "utf8")));
+      .filter((rel) => !allowed.has(rel) && !rel.startsWith(world) && /#[0-9A-Fa-f]{6}\b/.test(readFileSync(path.join(root, rel), "utf8")));
     expect(bad).toEqual([]);
   });
 
