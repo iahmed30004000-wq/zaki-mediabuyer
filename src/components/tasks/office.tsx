@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownUp, ChevronDown, Plus, RefreshCw } from "lucide-react";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Desk } from "@/components/ui/desk";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,10 @@ import { DeskOrderSheet } from "./desk-order-sheet";
 import { DeskSheet } from "./desk-sheet";
 import { NewDeskSheet } from "./new-desk-sheet";
 import { OfficeWall } from "./office-wall";
+import { WorldFlat } from "@/components/ui/world/world-flat";
+
+/** The 3D world is loaded only in the browser (three.js is not part of the page until it is on it). */
+const World3D = dynamic(() => import("@/components/ui/world/world-3d").then((m) => m.World3D), { ssr: false, loading: () => <div className="-mx-2 grid h-40 place-items-center rounded-3xl bg-surface-2 text-base text-fg-muted">عم نجهّز المكتب…</div> });
 
 export const OFFICE_KEY = ["office"] as const;
 
@@ -109,6 +114,13 @@ export function Office({ initial, decisions, canEdit, live = true }: { initial: 
       </ul>
 
       {decisions}
+
+      {view.world?.systems.length ? (
+        <section className="space-y-2" aria-label="وين كل واحد هلق" data-tour="world">
+          <h2 className="px-1.5 font-display text-xl font-extrabold">وين كل واحد هلق</h2>
+          <World3D systems={view.world.systems} fallback={<WorldFlat systems={view.world.systems} />} />
+        </section>
+      ) : null}
 
       {view.total === 0 ? (
         <div className="space-y-3 rounded-2xl border border-dashed border-border bg-surface-1 p-4">

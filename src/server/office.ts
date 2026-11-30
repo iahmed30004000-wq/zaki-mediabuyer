@@ -2,6 +2,7 @@
  * THE OFFICE, the server side (docs/lego/SPEC.md · L5): one query per table (whatever the number of desks), then `buildOffice` (pure) puts them together. What a desk says is what the site saw.
  */
 import { buildOffice, type OfficeView } from "@/core/office";
+import { worldSystems } from "@/core/world";
 import { isDemo } from "@/core/readiness";
 import { GraphSchema, type WfGraph } from "@/core/workflow";
 import { STARTER_SYSTEMS } from "@/core/pieces";
@@ -12,6 +13,18 @@ import { loadDirectory } from "./directory";
 const empty: WfGraph = { nodes: [], edges: [] };
 
 export async function loadOffice(now = new Date()): Promise<OfficeView> {
+  const view = await loadOfficeBase(now);
+  return { ...view, world: await loadWorld() };
+}
+
+/** The rooms of the world: the owner's active systems in the order he set (the starter list in the demo). */
+async function loadWorld() {
+  if (isDemo(process.env)) return { systems: worldSystems(STARTER_SYSTEMS) };
+  const rows = await db.systemRow.findMany({ where: { active: true }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { key: true, name: true, icon: true } });
+  return { systems: worldSystems(rows) };
+}
+
+async function loadOfficeBase(now: Date): Promise<OfficeView> {
   if (isDemo(process.env)) {
     // the demo has the team the code has always known and nothing going on: no invented work
     const dir = await loadDirectory({ includeInactive: true });

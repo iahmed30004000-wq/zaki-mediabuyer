@@ -3,6 +3,7 @@
  * nobody finished, the team's tasks) and this puts them together. A desk says ONLY what the site saw: a run's node state, an approval, a request somebody took, a call at the door (`lastSeenAt`), a reach an agent
  * reported — never a guess, never an example. A person's «جاهز» is not claimed: the site does not see a person's presence, so it says what he has on his board.
  */
+import type { WorldView } from "./world";
 import { actorOwnsAssignee } from "./handoff";
 import { AWAKE_WITHIN_MIN } from "./jobs-live";
 import { isPieceKey, pieceDef } from "./pieces";
@@ -157,6 +158,8 @@ export interface OfficeView {
   total: number;
   /** a big office: rooms fold, the silent go last, a search appears */
   big: boolean;
+  /** LEGO · W1: the owner's systems as rooms of the 3D world (set by the server loader; the pure builder leaves it out) */
+  world?: WorldView;
 }
 
 // ───────────────────────────── the words ─────────────────────────────
