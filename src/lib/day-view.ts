@@ -14,6 +14,7 @@ import { WORKDAY_START_HOUR, workdayBounds, workdayOf } from "@/core/timeline";
 import { SEED_WORKFLOWS } from "@/core/workflow";
 import { db } from "@/server/db";
 import { writeMode } from "@/meta/write";
+import { isDemo } from "@/core/readiness";
 
 export interface DayData {
   demo: boolean;
@@ -39,7 +40,7 @@ export async function loadDay(day: string, now = new Date(), opts: { workday?: b
   const state = opts.workday ? dayState(day, new Date(now.getTime() - WORKDAY_START_HOUR * 3_600_000)) : dayState(day, now);
   const planFrom = state === "today" ? now : from;
   const planning = state !== "past";
-  const demo = process.env.MOCK_MODE === "1";
+  const demo = isDemo(process.env);
   const iso = (d: Date | null) => (d ?? from).toISOString();
   const metaLive = writeMode() === "live";
 

@@ -11,6 +11,7 @@ import { spendConverter } from "@/server/money";
 import { lastOmsSync, omsStale } from "@/jobs/oms-health";
 import { DEMO, type Account, type CampaignRow, type Counts, type Dataset, type Product, type RowStatus } from "@/lib/mock/data";
 import { forViewer } from "@/server/redact";
+import { isDemo } from "@/core/readiness";
 
 const CONFIRMED = new Set(["confirmed", "shipped", "delivered", "returned"]);
 const SHIPPED = new Set(["shipped", "delivered", "returned"]);
@@ -32,7 +33,7 @@ export function toProduct(p: { productCode: string; name: string; market: string
 }
 
 async function loadDatasetRaw(days = 7, now = new Date()): Promise<Dataset> {
-  if (process.env.MOCK_MODE === "1") return DEMO;
+  if (isDemo(process.env)) return DEMO;
   const since = new Date(now.getTime() - days * 86_400_000);
 
   // The OMS answers once an hour at most; when its last real answer is over 3 h old, nothing here may say «حقيقي».

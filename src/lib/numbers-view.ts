@@ -22,6 +22,7 @@ import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { forViewer } from "@/server/redact";
 import { loadRates } from "@/server/money";
+import { isDemo } from "@/core/readiness";
 
 const LEVELS = ["ad", "adset", "campaign"] as const;
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -274,7 +275,7 @@ export interface NumbersQuery {
 async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<NumbersData> {
   const range = parseRange(q, now);
   const market = isMarket(q.market) ? q.market : null;
-  if (process.env.MOCK_MODE === "1") return demoNumbers(range, market);
+  if (isDemo(process.env)) return demoNumbers(range, market);
 
   const prevW = previousRange(range);
   const baseW = baselineWindow(range);
@@ -341,7 +342,7 @@ export async function loadSeriesMany(keys: readonly MetricKey[], opts: { days?: 
   const days = opts.days ?? SERIES_DAYS;
   const to = addDays(ammanKey(now), -1);
   const out = Object.fromEntries(METRIC_KEYS.map((k) => [k, [] as (number | null)[]])) as Record<MetricKey, (number | null)[]>;
-  if (process.env.MOCK_MODE === "1") {
+  if (isDemo(process.env)) {
     for (const k of keys) out[k] = demoSeries(k, to, days, now);
     return forViewer(out);
   }

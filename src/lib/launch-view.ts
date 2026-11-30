@@ -12,6 +12,7 @@ import { missingRateText } from "@/core/currency";
 import { spendConverter } from "@/server/money";
 import { capiHealth } from "@/core/capi";
 import { ACCOUNT_STATUS_AR, type AttributionHealth } from "@/core/account-safety";
+import { isDemo } from "@/core/readiness";
 
 export interface LaunchOptions {
   /** false = the demo: the wizard shows everything but nothing is proposed */
@@ -28,7 +29,7 @@ export interface LaunchOptions {
 }
 
 export async function loadLaunchOptions(): Promise<LaunchOptions> {
-  if (process.env.MOCK_MODE === "1") {
+  if (isDemo(process.env)) {
     return {
       live: false,
       products: PRODUCTS.map((p) => ({ code: p.code, name: p.name, market: p.market, tOrder: targetsOf(p).tOrder, estimated: targetsOf(p).estimated, stockDays: p.stockDays })),
@@ -79,7 +80,7 @@ export interface ExperimentView {
 
 /** Every test with its arms read from the truth: spend from Meta's archive, orders from the OMS (mature confirmed only). */
 export async function loadExperiments(): Promise<ExperimentView[]> {
-  if (process.env.MOCK_MODE === "1") return [];
+  if (isDemo(process.env)) return [];
   const rows = await db.experiment.findMany({ orderBy: { createdAt: "desc" }, take: 30 });
   const now = new Date();
   return Promise.all(
@@ -139,7 +140,7 @@ export interface DataHealthView {
 }
 
 export async function loadDataHealth(): Promise<DataHealthView | null> {
-  if (process.env.MOCK_MODE === "1") return null;
+  if (isDemo(process.env)) return null;
   const since = new Date(Date.now() - 7 * 86_400_000);
   const counts = Object.fromEntries((await db.capiEvent.groupBy({ by: ["state"], _count: true, where: { createdAt: { gte: since } } })).map((g) => [g.state, g._count]));
   const report = await db.report.findFirst({ where: { kind: "attribution" }, orderBy: { forDate: "desc" } });
@@ -166,7 +167,7 @@ export interface SafetyView {
 }
 
 export async function loadSafety(): Promise<SafetyView[] | null> {
-  if (process.env.MOCK_MODE === "1") return null;
+  if (isDemo(process.env)) return null;
   const accounts = await db.adAccount.findMany({ orderBy: { name: "asc" } });
   return Promise.all(
     accounts.map(async (a) => {
@@ -198,7 +199,7 @@ const KIND_LABEL: Record<string, string> = { morning: "الصباحي", weekly: 
 
 /** The report archive, the week's plan (M03) and the lessons log (T5.3) — real rows only. */
 export async function loadReportsView(selectedId?: string): Promise<ReportsView | null> {
-  if (process.env.MOCK_MODE === "1") return null;
+  if (isDemo(process.env)) return null;
   const day = (d: Date) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "UTC", weekday: "long", day: "numeric", month: "numeric" }).format(d);
   const rows = await db.report.findMany({ where: { kind: { in: ["morning", "weekly", "monthly"] }, empty: false }, orderBy: [{ forDate: "desc" }, { kind: "asc" }], take: 14 });
   const archive = rows.map((r) => ({ id: r.id, kind: r.kind, label: `${KIND_LABEL[r.kind] ?? r.kind} — ${day(r.forDate)}`, sent: !!r.sentAt }));

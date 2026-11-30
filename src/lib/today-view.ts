@@ -24,6 +24,7 @@ import { getSetting } from "@/server/settings";
 import { listTasks, type TaskView } from "@/server/tasks";
 import { forViewer } from "@/server/redact";
 import { loadProductMarkets, spendConverter } from "@/server/money";
+import { isDemo } from "@/core/readiness";
 
 const DAY = 86_400_000;
 /** The Amman day of an instant, as the UTC midnight of its date (the same number a spend row's date has). */
@@ -76,7 +77,7 @@ const DEMO: TodayView = {
 };
 
 async function loadTodayRaw(now = new Date()): Promise<TodayView> {
-  if (process.env.MOCK_MODE === "1") return DEMO;
+  if (isDemo(process.env)) return DEMO;
 
   const rules = readRules(await getSetting("campaign.rules"));
   const fx = Number(await getSetting("economics.fx_fee"));
@@ -267,7 +268,7 @@ async function morningOf(now: Date, awake: boolean): Promise<MorningCard | null>
 
 /** Just the «صباح الخير» card — for the page's header, whichever tab is open. */
 async function loadMorningRaw(now = new Date()): Promise<MorningCard | null> {
-  if (process.env.MOCK_MODE === "1") return null;
+  if (isDemo(process.env)) return null;
   const mode = await currentMode(now);
   return morningOf(now, mode.mode === "awake");
 }

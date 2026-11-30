@@ -6,9 +6,10 @@ import { isValidCron, nextRuns } from "@/core/cron";
 import { SEED_JOB_META } from "@/core/jobs";
 import { SEED_WORKFLOWS, assigneeOfExecutor } from "@/core/workflow";
 import { listWorkflows, type WorkflowCard } from "@/server/workflows";
+import { isDemo } from "@/core/readiness";
 
 export async function loadWorkflowCards(now = new Date()): Promise<{ cards: WorkflowCard[]; demo: boolean }> {
-  if (process.env.MOCK_MODE !== "1") return { cards: await listWorkflows(now), demo: false };
+  if (!isDemo(process.env)) return { cards: await listWorkflows(now), demo: false };
   return {
     demo: true,
     cards: SEED_WORKFLOWS.map((s) => ({

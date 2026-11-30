@@ -65,6 +65,8 @@ export const DEFAULT_SETTINGS = {
   /** v3 · K — the owner's boards and fields of the team's tasks over the built-in ones (src/core/customize.ts); v6 · P8 (Q5): the pages and buttons it used to hold are no longer drawn */
   "ui.config": emptyUi() as UiConfig,
   /** v5 · P9 — the limits for the flags beside a team member (src/core/ops.ts). Empty until the owner writes them: no limit = no flag */
+  /** LEGO PARITY P5 · D115 — «وضع التجربة»: sample numbers and examples. OFF unless the owner switches it on; on a production server nothing else turns it on (src/server/demo.ts) */
+  "demo.enabled": false as boolean,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null },
 } as const;
 

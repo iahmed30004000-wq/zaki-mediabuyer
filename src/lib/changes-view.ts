@@ -5,6 +5,7 @@
 import { db } from "@/server/db";
 import { reachedMeta } from "@/core/reached-meta";
 import { CHANGES, type ChangeSet } from "@/lib/mock/data";
+import { isDemo } from "@/core/readiness";
 
 const BY: Record<string, string> = { rule: "قاعدة", agent: "وكيل", user: "إنت", kill_switch: "الإيقاف الكامل", telegram: "تيليجرام" };
 const RULE_AR: Record<string, string> = {
@@ -42,7 +43,7 @@ export function changeViewState(state: string): ChangeViewState {
 }
 
 export async function loadChanges(): Promise<ChangeView[]> {
-  if (process.env.MOCK_MODE === "1") return CHANGES.map((c) => ({ ...c, reached: false, live: false }));
+  if (isDemo(process.env)) return CHANGES.map((c) => ({ ...c, reached: false, live: false }));
   const rows = await db.changeSet.findMany({ where: { state: { notIn: ["draft"] } }, include: { items: true }, orderBy: { createdAt: "desc" }, take: 60 });
   return rows.map((r) => ({
     id: r.id,
