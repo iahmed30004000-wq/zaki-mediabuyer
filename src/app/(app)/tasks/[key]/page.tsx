@@ -76,15 +76,6 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
-      {canControl && !card.recipe ? (
-        <div className="flex flex-wrap items-end gap-4">
-          {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
-          <TryRun jobKey={job.key} enabled={job.enabled} />
-        </div>
-      ) : null}
-      {days && (owner || days.week) ? (
-        <WeekStrip jobKey={job.key} week={days.week} today={ammanKey(now)} canEdit={owner} steps={stepOrder(card.graph).filter((n) => n.type !== "trigger" && !n.disabled).map((n) => n.label)} />
-      ) : null}
       <LegoRoot>
         <TaskPage
           data={data}
@@ -110,6 +101,16 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
           nowIso={now.toISOString()}
         />
       </LegoRoot>
+      {/* the old settings (who thinks, a one-off try, the days) come AFTER the builder: the pieces are the page, the title bar with «رجوع» is its top */}
+      {canControl && !card.recipe ? (
+        <div className="flex flex-wrap items-end gap-4">
+          {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
+          <TryRun jobKey={job.key} enabled={job.enabled} />
+        </div>
+      ) : null}
+      {days && (owner || days.week) ? (
+        <WeekStrip jobKey={job.key} week={days.week} today={ammanKey(now)} canEdit={owner} steps={stepOrder(card.graph).filter((n) => n.type !== "trigger" && !n.disabled).map((n) => n.label)} />
+      ) : null}
       {orders.length || owner || canControl ? <OrdersSection orders={orders} scope={{ domain: job.domain, jobKeys: [job.key] }} canCreate={canControl} canEnd={owner} /> : null}
       <details className="rounded-2xl border border-border bg-surface-1 px-4 py-3">
         <summary className="min-h-11 cursor-pointer text-base font-bold text-fg">تفاصيل المهمة</summary>

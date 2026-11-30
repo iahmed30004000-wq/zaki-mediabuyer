@@ -21,7 +21,7 @@ function loadRang(): Set<string> {
 }
 
 /**
- * The open app, ringing: every minute (only while the page is visible) it asks what waits for the owner. A 🔴 request
+ * Lives in the page column's banner slot (src/app/(app)/layout.tsx), IN the flow: a strip fixed over the page hid its title bar, the «رجوع» and the «⋯» of a task. The open app, ringing: every minute (only while the page is visible) it asks what waits for the owner. A 🔴 request
  * that has not rung yet — while he is awake — takes the whole screen with the ringtone and the vibration for up to 60
  * seconds; then it stays as a «missed call» banner until he answers. A 🟠 one is a banner. A 🟡 one is never shown here.
  * When he is asleep nothing rings (the server says so: `mode`). This is the in-app half; the native wrapper adds the
@@ -90,7 +90,7 @@ export function ApprovalRinger() {
   const first = waiting[0];
   if (!first || pathname.startsWith("/inbox")) return null;
   return (
-    <div className="fixed inset-x-3 top-[4.75rem] z-40 mx-auto flex max-w-md items-center gap-3 rounded-xl border border-warn/40 bg-surface-1 px-3 py-2 shadow-card md:top-[4.75rem]">
+    <div className="mx-auto my-3 flex w-[calc(100%-1.5rem)] max-w-md items-center gap-3 rounded-xl border border-warn/40 bg-surface-1 px-3 py-2 shadow-card">
       <PhoneMissed className="size-5 shrink-0 text-warn" />
       <Tap type="button" onClick={() => setRing({ approval: first, ringing: false })} className="min-w-0 flex-1 text-start text-sm">
         <span className="block truncate font-medium text-fg">{waiting.length > 1 ? `${waiting.length} موافقات بانتظارك` : `بانتظارك: ${first.title}`}</span>

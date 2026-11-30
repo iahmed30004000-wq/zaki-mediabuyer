@@ -105,9 +105,10 @@ export function TaskSheets({
   const finish = (r: Outcome, after?: () => void) => {
     toast(r.message);
     if (!r.ok) return;
+    // a sheet that sends the person to another page does NOT close first: closing goes «back» over the sheet's history entry, and that Back beat the push and cancelled it (copy, archive and delete stayed on the old page)
+    if (after) return after();
     onClose();
-    if (after) after();
-    else if (r.refresh) router.refresh();
+    if (r.refresh) router.refresh();
   };
   const act = async (f: () => Promise<Outcome>, after?: () => void) => {
     if (busy) return;
@@ -128,7 +129,7 @@ export function TaskSheets({
           {owner ? <Row ic="clock" label="غيّر الوقت" sub={startText} onClick={() => { onClose(); onTime(); }} /> : null}
           {owner ? <Row ic={enabled ? "pause" : "play"} label={enabled ? "وقّفها مؤقتاً" : "شغّلها"} sub={enabled ? "بتضل محفوظة وما بتشتغل لحد ما ترجّعها" : "بترجع تشتغل على وقتها"} onClick={() => void act(() => setEnabled(jobKey, !enabled))} /> : null}
           {canControl ? <Row ic="rocket" label="شغّلها هلق" sub="بتنطلب من اللي بينفّذها" onClick={() => void act(() => runNow(jobKey))} /> : null}
-          {owner ? <Row ic="copy" label="انسخها" sub="نسخة تانية تعدّل عليها" onClick={() => void (async () => { if (busy) return; setBusy(true); try { const r = await copyJob(jobKey, name); finish(r, () => (r.key ? router.push(`/tasks/${encodeURIComponent(r.key)}`) : router.refresh())); } finally { setBusy(false); } })()} /> : null}
+          {owner ? <Row ic="copy" label="انسخها" sub="نسخة تانية تعدّل عليها" onClick={() => void (async () => { if (busy) return; setBusy(true); try { const r = await copyJob(jobKey, name); finish(r, r.key ? () => router.push(`/tasks/${encodeURIComponent(r.key!)}`) : undefined); } finally { setBusy(false); } })()} /> : null}
           {owner ? <Row ic="stack" label="النسخ السابقة" sub="كل حفظ للقطع نسخة جديدة" onClick={() => go("versions")} /> : null}
           <Row ic="shield-check" label="القواعد اللي بتنطبق" sub={`${rules.length} قاعدة`} onClick={() => go("rules")} />
           <Row ic="receipt" label="كل التشغيلات والنتائج" sub="اللي قالته كل مرة اشتغلت فيها" href={`/tasks/results?job=${enc}`} />

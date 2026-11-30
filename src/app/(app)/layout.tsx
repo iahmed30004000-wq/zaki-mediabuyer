@@ -46,18 +46,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           data={{ places: ROLE_PLACES[me.role], inbox, caps: capabilitiesOf(me.role), settings: can(me.role, "settings.view"), signedIn: !me.demo, roleLabel: ROLE_AR[me.role] }}
           stop={can(me.role, "ads.pause") ? <KillSwitch compact accounts={accounts} /> : null}
           banner={
-            isDemo(process.env) ? (
-              <p role="status" className="border-b border-warn/30 bg-warn/10 px-4 py-1.5 text-center text-sm font-semibold text-warn">
-                وضع تجريبي — الأرقام أمثلة
-              </p>
-            ) : null
+            <>
+              {isDemo(process.env) ? (
+                <p role="status" className="border-b border-warn/30 bg-warn/10 px-4 py-1.5 text-center text-sm font-semibold text-warn">
+                  وضع تجريبي — الأرقام أمثلة
+                </p>
+              ) : null}
+              {can(me.role, "inbox.view") ? <ApprovalRinger /> : null}
+            </>
           }
         >
           {body}
         </LegoShell>
         {!me || can(me.role, "assistant.use") ? <Consultant /> : null}
         <CommandPalette />
-        <ApprovalRinger />
         <PushRefresh />
         <TourListener />
         <EditPanel />

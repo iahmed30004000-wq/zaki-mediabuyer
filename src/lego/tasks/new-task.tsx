@@ -42,7 +42,7 @@ export function NewTaskSheet({ open, onClose, data, T }: { open: boolean; onClos
 
   const leave = (draft: JobDraft) => {
     if (!leaveJobDraft(draft)) return toast("المتصفح ما سمح بنقل المسودة");
-    onClose();
+    // no onClose() first: closing a sheet goes Back over its history entry and that cancelled the push; the page leaves and the sheet goes with it
     router.push(`/tasks/new${FROM_ASSISTANT}`);
   };
 
@@ -103,7 +103,7 @@ export function NewTaskSheet({ open, onClose, data, T }: { open: boolean; onClos
         ))}
       </div>
       <div className="sep">أو</div>
-      <button type="button" className="btn w full" onClick={() => { onClose(); router.push("/tasks/new"); }}>
+      <button type="button" className="btn w full" onClick={() => router.push("/tasks/new")}>
         ابدأ فاضي
       </button>
     </LegoSheet>
