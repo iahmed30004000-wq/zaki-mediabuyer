@@ -8,6 +8,8 @@ export interface Bag {
   items?: Item[];
   /** the last number a «احسب» found: its key and value (null: not known) */
   metric?: { key: string; value: number | null; label?: string };
+  /** LEGO · L15: the piece held back by a rule's time window — the site lets it go when the window opens */
+  hold?: { node: string; rule?: string };
 }
 
 export const MAX_ITEMS = 200;
@@ -34,7 +36,8 @@ export function cleanItems(raw: unknown): Item[] {
 export const cleanBag = (raw: unknown): Bag => {
   const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const m = b.metric as { key?: unknown; value?: unknown; label?: unknown } | undefined;
-  return { ...(Array.isArray(b.items) ? { items: cleanItems(b.items) } : {}), ...(m && typeof m.key === "string" ? { metric: { key: m.key, value: typeof m.value === "number" && Number.isFinite(m.value) ? m.value : null, ...(typeof m.label === "string" ? { label: m.label } : {}) } } : {}) };
+  const hold = b.hold as { node?: unknown; rule?: unknown } | undefined;
+  return { ...(Array.isArray(b.items) ? { items: cleanItems(b.items) } : {}), ...(hold && typeof hold.node === "string" ? { hold: { node: hold.node.slice(0, 40), ...(typeof hold.rule === "string" ? { rule: hold.rule.slice(0, 200) } : {}) } } : {}), ...(m && typeof m.key === "string" ? { metric: { key: m.key, value: typeof m.value === "number" && Number.isFinite(m.value) ? m.value : null, ...(typeof m.label === "string" ? { label: m.label } : {}) } } : {}) };
 };
 
 /** What identifies an item: its `id`, else `key`, else its name/title/text, else all its fields. */

@@ -19,6 +19,7 @@ import { loadJob } from "./job-map";
 import { ADAPTERS, adapterSupports } from "./piece-adapters";
 import { cleanBag, type Bag } from "@/core/run-bag";
 import { openApprovalGate } from "./approval-gate";
+import { applyBreach, enforceRepeats, timeCheck } from "./run-rules";
 import { listSentenceRules } from "./sentence-rules";
 import { UnknownJob, logRun } from "./workflows";
 
@@ -218,12 +219,33 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
     );
   };
 
+  // LEGO · L15: a rule's time window holds a piece back until it opens (the worker lets it go); the rule's own answer happens when it is broken
+  const meetsRules = async (step: PlanStep): Promise<"go" | "skipped" | "left"> => {
+    const tc = timeCheck(sentenceRules, step.node, key, d.now());
+    if (!tc) return "go";
+    const o = await applyBreach(tc.breach!, { wf, node: step.node, ref, why: tc.why!, ...(tc.rule ? { rule: tc.rule } : {}), now: d.now() });
+    return o === "skipped" ? "skipped" : o === "continued" ? "go" : "left";
+  };
   for (const step of mine) {
+    const gate = await meetsRules(step);
+    if (gate === "skipped") {
+      ran.push({ id: step.node.id, label: step.node.label, status: "done", note: "اتخطّت بقاعدة" });
+      continue;
+    }
+    if (gate === "left") return { ref, status: "waiting", ran, handedOver: { id: step.node.id, label: step.node.label, why: "وقفت بقاعدة" } };
     await logRun({ job: key, ref, node: { id: step.node.id, status: "running" } }, actor, "ui", d.now());
     const r = await runStep(step, { workflow: key, runRef: ref, node: step.node }, wf.name, d, { prev, bag, workflowId: wf.id });
     if (r.ok) {
       if (r.bag) {
         bag = r.bag;
+        // «ممنوع يتكرر»: the items this piece leaves are checked against what was done before inside the period
+        if (r.bag.items) {
+          const e = await enforceRepeats(wf, step.node, ref, r.bag.items, sentenceRules, d.now());
+          if (e.note) {
+            bag = { ...bag, items: e.items };
+            r.note = `${r.note} · ${e.note}`.slice(0, 200);
+          }
+        }
         await db.workflowRun.updateMany({ where: { workflowId: wf.id, ref }, data: { bag: bag as never } });
       }
       prev = shortResult(r.note) ?? prev;
@@ -239,6 +261,11 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   }
 
   const next = plan[mine.length];
+  if (next) {
+    const gate = await meetsRules(next);
+    if (gate === "skipped") return await executeWorkflow(key, actor, d, { ref, resume: true });
+    if (gate === "left") return { ref, status: "waiting", ran, handedOver: { id: next.node.id, label: next.node.label, why: "وقفت بقاعدة" } };
+  }
   // LEGO · L12: an approval piece is a real decision — the same card with its two buttons; the run waits on it and the owner's answer goes on or stops
   if (next?.node.piece === "approve") {
     await openApprovalGate(wf, next.node, ref, actor, d.now());

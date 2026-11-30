@@ -17,6 +17,7 @@ import { refuseIfPrivate } from "@/core/push-rows";
 import { stringsIn } from "@/core/lego-push";
 import { cleanBag, cleanItems } from "@/core/run-bag";
 import { cutLinkFor } from "./reach-guard";
+import { enforceRepeats, loadRuleLikes } from "./run-rules";
 import { isTerminalRun, nodeStatusOnComplete, statusOnComplete } from "@/core/run-state";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
 import { audit, type Actor } from "./audit";
@@ -376,7 +377,11 @@ export async function completeHandoff(id: string, input: HandoffCompleteT, by: s
   await audit(actor, "handoff.complete", { type: "handoff", id }, { after: { by, runStatus: status ?? "unchanged" } });
   // LEGO · L10: the list the piece leaves for the next one (short items, no customer data) is kept with the run
   if (input.items?.length && found?.run) {
-    await db.workflowRun.update({ where: { id: found.run.id }, data: { bag: { ...cleanBag(found.run.bag), items: cleanItems(input.items) } as never } });
+    // «ممنوع يتكرر»: what the agent leaves is checked against what was done before inside the period (the repeats go; the rule's own answer happens)
+    const wfRow = await db.workflow.findUnique({ where: { key: done.workflowKey }, select: { id: true, key: true, name: true } });
+    const rules = wfRow ? await loadRuleLikes() : [];
+    const e = wfRow && done.nodeId ? await enforceRepeats(wfRow, { id: done.nodeId, label: done.title }, found.run.ref, cleanItems(input.items), rules, now) : { items: cleanItems(input.items), note: null };
+    await db.workflowRun.update({ where: { id: found.run.id }, data: { bag: { ...cleanBag(found.run.bag), items: e.items } as never } });
   }
   // LEGO · L9: a piece of a run the site started is done by somebody else — the site goes on with the rest of the chain (a dynamic import: step-exec uses this file)
   if (done.runRef && done.nodeId && done.workflowKey && nodeStatus === "done") {
