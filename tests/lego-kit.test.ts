@@ -72,7 +72,7 @@ describe("Piece — every state", () => {
   it("the verb is heavy; an off piece fades and strikes its verb; done and stopped carry their one-line result", () => {
     expect(piece("resting")).toContain("font-extrabold");
     expect(piece("off")).toContain("line-through");
-    expect(piece("off")).toContain("opacity-60");
+    expect(piece("off")).toContain("saturate-0");
     expect(piece("done", { result: "قرا 12 طلب" })).toContain("قرا 12 طلب");
     expect(piece("stopped", { result: "النظام ما رد" })).toContain("النظام ما رد");
     // a resting piece shows no result even if one is given (a result belongs to a run that happened)

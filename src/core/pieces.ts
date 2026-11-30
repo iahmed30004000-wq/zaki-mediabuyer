@@ -934,6 +934,9 @@ export function pieceBlurb(key: string): string {
   return def.sentence.replace(/\{\w+\}/g, "…").replace(/\s+/g, " ").trim();
 }
 
+/** A piece's name for a tile (the tray, «شو بعدها؟»): its verb without the word that waits for a chip («ابعت رسالة لـ» → «ابعت رسالة», «حدّث الكرت:» → «حدّث الكرت»). */
+export const pieceTitle = (key: string): string => pieceVerb(key).replace(/[:：]\s*$/, "").replace(/\s+[لبك]ـ?$/, "").trim();
+
 /** The name of the family a piece is in, for a screen reader. */
 export const familyName = (key: FamilyKey | "start" | "legacy"): string => (key === "start" ? "إيمتى" : key === "legacy" ? "نص حر" : familyOf(key).name);
 

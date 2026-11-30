@@ -23,6 +23,7 @@ import {
   pieceContext,
   pieceDef,
   pieceVerb,
+  pieceTitle,
   sentenceSegments,
   suggestNext,
   validatePiece,
@@ -228,7 +229,7 @@ export function PieceBuilder({
     const prev = (selected !== null ? list[selected] : list[list.length - 1])?.piece ?? null;
     return suggestNext(prev, { capabilities: caps }).map((key) => {
       const d = pieceDef(key)!;
-      return { key, family: d.family as FamilyKey, icon: PIECE_ICONS[d.icon]!, verb: pieceVerb(key) };
+      return { key, family: d.family as FamilyKey, icon: PIECE_ICONS[d.icon]!, verb: pieceTitle(key) };
     });
   }, [list, selected, caps]);
 
