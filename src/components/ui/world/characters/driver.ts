@@ -6,13 +6,25 @@ import * as THREE from "three";
 import { spotIn, wx, wz } from "@/core/world-map";
 import { newWalker, stepWalker } from "@/core/world-walk";
 import type { WorldDeskView } from "@/core/world";
+import { makeBubble } from "./bubble";
+import { makeNameTag, type NameTag } from "./nametag";
 import { FACTORIES } from "./index";
-import type { CharHandle, WorldContext } from "../types";
+import type { Bubble } from "./bubble";
+import type { CharHandle, Pose, WorldContext } from "../types";
 
+/** The name tag and the bubble the driver gives a rig that does not draw its own (the 3D models; the picture characters carry theirs). */
+interface Label {
+  tag: NameTag;
+  bubble: Bubble;
+  key: string;
+}
+
+const nameKey = (d: WorldDeskView) => `${d.name}|${d.logoUrl ?? ""}`;
 const sigOf = (d: WorldDeskView) => [d.kind, d.preset, d.avatarUrl, d.logoUrl, d.fem, d.off, d.name, d.tone].join("|");
 
 export function createDriver(ctx: WorldContext) {
   const sigs = new Map<string, string>();
+  const labels = new Map<string, Label>();
   const building = new Set<string>();
   let order = 0;
   const homeIndex = new Map<string, number>();
@@ -23,6 +35,10 @@ export function createDriver(ctx: WorldContext) {
     ctx.scene.remove(c.rig.object);
     const i = ctx.hits.indexOf(c.rig.hit);
     if (i >= 0) ctx.hits.splice(i, 1);
+    const lab = labels.get(key);
+    lab?.tag.dispose?.();
+    lab?.bubble.dispose?.();
+    labels.delete(key);
     c.rig.dispose();
     delete ctx.chars[key];
     sigs.delete(key);
@@ -51,6 +67,14 @@ export function createDriver(ctx: WorldContext) {
         rig.hit.userData = { ...rig.hit.userData, k: d.key };
         ctx.hits.push(rig.hit);
         ctx.scene.add(rig.object);
+        if (f?.id !== "billboard") {
+          const tag = await makeNameTag(now);
+          tag.sprite.position.y = rig.height + 0.45;
+          const bubble = makeBubble(0.8);
+          bubble.sprite.position.y = rig.height + 1.1;
+          rig.object.add(tag.sprite, bubble.sprite);
+          labels.set(d.key, { tag, bubble, key: nameKey(now) });
+        }
         const h: CharHandle = { key: d.key, rig, walker };
         ctx.chars[d.key] = h;
         sigs.set(d.key, sigOf(now));
@@ -83,19 +107,31 @@ export function createDriver(ctx: WorldContext) {
       c.rig.object.rotation.y += d * Math.min(1, dt * (moving ? 10 : 4));
       c.rig.object.position.set(x, 0.3, z);
       last.set(c.key, { x, z, ry });
+      const lab = labels.get(c.key);
+      if (lab) {
+        const nk = nameKey(desk);
+        if (nk !== lab.key) {
+          lab.key = nk;
+          void lab.tag.refresh(desk);
+        }
+      }
+      const bubble: Pose["bubble"] =
+        w.phase === "blocked" ? { kind: "bad", icon: null, text: "مسكّر!" } : w.phase === "work" && w.at !== "home" ? { kind: "work", icon: desk.icon, text: desk.line.slice(0, 18) } : null;
+      lab?.bubble.set(bubble, ctx.opts.iconSvg);
       c.rig.update({
         phase: w.phase,
         moving,
         t: ctx.time,
         dt,
         desk,
-        bubble: w.phase === "blocked" ? { kind: "bad", icon: null, text: "مسكّر!" } : w.phase === "work" && w.at !== "home" ? { kind: "work", icon: desk.icon, text: desk.line.slice(0, 18) } : null,
+        bubble,
       });
     }
   }
 
   function dispose(): void {
     for (const k of Object.keys(ctx.chars)) remove(k);
+    labels.clear();
     last.clear();
     void THREE;
   }

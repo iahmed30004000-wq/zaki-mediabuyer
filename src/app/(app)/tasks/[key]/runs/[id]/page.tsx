@@ -9,6 +9,7 @@ import { BackLink } from "@/components/ui/back-link";
 import { ButtonLink } from "@/components/ui/button-link";
 import { JobNumber } from "@/components/ui/job-number";
 import { RunSteps } from "@/components/ui/run-steps";
+import { pieceDef } from "@/core/pieces";
 import { SectionTitle } from "@/components/ui/section-title";
 import { StateWord } from "@/components/ui/state-word";
 import { timeOf } from "@/core/day";
@@ -41,8 +42,10 @@ export default async function TaskRunPage({ params: paramsP }: { params: Promise
   const approvals = new Map(data.approvals.map((a) => [a.nodeId, a]));
   const rows = data.steps.map((s) => {
     const a = s.approvalId ? approvals.get(s.id) : null;
+    const icon = pieceDef(job.graph.nodes.find((n) => n.id === s.id)?.piece)?.icon ?? null;
     return {
       id: s.id,
+      icon,
       lamp: s.lamp,
       ...(s.inferred ? { inferred: true } : {}),
       n: s.n,

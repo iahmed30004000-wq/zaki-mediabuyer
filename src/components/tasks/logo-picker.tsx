@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import type { WorldAppearanceInput, WorldUploadAnswer } from "@/core/world";
+import type { WorldAppearanceInput, WorldSnapshot, WorldUploadAnswer } from "@/core/world";
 import type { CallResult } from "@/lib/call";
 import { saveWorldAppearance, uploadWorldImage } from "@/lib/world-api";
 import { resizeToPng } from "@/lib/world-image";
@@ -176,4 +176,11 @@ export function LogoPicker({ kind, keyOf, current, onClose, onSaved }: { kind: "
       </SheetContent>
     </Sheet>
   );
+}
+
+/** The logo picker for a desk of the open sheet: the logo he has now is read from the world the page already holds (nothing is asked again). */
+export function DeskLogoPicker({ deskKey, onClose, onSaved }: { deskKey: string; onClose: () => void; onSaved?: (logoUrl: string | null) => void }) {
+  const qc = useQueryClient();
+  const current = qc.getQueryData<WorldSnapshot>(["world"])?.desks.find((d) => d.key === deskKey)?.logoUrl ?? null;
+  return <LogoPicker kind="desk" keyOf={deskKey} current={current} onClose={onClose} {...(onSaved ? { onSaved } : {})} />;
 }
