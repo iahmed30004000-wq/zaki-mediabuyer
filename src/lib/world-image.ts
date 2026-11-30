@@ -1,13 +1,35 @@
 /**
  * LANE W5-upload-api — the client-side resize of a picture before it is sent: at most 512 px high, PNG. Pure sizing in `fitHeight` (tested), the canvas work in `resizeToPng`.
- * STUB from Phase 0: `fitHeight` keeps the size, `resizeToPng` returns the file as it is. Owned paths: this file, `tests/world-image.test.ts`.
  */
+
+/** The size the picture is drawn at: the same shape, at most `maxH` high, never bigger than it is. Whole pixels, at least 1. */
 export function fitHeight(w: number, h: number, maxH = 512): { w: number; h: number } {
-  void maxH;
-  return { w, h };
+  if (!(w > 0) || !(h > 0) || !(maxH > 0) || !Number.isFinite(w + h + maxH)) return { w: 1, h: 1 };
+  if (h <= maxH) return { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) };
+  return { w: Math.max(1, Math.round((w * maxH) / h)), h: Math.max(1, Math.round(maxH)) };
 }
 
+/** In the browser: reads any picture the browser can open, shrinks it to `maxH` high at most, and gives back a PNG. Throws a plain sentence when it can not. */
 export async function resizeToPng(file: Blob, maxH = 512): Promise<Blob> {
-  void maxH;
-  return file;
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error("هاي مش صورة بقدر أفتحها");
+  }
+  try {
+    const { w, h } = fitHeight(bitmap.width, bitmap.height, maxH);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext("2d");
+    if (!g) throw new Error("المتصفح ما قدر يجهّز الصورة");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(bitmap, 0, 0, w, h);
+    const out = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+    if (!out) throw new Error("المتصفح ما قدر يجهّز الصورة");
+    return out;
+  } finally {
+    bitmap.close();
+  }
 }
