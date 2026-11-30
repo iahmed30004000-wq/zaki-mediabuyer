@@ -133,7 +133,9 @@
     "owns": [
       "src/lego/shell/**",
       "tests/lego-shell.test.ts",
-      "docs/lego/parity/P3-shell/**"
+      "docs/lego/parity/P3-shell/**",
+      "src/components/shell/**",
+      "src/app/(app)/layout.tsx"
     ],
     "reads": [
       "src/lib/nav.ts",

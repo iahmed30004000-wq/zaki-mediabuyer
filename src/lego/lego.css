@@ -636,3 +636,7 @@ html.dark .lego,html[data-theme="dark"] .lego{
 .lego{background:var(--floor)}
 .lego h1,.lego h2,.lego h3{font-family:inherit}
 .lego :focus-visible{--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000}
+/* the mockup draws its sheet, scrim and toast inside a phone-sized frame (position:absolute); on the site the frame is the window */
+.lego #scrim,.lego #sheet,.lego #toast{position:fixed}
+.lego #sheet{max-width:560px;margin-inline:auto;max-height:88vh}
+.lego #toast{max-width:560px;margin-inline:auto}
