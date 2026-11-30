@@ -7,7 +7,7 @@ const pageFile = (href: string) => join(process.cwd(), "src", "app", "(app)", ..
 
 describe("the settings are a list of seven pages and five more under «متقدّم» (02 §3.7; «الإشعارات» came with v6 · P7)", () => {
   it("seven pages, in the owner's order", () => {
-    expect(SETTINGS_PAGES.map((p) => p.href)).toEqual(["/settings/connections", "/settings/team", "/settings/rules", "/settings/products", "/settings/notifications", "/settings/look", "/settings/advanced"]);
+    expect(SETTINGS_PAGES.map((p) => p.href)).toEqual(["/settings/connections", "/settings/team", "/rules", "/settings/products", "/settings/notifications", "/settings/look", "/settings/advanced"]);
     expect(ADVANCED_PAGES.map((p) => p.href)).toEqual(["/settings/advanced/customize", "/settings/advanced/automation", "/settings/advanced/manual", "/settings/advanced/log", "/settings/advanced/guide"]);
   });
   it("every page of the list exists as a screen, and so does the list itself", () => {
@@ -30,7 +30,7 @@ describe("the old anchors of the long page still arrive", () => {
   it("the ones the spec names", () => {
     expect(settingsFromHash("#setup")).toBe("/settings/connections");
     expect(settingsFromHash("readiness")).toBe("/settings/connections");
-    expect(settingsFromHash("#campaign-rules")).toBe("/settings/rules");
+    expect(settingsFromHash("#campaign-rules")).toBe("/rules");
     // «صاحي ونايم» moved to the notifications page (v6 · P7); the old card on «القواعد» keeps the anchor and points there
     expect(settingsFromHash("#mode")).toBe("/settings/notifications");
     expect(settingsFromHash("#products")).toBe("/settings/products");

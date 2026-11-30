@@ -191,12 +191,13 @@ describe("the day, the tasks, the workflows", () => {
 describe("explain", () => {
   it("a screen's own words; without any argument it is the screen the owner is on", () => {
     const o = explainOutput({ place: "ads" }, null);
-    expect((o.data as any).screen).toMatchObject({ key: "ads", name: "الإعلانات" });
+    expect((o.data as any).screen).toMatchObject({ key: "dashboard", name: "لوحة التحكم" });
     expect((o.data as any).screen.what).toContain("الحملات");
     // the place the owner is on (the key the page header knows), the old names of the places a model may still use, and the two screens that are no place
     expect((explainOutput({}, "tasks").data as any).screen.key).toBe("tasks");
     expect((explainOutput({ place: "work" }, null).data as any).screen).toMatchObject({ key: "tasks", name: "المهام" });
-    expect((explainOutput({ place: "ops" }, null).data as any).screen.key).toBe("numbers");
+    expect((explainOutput({ place: "ops" }, null).data as any).screen.key).toBe("dashboard");
+    expect((explainOutput({ place: "home" }, null).data as any).screen.key).toBe("office");
     expect((explainOutput({}, "inbox").data as any).screen).toMatchObject({ key: "inbox", name: "بانتظارك" });
     expect((explainOutput({}, "settings").data as any).screen.key).toBe("settings");
     expect(explainOutput({ place: "nowhere" }, null).isError).toBe(true);

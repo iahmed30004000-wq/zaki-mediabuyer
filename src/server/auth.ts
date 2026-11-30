@@ -53,7 +53,7 @@ export async function requirePage(capability?: Capability | readonly Capability[
   const any = capability === undefined ? [] : Array.isArray(capability) ? capability : [capability as Capability];
   const path = (await headers()).get("x-pathname");
   const start = ROLE_START[me.role];
-  const denied = (any.length > 0 && !any.some((c) => can(me.role, c))) || (path !== null && !canOpenPath(me.role, path)) || (path === "/" && !hasHome(me.role));
+  const denied = (any.length > 0 && !any.some((c) => can(me.role, c))) || (path !== null && !canOpenPath(me.role, path)) || (path === "/office" && !hasHome(me.role));
   if (denied) redirect(start === path ? "/login" : start);
   return me;
 }

@@ -5,8 +5,8 @@
  * the one with a condition (`has`) comes before the plain one of the same source, and a longer address before the shorter one that would swallow it
  * (`/work/job/:key/draw` before `/work/job/:key`). tests/nav.test.ts holds this table, and tests/old-routes.test.ts keeps the code from linking to any source of it.
  *
- * Left out on purpose: `/?tab=summary` and `/ads?tab=products` — their destination IS the source, so Next would loop (the pages ignore `tab`). So is `/ads?tab=campaigns` (the campaigns
- * table IS `/ads` since v6 · P6). `/ads?product=…` is not here either: `product` is the table's own filter. `/tasks` is a real place («المهام»), not an old address.
+ * LEGO PARITY · P2 (D114): `/`, `/numbers`, `/ads` and `/settings/rules` are redirects now (the last four rules): the home is «المكتب», the numbers and the ads are the two tabs of «لوحة التحكم». Only the exact roots are
+ * redirected; `/ads?product=…`, `/ads?open=…` and the old `/ads?tab=…` values that have no rule of their own reach the ads tab with their query (the destination's own `tab` wins). `/tasks` is a real place, not an old address.
  *
  * The drawing board of a job (`/work/job/:key/draw`) was removed in P8 (Q4): its old address opens the steps screen of the same job. The pages a person made in the old edit mode
  * (`/p/:key`) were removed too (Q5): a board of tasks is one of the boards of the team's tasks now, so the old address opens `/tasks/team`.
@@ -28,7 +28,7 @@ export const LEGACY_REDIRECTS = [
   { source: "/ops/stock", destination: "/numbers/stock", permanent: false },
   { source: "/products", destination: "/numbers/products", permanent: false },
   { source: "/products/:code", destination: "/numbers/products/:code", permanent: false },
-  { source: "/ads/campaigns", destination: "/ads", permanent: false },
+  { source: "/ads/campaigns", destination: "/dashboard?tab=ads", permanent: false },
   // the pages of the old edit mode
   { source: "/p/:key", destination: "/tasks/team", permanent: false },
   // the addresses of v3 and v4
@@ -48,6 +48,12 @@ export const LEGACY_REDIRECTS = [
   { source: "/reports", destination: "/tasks/results", permanent: false },
   { source: "/guide", destination: "/settings/advanced/guide", permanent: false },
   { source: "/setup", destination: "/settings/connections", permanent: false },
+  // LEGO PARITY · P2 (D114): the four places are المكتب · المهام · القواعد · لوحة التحكم. Only the exact roots moved; the deeper pages (`/numbers/products/:code`, `/ads/videos`, `/tasks/*`…) keep their addresses.
+  // `/` and `/ads` come after every rule above that has a condition on them (`/?tab=numbers`, `/ads?tab=tests`…): the one with a condition first, then the plain one.
+  { source: "/", destination: "/office", permanent: false },
+  { source: "/numbers", destination: "/dashboard?tab=numbers", permanent: false },
+  { source: "/ads", destination: "/dashboard?tab=ads", permanent: false },
+  { source: "/settings/rules", destination: "/rules", permanent: false },
 ];
 
 /**

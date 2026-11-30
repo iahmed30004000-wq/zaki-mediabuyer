@@ -58,23 +58,26 @@ describe("roles (docs/rebuild/05-permissions.md §3): 8 roles × 19 capabilities
 
 describe("where each role lands and what it sees (§3)", () => {
   it("the bar by role", () => {
-    expect(ROLE_PLACES.OWNER).toEqual(["home", "inbox", "work", "ads", "ops"]);
+    expect(ROLE_PLACES.OWNER).toEqual(["home", "inbox", "work", "ads", "ops", "rules"]);
     expect(ROLE_PLACES.MANAGER).toEqual(ROLE_PLACES.OWNER);
     expect(ROLE_PLACES.ADS_MANAGER).toEqual(["home", "inbox", "work", "ads"]);
     expect(ROLE_PLACES.OPS_MANAGER).toEqual(["home", "inbox", "work", "ops"]);
     expect(ROLE_PLACES.TEAM_LEAD).toEqual(["work", "ops"]);
     expect(ROLE_PLACES.MEMBER).toEqual(["work"]);
     expect(ROLE_PLACES.ANALYST).toEqual(["home", "work", "ads"]);
-    expect(ROLE_PLACES.VIEWER).toEqual(["home", "ads", "ops"]);
+    // a viewer has no office (it shows who works and the decisions): its first screen is the dashboard
+    expect(ROLE_PLACES.VIEWER).toEqual(["ads", "ops"]);
   });
   it("the start page by role; the ones without a home are sent to theirs", () => {
     expect(ROLE_START.TEAM_LEAD).toBe("/numbers/ops");
     expect(ROLE_START.MEMBER).toBe("/tasks/team");
-    expect(COLS.filter((r) => !hasHome(r))).toEqual(["TEAM_LEAD", "MEMBER"]);
+    expect(ROLE_START.OWNER).toBe("/office");
+    expect(ROLE_START.VIEWER).toBe("/dashboard");
+    expect(COLS.filter((r) => !hasHome(r))).toEqual(["TEAM_LEAD", "MEMBER", "VIEWER"]);
     for (const r of COLS) expect(canOpenPath(r, ROLE_START[r]), r).toBe(true);
   });
   it("every place in a role's bar is a place it may open, and the ones not in it answer «not yours»", () => {
-    const addr: Record<string, string> = { inbox: "/inbox", work: "/tasks", ads: "/ads", ops: "/numbers/ops" };
+    const addr: Record<string, string> = { home: "/office", inbox: "/inbox", work: "/tasks", ads: "/ads", ops: "/numbers/ops", rules: "/rules" };
     for (const r of COLS) {
       for (const [place, path] of Object.entries(addr)) {
         const inBar = (ROLE_PLACES[r] as readonly string[]).includes(place);
@@ -82,6 +85,12 @@ describe("where each role lands and what it sees (§3)", () => {
         expect(canOpenPath(r, path), `${r} ${path}`).toBe(inBar);
       }
     }
+  });
+  it("the new addresses (LEGO PARITY · P2): the office is the home place's, the dashboard is for a role with the ads' or the operations' place, the rules are the settings' (owner and manager)", () => {
+    expect(COLS.filter((r) => canOpenPath(r, "/office"))).toEqual(["OWNER", "MANAGER", "ADS_MANAGER", "OPS_MANAGER", "ANALYST"]);
+    expect(COLS.filter((r) => canOpenPath(r, "/dashboard"))).toEqual(["OWNER", "MANAGER", "ADS_MANAGER", "OPS_MANAGER", "TEAM_LEAD", "ANALYST", "VIEWER"]);
+    expect(COLS.filter((r) => canOpenPath(r, "/rules"))).toEqual(["OWNER", "MANAGER"]);
+    expect(COLS.filter((r) => canOpenPath(r, "/rules"))).toEqual(COLS.filter((r) => can(r, "settings.view")));
   });
   it("a member opens only the team page of «المهام»; the settings are for the owner and the manager", () => {
     expect(canOpenPath("MEMBER", "/tasks/team")).toBe(true);

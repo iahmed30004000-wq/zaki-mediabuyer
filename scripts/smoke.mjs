@@ -15,15 +15,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * The screens opened after sign-in: every place of the v6 map (src/lib/nav.ts: home, tasks, numbers, ads, settings) with its tabs, plus «all the decisions» (/inbox and its tabs,
- * a section of the home, not a place) and the two pages that open from links on the ads place (health, scale). A phase that adds a place or a tab adds its address here (tests/smoke.test.ts keeps this list in step with the map).
+ * The screens opened after sign-in: every place of the map (src/lib/nav.ts: office, tasks, rules, dashboard, settings; «/», «/numbers» and «/ads» are kept: they are redirects that must keep working) with its tabs, plus «all the decisions» (/inbox and its tabs,
+ * a section of the office and the dashboard, not a place) and the two pages that open from links on the ads place (health, scale). A phase that adds a place or a tab adds its address here (tests/smoke.test.ts keeps this list in step with the map).
  */
 export const SMOKE_PAGES = [
   "/",
+  "/office",
   "/tasks",
   "/tasks/day",
   "/tasks/all",
   "/tasks/results",
+  "/rules",
+  "/dashboard",
+  "/dashboard?tab=ads",
   "/numbers",
   "/numbers/products",
   "/numbers/ops",

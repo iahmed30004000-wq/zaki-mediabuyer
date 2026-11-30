@@ -167,6 +167,7 @@
 | LEGO-W0 | أساس العالم ثلاثي الأبعاد: أعمدة الصورة والشعار (هجرة إضافية) · عقد `GET /api/world` (انقطاع/إصلاح/طرد) · هياكل فاضية للمسارات العشرين · `LANES.md` + فحص `lane-check` | `done-live` | D111 · `tests/world-lanes.test.ts` · `tests/world-map.test.ts` |
 | LEGO-W1–W6 | العالم الحيّ: غرف الأنظمة بالثلاثي الأبعاد · شخصيات (3D وصور) · كهربا وشاشات وانقطاع وإصلاح من البيانات الحقيقية · حركة الأيقونات والمهام والقواعد · اختيار الشخصية والشعار ورفعهم · أداء وبديل مسطّح | `done-live` | D112 · PR #107–#125 · `tests/world-*.test.ts` |
 | LEGO-P3-0 | تطابق الموقع مع النموذج المعتمد: الأساس — `src/lego` (ستايل النموذج كله تحت `.lego` مولَّد ومفحوص، خط Baloo Bhaijaan 2، أيقونات Phosphor، `<LegoRoot>`، أنواع شكل البيانات، موصّلات فاضية) · خمس مسارات (`docs/lego/PARITY_LANES.md`) · صفحة `/dev/lego` | `done-code` | D113 |
+| LEGO-P2 | مطابقة المسوّدة · التنقل: المكتب · المهام · ＋ · القواعد · لوحة التحكم؛ `/office` و`/rules` و`/dashboard` (تبويبين الأرقام والإعلانات)؛ تحويل الجذور `/` و`/numbers` و`/ads` و`/settings/rules` بس | `done-live` | D114 · `tests/nav.test.ts` · `tests/parity-p2.test.ts` · لقطات `docs/lego/parity-shots` |
 
 **الكتابة على ميتا:** `META_WRITE_MODE=dry_run` افتراضياً — كل قرار بيسجّل شو كان رح ينبعت وما بيبعت. **ما في كتابة على ميتا بدون `META_WRITE_MODE=live` و`META_LIVE_VERIFIED=1` مع بعض** (الثاني بيحطه المالك بقراره؛ أول مرة بتوكن شايف الحساب الإعلاني التجريبي بس — docs/LIVE_CHECKS.md).
 

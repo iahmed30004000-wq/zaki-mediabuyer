@@ -173,7 +173,7 @@ export default async function TaskPage({ params: paramsP }: { params: Promise<{ 
           />
           <p className="text-base leading-7 text-fg-muted">القواعد اللي بتقراها من الإعدادات: السقوف وتوزيع الميزانية، ونقطة التعادل لكل منتج، ومستوى كل حساب. ما بتغيّرها هي.</p>
           {owner ? (
-            <Link href="/settings/rules" className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">
+            <Link href="/rules" className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">
               عدّل القواعد
             </Link>
           ) : null}

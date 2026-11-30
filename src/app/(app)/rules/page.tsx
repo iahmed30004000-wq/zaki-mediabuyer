@@ -42,7 +42,7 @@ function RuleCard({ id, title, summary, children, open = false }: { id: string; 
 }
 
 /**
- * الإعدادات ← القواعد: every rule in a folded card with its one-line summary — the caps and the budget split, each account's level, the campaign
+ * القواعد (LEGO PARITY · P2: it was «الإعدادات ← القواعد», `/settings/rules` still opens here): every rule in a folded card with its one-line summary — the caps and the budget split, each account's level, the campaign
  * rules, the awake / asleep hours — and the archive of the standing orders. The editors are the ones that already existed, moved here whole.
  */
 export default async function RulesPage() {
