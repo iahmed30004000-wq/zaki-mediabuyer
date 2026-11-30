@@ -57,7 +57,7 @@ const busy = (r: Room) => r.desks.filter((d) => d.state === "working" || d.state
  * Pull down at the top to refresh. Everything is what the site saw; with nobody in the directory it says how to start.
  */
 export function Office({ initial, decisions, canEdit, live = true }: { initial: OfficeView; decisions?: React.ReactNode; canEdit: boolean; /** false: draw `initial` as it is and never ask (the sample on /dev/office) */ live?: boolean }) {
-  const { data: view = initial, refetch, isFetching } = useOffice(initial, live);
+  const { data: view = initial, refetch, isFetching, isError } = useOffice(initial, live);
   const [open, setOpen] = useState<DeskView | null>(null);
   const [adding, setAdding] = useState(false);
   const [ordering, setOrdering] = useState(false);
@@ -93,6 +93,12 @@ export function Office({ initial, decisions, canEdit, live = true }: { initial: 
       <div aria-hidden={pull === 0} className="flex h-0 items-center justify-center overflow-visible text-fg-muted" style={{ transform: `translateY(${pull}px)`, opacity: pull / 60 }}>
         <RefreshCw className={cn("size-5", (pull >= 60 || isFetching) && "text-fg")} />
       </div>
+
+      {isError ? (
+        <p role="status" className="rounded-xl border border-dashed border-warn/60 bg-warn/5 px-3 py-2 text-base text-warn">
+          ما قدرنا نحدّث المكتب — هاد آخر شي شفناه. بنجرّب كمان شوي.
+        </p>
+      ) : null}
 
       <OfficeWall />
 

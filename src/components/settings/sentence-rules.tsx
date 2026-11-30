@@ -143,7 +143,7 @@ export function SentenceRules({ initial, catalog, tasks, canEdit }: { initial: R
   const draftConflict = draftLike && !draftProblem ? findConflicts(draftLike, rules.map(like), ctx)[0] : null;
 
   return (
-    <section aria-label="قواعد بجمل" className="space-y-3">
+    <section aria-label="قواعد بجمل" className="space-y-3" data-tour="sentences">
       {rules.length ? (
         <div className="space-y-5">
           {rules.map((r) => {
