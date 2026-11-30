@@ -18,6 +18,7 @@ import { createHandoff } from "./handoffs";
 import { loadJob } from "./job-map";
 import { ADAPTERS, adapterSupports } from "./piece-adapters";
 import { cleanBag, type Bag } from "@/core/run-bag";
+import { openApprovalGate } from "./approval-gate";
 import { listSentenceRules } from "./sentence-rules";
 import { UnknownJob, logRun } from "./workflows";
 
@@ -171,7 +172,7 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   const plan = resumed ? full.filter((p) => !["done", "skipped"].includes(states[p.node.id]?.status ?? "")) : full;
   let prev: string | null = resumed ? shortResult([...full].reverse().map((p) => (states[p.node.id]?.status === "done" ? states[p.node.id]?.note : null)).find(Boolean)) : null;
   const mine = siteRun(plan);
-  if (!mine.length && !resumed) throw new ExecRefused(`ما في خطوة بينفّذها الموقع هون${plan[0]?.reason ? ` — أول خطوة («${plan[0].node.label}»): ${plan[0].reason}` : ""}. استعمل «شغّل هلق» لتسلّمها لـ Claude.`);
+  if (!mine.length && !resumed && plan[0]?.node.piece !== "approve") throw new ExecRefused(`ما في خطوة بينفّذها الموقع هون${plan[0]?.reason ? ` — أول خطوة («${plan[0].node.label}»): ${plan[0].reason}` : ""}. استعمل «شغّل هلق» لتسلّمها لـ Claude.`);
   if (await db.handoff.findFirst({ where: { workflowKey: key, status: { in: ["open", "claimed"] } } })) throw new ExecRefused("في تسليم مفتوح للورك فلو — خلّصه أو الغِه أول", 409);
 
   const now = d.now();
@@ -238,6 +239,12 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   }
 
   const next = plan[mine.length];
+  // LEGO · L12: an approval piece is a real decision — the same card with its two buttons; the run waits on it and the owner's answer goes on or stops
+  if (next?.node.piece === "approve") {
+    await openApprovalGate(wf, next.node, ref, actor, d.now());
+    await audit(actor, "workflow.execute", { type: "workflow", id: key }, { after: { ref, ran: ran.length, gate: next.node.id } });
+    return { ref, status: "waiting", ran, handedOver: { id: next.node.id, label: next.node.label, why: "بانتظار موافقتك" } };
+  }
   if (next) {
     const why = next.reason ?? "بدها حدا";
     await handoff(next, "needs_input", why);

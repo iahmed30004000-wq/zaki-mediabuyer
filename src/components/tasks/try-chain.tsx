@@ -34,6 +34,9 @@ export function DryList({ out }: { out: { steps: DryStep[]; ready: boolean } }) 
                           {s.link ? ` · ${LINK[s.link]}` : ""}
                         </p>
                       ) : null}
+                      {s.how === "approval" ? (
+                        <p className="text-sm text-fg-muted">رح يطلع لك قرار بزرّين (موافق / رفض) وبتستنى جوابك. وإذا رفضت: {s.ifNo ?? "وقّف"}</p>
+                      ) : null}
                       {s.rules.map((r) => (
                         <p key={r} className="text-sm text-fg-muted">
                           قاعدة: {r}

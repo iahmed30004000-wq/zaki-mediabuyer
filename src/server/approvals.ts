@@ -277,6 +277,13 @@ async function afterDecision(a: Approval, userId: string, now: Date): Promise<vo
     const run = await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref: a.runRef } } });
     if (!run || isTerminalRun(run.status)) return;
     const graph = GraphSchema.parse(wf.graph);
+    // LEGO · L12: the gate of a piece in a run the site drives — its own answer (go on · stop · ask again · back to Claude), not a request to an agent
+    const gate = graph.nodes.find((n) => n.id === a.nodeId);
+    if (gate?.piece === "approve" && (a.runRef.startsWith("site-") || wf.wake === "site_run")) {
+      const { answerGate } = await import("./approval-gate");
+      await answerGate(a, gate, wf, userId, now);
+      return;
+    }
     const steps = runSteps(graph);
     const at = steps.findIndex((n) => n.id === a.nodeId);
     if (at === -1) return;
