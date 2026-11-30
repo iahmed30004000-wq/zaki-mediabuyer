@@ -209,7 +209,8 @@ describe("the credits line", () => {
   it("is exactly the line the owner asked for", () => {
     expect(WORLD_CREDITS_TEXT).toBe("رسومات الناس: Humaaans، Pablo Stanley · شخصيات 3D: Quaternius وRobotExpressive (CC0)");
     const html = renderToStaticMarkup(createElement(WorldCredits));
-    expect(html).toContain(WORLD_CREDITS_TEXT);
+    // the Latin names sit in <bdi> so the mixed line keeps its order; stripped of tags it is the same words
+    expect(html.replace(/<[^>]+>/g, "")).toContain(WORLD_CREDITS_TEXT);
     expect(html).toContain("text-sm");
   });
 });
