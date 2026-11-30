@@ -13,6 +13,7 @@ import { audit, type Actor } from "./audit";
 import { currentCaller } from "./auth";
 import { db } from "./db";
 import { createNotification } from "./notify";
+import { fireEvent } from "./triggers";
 import { requestRun } from "./handoffs";
 import { createJobFromDraft } from "./jobs-create";
 import { ammanInstant } from "@/core/dates";
@@ -214,6 +215,8 @@ export async function evaluateGoals(now = new Date()): Promise<EvaluateReport> {
   for (const g of goals) {
     if (g.reading.state !== "behind") continue;
     behind++;
+    // LEGO · L14: «لما هدف يتأخر» — a job that waits for it starts, once per goal per day (its reference carries the day)
+    await fireEvent({ kind: "goal_behind", id: `${g.key}:${day}`, detail: g.key }, now).catch(() => undefined);
     const line = g.reading.neededPerDay !== null ? `لازم ${g.reading.neededPerDay}${g.unit ? ` ${g.unit}` : ""} باليوم` : "خلص الوقت تقريباً";
     const title = `متأخرين عن هدف «${g.name}» ${PERIOD_THIS[g.period as keyof typeof PERIOD_THIS] ?? ""}`.trim();
     if (g.ifBehind === "task" && g.ifBehindTask) {

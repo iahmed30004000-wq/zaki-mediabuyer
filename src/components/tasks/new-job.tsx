@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ChoiceTile } from "@/components/ui/choice-tile";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
+import { EVENTS, eventDef, type EventSpec } from "@/core/triggers";
 import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { ammanKey } from "@/core/dates";
@@ -69,6 +70,7 @@ const WHEN_TILES: { kind: WhenKind; title: string; hint: string }[] = [
   { kind: "hourly", title: "كل ساعة", hint: "بوقت الدوام" },
   { kind: "weekly", title: "كل أسبوع", hint: "بيوم محدد" },
   { kind: "window", title: "لفترة", hint: "وبتخلص لحالها" },
+  { kind: "event", title: "لما يصير شي", hint: "ملف، رسالة، رقم، هدف…" },
 ];
 const EVERY_AR: Record<number, string> = { 1: "كل ساعة", 2: "كل ساعتين", 3: "كل 3 ساعات", 4: "كل 4 ساعات", 6: "كل 6 ساعات" };
 const DOMAINS = [
@@ -120,6 +122,30 @@ function EverySelect({ value, onPick }: { value: number; onPick: (v: 1 | 2 | 3 |
   );
 }
 
+/** «لما …»: what starts the job, and the one word it needs (a folder, a word, a task, a condition, a goal). */
+export function EventFields({ value, onChange }: { value: EventSpec; onChange: (v: EventSpec) => void }) {
+  const def = eventDef(value.on);
+  return (
+    <div className="space-y-3">
+      <Field label="لما شو؟">
+        <Select value={value.on} onChange={(e) => onChange({ on: e.target.value })}>
+          {EVENTS.map((e) => (
+            <option key={e.key} value={e.key}>
+              {e.words}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {def?.detail ? (
+        <Field label={def.detail.label}>
+          <Input value={value.detail ?? ""} maxLength={80} placeholder={def.detail.example} onChange={(e) => onChange({ ...value, detail: e.target.value })} />
+        </Field>
+      ) : null}
+      {def ? <p className="text-sm text-fg-muted">المصدر: {def.from}.{def.needs ? " لازم يكون مربوط من «الإعدادات ← الربط»." : ""}</p> : null}
+    </div>
+  );
+}
+
 export function WhenFields({ when, onChange, today }: { when: When; onChange: (w: When) => void; today: string }) {
   switch (when.kind) {
     case "now":
@@ -161,6 +187,8 @@ export function WhenFields({ when, onChange, today }: { when: When; onChange: (w
           </div>
         </div>
       );
+    case "event":
+      return <EventFields value={{ on: when.on, ...(when.detail ? { detail: when.detail } : {}) }} onChange={(v) => onChange({ kind: "event", on: v.on, ...(v.detail ? { detail: v.detail } : {}) })} />;
     case "window": {
       const until = splitInstant(when.until) ?? { date: today, time: "23:59" };
       const set = (date: string, time: string) => onChange({ ...when, until: joinInstant(date, time) ?? "" });

@@ -1177,6 +1177,27 @@
                 "until"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "event"
+                },
+                "on": {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                "detail": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "kind",
+                "on"
+              ],
+              "additionalProperties": false
             }
           ]
         },

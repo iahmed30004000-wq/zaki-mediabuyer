@@ -13,10 +13,11 @@ import { useToast } from "@/components/ui/toast";
 import { ammanKey } from "@/core/dates";
 import { defaultWhen, toCron, whenWords, type When } from "@/core/job-draft";
 import { callJson } from "@/lib/call";
-import { WhenFields } from "./new-job";
+import { EventFields, WhenFields } from "./new-job";
+import { validateEvent, type EventSpec } from "@/core/triggers";
 import { VersionsSheet } from "./versions-sheet";
 
-type Mode = "daily" | "weekly" | "hourly" | "manual";
+type Mode = "daily" | "weekly" | "hourly" | "manual" | "event";
 interface Answer {
   ok?: boolean;
   demo?: boolean;
@@ -129,20 +130,26 @@ export function TaskMenu({ jobKey, name, enabled, demo = false }: { jobKey: stri
 }
 
 /** «غيّر الوقت»: the start piece's words — every day · on days · every few hours · only when the owner presses it. Saves the clock and its words with the same PATCH the rest of the page uses. */
-export function ChangeTimeSheet({ jobKey, open, onClose }: { jobKey: string; open: boolean; onClose: () => void }) {
+export function ChangeTimeSheet({ jobKey, open, onClose, current = null }: { jobKey: string; open: boolean; onClose: () => void; /** the event the start piece holds now («لما …»), when it holds one */ current?: EventSpec | null }) {
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<Mode>("daily");
+  const [mode, setMode] = useState<Mode>(current ? "event" : "daily");
+  const [ev, setEv] = useState<EventSpec>(current ?? { on: "task_ended" });
   const [today] = useState(() => ammanKey(new Date()));
   const [when, setWhen] = useState<When>(() => defaultWhen("daily", new Date()));
   const pickMode = (m: Mode) => {
     setMode(m);
-    if (m !== "manual") setWhen(defaultWhen(m === "daily" ? "daily" : m === "weekly" ? "weekly" : "hourly", new Date(), when));
+    if (m !== "manual" && m !== "event") setWhen(defaultWhen(m === "daily" ? "daily" : m === "weekly" ? "weekly" : "hourly", new Date(), when));
   };
   const save = async () => {
-    const body = mode === "manual" ? { schedule: null, scheduleText: "بكبسة مني", kind: "manual" } : { schedule: toCron(when, new Date()), scheduleText: whenWords(when), kind: "recurring" };
-    if (mode !== "manual" && !body.schedule) return toast("الوقت مش مضبوط — راجع الساعات", "error");
+    const clock = mode === "manual" ? { schedule: null, scheduleText: "بكبسة مني", kind: "manual" } : { schedule: toCron(when, new Date()), scheduleText: whenWords(when), kind: "recurring" };
+    // «لما …» is written on the start piece; leaving it for a clock takes it off
+    const body = mode === "event" ? { event: ev } : { ...clock, ...(current ? { event: null } : {}) };
+    if (mode === "event") {
+      const bad = validateEvent(ev);
+      if (bad) return toast(bad, "error");
+    } else if (mode !== "manual" && !clock.schedule) return toast("الوقت مش مضبوط — راجع الساعات", "error");
     setBusy(true);
     try {
       const r = await callJson<Answer>(`/api/workflow/${encodeURIComponent(jobKey)}`, { method: "PATCH", body });
@@ -171,10 +178,11 @@ export function ChangeTimeSheet({ jobKey, open, onClose }: { jobKey: string; ope
               { value: "daily", label: "كل يوم" },
               { value: "weekly", label: "أيام معيّنة" },
               { value: "hourly", label: "كل كم ساعة" },
+              { value: "event", label: "لما يصير شي" },
               { value: "manual", label: "بكبسة مني" },
             ]}
           />
-          {mode === "manual" ? <p className="text-base text-fg-muted">ما بتشتغل لحالها: بتشتغل لما تضغط «شغّلها هلق».</p> : <WhenFields when={when} onChange={setWhen} today={today} />}
+          {mode === "manual" ? <p className="text-base text-fg-muted">ما بتشتغل لحالها: بتشتغل لما تضغط «شغّلها هلق».</p> : mode === "event" ? <EventFields value={ev} onChange={setEv} /> : <WhenFields when={when} onChange={setWhen} today={today} />}
         </SheetBody>
         <SheetFooter className="justify-stretch">
           <Button block loading={busy} onClick={() => void save()}>
