@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Character } from "@/components/ui/character";
 import { PIECE_ICONS } from "@/components/ui/piece-icons";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { DeskReach, DeskView } from "@/core/office";
+import { DeskCharPicker } from "./char-picker";
 
 const REACH_AR: Record<DeskReach["state"], { label: string; cls: string }> = {
   ok: { label: "بيوصل", cls: "bg-ok/15 text-ok" },
@@ -25,6 +28,7 @@ const ago = (iso: string | null): string => {
  */
 export function DeskSheet({ desk, onClose, canEdit }: { desk: DeskView | null; onClose: () => void; canEdit: boolean }) {
   const Icon = desk?.work?.icon ? (PIECE_ICONS[desk.work.icon] ?? null) : null;
+  const [picking, setPicking] = useState(false);
   return (
     <Sheet open={desk !== null} onOpenChange={(o) => !o && onClose()}>
       <SheetContent>
@@ -115,6 +119,13 @@ export function DeskSheet({ desk, onClose, canEdit }: { desk: DeskView | null; o
               </section>
 
               {desk.kind === "agent" ? <p className="text-sm text-fg-muted">آخر مرة حكى {desk.lastSeenAt ? ago(desk.lastSeenAt) : "—"}</p> : null}
+              {desk.kind === "agent" && canEdit ? (
+                <Button variant="secondary" block onClick={() => setPicking(true)}>
+                  <UserRound className="size-4" aria-hidden />
+                  اختار شخصية
+                </Button>
+              ) : null}
+              {picking && desk.kind === "agent" && canEdit ? <DeskCharPicker deskKey={desk.key} onClose={() => setPicking(false)} /> : null}
               <Button variant="secondary" block onClick={onClose}>
                 سكّر
               </Button>
