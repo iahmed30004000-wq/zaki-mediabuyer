@@ -115,6 +115,8 @@ describe("driver · placeholders and one-by-one arrival", () => {
     const d = createDriver(ctx);
     let done = false;
     void d.sync().then(() => (done = true));
+    // let the driver start both builds (a few microtask turns) before a gate is opened: on a loaded machine the gate may not exist yet
+    for (let i = 0; i < 5 && !h.gates.get("a"); i++) await vi.advanceTimersByTimeAsync(0);
     h.gates.get("a")!(rigOf());
     await vi.advanceTimersByTimeAsync(14_000);
     expect(done).toBe(false);
@@ -124,7 +126,8 @@ describe("driver · placeholders and one-by-one arrival", () => {
     expect(ctx.chars.b!.ready).toBe(false);
     // …and it still swaps in if it arrives late
     h.gates.get("b")!(rigOf());
-    await vi.advanceTimersByTimeAsync(10);
+    // the swap takes a few microtask turns (the settled build, the placeholder swap): give it turns, not a fixed number of milliseconds
+    for (let i = 0; i < 20 && !ctx.chars.b!.ready; i++) await vi.advanceTimersByTimeAsync(10);
     expect(ctx.chars.b!.ready).toBe(true);
   });
 
