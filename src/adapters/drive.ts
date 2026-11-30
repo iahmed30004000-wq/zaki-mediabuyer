@@ -137,3 +137,30 @@ export async function renameMove(o: DriveOptions, fileId: string, p: { name?: st
   if (p.from) params.set("removeParents", p.from);
   await call(o, `/files/${encodeURIComponent(fileId)}?${params}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(p.name ? { name: p.name } : {}) });
 }
+
+// ───────────────────────────── LEGO · L19: watch a folder, save a file ─────────────────────────────
+
+export interface NewFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  createdTime: string;
+}
+
+/** The files created in a folder after `since` (newest first, at most 200; folders and the trash are left out). Never reads a file's content. */
+export async function listNewFiles(o: DriveOptions, folderId: string, since: Date): Promise<NewFile[]> {
+  const query = `'${q(folderId)}' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder' and createdTime > '${since.toISOString()}'`;
+  const params = new URLSearchParams({ q: query, fields: "files(id, name, mimeType, createdTime)", orderBy: "createdTime desc", pageSize: "200", supportsAllDrives: "true", includeItemsFromAllDrives: "true" });
+  const page = await call<{ files: NewFile[] }>(o, `/files?${params}`);
+  return page.files ?? [];
+}
+
+/** A text file (a list as CSV, a note) made in a folder: `multipart` upload, one call. Returns its id. Nothing existing is touched. */
+export async function createTextFile(o: DriveOptions, folderId: string, name: string, text: string, mimeType = "text/csv"): Promise<string> {
+  const boundary = `mb${Math.random().toString(36).slice(2)}`;
+  const meta = JSON.stringify({ name, parents: [folderId], mimeType });
+  const body = `--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: ${mimeType}; charset=UTF-8\r\n\r\n${text}\r\n--${boundary}--`;
+  const res = await googleFetch(o, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id", { method: "POST", headers: { "content-type": `multipart/related; boundary=${boundary}` }, body });
+  if (!res.ok) throw new Error(`Drive upload answered ${res.status}`);
+  return ((await res.json()) as { id: string }).id;
+}

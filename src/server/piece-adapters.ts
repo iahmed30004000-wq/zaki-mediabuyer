@@ -15,7 +15,7 @@ import type { WfNode } from "@/core/workflow";
 import { loadNumbers } from "@/lib/numbers-view";
 import { metricLabel } from "@/lib/glossary";
 import { connectedFrom, missingConnection, type ConnKey } from "@/core/connected";
-import { driveFromEnv } from "@/adapters/drive";
+import { createTextFile, driveFromEnv, listNewFiles } from "@/adapters/drive";
 import { SheetsError, appendRows, parseRef, readRows } from "@/adapters/sheets";
 import { refuseIfPrivate } from "@/core/push-rows";
 import type { Item } from "@/core/run-bag";
@@ -294,7 +294,65 @@ const rowsToSheet: AdapterDef = {
   },
 };
 
-export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readSheet, rows: rowsToSheet };
+// ───────────────────────────── Google Drive (L19) ─────────────────────────────
+
+const onDrive = (s: Slots) => s.sys === "drive";
+const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+/** A list as CSV (a cell that starts like a formula is made plain text so opening it in a sheet runs nothing). */
+export function toCsv(items: readonly Item[]): string {
+  const cols = [...new Set(items.flatMap((i) => Object.keys(i)))].slice(0, 12);
+  return [cols.map(csvCell).join(","), ...items.map((i) => cols.map((c) => csvCell(i[c])).join(","))].join("\n");
+}
+
+/** «راقب {what} على Drive»: the files that arrived in the folder since the last time this task looked (the first time: the last day). Names and kinds only — never a file's content. */
+const watchDrive: AdapterDef = {
+  needs: (s) => (onDrive(s) ? "drive" : null),
+  supports: (s) => onDrive(s) && !!s.what?.trim(),
+  run: async (c) => {
+    const o = driveFromEnv();
+    if (!o) return refuse(missingConnection("drive"));
+    const what = c.node.slots?.what ?? "";
+    const ref = await refOf("drive", "watch", what);
+    if (!ref) return refuse(`المجلد «${what}» ما إله رابط — ضيفه بأغراض النظام «Google Drive»`);
+    const last = await db.workflowRun.findFirst({ where: { workflowId: c.workflowId, status: "ok", ref: { not: c.runRef } }, orderBy: { startedAt: "desc" } });
+    const since = last ? last.startedAt : new Date(c.now.getTime() - 86_400_000);
+    try {
+      const files = await listNewFiles(o, ref, since);
+      // a file named with a phone or an e-mail is not carried further
+      const items: Item[] = files.map((f) => ({ id: f.id, name: f.name.slice(0, 120), kind: f.mimeType.split("/").pop()!.slice(0, 40), at: f.createdTime })).filter((i) => !refuseIfPrivate(String(i.name)));
+      const left = files.length - items.length;
+      return { ok: true, note: `${items.length} ملف جديد بـ«${what}»${left ? ` (${left} اسمه فيه بيانات زبون — انتركوا)` : ""}`, bag: { ...c.bag, items } };
+    } catch {
+      return { ok: false, error: "ما قدرنا نقرا المجلد من درايف", retryable: true };
+    }
+  },
+};
+
+/** «احفظ {what} على Drive»: the list is saved as a CSV file in the folder (a new file; nothing is replaced or deleted). */
+const saveToDrive: AdapterDef = {
+  needs: (s) => (onDrive(s) ? "drive" : null),
+  supports: (s) => onDrive(s) && !!s.what?.trim(),
+  run: async (c) => {
+    const o = driveFromEnv();
+    if (!o) return refuse(missingConnection("drive"));
+    const bad = needItems(c);
+    if (bad) return bad;
+    const what = c.node.slots?.what ?? "";
+    const ref = await refOf("drive", "save", what);
+    if (!ref) return refuse(`المجلد «${what}» ما إله رابط — ضيفه بأغراض النظام «Google Drive»`);
+    const csv = toCsv(c.bag.items!);
+    const priv = refuseIfPrivate(csv);
+    if (priv) return refuse(priv);
+    try {
+      await createTextFile(o, ref, `${c.workflowName.slice(0, 60)} ${ammanKey(c.now)}.csv`, csv);
+      return { ok: true, note: `حفظنا ${c.bag.items!.length} عنصر بملف بمجلد «${what}»` };
+    } catch {
+      return { ok: false, error: "ما قدرنا نحفظ الملف بدرايف", retryable: true };
+    }
+  },
+};
+
+export const ADAPTERS: Readonly<Record<string, AdapterDef>> = { notify, calc, compare, dedupe, top, count, split, name, filter, match, read: readSheet, rows: rowsToSheet, watch: watchDrive, save: saveToDrive };
 
 /** Why the site cannot run this piece yet because a connection is not made («ناقصها ربط: …»); null when nothing is missing. */
 export const adapterMissing = (piece: string, slots?: Slots): string | null => {
