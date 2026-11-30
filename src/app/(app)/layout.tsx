@@ -34,7 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [inbox, directory, accounts] = await Promise.all([countWaiting(me), loadDirectory().catch(() => []), loadStopAccounts()]);
   // a role sees only its own places (docs/rebuild/05-permissions.md §3): the bar hides the rest, and an address that is not theirs answers «هالصفحة مش من صلاحياتك»
   const path = (await headers()).get("x-pathname") ?? "/";
-  if (me && path === "/" && !hasHome(me.role)) redirect(ROLE_START[me.role]);
+  if (me && path === "/office" && !hasHome(me.role)) redirect(ROLE_START[me.role]);
   const body = me && !canOpenPath(me.role, path) ? <NoAccess home={ROLE_START[me.role]} /> : children;
   // the boards and fields of the team's tasks are the owner's to change, signed in: with sign-in switched off nothing can be saved, so nothing is offered
   const canEdit = !!me && !me.demo && can(me.role, "owner_only");

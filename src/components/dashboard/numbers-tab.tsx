@@ -13,22 +13,24 @@ import { canOpenPath } from "@/core/roles";
 import { loadCompare } from "@/lib/compare-view";
 import { chartRange, loadEvents } from "@/lib/events-view";
 import { loadNumbers } from "@/lib/numbers-view";
-import { currentCaller, requirePage } from "@/server/auth";
-
-export const metadata = { title: "الأرقام" };
-export const dynamic = "force-dynamic";
+import { currentCaller } from "@/server/auth";
 
 /**
- * الأرقام ← الخلاصة (v6 · P6, docs/rebuild-v6/04-numbers.md §7): the period switcher and the line that says when the numbers last moved → four «كنا ← صرنا» tiles (or what is missing for them, in a card) → the
+ * لوحة التحكم ← الأرقام (the summary of «الأرقام», v6 · P6, docs/rebuild-v6/04-numbers.md §7): the period switcher and the line that says when the numbers last moved → four «كنا ← صرنا» tiles (or what is missing for them, in a card) → the
  * big chart of the cost of a real order with what we did on its days → «كل منتج: كنا وصرنا» with its verdict → «رحلة الطلب». Every number is computed by the code and carries its source; the window always
  * ends yesterday, and «اليوم لهلق» is shown on its own, with no difference.
  */
-export default async function NumbersPage({ searchParams: searchParamsP }: { searchParams: Promise<{ p?: string; from?: string; to?: string; market?: string }> }) {
-  await requirePage(["ads.view", "ops.view"]);
+export interface NumbersSearch {
+  p?: string;
+  from?: string;
+  to?: string;
+  market?: string;
+}
+
+export async function NumbersTab({ search }: { search: NumbersSearch }) {
   const me = await currentCaller();
   // the ads' side (spend, cost, products, «شو عملنا») is for a role with `ads.view`; a role that only has the operations' numbers is never handed it (src/core/numbers-scope.ts)
   const ads = !!me && seesAdsNumbers(me.role);
-  const search = await searchParamsP;
   const now = new Date();
   const market = isMarket(search.market) ? search.market : null;
   const [loaded, events, today] = await Promise.all([

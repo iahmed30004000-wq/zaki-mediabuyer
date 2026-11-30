@@ -90,7 +90,7 @@ describe("requirePage", () => {
 
   it("a role without a home is sent to where it starts", async () => {
     signIn("MEMBER");
-    pathname = "/";
+    pathname = "/office";
     await expect(requirePage()).rejects.toThrow("REDIRECT:/tasks/team");
   });
 

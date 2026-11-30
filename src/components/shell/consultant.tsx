@@ -18,13 +18,13 @@ import { safeFetch } from "@/lib/call";
 /** Fired by the header button on phones. */
 export const CONSULTANT_EVENT = "mb:consultant";
 
-/** What to ask first, by the place the person is in (`CurrentPlace.key`: the four places, the decisions list and the settings). */
+/** What to ask first, by the place the person is in (`CurrentPlace.key`: the four places (المكتب · المهام · القواعد · لوحة التحكم), the decisions list and the settings). */
 const STARTERS: Record<string, string[]> = {
-  home: ["كم كلفة الطلب الحقيقي امبارح؟", "شو بانتظار موافقتي؟", "لخّصلي اليوم"],
+  office: ["شو بانتظار موافقتي؟", "مين شغّال هلق؟", "لخّصلي اليوم"],
   inbox: ["شو بانتظار موافقتي؟", "شو أهم قرار فيهم؟"],
   tasks: ["شو المهام المفتوحة؟", "شو آخر تشغيل خلص؟", "اعملي مهمة: متابعة الكرتون بكرا", "لخّصلي امبارح بتلات أسطر"],
-  numbers: ["كم كلفة الطلب الحقيقي امبارح؟", "أي منتج صار أغلى من قبل؟"],
-  ads: ["أي إعلان أغلى طلب حقيقي هالأسبوع؟", "شو الإعلانات اللي لازم تتوقف؟", "كم فيديو ناقص بالبنك لكل منتج؟"],
+  rules: ["شو القواعد الشغّالة؟", "شو بيمنع الموقع يعمله؟"],
+  dashboard: ["كم كلفة الطلب الحقيقي امبارح؟", "أي منتج صار أغلى من قبل؟", "أي إعلان أغلى طلب حقيقي هالأسبوع؟", "كم فيديو ناقص بالبنك لكل منتج؟"],
   settings: ["شو الفرق بين المستوى 1 و 2؟"],
 };
 

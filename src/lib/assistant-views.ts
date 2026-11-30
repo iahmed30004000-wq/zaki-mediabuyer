@@ -309,7 +309,7 @@ export function workflowsOutput(cards: WorkflowCard[], key?: string): ToolOutput
 
 const PLACE_KEYS = [...PLACES.map((p) => p.key), "inbox", "settings"];
 /** The names the old map used for its places: a model that learned them (or a saved conversation) still gets the right page. */
-const OLD_PLACE: Record<string, string> = { work: "tasks", ops: "numbers", products: "numbers", workflow: "tasks", today: "home" };
+const OLD_PLACE: Record<string, string> = { work: "tasks", ops: "dashboard", products: "dashboard", numbers: "dashboard", ads: "dashboard", workflow: "tasks", today: "office", home: "office" };
 
 /** A screen's own explanation, and the formulas behind its numbers («قاعدة الاحتساب»). Nothing here is a number of the owner's. */
 export function explainOutput(a: { place?: string; term?: string }, current: string | null): ToolOutput {

@@ -22,7 +22,7 @@ export function CountBadge({ count, className }: { count: number; className?: st
 }
 
 /**
- * The side menu from `md` up (232px): the mark and the name, the four places (44px rows; the home carries the count of what waits for the owner), under them «＋ جديد» and, at the bottom,
+ * The side menu from `md` up (232px): the mark and the name, the four places (44px rows; the office carries the count of what waits for the owner), under them «＋ جديد» and, at the bottom,
  * «مين شغّال» (a lamp for every agent) and the settings.
  */
 export function Sidebar() {
@@ -49,7 +49,7 @@ export function Sidebar() {
             <Link key={p.key} href={p.href} aria-current={active ? "page" : undefined} className={row(active)}>
               <Icon className="size-5 shrink-0" aria-hidden />
               <span className="min-w-0 flex-1 truncate">{p.label}</span>
-              {p.key === "home" ? <CountBadge count={inbox} /> : null}
+              {p.key === "office" ? <CountBadge count={inbox} /> : null}
             </Link>
           );
         })}

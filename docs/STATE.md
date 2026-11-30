@@ -5,19 +5,19 @@
 
 ## الخريطة (الوحيدة)
 
-أربع أماكن والإعدادات. الأدوار بتشوف من الأماكن اللي بشريطها بس (`src/core/roles.ts` · `src/lib/nav.ts`).
+أربع أماكن والإعدادات (ليغو · مطابقة المسوّدة P2، القرار D114). الشريط تحت وبالقائمة الجانبية: **المكتب · المهام · ＋ · القواعد · لوحة التحكم**. الأدوار بتشوف من الأماكن اللي بشريطها بس (`src/core/roles.ts` · `src/lib/nav.ts`).
 
-| المكان | العنوان | التبويبات |
+| المكان | العنوان | شو فيه |
 |---|---|---|
-| الرئيسية | `/` | بدّها منك · شغّالة هلق · مين شغّال · وين كنا وكيف صرنا · الجاي اليوم · آخر النتائج |
+| المكتب | `/office` | مين شغّال هلق (المكتب) و«ناطرين قرارك». هاد اللي بيفتح عليه المالك (`/` بيحوّل عليه) |
 | المهام | `/tasks` | هلق · جدول اليوم `/tasks/day` · كل المهام `/tasks/all` · النتائج `/tasks/results`؛ ومعهم مهمة جديدة `/tasks/new` · مهام الفريق `/tasks/team` · صفحة المهمة `/tasks/[key]` وتعديل خطواتها `/tasks/[key]/edit` وتشغيلها `/tasks/[key]/runs/[id]` |
-| الأرقام | `/numbers` | الخلاصة · المنتجات `/numbers/products[/code]` · التأكيد والشحن `/numbers/ops` · المخزون `/numbers/stock` |
-| الإعلانات | `/ads` | الحملات · الفيديوهات `/ads/videos` · الاختبارات `/ads/tests`؛ و«صحة البيانات» `/ads/health` و«سلّم التكبير» `/ads/scale` من روابط فوق الجدول |
-| الإعدادات | `/settings` | الربط · الفريق والصلاحيات · القواعد · المنتجات · الإشعارات · المظهر · متقدّم (التخصيص · الأتمتة · الإدخال اليدوي · السجل · الدليل) |
+| القواعد | `/rules` | كانت «الإعدادات ← القواعد»: قواعد بجمل · السقوف · أسعار الصرف · مستوى كل حساب · أحكام الحملات · الأوامر السارية (للمالك والمدير، متل الإعدادات) |
+| لوحة التحكم | `/dashboard` | تبويبين `?tab=numbers\|ads` (الأرقام بالأساس): «الأرقام» = الخلاصة، و«الإعلانات» = جدول الحملات. صفحاتهم الأعمق بتضل بعناوينها: المنتجات `/numbers/products[/code]` · التأكيد والشحن `/numbers/ops` · المخزون `/numbers/stock` · الفيديوهات `/ads/videos` · الاختبارات `/ads/tests` · «صحة البيانات» `/ads/health` · «سلّم التكبير» `/ads/scale` |
+| الإعدادات | `/settings` | الربط · الفريق والصلاحيات · القواعد (رابط على `/rules`) · المنتجات · الإشعارات · المظهر · متقدّم (التخصيص · الأتمتة · الإدخال اليدوي · السجل · الدليل) |
 
-«بانتظارك» (`/inbox`، `/inbox/later`، `/inbox/done`) مش مكان: أول قسم بالرئيسية وبينفتح من «كل القرارات». الجوال: شريط تحت بخمس خانات (الرئيسية · المهام · ＋ · الأرقام · الإعلانات)، والهيدر فيه إيقاف كامل والجرس و«⋯» (بحث · المساعد · صاحي/نايم · شو هاي الصفحة · الإعدادات).
+«بانتظارك» (`/inbox`، `/inbox/later`، `/inbox/done`) مش مكان: أول قسم بالمكتب وبينفتح من «كل القرارات». الجوال: شريط تحت بخمس خانات (المكتب · المهام · ＋ · القواعد · لوحة التحكم)، والهيدر فيه إيقاف كامل والجرس و«⋯» (بحث · المساعد · صاحي/نايم · شو هاي الصفحة · الإعدادات). الدور اللي ما إله مكتب (المشاهد، قائد الفريق، العضو) بيفتح على صفحته: `ROLE_START`.
 
-**العناوين القديمة بتفتح** (307، والـquery بيتحمّل): `/work` ← `/tasks/all` · `/work/today` ← `/tasks/day` · `/work/tasks` ← `/tasks/team` · `/work/reports[/id]` ← `/tasks/results[/id]` · `/work/job/key[/draw]` ← `/tasks/key[/edit]` · `/ops` `/ops/confirm` `/ops/shipping` ← `/numbers/ops` · `/ops/stock` ← `/numbers/stock` · `/products[/code]` ← `/numbers/products[/code]` · `/ads/campaigns` ← `/ads` · `/p/key` ← `/tasks/team`، ومعهم عناوين v3 وv4 (`/workflow` · `/done` · `/videos` · `/decisions` · `/creatives` · `/reports` · `/guide` · `/setup`). الجدول الواحد: `LEGACY_REDIRECTS` بـ `next.config.mjs` (محروس بـ `tests/nav.test.ts`)، وما بيرجع حدا يكتب رابط لعنوان قديم (`tests/old-routes.test.ts`).
+**العناوين القديمة بتفتح** (307، والـquery بيتحمّل): `/` ← `/office` · `/numbers` ← `/dashboard?tab=numbers` · `/ads` ← `/dashboard?tab=ads` · `/settings/rules` ← `/rules` (الجذور بالضبط بس، D114؛ الصفحات الأعمق متل `/numbers/products/:code` و`/ads/videos` بتضل بعناوينها) · `/work` ← `/tasks/all` · `/work/today` ← `/tasks/day` · `/work/tasks` ← `/tasks/team` · `/work/reports[/id]` ← `/tasks/results[/id]` · `/work/job/key[/draw]` ← `/tasks/key[/edit]` · `/ops` `/ops/confirm` `/ops/shipping` ← `/numbers/ops` · `/ops/stock` ← `/numbers/stock` · `/products[/code]` ← `/numbers/products[/code]` · `/ads/campaigns` ← `/dashboard?tab=ads` · `/p/key` ← `/tasks/team`، ومعهم عناوين v3 وv4 (`/workflow` · `/done` · `/videos` · `/decisions` · `/creatives` · `/reports` · `/guide` · `/setup`). الجدول الواحد: `LEGACY_REDIRECTS` بـ `next.config.mjs` (محروس بـ `tests/nav.test.ts`)، وما بيرجع حدا يكتب رابط لعنوان قديم (`tests/old-routes.test.ts`).
 
 ## شو شغّال بالكود (مدموج على `main`)
 

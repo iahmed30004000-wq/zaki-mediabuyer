@@ -10,8 +10,8 @@ import { CountBadge } from "./sidebar";
 import { useCurrentPlace, useInboxCount, useMyPlaces } from "./shell-context";
 
 /**
- * The phone's bottom bar (60px): an icon and a name for every place; the active one has the gold line above it. Five slots — the home (with the number of what waits for you) · المهام · «＋» ·
- * الأرقام · الإعلانات. The settings are in the header's «⋯».
+ * The phone's bottom bar (60px): an icon and a name for every place; the active one has the gold line above it. Five slots — المكتب (with the number of what waits for you) · المهام · «＋» ·
+ * القواعد · لوحة التحكم. The settings are in the header's «⋯».
  */
 export function BottomNav() {
   const current = useCurrentPlace();
@@ -41,7 +41,7 @@ export function BottomNav() {
               {active ? <span aria-hidden className="absolute inset-x-4 top-0 h-[3px] rounded-b-full bg-accent" /> : null}
               <span className="relative">
                 <Icon className="size-5" aria-hidden />
-                {p.key === "home" ? <CountBadge count={inbox} className="absolute -end-3 -top-2" /> : null}
+                {p.key === "office" ? <CountBadge count={inbox} className="absolute -end-3 -top-2" /> : null}
               </span>
               <span className="max-w-full truncate px-1">{p.label}</span>
             </Link>

@@ -148,7 +148,7 @@ describe("static: nothing draws the sample unguarded", () => {
   });
 
   it("the sample banners on the numbers and ads screens sit behind `demo`, and the /dev sample screens 404 on a production site", () => {
-    for (const f of ["src/components/numbers/numbers-view.tsx", "src/components/ads/ads-table.tsx", "src/app/(app)/numbers/page.tsx"]) expect(readFileSync(f, "utf8")).toMatch(/\.demo \? <p[^>]*>بيانات تجريبية/);
+    for (const f of ["src/components/numbers/numbers-view.tsx", "src/components/ads/ads-table.tsx", "src/components/dashboard/numbers-tab.tsx"]) expect(readFileSync(f, "utf8")).toMatch(/\.demo \? <p[^>]*>بيانات تجريبية/);
     const dev = readFileSync("src/app/(app)/dev/layout.tsx", "utf8");
     expect(dev).toContain("notFound()");
     expect(dev).toContain("demoAllowed()");
