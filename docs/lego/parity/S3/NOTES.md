@@ -1,6 +1,6 @@
 # S3 — the office shows a light picture at once, the 3D map comes in after
 
-الخلاصة (للمالك): أول شي بيشوفه الزائر بالمكتب هو **صورة خفيفة للمكتب الفاضي** (9 KB) بتنرسم مع أول رسمة للصفحة (≈1.6 ث على موبايل بطيء مُحاكى)، وبتضل لحد ما العالم 3D يرسم أول إطار، وبعدين بتخفت (220 مللي ثانية) وبتنشال. ما في قفزة بالصفحة (CLS من 0.296 إلى 0). وطلعنا كمان 3.5 ث من أول إطار 3D (11.4 → 7.9 ث) و5 ث من الطاقم الكامل (16.9 → 11.9 ث).
+الخلاصة (للمالك): أول شي بيشوفه الزائر بالمكتب هو **صورة خفيفة للمكتب الفاضي** (9 KB) بتنرسم مع أول رسمة للصفحة (≈1.6 ث على موبايل بطيء مُحاكى)، وبتضل لحد ما العالم 3D يرسم أول إطار، وبعدين بتخفت (220 مللي ثانية) وبتنشال. ما في قفزة بالصفحة (CLS من 0.296 إلى 0). وطلعنا كمان 3.5 ث من أول إطار 3D (11.4 → 7.6 ث) و5.5 ث من الطاقم الكامل (16.9 → 11.4 ث).
 
 ## What was built
 
@@ -27,16 +27,16 @@ The site's service worker answers `/_next/static/*` itself and the CDP network e
 
 | | before | after | change |
 |---|---|---|---|
-| **(a) poster painted** (LCP = the poster) | — (no picture; the box is empty) | **1564** | the first paint of the map box; FCP 1648 → 1564 |
-| **(b) first 3D frame** (canvas in the box) | 11378 | **7857** | **−3521 (−31 %)** |
-| the picture starts fading | — | 7865 | 8 ms after the first frame |
-| the picture is gone from the page | — | 9847 | |
-| **(c) full cast** (13/13 characters) | 16878 | **11928** | **−4950 (−29 %)** |
+| **(a) poster painted** (LCP = the poster) | — (no picture; the box is empty) | **1568** | the first paint of the map box; FCP 1648 → 1568 |
+| **(b) first 3D frame** (canvas in the box) | 11378 | **7632** | **−3746 (−33 %)** |
+| the picture starts fading | — | 7647 | 15 ms after the first frame |
+| the picture is gone from the page | — | 9449 | |
+| **(c) full cast** (13/13 characters) | 16878 | **11351** | **−5527 (−33 %)** |
 | layout shift up to the full cast (CLS) | 0.296 | **0** | the old «عم نجهّز…» line was replaced by a 560 px box |
 
 Same, with the service worker allowed (as the QA audit): first frame **8563 → 6411**, full cast **18281 → 10464**, poster 1556.
 
-Runs, service worker blocked — before: first frame 11690 / 11378 / 11065, cast 21142 / 16784 / 16878 · after: first frame 7916 / 7857 / 7836, cast 12460 / 11863 / 11928, poster 1564 / 1620 / 1536.
+Runs, service worker blocked — before: first frame 11690 / 11378 / 11065, cast 21142 / 16784 / 16878 · after: first frame 7645 / 7570 / 7632, cast 11351 / 11216 / 11385, poster 1608 / 1564 / 1568 (measured on the rebased code that is merged; the runs before the rebase gave first frame 7857, cast 11928).
 
 ### Where the saving came from (cumulative builds, service worker blocked, medians)
 
@@ -47,7 +47,7 @@ Runs, service worker blocked — before: first frame 11690 / 11378 / 11065, cast
 | + `Link` header · warm the map's two scripts · model files after the engine chunk | 1720 | 9103 | 13381 | 17133 |
 | + the fade committed in the first-frame turn (`flushSync`) · the rest of the build waits one animation frame · props in small turns | 1588 | 8873 | 9055 | 13923 |
 | + the rooms of the street built after the first frame, in small turns | 1596 | 7742 | 7753 | 12663 |
-| + the office's own screens kept in the first frame (the TV is painted when the map shows, no blue plate) | 1564 | **7857** | 7865 | **11928** |
+| + the office's own screens kept in the first frame (the TV is painted when the map shows, no blue plate) | 1564 | 7857 | 7865 | 11928 |
 
 1. **Poster in the first HTML** — the `loading` stand-in of the `dynamic(ssr:false)` import is rendered on the server (it is in the document). Alone it painted at 2.4 s: the document reaches the `<img>` late (the markup before it is 190 KB) and the file then shared the line with 12 font files.
 2. **`Link: rel=preload` in the answer's header** (≈ −0.7 s): the file is requested with the first bytes of the document instead of when the parser reaches the `<img>`. Poster 2440 → 1588–1720 ms = the first paint.
@@ -56,7 +56,7 @@ Runs, service worker blocked — before: first frame 11690 / 11378 / 11065, cast
 5. **The fade is committed in the first-frame turn** (`flushSync` in `World3D`, the state derived while rendering, not in an effect), and the later modules start one animation frame after the first frame, not in the same breath: before, the picture would have stayed 3–4 s over a map that was already drawn (the fade started at 12.7 s, 9 s... after the frame). Now **11 ms** after.
 6. **`rooms` moved to the later modules** (the first frame is the office; the street is off-screen at the default camera) and built room by room with `await` between turns of more than 12 ms (same for `room-props`). **−1.1 s** on the first frame (the office's screens stay in the first frame, so the TV and the monitors of the office are already painted when the picture fades; a room's own screen is painted as soon as the room is there); the host now runs the later modules one after the other (each waits for the one before). A fast machine builds in one turn as before. The result after load is identical: a pixel comparison of the zoomed-out street before/after (285 of 329 160 pixels differ, the clock) and the same 13/13 cast.
 
-The world's own notes (`performance.mark("world:…")`, in `marks.ts`; visible in devtools and printed by `--marks`) show where the first frame's time goes now (service worker blocked, ms from the navigation): page alive (hydration) **6335** → engine chunk in **+690** → environment +134 → home office +128 → people stand-ins +104 → first render +308 → **7856**.
+The world's own notes (`performance.mark("world:…")`, in `marks.ts`; visible in devtools and printed by `--marks`) show where the first frame's time goes now (service worker blocked, ms from the navigation): page alive (hydration) ≈ **6000–6300** → engine chunk in **+690** → environment +134 → home office +128 → people stand-ins +104 → first render +308 → **7632–7857**.
 
 ### What is left and why the first frame is not under 2 s
 

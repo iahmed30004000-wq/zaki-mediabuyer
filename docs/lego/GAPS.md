@@ -26,7 +26,7 @@ The site runs by itself, with the owner's links: **نبّهني · احسب · �
 ## Parity (P1–P6)
 | what | why | what it needs |
 |---|---|---|
-| **First 3D frame of the office under 2 s on a mid-range phone** | the visitor now sees a light picture of the office (9 KB, in the first HTML, painted with the first paint ≈ 1.6 s) until the 3D draws; on the slow-phone emulation (1.6 Mbps / 150 ms, CPU ×4, software GL) the first 3D frame is at 7.9 s (was 11.4) and the full cast at 11.9 s (was 16.9), 6.3 s of it being the page's own hydration (S3: docs/lego/parity/S3/NOTES.md) | one measurement on a real phone over 4G; a lighter first script and fewer high-priority font files for `/office` (the shell, not the map) |
+| **First 3D frame of the office under 2 s on a mid-range phone** | the visitor now sees a light picture of the office (9 KB, in the first HTML, painted with the first paint ≈ 1.6 s) until the 3D draws; on the slow-phone emulation (1.6 Mbps / 150 ms, CPU ×4, software GL) the first 3D frame is at 7.6 s (was 11.4) and the full cast at 11.4 s (was 16.9), ≈ 6 s of it being the page's own hydration (S3: docs/lego/parity/S3/NOTES.md) | one measurement on a real phone over 4G; a lighter first script and fewer high-priority font files for `/office` (the shell, not the map) |
 | **Several clock times with different minutes · «كل 10 دقايق» · «نص ساعة»** | the site's schedule is a cron with one minute field and whole-hour periods | a scheduler change (not UI) |
 | **Change a task's icon · template counters** | no icon column on a job; the site does not classify tasks by shape | a column / a classifier |
 | **Try-run animated piece by piece** | the site's «جرّبها» is the real dry run, shown at once | optional: stream the dry-run steps |
