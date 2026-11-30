@@ -67,8 +67,8 @@ export async function saveKey(caller: Caller, raw: unknown, deps: Deps = {}): Pr
   guard(caller);
   const shape = checkKeyShape(raw);
   if (!shape.ok) throw new HttpError(400, shape.reason);
-  if (!encryptionKeyConfigured()) throw new HttpError(409, "ما في ENCRYPTION_KEY (32 حرف على الأقل) بـ Coolify — بدونه الموقع ما بيخزّن مفاتيح. ضيفه وأعد التشغيل.");
-  if ((await resolveKey())?.source === "env") throw new HttpError(409, "في مفتاح Claude بـ Coolify (ANTHROPIC_API_KEY) وهو بيغلب — شيله من هناك أول لو بدك تربط من الموقع.");
+  if (!encryptionKeyConfigured()) throw new HttpError(409, "ما في ENCRYPTION_KEY (32 حرف على الأقل) بإعدادات الخادم — بدونه الموقع ما بيخزّن مفاتيح. ضيفه وأعد التشغيل.");
+  if ((await resolveKey())?.source === "env") throw new HttpError(409, "في مفتاح Claude بإعدادات الخادم (ANTHROPIC_API_KEY) وهو بيغلب — شيله من هناك أول لو بدك تربط من الموقع.");
   await (deps.verify ?? verifyAnthropicKey)(shape.key);
   const now = new Date();
   const data = { keyEnc: encryptSecrets({ key: shape.key }), keyHint: keyHint(shape.key), status: "active", createdById: caller.id, checkedAt: now };

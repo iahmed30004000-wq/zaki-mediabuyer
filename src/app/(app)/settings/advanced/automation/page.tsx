@@ -19,7 +19,7 @@ export default async function AutomationPage() {
   const rows = (edit?.links ?? []).filter((l) => KEYS.includes(l.key));
   return (
     <div className="space-y-4">
-      <p className="text-sm text-fg-muted">هون بتشوف حالة الأتمتة بس. المفاتيح والمواقع المسموحة بتنكتب بـ Coolify. ساعة الموقع دايماً شغّالة: بتراقب كل مهمة بموعدها، ومهام Claude بتضل بتصحى لحالها.</p>
+      <p className="text-sm text-fg-muted">هون بتشوف حالة الأتمتة بس. المفاتيح والمواقع المسموحة بتنكتب بإعدادات الخادم. ساعة الموقع دايماً شغّالة: بتراقب كل مهمة بموعدها، ومهام Claude بتضل بتصحى لحالها.</p>
       {rows.length ? (
         <div className="grid gap-3 md:grid-cols-2">
           {rows.map((s) => (

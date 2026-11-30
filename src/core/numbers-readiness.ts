@@ -29,6 +29,8 @@ export interface SourceFacts {
   productsWithoutName: number;
   /** a stock reading from the last 24 hours exists */
   stockFresh: boolean;
+  /** A1: what the last pull of the OMS ran into, as a sentence for the owner; absent or null: it went through */
+  omsProblem?: string | null;
   /** v6 · P11: currencies in the window with no exchange rate (absent or empty: nothing is missing) */
   fxMissing?: string[];
 }
@@ -51,6 +53,9 @@ export function omsPullAgeHours(f: Pick<SourceFacts, "now" | "omsLastPullAt">): 
   const ms = Date.parse(f.now) - Date.parse(f.omsLastPullAt);
   return Number.isFinite(ms) ? Math.max(0, ms / 3_600_000) : null;
 }
+
+/** Why no order was ever pulled: the last attempt's own sentence when there is one. */
+export const neverPulled = (f: Pick<SourceFacts, "omsProblem">): string => (f.omsProblem ? `ما انسحب من نظام الطلبات: ${f.omsProblem}` : "ما سحبنا من نظام الطلبات لسا");
 
 /** The OMS pull is recent enough for its figures to be called real. */
 export const omsFresh = (f: Pick<SourceFacts, "now" | "omsLastPullAt">): boolean => {
@@ -77,7 +82,7 @@ export function numbersReadiness(f: SourceFacts): ReadinessItem[] {
     : {
         key: "orders",
         ok: false,
-        text: !f.omsLinked ? "الطلبات ناقصة: نظام الطلبات مش مربوط" : age === null ? "الطلبات ناقصة: ما سحبنا من نظام الطلبات لسا" : `الطلبات قديمة: آخر سحب من نظام الطلبات ${agoWords(age * 60)}`,
+        text: !f.omsLinked ? "الطلبات ناقصة: نظام الطلبات مش مربوط" : age === null ? `الطلبات ناقصة: ${neverPulled(f)}` : `الطلبات قديمة: آخر سحب من نظام الطلبات ${agoWords(age * 60)}`,
         action: { label: "افتح الربط", href: LINK },
       };
 

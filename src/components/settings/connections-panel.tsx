@@ -21,7 +21,7 @@ async function call(url: string, method: string, body?: unknown): Promise<{ ok: 
 }
 const errorOf = (d: Record<string, unknown>) => (typeof d.error === "string" ? d.error : "صار خطأ، جرّب كمان مرة");
 
-/** What is true of one value, in one line: «محفوظ ✓ · آخر تغيير … بواسطة … · آخر 4 خانات ••••1234», «من Coolify ✓» or «ناقص». The value itself is never here. */
+/** What is true of one value, in one line: «محفوظ ✓ · آخر تغيير … بواسطة … · آخر 4 خانات ••••1234», «من إعدادات الخادم ✓» or «ناقص». The value itself is never here. */
 function stateLine(f: FieldView): { tone: "ok" | "muted"; parts: string[] } {
   if (f.source === "app") {
     const parts = ["محفوظ ✓"];
@@ -29,7 +29,7 @@ function stateLine(f: FieldView): { tone: "ok" | "muted"; parts: string[] } {
     if (f.last4) parts.push(`آخر 4 خانات \u2066••••${f.last4}\u2069`);
     return { tone: "ok", parts };
   }
-  if (f.source === "env") return { tone: "ok", parts: ["من Coolify ✓"] };
+  if (f.source === "env") return { tone: "ok", parts: ["من إعدادات الخادم ✓"] };
   return { tone: "muted", parts: ["ناقص"] };
 }
 
@@ -125,6 +125,9 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
   );
 }
 
+/** The one word of a row: «مربوط» only when nothing it last did failed. */
+export const ROW_WORD = { ok: ["ok", "مربوط"], untested: ["warn", "محفوظ — ما تجرّب"], partial: ["warn", "ناقص صلاحية"], failed: ["danger", "مفصول"], missing: ["warn", "ناقص"] } as const;
+
 function RowCard({ row, masterKey, onChanged }: { row: RowView; masterKey: boolean; onChanged: () => Promise<void> }) {
   const { toast } = useToast();
   const [testing, setTesting] = useState(false);
@@ -140,6 +143,7 @@ function RowCard({ row, masterKey, onChanged }: { row: RowView; masterKey: boole
       if (!r.ok) return setResult({ ok: false, message: errorOf(r.data) });
       setResult({ ok: true, message: String(r.data.sentence ?? "انسحب") });
     } finally {
+      await onChanged();
       setPulling(false);
     }
   }
@@ -151,18 +155,27 @@ function RowCard({ row, masterKey, onChanged }: { row: RowView; masterKey: boole
       const r = await call(`/api/connections/row/${row.key}/test`, "POST");
       if (!r.ok) return toast(errorOf(r.data), "error");
       setResult({ ok: r.data.ok === true, message: String(r.data.message ?? "") });
+      await onChanged();
     } finally {
       setTesting(false);
     }
   }
 
   const secretLocked = !masterKey;
+  const state = row.status?.state ?? (row.linked ? "untested" : "missing");
+  const [tone, word] = ROW_WORD[state];
   return (
     <Panel className="space-y-3" id={`row-${row.key}`}>
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-base font-bold text-fg">{row.title}</p>
-        {row.kind !== "info" ? <Pill tone={row.linked ? "ok" : "warn"}>{row.linked ? "مربوط" : "ناقص"}</Pill> : null}
+        {row.kind !== "info" ? <Pill tone={tone}>{word}</Pill> : null}
       </div>
+      {row.status?.reason && (state === "failed" || state === "partial") ? (
+        <p className={cn("flex items-start gap-1.5 text-base", state === "failed" ? "text-danger" : "text-warn")}>
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>{row.status.reason}</span>
+        </p>
+      ) : null}
       {row.note ? <p className="text-sm leading-5 text-fg-muted">{row.note}</p> : null}
       {row.fields.map((f) => (
         <FieldEditor key={f.name} f={f} locked={(f.kind === "secret" || f.kind === "file") && secretLocked} onChanged={onChanged} />
@@ -223,7 +236,7 @@ export function ConnectionsPanel() {
         <Panel className="space-y-1 border-warn/40">
           <p className="text-sm font-semibold text-warn">مفتاح التشفير ناقص</p>
           <p className="text-sm leading-5 text-fg-muted">
-            بدّك تحط <code dir="ltr" className="rounded bg-surface-2 px-1.5 py-0.5 text-fg">SECRETS_MASTER_KEY</code> بـ Coolify مرة وحدة (32 بايت base64 أو 64 خانة hex) وتعيد التشغيل. لحد هيك الأسرار ما بتنحفظ من الموقع، والعناوين والمعرّفات بتنحفظ عادي، ومفاتيح Coolify بتضل شغّالة.
+            بدّك تحط <code dir="ltr" className="rounded bg-surface-2 px-1.5 py-0.5 text-fg">SECRETS_MASTER_KEY</code> بإعدادات الخادم مرة وحدة (32 بايت base64 أو 64 خانة hex) وتعيد التشغيل. لحد هيك الأسرار ما بتنحفظ من الموقع، والعناوين والمعرّفات بتنحفظ عادي، ومفاتيح Coolify بتضل شغّالة.
           </p>
         </Panel>
       ) : null}

@@ -12,7 +12,7 @@ import { addDays, ammanKey, eachDay, isKey, type Range } from "./dates";
 import { sourceAfter } from "./freshness";
 import { DEFAULT_CONFIRM_WINDOW_H } from "./maturity";
 import type { NumbersSet, SetKey } from "./numbers";
-import { omsFresh, omsPullAgeHours, type SourceFacts } from "./numbers-readiness";
+import { omsFresh, omsPullAgeHours, type SourceFacts, neverPulled } from "./numbers-readiness";
 import { productVerdict, type Verdict } from "./verdict";
 
 export const METRIC_KEYS = ["realCost", "orders", "confirmRate", "spend", "costPerConfirmed", "deliveredRate"] as const;
@@ -144,7 +144,7 @@ export function missingReason(key: MetricKey, set: Pick<NumbersSet, SetKey>, fac
   const ordersMissing = set.ordersIn === null;
   // v6 · P11: a spend in a currency with no rate is the first reason a money figure is a dash
   const noSpend = facts.fxMissing?.length ? missingRateText(facts.fxMissing) : facts.metaLinked ? "ما في صرف مسجّل للفترة" : "ميتا مش مربوطة";
-  const noOrders = !facts.omsLinked ? "نظام الطلبات مش مربوط" : !omsFresh(facts) ? (omsPullAgeHours(facts) === null ? "ما سحبنا من نظام الطلبات لسا" : "نظام الطلبات ما انسحب من فترة") : "ما في طلبات بالفترة";
+  const noOrders = !facts.omsLinked ? "نظام الطلبات مش مربوط" : !omsFresh(facts) ? (omsPullAgeHours(facts) === null ? neverPulled(facts) : facts.omsProblem ? `نظام الطلبات ما انسحب من فترة: ${facts.omsProblem}` : "نظام الطلبات ما انسحب من فترة") : "ما في طلبات بالفترة";
   switch (key) {
     case "spend":
       return spendMissing ? noSpend : null;

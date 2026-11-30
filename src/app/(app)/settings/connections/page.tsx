@@ -17,15 +17,15 @@ export const dynamic = "force-dynamic";
 
 /**
  * الإعدادات ← الربط (للمالك بس): «المفاتيح والروابط» (كل سطر: اكتب/ارفع المفتاح مرة وما بيرجع، أو توكن من «توكنات الأنظمة»، و«اختبر الربط») · جاهزية الربط ·
- * ربط Claude والاستوديو · الكتابة على ميتا. A value saved here wins over Coolify's; delete it and Coolify's comes back (D62).
+ * ربط Claude والاستوديو · الكتابة على ميتا. A value saved here wins over the server's; delete it and the server's comes back (D62).
  */
 export default async function ConnectionsPage() {
   await requirePage("owner_only");
   const [readiness, edit] = await Promise.all([loadReadiness(), loadEditView()]);
-  const linked = readiness.rows.filter((r) => r.linked).length;
+  const linked = readiness.rows.filter((r) => r.linked && !r.broken).length;
   return (
     <div className="space-y-3">
-      <p className="text-sm text-fg-muted">اكتب المفتاح هون مرة وحدة وما بيرجع يظهر. توكن كل نظام من أنظمتنا (الـOMS · الردود · Workspace) بتعمله من صفحة «توكنات الأنظمة» عنده، وبتلصقه هون. ولسا مفاتيح Coolify شغّالة إذا ما كتبت شي هون.</p>
+      <p className="text-sm text-fg-muted">اكتب المفتاح هون مرة وحدة وما بيرجع يظهر. توكن كل نظام من أنظمتنا (الـOMS · الردود · Workspace) بتعمله من صفحة «توكنات الأنظمة» عنده، وبتلصقه هون. وإذا ما كتبت شي هون بيضل اللي بإعدادات الخادم شغّال.</p>
       <FoldCard id="keys" open title="المفاتيح والروابط" summary="ميتا · جوجل درايف · الـOMS · الردود · Workspace">
         <ConnectionsPanel />
       </FoldCard>

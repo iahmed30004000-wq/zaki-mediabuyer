@@ -6,6 +6,7 @@
 import { HttpError } from "./auth";
 import { audit } from "./audit";
 import { missingText } from "@/core/readiness";
+import { omsErrorSentence } from "@/core/oms-error";
 import { ammanKey, addDays } from "@/core/dates";
 import { omsOptions, syncOms, computeTruthDays } from "@/jobs/truth";
 import { runOnce } from "@/jobs/runner";
@@ -18,10 +19,12 @@ export async function pullOmsNow(userId: string, now = new Date()): Promise<{ or
   if (!o) throw new HttpError(409, missingText("oms") ?? "الـ OMS مش مربوط");
   const r = await runOnce("oms.sync", `manual-${Math.floor(now.getTime() / 60_000)}`, () => syncOms(o, new Date(now.getTime() - 3 * DAY)));
   if (!r) throw new HttpError(429, "في سحب صار قبل لحظات — استنى دقيقة");
-  if (!r.ok) throw new HttpError(502, `ما انسحب من الـ OMS: ${(r.error ?? "ما انعرف السبب").slice(0, 200)}`);
+  if (!r.ok) throw new HttpError(502, `ما انسحب من الـ OMS: ${omsErrorSentence(r.error)}`);
   const today = ammanKey(now);
   await computeTruthDays(utcDay(addDays(today, -1)), utcDay(today), now);
-  const orders = (r.stats as { orders?: number } | undefined)?.orders ?? 0;
+  const stats = (r.stats ?? {}) as { orders?: number; products?: number; productsError?: string; costsRefused?: string };
+  const orders = stats.orders ?? 0;
+  const left = stats.productsError ?? stats.costsRefused;
   await audit({ type: "user", id: userId }, "oms.pull_now", { type: "connection", id: "oms" }, { after: { orders } });
-  return { orders, sentence: `انسحب ${orders} طلب من الـ OMS` };
+  return { orders, sentence: `انسحب ${orders} طلب و${stats.products ?? 0} منتج من الـ OMS${left ? ` — ناقص: ${omsErrorSentence(left)}` : ""}` };
 }

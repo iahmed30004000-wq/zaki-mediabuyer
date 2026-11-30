@@ -73,7 +73,7 @@ export function ClaudeLink({ mock }: { mock: boolean }) {
 
       {mock ? (
         <p className="rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm leading-5 text-warn">
-          الموقع لسا بالوضع التجريبي: الأرقام اللي بيبعتها Claude بتنحفظ بس الشاشات بتضل تعرض الأرقام التجريبية. لما تربط Claude، وقّف الوضع التجريبي من Coolify.
+          الموقع لسا بالوضع التجريبي: الأرقام اللي بيبعتها Claude بتنحفظ بس الشاشات بتضل تعرض الأرقام التجريبية. لما تربط Claude، وقّف الوضع التجريبي من إعدادات الخادم.
         </p>
       ) : null}
 

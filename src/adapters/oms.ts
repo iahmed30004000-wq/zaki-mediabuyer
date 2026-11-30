@@ -60,15 +60,50 @@ export interface OmsOptions {
   baseUrl: string;
   token: string;
   fetch?: typeof fetch;
+  /** the wait between retries of a «too many requests» answer (tests pass their own) */
+  sleep?: (ms: number) => Promise<void>;
 }
 
+/** An answer that was not «ok»: the door, the status, and the OMS's own error code and missing scope — never its body. */
+export class OmsError extends Error {
+  constructor(
+    public path: string,
+    public status: number,
+    public code: string | null,
+    public scope: string | null,
+  ) {
+    super(`OMS ${path} answered ${status}${code ? ` (${code}${scope ? ` ${scope}` : ""})` : ""}`);
+    this.name = "OmsError";
+  }
+}
+
+/** The OMS says why in `{ error: { code, details: { required } } }`; only those two words are read, and only in their own shape. */
+async function refusalOf(path: string, res: Response): Promise<OmsError> {
+  const body = (await res.json().catch(() => null)) as { error?: { code?: unknown; details?: { required?: unknown } } } | null;
+  const code = typeof body?.error?.code === "string" && /^[A-Z_]{2,40}$/.test(body.error.code) ? body.error.code : null;
+  const required = body?.error?.details?.required;
+  const scope = code && typeof required === "string" && /^[a-z]+(\.[a-z]+)+$/.test(required) ? required : null;
+  return new OmsError(path, res.status, code, scope);
+}
+
+/** The OMS allows 30 calls a minute: a long first pull waits as long as it says (at most a minute) and goes on. */
+export const MAX_429_TRIES = 4;
+
 async function get(o: OmsOptions, path: string) {
-  const res = await (o.fetch ?? fetch)(`${o.baseUrl.replace(/\/$/, "")}/api/v1${path}`, {
-    headers: { authorization: `Bearer ${o.token}`, "x-request-id": crypto.randomUUID() },
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!res.ok) throw new Error(`OMS ${path.split("?")[0]} answered ${res.status}`);
-  return res.json();
+  const wait = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let attempt = 1; ; attempt++) {
+    const res = await (o.fetch ?? fetch)(`${o.baseUrl.replace(/\/$/, "")}/api/v1${path}`, {
+      headers: { authorization: `Bearer ${o.token}`, "x-request-id": crypto.randomUUID() },
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (res.ok) return res.json();
+    if (res.status === 429 && attempt < MAX_429_TRIES) {
+      const after = Number(res.headers.get("retry-after"));
+      await wait(Math.min(Number.isFinite(after) && after > 0 ? after * 1000 : 20_000 * attempt, 60_000));
+      continue;
+    }
+    throw await refusalOf(path.split("?")[0]!, res);
+  }
 }
 
 /**
@@ -96,13 +131,38 @@ export async function readOrders(o: OmsOptions, since: Date): Promise<OmsOrder[]
   return out;
 }
 
+/** One call at the orders door (the last hour, one order): does the key open it, and does the answer have the agreed shape. */
+export async function checkOrdersDoor(o: OmsOptions, now = new Date()): Promise<void> {
+  const q = new URLSearchParams({ updated_since: new Date(now.getTime() - 3_600_000).toISOString(), limit: "1" });
+  Page.parse(await get(o, `/orders/attribution?${q}`));
+}
+
 /** What the catalogue is asked for — every name must be in contracts/oms-mediabuyer.v1/products-page.schema.json. */
 export const PRODUCT_FIELDS = ["code", "name", "aliases", "unit_cost_usd", "price_options", "stock_days", "delivery_fee", "return_fee", "cod_fee_pct"] as const;
 
-export async function readProducts(o: OmsOptions): Promise<OmsProduct[]> {
-  const data = await get(o, `/products?fields=${PRODUCT_FIELDS.join(",")}`);
+/** What the key opens with «products.read» alone: the catalogue and its prices, without costs, fees or stock. */
+export const BASIC_PRODUCT_FIELDS = ["code", "name", "aliases", "price_options"] as const;
+
+async function askProducts(o: OmsOptions, fields: readonly string[]): Promise<OmsProduct[]> {
+  // the OMS answers 100 products unless asked; 500 is its own ceiling
+  const data = await get(o, `/products?fields=${fields.join(",")}&limit=500`);
   return z.array(OmsProduct).parse(Array.isArray(data) ? data : (data as { items: unknown }).items);
 }
+
+/**
+ * The catalogue. A key without the cost scope is refused the whole answer (403) the moment one cost field is named, so the products are then read without
+ * them — they must reach the site — and the refusal is handed back to be said (audit fix A1). A key that may not read products at all still fails.
+ */
+export async function readCatalogue(o: OmsOptions): Promise<{ products: OmsProduct[]; costsRefused: string | null }> {
+  try {
+    return { products: await askProducts(o, PRODUCT_FIELDS), costsRefused: null };
+  } catch (e) {
+    if (!(e instanceof OmsError && e.status === 403)) throw e;
+    return { products: await askProducts(o, BASIC_PRODUCT_FIELDS), costsRefused: e.message };
+  }
+}
+
+export const readProducts = async (o: OmsOptions): Promise<OmsProduct[]> => (await readCatalogue(o)).products;
 
 const PHONE = /(?:\+|00)\d{8,}|\b0?[79]\d{8}\b/;
 

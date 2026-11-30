@@ -102,8 +102,8 @@ export function toChatRequest(req: LlmRequest): Record<string, unknown> {
 
 /** A status (or nothing) as a sentence for the owner — the variable to check, never the key or the body. */
 export function compatError(status: number): AssistantError {
-  if (status === 401 || status === 403) return new AssistantError(502, "مفتاح موديل المساعد مش مقبول — تأكد من ASSISTANT_API_KEY بـ Coolify.", "auth");
-  if (status === 404) return new AssistantError(502, "الموديل أو العنوان مش موجود — راجع ASSISTANT_MODEL وASSISTANT_BASE_URL بـ Coolify.", "model");
+  if (status === 401 || status === 403) return new AssistantError(502, "مفتاح موديل المساعد مش مقبول — راجع ASSISTANT_API_KEY بإعدادات الخادم.", "auth");
+  if (status === 404) return new AssistantError(502, "الموديل أو العنوان مش موجود — راجع ASSISTANT_MODEL وASSISTANT_BASE_URL بإعدادات الخادم.", "model");
   if (status === 429) return new AssistantError(503, "في ضغط على موديل المساعد هلأ — جرّب بعد شوي.", "rate");
   if (status === 402) return new AssistantError(502, "رصيد مزوّد موديل المساعد خلص — اشحنه وجرّب.", "billing");
   if (status === 400 || status === 422) return new AssistantError(502, `موديل المساعد رفض الطلب (${status}) — يمكن ما بيدعم الأدوات (function calling). بلّغني بالسؤال اللي ما زبط.`, "server");

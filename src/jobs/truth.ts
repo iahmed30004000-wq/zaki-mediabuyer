@@ -17,7 +17,7 @@ import { campaignMarket, catalogueConflicts, isMarket, orderConflicts, splitKey,
 import { encodeGap } from "@/core/truth-money";
 import { loadProductMarkets, loadRates, objectCurrencies, spendConverter } from "@/server/money";
 import { setSetting } from "@/server/settings";
-import { readOrders, readProducts, toAttributedOrder, type OmsOptions, type OmsProduct } from "@/adapters/oms";
+import { readCatalogue, readOrders, toAttributedOrder, type OmsOptions, type OmsOrder, type OmsProduct } from "@/adapters/oms";
 
 export function omsOptions(fetchImpl?: typeof fetch): OmsOptions | null {
   const baseUrl = omsBaseUrl() ?? undefined;
@@ -57,10 +57,12 @@ export function economicsFromOms(p: OmsProduct, rates: RateTable = rateTable({})
   return { create, update, missing: [...missing] };
 }
 
-export async function syncOms(o: OmsOptions, since: Date) {
-  const windowH = await getSetting("truth.confirm_window_h");
+const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 600);
+
+/** The catalogue half of a pull: every product with a single meaning is written, whatever happens to the orders afterwards. */
+async function pullProducts(o: OmsOptions) {
   const rates = await loadRates();
-  const catalogue = await readProducts(o);
+  const { products: catalogue, costsRefused } = await readCatalogue(o);
   // a code the catalogue lists twice with different figures is two products under one name: neither is taken
   const clashes = catalogueConflicts(catalogue.map((p) => ({ code: p.code, name: p.name, currency: p.currency, price: p.price_options?.[0]?.price, unitCost: p.unit_cost_usd })));
   const refused = new Set(clashes.map((c) => c.code));
@@ -79,20 +81,59 @@ export async function syncOms(o: OmsOptions, since: Date) {
       await db.productAlias.upsert({ where: { productCode_alias: { productCode: p.code, alias } }, create: { productCode: p.code, alias }, update: {} });
     }
   }
-  let orders = 0;
-  const raws = await readOrders(o, since);
+  return { catalogue, clashes, costsRefused, cleared, missingRates: [...noRate].sort() };
+}
+
+/** The orders half of a pull. */
+async function pullOrders(o: OmsOptions, since: Date) {
+  const windowH = await getSetting("truth.confirm_window_h");
+  const raws: OmsOrder[] = await readOrders(o, since);
   // the OMS is the truth: order rows made from a tally Claude pushed (method «mcp») for the days it just read step aside
   await db.attributedOrder.deleteMany({ where: { method: "mcp", createdAtOms: { gte: since } } });
+  let orders = 0;
   for (const raw of raws) {
     const row = toAttributedOrder(raw, windowH);
     await db.attributedOrder.upsert({ where: { omsOrderId: row.omsOrderId }, create: row, update: row });
     orders++;
   }
-  await placeDefaultMarkets([...new Set(catalogue.map((p) => p.code))]);
-  const conflicts = await recordConflicts(clashes, [...new Set([...catalogue.map((p) => p.code), ...raws.map((r) => r.product_code)])]);
+  return { orders, codes: raws.map((r) => r.product_code) };
+}
+
+/**
+ * One pull of the OMS: the products, then the orders — two halves that fail apart (audit fix A1). A failed catalogue never keeps the orders out, and failed
+ * orders never undo the products. A pull whose orders did not arrive is a FAILED run (the numbers stand on the orders: it backs off and is said); a pull
+ * whose catalogue failed, or came without its cost fields, is a run that says so (`productsError`, `costsRefused`).
+ */
+export async function syncOms(o: OmsOptions, since: Date) {
+  let products: Awaited<ReturnType<typeof pullProducts>> | null = null;
+  let productsError: string | null = null;
+  try {
+    products = await pullProducts(o);
+  } catch (e) {
+    productsError = reasonOf(e);
+  }
+  let pulled: Awaited<ReturnType<typeof pullOrders>> | null = null;
+  let ordersError: string | null = null;
+  try {
+    pulled = await pullOrders(o, since);
+  } catch (e) {
+    ordersError = reasonOf(e);
+  }
+  const codes = [...new Set(products?.catalogue.map((p) => p.code) ?? [])];
+  if (codes.length) await placeDefaultMarkets(codes);
+  const conflicts = await recordConflicts(products?.clashes ?? [], [...new Set([...codes, ...(pulled?.codes ?? [])])]);
   // a product's money became readable: the days that were waiting for it are worked out again
-  if (cleared) await rebuildTruth();
-  return { orders, conflicts, missingRates: [...noRate].sort() };
+  if (products?.cleared) await rebuildTruth();
+  // the orders first: the sentence the owner reads is about the half the numbers stand on
+  if (ordersError !== null) throw new Error(productsError === null ? ordersError : `${ordersError} · ${productsError}`);
+  return {
+    orders: pulled!.orders,
+    products: products?.catalogue.length ?? 0,
+    conflicts,
+    missingRates: products?.missingRates ?? [],
+    ...(productsError === null ? {} : { productsError }),
+    ...(products?.costsRefused ? { costsRefused: products.costsRefused } : {}),
+  };
 }
 
 /** The market every product row used to be created with. */

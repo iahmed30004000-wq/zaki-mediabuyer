@@ -3,6 +3,8 @@
  * a failure says the status (or that nothing answered) and what to do. The credential is read from `process.env` — the overlay has already put the site's value there.
  */
 import { driveFromEnv, getFile } from "@/adapters/drive";
+import { checkOrdersDoor, readCatalogue } from "@/adapters/oms";
+import { omsErrorSentence } from "@/core/oms-error";
 import { checkFcmAccess, fcmFromEnv, firebaseMissing } from "@/adapters/fcm";
 import { readCapacity, repliesFromEnv } from "@/adapters/replies";
 import { missingText } from "@/core/readiness";
@@ -90,18 +92,24 @@ const TESTS: Record<string, Tester> = {
     return { ok: false, message: r.status ? statusWords(r.status, "جوجل") : unreachable("جوجل") };
   },
 
+  // the test asks exactly what the pull asks (audit fix A1/A2): the catalogue with its cost fields, then the orders door
   async oms(fetchImpl) {
     const why = missingText("oms");
-    if (why) return { ok: false, message: why.replace("بـ Coolify.", "هون (العنوان والتوكن).") };
-    const r = await bearerGet(process.env.OMS_BASE_URL!, "/api/v1/products?fields=code", (process.env.OMS_TOKEN ?? process.env.OMS_API_TOKEN)!, "الـOMS", fetchImpl);
-    if (!r.ok) return r;
-    const items = (r.json as { items?: unknown[] })?.items ?? (Array.isArray(r.json) ? (r.json as unknown[]) : []);
-    return { ok: true, message: `تمام — الـOMS ردّ: ${items.length} منتج. قراءة بس` };
+    if (why) return { ok: false, message: why };
+    const o = { baseUrl: process.env.OMS_BASE_URL!, token: (process.env.OMS_TOKEN ?? process.env.OMS_API_TOKEN)!, fetch: fetchImpl, sleep: async () => {} };
+    try {
+      const { products, costsRefused } = await readCatalogue(o);
+      await checkOrdersDoor(o);
+      if (costsRefused) return { ok: false, message: `الـOMS ردّ بـ ${products.length} منتج بلا تكلفة: ${omsErrorSentence(costsRefused)}` };
+      return { ok: true, message: `تمام — الـOMS ردّ: ${products.length} منتج، وباب الطلبات ردّ. قراءة بس` };
+    } catch (e) {
+      return { ok: false, message: omsErrorSentence(e instanceof Error ? e.message : String(e)) };
+    }
   },
 
   async replies(fetchImpl) {
     const o = repliesFromEnv(fetchImpl);
-    if (!o) return { ok: false, message: missingText("replies")?.replace("بـ Coolify.", "هون (العنوان والتوكن).") ?? "نظام الردود مش مربوط" };
+    if (!o) return { ok: false, message: missingText("replies") ?? "نظام الردود مش مربوط" };
     try {
       const c = await readCapacity(o);
       return { ok: true, message: `تمام — ${c.unanswered} محادثة بلا رد${c.firstResponseP50Min !== null ? `، وسيط أول ردّ ${c.firstResponseP50Min} دقيقة` : ""}` };
@@ -114,7 +122,7 @@ const TESTS: Record<string, Tester> = {
 
   async workspace(fetchImpl) {
     const why = missingText("workspace");
-    if (why) return { ok: false, message: why.replace("بـ Coolify.", "هون (العنوان والتوكن).") };
+    if (why) return { ok: false, message: why };
     const r = await bearerGet(process.env.WORKSPACE_BASE_URL!, "/api/v1/boards", process.env.WORKSPACE_API_TOKEN!, "Workspace", fetchImpl);
     if (!r.ok) return r;
     // the door answers `{ data: [...] }` (workspace-door.v1, the same envelope syncWorkspace reads); a bare array or `{ boards }` still counts
@@ -131,6 +139,7 @@ export const testableRows = Object.keys(TESTS);
 export async function testRow(key: string, userId: string, fetchImpl: typeof fetch = fetch): Promise<TestResult> {
   const t = TESTS[key];
   const r: TestResult = t ? await t(fetchImpl).catch(() => ({ ok: false, message: "صار خطأ بالفحص — جرّب كمان مرة" })) : { ok: false, message: "ما في فحص قراءة لهالرابط" };
-  await audit({ type: "user", id: userId }, "connection.test", { type: "connection", id: key }, { after: { ok: r.ok } });
+  // the sentence is kept beside the result (it never holds a value or a body): the row reads «مفصول» with it (A2)
+  await audit({ type: "user", id: userId }, "connection.test", { type: "connection", id: key }, { after: { ok: r.ok, message: r.message } });
   return r;
 }
