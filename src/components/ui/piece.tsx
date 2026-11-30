@@ -104,7 +104,7 @@ export function Piece({ family, icon: Icon, verb, children, tail, state = "resti
           state === "selected" && "outline outline-[3px] outline-offset-2 outline-fg",
           state === "waiting" && "outline-dashed outline-2 outline-offset-2 outline-warn",
           state === "stopped" && "outline outline-2 outline-offset-2 outline-danger",
-          off && "opacity-60 saturate-50",
+          off && "opacity-90 saturate-0",
           fresh && "zk-snap",
           doer ? "pe-9" : "",
           className,
@@ -112,7 +112,7 @@ export function Piece({ family, icon: Icon, verb, children, tail, state = "resti
       >
         {/* the socket for the piece above: the page shows through, the tab of that piece plugs into it */}
         {joint === "top" || joint === "both" ? <span aria-hidden className="absolute start-10 top-0 h-2 w-8 rounded-b-lg bg-[rgb(var(--zk-socket,var(--surface)))]" /> : null}
-        {joint === "bottom" || joint === "both" ? <span aria-hidden className={cn("absolute -bottom-5 start-10 z-10 h-6 w-8 rounded-b-lg", tone.tab, off && "opacity-60")} /> : null}
+        {joint === "bottom" || joint === "both" ? <span aria-hidden className={cn("absolute -bottom-5 start-10 z-10 h-6 w-8 rounded-b-lg", tone.tab, off && "opacity-90 saturate-0")} /> : null}
 
         <span className="relative mt-0.5 grid size-11 shrink-0 place-items-center rounded-xl bg-accent-fg/15">
           <Icon className="size-6" aria-hidden />

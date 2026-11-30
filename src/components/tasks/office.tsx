@@ -172,7 +172,7 @@ export function Office({ initial, decisions, canEdit, live = true }: { initial: 
 
       <p className="text-sm text-fg-muted">
         الشغل الجاري والمستني تحت.{" "}
-        <Link href="/tasks/day" className="font-semibold text-info hover:underline">
+        <Link href="/tasks/day" className="inline-flex min-h-11 items-center font-semibold text-info hover:underline">
           جدول اليوم
         </Link>
       </p>

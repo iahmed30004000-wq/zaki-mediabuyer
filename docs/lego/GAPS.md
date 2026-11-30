@@ -1,25 +1,18 @@
-# GAPS — what the site cannot run by itself yet (written in L10 for the planner)
+# GAPS — what is truly left (written at the end of LEGO, for the planner)
 
-The site runs by itself: **نبّهني · احسب · قارن · شيل المكرر (مقابل السجل / آخر 30 يوم) · اختار أقوى · عدّ لكل · وزّع (بالتساوي / بالدور) · سمّي ورقّم** (`src/server/piece-adapters.ts`). Everything else is handed over to its agent or person with the instruction, the result before it and the rules, and the run continues when they finish (D94).
+The site runs by itself, with the owner's links: **نبّهني · احسب · قارن (مبارح / آخر 7 أيام / الأسبوع الماضي / مرجع القواعد) · شيل المكرر (السجل / آخر 30 يوم / الشيت / البنك) · اختار أقوى · عدّ · وزّع (بالتساوي / بالدور / حسب الأداء) · سمّي ورقّم · خلّي بس اللي · طابق مع**, and the systems: **Google Sheets (اقرا · سجّل) · Google Drive (راقب · احفظ) · نظام الطلبات (اقرا: عدّادات ومجاميع) · الورك سبيس (انشر: كرت) · تيليجرام (ابعت رسالة · انشر) · عنوان ويب (اقرا) · n8n (نفّذ)**. Triggers: كل يوم / أيام / كل ساعة / مرة وحدة / بكبسة / **لما** (ملف جديد، كرت منجز، رسالة بتبدأ بكلمة، مهمة خلصت، رقم عدّى حد، هدف تأخّر). A missing link shows «ناقصها ربط» and the piece goes to its fallback.
 
-## Pieces that wait for a system adapter (one system per PR)
-Each needs a connection the owner makes in «الإعدادات ← الربط»; the site has none of these as a piece adapter yet.
+## What is not done
 
-| piece | needs | note |
+| what | why | what it needs |
 |---|---|---|
-| اقرا / دوّر / راقب من الشيت | Google Sheets reads | rows come back as items (≤200, short fields) |
-| راقب مجلد | Google Drive watching | a name and a day per file; never the content |
-| اقرا الطلبات | the orders system reads | counts and totals only; no name, phone or address ever leaves it |
-| انشر / ابعت رسالة (تيليجرام) | Telegram posting as a piece | the sender exists (notices); a piece adapter needs the target chat chosen by the owner |
-| انشر / كارد بالـWorkspace | Workspace posting and cards | the site's own Workspace sync exists; posting needs its endpoint |
-| نداء عنوان ويب / n8n | a web address, n8n | already run as steps (old executors); as pieces they need a piece → target mapping |
-| شيل المكرر مقابل الشيت / البنك | Sheets / the content bank | needs the system's rows |
-
-## Pieces that need a decision, not an adapter
-- **خلّي بس اللي {شرط}** on items: the condition grammar knows numbers of the site, not fields of an item. Needs a decision on the item-condition words.
-- **وزّع حسب الأداء**: needs the doers' own performance numbers.
-- **قارن مع مرجع القواعد**: needs the owner's rule numbers wired to each metric.
-- **Event triggers («لما …», «لما هدف يتأخر»)**: the clock is the only trigger the site runs for pieces.
+| **حدّث الكرت** (Workspace) | the Workspace door creates a card and asks about its state; it has no edit endpoint | an endpoint in Zaki Workspace (e.g. `PATCH /api/v1/tasks/{id}`) — **not touched**, written here |
+| **act** on the orders system, the ads manager, landing pages | spending, creating and deleting on Meta stay behind a ChangeSet; the orders and landing systems have no «act» door the site may call | a decision per object; Meta changes keep going through the change service |
+| **read / search** of the other starter systems (WhatsApp, e-mail, store, shipping site, social search, the ad library, the reply system, the media bank…) | no connection exists for them on the site | a connection in «الإعدادات ← الربط» + an adapter each (one PR per system) |
+| **publish / upload / image / voice / video** pieces | they publish or make media outside the site | a connection + the owner's approval path per system |
+| **filter on a number of the site** (`set:… > n`) as a piece | the condition grammar of the item filter is about fields of items | decide whether a metric test is a «if» piece instead (it is: «كمّل بس إذا») |
+| **Real-time enforcement for an agent that runs a whole task alone** | the site enforces what it can while IT drives a run (D94, D100); an agent working alone is told the rules by the handoff and `get_rules` | an agent that logs every piece through `log_run` is already refused when cut (D98); time windows for such runs are told, not enforced |
+| **Drive «ملف جديد» for a folder with no link** | an object needs its own `ref` (D103) | the planner loads folders through `push_systems` |
 
 ## Other Zaki systems
-No endpoint was found missing in another Zaki repo and none was touched: L10 needed only this site's own data.
+Only one gap was found in another system (the Workspace edit endpoint above). No other Zaki repo was touched.

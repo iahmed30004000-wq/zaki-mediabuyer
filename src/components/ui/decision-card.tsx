@@ -76,7 +76,7 @@ export function DecisionCard({
   return (
     <article className={cn("space-y-3 rounded-2xl border p-4", resolved ? "border-border bg-surface-1" : item.urgency === "red" ? "border-danger/45 bg-danger/[0.06]" : item.urgency === "orange" ? "border-warn/45 bg-warn/[0.06]" : "border-border bg-surface-1", className)} data-item={item.id}>
       <div className="flex flex-wrap items-center gap-2">
-        <Pill tone={u.tone}>{u.label}</Pill>
+        <Pill tone={u.tone} className={u.tone === "warn" ? "text-fg" : undefined}>{u.label}</Pill>
         <Chip>{KIND_AR[item.kind]}</Chip>
         <Chip>{DOMAIN_AR[item.domain]}</Chip>
         {item.from ? (
@@ -94,7 +94,7 @@ export function DecisionCard({
       {item.effect || item.numbers?.length ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {delta ? (
-            <span className={cn("rounded-md px-2 py-0.5 text-xs font-bold", delta > 0 ? "bg-warn/10 text-warn" : "bg-ok/10 text-ok")}>
+            <span className={cn("rounded-md px-2 py-0.5 text-xs font-bold", delta > 0 ? "bg-warn/10 text-fg" : "bg-ok/10 text-ok")}>
               <span dir="ltr" className="tabular-nums">
                 {delta > 0 ? "+" : "−"}
                 {fmt(Math.abs(delta), "$", 0)}
@@ -103,7 +103,7 @@ export function DecisionCard({
             </span>
           ) : null}
           {item.effect?.moneyAfter ? (
-            <span dir="ltr" className="rounded-md bg-warn/10 px-2 py-0.5 text-xs font-bold tabular-nums text-warn">
+            <span dir="ltr" className="rounded-md bg-warn/10 px-2 py-0.5 text-xs font-bold tabular-nums text-fg">
               {fmt(item.effect.moneyAfter, "$", 0)}
             </span>
           ) : null}
@@ -152,7 +152,7 @@ export function DecisionCard({
               ),
             )}
             {detailLink && !here ? (
-              <Link href={inboxHref(item.id)} className="ms-auto text-sm font-semibold text-info hover:underline">
+              <Link href={inboxHref(item.id)} className="ms-auto inline-flex min-h-11 items-center px-1 text-sm font-semibold text-info hover:underline">
                 التفاصيل
               </Link>
             ) : null}

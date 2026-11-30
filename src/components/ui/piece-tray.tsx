@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { BookOpen, Filter, Sparkles, ShieldCheck, Handshake, Megaphone, type LucideIcon } from "lucide-react";
-import { FAMILIES, familyOf, piecesOf, pieceVerb, pieceBlurb, type FamilyKey } from "@/core/pieces";
+import { FAMILIES, familyOf, piecesOf, pieceTitle, pieceBlurb, type FamilyKey } from "@/core/pieces";
 import { buzz } from "@/lib/haptic";
 import { cn } from "@/lib/utils";
 import { useBackClose } from "@/lib/use-back-close";
@@ -42,6 +42,22 @@ export function PieceTray({ open, onClose, onAdd, capabilities, inline = false, 
     };
   }, [open, inline]);
 
+  // by keyboard: focus goes to the family tab when the tray opens, Escape closes it and gives the focus back to where it was
+  React.useEffect(() => {
+    if (inline || !open || typeof document === "undefined") return;
+    const before = document.activeElement as HTMLElement | null;
+    root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("keydown", esc);
+      before?.focus?.({ preventScroll: true });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, inline]);
+
   if (!open) return null;
   const caps = capabilities ? new Set(capabilities) : null;
   const list = piecesOf(family).filter((p) => !caps || !p.cap || caps.has(p.cap));
@@ -63,7 +79,23 @@ export function PieceTray({ open, onClose, onAdd, capabilities, inline = false, 
       <div {...swipe.handlers} className="touch-none">
         <span aria-hidden className="mx-auto mb-1 mt-2 block h-1.5 w-10 rounded-full bg-muted/50" />
       </div>
-      <div role="tablist" aria-label="عائلات القطع" className="grid grid-cols-6 gap-1 px-2">
+      <div
+        role="tablist"
+        aria-label="عائلات القطع"
+        className="grid grid-cols-6 gap-1 px-2"
+        onKeyDown={(e) => {
+          // arrows move between the families (the page reads right to left: the left arrow is the next one)
+          const keys = FAMILIES.map((f) => f.key);
+          const at = keys.indexOf(family);
+          const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+          const step = e.key === "ArrowLeft" ? (rtl ? 1 : -1) : e.key === "ArrowRight" ? (rtl ? -1 : 1) : 0;
+          const to = e.key === "Home" ? 0 : e.key === "End" ? keys.length - 1 : step ? (at + step + keys.length) % keys.length : -1;
+          if (to < 0) return;
+          e.preventDefault();
+          setFamily(keys[to]!);
+          queueMicrotask(() => e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus());
+        }}
+      >
         {FAMILIES.map((f) => {
           const Icon = FAMILY_ICON[f.key];
           const on = f.key === family;
@@ -94,7 +126,7 @@ export function PieceTray({ open, onClose, onAdd, capabilities, inline = false, 
                   <Icon className="size-5" aria-hidden />
                 </span>
                 <span className="min-w-0">
-                  <span className="block font-display text-sm font-extrabold">{pieceVerb(p.key)}</span>
+                  <span className="block font-display text-sm font-extrabold">{pieceTitle(p.key)}</span>
                   <span className="block truncate text-sm opacity-90">{pieceBlurb(p.key)}</span>
                 </span>
               </Tap>
