@@ -1,1 +1,189 @@
-/* LANE W4-icon-motion-css — the `.ax-*` classes of the mockup (docs/lego/world-pack/mockup/src/style.css), transform/opacity only, off under prefers-reduced-motion. STUB from Phase 0: empty. */
+/*
+ * LANE W4-icon-motion-css — the `.ax-*` classes of the mockup (docs/lego/world-pack/mockup/src/style.css, «كل أيقونة بتعمل شغلها»): an icon that does its piece's work while the piece runs.
+ * Transform / opacity / light only, NO scale-pulsing; every animation lives inside prefers-reduced-motion: no-preference (calm otherwise: the effect elements stay invisible).
+ * Colours are the theme tokens (`rgb(var(--fg))`, `currentColor`), never a hex. Classes are `ax-<group>` (src/core/icon-motion.ts) and `ax-fx-*` for the effect elements.
+ */
+
+/* ── layout (no motion) ── */
+.ax { position: relative; display: inline-flex; flex: none; overflow: visible; }
+.ax > .ax-i { display: block; transform-origin: 50% 50%; }
+.ax-fx { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; }
+.ax-fx > em { position: absolute; font-style: normal; opacity: 0; }
+
+/* the little numbers that float up (calculator, scale, pie, gauge) */
+.ax-fx-nums > em {
+  left: 50%; bottom: 78%; font-size: 10px; font-weight: 800; line-height: 1; white-space: nowrap;
+  color: rgb(var(--surface)); background: rgb(var(--fg)); padding: 1px 4px; border-radius: 6px; transform: translateX(-50%);
+}
+/* the click ring */
+.ax-fx-click > em { left: 18%; top: 18%; width: 40%; height: 40%; border-radius: 50%; border: 2px solid currentColor; }
+/* rings (done tick, search) */
+.ax-fx-ring { inset: -3px; border-radius: 11px; border: 2px solid currentColor; opacity: 0; }
+.ax-fx-ring.ax-fx-s { border-style: dashed; }
+/* drops of the funnel */
+.ax-fx-drops > em { width: 3px; height: 3px; border-radius: 50%; background: currentColor; left: 46%; top: -20%; }
+.ax-fx-drops > em:nth-child(2) { left: 30%; }
+.ax-fx-drops > em:nth-child(3) { left: 62%; }
+/* dust of the broom */
+.ax-fx-dust > em { width: 4px; height: 4px; border-radius: 50%; background: currentColor; bottom: -2px; left: 20%; }
+.ax-fx-dust > em:nth-child(2) { left: 55%; }
+.ax-fx-dust > em:nth-child(3) { left: 75%; }
+/* glint of the trophy and the star */
+.ax-fx-glint { background: linear-gradient(110deg, transparent 35%, rgb(var(--surface) / 0.85) 50%, transparent 65%) no-repeat; background-size: 300% 100%; background-position: 120% 0; opacity: 0; }
+/* the two branches that split */
+.ax-fx-split > em { width: 5px; height: 5px; border-radius: 50%; background: currentColor; left: 45%; top: -4px; }
+/* the line that is written, the rows that are filled */
+.ax-fx-line { inset: auto 18% 8% 18%; height: 2px; background: currentColor; border-radius: 2px; opacity: 0; }
+.ax-fx-rows > em { right: 14%; height: 2px; border-radius: 2px; background: currentColor; }
+.ax-fx-rows > em:nth-child(1) { top: -6px; width: 70%; }
+.ax-fx-rows > em:nth-child(2) { top: -11px; width: 50%; }
+.ax-fx-rows > em:nth-child(3) { top: -16px; width: 62%; }
+/* bubbles */
+.ax-fx-bub > em { width: 5px; height: 5px; border-radius: 50%; border: 1.5px solid currentColor; top: 10%; left: 40%; }
+.ax-fx-bub > em:nth-child(2) { left: 58%; }
+.ax-fx-bub > em:nth-child(3) { left: 48%; }
+/* flash of light */
+.ax-fx-flash { background: rgb(var(--surface)); opacity: 0; }
+.ax-fx-flash.ax-fx-ok { background: rgb(var(--ok)); }
+.ax-fx-flash.ax-fx-warn { background: rgb(var(--warn)); }
+.ax-fx-flash.ax-fx-danger { background: rgb(var(--danger)); }
+/* sound arcs */
+.ax-fx-arcs > em { top: 15%; bottom: 15%; width: 40%; left: -30%; border: 2px solid currentColor; border-right: 0; border-top-color: transparent; border-bottom-color: transparent; border-radius: 50%; }
+/* typing dots */
+.ax-fx-dots3 > em { width: 4px; height: 4px; border-radius: 50%; background: currentColor; top: -7px; left: 30%; opacity: 0.25; }
+.ax-fx-dots3 > em:nth-child(2) { left: 46%; }
+.ax-fx-dots3 > em:nth-child(3) { left: 62%; }
+/* the copy that fades away */
+.ax-fx-ghost { display: grid; place-items: center; opacity: 0; }
+.ax-fx-ghost > .ax-ghost-i { display: block; width: 100%; height: 100%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ── نقرة ── */
+  .ax-click > .ax-i { animation: axk-click 1.3s ease-in-out infinite; }
+  @keyframes axk-click { 0%, 100% { transform: translate(2px, 2px); } 40% { transform: translate(-1px, -1px); } 50% { transform: translate(0, 0); } }
+  .ax-fx-click > em { animation: axk-rip 1.3s ease-out infinite; animation-delay: 0.5s; }
+  @keyframes axk-rip { 0% { opacity: 0.9; } 100% { opacity: 0; } }
+
+  /* ── إيد توقف / ممنوع ── */
+  .ax-stop > .ax-i { animation: axk-stop 2.2s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; }
+  @keyframes axk-stop { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(-3px) rotate(-8deg); } 80% { transform: translateY(1px); } }
+
+  /* ── أرقام طالعة ── */
+  .ax-fx-nums > em { animation: axk-num 2.1s ease-out infinite; }
+  .ax-fx-nums > em:nth-child(2) { animation-delay: 0.7s; }
+  .ax-fx-nums > em:nth-child(3) { animation-delay: 1.4s; }
+  @keyframes axk-num { 0% { opacity: 0; transform: translate(-50%, 6px); } 15%, 55% { opacity: 1; transform: translate(-50%, -4px); } 75%, 100% { opacity: 0; transform: translate(-50%, -12px); } }
+  .ax-calc > .ax-i { animation: axk-tap 0.35s steps(2) infinite; }
+  @keyframes axk-tap { 50% { transform: translateY(1px); } }
+  .ax-scale > .ax-i { animation: axk-tilt 1.8s ease-in-out infinite; }
+  @keyframes axk-tilt { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
+  .ax-pie > .ax-i { animation: axk-pie 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
+  @keyframes axk-pie { 0% { transform: rotate(0); } 30%, 100% { transform: rotate(90deg); } }
+  .ax-gauge > .ax-i { transform-origin: 50% 75%; animation: axk-tilt 1.4s ease-in-out infinite; }
+
+  /* ── بحث ── */
+  .ax-search > .ax-i { animation: axk-orbit 1.6s linear infinite; }
+  @keyframes axk-orbit { 0% { transform: translate(2px, 0); } 25% { transform: translate(0, 2px); } 50% { transform: translate(-2px, 0); } 75% { transform: translate(0, -2px); } 100% { transform: translate(2px, 0); } }
+  .ax-look > .ax-i { animation: axk-look 2.4s ease-in-out infinite; }
+  @keyframes axk-look { 0%, 20%, 100% { transform: translateX(0); } 35%, 50% { transform: translateX(-3px); } 65%, 80% { transform: translateX(3px); } }
+  .ax-blink > .ax-i { animation: axk-blink 2.6s infinite; }
+  @keyframes axk-blink { 0%, 93%, 100% { opacity: 1; } 96% { opacity: 0.15; } }
+  .ax-fx-ring { animation: axk-ring-o 1.8s ease-out infinite; }
+  @keyframes axk-ring-o { 0% { opacity: 0.8; } 100% { opacity: 0; } }
+
+  /* ── فلتر ── */
+  .ax-funnel > .ax-i { animation: axk-tap 0.9s ease-in-out infinite alternate; }
+  .ax-fx-drops > em { animation: axk-drop 1.2s linear infinite; }
+  .ax-fx-drops > em:nth-child(2) { animation-delay: 0.4s; }
+  .ax-fx-drops > em:nth-child(3) { animation-delay: 0.8s; }
+  @keyframes axk-drop { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(22px); } }
+
+  /* ── مكنسة ── */
+  .ax-sweep > .ax-i { transform-origin: 50% 10%; animation: axk-sweep 0.8s ease-in-out infinite alternate; }
+  @keyframes axk-sweep { from { transform: rotate(-18deg); } to { transform: rotate(18deg); } }
+  .ax-fx-dust > em { animation: axk-dust 1.6s ease-out infinite; }
+  .ax-fx-dust > em:nth-child(2) { animation-delay: 0.5s; }
+  .ax-fx-dust > em:nth-child(3) { animation-delay: 1s; }
+  @keyframes axk-dust { 0% { opacity: 0.8; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(-8px, -8px); } }
+
+  /* ── لمعة ── */
+  .ax-fx-glint { opacity: 1; animation: axk-glint 2.2s ease-in-out infinite; }
+  @keyframes axk-glint { 0%, 40% { background-position: 120% 0; } 100% { background-position: -60% 0; } }
+  .ax-shine > .ax-i { animation: axk-hop 2.2s ease-in-out infinite; }
+  @keyframes axk-hop { 0%, 60%, 100% { transform: none; } 75% { transform: translateY(-3px); } }
+  .ax-twinkle > .ax-i { animation: axk-twinkle 2s ease-in-out infinite; }
+  @keyframes axk-twinkle { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(72deg); } }
+
+  /* ── بزل / تفرّع / تعليقة ── */
+  .ax-snap > .ax-i { animation: axk-snap 1.6s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; }
+  @keyframes axk-snap { 0%, 15% { transform: translate(-4px, -4px); opacity: 0.5; } 45%, 100% { transform: none; opacity: 1; } }
+  .ax-fx-split > em { animation: axk-spl 1.4s ease-in-out infinite; }
+  .ax-fx-split > em:nth-child(2) { animation-name: axk-spl2; }
+  @keyframes axk-spl { 0% { transform: translate(0, 0); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(-10px, 26px); opacity: 0; } }
+  @keyframes axk-spl2 { 0% { transform: translate(0, 0); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(10px, 26px); opacity: 0; } }
+  .ax-swing > .ax-i { transform-origin: 50% 0; animation: axk-swing 1.4s ease-in-out infinite; }
+  @keyframes axk-swing { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+
+  /* ── كتابة وصفوف ── */
+  .ax-write > .ax-i { animation: axk-write 0.5s ease-in-out infinite alternate; }
+  @keyframes axk-write { from { transform: translate(-2px, 1px) rotate(-4deg); } to { transform: translate(2px, -1px) rotate(4deg); } }
+  .ax-fx-line { animation: axk-line 1.4s ease-in-out infinite; }
+  @keyframes axk-line { 0% { opacity: 0; transform: translateX(6px); } 40%, 70% { opacity: 0.9; transform: none; } 100% { opacity: 0; transform: none; } }
+  .ax-fx-rows > em { animation: axk-row 1.8s ease-out infinite; }
+  .ax-fx-rows > em:nth-child(2) { animation-delay: 0.3s; }
+  .ax-fx-rows > em:nth-child(3) { animation-delay: 0.6s; }
+  @keyframes axk-row { 0% { opacity: 0; transform: translateX(6px); } 25%, 70% { opacity: 0.9; transform: none; } 100% { opacity: 0; } }
+  .ax-rows > .ax-i { animation: axk-tap 1.8s ease-in-out infinite; }
+
+  /* ── فقاعات / فلاش ── */
+  .ax-bubble > .ax-i { animation: axk-write 1.1s ease-in-out infinite alternate; }
+  .ax-fx-bub > em { animation: axk-bub 1.5s ease-out infinite; }
+  .ax-fx-bub > em:nth-child(2) { animation-delay: 0.5s; }
+  .ax-fx-bub > em:nth-child(3) { animation-delay: 1s; }
+  @keyframes axk-bub { 0% { opacity: 0; transform: translateY(0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
+  .ax-fx-flash { animation: axk-flash 1.8s ease-out infinite; }
+  @keyframes axk-flash { 0%, 70%, 100% { opacity: 0; } 75% { opacity: 0.8; } }
+  .ax-flash > .ax-i { animation: axk-hop 1.8s ease-in-out infinite; }
+  .ax-save > .ax-i { animation: axk-tap 1.8s steps(2) infinite; }
+  .ax-zapi > .ax-i { animation: axk-zz 1.1s steps(1) infinite; }
+  @keyframes axk-zz { 0%, 100% { opacity: 1; } 40% { opacity: 0.35; } 45% { opacity: 1; } 55% { opacity: 0.5; } 60% { opacity: 1; } }
+  .ax-alarm > .ax-i { animation: axk-jolt 0.5s ease-in-out infinite; }
+  @keyframes axk-jolt { 0%, 100% { transform: none; } 20% { transform: translateX(-5px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+  .ax-clap > .ax-i { transform-origin: 10% 40%; animation: axk-clap 0.9s ease-in-out infinite; }
+  @keyframes axk-clap { 0%, 60%, 100% { transform: none; } 70% { transform: rotate(-14deg); } 80% { transform: none; } }
+
+  /* ── صوت ── */
+  .ax-wave > .ax-i { animation: axk-jolt 1.6s ease-in-out infinite; }
+  .ax-fx-arcs > em { animation: axk-arc 1.3s ease-out infinite; }
+  .ax-fx-arcs > em:nth-child(2) { animation-delay: 0.45s; }
+  @keyframes axk-arc { 0% { opacity: 0.9; transform: translateX(6px); } 100% { opacity: 0; transform: translateX(-6px); } }
+  .ax-flip > .ax-i { animation: axk-flip 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite; }
+  @keyframes axk-flip { 0%, 40% { transform: rotate(0); } 60%, 100% { transform: rotate(180deg); } }
+  .ax-shake2 > .ax-i { animation: axk-shk 0.6s ease-in-out infinite; }
+  @keyframes axk-shk { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+  .ax-fx-dots3 > em { animation: axk-dots 1s infinite; }
+  .ax-fx-dots3 > em:nth-child(2) { animation-delay: 0.15s; }
+  .ax-fx-dots3 > em:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes axk-dots { 0%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+  .ax-split > .ax-i { animation: axk-tilt 1.4s ease-in-out infinite; }
+  .ax-type > .ax-i { animation: axk-shk 1.2s ease-in-out infinite; }
+
+  /* ── جرس / ظرف / رفع / قراية ── */
+  .ax-ring > .ax-i { transform-origin: 50% 8%; animation: axk-bell 1.6s ease-in-out infinite; }
+  @keyframes axk-bell { 0%, 50%, 100% { transform: rotate(0); } 10% { transform: rotate(18deg); } 20% { transform: rotate(-16deg); } 30% { transform: rotate(12deg); } 40% { transform: rotate(-8deg); } }
+  .ax-fly > .ax-i { animation: axk-fly 1.8s ease-in infinite; }
+  @keyframes axk-fly { 0%, 30% { transform: none; opacity: 1; } 60% { transform: translate(-10px, -8px); opacity: 0; } 61% { transform: translate(8px, 6px); opacity: 0; } 90%, 100% { transform: none; opacity: 1; } }
+  .ax-up > .ax-i { animation: axk-up 1.4s ease-in-out infinite; }
+  @keyframes axk-up { 0% { transform: translateY(3px); opacity: 0.4; } 60% { transform: translateY(-2px); opacity: 1; } 100% { transform: translateY(-4px); opacity: 0.4; } }
+  .ax-read > .ax-i { animation: axk-read 2s ease-in-out infinite; }
+  @keyframes axk-read { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg) translateY(-1px); } }
+
+  /* ── نسخة / صح / ساعة ── */
+  .ax-fx-ghost { animation: axk-ghost 1.8s ease-out infinite; }
+  @keyframes axk-ghost { 0% { opacity: 0.7; transform: none; } 100% { opacity: 0; transform: translate(-8px, -8px); } }
+  .ax-dup > .ax-i { animation: axk-tap 1.8s ease-in-out infinite; }
+  .ax-tick > .ax-i { animation: axk-tick 2s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; }
+  @keyframes axk-tick { 0%, 55%, 100% { transform: none; } 65% { transform: rotate(-14deg); } }
+  .ax-tock > .ax-i { animation: axk-tock 2s steps(1) infinite; }
+  @keyframes axk-tock { 0% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+}
