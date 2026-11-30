@@ -8,6 +8,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tap } from "@/components/ui/tap";
 import { PIECE_ICONS } from "@/components/ui/piece-icons";
+import { parseWindow } from "@/core/sentence-rules";
 import { DURATIONS, EVERYONE, NO_ONE, formatCond, parseCond, splitList, type PieceDef, type SlotSpec } from "@/core/pieces";
 import { SET_KEYS } from "@/core/numbers";
 import { metricLabel } from "@/lib/glossary";
@@ -54,7 +55,27 @@ export function SlotSheet({ target, def, slots, catalog, onClose, onSet, alt, ex
   let body: React.ReactNode = null;
   let footer: React.ReactNode = null;
 
-  if (extraOptions) {
+  if (spec.key === "window") {
+    // a time window of a rule: from one hour to another (an overnight one, 22:00-06:00, is fine)
+    const [from = "10:00", to = "22:00"] = (draft || "10:00-22:00").split("-");
+    body = (
+      <div className="space-y-3">
+        <label className="block space-y-1.5">
+          <span className="block text-sm font-semibold text-fg-muted">من الساعة</span>
+          <Input type="time" dir="ltr" value={from} onChange={(e) => setDraft(`${e.target.value}-${to}`)} />
+        </label>
+        <label className="block space-y-1.5">
+          <span className="block text-sm font-semibold text-fg-muted">لحد الساعة</span>
+          <Input type="time" dir="ltr" value={to} onChange={(e) => setDraft(`${from}-${e.target.value}`)} />
+        </label>
+      </div>
+    );
+    footer = (
+      <Button block disabled={!parseWindow(draft || "10:00-22:00")} onClick={() => done(draft || "10:00-22:00")}>
+        تم
+      </Button>
+    );
+  } else if (extraOptions) {
     body = (
       <ul className="space-y-2">
         {extraOptions.map((o) => (

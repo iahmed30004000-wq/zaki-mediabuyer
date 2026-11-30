@@ -16,6 +16,7 @@ import {
   type ReportReachInputT,
 } from "@/core/lego-push";
 import { ACTOR_PRESETS } from "@/core/pieces";
+import { findConflicts } from "@/core/sentence-rules";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
 
@@ -195,6 +196,16 @@ export async function pushSentenceRules(input: PushSentenceRulesInputT, actor: A
       continue;
     }
     const before = await db.sentenceRule.findUnique({ where: { key: r.key } });
+    // a rule that contradicts (or repeats) one that is on is refused, and the one it contradicts is named
+    const enabledNow = r.enabled ?? before?.enabled ?? true;
+    if (enabledNow) {
+      const others = (await db.sentenceRule.findMany({ where: { enabled: true } })).filter((o) => o.key !== r.key);
+      const clash = findConflicts({ key: r.key, kind: r.kind, segs: r.segs, scope: r.scope ?? before?.scope ?? "all", enabled: true }, others.map((o) => ({ id: o.id, key: o.key, kind: o.kind, segs: (o.segs as { slot: string; value: string }[]) ?? [], scope: o.scope, enabled: o.enabled })));
+      if (clash.length) {
+        items.push({ key: r.key, ok: false, error: clash[0]!.reason });
+        continue;
+      }
+    }
     const want = { kind: r.kind, segs: r.segs, then: r.then === undefined ? (before?.then ?? null) : r.then, scope: r.scope ?? before?.scope ?? "all", enabled: r.enabled ?? before?.enabled ?? true, order: r.order ?? before?.order ?? 0 };
     const moved = !before || before.kind !== want.kind || !same(before.segs, want.segs) || (before.then ?? null) !== want.then || before.scope !== want.scope || before.enabled !== want.enabled || before.order !== want.order;
     if (moved && !dryRun) {

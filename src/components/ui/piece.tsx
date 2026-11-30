@@ -5,7 +5,7 @@ import { AlertTriangle, Check, Hourglass, Plug, type LucideIcon } from "lucide-r
 import { cn } from "@/lib/utils";
 import type { FamilyKey } from "@/core/pieces";
 import { Tap } from "./tap";
-import { FAMILY_TONE, ON_TONE } from "./piece-tones";
+import { FAMILY_TONE, ON_TONE, type ToneKey } from "./piece-tones";
 import "./piece-motion.css";
 
 /**
@@ -32,7 +32,7 @@ export const PIECE_STATE_AR: Record<PieceState, string> = {
   waiting: "ناطرة قرارك",
 };
 
-export type PieceFamily = FamilyKey | "start" | "legacy";
+export type PieceFamily = ToneKey;
 const FamilyContext = React.createContext<PieceFamily>("get");
 export const usePieceFamily = (): PieceFamily => React.useContext(FamilyContext);
 
@@ -62,6 +62,8 @@ export interface PieceProps {
   /** just added: it snaps in once */
   fresh?: boolean;
   onTap?: () => void;
+  /** something at the top end of the piece (the switch of a rule): it stays out of the tap that selects the piece */
+  aside?: React.ReactNode;
   /** a small number on the corner (the number of the step on the job map: what the owner says to an agent) */
   badge?: string;
   /** the sentence read whole, for a screen reader */
@@ -75,7 +77,7 @@ const STATE_BADGE: Partial<Record<PieceState, { icon: LucideIcon; cls: string }>
   waiting: { icon: Hourglass, cls: "bg-warn text-warn-fg zk-wait" },
 };
 
-export function Piece({ family, icon: Icon, verb, children, tail, state = "resting", result, doer, doerCut = false, doerLabel, onDoerTap, joint = "none", fresh = false, onTap, badge: number, label, className }: PieceProps) {
+export function Piece({ family, icon: Icon, verb, children, tail, state = "resting", result, doer, doerCut = false, doerLabel, onDoerTap, joint = "none", fresh = false, onTap, badge: number, aside, label, className }: PieceProps) {
   const tone = FAMILY_TONE[family];
   const on = ON_TONE[family];
   const badge = STATE_BADGE[state];
@@ -133,7 +135,8 @@ export function Piece({ family, icon: Icon, verb, children, tail, state = "resti
             {number}
           </span>
         ) : null}
-        <div className="min-w-0 flex-1">
+        {aside ? <div className="absolute end-2 top-2 z-10">{aside}</div> : null}
+        <div className={cn("min-w-0 flex-1", aside && "pe-14")}>
           <p className="text-base leading-[2.75rem]">
             <span className={cn("font-display font-extrabold", off && "line-through")}>{verb}</span> {children}
           </p>
