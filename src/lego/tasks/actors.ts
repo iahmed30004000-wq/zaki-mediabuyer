@@ -6,6 +6,7 @@
 import type { DirEntry } from "@/core/directory";
 import type { DoerActor, DoerCtx } from "@/core/doer";
 import { SITE_KEY } from "@/core/job-draft";
+import { isWorldImage } from "@/core/world";
 import type { OfficeReach } from "@/core/office";
 import type { Actor, ActorMap, LinkMap, LinkState } from "../types";
 
@@ -34,6 +35,8 @@ export function buildActors(entries: readonly DirEntry[], names: Readonly<Record
     const a: Actor = { n: e.name || names[e.key] || e.key, k: e.kind === "agent" ? "bot" : "person", c: e.active ? colorOf(e.key) : OFF_COLOR };
     if (e.kind === "agent") a.ai = 1;
     if (!e.active) a.off = "موقوف";
+    // the picture the owner gave this desk (a preset or his upload): the tasks screens draw it like the office does
+    if (isWorldImage(e.avatarUrl)) a.img = e.avatarUrl;
     A[e.key] = a;
   }
   return A;

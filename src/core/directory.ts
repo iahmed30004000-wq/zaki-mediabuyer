@@ -29,6 +29,8 @@ export interface DirEntry {
   /** a chat is set (the number itself stays on the server) */
   hasTelegram: boolean;
   active: boolean;
+  /** the picture the owner chose for this desk (the site's own address: a preset or an upload), if any — the screens draw it instead of the drawn character */
+  avatarUrl?: string | null;
 }
 
 /** An Actor's key is the one thing that never changes (Task.assignee holds it): lower-case letters, digits, dash, underscore. */
