@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { baloo } from "./font";
+import { LegoToastHost } from "./sheets";
 import { Sprite } from "./sprite";
 import "./lego.css";
 
@@ -12,7 +13,7 @@ export function LegoRoot({ children, className }: { children: ReactNode; classNa
   return (
     <div className={["lego", baloo.variable, className].filter(Boolean).join(" ")} dir="rtl" lang="ar">
       <Sprite />
-      {children}
+      <LegoToastHost>{children}</LegoToastHost>
     </div>
   );
 }
