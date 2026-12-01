@@ -1,5 +1,6 @@
 "use client";
 
+import { worldFontReady } from "./font";
 import { useEffect, useRef, useState } from "react";
 import { flushSync, preload } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -66,6 +67,10 @@ export function World3D({ initial, onRoom, onDesk, live = true, poster }: { init
         mark("world:import-start");
         const { WorldHost: Host } = await import("./host");
         mark("world:import-end");
+        if (dead) return;
+        // the lettering is in Changa, which the page asks for only here (font.ts): in already, in the usual case, since `warmWorld()` asked with the page's script
+        await worldFontReady();
+        mark("world:font");
         if (dead) return;
         // the people's files come now, while the office is being built (the network is idle then); the driver finds them already asked for
         for (const m of modelNeeds(latest.current.desks, ASSETS.models)) preload(m.url, { as: "fetch", crossOrigin: "anonymous", fetchPriority: "low" });

@@ -77,3 +77,65 @@ Reading: the time from FCP (≈ 1.5 s) to hydration (≈ 4.1–4.6 s) is mostly 
 ### Look check
 
 `scripts/parity-diff.ts` (the mockup next to the site's harness, dev server `MOCK_MODE=1`, 2 % gate) gives the **same numbers with and without this change** (run on origin/main at c8d20eb and on this branch): rules 0.04 / 0.03 %, builder 1.23 %, tasks 47.91 / 49.32 % (the tasks screen's height differs from the mockup's by 133 px in both — a gap that was already there, not this change's), office 0.34 % on the theme that rendered and ≈ 33 % on the other theme (the 3D/canvas frame lands differently from run to run: on main it is the light office that fails, on this branch the dark one). Nothing moved. The tabs were also opened by hand on the production build with Playwright and each box tried: «⋯ → المساعد» (the sheet with «اشرح لي هالشاشة»), «⋯ → بحث» and Ctrl+K (the search box), «شو هاي الصفحة؟ → فرجيني» (the tour with its style sheet), «مهمة جديدة» (the sentence box), «تخصيص اللوحات والحقول» (the panel; it closes with Esc) — all open on the first tap, no console error.
+
+
+## ITEM 2 — «fewer font files, same look» (PR S4b)
+
+الخلاصة (للمالك): الموقع كان بيحمّل 12 ملف خط (315 KB) بكل صفحة، حتى الصفحات اللي ما بتكتب شي بهالخطوط. هلق كل صفحة بتحمّل بس الخطوط اللي بتستعملها: المهام 2 ملف (73 KB)، المكتب 4 (119 KB: الخطين + خط لوحات الخريطة 3D)، القواعد ولوحة التحكم 10 (264 KB، لأنهم بيستعملوا خط الموقع القديم بأوزانه التلاتة). الشكل ما تغيّر: صوّرنا التابات الأربعة فاتح وغامق قبل وبعد وفرق البكسل ≤ 0.01 % (المكتب مع الخريطة 3D ≤ 0.15 %).
+
+### Why it was 12 on every route
+
+`next/font` writes a `<link rel="preload" as="font">` for every file of every face of the root layout, on EVERY page. The site had three faces on screen: Baloo Bhaijaan 2 (the lego screens and the shell's header and bottom bar: ONE variable file per script — arabic + latin = 2 files, 73 KB), Changa (the site's display face: also one variable file per script — 2 files, 46 KB — shared by the three weights 500/700/800) and IBM Plex Sans Arabic (static files, one per weight and script: 4 weights × 2 = 8 files, 195 KB). A measurement of which face each route's text really uses (`CSS.getPlatformFontsForNode` on every element, `/office` and `/tasks`: Baloo only; `/rules`: Baloo, Changa and Plex 400/600/700; `/dashboard`: the same) showed that the two screens that are all lego draw no text in Changa or Plex, yet downloaded all 10 of their files because of the preload.
+
+### What was done
+
+- `src/app/layout.tsx`: Changa and IBM Plex Sans Arabic are `preload: false`. Nothing else about them moved: same weights (500·700·800 and 400·500·600·700 — every weight is used somewhere: `font-medium` 55×, `font-semibold` 225×, `font-bold` 142×, `font-extrabold` 63×, so none can be dropped without changing a look), same subsets (arabic + latin; the other subsets Next writes are never fetched: their `unicode-range` is not drawn), `display: swap` with the metric-matched fallback Next writes (`size-adjust` / `ascent-override`, so a late file moves nothing: CLS stays ≤ 0.007), same CSS variables on `<html>`. A page now downloads the file of a face when text on it is drawn in that face.
+- Baloo (the shell's face) stays preloaded: it is in the header and bottom bar of every route.
+- **The 3D map letters its signs, name tags and screens in Changa on canvases, with no DOM text in that face**, so without the preload the face would never have come. `src/components/ui/world/font.ts` (`loadWorldFont`, `worldFontReady`): `warmWorld()` asks for the face with the page's own script (the file is 2 × 23 KB), and `World3D` waits for it (at most 1.5 s) before it builds anything that measures text (a name tag's width is measured when it is made). `fontFace()` moved there; `draw.ts` still exports it. The signs' repaint on `document.fonts.ready` is unchanged.
+- Looked at and not done: dropping Plex weights (all used); variable Plex (the family has static weights only on Google Fonts); route-specific preload of the Plex files for `/rules` and `/dashboard` (the swap there is not visible in the numbers: CLS 0.007 / 0.002); `font-display: optional` (a slow phone would keep the fallback for good: not the same look).
+
+### Look check (390 × 844 @2, both themes, every font and the page fully loaded, motion off; `before/` is the build of S4a, `after/` this change; Playwright + sharp, 10/255 per channel, the clock left out; the scripts are not part of the repository)
+
+| screen | light | dark |
+|---|---|---|
+| /office (map included) | 0.069 % | 0.145 % |
+| /office (page without the map's box) | 0.010 % | 0.009 % |
+| /tasks | 0.001 % | 0.000 % |
+| /rules | 0.000 % | 0.000 % |
+| /dashboard | 0.000 % | 0.000 % |
+
+The 3D map is not frozen (software GL, a few frames' difference: the name tags and signs are the same, side by side). Pictures: `before/<tab>-<light|dark>.png` and `after/<tab>-<light|dark>.png` (the top 390 × 844 of each).
+
+### Before → after (slow phone, medians of 3; `page-load-after-js.*` → `page-load-after-fonts.*`)
+
+| | /office | /tasks | /rules | /dashboard |
+|---|---|---|---|---|
+| fonts (files / KB) — before | 12 / 315 | 12 / 315 | 12 / 315 | 12 / 315 |
+| — after | **4 / 119** | **2 / 73** | **10 / 264** | **10 / 264** |
+| FCP (ms) | 1596 → **956** | 1428 → **848** | 1548 → **1044** | 1404 → **968** |
+| hydrated (ms) | 4280 → **2997** | 3826 → **2492** | 3875 → **3439** | 3925 → **3252** |
+| interactive (ms) | 4526 → **3215** | 4032 → **2712** | 4088 → **3615** | 4116 → **3707** (a tap before React commits is lost; the harness taps again, so this one includes 1 lost tap) |
+| all bytes before the end (KB) | 1467 → 1265 | 692 → 442 | 724 → 671 | 732 → 679 |
+| CLS | 0 → 0 | 0 → 0.001 | 0.006 → 0.007 | 0.001 → 0.002 |
+
+/office: first 3D frame 8400 → **7258** ms, full cast 12048 → **11166** ms.
+
+The harness now also taps again every 400 ms when a tap came before the page could answer (a person would), and prints the page's errors (none in these runs); the numbers of `page-load-baseline.*` / `page-load-after-js.*` were taken with a single tap (their taps all answered).
+
+## FINAL — before S4 → after S4a + S4b, all four tabs (slow phone: 390×844 @2, 1.6 Mbps / 150 ms, CPU × 4, service worker blocked, production build, real login, median of 3)
+
+| | /office | /tasks | /rules | /dashboard |
+|---|---|---|---|---|
+| FCP (ms) | 1564 → **956** | 1436 → **848** | 1520 → **1044** | 1448 → **968** |
+| LCP (ms; the element) | 1564 → 1624 (the poster; 3D map as before) | 1436 → **884** (h1 → first text) | 1520 → 1468 | 1448 → **968** |
+| hydrated (ms) | 4623 → **2997** | 4185 → **2492** | 4206 → **3439** | 4123 → **3252** |
+| interactive: first «＋» tap answered (ms) | 4975 → **3215** | 4382 → **2712** | 4407 → **3615** | 4422 → **3707** |
+| JS before hydration (KB gz / files) | 401 / 27 → **324 / 23** | 328 / 25 → **236 / 19** | 341 / 24 → **266 / 20** | 368 / 26 → **238 / 18** |
+| fonts (files / KB) | 12 / 315 → **4 / 119** | 12 / 315 → **2 / 73** | 12 / 315 → **10 / 264** | 12 / 315 → **10 / 264** |
+| main thread busy until hydrated (ms) | 677 → **474** | 513 → **468** | 568 → **423** | 647 → **376** |
+| TBT-like (ms) | 388 → **294** | 297 → **274** | 284 → **228** | 391 → **85** |
+| all bytes of the visit (KB) | 1512 → **1235** | 770 → **432** | 785 → **655** | 795 → **663** |
+
+/office: poster 1564 → 1624 ms (the same picture, painted with the first paint) · **first 3D frame 8800 → 7258 ms (−1.5 s)** · **full cast (13/13) 12577 → 11166 ms (−1.4 s)**. `/tasks?v=timeline` follows `/tasks` (hydrated 4192 → 2549, fonts 12 → 2).
+
+What is left: the office's first 3D frame is now bound by the line (≈ 1.2 MB at 1.6 Mbps = 6 s): 324 KB of scripts, the 3D engine (≈ 280 KB) and the people's model files; `/rules` and `/dashboard` still carry the site's own faces (Plex 400/600/700 + Changa: they are drawn in them) and 266 / 238 KB of scripts. A real phone over 4G, not this emulation, is what remains to be measured (GAPS).
