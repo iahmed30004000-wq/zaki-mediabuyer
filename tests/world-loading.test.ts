@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { LOAD_TIMEOUT_MS, loadAll, modelNeeds, roomsKey } from "@/components/ui/world/loading";
+import { BUILD_PARALLEL, LOAD_TIMEOUT_MS, buildOrder, loadAll, modelNeeds, roomsKey } from "@/components/ui/world/loading";
 import { BOT_MODEL, OWNER_MODEL, pickModel } from "@/components/ui/world/characters/gltf/look";
 import { ASSETS } from "@/components/ui/world/assets";
 import { WORLD_POLL_MS } from "@/core/world";
@@ -110,5 +110,26 @@ describe("roomsKey (what the world is built on)", () => {
 describe("the poll", () => {
   it("is 5 s", () => {
     expect(WORLD_POLL_MS).toBe(5000);
+  });
+});
+
+describe("buildOrder (T2b: the order the people arrive in)", () => {
+  const w = (key: string, o: Partial<Parameters<typeof buildOrder>[0][number]> = {}) => ({ key, kind: "person" as const, at: null as string | null, off: false, ...o });
+  it("the owner, then the ones working in a system, then the rest, a switched-off desk last", () => {
+    const r = buildOrder([w("e", { off: true }), w("d"), w("c", { at: "ads" }), w("b", { kind: "owner" }), w("a")]);
+    expect(r.map((x) => x.key)).toEqual(["b", "c", "a", "d", "e"]);
+  });
+  it("inside a group the nearest to the camera comes first, then the key (no wobble)", () => {
+    const dist = (d: { key: string }) => ({ a: 5, b: 1, c: 1 })[d.key as "a" | "b" | "c"];
+    expect(buildOrder([w("a"), w("c"), w("b")], dist).map((x) => x.key)).toEqual(["b", "c", "a"]);
+  });
+  it("does not change the list it is given", () => {
+    const list = [w("b"), w("a")];
+    buildOrder(list);
+    expect(list.map((x) => x.key)).toEqual(["b", "a"]);
+  });
+  it("builds a few at a time, not all at once", () => {
+    expect(BUILD_PARALLEL).toBeGreaterThanOrEqual(1);
+    expect(BUILD_PARALLEL).toBeLessThanOrEqual(2);
   });
 });

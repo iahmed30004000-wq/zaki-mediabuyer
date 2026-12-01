@@ -3,10 +3,13 @@
  * frame. It never decides where anybody goes: no desk working on a system means he sits where he sits. Owned by Phase 0 only.
  */
 import * as THREE from "three";
+import { homeView } from "@/core/world-camera";
 import { spotIn, wx, wz } from "@/core/world-map";
 import { newWalker, stepWalker } from "@/core/world-walk";
 import type { WorldDeskView } from "@/core/world";
-import { LOAD_TIMEOUT_MS, loadAll } from "../loading";
+import { breathe, timed } from "../pace";
+import { BUILD_PARALLEL, LOAD_TIMEOUT_MS, buildOrder } from "../loading";
+import { mark } from "../marks";
 import { makeBubble } from "./bubble";
 import { makeNameTag, type NameTag } from "./nametag";
 import { buildPlaceholder } from "./placeholder";
@@ -26,7 +29,15 @@ const sigOf = (d: WorldDeskView) => [d.kind, d.preset, d.avatarUrl, d.logoUrl, d
 /** A desk whose character failed to come is not asked for again for this long (ms); its placeholder stays meanwhile. */
 const RETRY_AFTER = 30_000;
 
-export function createDriver(ctx: WorldContext) {
+/**
+ * T2b: the real characters (a model file, a picture) are NOT asked for until `release()` — the host calls it after the first 3D frame has been given to the screen, so no model file and no loader runs before it. Then they come `BUILD_PARALLEL` at a time, in `buildOrder`
+ * (the owner, the ones working, then the nearest), a quiet moment whenever the work of the turn is used up (`pace.ts`), and the stand-ins stay until each real one arrives. `released: true` starts released (a world that is already drawn, and the tests).
+ */
+export function createDriver(ctx: WorldContext, opts: { released?: boolean } = {}) {
+  let released = opts.released ?? false;
+  /** desks whose stand-in still waits for its name tag (made after the first frame, one per quiet moment) */
+  const tagWait: string[] = [];
+  let tagging = false;
   /** the signature of what each desk's REAL character was built from (a placeholder has none) */
   const sigs = new Map<string, string>();
   const labels = new Map<string, Label>();
@@ -56,7 +67,16 @@ export function createDriver(ctx: WorldContext) {
     const total = ctx.state.desks.length;
     const ready = Object.values(ctx.chars).filter((c) => c.ready).length;
     ctx.opts.host.dataset.worldChars = `${ready}/${total}`;
+    if (ready > 0 && !marked.first) {
+      marked.first = true;
+      mark("world:cast-first");
+    }
+    if (ready > 0 && ready === total && !marked.full) {
+      marked.full = true;
+      mark("world:cast-full");
+    }
   };
+  const marked = { first: false, full: false };
 
   /** Puts a rig in the scene as the desk's character (the walker stays: whoever stood there goes on from where he is). `tag`: the driver's name tag for a rig that has none of its own (`undefined` = the rig carries its own, `null` = it comes a moment later). */
   function install(d: WorldDeskView, rig: CharacterRig, tag: NameTag | null | undefined, real: boolean): void {
@@ -81,20 +101,42 @@ export function createDriver(ctx: WorldContext) {
     publish();
   }
 
+  /** The name tag of a stand-in (it arrives a moment after the stand-in; the real character brings its own). */
+  async function tagFor(d: WorldDeskView, rig: CharacterRig): Promise<void> {
+    const tag = await timed(() => makeNameTag(d));
+    const lab = labels.get(d.key);
+    if (gone || !lab || lab.tag || ctx.chars[d.key]?.rig !== rig) {
+      tag.dispose?.();
+      return;
+    }
+    tag.sprite.position.y = rig.height + 0.45;
+    rig.object.add(tag.sprite);
+    lab.tag = tag;
+  }
+
+  /** The stand-ins' name tags, one per quiet moment, once the first frame is out (a canvas each: 13 of them in the first frame's own turn were part of what it waited for). */
+  async function drainTags(): Promise<void> {
+    if (tagging) return;
+    tagging = true;
+    try {
+      while (tagWait.length && !gone) {
+        const key = tagWait.shift() as string;
+        const c = ctx.chars[key];
+        const d = ctx.state.desks.find((x) => x.key === key);
+        if (c && d && !c.ready) await tagFor(d, c.rig).catch(() => undefined);
+        if (tagWait.length) await breathe(60);
+      }
+    } finally {
+      tagging = false;
+    }
+  }
+
   /** The placeholder of a desk: standing in its spot at once, its name tag arrives a moment after. */
   function standIn(d: WorldDeskView): void {
     const rig = buildPlaceholder(d);
     install(d, rig, null, false);
-    void makeNameTag(d).then((tag) => {
-      const lab = labels.get(d.key);
-      if (gone || !lab || lab.tag || ctx.chars[d.key]?.rig !== rig) {
-        tag.dispose?.();
-        return;
-      }
-      tag.sprite.position.y = rig.height + 0.45;
-      rig.object.add(tag.sprite);
-      lab.tag = tag;
-    });
+    if (released) void tagFor(d, rig);
+    else tagWait.push(d.key);
   }
 
   /** The real character of a desk (a 3D model, a picture): swapped in the moment it is ready; if it never comes the placeholder stays. */
@@ -110,7 +152,8 @@ export function createDriver(ctx: WorldContext) {
         return;
       }
       // the name tag is made BEFORE the swap, so the character never stands a frame without one
-      const tag = rig.labelled ? undefined : await makeNameTag(now);
+      const forTag = now;
+      const tag = rig.labelled ? undefined : await timed(() => makeNameTag(forTag));
       now = ctx.state.desks.find((x) => x.key === d.key);
       if (gone || !now) {
         rig.dispose();
@@ -118,7 +161,7 @@ export function createDriver(ctx: WorldContext) {
         return;
       }
       retryAt.delete(d.key);
-      install(d, rig, tag, true);
+      await timed(() => install(d, rig, tag, true));
     } catch (e) {
       retryAt.set(d.key, Date.now() + RETRY_AFTER);
       console.error("character failed:", d.key, e instanceof Error ? e.message : e);
@@ -128,9 +171,8 @@ export function createDriver(ctx: WorldContext) {
   }
 
   /**
-   * Every desk of the snapshot has a character in the scene by the time this returns its promise: the real one if it is already there, else a placeholder in its spot (synchronous, so the first frame is never an empty office).
-   * The real ones are built ALL AT ONCE (a model file is fetched once however many desks wear it) and each is swapped in the moment it arrives. The promise settles when they all have, or after `LOAD_TIMEOUT_MS`, whichever is first;
-   * a late one still swaps in when it comes. A desk that failed keeps its placeholder and is tried again after a while, never the world.
+   * Every desk of the snapshot has a character in the scene by the time this returns (a stand-in in its spot, synchronous, so the first frame is never an empty office; the real one if it is already there). The real ones are built after `release()`, a few at a time, each
+   * swapped in the moment it is ready. A late or failed one never holds anything: it keeps its stand-in (a failed one is asked again after a while). The promise settles when the builds this call started have, or after `LOAD_TIMEOUT_MS`, whichever is first.
    */
   function sync(): Promise<void> {
     const desks = ctx.state.desks;
@@ -139,13 +181,62 @@ export function createDriver(ctx: WorldContext) {
     for (const k of retryAt.keys()) if (!keys.has(k)) retryAt.delete(k);
     for (const d of desks) if (!ctx.chars[d.key]) standIn(d);
     publish();
+    return released ? pump() : Promise.resolve();
+  }
+
+  /** How far a desk's stand-in is from the middle of the default view (the nearest comes first). */
+  const view = homeView(ctx.layout);
+  const distance = (d: WorldDeskView): number => {
+    const w = ctx.chars[d.key]?.walker;
+    return w ? Math.hypot(wx(w.x) - view.x, wz(w.y) - view.z) : Infinity;
+  };
+
+  /** the promises of whoever waits for the builds that are on their way (`sync()`'s answer) */
+  const waiters: (() => void)[] = [];
+  const settle = (): void => {
+    if (building.size === 0) for (const w of waiters.splice(0)) w();
+  };
+  /** Starts the builds that are due, up to `BUILD_PARALLEL` at a time (counted over the whole driver), in `buildOrder`; each one that ends gives the page a quiet moment if the work of the turn is used up (`pace.ts`) and then starts the next. */
+  function launch(): void {
+    if (!released || gone) return;
     const now = Date.now();
-    const todo = desks.filter((d) => !building.has(d.key) && sigs.get(d.key) !== sigOf(d) && (retryAt.get(d.key) ?? 0) <= now);
-    for (const d of todo) building.add(d.key);
-    return loadAll(
-      todo.map((d) => () => buildOne(d)),
-      LOAD_TIMEOUT_MS,
-    ).then(() => undefined);
+    const due = buildOrder(
+      ctx.state.desks.filter((d) => !building.has(d.key) && sigs.get(d.key) !== sigOf(d) && (retryAt.get(d.key) ?? 0) <= now),
+      distance,
+    );
+    for (const d of due) {
+      if (building.size >= BUILD_PARALLEL) break;
+      building.add(d.key);
+      void buildOne(d)
+        .then(() => breathe())
+        .then(() => {
+          launch();
+          settle();
+        });
+    }
+  }
+  /** `launch()`, and a promise that settles when nothing is on its way, or after `LOAD_TIMEOUT_MS`. */
+  function pump(): Promise<void> {
+    launch();
+    if (building.size === 0) return Promise.resolve();
+    return new Promise<void>((res) => {
+      const timer = setTimeout(res, LOAD_TIMEOUT_MS);
+      waiters.push(() => {
+        clearTimeout(timer);
+        res();
+      });
+    });
+  }
+
+  /** The first frame is out: from here the real characters and the stand-ins' name tags may come. */
+  function release(): void {
+    if (released) return;
+    released = true;
+    mark("world:people-start");
+    // the files come down in the order the people will be built (the owner's first), a couple at a time, while the characters are put together as each arrives
+    for (const d of buildOrder(ctx.state.desks, distance)) FACTORIES.find((x) => x.accepts(d))?.warm?.(d, ctx);
+    void drainTags();
+    void pump().catch(() => undefined);
   }
 
   const last = new Map<string, { x: number; z: number; ry: number }>();
@@ -195,10 +286,11 @@ export function createDriver(ctx: WorldContext) {
 
   function dispose(): void {
     gone = true;
+    for (const w of waiters.splice(0)) w();
     for (const k of Object.keys(ctx.chars)) remove(k);
     labels.clear();
     last.clear();
     void THREE;
   }
-  return { sync, step, dispose };
+  return { sync, step, dispose, release };
 }

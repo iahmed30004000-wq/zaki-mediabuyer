@@ -60,3 +60,29 @@ Measured with `scripts/page-load-check.ts` only (slow phone: 390×844 @2, CDP 1.
 Look check: `models-diff/diff.json` (every model × pose × size: 0.000 % for the seven people; the robot 0.00–0.08 %, from the float rounding of its animation), and three before / after / diff pictures there (`Casual_Male-idle-150`, `Casual_Male-walk-260`, `RobotExpressive-walk-150`).
 
 Harness, /office only (median of 3; `page-load-baseline.*` → `page-load-t2a.*`): all bytes of the visit 1206 → 1197 KB; first 3D frame 7207 → 7280 ms and full cast 10970 → 11076 ms (the same within the noise of this machine, ± 150 ms: the five models are still asked for before the first frame, and the cast waits for the main thread, not for 13 KB). T2a does not move the timing; T2b does.
+
+## ITEM T2b — the people arrive after the first frame, in order (PR «LEGO T2b»)
+
+الخلاصة (للمالك): قبل، ملفات الشخصيات (٥ ملفات ≈ 364 KB) كانت تنطلب قبل أول إطار وبتزاحم الخط والمعالج. هلق ولا ملف موديل ولا صورة شخصية بتنطلب قبل ما أول إطار 3D يترسم؛ بعدها بتنزل الملفات بالترتيب (الأونر أول شي، بعدين الشغّالين بأنظمة، بعدين الأقرب للكاميرا) وكل شخصية بتحل مكان «الستاند-إن» لما تجهز، بدفعات صغيرة (حوالي 24 مللي ثانية شغل بالدفعة) عشان الصفحة ما تعلق.
+
+**What was wrong.** `host.mount()` called `driver.sync()` before the first frame, and `sync()` started every real character at once (`loadAll`), and `world-3d.tsx` added a `preload(…)` of every model file just before. So the line and the main thread were shared with the first frame, and all 13 characters were put together in one go (one 3 s stretch of work, the cast went from 0/13 to 13/13 in a single step at 10.4 s).
+
+**What was done.**
+- `characters/driver.ts`: `createDriver(ctx, { released })`. `sync()` only puts the stand-ins in (synchronous, as before: the first frame is never an empty office) and `release()` (called by `host.initLater`, i.e. after the first frame has been given to the screen, one animation frame later) starts the real ones. They are built `BUILD_PARALLEL` (2) at a time, in `buildOrder` (`loading.ts`, pure and tested: the owner's desk · the desks working in a system now · the rest nearest to the middle of the default view first · a switched-off desk last · ties by key); the stand-ins stay until each real one is ready. The stand-ins' name tags (a canvas each; 13 of them were made in the first frame's own turn) are made after it, one by one.
+- `characters/gltf/load.ts` + `gltf.ts` + `types.ts`: a factory can `warm()`: after `release()` the model files are asked for in the same order, four at a time (`WARM_PARALLEL`; downloading costs the main thread nothing, and one-or-two-at-a-time was measured to add a main-thread round trip between every pair: files were on the line 3 s apart while the line sat idle), at LOW fetch priority; each file is parsed in a turn of its own. There is **no `preload` hint any more** (the owner's file is the first one asked for after the frame, which is as early as a hint could be without costing the frame).
+- `pace.ts` + `idle.ts`: one budget for the whole map. Each step (a file parsed, a character built, a name tag painted) writes its time down (`spend`/`timed`), and `breathe()` gives the page a quiet moment (`requestIdleCallback` with a limit, else the next frame then a timer) only when the steps since the last one add up to 24 ms: a fast machine does several steps per turn, a slow one one. Nothing waits when the budget is not used up.
+- `world-3d.tsx`: the render-time `preload(...)` and the imports it needed are gone.
+
+**Look.** The same people, the same models, the same places; the only difference is the order and the time: a stand-in's name tag appears a few frames after the stand-in (before it was in the first frame). The poster (empty office, no names) is on the screen until the first frame anyway.
+
+**Results** (slow phone, service worker blocked, median of 3, `page-load-baseline.*` → `page-load-t2b.*`; the poll that `page-load-check.ts` always used reads the first frame late by whatever long task follows it, so the harness now ALSO writes «seen by the observer» = the moment the canvas went into the box, which is the true time):
+
+| /office | before (main) | after T2b |
+|---|---|---|
+| bytes that had arrived at the first 3D frame | Other (model files) 62–356 KB, total 901–1195 KB | **models 0 KB**, total 837 KB (the engine, the page, the fonts) |
+| first 3D frame (poll, as S3/S4 measured it) | 7207 | **6801** |
+| long tasks from the first frame to the full cast: how many · the longest · sum | 9 · 1089 ms · 3465 ms | 12 · 834 ms · 3658 ms (the frames themselves, see below) |
+| full cast (13/13) | 10970 | 10798 |
+| cast over time | 0/13 until 10456 ms, then 13/13 in one step (all 13 built in one 3 s stretch) | first character 8062 · 2/13 9097 · 12/13 10088 · 13/13 10569 (the models arrive from 7.5 s, the characters are put in two per turn) |
+
+Reading. The first 3D frame moved by ≈ 0.4 s on the poll (and the observer says it was drawn at 5.9 s, so the poll's «6.8» still carries 0.9 s of the long task that follows it), because the line and the main thread are no longer shared with five model files while the engine builds the office. The cast is not faster on this emulation — the five files still need 1.7 s of line (364 KB at 210 KB/s) — but it now rises in steps instead of one jump and never holds the main thread for more than the 24 ms budget: the long tasks that remain are the software renderer's own frames (SwiftShader at CPU ×4 draws one frame in 330–400 ms; every `requestAnimationFrame` is a long task there, which a real phone's GPU does not have), the first frame itself (≈ 0.9 s: shader compile) and the file parses (20–70 ms each).

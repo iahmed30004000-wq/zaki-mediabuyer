@@ -66,6 +66,18 @@ export function modelNeeds(desks: ReadonlyArray<Pick<WorldDeskView, "key" | "kin
   return [...seen].map(([name, url]) => ({ name, url }));
 }
 
+/**
+ * THE ORDER THE PEOPLE ARRIVE IN (T2b). After the first 3D frame the real characters come one or two at a time, not all at once: the owner's desk first (his is the first face a visitor looks for), then the ones working in a system right now (their bubbles are the news),
+ * then the rest, the nearest to the camera first (`dist`: how far the stand-in is from the middle of the default view). A desk that is switched off comes last. A tie goes by the key, so the order never wobbles between two snapshots.
+ */
+export function buildOrder<T extends Pick<WorldDeskView, "key" | "kind" | "at" | "off">>(desks: readonly T[], dist: (d: T) => number = () => 0): T[] {
+  const rank = (d: T): number => (d.kind === "owner" ? 0 : d.off ? 3 : d.at !== null ? 1 : 2);
+  return [...desks].sort((a, b) => rank(a) - rank(b) || dist(a) - dist(b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** How many real characters are built at the same time after the first frame: one is on the line while the other is being put together. */
+export const BUILD_PARALLEL = 2;
+
 /** The key the world is built on: the sorted system keys. A rename, a logo or an icon is NOT part of it (the sign repaints in place), only a room added or removed is. */
 export function roomsKey(systems: ReadonlyArray<{ key: string }>): string {
   return systems

@@ -46,6 +46,7 @@ export class WorldHost {
       setPaused: (p) => this.setPaused(p),
       assets: ASSETS,
     };
+    // the real characters wait for the first frame: `initLater` releases them (T2b)
     this.driver = createDriver(this.ctx);
   }
 
@@ -106,6 +107,8 @@ export class WorldHost {
     const go = () => {
       if (started) return;
       started = true;
+      // the first frame is on the screen: now the people's files may be asked for (T2b), then the rooms of the street are built beside them
+      this.driver.release();
       setTimeout(next, 0);
     };
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => go());

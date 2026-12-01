@@ -89,6 +89,8 @@ export interface CharacterFactory {
   /** does this factory draw this desk? (the first factory that accepts builds it) */
   accepts(desk: WorldDeskView): boolean;
   build(desk: WorldDeskView, ctx: WorldContext): Promise<CharacterRig | null>;
+  /** T2b: starts what `build` will need (a model file) without building anything, so the files come down while the characters are put together in order. The driver calls it for every desk, nearest first, the moment the first frame is out. */
+  warm?(desk: WorldDeskView, ctx: WorldContext): void;
 }
 
 export interface CharHandle {

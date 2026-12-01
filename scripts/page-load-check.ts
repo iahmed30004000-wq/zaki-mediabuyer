@@ -85,13 +85,15 @@ const LONG = 50;
 
 /** Runs in the page from the first byte: the paints, the long tasks, the moment the bottom bar can answer, the «＋» click and its sheet, and (office) the map. */
 const WATCH = `(() => {
-  const w = { fcp: null, lcp: null, cls: 0, long: [], hydrated: null, clickAt: null, taps: 0, sheet: null, canvas: null, poster: null, full: null, chars: null, htmlChars: 0, castLog: [] };
+  const w = { fcp: null, lcp: null, cls: 0, long: [], hydrated: null, clickAt: null, taps: 0, sheet: null, canvas: null, poster: null, full: null, chars: null, htmlChars: 0, castLog: [], canvasObs: null };
   window.__w = w;
   const desc = (e) => { if (!e) return null; const t = e.tagName.toLowerCase(); const src = e.currentSrc || e.getAttribute("src") || ""; const cls = (e.getAttribute("class") || "").split(" ")[0]; const txt = (e.textContent || "").trim().slice(0, 24); return t + (src ? "[" + src.split("/").pop().split("?")[0] + "]" : "") + (cls ? "." + cls : "") + (!src && txt ? " «" + txt + "»" : ""); };
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === "first-contentful-paint") w.fcp = e.startTime; }).observe({ type: "paint", buffered: true }); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { w.lcp = { t: e.startTime, el: desc(e.element), poster: !!(e.element && e.element.hasAttribute && e.element.hasAttribute("data-world-poster")) }; if (w.poster === null && w.lcp.poster) w.poster = e.startTime; } }).observe({ type: "largest-contentful-paint", buffered: true }); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) w.cls += e.value; }).observe({ type: "layout-shift", buffered: true }); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) w.long.push([e.startTime, e.duration]); }).observe({ type: "longtask", buffered: true }); } catch {}
+  // T2: the moment the canvas goes into the map box, seen by a mutation observer (it runs when the task that added it ends: the 16 ms poll below can only see it after a long task that follows, so it reads late by that much)
+  try { new MutationObserver(() => { if (w.canvasObs === null && document.querySelector('[data-world="3d"] canvas')) w.canvasObs = performance.now(); }).observe(document, { childList: true, subtree: true }); } catch {}
   let lastTap = -1e9;
   const tick = () => {
     const now = performance.now();
@@ -128,6 +130,7 @@ interface Raw {
   chars: string | null;
   htmlChars: number;
   castLog: [number, string][];
+  canvasObs: number | null;
 }
 interface Res {
   url: string;
@@ -163,10 +166,14 @@ interface Row {
   totalBytes: number;
   poster: number | null;
   firstFrame: number | null;
+  /** T2: the same moment as `firstFrame`, seen by a mutation observer (the end of the task that added the canvas), not by the 16 ms poll */
+  firstFrameObs: number | null;
   fullCast: number | null;
   chars: string | null;
   /** T2, /office only: the cast over time ([ms, "ready/total"] each time it changed) */
   castLog: [number, string][];
+  /** T2, /office only: the map's own notes on the browser timeline (`world:…`, see marks.ts), ms from the navigation */
+  marks: [string, number][];
   /** T2, /office only: transferred bytes that had arrived by the first 3D frame, by request type (KB, whole numbers of bytes here), and in all */
   before3d: Record<string, number> | null;
   /** T2, /office only: the long tasks between the first 3D frame and the full cast */
@@ -260,6 +267,7 @@ async function measure(browser: Browser, url: string, jar: { name: string; value
     if (isOffice) await page.waitForFunction(`window.__w.full !== null || performance.now() > 60000`, undefined, { timeout: 90_000, polling: 200 }).catch(() => undefined);
     await page.waitForTimeout(1500);
     const w = await page.evaluate<Raw>("window.__w");
+    const marks = isOffice ? await page.evaluate<[string, number][]>(`performance.getEntriesByType("mark").filter((m) => m.name.indexOf("world:") === 0).map((m) => [m.name, Math.round(m.startTime)])`) : [];
     const origin = t0 ?? 0;
     const at = (r: Res): number => ((r.end ?? r.start) - origin) * 1000;
     const all = [...res.values()].filter((r) => r.end !== null);
@@ -292,9 +300,11 @@ async function measure(browser: Browser, url: string, jar: { name: string; value
       totalBytes: sum(all.map((r) => r.bytes)),
       poster: round(w.poster),
       firstFrame: round(w.canvas),
+      firstFrameObs: round(w.canvasObs),
       fullCast: round(w.full),
       chars: w.chars,
       castLog: w.castLog,
+      marks,
       before3d: isOffice && w.canvas !== null ? bytesBy(all.filter((r) => at(r) <= (w.canvas as number))) : null,
       longAfter: isOffice && w.canvas !== null ? longBetween(w.long, w.canvas, w.full ?? Infinity) : null,
       requests: isOffice ? [...res.values()].map((r) => ({ url: r.url.replace(BASE, "").slice(0, 120), type: r.type, start: Math.round((r.start - origin) * 1000), end: r.end === null ? null : Math.round(at(r)), kb: Math.round((r.bytes / 1024) * 10) / 10 })) : null,
@@ -311,7 +321,7 @@ const median = (xs: (number | null)[]): number | null => {
 };
 
 type NumKey = { [K in keyof Row]: Row[K] extends number | null ? K : never }[keyof Row];
-const NUM_KEYS: NumKey[] = ["fcp", "lcp", "cls", "hydrated", "interactive", "clickToSheet", "busy", "tbt", "busyAll", "jsBytes", "jsFiles", "jsBytesAll", "jsFilesAll", "fontFiles", "fontBytes", "htmlBytes", "totalBytes", "poster", "firstFrame", "fullCast"];
+const NUM_KEYS: NumKey[] = ["fcp", "lcp", "cls", "hydrated", "interactive", "clickToSheet", "busy", "tbt", "busyAll", "jsBytes", "jsFiles", "jsBytesAll", "jsFilesAll", "fontFiles", "fontBytes", "htmlBytes", "totalBytes", "poster", "firstFrame", "firstFrameObs", "fullCast"];
 
 async function main(): Promise<void> {
   const jar = await cookies();
@@ -358,7 +368,7 @@ async function main(): Promise<void> {
   const head = `| ${["metric", ...PATHS].join(" | ")} |\n|${["---", ...PATHS.map(() => "---")].join("|")}|`;
   const body = rows.map(([name, f]) => `| ${name} | ${PATHS.map((p) => f(report[p]!.median, p)).join(" | ")} |`);
   const office = report["/office"];
-  let extra = office ? `\n/office: poster ${ms(office.median.poster ?? null)} ms · first 3D frame ${ms(office.median.firstFrame ?? null)} ms · full cast ${ms(office.median.fullCast ?? null)} ms\n` : "";
+  let extra = office ? `\n/office: poster ${ms(office.median.poster ?? null)} ms · first 3D frame ${ms(office.median.firstFrame ?? null)} ms (seen by the observer: ${ms(office.median.firstFrameObs ?? null)} ms) · full cast ${ms(office.median.fullCast ?? null)} ms\n` : "";
   if (office) {
     // T2: what had arrived when the first frame was drawn (median of the runs, KB by request type), the long tasks after it, and the cast over time of the middle run
     const b = office.runs.map((r) => r.before3d).filter((x): x is Record<string, number> => !!x);
@@ -367,6 +377,11 @@ async function main(): Promise<void> {
     extra += `bytes that had arrived at the first 3D frame (KB, median): ${["total", ...types].map((t) => `${t} ${kb(med(t))}`).join(" · ")}\n`;
     const la = office.runs.map((r) => r.longAfter).filter((x): x is { count: number; max: number; total: number } => !!x);
     if (la.length) extra += `long tasks from the first frame to the full cast (median): ${median(la.map((x) => x.count))} tasks · longest ${median(la.map((x) => x.max))} ms · sum ${median(la.map((x) => x.total))} ms\n`;
+    const names = [...new Set(office.runs.flatMap((r) => r.marks.map(([n]) => n)))];
+    if (names.length) {
+      const at = (n: string): number | null => median(office.runs.map((r) => r.marks.find(([m]) => m === n)?.[1] ?? null));
+      extra += `the map's notes (median, ms): ${names.map((n) => [n, at(n)] as const).sort((x, y) => (x[1] ?? 0) - (y[1] ?? 0)).map(([n, t]) => `${n.replace("world:", "")} ${ms(t)}`).join(" · ")}\n`;
+    }
     const mid = [...office.runs].filter((r) => r.firstFrame !== null).sort((x, y) => (x.firstFrame as number) - (y.firstFrame as number))[Math.floor(office.runs.length / 2)];
     if (mid) extra += `cast over time (middle run, ms → ready/total): ${mid.castLog.map(([t, c]) => `${t}→${c}`).join(" · ")}\n`;
   }
