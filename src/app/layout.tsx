@@ -12,6 +12,8 @@ const changa = Changa({
   subsets: ["arabic", "latin"],
   weight: ["500", "700", "800"],
   display: "swap",
+  // S4: not preloaded for every page — the browser fetches a file when a page really draws text in it (the lego screens draw in Baloo; the office's 3D signs ask for Changa themselves, `loadWorldFont`)
+  preload: false,
   variable: "--font-changa",
 });
 
@@ -20,6 +22,7 @@ const plex = IBM_Plex_Sans_Arabic({
   subsets: ["arabic", "latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
+  preload: false,
   variable: "--font-plex",
 });
 

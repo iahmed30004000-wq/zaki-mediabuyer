@@ -15,6 +15,7 @@
  *   · busy        — the main thread's long tasks (> 50 ms) added up from the start up to hydrated (how long it was too busy to answer), and tbt = the part of them above 50 ms between the first paint and hydrated
  *   · hydrated    — the bottom bar's «＋» button got its React props (it can answer a click)
  *   · interactive — the first successful click response: the page itself clicks that «＋» the moment it is hydrated and the time is when its sheet (`[role=dialog]`) is in the page. `clickToSheet` = how long that took after the click
+ *   · errors      — what the page threw or logged as an error during the run (printed under the run; none expected)
  *   · /office only: poster (the light picture painted), firstFrame (the 3D canvas is in the map box), fullCast (`data-world-chars` says all are in)
  * and prints the median of the runs, as JSON (`<out-dir>/page-load-<label>.json`) and as a markdown table (`<out-dir>/page-load-<label>.md`).
  * Exit code 1 when a page never became interactive (or the office never drew its first frame).
@@ -34,6 +35,8 @@ interface Page {
   evaluate<T = unknown>(fn: string): Promise<T>;
   waitForFunction(fn: string, arg?: unknown, o?: { timeout?: number; polling?: number | "raf" }): Promise<unknown>;
   waitForTimeout(ms: number): Promise<void>;
+  on(event: "pageerror", cb: (e: Error) => void): void;
+  on(event: "console", cb: (m: { type(): string; text(): string }) => void): void;
 }
 interface Ctx {
   newPage(): Promise<Page>;
@@ -80,14 +83,14 @@ const LONG = 50;
 
 /** Runs in the page from the first byte: the paints, the long tasks, the moment the bottom bar can answer, the «＋» click and its sheet, and (office) the map. */
 const WATCH = `(() => {
-  const w = { fcp: null, lcp: null, cls: 0, long: [], hydrated: null, clickAt: null, sheet: null, canvas: null, poster: null, full: null, chars: null, htmlChars: 0 };
+  const w = { fcp: null, lcp: null, cls: 0, long: [], hydrated: null, clickAt: null, taps: 0, sheet: null, canvas: null, poster: null, full: null, chars: null, htmlChars: 0 };
   window.__w = w;
   const desc = (e) => { if (!e) return null; const t = e.tagName.toLowerCase(); const src = e.currentSrc || e.getAttribute("src") || ""; const cls = (e.getAttribute("class") || "").split(" ")[0]; const txt = (e.textContent || "").trim().slice(0, 24); return t + (src ? "[" + src.split("/").pop().split("?")[0] + "]" : "") + (cls ? "." + cls : "") + (!src && txt ? " «" + txt + "»" : ""); };
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === "first-contentful-paint") w.fcp = e.startTime; }).observe({ type: "paint", buffered: true }); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { w.lcp = { t: e.startTime, el: desc(e.element), poster: !!(e.element && e.element.hasAttribute && e.element.hasAttribute("data-world-poster")) }; if (w.poster === null && w.lcp.poster) w.poster = e.startTime; } }).observe({ type: "largest-contentful-paint", buffered: true }); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) w.cls += e.value; }).observe({ type: "layout-shift", buffered: true }); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) w.long.push([e.startTime, e.duration]); }).observe({ type: "longtask", buffered: true }); } catch {}
-  let clicked = false;
+  let lastTap = -1e9;
   const tick = () => {
     const now = performance.now();
     if (w.sheet === null && document.querySelector('[role="dialog"]')) w.sheet = now;
@@ -96,7 +99,8 @@ const WATCH = `(() => {
       w.hydrated = now;
       w.htmlChars = document.documentElement.outerHTML.length;
     }
-    if (w.hydrated !== null && !clicked) { clicked = true; w.clickAt = performance.now(); add.click(); }
+    // the tap, as a person taps: at once when the bar can answer, and again every 400 ms while nothing has opened (a tap that came too early is lost)
+    if (w.hydrated !== null && w.sheet === null && w.taps < 12 && now - lastTap > 400) { lastTap = now; w.taps++; w.clickAt = performance.now(); add.click(); }
     const box = document.querySelector('[data-world="3d"]');
     if (box) {
       if (w.canvas === null && box.querySelector("canvas")) w.canvas = now;
@@ -114,6 +118,7 @@ interface Raw {
   long: [number, number][];
   hydrated: number | null;
   clickAt: number | null;
+  taps: number;
   sheet: number | null;
   canvas: number | null;
   poster: number | null;
@@ -136,6 +141,8 @@ interface Row {
   hydrated: number | null;
   interactive: number | null;
   clickToSheet: number | null;
+  /** how many taps the «＋» needed before its sheet opened (1 = the first one answered) */
+  taps: number;
   /** the long tasks added up from the start to hydrated, ms */
   busy: number | null;
   /** the part of them above 50 ms between the first paint and hydrated, ms */
@@ -155,6 +162,8 @@ interface Row {
   firstFrame: number | null;
   fullCast: number | null;
   chars: string | null;
+  /** errors the page threw or logged during the run (the first ones, as text) */
+  errors: string[];
 }
 
 const cookies = async (): Promise<{ name: string; value: string; url: string }[]> => {
@@ -189,6 +198,11 @@ async function measure(browser: Browser, url: string, jar: { name: string; value
   try {
     await ctx.addCookies(jar);
     const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`.slice(0, 200)));
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(`console: ${m.text()}`.slice(0, 200));
+    });
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Network.enable");
     if (THROTTLE) {
@@ -237,6 +251,7 @@ async function measure(browser: Browser, url: string, jar: { name: string; value
       hydrated: round(w.hydrated),
       interactive: round(w.sheet),
       clickToSheet: w.sheet !== null && w.clickAt !== null ? round(w.sheet - w.clickAt) : null,
+      taps: w.taps,
       busy: w.hydrated === null ? null : round(sum(long.map(([, d]) => d))),
       tbt: w.hydrated === null || w.fcp === null ? null : round(sum(long.filter(([s]) => s >= (w.fcp as number)).map(([, d]) => Math.max(0, d - LONG)))),
       busyAll: Math.round(sum(w.long.map(([, d]) => d))),
@@ -253,6 +268,7 @@ async function measure(browser: Browser, url: string, jar: { name: string; value
       firstFrame: round(w.canvas),
       fullCast: round(w.full),
       chars: w.chars,
+      errors: errors.slice(0, 5),
     };
   } finally {
     await ctx.close();
@@ -279,7 +295,8 @@ async function main(): Promise<void> {
       for (let i = 0; i < RUNS; i++) {
         const r = await measure(browser, `${BASE}${p}`, jar);
         runs.push(r);
-        console.log(`  ${p} run ${i + 1}: fcp ${ms(r.fcp)} · lcp ${ms(r.lcp)} (${r.lcpEl ?? "—"}) · hydrated ${ms(r.hydrated)} · interactive ${ms(r.interactive)} · busy ${ms(r.busy)} · tbt ${ms(r.tbt)} · js ${kb(r.jsBytes)} KB/${r.jsFiles ?? "—"} (all ${kb(r.jsBytesAll)} KB/${r.jsFilesAll}) · fonts ${r.fontFiles}/${kb(r.fontBytes)} KB${p === "/office" ? ` · first frame ${ms(r.firstFrame)} · full cast ${ms(r.fullCast)} (${r.chars ?? "—"})` : ""}`);
+        for (const e of r.errors) console.log(`    ! ${e}`);
+        console.log(`  ${p} run ${i + 1}: fcp ${ms(r.fcp)} · lcp ${ms(r.lcp)} (${r.lcpEl ?? "—"}) · hydrated ${ms(r.hydrated)} · interactive ${ms(r.interactive)}${r.taps > 1 ? ` (${r.taps} taps)` : ""} · busy ${ms(r.busy)} · tbt ${ms(r.tbt)} · js ${kb(r.jsBytes)} KB/${r.jsFiles ?? "—"} (all ${kb(r.jsBytesAll)} KB/${r.jsFilesAll}) · fonts ${r.fontFiles}/${kb(r.fontBytes)} KB${p === "/office" ? ` · first frame ${ms(r.firstFrame)} · full cast ${ms(r.fullCast)} (${r.chars ?? "—"})` : ""}`);
       }
       const med: Record<string, number | null> = {};
       for (const k of NUM_KEYS) med[k] = median(runs.map((r) => r[k]));

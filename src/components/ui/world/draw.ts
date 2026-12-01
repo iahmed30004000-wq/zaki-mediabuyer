@@ -5,12 +5,8 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-/** The face of the site for what is drawn on a canvas (Changa, from the page's own font variable). */
-export function fontFace(): string {
-  if (typeof document === "undefined") return "sans-serif";
-  const v = getComputedStyle(document.documentElement).getPropertyValue("--font-changa").trim();
-  return `${v ? `${v}, ` : ""}"Changa", "IBM Plex Sans Arabic", sans-serif`;
-}
+import { fontFace } from "./font";
+export { fontFace };
 
 export function mat(color: string, o: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.04, ...o, color });
