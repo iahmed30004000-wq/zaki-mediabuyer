@@ -1,0 +1,398 @@
+[
+  {
+    "model": "Casual2_Female",
+    "pose": "idle",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Female",
+    "pose": "idle",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Female",
+    "pose": "walk",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Female",
+    "pose": "walk",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Female",
+    "pose": "fail",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Female",
+    "pose": "fail",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Female",
+    "pose": "yes",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Female",
+    "pose": "yes",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Male",
+    "pose": "idle",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Male",
+    "pose": "idle",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Male",
+    "pose": "walk",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Male",
+    "pose": "walk",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Male",
+    "pose": "fail",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Male",
+    "pose": "fail",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Male",
+    "pose": "yes",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual2_Male",
+    "pose": "yes",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual3_Male",
+    "pose": "idle",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual3_Male",
+    "pose": "idle",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual3_Male",
+    "pose": "walk",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual3_Male",
+    "pose": "walk",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual3_Male",
+    "pose": "fail",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual3_Male",
+    "pose": "fail",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual3_Male",
+    "pose": "yes",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual3_Male",
+    "pose": "yes",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Female",
+    "pose": "idle",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Female",
+    "pose": "idle",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Female",
+    "pose": "walk",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Female",
+    "pose": "walk",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Female",
+    "pose": "fail",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Female",
+    "pose": "fail",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Female",
+    "pose": "yes",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Female",
+    "pose": "yes",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Male",
+    "pose": "idle",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Male",
+    "pose": "idle",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Male",
+    "pose": "walk",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Male",
+    "pose": "walk",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Male",
+    "pose": "fail",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Male",
+    "pose": "fail",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Male",
+    "pose": "yes",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Casual_Male",
+    "pose": "yes",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "idle",
+    "px": 150,
+    "diffPct": 0.022
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "idle",
+    "px": 260,
+    "diffPct": 0.022
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "walk",
+    "px": 150,
+    "diffPct": 0.023
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "walk",
+    "px": 260,
+    "diffPct": 0.031
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "work",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "work",
+    "px": 260,
+    "diffPct": 0.017
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "yes",
+    "px": 150,
+    "diffPct": 0.022
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "yes",
+    "px": 260,
+    "diffPct": 0.022
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "fail",
+    "px": 150,
+    "diffPct": 0.077
+  },
+  {
+    "model": "RobotExpressive",
+    "pose": "fail",
+    "px": 260,
+    "diffPct": 0.022
+  },
+  {
+    "model": "Suit_Female",
+    "pose": "idle",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Female",
+    "pose": "idle",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Female",
+    "pose": "walk",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Female",
+    "pose": "walk",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Female",
+    "pose": "fail",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Female",
+    "pose": "fail",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Female",
+    "pose": "yes",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Female",
+    "pose": "yes",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Male",
+    "pose": "idle",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Male",
+    "pose": "idle",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Male",
+    "pose": "walk",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Male",
+    "pose": "walk",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Male",
+    "pose": "fail",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Male",
+    "pose": "fail",
+    "px": 260,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Male",
+    "pose": "yes",
+    "px": 150,
+    "diffPct": 0
+  },
+  {
+    "model": "Suit_Male",
+    "pose": "yes",
+    "px": 260,
+    "diffPct": 0
+  }
+]
