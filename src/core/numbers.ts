@@ -10,7 +10,7 @@
  * Rates are percentages (0–100). Money is USD. A number that cannot be computed (a zero denominator, a missing input)
  * is `null` and prints «—» — never 0, never a guess.
  */
-import { mergeMissing } from "./currency";
+import { mergeMissing } from "./missing-currencies";
 import { stockUrgency, type StockThresholds } from "./stock-alerts";
 import type { Urgency } from "./mode";
 

@@ -5,7 +5,7 @@
  */
 import { ammanClock } from "./dates";
 import { BREAK_ACTIONS, RULE_SHAPES, lineFromTemplate, lineText, type Line, type PieceContext, type RuleShape, type RuleTone } from "./pieces";
-import { ruleSegsRefusal } from "./lego-push";
+import { ruleSegsRefusal } from "./rule-segs";
 
 export interface RuleSeg {
   slot: string;

@@ -11,6 +11,10 @@ import { SET_KEYS } from "./numbers";
 import { ACTOR_PRESETS, BREAK_ACTIONS, CAPABILITIES, REACH_STATES, REACH_WAYS, RULE_SHAPES } from "./pieces";
 import { PERMISSIONS } from "./workflow";
 import { refuseIfPrivate } from "./push-rows";
+import { GOAL_IF_BEHIND, GOAL_PERIODS } from "./goal-enums";
+import { ruleSegsRefusal } from "./rule-segs";
+
+export { GOAL_IF_BEHIND, GOAL_PERIODS, ruleSegsRefusal };
 
 const KEY = /^[a-z][a-z0-9_-]{1,31}$/;
 const COUNTER_KEY = /^[a-z][a-z0-9_-]{1,39}$/;
@@ -117,9 +121,6 @@ export type PushSentenceRulesInputT = z.infer<typeof PushSentenceRulesInput>;
 
 // ───────────── goals and counters ─────────────
 
-export const GOAL_PERIODS = ["day", "week", "month"] as const;
-export const GOAL_IF_BEHIND = ["notify", "plan", "task"] as const;
-
 export const GoalIn = z
   .object({
     key: key("key"),
@@ -176,23 +177,3 @@ export const refusalForData = (input: unknown): string | null => refuseIfPrivate
 /** `counts` of a goal: a number of the site's own set, or a counter key (a pushed one). Anything else is not countable. */
 export const isCountable = (counts: string): boolean => (SET_KEYS as readonly string[]).includes(counts) || COUNTER_KEY.test(counts);
 
-/** The first thing wrong with a rule's words for its shape (an unknown slot, an empty value), in words; null when it is sound. */
-export function ruleSegsRefusal(kind: string, segs: readonly { slot: string; value: string }[]): string | null {
-  const shape = RULE_SHAPES.find((r) => r.key === kind);
-  if (!shape) return "شكل القاعدة مش معروف";
-  // A7: a refusal names a box by what it asks («تكون كيف؟»), never by its key
-  const name = (key: string) => `«${shape.slots.find((x) => x.key === key)?.label ?? "خانة"}»`;
-  const known = new Set(shape.slots.map((s) => s.key));
-  const seen = new Set<string>();
-  for (const s of segs) {
-    if (!known.has(s.slot)) return `في خانة مش من هالقاعدة (خاناتها: ${shape.slots.map((x) => name(x.key)).join("، ")})`;
-    if (seen.has(s.slot)) return `الخانة ${name(s.slot)} مكررة`;
-    seen.add(s.slot);
-    if (!s.value.trim()) return `الخانة ${name(s.slot)} فاضية`;
-    const spec = shape.slots.find((x) => x.key === s.slot)!;
-    if (spec.closed && spec.options && !spec.options.includes(s.value)) return `الخانة ${name(s.slot)}: اختار من الخيارات`;
-  }
-  const missing = shape.slots.filter((s) => !s.optional && s.default === undefined && !seen.has(s.key)).map((s) => name(s.key));
-  if (missing.length) return `ناقص: ${missing.join("، ")}`;
-  return null;
-}

@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Icon } from "../icon";
 import { useLegoToast } from "../sheets";
+import { useOpenedOnce } from "../sheets/lazy";
 import type { KindMap, Task } from "../types";
 import { NO_FX, fxBetween, isFresh, snapSignature, type CardFx, type CardSnap } from "./card-motion";
 import { runNow, setEnabled } from "./actions";
-import { NewTaskSheet, type NewTaskData } from "./new-task";
+import type { NewTaskData } from "./new-task";
 import { Mini } from "./mini";
 import { pillOf, tks } from "./pill";
 import type { CardExtra, TasksMapped } from "./types";
@@ -22,6 +24,9 @@ import { BoardView, DEFAULT_VIEW, LanesView, ListView, TimelineView, VIEW_STORE_
  */
 
 /** What each run showed the last time it was drawn (a card that comes back after a refresh still knows what changed). Bounded. */
+/** «مهمة جديدة»: its sheet (the sentence reader, the templates, the draft schema) comes down the first time it is asked for, not with the page. */
+const NewTaskSheet = dynamic(() => import("./new-task").then((m) => m.NewTaskSheet), { ssr: false });
+
 const SEEN = new Map<string, { snap: CardSnap; at: number }>();
 const SEEN_MAX = 300;
 function remember(id: string, snap: CardSnap, at: number) {
@@ -131,6 +136,7 @@ function remembered(): ViewId | null {
 
 export function TasksScreen({ data, canControl, owner, canCreate, newTask, initialView = DEFAULT_VIEW, frozenClock = false }: { data: TasksMapped; canControl: boolean; owner: boolean; canCreate: boolean; newTask: NewTaskData; initialView?: ViewId; frozenClock?: boolean }) {
   const [sheet, setSheet] = useState(false);
+  const sheetSeen = useOpenedOnce(sheet);
   const [view, setView] = useState<ViewId>(initialView);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortId>(parseSort(null));
@@ -198,7 +204,7 @@ export function TasksScreen({ data, canControl, owner, canCreate, newTask, initi
           {shown.length ? null : <p className="note">ما في مهمة بهالاسم.</p>}
         </div>
       )}
-      <NewTaskSheet open={sheet} onClose={() => setSheet(false)} data={newTask} T={data.T} />
+      {sheetSeen ? <NewTaskSheet open={sheet} onClose={() => setSheet(false)} data={newTask} T={data.T} /> : null}
     </div>
   );
 }

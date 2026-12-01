@@ -3,7 +3,7 @@
  * shows: every derived number goes through the real calculator (src/core/economics.ts). Nothing here is demo data: the demo records are in src/lib/mock/data.ts (v6 · P8 moved the model out of
  * it, so a screen never imports an example — `mockInUi` of the ratchet is 0). No customer data of any kind lives here.
  */
-import { mergeMissing } from "./currency";
+import { mergeMissing } from "./missing-currencies";
 import { computeTruth, estimateTargets, round2, pct1, type Truth } from "./economics";
 import { marketName, productMarkets } from "./markets";
 import type { Market } from "./naming";
@@ -47,14 +47,7 @@ export interface Account {
   note?: string;
 }
 
-export const LEVEL_AR = ["مستشار", "حارس", "مكبّر محدود", "مدير"] as const;
-
-export const LEVEL_HINT = [
-  "بيقترح بس، ولا بيلمس شي.",
-  "بيوقف الخاسر ويخفّض لحاله. أي زيادة صرف بموافقتك.",
-  "متل الحارس، وكمان بيكبّر بخطوة 20% ضمن السقف.",
-  "بيدير كل شي ضمن السقف. (مطفي لهلأ)",
-] as const;
+export { LEVEL_AR, LEVEL_HINT } from "./ads-levels";
 
 // ───────────────────────────── the campaign tree ─────────────────────────────
 

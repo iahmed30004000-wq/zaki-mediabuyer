@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
-import { LEVEL_AR, LEVEL_HINT } from "@/core/ads-model";
+import { LEVEL_AR, LEVEL_HINT } from "@/core/ads-levels";
 import { cn } from "@/lib/utils";
 import type { LevelRow } from "@/lib/settings-view";
 import { safeFetch } from "@/lib/call";

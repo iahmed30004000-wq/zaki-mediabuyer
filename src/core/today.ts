@@ -7,7 +7,8 @@
  *   الربح التقديري      = الطلبات × هامش الطلب المتوقع للمنتج − الصرف الفعلي  (تقدير — بيصير حقيقي لما تتسلّم الشحنات)
  */
 import type { Urgency } from "./mode";
-import { breakevenOf, type CampaignRules } from "./rules-v2";
+import { breakevenOf } from "./rules-v2-text";
+import type { CampaignRules } from "./rules-v2";
 import { stockUrgency } from "./stock-alerts";
 
 export interface DayNumbers {

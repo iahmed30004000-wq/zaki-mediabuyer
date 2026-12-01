@@ -3,7 +3,7 @@
  * the time window (hold, and release when it opens), the shape of a message (no customer data, what a rule says it must hold, a mention alone on the last line), and «ممنوع يتكرر» inside a period.
  * `src/core/sentence-rules.ts` holds the rule grammar and the small checks this builds on; the server (`src/server/run-rules.ts`) applies what is decided here.
  */
-import { refuseIfPrivate } from "./push-rows";
+import { refuseIfPrivate } from "./refuse-private";
 import { itemKey, type Item } from "./run-bag";
 import { messageViolations, timeAllows, valuesOf, type RuleLike } from "./sentence-rules";
 

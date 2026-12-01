@@ -13,7 +13,7 @@ import { Table } from "@/components/ui/table";
 import { Tap } from "@/components/ui/tap";
 import { EmptyState } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
-import { missingRateText } from "@/core/currency";
+import { missingRateText } from "@/core/missing-currencies";
 import { MARKETS, MARKET_AR } from "@/core/naming";
 import { COLUMNS, DEFAULT_COLUMNS, filterTree, filtersActive, type ColumnDef, type ColumnKey, type Filters } from "@/core/ads-table";
 import { costTone } from "@/core/numbers";
