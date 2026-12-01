@@ -1,5 +1,5 @@
 import { Star } from "lucide-react";
-import { LEVEL_AR, LEVEL_HINT } from "@/core/ads-model";
+import { LEVEL_AR, LEVEL_HINT } from "@/core/ads-levels";
 import { cn } from "@/lib/utils";
 
 /**

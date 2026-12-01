@@ -5,7 +5,7 @@
 import { addDays, ammanKey, daysBetween, ammanClock } from "./dates";
 import { SET_KEYS } from "./numbers";
 import { isMoneyKey } from "./redact-money";
-import { GOAL_IF_BEHIND, GOAL_PERIODS } from "./lego-push";
+import { GOAL_IF_BEHIND, GOAL_PERIODS } from "./goal-enums";
 
 export { GOAL_IF_BEHIND, GOAL_PERIODS };
 export type GoalPeriod = (typeof GOAL_PERIODS)[number];

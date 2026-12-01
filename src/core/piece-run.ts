@@ -9,7 +9,7 @@ import { instructionFor, isPieceKey, pieceDef, renderSentence, type Doer, type P
 import { missingConnection, type ConnKey } from "./connected";
 import type { Item } from "./run-bag";
 import { eventDef, eventOfNode, validateEvent } from "./triggers";
-import { refuseIfPrivate } from "./push-rows";
+import { refuseIfPrivate } from "./refuse-private";
 import { ruleForAgent, valuesOf, type RuleLike } from "./sentence-rules";
 import type { WfNode } from "./workflow";
 

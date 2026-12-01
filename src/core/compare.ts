@@ -7,7 +7,7 @@
  * point for a rate) is «متل ما هو» — grey, not green or red.
  */
 import type { TermKey } from "@/lib/glossary";
-import { missingRateText } from "./currency";
+import { missingRateText } from "./missing-currencies";
 import { addDays, ammanKey, eachDay, isKey, type Range } from "./dates";
 import { sourceAfter } from "./freshness";
 import { DEFAULT_CONFIRM_WINDOW_H } from "./maturity";

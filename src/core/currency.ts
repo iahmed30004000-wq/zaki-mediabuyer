@@ -101,12 +101,7 @@ export function sumUsd(list: Iterable<{ amount: Decimal.Value; currency: string 
   return { usd: missing.size ? null : total, missing: [...missing].sort() };
 }
 
-/** Sorted, once each — for the lists of missing currencies that travel together. */
-export const mergeMissing = (...lists: (readonly string[] | string | null | undefined)[]): string[] =>
-  [...new Set(lists.flatMap((l) => (!l ? [] : typeof l === "string" ? l.split(",") : [...l])).filter(Boolean))].sort();
-
-/** «ناقص سعر صرف: EGP، SYP» — the one sentence every screen and report says. */
-export const missingRateText = (codes: readonly string[]): string => `ناقص سعر صرف: ${codes.join("، ")}`;
+export { mergeMissing, missingRateText } from "./missing-currencies";
 
 // ───────────────────────────── the currency of a stored amount ─────────────────────────────
 

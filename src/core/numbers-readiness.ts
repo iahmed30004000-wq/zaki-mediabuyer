@@ -5,7 +5,7 @@
  * Nothing here reads a clock or a table: the clock is `facts.now`.
  */
 import { agoWords } from "./bell";
-import { missingRateText } from "./currency";
+import { missingRateText } from "./missing-currencies";
 
 /** What the numbers stand on — the same object feeds the home, the numbers screens and (for the owner) the health answer. */
 export interface SourceFacts {

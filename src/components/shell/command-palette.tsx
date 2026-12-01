@@ -11,8 +11,8 @@ import { useMyPlaces } from "./shell-context";
 import { Tap } from "@/components/ui/tap";
 import { Input } from "@/components/ui/input";
 
-/** Opens the search box from anywhere (the header's button sends it). */
-export const SEARCH_EVENT = "mb:search";
+export { SEARCH_EVENT } from "./events";
+import { SEARCH_EVENT } from "./events";
 
 /**
  * The search box: Ctrl+K (⌘K), or the magnifier in the header. The pages answer at once from what the shell already knows; the

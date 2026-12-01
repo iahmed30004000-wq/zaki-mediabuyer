@@ -6,7 +6,7 @@
  * a run at 11:02 answers the 11:00 slot (not the 10:00 one), and 10:00 is not «فات» because of it.
  */
 import { runsBetween } from "./cron";
-import { weekdayOf } from "./week";
+import { weekdayOf } from "./dates";
 
 /** A run that started up to this long before a slot is that slot's (the agent is a little early). */
 export const EARLY_MIN = 5;

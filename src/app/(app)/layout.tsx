@@ -1,11 +1,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { NoAccess } from "@/components/shell/no-access";
-import { CommandPalette } from "@/components/shell/command-palette";
-import { Consultant } from "@/components/shell/consultant";
+import { LazyCommandPalette, LazyConsultant, LazyEditPanel } from "@/components/shell/lazy-shell";
 import { PeopleProvider } from "@/components/shell/people-context";
 import { ShellProvider } from "@/components/shell/shell-context";
-import { EditPanel } from "@/components/customize/edit-panel";
 import { ApprovalRinger } from "@/components/approvals/approval-ringer";
 import { PushRefresh } from "@/components/shell/push-refresh";
 import { TourListener } from "@/components/shell/page-help";
@@ -58,11 +56,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         >
           {body}
         </LegoShell>
-        {!me || can(me.role, "assistant.use") ? <Consultant /> : null}
-        <CommandPalette />
+        {!me || can(me.role, "assistant.use") ? <LazyConsultant /> : null}
+        <LazyCommandPalette />
         <PushRefresh />
         <TourListener />
-        <EditPanel />
+        <LazyEditPanel />
       </ShellProvider>
       </PeopleProvider>
     </MissionProvider>

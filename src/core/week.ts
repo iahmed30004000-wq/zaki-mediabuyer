@@ -4,7 +4,7 @@
  * A task with no «الأيام» runs as its schedule says, as before. Days are the days of Amman.
  */
 import { z } from "zod";
-import { ammanKey, keyMs } from "./dates";
+import { ammanKey, keyMs, weekdayOf, weekdayOfKey } from "./dates";
 
 /** 0 = Sunday … 6 = Saturday; the week is read from Saturday */
 export const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5] as const;
@@ -45,8 +45,7 @@ export function readWeek(value: unknown): Week | null {
   return r.success ? r.data : null;
 }
 
-export const weekdayOfKey = (key: string): number => new Date(keyMs(key)).getUTCDay();
-export const weekdayOf = (at: Date): number => weekdayOfKey(ammanKey(at));
+export { weekdayOf, weekdayOfKey };
 
 /** The weekdays the task runs on, or null for «as the schedule says». */
 export function runDays(value: unknown): number[] | null {

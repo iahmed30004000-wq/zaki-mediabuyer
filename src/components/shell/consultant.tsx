@@ -15,8 +15,8 @@ import { runTour } from "./page-help";
 import { useCurrentPlace } from "./shell-context";
 import { safeFetch } from "@/lib/call";
 
-/** Fired by the header button on phones. */
-export const CONSULTANT_EVENT = "mb:consultant";
+export { CONSULTANT_EVENT } from "./events";
+import { CONSULTANT_EVENT } from "./events";
 
 /** What to ask first, by the place the person is in (`CurrentPlace.key`: the four places (المكتب · المهام · القواعد · لوحة التحكم), the decisions list and the settings). */
 const STARTERS: Record<string, string[]> = {

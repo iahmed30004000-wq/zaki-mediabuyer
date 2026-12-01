@@ -4,7 +4,8 @@
  * Nothing here reads a database or a clock but the `now` it is given.
  */
 import { waitingText } from "./handoff";
-import { RUN_STATUSES, TERMINAL_RUN_STATUSES, stepOrder, type NodeState, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "./workflow";
+import { RUN_STATUSES, TERMINAL_RUN_STATUSES, stepOrder, type NodeState, type NodeStates, type RunStatus } from "./workflow-pure";
+import type { WfGraph, WfNode } from "./workflow";
 
 /** off = not reached (or set aside) · run = going now · done · wait = held (orange) · fail = red · missed = dotted */
 export type Lamp = "off" | "run" | "done" | "wait" | "fail" | "missed";

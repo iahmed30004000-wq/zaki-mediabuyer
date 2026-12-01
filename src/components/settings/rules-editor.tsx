@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { describeRules, missingRules, type CampaignRules } from "@/core/rules-v2";
+import { describeRules, missingRules } from "@/core/rules-v2-text";
+import type { CampaignRules } from "@/core/rules-v2";
 import { safeFetch } from "@/lib/call";
 import { Checkbox } from "@/components/ui/checkbox";
 

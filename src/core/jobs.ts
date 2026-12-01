@@ -4,7 +4,8 @@
  * «مهمة مجدولة» is a `Workflow`; «فرع» is a node of its drawing; «تشغيل» is a `WorkflowRun`.
  */
 import { nextRuns, parseCron } from "./cron";
-import { stepOrder, type WfGraph } from "./workflow";
+import { stepOrder } from "./workflow-pure";
+import type { WfGraph } from "./workflow";
 
 export const JOB_DOMAINS = ["ads", "ops"] as const;
 export type JobDomain = (typeof JOB_DOMAINS)[number];

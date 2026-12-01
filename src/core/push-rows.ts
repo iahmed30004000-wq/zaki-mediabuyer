@@ -303,11 +303,7 @@ export const VideoRow = z
   .strict();
 export type VideoRowT = z.infer<typeof VideoRow>;
 
-/** The same privacy net for any short free text a tool takes. Returns an Arabic refusal, or null when it is clean. */
-export function refuseIfPrivate(...texts: (string | undefined | null)[]): string | null {
-  const hits = privacyHits(texts.filter(Boolean).join(" \n "));
-  return hits.length ? `انرفض: النص فيه ${hits.map((h) => ({ phone: "رقم هاتف", email: "إيميل", token: "مفتاح" })[h]).join(" و")} — ما بيدخل بيانات زبون ولا مفاتيح` : null;
-}
+export { refuseIfPrivate } from "./refuse-private";
 
 // ───────────────────────────── a product's whole day (v4.1 «الأرقام») ─────────────────────────────
 

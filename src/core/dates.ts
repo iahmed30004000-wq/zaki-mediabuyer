@@ -89,3 +89,7 @@ export function ammanClock(at: Date): { hour: number; minute: number } {
   const wall = new Date(at.getTime() + ammanOffsetMin(at.getTime()) * 60_000);
   return { hour: wall.getUTCHours(), minute: wall.getUTCMinutes() };
 }
+
+/** The day of the week (0 = Sunday) of an Amman date key, and of an instant (S4: here, not in `week.ts`, so a screen that only needs the weekday does not carry the week's schema). */
+export const weekdayOfKey = (key: string): number => new Date(keyMs(key)).getUTCDay();
+export const weekdayOf = (at: Date): number => weekdayOfKey(ammanKey(at));

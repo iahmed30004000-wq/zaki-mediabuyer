@@ -5,7 +5,8 @@
  * Someone (Claude through MCP or the REST API, a person on the site) takes it, does it, and answers; the answer moves
  * the workflow's run on. Shown on الورك فلو as «متوقف — Claude بيكمّلها»; the owner can give it to someone else.
  */
-import { stepOrder, type WfGraph, type WfNode } from "./workflow";
+import { stepOrder } from "./workflow-pure";
+import type { WfGraph, WfNode } from "./workflow";
 
 export const HANDOFF_KINDS = ["manual_run", "node_failed", "missing_connection", "timeout", "needs_input", "resume"] as const;
 export type HandoffKind = (typeof HANDOFF_KINDS)[number];
