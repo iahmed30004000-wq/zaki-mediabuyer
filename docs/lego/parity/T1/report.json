@@ -1,0 +1,641 @@
+{
+  "threshold": 0.02,
+  "tolerance": 10,
+  "radius": 1,
+  "exemptNote": "only the piece colours S5 darkened for white text, as explicit pairs derived from lego.css + contrast.css (scripts/parity-exempt.ts); every other difference counts",
+  "view": {
+    "width": 390,
+    "height": 844
+  },
+  "at": "2026-11-09T23:24:00.000Z",
+  "screens": [
+    {
+      "screen": "office",
+      "theme": "light",
+      "ratio": 0.0036416171916952306,
+      "percent": "0.36%",
+      "strictPercent": "0.40%",
+      "differing": 5805,
+      "counted": 1594072,
+      "masked": 209288,
+      "exempted": [
+        {
+          "mockup": "#2F6BFF",
+          "site": "#2060FF",
+          "why": "--get (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#0A8E8E",
+          "site": "#097C7C",
+          "why": "--proc (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#7A4DFF",
+          "site": "#7749FF",
+          "why": "--ai (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 9,
+          "flat": 0,
+          "white": 9,
+          "black": 0
+        },
+        {
+          "mockup": "#DE2C7B",
+          "site": "#D2216F",
+          "why": "--ppl (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#15863F",
+          "site": "#14803C",
+          "why": "--out (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#D92F3A",
+          "site": "#D62732",
+          "why": "--no (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 1,
+          "flat": 0,
+          "white": 1,
+          "black": 0
+        }
+      ],
+      "mockup": {
+        "width": 390,
+        "height": 4624
+      },
+      "site": {
+        "width": 390,
+        "height": 4624
+      },
+      "masks": [
+        "the map: the mockup's is a three.js canvas (cdnjs, not reachable from the sandbox) or a flat drawing, the site's is the 3D world; both are replaced by the same grey block and that block is left out of the count",
+        "the line under the map: the mockup writes who walks where from its own timers and `Math.random`, the site writes what the world snapshot says; both show «الكل بمكانه هلق» and are left out of the count"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "office",
+      "theme": "dark",
+      "ratio": 0.0036792566458729594,
+      "percent": "0.37%",
+      "strictPercent": "0.40%",
+      "differing": 5865,
+      "counted": 1594072,
+      "masked": 209288,
+      "exempted": [
+        {
+          "mockup": "#3B74FF",
+          "site": "#1F60FF",
+          "why": "--get (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#0C9A9A",
+          "site": "#0A7C7C",
+          "why": "--proc (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#8459FF",
+          "site": "#7849FF",
+          "why": "--ai (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#E63C87",
+          "site": "#D41B6D",
+          "why": "--ppl (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#1B974A",
+          "site": "#17803F",
+          "why": "--out (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 11590,
+          "flat": 10981,
+          "white": 549,
+          "black": 60
+        },
+        {
+          "mockup": "#E5434D",
+          "site": "#D91E2A",
+          "why": "--no (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 15,
+          "flat": 12,
+          "white": 2,
+          "black": 1
+        }
+      ],
+      "mockup": {
+        "width": 390,
+        "height": 4624
+      },
+      "site": {
+        "width": 390,
+        "height": 4624
+      },
+      "masks": [
+        "the map: the mockup's is a three.js canvas (cdnjs, not reachable from the sandbox) or a flat drawing, the site's is the 3D world; both are replaced by the same grey block and that block is left out of the count",
+        "the line under the map: the mockup writes who walks where from its own timers and `Math.random`, the site writes what the world snapshot says; both show «الكل بمكانه هلق» and are left out of the count"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "tasks",
+      "theme": "light",
+      "ratio": 0.0024718941731389863,
+      "percent": "0.25%",
+      "strictPercent": "0.25%",
+      "differing": 1394,
+      "counted": 563940,
+      "masked": 19890,
+      "exempted": [
+        {
+          "mockup": "#2F6BFF",
+          "site": "#2060FF",
+          "why": "--get (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 3739,
+          "flat": 3307,
+          "white": 417,
+          "black": 15
+        },
+        {
+          "mockup": "#0A8E8E",
+          "site": "#097C7C",
+          "why": "--proc (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 2972,
+          "flat": 2303,
+          "white": 666,
+          "black": 3
+        },
+        {
+          "mockup": "#7A4DFF",
+          "site": "#7749FF",
+          "why": "--ai (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 3,
+          "flat": 0,
+          "white": 3,
+          "black": 0
+        },
+        {
+          "mockup": "#DE2C7B",
+          "site": "#D2216F",
+          "why": "--ppl (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 1105,
+          "flat": 1078,
+          "white": 27,
+          "black": 0
+        },
+        {
+          "mockup": "#15863F",
+          "site": "#14803C",
+          "why": "--out (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#D92F3A",
+          "site": "#D62732",
+          "why": "--no (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        }
+      ],
+      "mockup": {
+        "width": 390,
+        "height": 1497
+      },
+      "site": {
+        "width": 390,
+        "height": 1459
+      },
+      "masks": [
+        "«رجّع المثال متل ما كان» is the mockup's own reset of its sample data (it keeps its state in the browser); the site has no such button",
+        "the owner asked for more ways to see the tasks (LEGO P7): the switch of views and the search by name (`.tkv-bar`, one wrapper) sit above the cards and exist only on the site; they are taken out of the page before the shot so the cards line up with the mockup's. Nothing else on this screen is hidden"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "tasks",
+      "theme": "dark",
+      "ratio": 0.007014930666382949,
+      "percent": "0.70%",
+      "strictPercent": "0.71%",
+      "differing": 3956,
+      "counted": 563940,
+      "masked": 19890,
+      "exempted": [
+        {
+          "mockup": "#3B74FF",
+          "site": "#1F60FF",
+          "why": "--get (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 4435,
+          "flat": 3286,
+          "white": 901,
+          "black": 248
+        },
+        {
+          "mockup": "#0C9A9A",
+          "site": "#0A7C7C",
+          "why": "--proc (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 3125,
+          "flat": 2293,
+          "white": 704,
+          "black": 128
+        },
+        {
+          "mockup": "#8459FF",
+          "site": "#7849FF",
+          "why": "--ai (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 2493,
+          "flat": 2137,
+          "white": 288,
+          "black": 68
+        },
+        {
+          "mockup": "#E63C87",
+          "site": "#D41B6D",
+          "why": "--ppl (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 1280,
+          "flat": 1075,
+          "white": 143,
+          "black": 62
+        },
+        {
+          "mockup": "#1B974A",
+          "site": "#17803F",
+          "why": "--out (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 4383,
+          "flat": 3693,
+          "white": 530,
+          "black": 160
+        },
+        {
+          "mockup": "#E5434D",
+          "site": "#D91E2A",
+          "why": "--no (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        }
+      ],
+      "mockup": {
+        "width": 390,
+        "height": 1497
+      },
+      "site": {
+        "width": 390,
+        "height": 1459
+      },
+      "masks": [
+        "«رجّع المثال متل ما كان» is the mockup's own reset of its sample data (it keeps its state in the browser); the site has no such button",
+        "the owner asked for more ways to see the tasks (LEGO P7): the switch of views and the search by name (`.tkv-bar`, one wrapper) sit above the cards and exist only on the site; they are taken out of the page before the shot so the cards line up with the mockup's. Nothing else on this screen is hidden"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "builder",
+      "theme": "light",
+      "ratio": 0.006158333843298044,
+      "percent": "0.62%",
+      "strictPercent": "0.79%",
+      "differing": 3019,
+      "counted": 490230,
+      "masked": 0,
+      "exempted": [
+        {
+          "mockup": "#2F6BFF",
+          "site": "#2060FF",
+          "why": "--get (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 24940,
+          "flat": 23151,
+          "white": 1173,
+          "black": 616
+        },
+        {
+          "mockup": "#0A8E8E",
+          "site": "#097C7C",
+          "why": "--proc (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 16482,
+          "flat": 14990,
+          "white": 1229,
+          "black": 263
+        },
+        {
+          "mockup": "#7A4DFF",
+          "site": "#7749FF",
+          "why": "--ai (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 3,
+          "flat": 0,
+          "white": 3,
+          "black": 0
+        },
+        {
+          "mockup": "#DE2C7B",
+          "site": "#D2216F",
+          "why": "--ppl (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 837,
+          "flat": 794,
+          "white": 43,
+          "black": 0
+        },
+        {
+          "mockup": "#15863F",
+          "site": "#14803C",
+          "why": "--out (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 8,
+          "flat": 4,
+          "white": 0,
+          "black": 4
+        },
+        {
+          "mockup": "#D92F3A",
+          "site": "#D62732",
+          "why": "--no (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        }
+      ],
+      "mockup": {
+        "width": 390,
+        "height": 1257
+      },
+      "site": {
+        "width": 390,
+        "height": 1257
+      },
+      "masks": [
+        "«آخر التشغيلات» and «كل التشغيلات والنتائج» (the task's last runs, and the link to all of them) are the site's own and sit under the chain; the mockup has no run history, so they are taken out of the page before the shot"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "builder",
+      "theme": "dark",
+      "ratio": 0.006802929237296779,
+      "percent": "0.68%",
+      "strictPercent": "0.85%",
+      "differing": 3335,
+      "counted": 490230,
+      "masked": 0,
+      "exempted": [
+        {
+          "mockup": "#3B74FF",
+          "site": "#1F60FF",
+          "why": "--get (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 25094,
+          "flat": 23137,
+          "white": 1257,
+          "black": 700
+        },
+        {
+          "mockup": "#0C9A9A",
+          "site": "#0A7C7C",
+          "why": "--proc (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 16591,
+          "flat": 14987,
+          "white": 1289,
+          "black": 315
+        },
+        {
+          "mockup": "#8459FF",
+          "site": "#7849FF",
+          "why": "--ai (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 4,
+          "flat": 0,
+          "white": 4,
+          "black": 0
+        },
+        {
+          "mockup": "#E63C87",
+          "site": "#D41B6D",
+          "why": "--ppl (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 980,
+          "flat": 794,
+          "white": 75,
+          "black": 111
+        },
+        {
+          "mockup": "#1B974A",
+          "site": "#17803F",
+          "why": "--out (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 150727,
+          "flat": 139493,
+          "white": 7338,
+          "black": 3896
+        },
+        {
+          "mockup": "#E5434D",
+          "site": "#D91E2A",
+          "why": "--no (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        }
+      ],
+      "mockup": {
+        "width": 390,
+        "height": 1257
+      },
+      "site": {
+        "width": 390,
+        "height": 1257
+      },
+      "masks": [
+        "«آخر التشغيلات» and «كل التشغيلات والنتائج» (the task's last runs, and the link to all of them) are the site's own and sit under the chain; the mockup has no run history, so they are taken out of the page before the shot"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "rules",
+      "theme": "light",
+      "ratio": 0.005630172296838963,
+      "percent": "0.56%",
+      "strictPercent": "0.66%",
+      "differing": 5810,
+      "counted": 1031940,
+      "masked": 307320,
+      "exempted": [
+        {
+          "mockup": "#2F6BFF",
+          "site": "#2060FF",
+          "why": "--get (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#0A8E8E",
+          "site": "#097C7C",
+          "why": "--proc (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#7A4DFF",
+          "site": "#7749FF",
+          "why": "--ai (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#DE2C7B",
+          "site": "#D2216F",
+          "why": "--ppl (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#15863F",
+          "site": "#14803C",
+          "why": "--out (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#D92F3A",
+          "site": "#D62732",
+          "why": "--no (light): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 37,
+          "flat": 5,
+          "white": 32,
+          "black": 0
+        }
+      ],
+      "mockup": {
+        "width": 390,
+        "height": 2659
+      },
+      "site": {
+        "width": 390,
+        "height": 3434
+      },
+      "masks": [
+        "«أهدافنا» sits under the rules on the site (the «+ هدف» of the office leads here and every goal is edited here); the mockup's rules screen has no goals, so the part is left out of the count"
+      ],
+      "pass": true
+    },
+    {
+      "screen": "rules",
+      "theme": "dark",
+      "ratio": 0.00548287691144834,
+      "percent": "0.55%",
+      "strictPercent": "0.65%",
+      "differing": 5658,
+      "counted": 1031940,
+      "masked": 307320,
+      "exempted": [
+        {
+          "mockup": "#3B74FF",
+          "site": "#1F60FF",
+          "why": "--get (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#0C9A9A",
+          "site": "#0A7C7C",
+          "why": "--proc (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#8459FF",
+          "site": "#7849FF",
+          "why": "--ai (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#E63C87",
+          "site": "#D41B6D",
+          "why": "--ppl (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 0,
+          "flat": 0,
+          "white": 0,
+          "black": 0
+        },
+        {
+          "mockup": "#1B974A",
+          "site": "#17803F",
+          "why": "--out (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 136968,
+          "flat": 128410,
+          "white": 6300,
+          "black": 2258
+        },
+        {
+          "mockup": "#E5434D",
+          "site": "#D91E2A",
+          "why": "--no (dark): S5 darkened the piece colour so the white text on it reads at >= 4.5:1 (same hue)",
+          "pixels": 336313,
+          "flat": 313941,
+          "white": 17065,
+          "black": 5307
+        }
+      ],
+      "mockup": {
+        "width": 390,
+        "height": 2659
+      },
+      "site": {
+        "width": 390,
+        "height": 3434
+      },
+      "masks": [
+        "«أهدافنا» sits under the rules on the site (the «+ هدف» of the office leads here and every goal is edited here); the mockup's rules screen has no goals, so the part is left out of the count"
+      ],
+      "pass": true
+    }
+  ]
+}
