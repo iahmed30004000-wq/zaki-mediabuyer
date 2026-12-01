@@ -2,20 +2,20 @@
  * LANE W1-home-room — draws the office from its plan (`layout.ts`): floor, wall with windows, rug, TV, three desks with monitors, floor lamps, sofa and coffee table, the coffee bar, plants and the sign. Port of the mockup's `w3Home2`.
  * Returns the screen slots (the TV first, then the desks' monitors); the screens module paints them.
  */
-import * as THREE from "three";
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry } from "three";
 import { box, canvasTexture, cyl, fontFace, mat, rbox, rr } from "../draw";
 import type { HomeHandle, ScreenSlot } from "../types";
 import { HOME_COLOR, type HomePlan } from "./layout";
 
 export const HOME_SIGN = "ذكي · المكتب";
 
-function plant(g: THREE.Group, x: number, z: number, s = 1): void {
+function plant(g: Group, x: number, z: number, s = 1): void {
   g.add(rbox(0.5 * s, 0.5 * s, 0.5 * s, 0.08, mat("#E9E2D6"), x, 0.55 * s, z));
   const lf = mat("#3FAF6E", { roughness: 0.8 });
   const lf2 = mat("#2E9358", { roughness: 0.8 });
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 10, 8), i % 2 ? lf : lf2);
+    const m = new Mesh(new SphereGeometry(0.22 * s, 10, 8), i % 2 ? lf : lf2);
     m.scale.set(1, 1.7, 0.55);
     m.position.set(x + Math.cos(a) * 0.16 * s, (0.95 + (i % 3) * 0.12) * s, z + Math.sin(a) * 0.16 * s);
     m.rotation.set(Math.sin(a) * 0.5, a, Math.cos(a) * 0.5);
@@ -25,13 +25,13 @@ function plant(g: THREE.Group, x: number, z: number, s = 1): void {
 }
 
 /** A desk with its monitor; returns the monitor's screen mesh. */
-function desk(g: THREE.Group, x: number, z: number, col: string): THREE.Mesh {
-  const d = new THREE.Group();
+function desk(g: Group, x: number, z: number, col: string): Mesh {
+  const d = new Group();
   d.position.set(x, 0, z);
   d.add(rbox(1.9, 0.1, 0.9, 0.04, mat("#F4F1EA"), 0, 1.02, 0));
   [[-0.85, -0.35], [0.85, -0.35], [-0.85, 0.35], [0.85, 0.35]].forEach(([a, b]) => d.add(cyl(0.035, 0.035, 0.72, mat("#9AA4B6"), a!, 0.64, b!, 8)));
   d.add(rbox(1.1, 0.66, 0.06, 0.03, mat("#23273A"), 0, 1.55, -0.28));
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.56), new THREE.MeshBasicMaterial({ color: col }));
+  const scr = new Mesh(new PlaneGeometry(1, 0.56), new MeshBasicMaterial({ color: col }));
   scr.position.set(0, 1.55, -0.245);
   d.add(scr);
   d.add(cyl(0.04, 0.04, 0.2, mat("#23273A"), 0, 1.15, -0.28, 8));
@@ -46,7 +46,7 @@ function desk(g: THREE.Group, x: number, z: number, col: string): THREE.Mesh {
 }
 
 /** The office's own sign: a dark plate with the name in light cyan. Painted again when the page's font arrives. */
-function paintSign(sign: THREE.Mesh): void {
+function paintSign(sign: Mesh): void {
   const c = document.createElement("canvas");
   c.width = 640;
   c.height = 140;
@@ -60,14 +60,14 @@ function paintSign(sign: THREE.Mesh): void {
   ctx.textBaseline = "middle";
   ctx.direction = "rtl";
   ctx.fillText(HOME_SIGN, 320, 78);
-  const m = sign.material as THREE.MeshBasicMaterial;
+  const m = sign.material as MeshBasicMaterial;
   m.map?.dispose();
   m.map = canvasTexture(c);
   m.needsUpdate = true;
 }
 
-export function buildHome(p: HomePlan): { handle: HomeHandle; sign: THREE.Mesh; repaint: () => void } {
-  const g = new THREE.Group();
+export function buildHome(p: HomePlan): { handle: HomeHandle; sign: Mesh; repaint: () => void } {
+  const g = new Group();
   g.name = "home";
   const { x, z, w, d } = p;
   g.add(rbox(w, 0.36, d, 0.2, mat("#E9DCC8"), x, 0.18, z));
@@ -78,16 +78,16 @@ export function buildHome(p: HomePlan): { handle: HomeHandle; sign: THREE.Mesh; 
   g.add(rbox(w * 0.56, 0.022, d * 0.42, 0.5, mat("#B6A6F2", { roughness: 0.95 }), x, 0.378, z + 0.6));
   // the wall TV
   g.add(rbox(3.4, 1.9, 0.12, 0.05, mat("#1B1F33"), p.tv.x, p.tv.y, z - d / 2 + 0.3));
-  const tv = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.72), new THREE.MeshBasicMaterial({ color: HOME_COLOR }));
+  const tv = new Mesh(new PlaneGeometry(3.2, 1.72), new MeshBasicMaterial({ color: HOME_COLOR }));
   tv.position.set(p.tv.x, p.tv.y, p.tv.z);
   g.add(tv);
   // floor lamps
   p.lamps.forEach((l) => {
     g.add(cyl(0.04, 0.05, 1.9, mat("#2A2F48"), l.x, 1.3, l.z, 8));
-    g.add(cyl(0.22, 0.3, 0.36, new THREE.MeshStandardMaterial({ color: "#FFF1C2", emissive: "#FFD978", emissiveIntensity: 0.8, side: THREE.DoubleSide }), l.x, 2.3, l.z, 16));
+    g.add(cyl(0.22, 0.3, 0.36, new MeshStandardMaterial({ color: "#FFF1C2", emissive: "#FFD978", emissiveIntensity: 0.8, side: DoubleSide }), l.x, 2.3, l.z, 16));
   });
   // windows (the TV hangs in the middle one's place)
-  p.windows.forEach((px) => g.add(rbox(3, 1.4, 0.06, 0.04, new THREE.MeshStandardMaterial({ color: "#A9D6FF", emissive: "#7FB8F0", emissiveIntensity: 0.35, roughness: 0.1 }), px, 1.6, z - d / 2 + 0.27)));
+  p.windows.forEach((px) => g.add(rbox(3, 1.4, 0.06, 0.04, new MeshStandardMaterial({ color: "#A9D6FF", emissive: "#7FB8F0", emissiveIntensity: 0.35, roughness: 0.1 }), px, 1.6, z - d / 2 + 0.27)));
   // three desks with their monitors
   const screens: ScreenSlot[] = [{ mesh: tv, kind: "tv" }];
   p.desks.forEach((dk) => screens.push({ mesh: desk(g, dk.x, dk.z, HOME_COLOR), kind: "home" }));
@@ -104,7 +104,7 @@ export function buildHome(p: HomePlan): { handle: HomeHandle; sign: THREE.Mesh; 
   g.add(cyl(0.18, 0.18, 0.4, mat("#D9584F"), p.anchors.steam.x, 1.65, p.bar.z, 16));
   p.plants.forEach((pl) => plant(g, pl.x, pl.z, pl.s));
   // the sign
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.3), new THREE.MeshBasicMaterial({ transparent: true }));
+  const sign = new Mesh(new PlaneGeometry(6, 1.3), new MeshBasicMaterial({ transparent: true }));
   sign.position.set(p.sign.x, p.sign.y, p.sign.z);
   g.add(sign);
   paintSign(sign);

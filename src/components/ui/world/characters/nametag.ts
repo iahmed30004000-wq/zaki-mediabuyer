@@ -2,14 +2,14 @@
  * LANE W2-billboard-chars — the name tag over a character: his name on a white pill (`w3Tag` of the mockup), with the desk's logo in it when one is set. Used by both character factories (the 3D one imports `makeNameTag` from here). The sprite stays the same object;
  * `refresh` repaints its picture when the name or the logo changed.
  */
-import * as THREE from "three";
+import { Sprite } from "three";
 import type { WorldDeskView } from "@/core/world";
 import { loadImage, textSprite } from "../draw";
 import { nameTagKey } from "./billboard/logic";
 import { adoptSprite, disposeSprite, newPillSprite } from "./billboard/sprite";
 
 export interface NameTag {
-  sprite: THREE.Sprite;
+  sprite: Sprite;
   /** repaint when the name or the logo changed */
   refresh(desk: WorldDeskView): Promise<void>;
   /** frees the texture (optional for callers: the host frees what is in the scene when it ends) */

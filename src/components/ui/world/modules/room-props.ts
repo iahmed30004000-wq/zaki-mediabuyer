@@ -4,7 +4,7 @@
  * the lamp takes the desk's colour; idle → calm and dim; outage → red, lamp off; fix → green. The patterns are pure functions of (phase, index, time) in `props/state.ts`; nothing here runs on a clock of its own.
  * Owned paths: this file and `../props/**`.
  */
-import * as THREE from "three";
+import { Group, MeshStandardMaterial } from "three";
 import { roomPhase } from "@/core/world-state";
 import type { WorldContext, WorldModule } from "../types";
 import { buildDesk, buildLamp, buildPanel, buildPole, buildRack, buildStations } from "../props/build";
@@ -15,9 +15,9 @@ interface Painted {
   c: string;
   i: number;
 }
-const painted = new WeakMap<THREE.MeshStandardMaterial, Painted>();
+const painted = new WeakMap<MeshStandardMaterial, Painted>();
 /** Sets a material's emissive only when it changed (a rack is twelve materials, every frame). */
-function paint(m: THREE.MeshStandardMaterial, g: Glow): void {
+function paint(m: MeshStandardMaterial, g: Glow): void {
   const was = painted.get(m);
   if (was && was.c === g.color && was.i === g.intensity) return;
   if (!was || was.c !== g.color) m.emissive.set(g.color);
@@ -26,7 +26,7 @@ function paint(m: THREE.MeshStandardMaterial, g: Glow): void {
 }
 
 interface Mine {
-  groups: THREE.Group[];
+  groups: Group[];
   seeds: Record<string, number>;
 }
 /** per world (the module object is shared by every world on the page) */
@@ -49,7 +49,7 @@ export const roomPropsModule: WorldModule = {
     for (const [key, room] of Object.entries(ctx.rooms)) {
       if (mine.get(ctx) !== me) return;
       const b = boxOf(ctx.layout, key) ?? { x: room.x, z: room.z, w: room.w, d: room.d };
-      const g = new THREE.Group();
+      const g = new Group();
       g.name = `props:${key}`;
       room.group.add(g);
       me.groups.push(g);

@@ -2,7 +2,7 @@
  * LANE W3-packets-steam — the small living things: a data packet flies from a room to the office (an arc) once for each new `state.events.packets` id (never for one older than a few seconds: the first snapshot at page load does not replay the past), the steam over the coffee
  * (`ctx.anchors.steam`), and the swaying trees (`ctx.sway`). With `ctx.opts.reducedMotion`: no packets, no sway, and the steam stands still. The maths is in `../packets/*` (pure, tested); this file only draws it. Never an animation without a real event.
  */
-import * as THREE from "three";
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, Material, Mesh, MeshBasicMaterial, Object3D, PointLight, Points, PointsMaterial, SRGBColorSpace, SphereGeometry, Texture, Vector3 } from "three";
 import type { WorldContext, WorldModule } from "../types";
 import { PACKET_PLAY_WINDOW_S, refMsOf, takeNewPackets } from "../packets/play";
 import { PULSE_LEN_S, PULSE_PEAK, arcHeight, flightDuration, flightOpacity, flightPath, flightPosition, pathLength, pulseLevel, type Pt2 } from "../packets/flight";
@@ -16,9 +16,9 @@ const STEAM_STILL_T = 2;
 const STEAM_STILL_ALPHA = 0.25;
 
 interface Flight {
-  core: THREE.Mesh;
-  coreMat: THREE.MeshBasicMaterial;
-  haloMat: THREE.MeshBasicMaterial;
+  core: Mesh;
+  coreMat: MeshBasicMaterial;
+  haloMat: MeshBasicMaterial;
   active: boolean;
   e: number;
   dur: number;
@@ -27,36 +27,36 @@ interface Flight {
 }
 interface Pulse {
   t0: number;
-  color: THREE.Color;
+  color: Color;
 }
 interface Steam {
-  points: THREE.Points;
+  points: Points;
   pos: Float32Array;
   col: Float32Array;
-  attr: { pos: THREE.BufferAttribute; col: THREE.BufferAttribute };
+  attr: { pos: BufferAttribute; col: BufferAttribute };
   base: { x: number; y: number; z: number };
   still: boolean;
-  map: THREE.Texture | null;
+  map: Texture | null;
 }
 interface State {
-  group: THREE.Group;
-  geo: THREE.SphereGeometry;
-  haloGeo: THREE.SphereGeometry;
+  group: Group;
+  geo: SphereGeometry;
+  haloGeo: SphereGeometry;
   flights: Flight[];
-  light: THREE.PointLight;
+  light: PointLight;
   pulses: Pulse[];
   played: Set<string>;
   seen: WorldSnapshot | null;
   clock: number;
   steam: Steam | null;
-  base: WeakMap<THREE.Object3D, { x: number; z: number }>;
-  swayed: Set<THREE.Object3D>;
+  base: WeakMap<Object3D, { x: number; z: number }>;
+  swayed: Set<Object3D>;
 }
 
 const STATES = new WeakMap<WorldContext, State>();
 
 /** a soft round dot for a wisp (browser only) */
-function dotTexture(): THREE.Texture | null {
+function dotTexture(): Texture | null {
   if (typeof document === "undefined") return null;
   const c = document.createElement("canvas");
   c.width = c.height = 32;
@@ -67,8 +67,8 @@ function dotTexture(): THREE.Texture | null {
   r.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = r;
   g.fillRect(0, 0, 32, 32);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
   return tex;
 }
 
@@ -77,14 +77,14 @@ function makeSteam(ctx: WorldContext, s: State): void {
   if (!a || s.steam) return;
   const pos = new Float32Array(STEAM_N * 3);
   const col = new Float32Array(STEAM_N * 4);
-  const geo = new THREE.BufferGeometry();
-  const pAttr = new THREE.BufferAttribute(pos, 3);
-  const cAttr = new THREE.BufferAttribute(col, 4);
+  const geo = new BufferGeometry();
+  const pAttr = new BufferAttribute(pos, 3);
+  const cAttr = new BufferAttribute(col, 4);
   geo.setAttribute("position", pAttr);
   geo.setAttribute("color", cAttr);
   const map = dotTexture();
-  const mat = new THREE.PointsMaterial({ color: "#ffffff", size: 0.26, map, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true });
-  const points = new THREE.Points(geo, mat);
+  const mat = new PointsMaterial({ color: "#ffffff", size: 0.26, map, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true });
+  const points = new Points(geo, mat);
   points.frustumCulled = false;
   points.renderOrder = 5;
   s.group.add(points);
@@ -94,7 +94,7 @@ function makeSteam(ctx: WorldContext, s: State): void {
 
 function launch(ctx: WorldContext, s: State, p: { system: string; color: string }): void {
   const room = ctx.rooms[p.system];
-  const home = ctx.anchors.home ?? (ctx.home ? new THREE.Vector3(ctx.home.x, 0, ctx.home.z) : null);
+  const home = ctx.anchors.home ?? (ctx.home ? new Vector3(ctx.home.x, 0, ctx.home.z) : null);
   if (!room || !home) return;
   const f = s.flights.find((x) => !x.active);
   if (!f) return;
@@ -148,24 +148,24 @@ export const packetsSteamModule: WorldModule = {
   id: "packets-steam",
 
   init(ctx) {
-    const group = new THREE.Group();
+    const group = new Group();
     group.name = "packets-steam";
     ctx.scene.add(group);
-    const geo = new THREE.SphereGeometry(0.2, 14, 10);
-    const haloGeo = new THREE.SphereGeometry(0.38, 14, 10);
+    const geo = new SphereGeometry(0.2, 14, 10);
+    const haloGeo = new SphereGeometry(0.38, 14, 10);
     const flights: Flight[] = [];
     for (let i = 0; i < POOL; i++) {
-      const coreMat = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-      const haloMat = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-      const core = new THREE.Mesh(geo, coreMat);
-      core.add(new THREE.Mesh(haloGeo, haloMat));
+      const coreMat = new MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+      const haloMat = new MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+      const core = new Mesh(geo, coreMat);
+      core.add(new Mesh(haloGeo, haloMat));
       core.visible = false;
       core.renderOrder = 6;
       group.add(core);
       flights.push({ core, coreMat, haloMat, active: false, e: 0, dur: 1, arcH: 3, path: [] });
     }
     // one light, always in the scene (adding or removing a light mid-frame would rebuild every shader); it only changes its intensity
-    const light = new THREE.PointLight("#ffffff", 0, 14, 1.6);
+    const light = new PointLight("#ffffff", 0, 14, 1.6);
     group.add(light);
     const s: State = { group, geo, haloGeo, flights, light, pulses: [], played: new Set(), seen: null, clock: 0, steam: null, base: new WeakMap(), swayed: new Set() };
     STATES.set(ctx, s);
@@ -239,7 +239,7 @@ export const packetsSteamModule: WorldModule = {
     }
     if (s.steam) {
       s.steam.points.geometry.dispose();
-      (s.steam.points.material as THREE.Material).dispose();
+      (s.steam.points.material as Material).dispose();
       s.steam.map?.dispose();
     }
     s.light.dispose();

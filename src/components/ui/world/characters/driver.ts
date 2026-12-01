@@ -2,20 +2,19 @@
  * WORLD · Phase 0 — THE DRIVER: one character per desk of the snapshot, built by the first factory that accepts the desk (`characters/index.ts`), walked by `world-walk.ts` from what the site says (`desk.at`, `desk.blocked`), and told its pose every
  * frame. It never decides where anybody goes: no desk working on a system means he sits where he sits. Owned by Phase 0 only.
  */
-import * as THREE from "three";
 import { homeView } from "@/core/world-camera";
 import { spotIn, wx, wz } from "@/core/world-map";
 import { newWalker, stepWalker } from "@/core/world-walk";
 import type { WorldDeskView } from "@/core/world";
 import { breathe, timed } from "../pace";
-import { BUILD_PARALLEL, LOAD_TIMEOUT_MS, buildOrder } from "../loading";
+import { BUILD_PARALLEL, LOAD_TIMEOUT_MS, buildOrder, modelNeeds } from "../loading";
+import { warmFiles } from "./gltf/files";
 import { mark } from "../marks";
 import { makeBubble } from "./bubble";
 import { makeNameTag, type NameTag } from "./nametag";
 import { buildPlaceholder } from "./placeholder";
-import { FACTORIES } from "./index";
 import type { Bubble } from "./bubble";
-import type { CharacterRig, Pose, WorldContext } from "../types";
+import type { CharacterFactory, CharacterRig, Pose, WorldContext } from "../types";
 
 /** The name tag and the bubble the driver gives a rig that does not draw its own (the 3D models and the placeholders; the picture characters carry theirs). The tag of a placeholder arrives a moment after it. */
 interface Label {
@@ -35,6 +34,11 @@ const RETRY_AFTER = 30_000;
  */
 export function createDriver(ctx: WorldContext, opts: { released?: boolean } = {}) {
   let released = opts.released ?? false;
+  /**
+   * The factories (the 3D model loader, the skeleton clone, the pictures) are a chunk of their own, asked for when the real characters are (T2b/T2c): the first frame has only stand-ins, which need none of it.
+   */
+  let factories: Promise<readonly CharacterFactory[]> | null = null;
+  const loadFactories = (): Promise<readonly CharacterFactory[]> => (factories ??= import("./index").then((m) => m.FACTORIES));
   /** desks whose stand-in still waits for its name tag (made after the first frame, one per quiet moment) */
   const tagWait: string[] = [];
   let tagging = false;
@@ -142,7 +146,7 @@ export function createDriver(ctx: WorldContext, opts: { released?: boolean } = {
   /** The real character of a desk (a 3D model, a picture): swapped in the moment it is ready; if it never comes the placeholder stays. */
   async function buildOne(d: WorldDeskView): Promise<void> {
     try {
-      const f = FACTORIES.find((x) => x.accepts(d));
+      const f = (await loadFactories()).find((x) => x.accepts(d));
       const rig = f ? await f.build(d, ctx) : null;
       // the desk may have changed or gone while the model loaded
       let now = ctx.state.desks.find((x) => x.key === d.key);
@@ -234,7 +238,9 @@ export function createDriver(ctx: WorldContext, opts: { released?: boolean } = {
     released = true;
     mark("world:people-start");
     // the files come down in the order the people will be built (the owner's first), a couple at a time, while the characters are put together as each arrives
-    for (const d of buildOrder(ctx.state.desks, distance)) FACTORIES.find((x) => x.accepts(d))?.warm?.(d, ctx);
+    // the files and the code that reads them are asked for together, now: the files in the order they are needed (a desk with a picture of his own needs none), the code as a chunk of its own
+    warmFiles(modelNeeds(buildOrder(ctx.state.desks, distance), ctx.assets.models).map((m) => m.url));
+    void loadFactories().catch(() => undefined);
     void drainTags();
     void pump().catch(() => undefined);
   }
@@ -290,7 +296,6 @@ export function createDriver(ctx: WorldContext, opts: { released?: boolean } = {
     for (const k of Object.keys(ctx.chars)) remove(k);
     labels.clear();
     last.clear();
-    void THREE;
   }
   return { sync, step, dispose, release };
 }

@@ -2,7 +2,7 @@
  * LANE W1-scene-env — the angled sign of a room, painted on a canvas: the room's colour around a white plate, the logo (or the icon on the colour) at the start and the name. In an outage the plate turns red and says «⚡ انقطعت الوصلة»; after a fix it turns green and
  * says «✓ رجعت الوصلة». One canvas and one texture per sign; a repaint only draws on it again. The rooms module calls `paintSign` when the mode changes, and `refreshSign` when the name, the logo or the icon changes.
  */
-import * as THREE from "three";
+import { CanvasTexture, MeshBasicMaterial } from "three";
 import { canvasTexture, fontFace, loadImage, rr, svgImage } from "../draw";
 import type { RoomHandle, WorldContext } from "../types";
 import { SIGN_PLATE, SIGN_TEXT, type SignMode } from "./sign-mode";
@@ -11,7 +11,7 @@ export type { SignMode };
 
 interface SignState {
   canvas: HTMLCanvasElement;
-  tex: THREE.CanvasTexture;
+  tex: CanvasTexture;
   name: string;
   icon: HTMLImageElement | null;
   logo: HTMLImageElement | null;
@@ -84,7 +84,7 @@ export function initSign(room: RoomHandle, name: string): void {
   const tex = canvasTexture(canvas);
   const st: SignState = { canvas, tex, name, icon: null, logo: null, mode: "normal", token: 0 };
   STATES.set(room, st);
-  const m = room.sign.material as THREE.MeshBasicMaterial;
+  const m = room.sign.material as MeshBasicMaterial;
   m.map = tex;
   m.needsUpdate = true;
   room.sign.userData.repaint = () => repaint(room, st);

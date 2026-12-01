@@ -2,40 +2,40 @@
  * LEGO · W1 — drawing helpers of the 3D world (the mockup's `w3Mat` · `w3Box` · `textSprite` · `signTex` · `skyTex`): small meshes, text on a canvas turned into a sprite, the sign of a room. three.js is colour-managed now, so a hex colour is
  * written as it is (the mockup's `convertSRGBToLinear` of r128 is not needed), and a canvas texture is tagged sRGB.
  */
-import * as THREE from "three";
+import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Material, Mesh, MeshStandardMaterial, MeshStandardMaterialParameters, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 import { fontFace } from "./font";
 export { fontFace };
 
-export function mat(color: string, o: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.04, ...o, color });
+export function mat(color: string, o: MeshStandardMaterialParameters = {}): MeshStandardMaterial {
+  return new MeshStandardMaterial({ roughness: 0.62, metalness: 0.04, ...o, color });
 }
-export const mix = (a: string, b: string, t: number): THREE.Color => new THREE.Color(a).lerp(new THREE.Color(b), t);
+export const mix = (a: string, b: string, t: number): Color => new Color(a).lerp(new Color(b), t);
 export const mixHex = (a: string, b: string, t: number): string => `#${mix(a, b, t).getHexString()}`;
 
-export function box(w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, cast = true): THREE.Mesh {
-  const g = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+export function box(w: number, h: number, d: number, m: Material, x: number, y: number, z: number, cast = true): Mesh {
+  const g = new Mesh(new BoxGeometry(w, h, d), m);
   g.position.set(x, y, z);
   g.castShadow = cast;
   g.receiveShadow = true;
   return g;
 }
-export function cyl(rt: number, rb: number, h: number, m: THREE.Material, x: number, y: number, z: number, seg = 20): THREE.Mesh {
-  const g = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m);
+export function cyl(rt: number, rb: number, h: number, m: Material, x: number, y: number, z: number, seg = 20): Mesh {
+  const g = new Mesh(new CylinderGeometry(rt, rb, h, seg), m);
   g.position.set(x, y, z);
   g.castShadow = true;
   g.receiveShadow = true;
   return g;
 }
-export function sph(r: number, m: THREE.Material, x: number, y: number, z: number, ws = 24, hs = 18): THREE.Mesh {
-  const g = new THREE.Mesh(new THREE.SphereGeometry(r, ws, hs), m);
+export function sph(r: number, m: Material, x: number, y: number, z: number, ws = 24, hs = 18): Mesh {
+  const g = new Mesh(new SphereGeometry(r, ws, hs), m);
   g.position.set(x, y, z);
   g.castShadow = true;
   return g;
 }
-export function rbox(w: number, h: number, d: number, r: number, m: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
-  const g = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2 - 0.01, h / 2 - 0.01, d / 2 - 0.01)), m);
+export function rbox(w: number, h: number, d: number, r: number, m: Material, x: number, y: number, z: number): Mesh {
+  const g = new Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2 - 0.01, h / 2 - 0.01, d / 2 - 0.01)), m);
   g.position.set(x, y, z);
   g.castShadow = true;
   g.receiveShadow = true;
@@ -52,9 +52,9 @@ export function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-export const canvasTexture = (c: HTMLCanvasElement): THREE.CanvasTexture => {
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+export const canvasTexture = (c: HTMLCanvasElement): CanvasTexture => {
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
   return t;
 };
@@ -69,7 +69,7 @@ export interface TextOpts {
 }
 
 /** A line of text on a pill, as a sprite that always faces the camera. */
-export function textSprite(txt: string, o: TextOpts = {}): THREE.Sprite {
+export function textSprite(txt: string, o: TextOpts = {}): Sprite {
   const { fs = 44, bg = "#ffffff", fg = "#171A2B", pad = 22, h = 0.9, icon = null } = o;
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d")!;
@@ -88,7 +88,7 @@ export function textSprite(txt: string, o: TextOpts = {}): THREE.Sprite {
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   ctx.fillText(txt, c.width - pad, c.height / 2 + 3);
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTexture(c), depthTest: true, transparent: true }));
+  const s = new Sprite(new SpriteMaterial({ map: canvasTexture(c), depthTest: true, transparent: true }));
   s.scale.set((h * c.width) / c.height, h, 1);
   s.renderOrder = 5;
   return s;
@@ -121,7 +121,7 @@ export function loadImage(url: string): Promise<HTMLImageElement | null> {
 }
 
 /** The sign of a room: a white plate with the room's colour around it, the logo (or the icon on the colour) at the start, and the name. */
-export function signTexture(name: string, col: string, icon: HTMLImageElement | null, logo: HTMLImageElement | null): THREE.CanvasTexture {
+export function signTexture(name: string, col: string, icon: HTMLImageElement | null, logo: HTMLImageElement | null): CanvasTexture {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 150;
@@ -157,7 +157,7 @@ export function signTexture(name: string, col: string, icon: HTMLImageElement | 
 }
 
 /** The sky behind the world: a gradient, deep blue at night. */
-export function skyTexture(dark: boolean): THREE.CanvasTexture {
+export function skyTexture(dark: boolean): CanvasTexture {
   const c = document.createElement("canvas");
   c.width = 2;
   c.height = 256;

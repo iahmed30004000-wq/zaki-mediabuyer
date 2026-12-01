@@ -1,6 +1,6 @@
 # T2 — the office's first 3D frame on a slow line (target «< 2 s»)
 
-الخلاصة (للمالك): هدفك «أول إطار 3D بأقل من ثانيتين على نت بطيء» **مش ممكن فيزيائياً** على هالخط (1.6 ميغابت): الـ JavaScript اللي بتحتاجه الصفحة (325 KB) + محرّك الـ 3D (281 KB) = 606 KB، وهاد لحاله بياخد 2.9 ثانية قبل ما نحسب الخطوط والـ HTML (إجمالي ما لازم يوصل قبل أول إطار ≈ 823 KB = 3.9 ثانية نقل صافي). فشغلنا هو إنه الإطار الأول يجي أقرب ما يمكن للحد الأدنى (≈ 4 ث) بدل 7.2 ث، من غير ما نغيّر شكل ولا سلوك. التفاصيل والأرقام تحت (الأداة الوحيدة للقياس: `scripts/page-load-check.ts`).
+الخلاصة (للمالك): هدفك «أول إطار 3D بأقل من ثانيتين على نت بطيء» **مش ممكن فيزيائياً** على هالخط (1.6 ميغابت) بأي تصميم بيعتمد three.js: حتى بعد ما نقّصنا السكربتات لـ 491 KB (قبل: 606)، السكربتات لحالها بتاخد 2.3 ثانية نقل صافي (والـ HTML والخطوط والـ CSS فوقها: إجمالي ≈ 730 KB = 3.5 ثانية). اللي أنجزناه: أول إطار 3D **من 6.2 ث إلى 5.2 ث** (قياس لحظة ظهور الكانفاس فعلياً؛ بالقياس القديم 7.0 → 6.1)، من غير ما يتغيّر الشكل ولا السلوك (الفرق بين الصورتين صفر خارج أماكن حركة الناس)، والشخصيات صارت تطلع تدريجياً بدل ما تبنى كلها دفعة وحدة. التفاصيل والأرقام تحت. **ثمن واحد لازم تعرفه**: صفحة المكتب صارت تردّ على اللمس أبطأ بحوالي 0.25 ثانية (2.9 → 3.2 ث) لأن محرّك الـ3D بينزل بالتوازي مع سكربتات الصفحة.
 
 Measured with `scripts/page-load-check.ts` only (slow phone: 390×844 @2, CDP 1.6 Mbps / 150 ms, CPU ×4, SwiftShader WebGL, a fresh browser per run, service worker BLOCKED, production build + throwaway Postgres 16 + the real login, median of 3). The harness got three additive columns in this work (`castLog`, `before3d`, `longAfter`, `requests`: what had arrived at the first frame, the cast over time, the long tasks after the first frame, every request).
 
@@ -86,3 +86,73 @@ Harness, /office only (median of 3; `page-load-baseline.*` → `page-load-t2a.*`
 | cast over time | 0/13 until 10456 ms, then 13/13 in one step (all 13 built in one 3 s stretch) | first character 8062 · 2/13 9097 · 12/13 10088 · 13/13 10569 (the models arrive from 7.5 s, the characters are put in two per turn) |
 
 Reading. The first 3D frame moved by ≈ 0.4 s on the poll (and the observer says it was drawn at 5.9 s, so the poll's «6.8» still carries 0.9 s of the long task that follows it), because the line and the main thread are no longer shared with five model files while the engine builds the office. The cast is not faster on this emulation — the five files still need 1.7 s of line (364 KB at 210 KB/s) — but it now rises in steps instead of one jump and never holds the main thread for more than the 24 ms budget: the long tasks that remain are the software renderer's own frames (SwiftShader at CPU ×4 draws one frame in 330–400 ms; every `requestAnimationFrame` is a long task there, which a real phone's GPU does not have), the first frame itself (≈ 0.9 s: shader compile) and the file parses (20–70 ms each).
+
+## ITEM T2c — only the 3D engine the first frame needs (PR «LEGO T2c»)
+
+الخلاصة (للمالك): محرّك الـ3D اللي بتحتاجه أول لقطة نزل من 281 KB إلى 166 KB، وصار الموقع يطلبه من أول بايتات الصفحة (مش بعد ما الصفحة تصحى)، فأول إطار 3D صار أبكر بحوالي ثانية. كل شي ثاني (قارئ الموديلات، نسخ الهيكل، الصور) صار ملف لحاله بينطلب بعد أول إطار.
+
+Where the bytes of the first frame were (source-map analysis of a throwaway production build with `productionBrowserSourceMaps`, not committed; KB raw): `three.module.js` 549 + GLTFLoader 44 + meshopt decoder 22 (all in the engine chunk) · **`react-dom/server` 200** (in the map's shell chunk, only for `renderToStaticMarkup` of a lucide icon) · the map's own code ≈ 25.
+
+What was done, in order of what it saved (gzip KB on the first-frame path):
+1. **`react-dom/server` out of the shell** (−58: the shell chunk 64 → 5.7): `iconSvg` (an icon as a white svg string for the canvases) called `renderToStaticMarkup`, which put React's whole server renderer (200 KB raw) into the map's first script. `src/components/ui/world/icon-svg.ts` writes the (pure, hook-free) lucide element tree itself; `tests/world-icon-svg.test.ts` holds that the string is **identical** to React's for every icon the site has (and the fallback of an unknown name).
+2. **The loader code is a chunk of its own, asked for after the first frame** (−36 off the engine chunk, 22 KB gz as a chunk of its own, after the frame): `characters/index.ts` (the model loader `GLTFLoader` + the meshopt decoder + the skeleton clone + the pictures' factory, 22 KB gz) is a dynamic import started by `driver.release()` (T2b's trigger), at the same moment as the model files (`characters/gltf/files.ts`: the files are asked for at low priority, five at once, owner's first; the loader takes the bytes). The stand-ins (placeholder, name tag, bubble) stay in the first chunk.
+3. **Named imports of three.js** (−32): `scripts/three-named-imports.mjs` (deterministic codemod, kept) turned the 22 `import * as THREE from "three"` into named ones; the bundler now drops what the map never touches (the engine chunk: 678 KB raw / 177 KB gz, from 804 / 209; 139 KB gz once the loader left it). Together the engine's bytes before the first frame: **281 → 166 KB** (three.js 139 + a 19 KB chunk + the 5.7 KB shell + 2.5). No behaviour change (tsc + the whole suite).
+4. **The engine is in the page's head, not asked for after hydration** (≈ −0.9 s on the first frame): `world/engine-hint.tsx`, a `next/dynamic` import **rendered on the server** (not `ssr: false`) inside `OfficeLive`: Next writes the map's chunks into the document as preload links (`fetchPriority="low"`), so the browser asks for them with the first bytes of the page (at 0.4 s) instead of at 3.3 s, when the office's module ran (`warmWorld()`), and the line, which was idle between 2.7 and 3.3 s, is full the whole time. It draws nothing.
+5. Looked at and **not** done: moving packets / steam / power / outage-look after the first frame (their `init` takes ≈ 5 ms together: `init:power` → `init:outage-look` in the notes below, nothing to gain); deferring the street part of the environment (trees, lamps, section labels ≈ 60 ms; they are in the poster's picture and at its edge, so they would pop in after the fade: a look change); lucide (the map's shell has 40 icons, a few KB).
+
+### Look check (the office's map, production builds before and after, 390 × 844 @2, both themes, motion reduced, the loop stopped after the whole cast is in; `scripts/office-crop-diff.ts`)
+
+| theme | before ↔ after (whole box) | noise (two loads of the same build, the second stopped 0.37 s later) | **outside the places where the people move** (5.6 % of the box) |
+|---|---|---|---|
+| light | 0.394 % | 0.372 % / 0.282 % | **0.000 %** |
+| dark | 0.456 % | 0.186 % / 0.454 % | **0.000 %** |
+
+The whole-box number is the people's idle loop at another moment (the red outlines in `crop/diff-zaki.png` are the figures only); the static scene is identical. `scripts/parity-diff.ts --only office` (the mockup next to the site, 2 % gate): **0.36 % / 0.37 % before and 0.36 % / 0.37 % after** (strict 0.40 % both): not worse.
+
+## FINAL — all four tabs, before (main at 2f81c65, before T2) → after (T2a + T2b + T2c)
+
+Same stack for both (production builds, throwaway Postgres 16, real login, slow phone 390×844 @2, 1.6 Mbps / 150 ms, CPU ×4, SwiftShader, service worker blocked, fresh browser per run, median of 3; the same `scripts/page-load-check.ts` for both): `page-load-before-final.*` → `page-load-after-final.*`.
+
+| | /office | /tasks | /rules | /dashboard |
+|---|---|---|---|---|
+| FCP (ms) | 1000 → **1008** | 804 → **848** | 952 → **944** | 1148 → **1136** |
+| LCP (ms) | 1000 → **1008** (the poster) | 804 → **848** | 952 → **944** | 1148 → **1136** |
+| hydrated: the bar answers (ms) | 2915 → **3195** | 2407 → **2371** | 3341 → **3305** | 3202 → **3220** |
+| interactive: first «＋» answered (ms) | 3166 → **3410** | 2764 → **2541** | 3517 → **3485** | 3715 → **3728** |
+| JS before hydration (KB gz / files) | 325 / 23 → **351 / 25** (the engine's first chunks arrive before it) | 236 / 19 → **236 / 19** | 266 / 20 → **266 / 20** | 222 / 16 → **233 / 17** |
+| JS in all (KB gz / files) | 606 / 28 → **530 / 30** | 236 / 19 | 266 / 20 | 291 / 21 → **292 / 22** |
+| fonts (files / KB) | 4 / 119 | 2 / 73 | 10 / 264 | 10 / 264 |
+| main thread busy until hydrated (ms) · TBT-like (ms) | 554 · 237 → **634 · 273** | 425 · 216 → **453 · 206** | 609 · 205 → **521 · 188** | 400 · 104 → **395 · 100** |
+| all bytes of the visit (KB) | 1206 → **1121** | 403 | 627 | 662 → **665** |
+| CLS | 0.001 → 0.001 | 0.001 → 0 | 0.017 → 0.006 | 0.002 |
+
+/office, the 3D map:
+
+| | before | after |
+|---|---|---|
+| **first 3D frame, the canvas in the box, as the harness always measured it (the 16 ms poll)** | 7027 | **6143** (−884) |
+| **first 3D frame as the mutation observer sees it (the end of the task that put the canvas in)** | 6159 | **5223** (−936) |
+| the map's own mark `first-frame` | 6177 | 5185 |
+| bytes that had arrived at the first frame (KB: total · scripts · model files) | 859–901 · 606 · 62 | **763 (730 at the real frame) · 530 (491) · 0** |
+| first character swapped in (mark `cast-first`) · full cast 13/13 (harness) | — · 10330 | 7741 · 10768 |
+| cast over time (middle run) | 0/13 until 10330, then 13/13 | 0 at 6143 · 1/13 at 8421 · 3/13 at 8931 · 13/13 at 10427 |
+| long tasks from the first frame to the full cast (count · longest · sum) | 10 · 987 ms · 3082 ms | 11 · 753 ms · 3793 ms |
+
+Reading. (1) The first 3D frame is **0.9 s earlier**. (2) The office page answers a touch **0.25 s later** (2915 → 3195 ms hydrated): the engine's 166 KB now share the line with the page's own scripts from 0.4 s on; this is the price of (1), it only touches `/office` (the other tabs did not move, within the ± 100 ms spread of the machine), and it goes away by deleting the one line `{world ? <EngineHint /> : null}` in `src/app/(app)/office/office-live.tsx` (the map then asks for its files after hydration again, as before T2c). (3) The full cast is the same, within the spread of the machine (before 10249–10462, after 10427–10986): the people are no longer built in one 3 s blob, but they are still bound by the line (five files, 364 KB = 1.7 s at 210 KB/s) and by the software renderer, whose frames take 330–400 ms each at CPU ×4 and every hop of the cast (a parse, a build, an idle turn) waits for one. (4) Every long task that remains after the first frame is one of those frames, the first frame's own shader compile (≈ 0.9 s) or a file parse (20–70 ms); the work this code does per turn is held to ≈ 30 ms (`pace.ts`).
+
+### The budget now, and the verdict on «< 2 s»
+
+| before the first 3D frame | KB gz |
+|---|---|
+| document 59 · CSS 32 · fonts 121 · poster 9.7 · router prefetches and API 17 | 239 |
+| the page's own scripts (23 files) | 325 |
+| the engine: three.js 139 + a 19 KB chunk + the map's shell 5.7 + 2.5 (was 281) | 166 |
+| **all, at the real first frame** | **730** (was 859–901; the harness's poll, which reads the frame late, also counts the loader chunk and the router's prefetches: 763) |
+
+At 209.7 KB/s (the harness line) plus 150 ms: **730 KB = 3.6 s**, **the scripts alone (491 KB) = 2.3 s**. The first 3D frame is at **5.2 s** (observer) — 1.6 s above that floor, which is the main-thread work at CPU ×4 that cannot start before its bytes are in: hydrating the office screen (≈ 1 s, from 3.7 s) and building the map (the host 55 ms · the environment 100 · the office 120 · the stand-ins 75 · the first render with its shader compile ≈ 400 ms = 0.8 s). So **< 2 s is out of reach on this link: the page's scripts and the engine alone take 2.3 s of line**, and the best achieved is 5.2 s (6.1 s by the old poll; 7.0 s before).
+
+What would be needed to get below ≈ 3 s (not done; each of them changes how the office is built, so it needs a decision):
+1. **Fewer bytes before the first frame**: the page's 325 KB are the whole app's shell (Next + React runtime ≈ 134, the shell, `humaaans`, the office screen); a route-specific smaller shell for `/office` (e.g. the map's host started from a tiny inline script before React) would put the map ahead of hydration. That is a rewrite of how the office page is loaded, not a tuning.
+2. **A lighter renderer for the first frame**: three.js is ≈ 139 KB gz of the 166; an office drawn by a hand-written WebGL or 2D path (≈ 30–50 KB) for the first frame, with three.js taking over after it, would put the first real frame at ≈ 3 s. The poster (1.0 s) already is that picture, static.
+3. **Render fewer things in the first frame**: the first render's shader compile (≈ 400 ms at CPU ×4) includes the sun's 2048² shadow map; drawing the first frame without shadows and turning them on one frame later would save part of it and changes the look of that first frame (the poster has the shadows). Not done.
+4. A real phone over 4G, not this emulation, is still what has to be measured (docs/lego/GAPS.md).

@@ -6,7 +6,7 @@
 import { idleTurn } from "./idle";
 
 /** The work a turn may hold before the page gets a quiet moment (ms): under the 50 ms of a long task, with the step that crossed the line. */
-export const TURN_MS = 24;
+export const TURN_MS = 30;
 let work = 0;
 
 /** Writes down that a step took `ms`. */
