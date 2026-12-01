@@ -10,7 +10,7 @@ export function ProductName({ name, code, className, codeClassName }: { name: st
     <span className={cn("inline-flex min-w-0 flex-wrap items-baseline gap-x-2", className)}>
       <b className="font-bold text-fg">{name}</b>
       {showCode ? (
-        <span dir="ltr" className={cn("text-sm text-fg-muted opacity-70", codeClassName)}>
+        <span dir="ltr" className={cn("text-sm text-fg-muted", codeClassName)}>
           {code}
         </span>
       ) : null}

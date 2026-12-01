@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LegoRoot } from "../root";
+import { LegoToastScope } from "../sheets";
 import { LegoBottomNav, LegoSidebar } from "./bars";
 import { OfflineNote } from "./offline";
 import { ShellPanels } from "./panels";
@@ -15,22 +16,24 @@ import "./shell.css";
  */
 export function LegoShell({ data, stop, banner, children }: { data: ShellData; stop?: ReactNode; banner?: ReactNode; children: ReactNode }) {
   return (
-    <div className="shl">
-      <LegoRoot className="shl-chrome">
-        <ShellDataProvider value={data}>
-          <ShellUiProvider>
-            <LegoSidebar />
-            <LegoTopBar stop={stop} />
-            <LegoBottomNav />
-            <ShellPanels />
-          </ShellUiProvider>
-        </ShellDataProvider>
-      </LegoRoot>
-      <div className="shl-col">
-        <OfflineNote />
-        {banner}
-        <main className="shl-main">{children}</main>
+    <LegoToastScope>
+      <div className="shl">
+        <LegoRoot chrome className="shl-chrome">
+          <ShellDataProvider value={data}>
+            <ShellUiProvider>
+              <LegoSidebar />
+              <LegoTopBar stop={stop} />
+              <LegoBottomNav />
+              <ShellPanels />
+            </ShellUiProvider>
+          </ShellDataProvider>
+        </LegoRoot>
+        <div className="shl-col">
+          <OfflineNote />
+          {banner}
+          <main className="shl-main">{children}</main>
+        </div>
       </div>
-    </div>
+    </LegoToastScope>
   );
 }
