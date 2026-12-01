@@ -7,6 +7,8 @@
 .lego .tk-app #dock{position:sticky;bottom:calc(60px + env(safe-area-inset-bottom));z-index:6}
 @media (min-width:768px){.lego .tk-app #dock{bottom:0}}
 .lego .tk-app #sheet,.lego .tk-app #scrim{z-index:60}
+/* the mockup's `#top` bar, as a class: the shell's header is the one `#top` of the page (an id must be unique) */
+.lego .tk-top{flex:none;display:flex;align-items:center;gap:10px;padding:12px 14px 8px;background:var(--floor)}
 .lego .tk-note{color:var(--ink2);font-size:14.5px}
 .lego .tk-runs .opt{align-items:flex-start}
 .lego .tk-more{display:flex;flex-direction:column;gap:6px}
@@ -18,7 +20,7 @@
   .lego .tk-app .pg:not(.bld) .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
   .shl-main .tk-app .pg.bld{max-width:760px}
   .lego #app.tk-app:has(.pg.bld):has(>#dock){display:grid;grid-template-columns:minmax(0,760px) clamp(240px,24vw,360px);grid-template-areas:"top top" "view dock";justify-content:center;align-content:start;align-items:start}
-  .lego #app.tk-app:has(.pg.bld):has(>#dock)>#top{grid-area:top}
+  .lego #app.tk-app:has(.pg.bld):has(>#dock)>.tk-top{grid-area:top}
   .lego #app.tk-app:has(.pg.bld):has(>#dock)>#view{grid-area:view;min-width:0}
   .lego #app.tk-app:has(.pg.bld)>#dock{grid-area:dock;position:sticky;top:calc(var(--shl-top) + 12px);bottom:auto;background:transparent;border-top:0;padding-top:18px}
   .lego #app.tk-app:has(.pg.bld)>#dock .dock-r{flex-direction:column;padding-inline:0 16px}

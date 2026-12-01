@@ -1,0 +1,23 @@
+/* AA CONTRAST — what the audit's axe run (wcag2a/aa/2.1aa, docs/lego/parity/S5/NOTES.md) found under 4.5:1, fixed here instead of in the generated stylesheet the mockup's CSS lives in (it is never edited by hand).
+   Imported by the root right after it, so these win at equal weight. Colours are written as hex here on purpose: they are the same hues as the mockup's tokens, a few lightness steps down, and
+   tests/lego-s5.test.ts computes every pair below from this file. */
+/* ───────────────────────── AA contrast (S5) ─────────────────────────
+   The audit (axe, wcag2a/aa/2.1aa) found text under 4.5:1 in two places, in light AND dark; each is fixed at its source, with the same hue:
+   1. White text on a piece colour (the mockup's «احسب» chip, the green «نفّذ» button, the second line of a rule's answer…). The piece colours were built for the light page; white on the teal, the pink,
+      and on every piece colour of the dark page was 3.4–4.5. The six colours that carry white text are a few steps darker (white on them is ≥ 5:1; the soft second line under a piece (opacity .88/.92) is full white — at .88 even white on the piece colour was under 4.5 —
+      and the first line (.95) stays over 4.5).
+      They are tokens used only as a fill behind white text, so nothing else moves. The same pairs are kept by tests/lego-s5.test.ts.
+   2. A paused card or a stopped station is dimmed as a whole (opacity .6); its quiet text («كل يوم، 10:00», «موقوف») was the muted ink at 60% = 2.6:1. In a dimmed one the quiet text takes the main ink, so after
+      the dimming it is still ≥ 4.5:1 (it still reads as quieter than an active card, only not as faint as before). */
+.lego .tl.one,.lego .tp small{opacity:1}
+.lego{--get:#2060FF;--proc:#097C7C;--ai:#7749FF;--ppl:#D2216F;--out:#14803C;--no:#D62732}
+html.dark .lego,html[data-theme="dark"] .lego{--get:#1F60FF;--proc:#0A7C7C;--ai:#7849FF;--ppl:#D41B6D;--out:#17803F;--no:#D91E2A}
+.lego .offc,.lego .st2.s-off{--ink2:var(--ink)}
+/* the number on a place of the bar: white on the amber was 2.7:1 (the mockup's amber is the same in light and dark; the dark page already has dark ink on it) */
+.lego .shl-bdg.shl-bdg{color:#2A1F00}
+html.dark .lego .shl-bdg.shl-bdg,html[data-theme="dark"] .lego .shl-bdg.shl-bdg{color:var(--cta-t)}
+/* a step that is switched off (the builder's «طفّيها») was the whole card at 45% opacity: its white text sat on the faded colour at 1.5–2.2:1. It is now the same faded look made of colour instead of
+   transparency — a pale tint of the piece colour with the main ink on it (and the chips keep their white). The lip under it fades with it. */
+.lego .pc.off{opacity:1;background:color-mix(in srgb,var(--f) 24%,var(--paper));color:var(--ink);box-shadow:0 4px 0 color-mix(in srgb,var(--fd) 32%,var(--paper))}
+.lego .pc.off .pc-ic{background:color-mix(in srgb,var(--f) 24%,transparent)}
+.lego .chain.snapd>.pc.off:not(:last-child)::after{background:color-mix(in srgb,var(--f) 24%,var(--paper));box-shadow:0 4px 0 color-mix(in srgb,var(--fd) 32%,var(--paper))}

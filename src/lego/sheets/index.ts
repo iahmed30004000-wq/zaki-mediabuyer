@@ -4,7 +4,7 @@
  * Additive: `LegoPickSheet({pick,onClose,renderAv?})` = the mockup's `pickSheet(o)`.
  */
 export { LegoSheet } from "./sheet";
-export { LegoToastHost, useLegoToast, buzz } from "./toast";
+export { LegoToastHost, LegoToastScope, LegoToastView, useLegoToast, buzz } from "./toast";
 export { LegoPickSheet } from "./pick-sheet";
 export type { LegoPickData, LegoPickOpt } from "./pick-sheet";
 export { LegoCharPicker } from "./char-picker";

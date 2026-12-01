@@ -112,6 +112,18 @@ export function look(key: string, a: Pick<Actor, "fem" | "boss">): Look {
   return { head, torso, bottom, m };
 }
 
+/**
+ * The Humaaans parts come from a design tool that named every layer (`id="Head"`, `id="Skin"`…), and the page draws many people: the same id would sit in the page dozens of times (an id must be unique, and a screen reader
+ * reads the duplicates as an error). Nothing in the drawing or the stylesheet uses those names, so they go; the one mask the hijab uses (`mask-2` over `path-1`) is the only id something points at, so it gets the person's own suffix.
+ */
+export function unid(svg: string, key: string): string {
+  const sfx = hsh(key).toString(36);
+  const refs = new Set([...svg.matchAll(/(?:url\(#|href="#)([^)"]+)/g)].map((m) => m[1]!));
+  return svg
+    .replace(/ id="([^"]*)"/g, (m, id: string) => (refs.has(id) ? ` id="${id}-${sfx}"` : ""))
+    .replace(/(url\(#|href="#)([^)"]+)/g, (_m, a: string, id: string) => `${a}${id}-${sfx}`);
+}
+
 const HC = new Map<string, string>();
 function human(key: string, a: Pick<Actor, "fem" | "boss">, pose: "sit" | "stand" | "walk"): string {
   const ck = `${key}|${a.fem ? 1 : 0}${a.boss ? 1 : 0}|${pose}`;
@@ -124,8 +136,9 @@ function human(key: string, a: Pick<Actor, "fem" | "boss">, pose: "sit" | "stand
   bm["#C5CFD6"] = "#C5CFD6";
   const bot = pose === "walk" ? "standing/SkinnyJeansWalk" : pose === "stand" ? "standing/SkinnyJeans" : "sitting/" + L.bottom;
   const r = `<g class="hd" transform="translate(82,0)"><g class="hd-i">${recol(HP["head/" + L.head] ?? "", m)}</g></g><g transform="translate(0,187)">${recol(HP[bot] ?? "", bm)}</g><g class="tso" transform="translate(22,82)">${recol(HP["torso/" + L.torso] ?? "", m)}</g>`;
-  HC.set(ck, r);
-  return r;
+  const u = unid(r, key);
+  HC.set(ck, u);
+  return u;
 }
 
 /** scene2.js `robot`: an agent — the picture the owner chose, or the drawn robot. */
