@@ -30,6 +30,14 @@ vi.mock("@/components/ui/world/characters/index", () => {
 
 import { createDriver } from "@/components/ui/world/characters/driver";
 
+/** every driver a test makes is stopped when the test ends (a build still on its way must not leak into the next test) */
+const made: ReturnType<typeof createDriver>[] = [];
+const mk = (ctx: WorldContext, o?: { released?: boolean }) => {
+  const d = createDriver(ctx, o);
+  made.push(d);
+  return d;
+};
+
 const desk = (key: string, o: Partial<WorldDeskView> = {}): WorldDeskView => ({ key, name: key, kind: "person", tone: 1, preset: null, avatarUrl: null, logoUrl: null, fem: false, off: false, at: null, blocked: false, line: "", icon: null, ...o });
 const rigOf = (): CharacterRig => {
   const object = new THREE.Group();
@@ -56,47 +64,79 @@ beforeEach(() => {
   h.failing.clear();
   h.built.length = 0;
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  for (const d of made.splice(0)) d.dispose();
+});
 
 describe("driver · placeholders and one-by-one arrival", () => {
-  it("every desk has a character in the scene the moment sync is called, before any model is in", () => {
+  it("every desk has a character in the scene the moment sync is called, and NOTHING real is asked for before the release (the first 3D frame)", async () => {
     const { ctx } = world([desk("a"), desk("b", { kind: "agent" }), desk("c", { fem: true })]);
-    const d = createDriver(ctx);
+    const d = mk(ctx);
     void d.sync();
     expect(Object.keys(ctx.chars).sort()).toEqual(["a", "b", "c"]);
     expect(Object.values(ctx.chars).every((c) => !c.ready)).toBe(true);
     expect(ctx.hits).toHaveLength(3);
     expect(ctx.scene.children.length).toBe(3);
     expect(ctx.opts.host.dataset.worldChars).toBe("0/3");
-    // all three are being built AT ONCE (never in series)
-    expect(h.built.sort()).toEqual(["a", "b", "c"]);
+    // no model and no picture is asked for yet: not in this turn, and not a while later either
+    await new Promise((r) => setTimeout(r, 30));
+    expect(h.built).toEqual([]);
+    // the first frame is out: now they are asked for — two at a time, never all at once
+    d.release();
+    await vi.waitFor(() => expect(h.built.length).toBe(2));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(h.built).toHaveLength(2);
+    expect(ctx.opts.host.dataset.worldChars).toBe("0/3");
+  });
+
+  it("the owner comes first, then the ones working in a system, then the rest nearest first; the third starts when one of the two is in", async () => {
+    const { ctx } = world([desk("z-rest"), desk("m-working", { at: "ads" }), desk("a-rest"), desk("w-owner", { kind: "owner" }), desk("off", { off: true })]);
+    const d = mk(ctx, { released: true });
+    void d.sync();
+    await vi.waitFor(() => expect(h.built.length).toBe(2));
+    expect(h.built).toEqual(["w-owner", "m-working"]);
+    h.gates.get("w-owner")!(rigOf());
+    await vi.waitFor(() => expect(h.built.length).toBe(3));
+    // the two resting ones: whichever stands nearer the middle of the view first (their spots decide); the switched-off one is last
+    expect(["a-rest", "z-rest"]).toContain(h.built[2]);
+    h.gates.get("m-working")!(rigOf());
+    h.gates.get(h.built[2] as string)!(rigOf());
+    await vi.waitFor(() => expect(h.built.length).toBe(5));
+    expect(h.built[4]).toBe("off");
   });
 
   it("each real character swaps in when ITS model arrives; the others keep their placeholders", async () => {
     const { ctx } = world([desk("a"), desk("b"), desk("c")]);
-    const d = createDriver(ctx);
+    const d = mk(ctx, { released: true });
     const all = d.sync();
-    const ph = ctx.chars.b!.rig;
+    await vi.waitFor(() => expect(h.gates.size).toBe(2));
+    // the two that were asked for first (the nearest); the third waits
+    const [x, y] = h.built as [string, string];
+    const z = ["a", "b", "c"].find((k) => k !== x && k !== y) as string;
+    const ph = ctx.chars[y]!.rig;
     const real = rigOf();
-    h.gates.get("a")!(real);
-    await vi.waitFor(() => expect(ctx.chars.a!.ready).toBe(true));
-    expect(ctx.chars.a!.rig).toBe(real);
-    expect(ctx.chars.b!.ready).toBe(false);
-    expect(ctx.chars.b!.rig).toBe(ph);
+    h.gates.get(x)!(real);
+    await vi.waitFor(() => expect(ctx.chars[x]!.ready).toBe(true));
+    expect(ctx.chars[x]!.rig).toBe(real);
+    expect(ctx.chars[y]!.ready).toBe(false);
+    expect(ctx.chars[y]!.rig).toBe(ph);
     expect(ctx.opts.host.dataset.worldChars).toBe("1/3");
     expect(ctx.scene.children.length).toBe(3);
-    h.gates.get("b")!(rigOf());
-    h.gates.get("c")!(rigOf());
+    h.gates.get(y)!(rigOf());
+    await vi.waitFor(() => expect(h.gates.get(z)).toBeDefined());
+    h.gates.get(z)!(rigOf());
     await all;
-    expect(ctx.opts.host.dataset.worldChars).toBe("3/3");
+    await vi.waitFor(() => expect(ctx.opts.host.dataset.worldChars).toBe("3/3"));
     expect(ctx.scene.children.length).toBe(3);
   });
 
   it("a character that fails (a missing file) keeps its placeholder; the others are not touched", async () => {
     h.failing.add("b");
     const { ctx } = world([desk("a"), desk("b", { kind: "agent" })]);
-    const d = createDriver(ctx);
+    const d = mk(ctx, { released: true });
     const all = d.sync();
+    await vi.waitFor(() => expect(h.gates.get("a")).toBeDefined());
     h.gates.get("a")!(rigOf());
     await all;
     expect(ctx.chars.a!.ready).toBe(true);
@@ -112,7 +152,7 @@ describe("driver · placeholders and one-by-one arrival", () => {
   it("a model that never answers does not hold sync for ever: it settles after the overall timeout and the placeholder stays", async () => {
     vi.useFakeTimers();
     const { ctx } = world([desk("a"), desk("b")]);
-    const d = createDriver(ctx);
+    const d = mk(ctx, { released: true });
     let done = false;
     void d.sync().then(() => (done = true));
     // let the driver start both builds (a few microtask turns) before a gate is opened: on a loaded machine the gate may not exist yet
@@ -132,8 +172,9 @@ describe("driver · placeholders and one-by-one arrival", () => {
 
   it("a desk that goes is removed, one that comes gets a placeholder at once; nothing is rebuilt that did not change", async () => {
     const w = world([desk("a")]);
-    const d = createDriver(w.ctx);
+    const d = mk(w.ctx, { released: true });
     const first = d.sync();
+    await vi.waitFor(() => expect(h.gates.get("a")).toBeDefined());
     h.gates.get("a")!(rigOf());
     await first;
     const real = w.ctx.chars.a!.rig;
@@ -141,7 +182,7 @@ describe("driver · placeholders and one-by-one arrival", () => {
     h.built.length = 0;
     void d.sync();
     expect(w.ctx.chars.n!.ready).toBe(false);
-    expect(h.built).toEqual(["n"]);
+    await vi.waitFor(() => expect(h.built).toEqual(["n"]));
     expect(w.ctx.chars.a!.rig).toBe(real);
     w.set([desk("n")]);
     void d.sync();

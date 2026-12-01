@@ -2,7 +2,7 @@
 
 import { worldFontReady } from "./font";
 import { useEffect, useRef, useState } from "react";
-import { flushSync, preload } from "react-dom";
+import { flushSync } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { iconByName } from "@/components/ui/piece-icons";
 import type { WorldSnapshot } from "@/core/world";
@@ -10,8 +10,7 @@ import { CameraControls } from "./camera-controls";
 import { WorldFallback } from "./fallback";
 import type { WorldHost } from "./host";
 import { mark } from "./marks";
-import { ASSETS } from "./assets";
-import { LOAD_TIMEOUT_MS, modelNeeds, roomsKey } from "./loading";
+import { LOAD_TIMEOUT_MS, roomsKey } from "./loading";
 import type { PosterVariant } from "./poster";
 import { useWorld } from "./use-world";
 import { MAP_BOX_CLASS, WorldHint, WorldPoster, usePosterPhase, usePosterVariant } from "./world-poster";
@@ -50,7 +49,6 @@ export function World3D({ initial, onRoom, onDesk, live = true, poster }: { init
   cb.current = { onRoom, onDesk };
   // the world is built ONCE per mount: again only when the SET of rooms changes (a system added or removed). A new name, logo or icon repaints the sign in place; a refresh of the snapshot never rebuilds anything.
   const rooms = roomsKey(world.systems);
-  // the model files the people on screen wear start coming down the moment the three.js chunk is here (below), not while it is still on its way: on a slow line they shared its bandwidth and made the first frame wait for them
 
   useEffect(() => {
     const node = el.current;
@@ -72,8 +70,7 @@ export function World3D({ initial, onRoom, onDesk, live = true, poster }: { init
         await worldFontReady();
         mark("world:font");
         if (dead) return;
-        // the people's files come now, while the office is being built (the network is idle then); the driver finds them already asked for
-        for (const m of modelNeeds(latest.current.desks, ASSETS.models)) preload(m.url, { as: "fetch", crossOrigin: "anonymous", fetchPriority: "low" });
+        // no model file is asked for here any more (T2b): the people's files come after the first frame, a few at a time (`characters/driver.ts`, released by the host)
         mark("world:new-host");
         built = new Host(
           { host: node, dark: document.documentElement.classList.contains("dark"), reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, iconSvg, onRoom: (k) => cb.current.onRoom?.(k), onDesk: (k) => cb.current.onDesk?.(k) },
