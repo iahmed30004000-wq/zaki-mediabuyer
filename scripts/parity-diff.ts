@@ -131,7 +131,10 @@ const SCREENS: ScreenSpec[] = [
     open: `document.querySelector('#nav [data-v="tasks"]').click()`,
     mockupSel: "#view",
     siteUrl: "/dev/parity/tasks",
-    masks: [{ mockup: '[data-a="reset"]', site: null, band: true, why: "«رجّع المثال متل ما كان» is the mockup's own reset of its sample data (it keeps its state in the browser); the site has no such button" }],
+    masks: [
+      { mockup: '[data-a="reset"]', site: null, band: true, why: "«رجّع المثال متل ما كان» is the mockup's own reset of its sample data (it keeps its state in the browser); the site has no such button" },
+      { mockup: null, site: null, hideSite: ".tkv-bar", why: "the owner asked for more ways to see the tasks (LEGO P7): the switch of views and the search by name (`.tkv-bar`, one wrapper) sit above the cards and exist only on the site; they are taken out of the page before the shot so the cards line up with the mockup's. Nothing else on this screen is hidden" },
+    ],
   },
   {
     id: "builder",
