@@ -2,6 +2,7 @@
  * LEGO PARITY P6 — the pure part of the visual diff (scripts/parity-diff.ts): count the pixels that differ between two RGBA images, with masks. No I/O, no browser, no sharp:
  * it works on raw RGBA buffers so a vitest can feed it synthetic images (tests/parity-diff.test.ts).
  */
+import { hexToRgb, type ExemptPair, type Rgb } from "./parity-exempt";
 
 /** A raw RGBA image: `data.length === width * height * 4`. */
 export interface Rgba {
@@ -19,6 +20,15 @@ export interface Rect {
 }
 
 export interface DiffOptions {
+  /**
+   * Accepted colour changes (scripts/parity-exempt.ts): a pixel is equal when (mockup pixel, site pixel) is one of these pairs, each channel within `tolerance`. Not a tolerance: every other difference counts.
+   */
+  exempt?: readonly ExemptPair[];
+  /**
+   * Also accept the same accepted change where the piece colour is only partly there: a pixel that is `α` white (or black) over the mockup's colour on one side and the SAME `α` of it over S5's colour on the other
+   * (the icon tile — white at 20 % over the fill —, the anti-aliased edge of white text and white chips on that fill, the soft shade under a chip). Only listed pairs, only white or black, one common `α`, same tolerance. Default true.
+   */
+  blend?: boolean;
   /** how much each channel may differ before the pixel counts (forgives anti-aliasing): 0…255 */
   tolerance?: number;
   /** left out of the count (and painted grey in the diff image) */
@@ -30,7 +40,21 @@ export interface DiffOptions {
   radius?: number;
 }
 
+/** How many pixels an accepted pair made equal (pixels that differ beyond the tolerance and are equal only because of the pair). */
+export interface ExemptUse extends ExemptPair {
+  /** `flat + white + black` */
+  pixels: number;
+  /** the pixel is the fill itself (mockup colour on one side, S5's on the other) */
+  flat: number;
+  /** the pixel is the same share of white over the fill on both sides (the icon tile, the anti-aliased edge of white text and chips) */
+  white: number;
+  /** the pixel is the same share of black over the fill on both sides (the soft shade under a chip) */
+  black: number;
+}
+
 export interface DiffResult {
+  /** per accepted pair: the pixels it exempted (empty without `exempt`) */
+  exempted: ExemptUse[];
   /** the canvas: the larger width and the larger height of the two */
   width: number;
   height: number;
@@ -44,7 +68,7 @@ export interface DiffResult {
   differing: number;
   /** `differing / counted` (0 when nothing is counted) */
   ratio: number;
-  /** the same without the sub-pixel forgiveness (`radius` 0), for the record */
+  /** the same without the sub-pixel forgiveness (`radius` 0; the accepted pairs still apply), for the record */
   strictRatio: number;
   /** an RGBA image of the canvas: equal = faint copy of the mockup, different = red, masked = grey */
   diff: Buffer;
@@ -66,6 +90,8 @@ export function maskGrid(width: number, height: number, masks: readonly Rect[]):
   return grid;
 }
 
+type Px = [number, number, number, number];
+
 /** The pixel at (x, y), or null when it lies outside the image. */
 function px(img: Rgba, x: number, y: number): [number, number, number, number] | null {
   if (x >= img.width || y >= img.height) return null;
@@ -84,12 +110,39 @@ export function diffRgba(a: Rgba, b: Rgba, opts: DiffOptions = {}): DiffResult {
   const height = Math.max(a.height, b.height);
   const grid = maskGrid(width, height, opts.masks ?? []);
   const diff = Buffer.alloc(width * height * 4);
-  const same = (p: [number, number, number, number] | null, q: [number, number, number, number] | null) =>
-    !!p && !!q && Math.abs(p[0] - q[0]) <= tol && Math.abs(p[1] - q[1]) <= tol && Math.abs(p[2] - q[2]) <= tol && Math.abs(p[3] - q[3]) <= tol;
+  const blendOn = opts.blend ?? true;
+  const pairs = (opts.exempt ?? []).map((e) => ({ e, m: hexToRgb(e.mockup), s: hexToRgb(e.site), flat: 0, white: 0, black: 0 }));
+  const within = (p: readonly number[], c: Rgb) => Math.abs(p[0]! - c[0]) <= tol && Math.abs(p[1]! - c[1]) <= tol && Math.abs(p[2]! - c[2]) <= tol;
+  /** `colour` with a share `a` of `over` (white 255 or black 0) on top of it */
+  const mixed = (c: Rgb, a: number, over: 0 | 255): Rgb => [0, 1, 2].map((k) => c[k]! + a * (over - c[k]!)) as Rgb;
+  /** the share of `over` over the mockup colour `m` that makes `p`, read from the channel of `m` that is furthest from `over` (null when none is far enough to tell, or `p` is not on that line) */
+  const shareOf = (p: readonly number[], m: Rgb, over: 0 | 255): number | null => {
+    const k = [0, 1, 2].reduce((best, c) => (Math.abs(over - m[c]!) > Math.abs(over - m[best]!) ? c : best), 0);
+    const span = over - m[k]!;
+    if (Math.abs(span) < 8 * tol) return null;
+    const a = (p[k]! - m[k]!) / span;
+    return a >= -0.02 && a <= 1.02 ? Math.min(1, Math.max(0, a)) : null;
+  };
+  type Hit = { pair: (typeof pairs)[number]; kind: "flat" | "white" | "black" };
+  /** the accepted pair a (mockup pixel, site pixel) belongs to, and whether it is the flat fill or the same share of white / black over it on both sides; opaque pixels only */
+  const pairOf = (m: Px | null, s: Px | null): Hit | undefined => {
+    if (!m || !s || m[3] < 255 - tol || s[3] < 255 - tol) return undefined;
+    for (const x of pairs) if (within(m, x.m) && within(s, x.s)) return { pair: x, kind: "flat" };
+    if (blendOn)
+      for (const x of pairs)
+        for (const [kind, over] of [["white", 255], ["black", 0]] as const) {
+          const a = shareOf(m, x.m, over);
+          if (a !== null && within(m, mixed(x.m, a, over)) && within(s, mixed(x.s, a, over))) return { pair: x, kind };
+        }
+    return undefined;
+  };
+  const plain = (p: Px | null, q: Px | null) => !!p && !!q && Math.abs(p[0] - q[0]) <= tol && Math.abs(p[1] - q[1]) <= tol && Math.abs(p[2] - q[2]) <= tol && Math.abs(p[3] - q[3]) <= tol;
+  /** `p` is a pixel of the mockup and `q` of the site (or the other way round when `flip`): equal, or an accepted pair */
+  const same = (p: Px | null, q: Px | null, flip = false) => plain(p, q) || !!(flip ? pairOf(q, p) : pairOf(p, q));
   /** is there a pixel of `to` within `radius` of (x, y) that matches `p`? */
-  const near = (p: [number, number, number, number] | null, to: Rgba, x: number, y: number): boolean => {
+  const near = (p: Px | null, to: Rgba, x: number, y: number, flip: boolean): boolean => {
     if (!p) return false;
-    for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) if (same(p, px(to, x + dx, y + dy))) return true;
+    for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) if (same(p, px(to, x + dx, y + dy), flip)) return true;
     return false;
   };
   let masked = 0;
@@ -108,7 +161,11 @@ export function diffRgba(a: Rgba, b: Rgba, opts: DiffOptions = {}): DiffResult {
       const pb = px(b, x, y);
       let bad = !same(pa, pb);
       if (bad) strict++;
-      if (bad && radius > 0 && pa && pb) bad = !(near(pa, b, x, y) && near(pb, a, x, y));
+      else if (!plain(pa, pb)) {
+        const hit = pairOf(pa, pb)!;
+        hit.pair[hit.kind]++;
+      }
+      if (bad && radius > 0 && pa && pb) bad = !(near(pa, b, x, y, false) && near(pb, a, x, y, true));
       if (bad) {
         differing++;
         diff[o] = 235;
@@ -125,7 +182,7 @@ export function diffRgba(a: Rgba, b: Rgba, opts: DiffOptions = {}): DiffResult {
   }
   const total = width * height;
   const counted = total - masked;
-  return { width, height, total, masked, counted, differing, ratio: counted > 0 ? differing / counted : 0, strictRatio: counted > 0 ? strict / counted : 0, diff };
+  return { width, height, total, masked, counted, differing, ratio: counted > 0 ? differing / counted : 0, strictRatio: counted > 0 ? strict / counted : 0, diff, exempted: pairs.map((x) => ({ ...x.e, pixels: x.flat + x.white + x.black, flat: x.flat, white: x.white, black: x.black })) };
 }
 
 /** The most pixels (as a share of the counted ones) a screen may differ by: 2 %. */
@@ -142,6 +199,8 @@ export interface ScreenReport {
   differing: number;
   counted: number;
   masked: number;
+  /** the accepted colour pairs (scripts/parity-exempt.ts) and how many pixels each one made equal */
+  exempted: ExemptUse[];
   mockup: { width: number; height: number };
   site: { width: number; height: number };
   /** why a part is masked, in words (the same text as docs/lego/shots/PARITY/NOTES.md) */

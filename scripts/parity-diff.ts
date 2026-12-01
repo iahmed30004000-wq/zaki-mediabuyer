@@ -1,7 +1,7 @@
 /**
  * LEGO PARITY P6 — THE MOCKUP NEXT TO THE SITE, with the same data, as a number.
  *
- *   NODE_PATH=$(npm root -g):$PWD/node_modules npx tsx scripts/parity-diff.ts <site-base-url> <out-dir> [--only office,rules]
+ *   NODE_PATH=$(npm root -g):$PWD/node_modules npx tsx scripts/parity-diff.ts <site-base-url> <out-dir> [--only office,rules] [--no-exempt | --exempt-flat-only]
  *
  * For every screen and both themes it opens the MOCKUP (docs/lego/world-pack/mockup/index.html, from the file system, navigated the way app.js does: the bottom bar's buttons) and the SITE's harness
  * (`/dev/parity/<screen>`: the same lego screens with the mockup's own seed data and no network, src/lego/fixtures), freezes both the same way (the clock, `Math.random`, animations and transitions, the
@@ -12,9 +12,10 @@
  */
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import sharp, { type Sharp } from "sharp";
+import { exemptPairs } from "./parity-exempt";
 import { THRESHOLD, diffRgba, percentOf, type Rect, type Rgba, type ScreenReport } from "./parity-lib";
 
 interface Locator {
@@ -54,9 +55,11 @@ function loadPlaywright(): { chromium: { launch(o?: { args?: string[] }): Promis
 
 const args = process.argv.slice(2);
 const only = (args.find((a) => a.startsWith("--only="))?.slice(7) ?? (args.includes("--only") ? args[args.indexOf("--only") + 1] : "")) || "";
+const NO_EXEMPT = args.includes("--no-exempt");
+const FLAT_ONLY = args.includes("--exempt-flat-only");
 const [baseArg, outArg] = args.filter((a) => !a.startsWith("--") && a !== only);
 if (!baseArg || !outArg) {
-  console.error("usage: npx tsx scripts/parity-diff.ts <site-base-url> <out-dir> [--only office,rules]");
+  console.error("usage: npx tsx scripts/parity-diff.ts <site-base-url> <out-dir> [--only office,rules] [--no-exempt | --exempt-flat-only]");
   process.exit(2);
 }
 const BASE = baseArg.replace(/\/$/, "");
@@ -70,6 +73,9 @@ const WEBGL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsaf
 const MAX_BYTES = 600 * 1024;
 /** A pixel that differs is forgiven when the other image has a matching one within this many pixels (text edges are never sub-pixel identical); the strict figure is reported beside it. */
 const RADIUS = 1;
+/** The one colour change that is accepted (S5's darker piece colours under white text): derived from the two stylesheets, never typed here (scripts/parity-exempt.ts). */
+const LEGO_CSS = readFileSync("src/lego/lego.css", "utf8");
+const CONTRAST_CSS = readFileSync("src/lego/contrast.css", "utf8");
 const THEMES = ["light", "dark"] as const;
 type Theme = (typeof THEMES)[number];
 /** The site paints its theme from the cookie `mb_theme` (src/lib/themes/registry.ts); the mockup follows the browser's colour scheme. */
@@ -276,7 +282,7 @@ async function main(): Promise<void> {
       const s = await siteShots(browser, spec, theme);
       const a = await toRgba(m.png);
       const b = await toRgba(s.crop);
-      const r = diffRgba(a, b, { masks: [...m.masks, ...s.masks], radius: RADIUS });
+      const r = diffRgba(a, b, { masks: [...m.masks, ...s.masks], radius: RADIUS, exempt: NO_EXEMPT ? [] : exemptPairs(LEGO_CSS, CONTRAST_CSS, theme), blend: !FLAT_ONLY });
       await save(path.join(OUT, `${name}-mockup.png`), m.png);
       await save(path.join(OUT, `${name}-site-crop.png`), s.crop);
       await save(path.join(OUT, `${name}-site.png`), s.full);
@@ -291,13 +297,14 @@ async function main(): Promise<void> {
         differing: r.differing,
         counted: r.counted,
         masked: r.masked,
+        exempted: r.exempted,
         mockup: { width: a.width, height: a.height },
         site: { width: b.width, height: b.height },
         masks: spec.masks.map((x) => x.why),
         pass: r.ratio <= THRESHOLD,
       };
       reports.push(rep);
-      console.log(`${rep.pass ? "OK  " : "FAIL"} ${name.padEnd(14)} ${rep.percent.padStart(7)} (strict ${rep.strictPercent})  mockup ${a.width}x${a.height}  site ${b.width}x${b.height}  masked ${r.masked}${m.masks.length + s.masks.length ? ` ${JSON.stringify([...m.masks, ...s.masks].map((x) => [x.x, Math.round(x.y), x.w, Math.round(x.h)]))}` : ""}`);
+      console.log(`${rep.pass ? "OK  " : "FAIL"} ${name.padEnd(14)} ${rep.percent.padStart(7)} (strict ${rep.strictPercent})  mockup ${a.width}x${a.height}  site ${b.width}x${b.height}  masked ${r.masked}  exempted ${r.exempted.reduce((n, e) => n + e.flat, 0)}px flat + ${r.exempted.reduce((n, e) => n + e.white + e.black, 0)}px blend${m.masks.length + s.masks.length ? ` ${JSON.stringify([...m.masks, ...s.masks].map((x) => [x.x, Math.round(x.y), x.w, Math.round(x.h)]))}` : ""}`);
     }
   }
   for (const s of SITE_ONLY) {
@@ -316,7 +323,7 @@ async function main(): Promise<void> {
     }
   }
   await browser.close();
-  writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ threshold: THRESHOLD, tolerance: 10, radius: RADIUS, view: VIEW, at: new Date(FIXED_MS).toISOString(), screens: reports }, null, 2) + "\n");
+  writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ threshold: THRESHOLD, tolerance: 10, radius: RADIUS, exemptNote: "only the piece colours S5 darkened for white text, as explicit pairs derived from lego.css + contrast.css (scripts/parity-exempt.ts), the flat fill and the same share of white/black over it (tile, edges, shade); every other difference counts; the tolerance and the 2 % gate are unchanged", view: VIEW, at: new Date(FIXED_MS).toISOString(), screens: reports }, null, 2) + "\n");
   const failed = reports.filter((r) => !r.pass);
   console.log(failed.length ? `\n${failed.length} screen(s) over ${percentOf(THRESHOLD)}` : `\nall ${reports.length} screens within ${percentOf(THRESHOLD)}`);
   process.exit(failed.length ? 1 : 0);

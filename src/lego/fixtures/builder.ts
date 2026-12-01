@@ -9,7 +9,7 @@ import { renderRule } from "@/core/sentence-rules";
 import type { DirEntry } from "@/core/directory";
 import type { WfGraph } from "@/core/workflow";
 import type { TasksAdapterInput } from "../adapter-tasks";
-import { FIXTURE_OFFICE } from "./office";
+import { FIXTURE_OFFICE, FIXTURE_WORLD } from "./office";
 import { FIXTURE_RULES } from "./rules";
 import { PARITY_NOW } from "./time";
 
@@ -35,7 +35,9 @@ export const builderGraph = (): WfGraph => draftGraph(STEPS, { executor: "agent"
 /** The input `mapTasks` reads for the one task (what the route's `loadTasksInput(now, key)` hands it). */
 export function builderInput(): TasksAdapterInput {
   const desks = FIXTURE_OFFICE.rooms.flatMap((r) => r.desks);
-  const actors: DirEntry[] = desks.map((d) => ({ key: d.key, name: d.name, kind: d.kind === "agent" ? "agent" : "person", team: d.team, userId: null, hasTelegram: false, active: !d.inactive }) as DirEntry);
+  // the characters the office draws for the team (the same pictures the mockup gives claude, muse and grok): the directory carries them as `avatarUrl`
+  const avatar = (key: string) => FIXTURE_WORLD.desks.find((w) => w.key === key)?.avatarUrl ?? null;
+  const actors: DirEntry[] = desks.map((d) => ({ key: d.key, name: d.name, kind: d.kind === "agent" ? "agent" : "person", team: d.team, userId: null, hasTelegram: false, active: !d.inactive, avatarUrl: avatar(d.key) }) as DirEntry);
   const graph = builderGraph();
   return {
     jobs: [{ key: BUILDER_JOB, number: 3, name: BUILDER_NAME, domain: "ads", kind: "recurring", schedule: "35 0 * * *", scheduleText: "كل يوم، 00:35", runsAt: null, endsAt: null, enabled: true, graceMin: 30, assigneeKey: "claude", graph }],

@@ -382,8 +382,9 @@ export function TaskPage(p: TaskPageProps) {
     );
     const tm = (
       <>
-        {trig.times.map((t, i) => C(`t${i}`, t))}
-        {trig.k !== "once" ? C("tadd", "", "chip plus") : null}
+        {/* the mockup's builder writes its chips with a space between them (trigH: `join(' ')` and ` <button class="chip plus">`): the gap before «+» is that space */}
+        {trig.times.flatMap((t, i) => (i ? [" ", C(`t${i}`, t)] : [C(`t${i}`, t)]))}
+        {trig.k !== "once" ? <> {C("tadd", "", "chip plus")}</> : null}
       </>
     );
     switch (trig.k) {
