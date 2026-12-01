@@ -17,6 +17,8 @@
  *   · interactive — the first successful click response: the page itself clicks that «＋» the moment it is hydrated and the time is when its sheet (`[role=dialog]`) is in the page. `clickToSheet` = how long that took after the click
  *   · errors      — what the page threw or logged as an error during the run (printed under the run; none expected)
  *   · /office only: poster (the light picture painted), firstFrame (the 3D canvas is in the map box), fullCast (`data-world-chars` says all are in)
+ *   · /office only (T2): castLog (the `data-world-chars` count over time: [ms, ready] each time it changed), before3d (the transferred bytes that had ARRIVED when the first 3D frame was drawn, by type), requests (every request with its start/end/KB, in the JSON only),
+ *     longAfter (the long tasks between the first 3D frame and the full cast: count, the longest, the sum)
  * and prints the median of the runs, as JSON (`<out-dir>/page-load-<label>.json`) and as a markdown table (`<out-dir>/page-load-<label>.md`).
  * Exit code 1 when a page never became interactive (or the office never drew its first frame).
  */
@@ -83,7 +85,7 @@ const LONG = 50;
 
 /** Runs in the page from the first byte: the paints, the long tasks, the moment the bottom bar can answer, the «＋» click and its sheet, and (office) the map. */
 const WATCH = `(() => {
-  const w = { fcp: null, lcp: null, cls: 0, long: [], hydrated: null, clickAt: null, taps: 0, sheet: null, canvas: null, poster: null, full: null, chars: null, htmlChars: 0 };
+  const w = { fcp: null, lcp: null, cls: 0, long: [], hydrated: null, clickAt: null, taps: 0, sheet: null, canvas: null, poster: null, full: null, chars: null, htmlChars: 0, castLog: [] };
   window.__w = w;
   const desc = (e) => { if (!e) return null; const t = e.tagName.toLowerCase(); const src = e.currentSrc || e.getAttribute("src") || ""; const cls = (e.getAttribute("class") || "").split(" ")[0]; const txt = (e.textContent || "").trim().slice(0, 24); return t + (src ? "[" + src.split("/").pop().split("?")[0] + "]" : "") + (cls ? "." + cls : "") + (!src && txt ? " «" + txt + "»" : ""); };
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === "first-contentful-paint") w.fcp = e.startTime; }).observe({ type: "paint", buffered: true }); } catch {}
@@ -105,7 +107,7 @@ const WATCH = `(() => {
     if (box) {
       if (w.canvas === null && box.querySelector("canvas")) w.canvas = now;
       const c = box.getAttribute("data-world-chars");
-      if (c) { w.chars = c; const p = c.split("/").map(Number); if (w.full === null && p[1] > 0 && p[0] === p[1]) w.full = now; }
+      if (c) { if (c !== w.chars) w.castLog.push([Math.round(now), c]); w.chars = c; const p = c.split("/").map(Number); if (w.full === null && p[1] > 0 && p[0] === p[1]) w.full = now; }
     }
   };
   setInterval(tick, 16);
@@ -125,6 +127,7 @@ interface Raw {
   full: number | null;
   chars: string | null;
   htmlChars: number;
+  castLog: [number, string][];
 }
 interface Res {
   url: string;
@@ -162,6 +165,14 @@ interface Row {
   firstFrame: number | null;
   fullCast: number | null;
   chars: string | null;
+  /** T2, /office only: the cast over time ([ms, "ready/total"] each time it changed) */
+  castLog: [number, string][];
+  /** T2, /office only: transferred bytes that had arrived by the first 3D frame, by request type (KB, whole numbers of bytes here), and in all */
+  before3d: Record<string, number> | null;
+  /** T2, /office only: the long tasks between the first 3D frame and the full cast */
+  longAfter: { count: number; max: number; total: number } | null;
+  /** T2, /office only: every request (ms from the navigation, KB) */
+  requests: { url: string; type: string; start: number; end: number | null; kb: number }[] | null;
   /** errors the page threw or logged during the run (the first ones, as text) */
   errors: string[];
 }
@@ -183,6 +194,21 @@ const cookies = async (): Promise<{ name: string; value: string; url: string }[]
 const round = (n: number | null): number | null => (n === null ? null : Math.round(n));
 const kb = (b: number | null): string => (b === null ? "—" : (b / 1024).toFixed(0));
 const ms = (n: number | null): string => (n === null ? "—" : String(n));
+
+/** transferred bytes by request type (Script, Font, Image, Fetch, Document…) and the sum, of the requests given */
+const bytesBy = (rs: Res[]): Record<string, number> => {
+  const out: Record<string, number> = { total: 0 };
+  for (const r of rs) {
+    out[r.type] = (out[r.type] ?? 0) + r.bytes;
+    out.total = (out.total ?? 0) + r.bytes;
+  }
+  return out;
+};
+/** the long tasks that started between two moments: how many, the longest, the sum (ms) */
+const longBetween = (long: [number, number][], from: number, to: number): { count: number; max: number; total: number } => {
+  const xs = long.filter(([s]) => s >= from && s <= to).map(([, d]) => d);
+  return { count: xs.length, max: Math.round(Math.max(0, ...xs)), total: Math.round(xs.reduce((a, b) => a + b, 0)) };
+};
 
 async function measure(browser: Browser, url: string, jar: { name: string; value: string; url: string }[]): Promise<Row> {
   const ctx = await browser.newContext({
@@ -268,6 +294,10 @@ async function measure(browser: Browser, url: string, jar: { name: string; value
       firstFrame: round(w.canvas),
       fullCast: round(w.full),
       chars: w.chars,
+      castLog: w.castLog,
+      before3d: isOffice && w.canvas !== null ? bytesBy(all.filter((r) => at(r) <= (w.canvas as number))) : null,
+      longAfter: isOffice && w.canvas !== null ? longBetween(w.long, w.canvas, w.full ?? Infinity) : null,
+      requests: isOffice ? [...res.values()].map((r) => ({ url: r.url.replace(BASE, "").slice(0, 120), type: r.type, start: Math.round((r.start - origin) * 1000), end: r.end === null ? null : Math.round(at(r)), kb: Math.round((r.bytes / 1024) * 10) / 10 })) : null,
       errors: errors.slice(0, 5),
     };
   } finally {
@@ -328,7 +358,18 @@ async function main(): Promise<void> {
   const head = `| ${["metric", ...PATHS].join(" | ")} |\n|${["---", ...PATHS.map(() => "---")].join("|")}|`;
   const body = rows.map(([name, f]) => `| ${name} | ${PATHS.map((p) => f(report[p]!.median, p)).join(" | ")} |`);
   const office = report["/office"];
-  const extra = office ? `\n/office: poster ${ms(office.median.poster ?? null)} ms · first 3D frame ${ms(office.median.firstFrame ?? null)} ms · full cast ${ms(office.median.fullCast ?? null)} ms\n` : "";
+  let extra = office ? `\n/office: poster ${ms(office.median.poster ?? null)} ms · first 3D frame ${ms(office.median.firstFrame ?? null)} ms · full cast ${ms(office.median.fullCast ?? null)} ms\n` : "";
+  if (office) {
+    // T2: what had arrived when the first frame was drawn (median of the runs, KB by request type), the long tasks after it, and the cast over time of the middle run
+    const b = office.runs.map((r) => r.before3d).filter((x): x is Record<string, number> => !!x);
+    const types = [...new Set(b.flatMap((x) => Object.keys(x)))].filter((t) => t !== "total");
+    const med = (t: string): number | null => median(b.map((x) => x[t] ?? 0));
+    extra += `bytes that had arrived at the first 3D frame (KB, median): ${["total", ...types].map((t) => `${t} ${kb(med(t))}`).join(" · ")}\n`;
+    const la = office.runs.map((r) => r.longAfter).filter((x): x is { count: number; max: number; total: number } => !!x);
+    if (la.length) extra += `long tasks from the first frame to the full cast (median): ${median(la.map((x) => x.count))} tasks · longest ${median(la.map((x) => x.max))} ms · sum ${median(la.map((x) => x.total))} ms\n`;
+    const mid = [...office.runs].filter((r) => r.firstFrame !== null).sort((x, y) => (x.firstFrame as number) - (y.firstFrame as number))[Math.floor(office.runs.length / 2)];
+    if (mid) extra += `cast over time (middle run, ms → ready/total): ${mid.castLog.map(([t, c]) => `${t}→${c}`).join(" · ")}\n`;
+  }
   const lcps = PATHS.map((p) => `- ${p}: LCP element ${report[p]!.lcpEl ?? "—"}`).join("\n");
   const md = `Slow phone (390×844 @2, 1.6 Mbps / 150 ms, CPU ×4, service worker ${SERVICE_WORKERS}), ${RUNS} runs, median, label \`${LABEL}\`, ${meta.at}\n\n${head}\n${body.join("\n")}\n${extra}\n${lcps}\n`;
   writeFileSync(path.join(OUT, `page-load-${LABEL}.md`), md);
