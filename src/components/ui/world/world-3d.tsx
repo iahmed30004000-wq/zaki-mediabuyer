@@ -3,11 +3,10 @@
 import { worldFontReady } from "./font";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { renderToStaticMarkup } from "react-dom/server";
-import { iconByName } from "@/components/ui/piece-icons";
 import type { WorldSnapshot } from "@/core/world";
 import { CameraControls } from "./camera-controls";
 import { WorldFallback } from "./fallback";
+import { iconSvg } from "./icon-svg";
 import type { WorldHost } from "./host";
 import { mark } from "./marks";
 import { LOAD_TIMEOUT_MS, roomsKey } from "./loading";
@@ -23,12 +22,6 @@ export function hasWebGL(): boolean {
   } catch {
     return false;
   }
-}
-
-/** An icon of a lucide name as a white svg string (the world draws it on a canvas). */
-export function iconSvg(name: string): string {
-  const Icon = iconByName(name);
-  return renderToStaticMarkup(<Icon color="#ffffff" size={256} strokeWidth={2.2} />).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ');
 }
 
 /**

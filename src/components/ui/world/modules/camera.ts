@@ -3,7 +3,7 @@
  * `ctx.opts.reducedMotion`, taps that raycast `ctx.hits` (`userData.k` → `opts.onDesk`, `userData.room` → `opts.onRoom`), and `ctx.controls` (zoomBy / goHome / lookAt, which fly with easing). The sun follows the camera («sun» in the scene).
  * The camera never moves by itself: not on a new outage either (only `lookAt`, when someone calls it). All the maths is in `@/core/world-camera` (tested); this file only wires it to the pointer and to three.js.
  */
-import * as THREE from "three";
+import { DirectionalLight, Object3D, Raycaster, Vector2 } from "three";
 import {
   cameraPose,
   clampZoom,
@@ -29,8 +29,8 @@ interface Live {
 const lives = new WeakMap<WorldContext, Live>();
 
 /** A hit object's room or desk: its own `userData`, else the nearest parent's. */
-function tagOf(o: THREE.Object3D | null): { room?: string; k?: string } | null {
-  for (let n: THREE.Object3D | null = o; n; n = n.parent) {
+function tagOf(o: Object3D | null): { room?: string; k?: string } | null {
+  for (let n: Object3D | null = o; n; n = n.parent) {
     const u = n.userData as { room?: unknown; k?: unknown };
     if (typeof u.k === "string") return { k: u.k };
     if (typeof u.room === "string") return { room: u.room };
@@ -46,7 +46,7 @@ function start(ctx: WorldContext): Live {
   const home = homeView(layout);
   const cur: CamView = { ...home };
   const target: CamView = { ...home };
-  let sun: THREE.DirectionalLight | null = null;
+  let sun: DirectionalLight | null = null;
 
   const pts = new Map<number, { x: number; y: number }>();
   /** a single-finger drag: where it started and the view then */
@@ -124,8 +124,8 @@ function start(ctx: WorldContext): Live {
   const tap = (e: PointerEvent) => {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    const rc = new THREE.Raycaster();
+    const ndc = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const rc = new Raycaster();
     rc.setFromCamera(ndc, camera);
     const hit = rc.intersectObjects(ctx.hits, true)[0];
     const tag = hit ? tagOf(hit.object) : null;
@@ -168,7 +168,7 @@ function start(ctx: WorldContext): Live {
       camera.position.set(...pose.position);
       camera.lookAt(...pose.target);
       // the sun is looked up lazily (the env module owns it)
-      sun ??= (ctx.scene.getObjectByName("sun") as THREE.DirectionalLight | undefined) ?? null;
+      sun ??= (ctx.scene.getObjectByName("sun") as DirectionalLight | undefined) ?? null;
       if (sun) {
         const s = sunPose(cur);
         sun.position.set(...s.position);

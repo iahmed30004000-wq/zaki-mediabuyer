@@ -15,6 +15,9 @@ import type { LegoGoals } from "@/lego/types";
 /** The 3D world is loaded only in the browser (three.js is not part of the page until it is on it). Until it is, the box holds the picture of the empty office, and that stand-in is part of the server's HTML (S3). */
 const World3D = dynamic(() => import("@/components/ui/world/world-3d").then((m) => m.World3D), { ssr: false, loading: () => <WorldMapLoading /> });
 
+/** Rendered on the server (T2c): Next writes the map's scripts into the document's head as preload links, so the browser asks for them with the first bytes of the page. It draws nothing. */
+const EngineHint = dynamic(() => import("@/components/ui/world/engine-hint"), { ssr: true });
+
 // the map's files come down while the page is starting, not after (src/components/ui/world/warm.ts)
 warmWorld();
 
@@ -31,6 +34,7 @@ export function OfficeLive({ initial, world, items, decisionCount, goals, canEdi
   const liveWorld = useWorld(world ?? emptyWorld(initial.at), !!world);
   return (
     <PosterVariantContext.Provider value={poster}>
+      {world ? <EngineHint /> : null}
       <LegoOfficeScreen
         view={view}
         world={world ? liveWorld : null}

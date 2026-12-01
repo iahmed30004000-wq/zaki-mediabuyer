@@ -2,7 +2,7 @@
  * LANE W1-scene-env — the environment: the renderer set up as the mockup (ACES tone mapping, sRGB output, soft shadows; pixel ratio is the perf lane's), the hemisphere light and the sun (intensities × π), the sky, the ground, the streets under every row of rooms,
  * the trees (their leaf groups go in `ctx.sway`) and the lamps, and the label of each section. Reads `ctx.layout`, `ctx.opts.dark`. Draws with the shared helpers of `../draw`.
  */
-import * as THREE from "three";
+import { ACESFilmicToneMapping, DirectionalLight, Fog, HemisphereLight, Mesh, PCFSoftShadowMap, PlaneGeometry, SRGBColorSpace, Texture } from "three";
 import { U } from "@/core/world-map";
 import { box, mat, skyTexture, textSprite } from "../draw";
 import { lamp, tree } from "../env/parts";
@@ -16,19 +16,19 @@ export const envModule: WorldModule = {
     const dark = ctx.opts.dark;
 
     // the renderer, as the mockup: three.js is colour-managed now, so the output is sRGB
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace = SRGBColorSpace;
+    renderer.toneMapping = ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = PCFSoftShadowMap;
 
     scene.background = skyTexture(dark);
-    scene.fog = new THREE.Fog(dark ? "#1E2350" : "#DCEBFF", 55, 110);
+    scene.fog = new Fog(dark ? "#1E2350" : "#DCEBFF", 55, 110);
 
     // the lights of the mockup (r128) × π: today's three.js writes physical light units
-    const sky = new THREE.HemisphereLight(dark ? "#B8C4FF" : "#FFFFFF", dark ? "#2A2440" : "#B9A792", (dark ? 0.7 : 0.62) * Math.PI);
+    const sky = new HemisphereLight(dark ? "#B8C4FF" : "#FFFFFF", dark ? "#2A2440" : "#B9A792", (dark ? 0.7 : 0.62) * Math.PI);
     sky.name = "sky";
-    const sun = new THREE.DirectionalLight(dark ? "#C9D4FF" : "#FFF1DA", (dark ? 0.65 : 0.78) * Math.PI);
+    const sun = new DirectionalLight(dark ? "#C9D4FF" : "#FFF1DA", (dark ? 0.65 : 0.78) * Math.PI);
     sun.name = "sun";
     sun.position.set(-18, 40, 22);
     sun.castShadow = true;
@@ -45,7 +45,7 @@ export const envModule: WorldModule = {
 
     // the ground and the street under the door of every room
     const H = L.H * U;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, H + 60), mat(dark ? "#253048" : "#BFD9B4"));
+    const ground = new Mesh(new PlaneGeometry(80, H + 60), mat(dark ? "#253048" : "#BFD9B4"));
     ground.name = "ground";
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, 0, H / 2);
@@ -72,6 +72,6 @@ export const envModule: WorldModule = {
     }
   },
   dispose(ctx) {
-    (ctx.scene.background as THREE.Texture | null)?.dispose?.();
+    (ctx.scene.background as Texture | null)?.dispose?.();
   },
 };

@@ -2,14 +2,14 @@
  * WORLD · Phase 0 — THE CONTRACTS OF THE 3D WORLD (docs/lego/world-pack/LANES.md). A lane never imports another lane's file: it implements one of these interfaces in its own file and reads/writes the shared `WorldContext`. The host (`host.ts`) builds the context,
  * runs every module's `init` once in the order of `modules/index.ts`, then every module's `update` each frame, and walks the characters (`characters/driver.ts`). Owned by Phase 0 only: change a line here and every lane's PR is affected.
  */
-import type * as THREE from "three";
+import type { Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import type { MapLayout } from "@/core/world-map";
 import type { Phase, Walker } from "@/core/world-walk";
 import type { WorldDeskView, WorldSnapshot } from "@/core/world";
 
 /** A screen slot: a plane with a basic material the screens module paints (a room's desk, a standing workstation, the office TV). */
 export interface ScreenSlot {
-  mesh: THREE.Mesh;
+  mesh: Mesh;
   /** `desk` the room's own monitor · `station` one of the three standing workstations · `tv` the office TV · `home` an office desk's monitor */
   kind: "desk" | "station" | "tv" | "home";
 }
@@ -17,15 +17,15 @@ export interface ScreenSlot {
 /** The parts of a room the props lane builds and the power / outage visuals drive. All in world coordinates. */
 export interface RoomProps {
   /** the server rack's LEDs, in order (twelve) */
-  leds: THREE.MeshStandardMaterial[];
+  leds: MeshStandardMaterial[];
   /** the desk lamp's bulb */
-  bulb: THREE.MeshStandardMaterial | null;
+  bulb: MeshStandardMaterial | null;
   /** the power panel's LED */
-  panelLed: THREE.MeshStandardMaterial | null;
+  panelLed: MeshStandardMaterial | null;
   /** the power panel (where the cable ends) */
-  panel: THREE.Vector3 | null;
+  panel: Vector3 | null;
   /** the pole outside the room's back wall (where the cable starts and the overhead lines are tied) */
-  pole: THREE.Vector3 | null;
+  pole: Vector3 | null;
 }
 
 /** A room of the world (one system). Created by `modules/rooms.ts` (shell, floor, walls, sign, the room's own desk); the other modules add to it. */
@@ -37,19 +37,19 @@ export interface RoomHandle {
   z: number;
   w: number;
   d: number;
-  group: THREE.Group;
+  group: Group;
   /** the floor's inner panel (its emissive is the floor light: work colour, outage red) */
-  floorMat: THREE.MeshStandardMaterial;
+  floorMat: MeshStandardMaterial;
   /** the glowing brand panel on the back wall */
-  brandMat: THREE.MeshStandardMaterial;
+  brandMat: MeshStandardMaterial;
   /** the angled sign; `paintSign` repaints it (name, logo or icon) */
-  sign: THREE.Mesh;
+  sign: Mesh;
   screens: ScreenSlot[];
   props: RoomProps;
 }
 
 export interface HomeHandle {
-  group: THREE.Group;
+  group: Group;
   x: number;
   z: number;
   w: number;
@@ -73,14 +73,14 @@ export interface Pose {
 /** One character in the world: a 3D model of a person or a bot, or a picture that walks. */
 export interface CharacterRig {
   /** the group the host puts in the scene and moves/turns (its origin is on the floor) */
-  object: THREE.Object3D;
+  object: Object3D;
   /** drawn height in world units (the name tag and the bubble sit above it) */
   height: number;
   /** the rig draws its own name tag and bubble (the picture characters); else the driver puts them on */
   labelled?: boolean;
   update(pose: Pose): void;
   /** the hit area for taps (userData.k is the desk key) */
-  hit: THREE.Object3D;
+  hit: Object3D;
   dispose(): void;
 }
 
@@ -89,8 +89,6 @@ export interface CharacterFactory {
   /** does this factory draw this desk? (the first factory that accepts builds it) */
   accepts(desk: WorldDeskView): boolean;
   build(desk: WorldDeskView, ctx: WorldContext): Promise<CharacterRig | null>;
-  /** T2b: starts what `build` will need (a model file) without building anything, so the files come down while the characters are put together in order. The driver calls it for every desk, nearest first, the moment the first frame is out. */
-  warm?(desk: WorldDeskView, ctx: WorldContext): void;
 }
 
 export interface CharHandle {
@@ -122,9 +120,9 @@ export interface WorldOptions {
 
 export interface WorldContext {
   opts: WorldOptions;
-  renderer: THREE.WebGLRenderer;
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
+  renderer: WebGLRenderer;
+  scene: Scene;
+  camera: PerspectiveCamera;
   layout: MapLayout;
   /** the latest snapshot of the site (replaced by `host.setState`; read it every frame, never keep a copy) */
   state: WorldSnapshot;
@@ -132,11 +130,11 @@ export interface WorldContext {
   home: HomeHandle | null;
   chars: Record<string, CharHandle>;
   /** named points other modules need: `steam` (the coffee bar) … */
-  anchors: Record<string, THREE.Vector3>;
+  anchors: Record<string, Vector3>;
   /** objects a tap can hit (`userData.room` or `userData.k`) */
-  hits: THREE.Object3D[];
+  hits: Object3D[];
   /** the trees' leaf groups: the packets/steam module sways them */
-  sway: THREE.Object3D[];
+  sway: Object3D[];
   /** set by the camera module */
   controls: CameraControls | null;
   /** seconds since the world started */

@@ -3,7 +3,7 @@
  * The defaults: muse → muse.webp, claude → claude.webp, grok → grok.webp (a desk of those presets with no avatarUrl is given `ctx.assets.chars[preset]`). If the picture does not load, the desk is drawn by the 3D factory instead.
  * The pure parts (the waddle, the float, the shake, the round test, the bubble's words) are in `./billboard/logic`; the name tag in `./nametag`; the bubble in `./bubble`.
  */
-import * as THREE from "three";
+import { CircleGeometry, CylinderGeometry, Group, Material, Mesh, MeshBasicMaterial, SRGBColorSpace, Sprite, SpriteMaterial, Texture, TextureLoader } from "three";
 import type { WorldDeskView } from "@/core/world";
 import { DEFAULT_AVATAR_PRESETS } from "../assets";
 import { LOAD_TIMEOUT_MS } from "../loading";
@@ -14,7 +14,7 @@ import { gltfFactory } from "./gltf";
 import { makeNameTag } from "./nametag";
 
 /** The picture as a texture (sRGB), or null when it cannot be loaded. */
-function loadTexture(url: string): Promise<THREE.Texture | null> {
+function loadTexture(url: string): Promise<Texture | null> {
   return new Promise((res) => {
     // a picture that never answers must not keep the desk waiting for ever: after the timeout he is drawn without it
     let over = false;
@@ -22,7 +22,7 @@ function loadTexture(url: string): Promise<THREE.Texture | null> {
       over = true;
       res(null);
     }, LOAD_TIMEOUT_MS);
-    const loader = new THREE.TextureLoader();
+    const loader = new TextureLoader();
     loader.setCrossOrigin("anonymous");
     loader.load(
       url,
@@ -32,7 +32,7 @@ function loadTexture(url: string): Promise<THREE.Texture | null> {
           t.dispose();
           return;
         }
-        t.colorSpace = THREE.SRGBColorSpace;
+        t.colorSpace = SRGBColorSpace;
         res(t);
       },
       undefined,
@@ -61,14 +61,14 @@ async function buildBillboard(desk: WorldDeskView, ctx: WorldContext): Promise<C
   }
   const { asp, H, lift, round } = billboardSize(img.width ?? 0, img.height ?? 0);
 
-  const g = new THREE.Group();
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05 }));
+  const g = new Group();
+  const sp = new Sprite(new SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05 }));
   sp.center.set(0.5, 0);
   sp.scale.set(H * asp, H, 1);
   sp.position.y = lift;
   g.add(sp);
 
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.2, depthWrite: false }));
+  const shadow = new Mesh(new CircleGeometry(0.42, 24), new MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.2, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.03;
   g.add(shadow);
@@ -85,7 +85,7 @@ async function buildBillboard(desk: WorldDeskView, ctx: WorldContext): Promise<C
 
   // the hit area: a tall invisible cylinder around the picture (the tap opens the desk)
   const r = Math.min(0.8, Math.max(0.36, H * asp * 0.4));
-  const hit = new THREE.Mesh(new THREE.CylinderGeometry(r, r, height, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  const hit = new Mesh(new CylinderGeometry(r, r, height, 8), new MeshBasicMaterial({ visible: false }));
   hit.position.y = height / 2;
   g.add(hit);
 
@@ -118,9 +118,9 @@ async function buildBillboard(desk: WorldDeskView, ctx: WorldContext): Promise<C
       tex.dispose();
       sp.material.dispose();
       shadow.geometry.dispose();
-      (shadow.material as THREE.Material).dispose();
+      (shadow.material as Material).dispose();
       hit.geometry.dispose();
-      (hit.material as THREE.Material).dispose();
+      (hit.material as Material).dispose();
       g.removeFromParent();
     },
   };

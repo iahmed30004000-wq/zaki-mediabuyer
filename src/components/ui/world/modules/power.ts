@@ -4,7 +4,7 @@
  * a green cable for `WORLD_FIX_SHOW_S`, then calm. The sign (`⚡ انقطعت الوصلة` / `✓ رجعت الوصلة`) is W1's, not drawn here. Everything is driven by `ctx.state` through `roomPhase`; changes of phase are eased; reduced motion = no sparks, no flicker, snapped colours.
  * The rack LEDs, the lamp, the panel LED are the props lane's (`room-props.ts` drives them from `roomPhase`); this module never touches them. The pole and the panel are the props lane's (`room.props.pole` / `panel`, read every frame, because they are filled after this module's init): until they exist there is no cable. The numbers are in `../power/model.ts` (pure, tested).
  */
-import * as THREE from "three";
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, DoubleSide, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Points, PointsMaterial, QuadraticBezierCurve3, RingGeometry, SphereGeometry, TubeGeometry, Vector3 } from "three";
 import { roomPhase, type RoomPhase, type RoomState } from "@/core/world-state";
 import type { WorldSnapshot } from "@/core/world";
 import { mat } from "../draw";
@@ -37,9 +37,9 @@ const WIRE = "#2A2F48";
 
 interface Cable {
   sig: string;
-  curve: THREE.CatmullRomCurve3;
-  tube: THREE.Mesh;
-  pulses: THREE.Mesh[];
+  curve: CatmullRomCurve3;
+  tube: Mesh;
+  pulses: Mesh[];
 }
 interface RoomPower {
   mix: Mix;
@@ -48,23 +48,23 @@ interface RoomPower {
   phase: RoomPhase;
   fixSince: number;
   cable: Cable | null;
-  wire: THREE.MeshStandardMaterial;
-  ring: THREE.Mesh;
-  sparks: THREE.Points;
+  wire: MeshStandardMaterial;
+  ring: Mesh;
+  sparks: Points;
   pool: SparkPool;
 }
 interface Lines {
   sig: string;
-  meshes: THREE.Mesh[];
+  meshes: Mesh[];
 }
 
-const v3 = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p.x, p.y, p.z);
+const v3 = (p: Vec3): Vector3 => new Vector3(p.x, p.y, p.z);
 
 /** One world's power state (kept per context, so two worlds on a page never share a cable). */
 interface PowerState {
   rooms: Record<string, RoomPower>;
   lines: Lines;
-  wireMat: THREE.MeshStandardMaterial | null;
+  wireMat: MeshStandardMaterial | null;
   phases: { state: WorldSnapshot | null; by: Record<string, RoomState> };
 }
 const states = new WeakMap<WorldContext, PowerState>();
@@ -79,15 +79,15 @@ function roomPower(ctx: WorldContext, r: RoomHandle): RoomPower {
   const hit = rooms[r.key];
   if (hit) return hit;
   const wire = mat(WIRE, { emissive: "#000000", roughness: 0.6 });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56), new THREE.MeshBasicMaterial({ color: FIX_GREEN, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+  const ring = new Mesh(new RingGeometry(0.86, 1, 56), new MeshBasicMaterial({ color: FIX_GREEN, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(r.x, 0.44, r.z);
   ring.visible = false;
   r.group.add(ring);
   const pool = newSparkPool();
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(pool.pos, 3));
-  const sparks = new THREE.Points(geo, new THREE.PointsMaterial({ color: "#FF9F1A", size: 0.17, transparent: true, depthWrite: false }));
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new BufferAttribute(pool.pos, 3));
+  const sparks = new Points(geo, new PointsMaterial({ color: "#FF9F1A", size: 0.17, transparent: true, depthWrite: false }));
   sparks.frustumCulled = false;
   sparks.visible = false;
   ctx.scene.add(sparks);
@@ -103,7 +103,7 @@ function dropCable(r: RoomHandle, rp: RoomPower): void {
   for (const p of rp.cable.pulses) {
     r.group.remove(p);
     p.geometry.dispose();
-    (p.material as THREE.Material).dispose();
+    (p.material as Material).dispose();
   }
   rp.cable = null;
 }
@@ -118,13 +118,13 @@ function ensureCable(r: RoomHandle, rp: RoomPower): void {
   const sig = [pole.x, pole.y, pole.z, panel.x, panel.y, panel.z, r.z, r.d].map((n) => n.toFixed(3)).join(",");
   if (rp.cable?.sig === sig) return;
   dropCable(r, rp);
-  const curve = new THREE.CatmullRomCurve3(cablePoints(pole, panel, r.z - r.d / 2).map(v3));
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.028, 6, false), rp.wire);
+  const curve = new CatmullRomCurve3(cablePoints(pole, panel, r.z - r.d / 2).map(v3));
+  const tube = new Mesh(new TubeGeometry(curve, 40, 0.028, 6, false), rp.wire);
   tube.castShadow = true;
   r.group.add(tube);
-  const pulses: THREE.Mesh[] = [];
+  const pulses: Mesh[] = [];
   for (let i = 0; i < PULSES; i++) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: PULSE_IDLE, transparent: true }));
+    const m = new Mesh(new SphereGeometry(0.07, 10, 8), new MeshBasicMaterial({ color: PULSE_IDLE, transparent: true }));
     r.group.add(m);
     pulses.push(m);
   }
@@ -149,7 +149,7 @@ function ensureLines(ctx: WorldContext): void {
   dropLines(ctx);
   s.wireMat ??= mat(WIRE);
   for (const sp of overheadSpans(poles)) {
-    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(v3(sp.a), v3(sp.mid), v3(sp.b)), 20, 0.02, 5, false), s.wireMat);
+    const m = new Mesh(new TubeGeometry(new QuadraticBezierCurve3(v3(sp.a), v3(sp.mid), v3(sp.b)), 20, 0.02, 5, false), s.wireMat);
     ctx.scene.add(m);
     s.lines.meshes.push(m);
   }
@@ -202,7 +202,7 @@ export const powerModule: WorldModule = {
           m.visible = o > 0.02;
           if (!m.visible) return;
           m.position.copy(rp.cable!.curve.getPointAt(u));
-          const mm = m.material as THREE.MeshBasicMaterial;
+          const mm = m.material as MeshBasicMaterial;
           mm.color.set(look.pulseColor);
           mm.opacity = o;
         });
@@ -210,7 +210,7 @@ export const powerModule: WorldModule = {
 
       // the green ring of a fix
       const ring = ringAt(t - rp.fixSince, Math.max(r.w, r.d), reduced);
-      const ringMat = rp.ring.material as THREE.MeshBasicMaterial;
+      const ringMat = rp.ring.material as MeshBasicMaterial;
       ringMat.opacity = ring.opacity * look.ring;
       rp.ring.visible = ringMat.opacity > 0.01;
       rp.ring.scale.setScalar(ring.scale);
@@ -220,8 +220,8 @@ export const powerModule: WorldModule = {
       if (look.sparks) {
         const at = r.props.panel ?? { x: r.x, y: 1.6, z: r.z - r.d / 2 + 0.35 };
         stepSparks(rp.pool, at, dt, Math.random);
-        (rp.sparks.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-        (rp.sparks.material as THREE.PointsMaterial).opacity = look.out;
+        (rp.sparks.geometry.attributes.position as BufferAttribute).needsUpdate = true;
+        (rp.sparks.material as PointsMaterial).opacity = look.out;
       }
     }
   },
@@ -236,10 +236,10 @@ export const powerModule: WorldModule = {
         r.group.remove(rp.ring);
       }
       rp.ring.geometry.dispose();
-      (rp.ring.material as THREE.Material).dispose();
+      (rp.ring.material as Material).dispose();
       ctx.scene.remove(rp.sparks);
       rp.sparks.geometry.dispose();
-      (rp.sparks.material as THREE.Material).dispose();
+      (rp.sparks.material as Material).dispose();
       rp.wire.dispose();
     }
     states.delete(ctx);

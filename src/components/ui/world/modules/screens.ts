@@ -4,7 +4,7 @@
  * The office desks' monitors are bars and a line (idle / working); the office TV is a calm summary of the real counts. Repainted at ≈12 fps, only while the world is drawing, the tab is open and a slot of the texture is on screen (under reduced motion: once per change).
  * Slots are read every frame (other lanes add them after `init`). The textures and the materials made here are disposed with the world.
  */
-import * as THREE from "three";
+import { CanvasTexture, Frustum, Matrix4, Mesh, MeshBasicMaterial } from "three";
 import { canvasTexture, fontFace } from "../draw";
 import { SCREEN_H, SCREEN_W, frameClock, homeColor, homeMode, mustPaint, officeSummary, roomScreen } from "../screens/logic";
 import { paintHome, paintMode, paintTv, type PaintOpts } from "../screens/paint";
@@ -13,9 +13,9 @@ import type { ScreenSlot, WorldContext, WorldModule } from "../types";
 interface Face {
   canvas: HTMLCanvasElement;
   g: CanvasRenderingContext2D;
-  tex: THREE.CanvasTexture;
+  tex: CanvasTexture;
   /** the slots wearing this texture */
-  meshes: Set<THREE.Mesh>;
+  meshes: Set<Mesh>;
   /** what was painted last (a repaint under reduced motion waits for this to change) */
   last?: string;
   /** painted at least once */
@@ -25,14 +25,14 @@ interface Bound {
   face: Face;
   /** the material was ours (made here) and not another lane's */
   own: boolean;
-  mat: THREE.MeshBasicMaterial;
+  mat: MeshBasicMaterial;
 }
 
 const faces = new Map<string, Face>();
-const bound = new Map<THREE.Mesh, Bound>();
+const bound = new Map<Mesh, Bound>();
 let acc = 0;
-const frustum = new THREE.Frustum();
-const pv = new THREE.Matrix4();
+const frustum = new Frustum();
+const pv = new Matrix4();
 
 function faceOf(id: string): Face {
   let f = faces.get(id);
@@ -53,8 +53,8 @@ function bind(slot: ScreenSlot, f: Face): void {
   if (have?.face === f) return;
   if (have) unbind(mesh);
   const cur = mesh.material;
-  const isBasic = !Array.isArray(cur) && (cur as THREE.MeshBasicMaterial).isMeshBasicMaterial;
-  const mat = isBasic ? (cur as THREE.MeshBasicMaterial) : new THREE.MeshBasicMaterial();
+  const isBasic = !Array.isArray(cur) && (cur as MeshBasicMaterial).isMeshBasicMaterial;
+  const mat = isBasic ? (cur as MeshBasicMaterial) : new MeshBasicMaterial();
   if (!isBasic) mesh.material = mat;
   mat.map = f.tex;
   mat.color.set("#ffffff");
@@ -64,7 +64,7 @@ function bind(slot: ScreenSlot, f: Face): void {
   bound.set(mesh, { face: f, own: !isBasic, mat });
 }
 
-function unbind(mesh: THREE.Mesh): void {
+function unbind(mesh: Mesh): void {
   const b = bound.get(mesh);
   if (!b) return;
   b.face.meshes.delete(mesh);

@@ -2,7 +2,7 @@
  * LANE W1-scene-env — a room for every system: floor, walls, brand panel, the room's own desk with its monitor (a `ScreenSlot` of kind `desk`), a plant, the angled sign (name, and the logo or the icon: repaint when `state.systems[].logoUrl` changes), a hit box
  * (`userData.room`). Fills `ctx.rooms[key]` (the `RoomHandle`; `props` starts empty — the props lane fills it). The sign says «⚡ انقطعت الوصلة» / «✓ رجعت الوصلة» from `roomPhase`, repainted only when the mode changes.
  */
-import * as THREE from "three";
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry } from "three";
 import { U, wx, wz } from "@/core/world-map";
 import { roomPhase } from "@/core/world-state";
 import { mixHex, mat, rbox } from "../draw";
@@ -19,7 +19,7 @@ function build(ctx: WorldContext, s: WorldSystemView): RoomHandle | null {
   const r = ctx.layout.rooms[s.key];
   if (!r) return null;
   const col = s.color;
-  const g = new THREE.Group();
+  const g = new Group();
   g.name = `room:${s.key}`;
   const x = wx(r.x + r.w / 2);
   const z = wz(r.y + r.h / 2);
@@ -33,7 +33,7 @@ function build(ctx: WorldContext, s: WorldSystemView): RoomHandle | null {
   g.add(rbox(w, 1.7, 0.2, 0.08, wall, x, 1.2, z - d / 2 + 0.1));
   g.add(rbox(0.2, 1.7, d * 0.62, 0.08, wall, x - w / 2 + 0.1, 1.2, z - d / 2 + d * 0.31));
   g.add(rbox(0.2, 1.7, d * 0.62, 0.08, wall, x + w / 2 - 0.1, 1.2, z - d / 2 + d * 0.31));
-  const brandMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.15, roughness: 0.3 });
+  const brandMat = new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.15, roughness: 0.3 });
   g.add(rbox(w * 0.42, 0.9, 0.04, 0.02, brandMat, x - 0.1, 1.35, z - d / 2 + 0.22));
 
   // the room's own desk and its monitor (the screens lane paints it), and a plant
@@ -41,14 +41,14 @@ function build(ctx: WorldContext, s: WorldSystemView): RoomHandle | null {
   plant(g, x - w / 2 + 0.6, z - d / 2 + 0.6, 1);
 
   // the angled sign over the back wall
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.17), new THREE.MeshBasicMaterial({ transparent: true }));
+  const sign = new Mesh(new PlaneGeometry(4, 1.17), new MeshBasicMaterial({ transparent: true }));
   sign.name = "sign";
   sign.position.set(x - 0.2, 2.55, z - d / 2 + 0.25);
   sign.rotation.x = -0.45;
   g.add(sign);
 
   // the tap target of the whole room
-  const hit = new THREE.Mesh(new THREE.BoxGeometry(w, 2, d), new THREE.MeshBasicMaterial({ visible: false }));
+  const hit = new Mesh(new BoxGeometry(w, 2, d), new MeshBasicMaterial({ visible: false }));
   hit.position.set(x, 1, z);
   hit.userData = { room: s.key };
   g.add(hit);

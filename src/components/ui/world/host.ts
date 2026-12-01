@@ -1,7 +1,7 @@
 /**
  * WORLD · Phase 0 — THE HOST: builds the context, runs the modules (`modules/index.ts`) and the walkers (`characters/driver.ts`), draws, and cleans up. It draws nothing itself. Owned by Phase 0 only.
  */
-import * as THREE from "three";
+import { Material, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import { mapLayout, sectionsFor } from "@/core/world-map";
 import type { WorldSnapshot } from "@/core/world";
 import { ASSETS } from "./assets";
@@ -26,12 +26,12 @@ export class WorldHost {
   private driver: ReturnType<typeof createDriver>;
 
   constructor(opts: WorldOptions, state: WorldSnapshot) {
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    const renderer = new WebGLRenderer({ antialias: true, alpha: false });
     this.ctx = {
       opts,
       renderer,
-      scene: new THREE.Scene(),
-      camera: new THREE.PerspectiveCamera(34, 1, 0.5, 300),
+      scene: new Scene(),
+      camera: new PerspectiveCamera(34, 1, 0.5, 300),
       layout: mapLayout(sectionsFor(state.systems.map((s) => s.key))),
       state,
       rooms: {},
@@ -172,11 +172,11 @@ export class WorldHost {
     this.driver.dispose();
     for (const m of [...MODULES].reverse()) if (this.inited.has(m)) m.dispose?.(ctx);
     ctx.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
+      const m = o as Mesh;
       m.geometry?.dispose?.();
-      const mt = m.material as THREE.Material | THREE.Material[] | undefined;
+      const mt = m.material as Material | Material[] | undefined;
       (Array.isArray(mt) ? mt : mt ? [mt] : []).forEach((x) => {
-        (x as THREE.MeshBasicMaterial).map?.dispose?.();
+        (x as MeshBasicMaterial).map?.dispose?.();
         x.dispose();
       });
     });

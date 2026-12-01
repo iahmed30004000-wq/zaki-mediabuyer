@@ -7,10 +7,13 @@ import type { WorldDeskView, WorldSnapshot } from "@/core/world";
 import { mapLayout, sectionsFor } from "@/core/world-map";
 import type { CharacterFactory, CharacterRig, WorldContext } from "@/components/ui/world/types";
 
-const h = vi.hoisted(() => ({ gates: new Map<string, (rig: unknown) => void>(), failing: new Set<string>(), built: [] as string[] }));
+const h = vi.hoisted(() => ({ gates: new Map<string, (rig: unknown) => void>(), failing: new Set<string>(), built: [] as string[], warmed: [] as string[] }));
 
 vi.mock("@/components/ui/world/characters/nametag", () => ({
   makeNameTag: async () => ({ sprite: new (await import("three")).Sprite(), refresh: async () => {}, dispose() {} }),
+}));
+vi.mock("@/components/ui/world/characters/gltf/files", () => ({
+  warmFiles: (urls: string[]) => h.warmed.push(...urls),
 }));
 vi.mock("@/components/ui/world/characters/bubble", () => ({
   makeBubble: () => ({ sprite: new THREE.Sprite(), set() {}, dispose() {} }),
@@ -52,6 +55,7 @@ function world(desks: WorldDeskView[]): { ctx: WorldContext; set(d: WorldDeskVie
     scene: new THREE.Scene(),
     layout: mapLayout(sectionsFor([])),
     state: snap(desks),
+    assets: { models: {}, chars: {} },
     chars: {},
     hits: [],
     time: 0,
@@ -63,6 +67,7 @@ beforeEach(() => {
   h.gates.clear();
   h.failing.clear();
   h.built.length = 0;
+  h.warmed.length = 0;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -82,8 +87,10 @@ describe("driver · placeholders and one-by-one arrival", () => {
     // no model and no picture is asked for yet: not in this turn, and not a while later either
     await new Promise((r) => setTimeout(r, 30));
     expect(h.built).toEqual([]);
-    // the first frame is out: now they are asked for — two at a time, never all at once
+    expect(h.warmed).toEqual([]);
+    // the first frame is out: now they are asked for — two at a time, never all at once; the model files are warmed in the same breath, the owner's first
     d.release();
+    expect(h.warmed.length).toBeGreaterThan(0);
     await vi.waitFor(() => expect(h.built.length).toBe(2));
     await new Promise((r) => setTimeout(r, 30));
     expect(h.built).toHaveLength(2);

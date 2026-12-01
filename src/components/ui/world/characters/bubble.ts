@@ -2,14 +2,14 @@
  * LANE W2-billboard-chars — the bubble over a character's head (`w3Bubble` of the mockup): the piece's icon while he works, amber while he waits, red «مسكّر!» at a shut door. Used by both character factories (the 3D one imports `makeBubble` from here).
  * The sprite stays the same object; `set` is called every frame with the pose's bubble and repaints only when what it shows changed.
  */
-import * as THREE from "three";
+import { Sprite } from "three";
 import { svgImage, textSprite } from "../draw";
 import type { Pose } from "../types";
 import { bubbleSpec, tintSvg } from "./billboard/logic";
 import { adoptSprite, disposeSprite, newPillSprite } from "./billboard/sprite";
 
 export interface Bubble {
-  sprite: THREE.Sprite;
+  sprite: Sprite;
   /** set from the pose each frame; repaints only when what it shows changed */
   set(bubble: Pose["bubble"], iconSvg: (name: string) => string): void;
   /** frees the texture (optional for callers: the host frees what is in the scene when it ends) */

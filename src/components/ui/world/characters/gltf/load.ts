@@ -3,18 +3,19 @@
  * counts as failed (its desks keep their placeholder; it is asked for again later). Geometry and textures belong to the cache; a rig clones its skeleton and materials, and gives the cache back when it is disposed
  * (the last one out frees the GPU buffers).
  */
-import * as THREE from "three";
+import { AnimationClip, Box3, Group, Material, Mesh, Texture } from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { WorldContext } from "../../types";
 import { LOAD_TIMEOUT_MS } from "../../loading";
 import { breathe, timed } from "../../pace";
+import { takeFile } from "./files";
 import { modelUrl } from "./look";
 
 export interface LoadedModel {
   name: string;
-  scene: THREE.Group;
-  animations: THREE.AnimationClip[];
+  scene: Group;
+  animations: AnimationClip[];
   /** the height of the model as it was made (the rig scales it to the drawn height) */
   h: number;
   users: number;
@@ -62,15 +63,11 @@ function ensure(ctx: WorldContext, name: string): Promise<LoadedModel | null> | 
       if (cache.get(name) === mine) cache.delete(name);
       return null;
     };
-    // asked for at LOW priority (T2b): the line is for the page first; the bytes are read here and handed to the loader
-    const load = fetch(url, { priority: "low", credentials: "same-origin" })
-      .then((r) => {
-        if (!r.ok) throw new Error(`${url}: ${r.status}`);
-        return r.arrayBuffer();
-      })
+    // the bytes come from `files.ts`: the driver started the request (at LOW priority) when the first frame was out, together with the request for this very code
+    const load = takeFile(url)
       .then((buf) => parseInTurn(buf))
       .then((g): LoadedModel | null => {
-        const b = new THREE.Box3().setFromObject(g.scene);
+        const b = new Box3().setFromObject(g.scene);
         return { name, scene: g.scene, animations: g.animations, h: b.max.y - b.min.y || 1, users: 0 };
       })
       .catch(fail);
@@ -99,49 +96,17 @@ export function acquireModel(ctx: WorldContext, name: string): Promise<LoadedMod
   });
 }
 
-/**
- * How many model files are on the line at once while they are being warmed (T2b). Downloading costs the main thread nothing (the parse does, and that is done one file at a time, above); several files at once finish together at the speed of the line, one or two at a time
- * would add a main-thread round trip between every pair, which on a busy page is what the first one waits for. The first four go at once, in the owner-first order.
- */
-export const WARM_PARALLEL = 4;
-const warming = new WeakMap<WorldContext, { queue: string[]; active: number }>();
-
-/**
- * Asks for the model files the people will need, in the order they are given, `WARM_PARALLEL` at a time (the next starts when one has come). Nothing is built; a desk that needs a file that has not started yet simply starts it itself (`acquireModel`).
- */
-export function warmModels(ctx: WorldContext, names: readonly string[]): void {
-  let st = warming.get(ctx);
-  if (!st) warming.set(ctx, (st = { queue: [], active: 0 }));
-  const state = st;
-  for (const n of names) if (!state.queue.includes(n)) state.queue.push(n);
-  const next = (): void => {
-    while (state.active < WARM_PARALLEL) {
-      const name = state.queue.shift();
-      if (name === undefined) return;
-      if (cacheOf(ctx).has(name)) continue;
-      const p = ensure(ctx, name);
-      if (!p) continue;
-      state.active++;
-      void p.finally(() => {
-        state.active--;
-        next();
-      });
-    }
-  };
-  next();
-}
-
 /** Gives the model back; the last user frees its geometry and textures and drops it from the cache. */
 export function releaseModel(ctx: WorldContext, m: LoadedModel): void {
   m.users--;
   if (m.users > 0) return;
   cacheOf(ctx).delete(m.name);
   m.scene.traverse((o) => {
-    const mesh = o as THREE.Mesh;
+    const mesh = o as Mesh;
     mesh.geometry?.dispose();
-    const mt = mesh.material as THREE.Material | THREE.Material[] | undefined;
+    const mt = mesh.material as Material | Material[] | undefined;
     for (const x of Array.isArray(mt) ? mt : mt ? [mt] : []) {
-      for (const v of Object.values(x)) if (v instanceof THREE.Texture) v.dispose();
+      for (const v of Object.values(x)) if (v instanceof Texture) v.dispose();
       x.dispose();
     }
   });
