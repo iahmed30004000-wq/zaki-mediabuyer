@@ -122,20 +122,26 @@ The 3D map is not frozen (software GL, a few frames' difference: the name tags a
 
 The harness now also taps again every 400 ms when a tap came before the page could answer (a person would), and prints the page's errors (none in these runs); the numbers of `page-load-baseline.*` / `page-load-after-js.*` were taken with a single tap (their taps all answered).
 
-## FINAL — before S4 → after S4a + S4b, all four tabs (slow phone: 390×844 @2, 1.6 Mbps / 150 ms, CPU × 4, service worker blocked, production build, real login, median of 3)
+## FINAL — before S4 → main after S4a (#175) and S4b (#177) were merged (and S5's colour fix: it also took the duplicate icon ids out of the document), all four tabs
+
+Slow phone: 390×844 @2, 1.6 Mbps / 150 ms, CPU × 4, service worker blocked, production build of origin/main (538ee67), throwaway Postgres, real login, median of 3 (`page-load-baseline.*` → `page-load-final.*`; in between, `page-load-after-js.*` after S4a and `page-load-after-fonts.*` on S4b's branch before the rebase: 3 → 2 steps, same direction).
 
 | | /office | /tasks | /rules | /dashboard |
 |---|---|---|---|---|
-| FCP (ms) | 1564 → **956** | 1436 → **848** | 1520 → **1044** | 1448 → **968** |
-| LCP (ms; the element) | 1564 → 1624 (the poster; 3D map as before) | 1436 → **884** (h1 → first text) | 1520 → 1468 | 1448 → **968** |
-| hydrated (ms) | 4623 → **2997** | 4185 → **2492** | 4206 → **3439** | 4123 → **3252** |
-| interactive: first «＋» tap answered (ms) | 4975 → **3215** | 4382 → **2712** | 4407 → **3615** | 4422 → **3707** |
-| JS before hydration (KB gz / files) | 401 / 27 → **324 / 23** | 328 / 25 → **236 / 19** | 341 / 24 → **266 / 20** | 368 / 26 → **238 / 18** |
+| FCP (ms) | 1564 → **1068** | 1436 → **780** | 1520 → **916** | 1448 → **1092** |
+| LCP (ms) | 1564 → **1068** | 1436 → **780** | 1520 → **916** | 1448 → **1092** |
+| hydrated: the bar answers (ms) | 4623 → **2844** | 4185 → **2392** | 4206 → **3292** | 4123 → **3243** |
+| interactive: first «＋» tap answered (ms) | 4975 → **3038** | 4382 → **2581** | 4407 → **3495** | 4422 → **3676** |
+| JS before hydration (KB gz / files) | 401 / 27 → **325 / 23** | 328 / 25 → **236 / 19** | 341 / 24 → **266 / 20** | 368 / 26 → **223 / 17** |
 | fonts (files / KB) | 12 / 315 → **4 / 119** | 12 / 315 → **2 / 73** | 12 / 315 → **10 / 264** | 12 / 315 → **10 / 264** |
-| main thread busy until hydrated (ms) | 677 → **474** | 513 → **468** | 568 → **423** | 647 → **376** |
-| TBT-like (ms) | 388 → **294** | 297 → **274** | 284 → **228** | 391 → **85** |
-| all bytes of the visit (KB) | 1512 → **1235** | 770 → **432** | 785 → **655** | 795 → **663** |
+| main thread busy until hydrated (ms) | 677 → **525** | 513 → **433** | 568 → **466** | 647 → **369** |
+| TBT-like (ms) | 388 → **248** | 297 → **257** | 284 → **223** | 391 → **100** |
+| document (KB gz) | 89 → **58** | 76 → **45** | 79 → **48** | 54 → **53** |
+| all bytes of the visit (KB) | 1512 → **1206** | 770 → **403** | 785 → **627** | 795 → **663** |
+| CLS | 0 → **0.001** | 0 → **0.001** | 0.006 → **0.006** | 0.001 → **0.002** |
 
-/office: poster 1564 → 1624 ms (the same picture, painted with the first paint) · **first 3D frame 8800 → 7258 ms (−1.5 s)** · **full cast (13/13) 12577 → 11166 ms (−1.4 s)**. `/tasks?v=timeline` follows `/tasks` (hydrated 4192 → 2549, fonts 12 → 2).
+/office: poster 1564 → 1068 ms (the same picture, painted with the first paint) · **first 3D frame 8800 → 6840 ms** · **full cast (13/13) 12577 → 10162 ms**. `/tasks?v=timeline`: hydrated 4192 → 2373, fonts 12 → 2 files.
 
-What is left: the office's first 3D frame is now bound by the line (≈ 1.2 MB at 1.6 Mbps = 6 s): 324 KB of scripts, the 3D engine (≈ 280 KB) and the people's model files; `/rules` and `/dashboard` still carry the site's own faces (Plex 400/600/700 + Changa: they are drawn in them) and 266 / 238 KB of scripts. A real phone over 4G, not this emulation, is what remains to be measured (GAPS).
+The LCP of the lego screens is now their first text (the fonts no longer queue before it); the office's is still the poster. No page error in any run.
+
+What is left: the office's first 3D frame is bound by the line (≈ 1.2 MB at 1.6 Mbps = 6 s): ≈ 325 KB of scripts, the 3D engine (≈ 280 KB) and the people's model files. `/rules` and `/dashboard` still carry the site's own faces (Plex 400/600/700 + Changa: text on them is drawn in them) and 266 / 223 KB of scripts. A real phone over 4G, not this emulation, is what remains to be measured (docs/lego/GAPS.md).
