@@ -13,6 +13,7 @@ import { dueState } from "./tasks";
 import { dayLine, missedMoments, workdayBounds, type LineJob, type LineRun, type MissedMoment } from "./timeline";
 import type { NodeStates, WfGraph } from "./workflow";
 import { jobStanding } from "./alert-digest";
+import { waitingOn as ownerWaitOn } from "./owner-wait";
 
 // ───────────────────────────── the rows the loaders hand in ─────────────────────────────
 
@@ -81,14 +82,14 @@ export function whoIs(key: string | null | undefined, names: Names): string {
 
 // ───────────────────────────── one run, said in the owner's words ─────────────────────────────
 
-/** What a waiting run waits on: a decision of the owner (a step on «approval»), or a step that needs somebody. */
-export function waitingOn(run: Pick<ViewRun, "status" | "nodeStates">): "approval" | "step" | null {
-  if (run.status !== "waiting") return null;
-  return Object.values(run.nodeStates ?? {}).some((s) => s.status === "approval") ? "approval" : "step";
+/** What a waiting run waits on: the owner (a step logged as «approval», or the step it stands at is an approval step of the drawing — src/core/owner-wait.ts) or a step that needs somebody. */
+export function waitingOn(run: Pick<ViewRun, "status" | "nodeStates">, graph?: Pick<WfGraph, "nodes" | "edges"> | null): "approval" | "step" | null {
+  const on = ownerWaitOn(run, graph);
+  return on === "owner" ? "approval" : on;
 }
 
 /** The word state of a run — the ONE word the screens use (docs/rebuild-v6/03-look.md §9). */
-export const stateOfRun = (run: Pick<ViewRun, "status" | "nodeStates">): WordState => runWordState(run.status, waitingOn(run));
+export const stateOfRun = (run: Pick<ViewRun, "status" | "nodeStates">, graph?: Pick<WfGraph, "nodes" | "edges"> | null): WordState => runWordState(run.status, waitingOn(run, graph));
 
 /** The lamps of a run's steps, in the order they run: what the light strip draws. A step the site inferred carries the mark, and the strip draws it without a halo. */
 export function stripOf(job: Pick<ViewJob, "graph">, run: Pick<ViewRun, "nodeStates"> | null): StripStep[] {
@@ -238,7 +239,7 @@ export function isSuperseded(run: ViewRun, runs: readonly ViewRun[]): boolean {
 }
 
 function cardOf(job: ViewJob, run: ViewRun, names: Names, now: Date, more = 0): NowCard {
-  const state = stateOfRun(run);
+  const state = stateOfRun(run, job.graph);
   const who = run.assignee ?? run.doneBy ?? job.assigneeKey;
   // a missed moment nobody wrote a run for (`runOfMoment`) has no run page and nothing to dismiss: its card opens the task, and offers «شغّلها هلق» only
   const slot = run.id.startsWith("slot:");
@@ -477,7 +478,7 @@ export function buildDayBoard(input: BoardInput): DayBoardData {
     const job = jobOf.get(d.jobKey);
     if (!job) continue;
     const run = d.runId ? runOf.get(d.runId) : undefined;
-    const state: WordState = run ? stateOfRun(run) : d.state === "missed" ? "missed" : d.state === "coming" ? "next" : "next";
+    const state: WordState = run ? stateOfRun(run, job.graph) : d.state === "missed" ? "missed" : d.state === "coming" ? "next" : "next";
     // a finished or running run says what it did; a stuck one says why; a missed slot says nothing came; a moment yet to come says nothing
     const text = run ? (state === "done" ? oneLine(run.summary) : state === "skipped" ? null : sentenceOf(job, run, names, now)) : state === "missed" ? "ما وصل أي تسجيل" : null;
     rows.push({
@@ -596,7 +597,7 @@ export function buildAll(input: AllInput): AllGroup[] {
       kindLabel: ALL_KIND_AR[kind],
       enabled: j.enabled,
       lamp: last ? runLamp(last) : "off",
-      word: last ? stateOfRun(last) : null,
+      word: last ? stateOfRun(last, j.graph) : null,
       domain: j.domain,
       href: jobHref(j.key),
       mode: j.mode ?? "viewer",

@@ -7,8 +7,9 @@
  * detail ever gets in: only the name of the job, a time and a count.
  */
 import { waitingText } from "./handoff";
+import { OWNER_WAIT_WORD } from "./owner-wait";
 
-export const RUN_EVENTS = ["run.missed", "run.lost", "run.stuck", "run.failed", "run.done"] as const;
+export const RUN_EVENTS = ["run.missed", "run.lost", "run.stuck", "run.owner_wait", "run.failed", "run.done"] as const;
 /** The events the engine knows by name; the others (stock · report · backup · worker · sync · approval · agent) are wired by the phases that own them. */
 export const EVENT_KINDS = [...RUN_EVENTS, "approval.new", "stock.red", "stock.orange", "report.morning", "agent.silent", "backup.failed", "worker.down", "sync.failed"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
@@ -19,6 +20,8 @@ export const NOTIFY_FLAG: Record<RunEventKind, "missed" | "stuck" | "failed" | "
   "run.missed": "missed",
   "run.lost": "failed",
   "run.stuck": "stuck",
+  /** T6 · D157: a run that waits on the owner is switched on and off with the job's «واقفة» — it is the same wish, said in the hourly digest */
+  "run.owner_wait": "stuck",
   "run.failed": "failed",
   "run.done": "done",
 };
@@ -96,6 +99,9 @@ export function runEventRow(f: RunEventFacts): EventRow {
         href,
         key,
       };
+    case "run.owner_wait":
+      // T6 · D157: not a fault — the owner has to press; it only ever goes out inside the hourly digest (src/core/alert-digest.ts)
+      return { urgency: "yellow", title: titleOf(f.jobName, OWNER_WAIT_WORD), body: cut(`بانتظار موافقتك ${waitingText(f.minutes ?? 0)}. اضغط تشوف شو بدها.`, 200), href, key };
     case "run.failed":
       return { urgency: "orange", title: titleOf(f.jobName, "فشلت"), body: cut(`${f.detail ? `${f.detail}. ` : ""}اضغط تشوف الخطوة اللي وقفت وتعيدها.`, 200), href, key };
     case "run.done":

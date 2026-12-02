@@ -13,7 +13,8 @@ import { WATCH_LOOKBACK_H, countActions, watchFloor, watchPlan, type WatchAction
 import { slotRef } from "@/core/slot-for";
 import { queueAssignee } from "@/core/handoff";
 import { WATCHDOG_SINCE_KEY, WATCHDOG_TICK_KEY } from "@/core/health";
-import type { NodeStates } from "@/core/workflow";
+import { waitsOnOwner } from "@/core/owner-wait";
+import { GraphSchema, type NodeStates } from "@/core/workflow";
 import type { Prisma } from "@prisma/client";
 import { audit, type Actor } from "@/server/audit";
 import { db } from "@/server/db";
@@ -70,9 +71,15 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   const links = await loadAgentLinks(wfs.filter((w) => w.enabled && !w.finishedAt && !w.mergedInto && !isEngineJob(w) && w.wake !== "site_run" && !w.recipe && w.assigneeKey).map((w) => w.assigneeKey!));
   const toldRows = [...links.values()].some((l) => !l.linked) ? await db.notification.findMany({ where: { audience: "owner", key: { startsWith: "agent.unlinked:" } }, select: { key: true } }) : [];
   const seen = new Set<string>();
+  const graphs = new Map(wfs.map((w) => [w.id, GraphSchema.safeParse(w.graph)]));
   const runs = [...live, ...ancient, ...ranOnce]
     .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), ids.has(r.workflowId))))
-    .map((r) => ({ id: r.id, jobKey: ids.get(r.workflowId)!, ref: r.ref, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, updatedAt: r.updatedAt }));
+    .map((r) => {
+      // T6 · D157: a run that waits on the owner's approval is not «واقفة» (src/core/owner-wait.ts) — the drawing the run began with is the job's own, which is what is read here
+      const g = graphs.get(r.workflowId);
+      const owner = r.status === "waiting" && waitsOnOwner({ status: r.status, nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} }, g?.success ? g.data : null);
+      return { id: r.id, jobKey: ids.get(r.workflowId)!, ref: r.ref, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, updatedAt: r.updatedAt, ...(owner ? { waitsOnOwner: true } : {}) };
+    });
   return {
     since,
     toldUnlinked: toldRows.map((r) => (r.key ?? "").slice("agent.unlinked:".length)),
@@ -254,6 +261,16 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           if (!r.created) { skip(); continue; }
           await audit(ACTOR, "agent.unlinked", { type: "actor", id: actor.key }, { after: { why: link.why, jobs: a.jobs } });
           done("unlinked");
+          break;
+        }
+        case "owner_wait": {
+          // T6 · D157: the owner is the one who has to press — told once per run as «بانتظار المالك», and only ever inside the hourly digest
+          const run = await db.workflowRun.findUnique({ where: { id: a.runId } });
+          const wf = run ? await db.workflow.findFirst({ where: { id: run.workflowId } }) : null;
+          if (!run || !wf || run.status !== "waiting") { skip(); continue; }
+          const e = await emit({ kind: "run.owner_wait", runId: run.id, jobKey: wf.key, jobName: wf.name, scheduledFor: run.scheduledFor, minutes: a.minutes, who: null }, wf.notifyOn);
+          if (!e.written) { skip(); continue; }
+          done("owner_wait");
           break;
         }
         case "stuck": {

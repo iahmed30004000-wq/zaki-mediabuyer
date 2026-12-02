@@ -11,11 +11,15 @@
  *
  * Nothing here reads a database or a clock but the `now` it is given, and nothing here sends anything.
  */
+import { OWNER_WAIT_WORD } from "./owner-wait";
+
 /** One digest an hour at most. */
 export const DIGEST_EVERY_MS = 3_600_000;
 
 /** The kinds of notice the digest swallows, and which of its two lines each one counts in. */
-export const DIGEST_GROUP: Readonly<Record<string, "no_log" | "failed">> = {
+export const DIGEST_GROUP: Readonly<Record<string, "no_log" | "failed" | "owner">> = {
+  /** T6 · D157: a run that waits on the owner's approval — never a message of its own, only a line of the digest */
+  "run.owner_wait": "owner",
   "run.missed": "no_log",
   "run.failed": "failed",
   "run.lost": "failed",
@@ -106,7 +110,7 @@ export interface DigestItem {
   title: string;
 }
 
-const VERB_TAIL = /\s+(فاتت|فشلت|انقطعت)(\s+\d{1,2}:\d{2})?$/;
+const VERB_TAIL = /\s+(فاتت|فشلت|انقطعت|بانتظار المالك)(\s+\d{1,2}:\d{2})?$/;
 /** The job's name out of a title built by `titleOf` («<name> <verb> [hh:mm]»). */
 export const jobNameOf = (title: string): string => title.replace(VERB_TAIL, "").trim() || title.trim();
 
@@ -117,6 +121,8 @@ export interface Digest {
   noLog: number;
   /** distinct jobs that failed */
   failed: number;
+  /** distinct jobs that wait on the owner (T6 · D157) */
+  owner: number;
 }
 
 const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, Math.max(1, n - 1)).trimEnd()}…`);
@@ -128,15 +134,19 @@ const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, Math.ma
 export function buildDigest(items: readonly DigestItem[]): Digest {
   const noLog = new Map<string, number>();
   const failed = new Map<string, number>();
+  const owner = new Map<string, number>();
   for (const it of items) {
     const g = it.kind ? DIGEST_GROUP[it.kind] : undefined;
     if (!g) continue;
     const id = it.href || it.title;
-    const map = g === "no_log" ? noLog : failed;
+    const map = g === "no_log" ? noLog : g === "owner" ? owner : failed;
     map.set(id, (map.get(id) ?? 0) + 1);
   }
   // a job that failed is told as failed only: the failure is the news, the earlier «no log» was the same trouble before it was known
-  for (const id of failed.keys()) noLog.delete(id);
+  for (const id of failed.keys()) {
+    noLog.delete(id);
+    owner.delete(id);
+  }
   const name = new Map<string, string>();
   for (const it of items) name.set(it.href || it.title, jobNameOf(it.title));
   const line = (m: Map<string, number>, label: string) => {
@@ -148,9 +158,10 @@ export function buildDigest(items: readonly DigestItem[]): Digest {
   const parts: string[] = [];
   if (noLog.size) parts.push(`${noLog.size} ما وصل تسجيلها`);
   if (failed.size) parts.push(`${failed.size} ${failed.size === 1 ? "فشلت" : "فشلوا"}`);
+  if (owner.size) parts.push(`${owner.size} ${OWNER_WAIT_WORD}`);
   const title = cut(parts.length ? parts.join(" · ") : "مهام بحاجة نظرة", 45);
-  const body = cut([line(noLog, "ما وصل تسجيلها"), line(failed, "فشلت")].filter(Boolean).join(". ") || "افتح الموقع وشوفها.", 200);
-  return { title, body, noLog: noLog.size, failed: failed.size };
+  const body = cut([line(noLog, "ما وصل تسجيلها"), line(failed, "فشلت"), line(owner, OWNER_WAIT_WORD)].filter(Boolean).join(". ") || "افتح الموقع وشوفها.", 200);
+  return { title, body, noLog: noLog.size, failed: failed.size, owner: owner.size };
 }
 
 // ───────────────────────────── the digest, as the dispatcher uses it ─────────────────────────────
@@ -161,7 +172,7 @@ export interface DigestRow extends DigestItem {
 
 /**
  * Of the rows that are due to go out, which ones form the digest and which go the usual way. When the hour has not passed, the digestible rows wait (they stay in
- * the bell, unsent, and are counted in the next digest); the others are not touched. A digest of ONE row is sent as that row (no «1 ما وصل تسجيلها» for a single job
+ * the bell, unsent, and are counted in the next digest); the others are not touched. A digest of ONE row is sent as that row (except a run that waits on the owner: that one is only ever a line of the digest) (no «1 ما وصل تسجيلها» for a single job
  * that is already named in its own title).
  */
 export function planDigest<T extends DigestRow>(rows: readonly T[], lastAt: Date | null, now: Date): { digest: T[]; wait: T[]; plain: T[]; single: T | null } {
@@ -169,6 +180,7 @@ export function planDigest<T extends DigestRow>(rows: readonly T[], lastAt: Date
   const plain = rows.filter((r) => !isDigestKind(r.kind));
   if (!mine.length) return { digest: [], wait: [], plain, single: null };
   if (!digestDue(lastAt, now)) return { digest: [], wait: mine, plain, single: null };
-  if (mine.length === 1) return { digest: [], wait: [], plain, single: mine[0]! };
+  // a row that is only «بانتظار المالك» is never sent alone: it is a line of the digest, even when it is the only one (T6 · D157)
+  if (mine.length === 1 && DIGEST_GROUP[mine[0]!.kind ?? ""] !== "owner") return { digest: [], wait: [], plain, single: mine[0]! };
   return { digest: mine, wait: [], plain, single: null };
 }
