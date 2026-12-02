@@ -119,7 +119,7 @@ const TESTS: Record<string, Tester> = {
     if (!o) return { ok: false, message: "ملف الـService Account ناقص أو مش صحيح" };
     // 2) one fresh sign-in with it, then only READS of the folders (never a write, never a delete)
     forgetDriveToken();
-    const ids = [["مجلد المنتجات", process.env.DRIVE_PRODUCTS_FOLDER_ID], ["مجلد المكتبة", process.env.DRIVE_PRODUCTION_FOLDER_ID], ["مجلد الاستوديو", process.env.DRIVE_STUDIO_FOLDER_ID]].filter((x): x is [string, string] => !!x[1]?.trim());
+    const ids = [["مجلد المنتجات", process.env.DRIVE_PRODUCTS_FOLDER_ID], ["مجلد المكتبة", process.env.DRIVE_PRODUCTION_FOLDER_ID], ["مجلد الاستوديو", process.env.DRIVE_STUDIO_FOLDER_ID], ["ملف السجل", process.env.DRIVE_REGISTER_FILE_ID]].filter((x): x is [string, string] => !!x[1]?.trim());
     const checks = ids.length ? ids : ([["حساب درايف", "root"]] as [string, string][]);
     const done: string[] = [];
     for (const [label, id] of checks) {

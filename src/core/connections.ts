@@ -11,7 +11,7 @@ import { checkApiVersion, checkDatasetId, checkTestCode } from "./meta-values";
 import { checkN8nBase, checkWebhookList } from "./n8n-paths";
 import { checkHostList } from "./web-hosts";
 
-export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin" | "chatids" | "modelurl" | "modelurl_public" | "modelname" | "usd";
+export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin" | "chatids" | "modelurl" | "modelurl_public" | "modelname" | "usd" | "driveid";
 
 export interface ConnField {
   /** the environment variable it stands for (and the name it is stored under) */
@@ -56,6 +56,8 @@ export const ROWS: readonly ConnRow[] = [
       { name: "DRIVE_PRODUCTS_FOLDER_ID", label: "مجلد «المنتجات» (الوارد)", kind: "text", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345", hint: "معرّف المجلد من رابطه. مش سرّ." },
       { name: "DRIVE_PRODUCTION_FOLDER_ID", label: "مجلد مكتبة الفيديوهات", kind: "text", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345" },
       { name: "DRIVE_STUDIO_FOLDER_ID", label: "مجلد الاستوديو", kind: "text", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345" },
+      { name: "DRIVE_REGISTER_FILE_ID", label: "ملف سجلّك (اختياري)", kind: "driveid", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345", hint: "معرّف ملف السجل (CSV أو Sheet) من رابطه، إذا اسمه مش الاسم المعتاد. لازم مشارك مع إيميل الحساب. مش سرّ." },
+      { name: "STUDIO_URL_ALLOW", label: "مواقع تنزيل فيديوهات الاستوديو (اختياري)", kind: "hosts", example: "cdn.example.com", hint: "موقع بكل سطر، باسمه الكامل، https بس. إذا كتبت قائمة الموقع بينزّل من هدول بس؛ إذا تركتها فاضية بينزّل من أي موقع عام (أبداً من عنوان داخلي)." },
     ],
     testable: true,
   },
@@ -274,6 +276,9 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
       return checkModelName(v);
     case "usd":
       return checkUsdPer1k(v);
+    case "driveid":
+      if (!/^[A-Za-z0-9_-]{10,100}$/.test(v)) return { ok: false, error: "معرّف الملف حروف وأرقام وشرطة بس (الجزء الطويل من رابطه)" };
+      return { ok: true, value: v };
     case "text":
       if (!/^[A-Za-z0-9_.:\/-]{1,128}$/.test(v)) return { ok: false, error: "المعرّف حروف وأرقام ونقطة وشرطة بس" };
       return { ok: true, value: v };
