@@ -144,7 +144,7 @@ function stepRunnerLink(): SourceHealth {
   const c = siteConfigFrom(process.env);
   const label = "تنفيذ الخطوات من الموقع (n8n · HTTP)";
   if (!c.n8nBase || !c.n8nSecret) return { key: "stepRunner", label, state: "off", detail: "مش مربوط — بدّه عنوان n8n (https) وسرّه بإعدادات الخادم" };
-  if (!c.n8nPaths.length && !c.httpHosts.length) return { key: "stepRunner", label, state: "late", detail: "مربوط، بس ما في ولا هدف مسموح — ضيف قائمة الأهداف المسموحة بإعدادات الخادم" };
+  if (!c.n8nPaths.length && !c.httpHosts.length) return { key: "stepRunner", label, state: "late", detail: "مربوط، بس ما في ولا هدف مسموح — ضيف المواقع المسموحة من «الإعدادات ← الربط ← الويب»" };
   return { key: "stepRunner", label, state: "ok", detail: `موصول — ${c.n8nPaths.length} webhook و${c.httpHosts.length} موقع مسموح` };
 }
 

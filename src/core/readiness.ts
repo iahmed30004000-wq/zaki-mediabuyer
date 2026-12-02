@@ -42,6 +42,7 @@ export const INTEGRATIONS: Integration[] = [
   { key: "workspace", label: "Zaki Workspace — مهام الفريق", needs: [["WORKSPACE_BASE_URL"], ["WORKSPACE_API_TOKEN"]], writes: true, jobs: ["workspace.sync"], probe: "workspace", why: "دفع مهام الأشخاص وسحب «خلص»" },
   { key: "n8n", label: "n8n (تنفيذ الخطوات)", needs: [["N8N_BASE_URL"], ["N8N_WEBHOOK_SECRET"]], writes: true, jobs: [], probe: "n8n", why: "زر «من الموقع» ومواعيد المهام" },
   { key: "n8nApi", label: "n8n (فحص الحالة)", needs: [["N8N_BASE_URL"], ["N8N_API_KEY"]], writes: false, jobs: [], probe: "none", why: "قراءة حالة الفلوهات" },
+  { key: "web", label: "الويب (المواقع المسموحة)", needs: [["STEP_HTTP_ALLOW"]], writes: false, jobs: [], probe: "none", why: "المواقع اللي الموقع بيقرا منها بمهامه — أي موقع مش بالقائمة ممنوع" },
   { key: "drive", label: "درايف — الوارد", needs: [["GOOGLE_SERVICE_ACCOUNT_JSON"], ["DRIVE_PRODUCTS_FOLDER_ID"]], writes: true, jobs: ["creative.intake"], why: "استلام الفيديوهات ونقلها (ولا حذف)" },
   { key: "driveLibrary", label: "درايف — مكتبة الفيديوهات", needs: [["GOOGLE_SERVICE_ACCOUNT_JSON"], ["DRIVE_PRODUCTION_FOLDER_ID"]], writes: false, jobs: ["drive.library"], why: "ربط كل فيديو بملفه وسيناريوه" },
   { key: "studioDrive", label: "درايف — الاستوديو", needs: [["GOOGLE_SERVICE_ACCOUNT_JSON"], ["DRIVE_STUDIO_FOLDER_ID"]], writes: false, jobs: ["creative.intake.studio"], why: "قراءة مجلد الاستوديو" },

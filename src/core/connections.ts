@@ -4,7 +4,9 @@
  * once (write-only, sealed). What has no such system — Meta's System User token, Google's service account file, an AI key — is entered the same way. Nothing here
  * ever sees a value's content beyond checking its shape.
  */
-export type FieldKind = "secret" | "file" | "text" | "url";
+import { checkHostList } from "./web-hosts";
+
+export type FieldKind = "secret" | "file" | "text" | "url" | "hosts";
 
 export interface ConnField {
   /** the environment variable it stands for (and the name it is stored under) */
@@ -79,6 +81,14 @@ export const ROWS: readonly ConnRow[] = [
       { name: "WORKSPACE_API_TOKEN", label: "توكن النظام", kind: "secret", hint: "من Workspace ← توكنات الأنظمة، نظام «الميديا باير». نفس المفتاح بينشر كروت المهام وبينقلها وبيقرا السجل وأرقام الناس. «اختبر الربط» بيقرا بس ولا بيعمل كرت." },
     ],
     testable: true,
+  },
+  {
+    key: "web",
+    title: "الويب — المواقع المسموحة",
+    kind: "internal",
+    fields: [{ name: "STEP_HTTP_ALLOW", label: "المواقع اللي الموقع بيقرا منها", kind: "hosts", example: "api.example.com", hint: "موقع بكل سطر، باسمه الكامل. https بس، وبلا نجمة وبلا أرقام. الموقع ما بيقرا من أي عنوان مش هون." }],
+    testable: false,
+    note: "الموقع ما بيقرا ولا بيبعت لأي موقع مش بهالقائمة، لا بتشغيل المهام ولا بالتجربة. بتضيف عنوان الموقع نفسه كغرض بنظام «الويب».",
   },
   {
     key: "firebase",
@@ -189,6 +199,10 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
       if (u.protocol !== "https:" && !local) return { ok: false, error: "العنوان لازم https" };
       if (u.username || u.password || u.search || u.hash) return { ok: false, error: "العنوان بلا مستخدم أو كلمة سر أو علامات" };
       return { ok: true, value: u.origin + u.pathname.replace(/\/+$/, "") };
+    }
+    case "hosts": {
+      const r = checkHostList(v);
+      return r.ok ? { ok: true, value: r.hosts.join(",") } : { ok: false, error: r.error };
     }
     case "text":
       if (!/^[A-Za-z0-9_.:\/-]{1,128}$/.test(v)) return { ok: false, error: "المعرّف حروف وأرقام ونقطة وشرطة بس" };
