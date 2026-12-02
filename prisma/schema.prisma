@@ -1198,6 +1198,21 @@ model Approval {
 }
 
 /// A non-blocking alert (🔴 · 🟠 · 🟡) for the owner or a person; it shows in اليوم and goes out on Telegram / the phone.
+/// T6 · D155: «واقفة» (and every run event) is told once per run — and a «واقفة» once per job slot. The row is written BEFORE the notice, so two passes of the clock
+/// (or two runs of the same slot) can never tell the owner the same thing twice. `slot` is the minute of the slot the run answers, only for the kinds told once per slot.
+model RunAlert {
+  id        String   @id @default(cuid())
+  /// run.stuck · run.missed · run.lost · run.failed · run.done
+  kind      String
+  runId     String
+  jobKey    String
+  slot      String?
+  createdAt DateTime @default(now())
+
+  @@unique([runId, kind])
+  @@unique([jobKey, slot, kind])
+}
+
 model Notification {
   id        String    @id @default(cuid())
   /// red · orange · yellow
