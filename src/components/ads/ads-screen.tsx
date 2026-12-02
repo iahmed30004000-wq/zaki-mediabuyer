@@ -1,4 +1,5 @@
 import { AdsView } from "@/components/ads/ads-view";
+import { SpendSourceLine } from "@/components/ads/spend-source-note";
 import { FxNotice } from "@/components/numbers/fx-notice";
 import { MarketSwitcher } from "@/components/numbers/market-switcher";
 import { isMarket } from "@/core/markets";
@@ -6,6 +7,7 @@ import type { Filters } from "@/core/ads-table";
 import { loadAdsTable } from "@/lib/ads-table";
 import { loadExperiments, loadLaunchOptions } from "@/lib/launch-view";
 import { productMarketViews } from "@/core/ads-model";
+import { loadSpendSource } from "@/lib/spend-source";
 import { loadDataset } from "@/lib/source";
 import { loadColumns } from "@/server/ads-prefs";
 import { currentCaller } from "@/server/auth";
@@ -36,6 +38,8 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
     loadColumns(caller && !caller.demo ? caller.id : null),
   ]);
 
+  const spendNote = await loadSpendSource(table.range).catch(() => null);
+
   const market = isMarket(searchParams.market) ? searchParams.market : null;
   // v6 · P11: «حسب المنتج» is a line per product AND market — a product in two markets is never folded into one
   const products = productMarketViews(ds)
@@ -53,6 +57,7 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
 
   return (
     <div className="space-y-4">
+      {spendNote ? <SpendSourceLine note={spendNote} /> : null}
       <FxNotice codes={table.missingRates ?? []} />
       {tab === "tests" ? <MarketSwitcher market={market} /> : null}
       <AdsView table={table} columns={columns} filters={filters} products={products} initialTab={tab} openId={searchParams.open} launchOptions={launchOptions} experiments={experiments.filter((e) => !market || e.market === market)} />
