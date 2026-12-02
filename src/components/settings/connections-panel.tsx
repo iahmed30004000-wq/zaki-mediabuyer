@@ -63,11 +63,14 @@ export function OmsBeatLine({ beat }: { beat: NonNullable<RowView["heartbeat"]> 
   );
 }
 
+/** a list is written one per line (it is stored comma-separated) */
+const isList = (k: string): boolean => k === "hosts" || k === "names";
+
 function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; onChanged: () => Promise<void> }) {
   const { toast } = useToast();
   const secret = f.kind === "secret" || f.kind === "file";
   // a list of sites is written one per line (it is stored comma-separated)
-  const [value, setValue] = useState(secret ? "" : f.kind === "hosts" ? (f.value ?? "").split(",").filter(Boolean).join("\n") : f.value ?? "");
+  const [value, setValue] = useState(secret ? "" : isList(f.kind) ? (f.value ?? "").split(",").filter(Boolean).join("\n") : f.value ?? "");
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   // a service-account file may be pasted too (kept in memory only until it is saved, then cleared; never shown back)
@@ -76,7 +79,7 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
   const canClear = f.source === "app";
 
   useEffect(() => {
-    if (!secret) setValue(f.kind === "hosts" ? (f.value ?? "").split(",").filter(Boolean).join("\n") : f.value ?? "");
+    if (!secret) setValue(isList(f.kind) ? (f.value ?? "").split(",").filter(Boolean).join("\n") : f.value ?? "");
   }, [f.value, f.kind, secret]);
 
   async function save(raw: string) {
@@ -128,7 +131,7 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
             </div>
             {pasting ? <Textarea dir="ltr" rows={5} className="mt-2 [-webkit-text-security:disc]" autoComplete="off" spellCheck={false} value={value} placeholder='{ "type": "service_account", … }' onChange={(e) => setValue(e.target.value)} disabled={busy || locked} /> : null}
           </div>
-        ) : f.kind === "hosts" ? (
+        ) : isList(f.kind) ? (
           <Textarea dir="ltr" rows={4} autoComplete="off" spellCheck={false} value={value} placeholder={f.example} onChange={(e) => setValue(e.target.value)} disabled={busy || locked} />
         ) : (
           <Input
@@ -160,7 +163,7 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
             </Button>
           ) : null}
           {f.kind !== "file" ? (
-            <Button size="sm" loading={busy} disabled={locked || !value.trim() || (!secret && (f.kind === "hosts" ? value.split(/[\n,;\s]+/).filter(Boolean).join(",") === (f.value ?? "") : value === (f.value ?? "")))} onClick={() => void save(value)}>
+            <Button size="sm" loading={busy} disabled={locked || !value.trim() || (!secret && (isList(f.kind) ? value.split(/[\n,;\s]+/).filter(Boolean).join(",") === (f.value ?? "") : value === (f.value ?? "")))} onClick={() => void save(value)}>
               احفظ
             </Button>
           ) : null}

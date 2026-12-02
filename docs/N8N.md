@@ -28,7 +28,7 @@ n8n هون **ساعة** بس: بالموعد بيعمل نفس طلب «شغّل
 2. **توكن الطابور:** بالموقع «الإعدادات ← الربط ← Claude» اعمل توكن **اسمه `n8n`** (نطاق الطابور `mbh_`). ببيّن الاسم مين صحّى Claude (الشارة بالإعدادات بتقرا هالاسم).
 3. بـ n8n: Credentials ← **Header Auth** باسم `Media Buyer — handoff token`: الاسم `Authorization` والقيمة `Bearer ` + التوكن. اربطها بعقدة «اطلب من Claude» بكل ورك فلو.
 4. **التوقيع (للمسار اللي بينادي عليه الموقع):** حط `N8N_WEBHOOK_SECRET` (نفس القيمة اللي بـ Coolify) كمتغيّر بيئة لسيرفر n8n، وشغّله مع `NODE_FUNCTION_ALLOW_BUILTIN=crypto` — ما في شي بتعدّله بالفلو. (بديل: الصق القيمة مكان `PASTE_N8N_WEBHOOK_SECRET_HERE` بعقدة «تحقّق من توقيع الموقع».) بدون السر العقدة بترفض كل شي.
-5. بـ Coolify: `N8N_BASE_URL` (https) و`N8N_WEBHOOK_SECRET` و`N8N_ALLOWED_PATHS=daily-check,night-round,product-tests,video-collection,team-round,leak-plan,shipments-check,stock-alerts` (اللي بدك الموقع ينادي عليه بس).
+5. من الموقع «الإعدادات ← الربط ← n8n» (مش Coolify، D151): عنوان n8n (https) وكلمة سر التوقيع (`N8N_WEBHOOK_SECRET`) وقائمة الـ webhooks، اسم بكل سطر: `daily-check` · `night-round` · `product-tests` · `video-collection` · `team-round` · `leak-plan` · `shipments-check` · `stock-alerts` (اللي بدك الموقع ينادي عليه بس). المتغيّرات القديمة بالخادم بتضل احتياط لحد ما تكتب قيمة هناك.
 6. فعّل كل فلو (الملفات بتنزل مطفية).
 
 ## الفحص
