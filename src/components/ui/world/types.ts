@@ -120,6 +120,9 @@ export interface WorldOptions {
 
 export interface WorldContext {
   opts: WorldOptions;
+  /** the canvas the world draws on: it exists from the start, the renderer (T3a: it may arrive later than the rest of the engine) is made on it */
+  canvas: HTMLCanvasElement;
+  /** only from `WorldModule.attach` on (and in `update`): a module's `init` builds the scene and never touches it */
   renderer: WebGLRenderer;
   scene: Scene;
   camera: PerspectiveCamera;
@@ -148,7 +151,10 @@ export interface WorldContext {
 
 export interface WorldModule {
   id: string;
+  /** builds the module's part of the scene. The renderer may not be here yet (T3a): `ctx.renderer` throws until `attach` */
   init?(ctx: WorldContext): void | Promise<void>;
+  /** the renderer is here (called once, in the modules' order, after every first-frame `init`): set it up and start what needs it */
+  attach?(ctx: WorldContext): void;
   update?(ctx: WorldContext, dt: number, t: number): void;
   dispose?(ctx: WorldContext): void;
 }

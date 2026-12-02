@@ -10,6 +10,12 @@ import { modelUrl, pickModel } from "./characters/gltf/look";
 /** The most the world waits for its models and pictures before it carries on with what it has (ms). */
 export const LOAD_TIMEOUT_MS = 15_000;
 
+/** How long the page waits for a world that the first HTML started (T3a) before it builds its own (ms): the world's own guard is `LOAD_TIMEOUT_MS`, plus the time to fetch the engine. */
+export const LOAD_LATE_MS = 20_000;
+
+/** The longest a world that the first HTML started stays at its first frame waiting for the page to wake up (ms); a touch on the map ends it at once. After it the world runs by itself. */
+export const HOLD_MAX_MS = 12_000;
+
 export type Settled<T> = { ok: true; value: T } | { ok: false; reason: "failed" | "timeout"; error?: unknown };
 
 /**

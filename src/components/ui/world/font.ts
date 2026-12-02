@@ -12,9 +12,9 @@ export function fontFace(): string {
 }
 
 /** Letters of both scripts the map draws (so the browser takes the Arabic file and the Latin one). */
-const SAMPLE = "مكتب النظام ابتثجحخدذرزسشصضطظعغفقكلمنهويةى ABCabc 0123456789";
+export const FONT_SAMPLE = "مكتب النظام ابتثجحخدذرزسشصضطظعغفقكلمنهويةى ABCabc 0123456789";
 /** The weights the map's canvases use (all three come from the same two files). */
-const WEIGHTS = ["500", "700", "800"] as const;
+export const FONT_WEIGHTS = ["500", "700", "800"] as const;
 /** How long the map's first build waits for the face on a bad line; after that it draws with what it has and repaints the signs when the face arrives. */
 export const FONT_WAIT_MS = 1500;
 
@@ -27,7 +27,7 @@ export function loadWorldFont(): Promise<void> {
     const v = getComputedStyle(document.documentElement).getPropertyValue("--font-changa").trim();
     // only the site's face itself: the whole list of fontFace() would also ask for the fallback faces
     const family = v || '"Changa"';
-    asked = Promise.all(WEIGHTS.map((w) => document.fonts.load(`${w} 40px ${family}`, SAMPLE))).then(
+    asked = Promise.all(FONT_WEIGHTS.map((w) => document.fonts.load(`${w} 40px ${family}`, FONT_SAMPLE))).then(
       () => undefined,
       () => undefined,
     );

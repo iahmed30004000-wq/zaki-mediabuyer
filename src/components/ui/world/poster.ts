@@ -40,3 +40,11 @@ export function nextPosterPhase(phase: PosterPhase, event: PosterEvent, reducedM
   if (event === "frame") return phase === "shown" ? (reducedMotion ? "gone" : "fading") : phase;
   return phase === "fading" ? "gone" : phase;
 }
+
+/** The picture's classes in each state (opacity only), and the hint's: written once, used by the React poster (`world-poster.tsx`) and by the island's plain HTML (`island.ts`), so the two look the same. */
+export const POSTER_IMG_BASE_CLASS = "pointer-events-none absolute inset-0 z-[1] size-full select-none object-cover transition-opacity ease-out motion-reduce:transition-none";
+export const POSTER_SHOWN_CLASS = "opacity-100";
+export const POSTER_FADING_CLASS = "opacity-0";
+export const WORLD_HINT_CLASS = "pointer-events-none absolute inset-x-0 bottom-2.5 z-[2] !mx-auto w-max rounded-full bg-scrim/70 !px-3 !py-0.5 text-sm font-bold text-white";
+export const WORLD_HINT_TEXT = "عم نجهّز المكتب…";
+export const POSTER_ALT = "صورة المكتب";

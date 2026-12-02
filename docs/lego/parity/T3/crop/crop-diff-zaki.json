@@ -1,0 +1,9 @@
+{
+  "theme": "zaki",
+  "threshold": 10,
+  "beforeVsAfter": 0.258,
+  "noiseBefore": 0.249,
+  "noiseAfter": 3.807,
+  "maskedPct": 29.7,
+  "beforeVsAfterOutsidePeople": 0
+}
