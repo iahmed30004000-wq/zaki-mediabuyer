@@ -147,7 +147,7 @@ export async function saveField(name: string, raw: unknown, userId: string): Pro
   if (!checked.ok) throw new HttpError(400, checked.error);
   const secret = isSecretField(f);
   if (secret && !masterKeyConfigured()) throw new HttpError(409, MASTER_KEY_MISSING);
-  if (f.kind === "url") await unpairKeysIfHostChanges(name, checked.value, userId);
+  if (f.kind === "url" || f.kind === "modelurl" || f.kind === "modelurl_public") await unpairKeysIfHostChanges(name, checked.value, userId);
   const last4 = last4Of(f, checked.value);
   const data = secret ? { secret: true, valueEnc: sealSecret(name, checked.value), valuePlain: null, last4, updatedBy: userId } : { secret: false, valueEnc: null, valuePlain: checked.value, last4: null, updatedBy: userId };
   await db.connectionSetting.upsert({ where: { name }, create: { name, ...data }, update: data });

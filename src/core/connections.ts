@@ -5,12 +5,13 @@
  * ever sees a value's content beyond checking its shape.
  */
 import { inspectServiceAccount } from "./service-account";
+import { checkExternalModelUrl, checkInternalModelUrl, checkModelName, checkUsdPer1k } from "./model-values";
 import { checkChatList } from "./chat-ids";
 import { checkApiVersion, checkDatasetId, checkTestCode } from "./meta-values";
 import { checkN8nBase, checkWebhookList } from "./n8n-paths";
 import { checkHostList } from "./web-hosts";
 
-export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin" | "chatids";
+export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin" | "chatids" | "modelurl" | "modelurl_public" | "modelname" | "usd";
 
 export interface ConnField {
   /** the environment variable it stands for (and the name it is stored under) */
@@ -140,6 +141,31 @@ export const ROWS: readonly ConnRow[] = [
     note: "المهام اللي «مين ينفّذ» فيها «الموقع» بينفّذها الموقع بهالنموذج: بيقرا وبيطلب موافقتك بس، ما بيصرف ولا بيغيّر ولا بيبعت.",
   },
   {
+    key: "model_internal",
+    title: "النموذج الداخلي (على جهازك)",
+    kind: "external",
+    fields: [
+      { name: "INTERNAL_MODEL_BASE_URL", label: "عنوان النموذج الداخلي", kind: "modelurl", example: "http://ollama:11434/v1", hint: "نموذجك على شبكتك (Ollama أو vLLM). العنوان بينتهي بـ v1." },
+      { name: "INTERNAL_MODEL_NAME", label: "اسم النموذج (اختياري)", kind: "modelname", example: "qwen3:4b-instruct-2507-q4_K_M", hint: "إذا تركته فاضي الموقع بيستعمل الاسم الافتراضي اللي بالكود." },
+      { name: "INTERNAL_MODEL_KEY", label: "المفتاح (إذا نموذجك بيطلب)", kind: "secret", hint: "اختياري. بينحفظ مشفّر وما بيرجع." },
+    ],
+    testable: true,
+    note: "المحلّلات اللي بتتعامل مع الأسماء بتضل عالنموذج الداخلي بس، ولا شي من بيانات الزبائن بيروح لأي نموذج.",
+  },
+  {
+    key: "model_external",
+    title: "نموذج خارجي (اختياري)",
+    kind: "external",
+    fields: [
+      { name: "EXTERNAL_MODEL_BASE_URL", label: "عنوان النموذج الخارجي", kind: "modelurl_public", example: "https://api.example.com/v1", hint: "https بس واسم موقع عام. بينتهي بـ v1." },
+      { name: "EXTERNAL_MODEL_NAME", label: "اسم النموذج", kind: "modelname", example: "vendor/model-name", hint: "اسمه عند المزوّد." },
+      { name: "EXTERNAL_MODEL_KEY", label: "مفتاح النموذج الخارجي", kind: "secret", hint: "بينحفظ مشفّر وما بيرجع. بلا مفتاح ما بيشتغل." },
+      { name: "EXTERNAL_MODEL_USD_PER_1K", label: "سعر تقديري لكل ألف توكن (اختياري)", kind: "usd", example: "0.002", hint: "بالدولار، لتقدير كلفة الجواب الخارجي. الافتراضي 0.002." },
+    ],
+    testable: true,
+    note: "وضع الخصوصية (internal_only) لسا بيوقّف الخارجي كله، وكل رسالة بتمرّ على فلتر الخصوصية قبل ما تطلع. هالبطاقة ما بتغيّر شي من هالحماية.",
+  },
+  {
     key: "routine",
     title: "منفّذ Claude",
     kind: "external",
@@ -174,7 +200,9 @@ export const rowOf = (key: string): ConnRow | undefined => ROWS.find((r) => r.ke
 export const rowOfField = (name: string): ConnRow | undefined => ROWS.find((r) => r.fields.some((f) => f.name === name));
 
 /** The keys that belong to an address: the secrets of the same row. A key is only meant for the host it was made for, so changing the address ends their pairing. */
-export const pairedSecrets = (urlField: string): string[] => (fieldOf(urlField)?.kind === "url" ? (rowOfField(urlField)?.fields ?? []) : []).filter((x) => x.kind === "secret").map((x) => x.name);
+/** the kinds that are an address a key was made for */
+const isAddressKind = (k: FieldKind | undefined): boolean => k === "url" || k === "modelurl" || k === "modelurl_public";
+export const pairedSecrets = (urlField: string): string[] => (isAddressKind(fieldOf(urlField)?.kind) ? (rowOfField(urlField)?.fields ?? []) : []).filter((x) => x.kind === "secret").map((x) => x.name);
 
 /** The host part of an address (scheme + host + port), or null when it is not one. */
 export function originOf(value: string | undefined | null): string | null {
@@ -238,6 +266,14 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
       const r = checkChatList(v);
       return r.ok ? { ok: true, value: r.ids.join(",") } : { ok: false, error: r.error };
     }
+    case "modelurl":
+      return checkInternalModelUrl(v);
+    case "modelurl_public":
+      return checkExternalModelUrl(v);
+    case "modelname":
+      return checkModelName(v);
+    case "usd":
+      return checkUsdPer1k(v);
     case "text":
       if (!/^[A-Za-z0-9_.:\/-]{1,128}$/.test(v)) return { ok: false, error: "المعرّف حروف وأرقام ونقطة وشرطة بس" };
       return { ok: true, value: v };
