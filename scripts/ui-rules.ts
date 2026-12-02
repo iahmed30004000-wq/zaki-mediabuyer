@@ -105,6 +105,7 @@ export const JARGON_ALLOWED = [
   "settings/connections",
   "components/settings/connections-panel",
   "components/settings/claude-link",
+  "components/settings/muse-link",
   "components/settings/anthropic-link",
   "components/settings/studio-link",
   "src/core/readiness.ts",

@@ -2,6 +2,7 @@ import { FoldCard } from "@/components/settings/fold-card";
 import { AnthropicLink } from "@/components/settings/anthropic-link";
 import { ClaudeCap } from "@/components/settings/claude-cap";
 import { ClaudeLink } from "@/components/settings/claude-link";
+import { MuseLink } from "@/components/settings/muse-link";
 import { ConnectionsPanel } from "@/components/settings/connections-panel";
 import { CouriersPanel } from "@/components/settings/couriers-panel";
 import { ReachPanel } from "@/components/settings/reach-panel";
@@ -11,10 +12,12 @@ import { WorkspaceSetup } from "@/components/settings/workspace-setup";
 import { ReadinessPanel } from "@/components/setup/readiness-panel";
 import { Panel } from "@/components/mb/section";
 import { isDemo } from "@/core/readiness";
+import { museExamples } from "@/core/agent-test";
 import { loadReadiness } from "@/lib/readiness-view";
 import { loadEditView } from "@/lib/settings-view";
 import { cn } from "@/lib/utils";
 import { requirePage } from "@/server/auth";
+import { appOrigin } from "@/server/env";
 
 export const metadata = { title: "الربط" };
 export const dynamic = "force-dynamic";
@@ -58,6 +61,11 @@ export default async function ConnectionsPage() {
           {isDemo(process.env) ? null : <ClaudeCap />}
         </div>
       </FoldCard>
+      {isDemo(process.env) ? null : (
+        <FoldCard id="muse" title="ربط ميوز" summary="مفتاح لميوز، وكيف يسجّل أول كل مهمة وآخرها، وجرّب الاتصال">
+          <MuseLink examples={museExamples(appOrigin())} />
+        </FoldCard>
+      )}
       {isDemo(process.env) ? null : (
         <FoldCard id="reach" title="وصلات الوكلاء" summary="كل وكيل ووين بيوصل (ok · limited · cut)">
           <ReachPanel />
