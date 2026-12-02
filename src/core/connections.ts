@@ -6,9 +6,10 @@
  */
 import { inspectServiceAccount } from "./service-account";
 import { checkApiVersion, checkDatasetId, checkTestCode } from "./meta-values";
+import { checkN8nBase, checkWebhookList } from "./n8n-paths";
 import { checkHostList } from "./web-hosts";
 
-export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code";
+export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin";
 
 export interface ConnField {
   /** the environment variable it stands for (and the name it is stored under) */
@@ -88,6 +89,19 @@ export const ROWS: readonly ConnRow[] = [
       { name: "WORKSPACE_API_TOKEN", label: "توكن النظام", kind: "secret", hint: "من Workspace ← توكنات الأنظمة، نظام «الميديا باير». نفس المفتاح بينشر كروت المهام وبينقلها وبيقرا السجل وأرقام الناس. «اختبر الربط» بيقرا بس ولا بيعمل كرت." },
     ],
     testable: true,
+  },
+  {
+    key: "n8n",
+    title: "n8n (تنفيذ الخطوات)",
+    kind: "internal",
+    fields: [
+      { name: "N8N_BASE_URL", label: "عنوان n8n", kind: "origin", example: "https://n8n.example.com", hint: "عنوان موقع n8n بس، بلا مسار. https لازم." },
+      { name: "N8N_WEBHOOK_SECRET", label: "كلمة سر التوقيع", kind: "secret", hint: "نفس الكلمة اللي حاططها بـn8n. الموقع بيوقّع فيها كل نداء، وn8n بيرفض أي نداء مش موقّع. بتنحفظ مشفّرة." },
+      { name: "N8N_ALLOWED_PATHS", label: "الـ webhooks المسموحة", kind: "names", example: "daily-ops", hint: "اسم بكل سطر (اللي بعد /webhook/ بـn8n): حروف إنجليزي وأرقام وشرطات. الموقع ما بينادي أي اسم مش هون." },
+      { name: "N8N_API_KEY", label: "مفتاح قراءة حالة الفلوهات (اختياري)", kind: "secret", hint: "من n8n ← Settings ← n8n API. للقراءة بس." },
+    ],
+    testable: true,
+    note: "«اختبر الربط» بيسأل n8n إذا شغّال وبيفحص إعداداتك، وما بينادي ولا webhook ولا بيشغّل ولا فلو.",
   },
   {
     key: "web",
@@ -212,6 +226,12 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
       return checkDatasetId(v);
     case "code":
       return checkTestCode(v);
+    case "origin":
+      return checkN8nBase(v);
+    case "names": {
+      const r = checkWebhookList(v);
+      return r.ok ? { ok: true, value: r.names.join(",") } : { ok: false, error: r.error };
+    }
     case "text":
       if (!/^[A-Za-z0-9_.:\/-]{1,128}$/.test(v)) return { ok: false, error: "المعرّف حروف وأرقام ونقطة وشرطة بس" };
       return { ok: true, value: v };

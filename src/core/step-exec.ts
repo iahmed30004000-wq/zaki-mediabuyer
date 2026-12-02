@@ -93,9 +93,9 @@ export function resolveTarget(node: Pick<WfNode, "executor" | "target">, cfg: Si
   const t = (node.target ?? "").trim();
   if (!t) return { ok: false, why: ex === "n8n" ? "ما انكتب اسم الـ webhook بالخطوة (الهدف)" : "ما انكتب رابط الهدف بالخطوة" };
   if (ex === "n8n") {
-    if (!cfg.n8nBase || !cfg.n8nSecret) return { ok: false, why: "n8n مش مربوط (بدّه عنوان https وسرّ بإعدادات الخادم)" };
+    if (!cfg.n8nBase || !cfg.n8nSecret) return { ok: false, why: "n8n مش مربوط (بدّه عنوان https وسرّ من «الإعدادات ← الربط ← n8n»)" };
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(t)) return { ok: false, why: "اسم الـ webhook حروف وأرقام وشرطات بس" };
-    if (!cfg.n8nPaths.includes(t.toLowerCase())) return { ok: false, why: `الـ webhook «${t}» مش بقائمتك المسموحة بإعدادات الخادم` };
+    if (!cfg.n8nPaths.includes(t.toLowerCase())) return { ok: false, why: `الـ webhook «${t}» مش بقائمتك المسموحة (الإعدادات ← الربط ← n8n)` };
     return { ok: true, executor: ex, url: `${cfg.n8nBase}/webhook/${t}`, host: new URL(cfg.n8nBase).hostname };
   }
   let u: URL;

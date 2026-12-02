@@ -12,6 +12,7 @@ import { pickModel } from "@/core/engine";
 import { capiSendOn } from "@/core/capi";
 import { statusWords } from "@/core/connections";
 import { CHECKED_API_VERSION } from "@/core/meta-values";
+import { siteConfigFrom } from "@/core/step-exec";
 import { inspectServiceAccount } from "@/core/service-account";
 import { publishLine, type PublishFacts } from "@/core/workspace-publish";
 import { audit } from "./audit";
@@ -150,6 +151,23 @@ const TESTS: Record<string, Tester> = {
     const answered = Array.isArray(((await res.json().catch(() => null)) as { choices?: unknown[] } | null)?.choices);
     if (!answered) return { ok: false, message: "السيرفر ردّ بشكل مش متل OpenAI" };
     return { ok: true, message: `تمام — «${model}» ردّ خلال ${Date.now() - t0} ملّي ثانية. نماذج السيرفر: ${some}` };
+  },
+
+  // ONE GET to n8n's own health address: nothing under /webhook/ is ever called, nothing is signed, no secret leaves. The rest is said from what is saved.
+  async n8n(fetchImpl) {
+    const c = siteConfigFrom(process.env);
+    if (!c.n8nBase) return { ok: false, message: "اكتب عنوان n8n أول (https)" };
+    if (!c.n8nSecret) return { ok: false, message: "اكتب كلمة سر التوقيع أول — بلاها ما بيصير نداء" };
+    const saved = `روابط n8n المسموحة: ${c.n8nPaths.length ? c.n8nPaths.length : "ولا واحد (ما رح ينفّذ شي)"}`;
+    let res: Response;
+    try {
+      res = await fetchImpl(`${c.n8nBase}/healthz`, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(T) });
+    } catch {
+      return { ok: false, message: unreachable("n8n") };
+    }
+    if (res.status >= 300 && res.status < 400) return { ok: false, message: "n8n رد بتحويل — اتأكد إنو العنوان هو عنوان n8n نفسه" };
+    if (!res.ok) return { ok: false, message: statusWords(res.status, "n8n") };
+    return { ok: true, message: `تمام — n8n شغّال وبيردّ. ${saved}. ما اننادى ولا رابط تنفيذ` };
   },
 
   async replies(fetchImpl) {
