@@ -193,6 +193,7 @@
 | # | شو | الحالة | وين |
 |---|---|---|---|
 | T5-1 | `META_WRITE_MODE` ← مفتاح «تجريبي / حقيقي» على بطاقة ميتا (الافتراضي تجريبي، «حقيقي» بتأكيد منك، بسجل التدقيق) | `done-code` | D147 · `tests/meta-write-mode.test.ts` · `docs/lego/parity/T5/NOTES.md` |
+| T5-2 | `STEP_HTTP_ALLOW` ← قائمة «المواقع المسموحة» ببطاقة «الويب» (https وأسماء كاملة بس، بلا نجمة ولا IP ولا داخلي)، محفوظة بالقاعدة، والخطوة وزر «جرّب» بيرفضوا أي موقع برّاها | `done-code` | D148 · `tests/web-hosts.test.ts` · `docs/lego/parity/T5/NOTES.md` |
 
 **قرارات المالك (16/11/2026):** `MOCK_MODE=0` موافق (بيقلبه هو أو Claude الرئيسي بـ Coolify) · `SITE_SCHEDULER` يضل مقفول (الجدولة الحقيقية = مهام Claude المجدولة لحد ما تنفحص الكتابة الحيّة على ميتا) · ترتيب المفاتيح: `ANTHROPIC_API_KEY` (+`PRIVACY_MODE=off`) ← توكن ميتا ← `WORKSPACE_*` و`N8N_API_KEY` ← `GOOGLE_SERVICE_ACCOUNT_JSON` ← Firebase · ما بنبدأ M04/M01 الجداد ولا قواعد ميتا الآلية (10.3) ولا V4-C الأصلي.
 

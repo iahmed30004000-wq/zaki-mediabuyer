@@ -7,7 +7,7 @@ import { CheckCircle2, CircleAlert } from "lucide-react";
 import { Panel } from "@/components/mb/section";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Pill } from "@/components/ui/pill";
 import { useToast } from "@/components/ui/toast";
 import type { ConnectionsView, FieldView, RowView } from "@/server/connections";
@@ -64,15 +64,16 @@ export function OmsBeatLine({ beat }: { beat: NonNullable<RowView["heartbeat"]> 
 function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; onChanged: () => Promise<void> }) {
   const { toast } = useToast();
   const secret = f.kind === "secret" || f.kind === "file";
-  const [value, setValue] = useState(secret ? "" : f.value ?? "");
+  // a list of sites is written one per line (it is stored comma-separated)
+  const [value, setValue] = useState(secret ? "" : f.kind === "hosts" ? (f.value ?? "").split(",").filter(Boolean).join("\n") : f.value ?? "");
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const line = stateLine(f);
   const canClear = f.source === "app";
 
   useEffect(() => {
-    if (!secret) setValue(f.value ?? "");
-  }, [f.value, secret]);
+    if (!secret) setValue(f.kind === "hosts" ? (f.value ?? "").split(",").filter(Boolean).join("\n") : f.value ?? "");
+  }, [f.value, f.kind, secret]);
 
   async function save(raw: string) {
     setBusy(true);
@@ -113,6 +114,8 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
               {f.source === "app" ? "ارفع ملف جديد" : "ارفع الملف"}
             </Button>
           </div>
+        ) : f.kind === "hosts" ? (
+          <Textarea dir="ltr" rows={4} autoComplete="off" spellCheck={false} value={value} placeholder={f.example} onChange={(e) => setValue(e.target.value)} disabled={busy || locked} />
         ) : (
           <Input
             dir="ltr"
@@ -138,7 +141,7 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
       {f.kind !== "file" || canClear ? (
         <div className="flex flex-wrap gap-2">
           {f.kind !== "file" ? (
-            <Button size="sm" loading={busy} disabled={locked || !value.trim() || (!secret && value === (f.value ?? ""))} onClick={() => void save(value)}>
+            <Button size="sm" loading={busy} disabled={locked || !value.trim() || (!secret && (f.kind === "hosts" ? value.split(/[\n,;\s]+/).filter(Boolean).join(",") === (f.value ?? "") : value === (f.value ?? "")))} onClick={() => void save(value)}>
               احفظ
             </Button>
           ) : null}

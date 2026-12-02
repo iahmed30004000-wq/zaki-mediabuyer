@@ -31,7 +31,7 @@ export interface SiteConfig {
   n8nSecret: string | null;
   /** webhook names the owner allows — N8N_ALLOWED_PATHS (comma separated) */
   n8nPaths: string[];
-  /** https hosts the owner allows (`api.example.com`, or `*.example.com`) — STEP_HTTP_ALLOW */
+  /** https hosts the owner allows: the exact names he wrote in «الإعدادات ← الربط ← الويب» (saved as `STEP_HTTP_ALLOW`, D148; a `*.` pattern can only come from the server's own fallback value) */
   httpHosts: string[];
   /** a bot and an owner chat exist */
   telegram: boolean;
@@ -110,7 +110,7 @@ export function resolveTarget(node: Pick<WfNode, "executor" | "target">, cfg: Si
   const host = u.hostname.toLowerCase();
   if (isIP(host.replace(/^\[|\]$/g, "")) && isPrivateIp(host.replace(/^\[|\]$/g, ""))) return { ok: false, why: "عنوان داخلي ممنوع" };
   if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return { ok: false, why: "عنوان داخلي ممنوع" };
-  if (!hostAllowed(host, cfg.httpHosts)) return { ok: false, why: `الموقع «${host}» مش بقائمتك المسموحة بإعدادات الخادم` };
+  if (!hostAllowed(host, cfg.httpHosts)) return { ok: false, why: `الموقع «${host}» مش بقائمتك المسموحة (الإعدادات ← الربط ← الويب)` };
   return { ok: true, executor: ex, url: u.href, host };
 }
 
