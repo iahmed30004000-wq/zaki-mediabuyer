@@ -7,6 +7,7 @@
  *   miss             the slot is older than graceMin and nothing answered it: a run `missed`
  *   lose             a run `running` whose last word is older than maxRunMin: `lost` (one from before the floor is closed quietly — see below)
  *   stuck            waiting more than 30 minutes, or queued past graceMin: a notification, once per run
+ *   owner_wait       waiting more than 30 minutes on the OWNER's approval: «بانتظار المالك», a notice that only goes out in the hourly digest — never as «واقفة»
  *   reopen_handoff   somebody took a request and went silent past its lease: it is open again
  *   expire_handoff   nobody took it by its end: it ends, and the run it held up is missed
  *   close_handoff    the run it was for already ended: nothing left to ask
@@ -36,6 +37,8 @@ export type WatchAction =
   | { type: "finish_job"; jobKey: string }
   | { type: "expire_approval"; id: string }
   | { type: "stuck"; runId: string; minutes: number }
+  /** T6 · D157: waiting more than 30 minutes on the OWNER (an approval step) — not «واقفة»: told once, inside the hourly digest */
+  | { type: "owner_wait"; runId: string; minutes: number }
   | { type: "unlinked"; agentKey: string; jobs: number };
 
 export interface WatchJob extends SlotJob {
@@ -68,6 +71,8 @@ export interface WatchRun {
   startedAt: Date;
   heartbeatAt: Date | null;
   updatedAt: Date;
+  /** it is `waiting` and the step it waits on is the owner's approval (src/core/owner-wait.ts, told by the loader from the run's steps and the job's drawing) */
+  waitsOnOwner?: boolean;
 }
 
 export interface WatchHandoff {
@@ -178,7 +183,7 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
       if (t - last > job.maxRunMin * MIN) out.push({ type: "lose", runId: run.id });
     } else if (run.status === "waiting") {
       const minutes = Math.floor((t - run.updatedAt.getTime()) / MIN);
-      if (minutes > STUCK_WAITING_MIN) out.push({ type: "stuck", runId: run.id, minutes });
+      if (minutes > STUCK_WAITING_MIN) out.push({ type: run.waitsOnOwner ? "owner_wait" : "stuck", runId: run.id, minutes });
     } else if (run.status === "queued") {
       const since = (run.scheduledFor ?? run.startedAt).getTime();
       const minutes = Math.floor((t - since) / MIN);

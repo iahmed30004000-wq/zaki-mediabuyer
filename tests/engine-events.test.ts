@@ -27,9 +27,9 @@ const NOW = new Date("2026-11-22T10:00:00.000Z");
 
 describe("the rows — pure", () => {
   it("the events the engine knows, and what switches each one on", () => {
-    expect(RUN_EVENTS).toEqual(["run.missed", "run.lost", "run.stuck", "run.failed", "run.done"]);
+    expect(RUN_EVENTS).toEqual(["run.missed", "run.lost", "run.stuck", "run.owner_wait", "run.failed", "run.done"]);
     expect(EVENT_KINDS).toEqual(expect.arrayContaining([...RUN_EVENTS, "approval.new", "stock.red", "stock.orange", "report.morning", "agent.silent", "backup.failed", "worker.down", "sync.failed"]));
-    expect(NOTIFY_FLAG).toEqual({ "run.missed": "missed", "run.lost": "failed", "run.stuck": "stuck", "run.failed": "failed", "run.done": "done" });
+    expect(NOTIFY_FLAG).toEqual({ "run.missed": "missed", "run.lost": "failed", "run.stuck": "stuck", "run.owner_wait": "stuck", "run.failed": "failed", "run.done": "done" });
   });
 
   it("the defaults: missed, stuck and failed are on; done only for a job that asks; the owner may take one off", () => {
