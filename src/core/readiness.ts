@@ -4,13 +4,14 @@
  * success. `MOCK_MODE=1` is the one labelled demo and is left alone. The values of the keys are never read here: only whether
  * they are there.
  *
- * Meta has one more lock: even with `META_WRITE_MODE=live` and a token, nothing is written to Meta until the owner puts
- * `META_LIVE_VERIFIED=1` — his own «yes, write for real now». The first time it is put, the token must see ONLY the test ad
- * account, so the first real write can only land there (docs/LIVE_CHECKS.md).
+ * Meta has one more lock: nothing is written to Meta until the owner flips «تجريبي ← حقيقي» on the Meta card in «الربط» (D144) and confirms
+ * he saw a write work on the test ad account — his own «yes, write for real now». The first time, the token must see ONLY the test ad
+ * account, so the first real write can only land there (docs/LIVE_CHECKS.md). The server environment cannot flip it.
  */
 
 import { fieldOf, rowOfField } from "./connections";
 import { keyWords } from "./key-words";
+import { writeModeOf, type SavedWriteMode } from "./meta-write-mode";
 
 export type Env = Record<string, string | undefined>;
 
@@ -34,7 +35,7 @@ export interface Integration {
 export const INTEGRATIONS: Integration[] = [
   { key: "assistant", label: "المساعد الذكي (Claude)", needs: [["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"]], writes: false, jobs: [], probe: "assistant", why: "بيجاوب من أرقامك ويعمل مهام ومسودات (بدّه السماح للموديل الخارجي)" },
   { key: "meta", label: "ميتا (قراءة)", needs: [["META_SYSTEM_USER_TOKEN"]], writes: false, jobs: ["meta.sync"], why: "سحب الصرف والنتائج" },
-  { key: "metaWrite", label: "ميتا (كتابة)", needs: [["META_SYSTEM_USER_TOKEN"], ["META_WRITE_MODE"], ["META_LIVE_VERIFIED"]], writes: true, jobs: ["meta.upload"], why: "أي تغيير على الحملات — مقفولة لحد ما يتفحص على الحساب التجريبي" },
+  { key: "metaWrite", label: "ميتا (كتابة)", needs: [["META_SYSTEM_USER_TOKEN"]], writes: true, jobs: ["meta.upload"], why: "أي تغيير على الحملات — مقفولة لحد ما يتفحص على الحساب التجريبي" },
   { key: "oms", label: "الـ OMS", needs: [["OMS_BASE_URL"], ["OMS_TOKEN", "OMS_API_TOKEN"]], writes: false, jobs: ["oms.sync"], why: "الطلبات الحقيقية — الحقيقة اللي بنقرر عليها" },
   { key: "telegram", label: "تيليجرام", needs: [["TELEGRAM_BOT_TOKEN"], ["TELEGRAM_OWNER_CHAT_ID"]], writes: true, jobs: ["alerts.send"], probe: "telegram", why: "التنبيهات والتقارير و«اوقف»" },
   { key: "telegramIn", label: "تيليجرام — استقبال «اوقف»", needs: [["TELEGRAM_BOT_TOKEN"], ["TELEGRAM_OWNER_CHAT_ID"], ["TELEGRAM_WEBHOOK_SECRET"]], writes: false, jobs: [], probe: "telegramIn", why: "أي رسالة «اوقف» بتصير إيقاف مسجّل (والصرف بيتعمل من الموقع بس)" },
@@ -124,13 +125,11 @@ export interface WriteGate {
 
 /**
  * The one place that says whether Meta may be written to. `dry_run` is the default and is honest (the item records what would
- * have been sent). `META_WRITE_MODE=live` is a request, and it is refused — loudly — until the token is there AND
- * `META_LIVE_VERIFIED=1` says the owner saw a write work on the test ad account. The token may come from the environment or from
- * the encrypted connection in the database, so the caller says whether there is one (`hasToken`).
+ * have been sent). «حقيقي» is the owner's saved and confirmed switch (`SavedWriteMode`, never the server environment); it is refused — loudly — while the Meta
+ * key is missing. The token may come from the environment or from the encrypted connection in the database, so the caller says whether there is one (`hasToken`).
  */
-export function metaWriteGate(env: Env = process.env, hasToken: boolean = has(env, "META_SYSTEM_USER_TOKEN")): WriteGate {
-  if (env.META_WRITE_MODE !== "live") return { mode: "dry_run", error: null };
-  if (env.META_LIVE_VERIFIED !== "1") return { mode: "dry_run", error: "الكتابة على ميتا مقفولة: وضع الكتابة الحقيقية محطوط بس تأكيدك على التجربة لأ. حطّه بإعدادات الخادم لما تقرّر تسمح بالكتابة الحقيقية." };
+export function metaWriteGate(saved: SavedWriteMode, hasToken: boolean): WriteGate {
+  if (writeModeOf(saved) !== "live") return { mode: "dry_run", error: null };
   if (!hasToken) return { mode: "dry_run", error: "الكتابة على ميتا ما بتمشي — ناقص توكن ميتا (الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)»)" };
   return { mode: "live", error: null };
 }

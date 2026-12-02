@@ -8,15 +8,15 @@
  *   db.backup      02:30 — every table to STORAGE_DIR/backups/<day>, the last 14 kept (src/ops/backup.ts)
  *   oms.sync       every hour at :05
  *   truth.compute  every hour at :10, and 07:00 for the last 7 days
- *   rules          every hour at :15, after the truth — the WATCH (v6 · P10) with the safety stop (D82): at an account's daily cap its campaigns are paused, a spend spike cuts its budgets 30% (once a day each, through the change service, dry-run unless META_WRITE_MODE=live); the rest is alerts
- *   night.round    from the owner's night-round time (Amman, `campaign.rules`) for 3 hours — the one engine that writes: his rules, then the scale ladder; every decision is a ChangeSet, dry-run unless META_WRITE_MODE=live
+ *   rules          every hour at :15, after the truth — the WATCH (v6 · P10) with the safety stop (D82): at an account's daily cap its campaigns are paused, a spend spike cuts its budgets 30% (once a day each, through the change service, dry-run unless the owner switched «حقيقي» on in «الربط»); the rest is alerts
+ *   night.round    from the owner's night-round time (Amman, `campaign.rules`) for 3 hours — the one engine that writes: his rules, then the scale ladder; every decision is a ChangeSet, dry-run unless the owner switched «حقيقي» on in «الربط»
  *   creative.intake every 15 min — Drive 01_inbox of every product (probe · MD5 · number · name · policy · thumbnails)
  *   studio.launch every 15 min — the studio's direct uploads (POST /api/v1/vp/launch-requests) go through the same intake
  *   drive.library every 30 min — the owner's «Zaki Production» Drive: which file is which video, its scenario, the register (read only)
  *   drive.library every 30 min — the owner's «Zaki Production» Drive: which file is which video, its scenario, the register (read only)
  *   creative.intake.studio every 15 min — the studio's own Drive tree (Zakiai/<product>/<VP>/6-نهائي), read only
  *   replies.sync   every 15 min — the replies inbox capacity; message ad sets are held (scale freeze) while it is behind or unseen
- *   meta.upload    every 15 min after the intake — ready videos to Meta (dry-run unless META_WRITE_MODE=live)
+ *   meta.upload    every 15 min after the intake — ready videos to Meta (dry-run unless the owner switched «حقيقي» on in «الربط»)
  *   account.safety every hour at :20 — account status, rejections (3 in 24 h freeze creation), appeal drafts
  *   analysis       08:00 — M02: each product's weakest funnel step (by code), in words by the agent
  *   creatives.week Saturday 09:45 — M06: one new-script request per product with its winning tags, for the studio
@@ -68,6 +68,7 @@ import { dispatchDue } from "../src/jobs/notify-dispatch";
 import { createNotification } from "../src/server/notify";
 import { MetaClient } from "../src/meta/client";
 import { writeMode } from "../src/meta/write";
+import { refreshWriteMode } from "../src/server/write-mode";
 import { metaWriteGate, missingText, requireKeys } from "../src/core/readiness";
 import { getSetting } from "../src/server/settings";
 import { isEmptyReport } from "../src/core/report-empty";
@@ -212,7 +213,7 @@ export async function tick(now = new Date()) {
     // R-11: the OMS is the only sender of conversion events (owner, 17/11): off unless CAPI_SEND=1
     if (!capiSendOn()) return { skipped: "CAPI_SEND is off — the OMS sends the conversion events" };
     const queued = await enqueueCapi(now);
-    const gate = metaWriteGate(process.env, !!(await metaToken()));
+    const gate = metaWriteGate(await refreshWriteMode(), !!(await metaToken()));
     if (gate.error) throw new Error(gate.error);
     const live = writeMode() === "live";
     const token = live ? await metaToken() : null;

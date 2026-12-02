@@ -33,7 +33,7 @@ export const ROWS: readonly ConnRow[] = [
     kind: "external",
     fields: [{ name: "META_SYSTEM_USER_TOKEN", label: "توكن المستخدم النظامي", kind: "secret", hint: "من Business Settings ← System Users. بيظهر مرة وحدة عند ميتا." }],
     testable: true,
-    note: "قفل الكتابة على ميتا (وضع الكتابة والتحقق) بيضل بإعدادات الخادم بقرارك.",
+    note: "الكتابة على ميتا تجريبية دايماً لحد ما تفتحها إنت من تحت (تجريبي / حقيقي).",
   },
   {
     key: "drive",

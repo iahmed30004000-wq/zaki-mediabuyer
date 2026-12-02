@@ -22,6 +22,7 @@ import { assertMove, directionOf, flipFlopped, isSignificant, simulate, spendDel
 import { foreignMoneyBlock, MONEY_OPS, plannedDaily } from "@/core/rulebook";
 import { BASE_CURRENCY } from "@/core/currency";
 import { applyItem, writeMode } from "@/meta/write";
+import { refreshWriteMode } from "./write-mode";
 import { metaWriteGate } from "@/core/readiness";
 import { resolveRefs } from "@/core/templates";
 import { MetaClient } from "@/meta/client";
@@ -284,13 +285,15 @@ async function mirrorWrite(i: ChangeItemDraft): Promise<void> {
 export async function execute(id: string, actor: Actor) {
   await move(id, "approved", "executing");
   const cs = await db.changeSet.findUniqueOrThrow({ where: { id }, include: { items: true } });
+  // the owner's switch is read fresh from the database right before anything could be written (a flip back to «تجريبي» takes effect at once, in every process)
+  const saved = await refreshWriteMode();
   const client = await metaClientIfLive();
   let allVerified = true;
   let mismatch = "";
   // R-05: a stop or a cut keeps going when one item fails and answers per item; a launch (a chain of creates) still stops at the first problem
   const keepGoing = SAFETY.has(cs.kind as ActionKind);
-  // a live write was asked for but is not allowed yet (no META_LIVE_VERIFIED, no token): the change FAILS with the sentence — it is not run as a quiet dry-run
-  const gate = metaWriteGate(process.env, !!(await metaToken()));
+  // a live write was asked for but is not allowed (no Meta key, or the owner has switched back to «تجريبي» since): the change FAILS with the sentence — it is not run as a quiet dry-run
+  const gate = metaWriteGate(saved, !!(await metaToken()));
   // a launch creates objects in order: the ids Meta gives are kept by ref and filled into the items after them
   const ids: Record<string, string> = {};
   for (const item of cs.items) {
@@ -299,6 +302,7 @@ export async function execute(id: string, actor: Actor) {
   }
   try {
     if (gate.error) throw new Error(gate.error);
+    if (cs.writeMode === "live" && gate.mode !== "live") throw new Error("الكتابة الحقيقية على ميتا انقفلت (رجّعتها «تجريبي») — ما انكتب شي. افتحها من الربط ← ميتا وأعد الموافقة");
     for (const item of [...cs.items].sort((a, b) => a.seq - b.seq)) {
       if (item.apiResponse !== null) continue; // already sent once: never twice
       const objectId = resolveRefs(item.objectId, ids);

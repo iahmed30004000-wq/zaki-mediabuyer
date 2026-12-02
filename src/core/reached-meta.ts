@@ -1,7 +1,7 @@
 /**
  * DID IT REACH META? (v6 · P0-2, R-22 · R-04) — one place that says so, pure.
  *
- * Nothing is written to Meta unless `META_WRITE_MODE=live` AND `META_LIVE_VERIFIED=1`; until then every change set and every video
+ * Nothing is written to Meta unless the owner switched «حقيقي» on in «الربط» (D144); until then every change set and every video
  * upload runs as a trial: the item records what WOULD be sent. The screens, the Telegram messages and the morning report must
  * not say «انوقف» / «انرفع» / «وقّفت» / «خفّضت» about a trial — they say «تجربة: …». This file is the only place that decides.
  */

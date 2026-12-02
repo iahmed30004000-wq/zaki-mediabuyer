@@ -22,7 +22,7 @@ describe("no raw English key reaches the owner", () => {
       expect(missingText(i.key, {}) ?? "", i.key).not.toMatch(RAW);
       expect(i.why, i.key).not.toMatch(RAW);
     }
-    for (const env of [{ META_WRITE_MODE: "live" }, { META_WRITE_MODE: "live", META_LIVE_VERIFIED: "1" }]) expect(metaWriteGate(env).error).not.toMatch(RAW);
+    expect(metaWriteGate({ mode: "live", confirmedAt: "2026-12-02T10:00:00.000Z", by: "u1" }, false).error).not.toMatch(RAW);
     for (const r of ROWS) for (const t of [r.title, r.note ?? "", ...r.fields.flatMap((f) => [f.label, f.hint ?? ""])]) expect(t, r.key).not.toMatch(RAW);
   });
 });
