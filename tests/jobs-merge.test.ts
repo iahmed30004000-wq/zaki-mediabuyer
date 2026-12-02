@@ -161,7 +161,7 @@ describe("the server side", () => {
     await logRun({ job: "drop", ref: "r1", status: "ok" }, owner, "mcp", NOW);
     await logRun({ job: "drop", ref: "r2", status: "ok" }, owner, "mcp", NOW);
     const out = await listDuplicates();
-    expect(out).toEqual([{ keep: "drop", drop: "keep", reasons: ["name"] }]);
+    expect(out).toEqual([{ keep: "drop", drop: "keep", reasons: ["name", "steps"] }]);
   });
 
   it("renumbers 1…N over the jobs that are not put away, and says how many changed", async () => {

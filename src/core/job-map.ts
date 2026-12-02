@@ -29,6 +29,8 @@ export interface MapJob {
   enabled?: boolean;
   /** how many runs it has: the job with more history is the one to keep */
   runs?: number;
+  /** the labels of its steps (switched-on ones, no trigger): a job whose steps are all inside another job's is the same work written twice (T4 · D138) */
+  steps?: readonly string[];
   createdAt?: string | Date;
 }
 
@@ -48,7 +50,15 @@ export function nextNumber(used: readonly (number | null | undefined)[]): number
   throw new Error("الخريطة مليانة (999 مهمة)");
 }
 
-export type DuplicateReason = "name" | "schedule" | "linked";
+/** Every step of `a` (at least one) is also a step of `b`, by its label as a name is compared. A job with the same steps inside another is that job, or a part of it, written twice. */
+function stepsInside(a: MapJob, b: MapJob): boolean {
+  const mine = [...new Set((a.steps ?? []).map(normalizeName).filter(Boolean))];
+  if (!mine.length) return false;
+  const theirs = new Set((b.steps ?? []).map(normalizeName));
+  return mine.every((s) => theirs.has(s));
+}
+
+export type DuplicateReason = "name" | "schedule" | "steps" | "linked";
 export interface DuplicatePair {
   /** the one to keep */
   keep: string;
@@ -82,6 +92,7 @@ export function suggestDuplicates(jobs: readonly MapJob[]): DuplicatePair[] {
     const na = normalizeName(a.name);
     if (na && na === normalizeName(b.name)) why.push("name");
     if (a.schedule && a.schedule.trim() === b.schedule?.trim() && (a.assigneeKey ?? null) === (b.assigneeKey ?? null)) why.push("schedule");
+    if (stepsInside(a, b) || stepsInside(b, a)) why.push("steps");
     return why;
   };
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (same(list[i]!, list[j]!).length) link(list[i]!.key, list[j]!.key);
@@ -91,7 +102,9 @@ export function suggestDuplicates(jobs: readonly MapJob[]): DuplicatePair[] {
   const out: DuplicatePair[] = [];
   for (const g of groups.values()) {
     if (g.length < 2) continue;
-    const ranked = [...g].sort((a, b) => (b.runs ?? 0) - (a.runs ?? 0) || (a.number ?? Number.MAX_SAFE_INTEGER) - (b.number ?? Number.MAX_SAFE_INTEGER) || time(a.createdAt) - time(b.createdAt) || a.key.localeCompare(b.key));
+    // the job that holds the others' steps is the one to keep (when steps are known), then the one with the most history
+    const covers = (j: MapJob) => g.filter((o) => o.key !== j.key && stepsInside(o, j)).length;
+    const ranked = [...g].sort((a, b) => covers(b) - covers(a) || (b.runs ?? 0) - (a.runs ?? 0) || (a.number ?? Number.MAX_SAFE_INTEGER) - (b.number ?? Number.MAX_SAFE_INTEGER) || time(a.createdAt) - time(b.createdAt) || a.key.localeCompare(b.key));
     const keep = ranked[0]!;
     for (const drop of ranked.slice(1)) {
       const reasons = same(keep, drop);

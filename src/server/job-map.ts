@@ -54,12 +54,15 @@ export async function withNumberLock<T>(fn: (tx: Prisma.TransactionClient) => Pr
   );
 }
 
+const stepLabels = (graph: unknown): string[] =>
+  ((graph as { nodes?: { type?: string; label?: string; disabled?: boolean }[] } | null)?.nodes ?? []).filter((n) => n.type !== "trigger" && !n.disabled && typeof n.label === "string").map((n) => n.label!);
+
 /** The pairs that look like one job written twice (the same name once normalized, or the same cron for the same carrier). The owner decides each one. */
 export async function listDuplicates(): Promise<DuplicatePair[]> {
-  const rows = await db.workflow.findMany({ where: { archivedAt: null, mergedInto: null }, select: { id: true, key: true, name: true, number: true, domain: true, schedule: true, assigneeKey: true, enabled: true, createdAt: true } });
+  const rows = await db.workflow.findMany({ where: { archivedAt: null, mergedInto: null }, select: { id: true, key: true, name: true, number: true, domain: true, schedule: true, assigneeKey: true, enabled: true, createdAt: true, graph: true } });
   const runs = await db.workflowRun.groupBy({ by: ["workflowId"], _count: { _all: true } });
   const count = new Map(runs.map((r) => [r.workflowId, (r._count as { _all: number })._all]));
-  return suggestDuplicates(rows.map((r) => ({ key: r.key, name: r.name, number: r.number, domain: r.domain, schedule: r.schedule, assigneeKey: r.assigneeKey, enabled: r.enabled, createdAt: r.createdAt, runs: count.get(r.id) ?? 0 })));
+  return suggestDuplicates(rows.map((r) => ({ key: r.key, name: r.name, number: r.number, domain: r.domain, schedule: r.schedule, assigneeKey: r.assigneeKey, enabled: r.enabled, createdAt: r.createdAt, runs: count.get(r.id) ?? 0, steps: stepLabels(r.graph) })));
 }
 
 /** The jobs the site planted (the first seed) that never ran once: the owner may put them away in the same tidy-up (docs/rebuild-v6/01-model.md §12). */
