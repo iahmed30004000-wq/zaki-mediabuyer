@@ -31,7 +31,7 @@ describe("Telegram is a connection the owner fills in the site", () => {
     const row = ROWS.find((r) => r.key === "telegram")!;
     expect(row.kind).toBe("external");
     expect(row.testable).toBe(true);
-    expect(row.fields.map((f) => f.name)).toEqual(["TELEGRAM_BOT_TOKEN", "TELEGRAM_OWNER_CHAT_ID", "TELEGRAM_WEBHOOK_SECRET"]);
+    expect(row.fields.map((f) => f.name)).toEqual(["TELEGRAM_BOT_TOKEN", "TELEGRAM_OWNER_CHAT_ID", "TELEGRAM_WEBHOOK_SECRET", "TELEGRAM_ALLOWED_CHAT_IDS"]);
     expect(isSecretField(fieldOf("TELEGRAM_BOT_TOKEN")!)).toBe(true);
     expect(isSecretField(fieldOf("TELEGRAM_WEBHOOK_SECRET")!)).toBe(true);
     expect(isSecretField(fieldOf("TELEGRAM_OWNER_CHAT_ID")!)).toBe(false);

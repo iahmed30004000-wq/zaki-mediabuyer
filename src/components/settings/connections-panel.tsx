@@ -64,7 +64,7 @@ export function OmsBeatLine({ beat }: { beat: NonNullable<RowView["heartbeat"]> 
 }
 
 /** a list is written one per line (it is stored comma-separated) */
-const isList = (k: string): boolean => k === "hosts" || k === "names";
+const isList = (k: string): boolean => k === "hosts" || k === "names" || k === "chatids";
 
 function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; onChanged: () => Promise<void> }) {
   const { toast } = useToast();

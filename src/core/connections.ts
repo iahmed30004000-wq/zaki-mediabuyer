@@ -5,11 +5,12 @@
  * ever sees a value's content beyond checking its shape.
  */
 import { inspectServiceAccount } from "./service-account";
+import { checkChatList } from "./chat-ids";
 import { checkApiVersion, checkDatasetId, checkTestCode } from "./meta-values";
 import { checkN8nBase, checkWebhookList } from "./n8n-paths";
 import { checkHostList } from "./web-hosts";
 
-export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin";
+export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin" | "chatids";
 
 export interface ConnField {
   /** the environment variable it stands for (and the name it is stored under) */
@@ -159,6 +160,7 @@ export const ROWS: readonly ConnRow[] = [
       { name: "TELEGRAM_BOT_TOKEN", label: "مفتاح البوت (Token)", kind: "secret", hint: "من تيليجرام: افتح @BotFather ← اكتب /mybots ← اختار البوت ← API Token ← انسخه (شكله 123456789:AA…). بوت جديد: /newbot." },
       { name: "TELEGRAM_OWNER_CHAT_ID", label: "رقم محادثتك", kind: "text", example: "123456789", hint: "ابعت أي رسالة للبوت أول، وبعدين ابعت رسالة لـ@userinfobot وهو بيرد برقمك (Id). البوت ما بيحكي إلا مع هالمحادثة." },
       { name: "TELEGRAM_WEBHOOK_SECRET", label: "كلمة سر الاستقبال (بتتولّد لحالها)", kind: "secret", hint: "بتنعمل لحالها أول ما تحفظ مفتاح البوت. بتحتاجها بس إذا بدك تغيّرها." },
+      { name: "TELEGRAM_ALLOWED_CHAT_IDS", label: "محادثات تانية بتحكي مع البوت (اختياري)", kind: "chatids", example: "-1001234567890", hint: "رقم بكل سطر (المجموعة رقمها بيبدأ بـ -). هدول بس بيقدروا يبعتوا «اوقف» وأمثالها؛ الصرف ما بينعمل من تيليجرام لأي حدا. هاد ما بيغيّر وين بتوصل التنبيهات: دايماً لمحادثتك." },
     ],
     testable: true,
   },
@@ -231,6 +233,10 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
     case "names": {
       const r = checkWebhookList(v);
       return r.ok ? { ok: true, value: r.names.join(",") } : { ok: false, error: r.error };
+    }
+    case "chatids": {
+      const r = checkChatList(v);
+      return r.ok ? { ok: true, value: r.ids.join(",") } : { ok: false, error: r.error };
     }
     case "text":
       if (!/^[A-Za-z0-9_.:\/-]{1,128}$/.test(v)) return { ok: false, error: "المعرّف حروف وأرقام ونقطة وشرطة بس" };
