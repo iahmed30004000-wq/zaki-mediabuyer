@@ -29,9 +29,10 @@ function stateLine(f: FieldView): { tone: "ok" | "muted"; parts: string[] } {
     const parts = ["محفوظ ✓"];
     if (f.updatedAt) parts.push(`آخر تغيير \u2066${when(f.updatedAt)}\u2069${f.updatedBy ? ` بواسطة ${f.updatedBy}` : ""}`);
     if (f.last4) parts.push(`آخر 4 خانات \u2066••••${f.last4}\u2069`);
+    if (f.account) parts.push(`الحساب \u2066${f.account}\u2069`);
     return { tone: "ok", parts };
   }
-  if (f.source === "env") return { tone: "ok", parts: ["من إعدادات الخادم ✓"] };
+  if (f.source === "env") return { tone: "ok", parts: ["من إعدادات الخادم ✓", ...(f.account ? [`الحساب \u2066${f.account}\u2069`] : [])] };
   return { tone: "muted", parts: ["ناقص"] };
 }
 
@@ -68,6 +69,8 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
   const [value, setValue] = useState(secret ? "" : f.kind === "hosts" ? (f.value ?? "").split(",").filter(Boolean).join("\n") : f.value ?? "");
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // a service-account file may be pasted too (kept in memory only until it is saved, then cleared; never shown back)
+  const [pasting, setPasting] = useState(false);
   const line = stateLine(f);
   const canClear = f.source === "app";
 
@@ -103,6 +106,10 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
     await save(await file.text());
     if (fileRef.current) fileRef.current.value = "";
   }
+  async function savePasted() {
+    await save(value);
+    setPasting(false);
+  }
 
   return (
     <div className="space-y-1.5">
@@ -110,9 +117,15 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
         {f.kind === "file" ? (
           <div>
             <Input ref={fileRef} type="file" accept=".json,application/json" className="hidden" disabled={busy || locked} onChange={(e) => e.target.files?.[0] && void pick(e.target.files[0])} />
-            <Button variant="secondary" size="md" loading={busy} disabled={locked} onClick={() => fileRef.current?.click()}>
-              {f.source === "app" ? "ارفع ملف جديد" : "ارفع الملف"}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="md" loading={busy} disabled={locked} onClick={() => fileRef.current?.click()}>
+                {f.source === "app" ? "ارفع ملف جديد" : "ارفع الملف"}
+              </Button>
+              <Button variant="ghost" size="md" disabled={busy || locked} onClick={() => setPasting((p) => !p)}>
+                {pasting ? "ما بدي ألصق" : "الصق المحتوى"}
+              </Button>
+            </div>
+            {pasting ? <Textarea dir="ltr" rows={5} className="mt-2 [-webkit-text-security:disc]" autoComplete="off" spellCheck={false} value={value} placeholder='{ "type": "service_account", … }' onChange={(e) => setValue(e.target.value)} disabled={busy || locked} /> : null}
           </div>
         ) : f.kind === "hosts" ? (
           <Textarea dir="ltr" rows={4} autoComplete="off" spellCheck={false} value={value} placeholder={f.example} onChange={(e) => setValue(e.target.value)} disabled={busy || locked} />
@@ -138,8 +151,13 @@ function FieldEditor({ f, locked, onChanged }: { f: FieldView; locked: boolean; 
           </span>
         ))}
       </p>
-      {f.kind !== "file" || canClear ? (
+      {f.kind !== "file" || canClear || pasting ? (
         <div className="flex flex-wrap gap-2">
+          {f.kind === "file" && pasting ? (
+            <Button size="sm" loading={busy} disabled={locked || !value.trim()} onClick={() => void savePasted()}>
+              احفظ
+            </Button>
+          ) : null}
           {f.kind !== "file" ? (
             <Button size="sm" loading={busy} disabled={locked || !value.trim() || (!secret && (f.kind === "hosts" ? value.split(/[\n,;\s]+/).filter(Boolean).join(",") === (f.value ?? "") : value === (f.value ?? "")))} onClick={() => void save(value)}>
               احفظ

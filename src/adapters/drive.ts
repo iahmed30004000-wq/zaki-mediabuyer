@@ -47,6 +47,11 @@ export function driveFromEnv(): DriveOptions | null {
 
 let cached: { token: string; until: number; email: string } | null = null;
 
+/** Drop the remembered sign-in, so the next call signs in again (a test of the connection must prove the file works NOW, not ride an hour-old token). */
+export function forgetDriveToken(): void {
+  cached = null;
+}
+
 async function token(o: DriveOptions): Promise<string> {
   if (cached && cached.email === o.account.client_email && cached.until > Date.now() + 60_000) return cached.token;
   const key = await importPKCS8(o.account.private_key, "RS256");

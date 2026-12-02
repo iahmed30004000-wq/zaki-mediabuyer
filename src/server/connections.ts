@@ -8,6 +8,7 @@
 import { randomBytes } from "node:crypto";
 import { applyOverlay, checkValue, fieldOf, isSecretField, last4Of, newOverlay, originOf, pairedSecrets, ROWS, rowOf, sourceOf, type ConnField, type OverlayState } from "@/core/connections";
 import { isLinked } from "@/core/readiness";
+import { serviceAccountEmail } from "@/core/service-account";
 import type { ConnStatus } from "@/core/connection-status";
 import { audit } from "./audit";
 import { connectionStatuses } from "./connection-status";
@@ -65,6 +66,8 @@ export interface FieldView {
   source: "app" | "env" | "none";
   /** only for a value that is not a secret (an address, a folder id) */
   value?: string;
+  /** a service-account file: the account's email only (the file itself never leaves) — the address he shares his folders with */
+  account?: string;
   last4?: string | null;
   updatedAt?: string;
   updatedBy?: string | null;
@@ -109,6 +112,10 @@ export async function connectionsView(): Promise<ConnectionsView> {
       if (!secret) {
         const v = source === "app" ? rec?.valuePlain : source === "env" ? st.originals.get(f.name) ?? process.env[f.name] : undefined;
         if (v) view.value = v;
+      }
+      if (f.kind === "file" && source !== "none") {
+        const email = serviceAccountEmail(process.env[f.name]);
+        if (email) view.account = email;
       }
       if (source === "app" && rec) {
         view.last4 = rec.last4;

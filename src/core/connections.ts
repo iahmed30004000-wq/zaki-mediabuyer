@@ -4,6 +4,7 @@
  * once (write-only, sealed). What has no such system — Meta's System User token, Google's service account file, an AI key — is entered the same way. Nothing here
  * ever sees a value's content beyond checking its shape.
  */
+import { inspectServiceAccount } from "./service-account";
 import { checkHostList } from "./web-hosts";
 
 export type FieldKind = "secret" | "file" | "text" | "url" | "hosts";
@@ -42,7 +43,7 @@ export const ROWS: readonly ConnRow[] = [
     title: "جوجل درايف (Service Account)",
     kind: "external",
     fields: [
-      { name: "GOOGLE_SERVICE_ACCOUNT_JSON", label: "ملف الـService Account (JSON)", kind: "file", hint: "ارفع الملف اللي نزّلته من جوجل. ما بينعرض ولا بينرجع." },
+      { name: "GOOGLE_SERVICE_ACCOUNT_JSON", label: "ملف الـService Account (JSON)", kind: "file", hint: "ارفع الملف اللي نزّلته من جوجل أو الصق محتواه. بينحفظ مشفّر وما بينعرض ولا بينرجع — بيبين بس إيميل الحساب." },
       { name: "DRIVE_PRODUCTS_FOLDER_ID", label: "مجلد «المنتجات» (الوارد)", kind: "text", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345", hint: "معرّف المجلد من رابطه. مش سرّ." },
       { name: "DRIVE_PRODUCTION_FOLDER_ID", label: "مجلد مكتبة الفيديوهات", kind: "text", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345" },
       { name: "DRIVE_STUDIO_FOLDER_ID", label: "مجلد الاستوديو", kind: "text", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345" },
@@ -179,14 +180,9 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
       if (/\s/.test(v)) return { ok: false, error: "المفتاح ما بيحتوي مسافات أو سطور — انسخه من جديد" };
       return { ok: true, value: v };
     case "file": {
-      if (v.length > 20_000) return { ok: false, error: "الملف كبير — لازم يكون ملف الـService Account نفسه" };
-      try {
-        const j = JSON.parse(v) as Record<string, unknown>;
-        if (j.type !== "service_account" || typeof j.client_email !== "string" || typeof j.private_key !== "string" || !j.private_key.includes("PRIVATE KEY")) return { ok: false, error: "هاد مش ملف Service Account من جوجل" };
-      } catch {
-        return { ok: false, error: "الملف مش JSON صحيح" };
-      }
-      return { ok: true, value: v };
+      // a service-account file: the real thing, pasted or uploaded as JSON (it is sealed; nothing of it is ever repeated)
+      const r = inspectServiceAccount(v);
+      return r.ok ? { ok: true, value: v } : { ok: false, error: r.error };
     }
     case "url": {
       let u: URL;
