@@ -2,7 +2,7 @@
  * «اختبر الربط»: ONE real read-only call per row, and the answer in the owner's words. Never writes, never sends a message, never echoes a value or a response body:
  * a failure says the status (or that nothing answered) and what to do. The credential is read from `process.env` — the overlay has already put the site's value there.
  */
-import { driveFromEnv, getFile } from "@/adapters/drive";
+import { driveFromEnv, forgetDriveToken, getFile } from "@/adapters/drive";
 import { checkOrdersDoor, readCatalogue } from "@/adapters/oms";
 import { omsErrorSentence } from "@/core/oms-error";
 import { checkFcmAccess, fcmFromEnv, firebaseMissing } from "@/adapters/fcm";
@@ -10,6 +10,7 @@ import { readWaiting, repliesFromEnv } from "@/adapters/replies";
 import { missingText } from "@/core/readiness";
 import { pickModel } from "@/core/engine";
 import { statusWords } from "@/core/connections";
+import { inspectServiceAccount } from "@/core/service-account";
 import { publishLine, type PublishFacts } from "@/core/workspace-publish";
 import { audit } from "./audit";
 import { db } from "./db";
@@ -64,8 +65,13 @@ const TESTS: Record<string, Tester> = {
   },
 
   async drive(fetchImpl) {
+    // 1) the file itself, offline: is it a service-account file (nothing of it is repeated)
+    const file = inspectServiceAccount(process.env.GOOGLE_SERVICE_ACCOUNT_JSON ?? "");
+    if (!file.ok) return { ok: false, message: process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() ? `ملف الـService Account: ${file.error}` : "ملف الـService Account ناقص — ارفعه أو الصق محتواه" };
     const o = driveFromEnv();
     if (!o) return { ok: false, message: "ملف الـService Account ناقص أو مش صحيح" };
+    // 2) one fresh sign-in with it, then only READS of the folders (never a write, never a delete)
+    forgetDriveToken();
     const ids = [["مجلد المنتجات", process.env.DRIVE_PRODUCTS_FOLDER_ID], ["مجلد المكتبة", process.env.DRIVE_PRODUCTION_FOLDER_ID], ["مجلد الاستوديو", process.env.DRIVE_STUDIO_FOLDER_ID]].filter((x): x is [string, string] => !!x[1]?.trim());
     const checks = ids.length ? ids : ([["حساب درايف", "root"]] as [string, string][]);
     const done: string[] = [];
@@ -80,7 +86,7 @@ const TESTS: Record<string, Tester> = {
         return { ok: false, message: status ? statusWords(status, `درايف (${label})`) : unreachable("جوجل") };
       }
     }
-    return { ok: true, message: `تمام — قريت ${done.join(" · ")}` };
+    return { ok: true, message: `تمام — الحساب ${file.info.email} دخل وقريت ${done.join(" · ")}. قراءة بس، ما انغيّر شي` };
   },
 
   async firebase(fetchImpl) {
