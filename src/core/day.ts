@@ -120,7 +120,7 @@ export function taskDoneItem(t: { title: string; at: string; assignee: string | 
 }
 
 const VIDEO_AR: Record<string, string> = { ready: "جاهز", uploaded: "انرفع لميتا", live: "شغّال", tired: "تعب" };
-/** `reached`: Meta is really written to (META_WRITE_MODE=live and verified). When it is not, «انرفع لميتا» is not said: nothing was sent. */
+/** `reached`: Meta is really written to (the owner switched «حقيقي» on and confirmed). When it is not, «انرفع لميتا» is not said: nothing was sent. */
 export function videoItem(v: { vName: string; job: string; status: string; at: string }, reached: boolean): DayItem | null {
   const s = v.status === "uploaded" && !reached ? "تجربة: ما انبعت لميتا" : VIDEO_AR[v.status];
   return s ? { at: v.at, actor: "claude", kind: "video", text: `فيديو ${v.vName} (${v.job}): ${s}`, href: "/ads/videos" } : null;

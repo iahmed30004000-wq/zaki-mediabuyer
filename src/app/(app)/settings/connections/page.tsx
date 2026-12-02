@@ -10,12 +10,9 @@ import { RoutinePanel } from "@/components/settings/routine-panel";
 import { StudioLink } from "@/components/settings/studio-link";
 import { WorkspaceSetup } from "@/components/settings/workspace-setup";
 import { ReadinessPanel } from "@/components/setup/readiness-panel";
-import { Panel } from "@/components/mb/section";
 import { isDemo } from "@/core/readiness";
 import { museExamples } from "@/core/agent-test";
 import { loadReadiness } from "@/lib/readiness-view";
-import { loadEditView } from "@/lib/settings-view";
-import { cn } from "@/lib/utils";
 import { requirePage } from "@/server/auth";
 import { appOrigin } from "@/server/env";
 
@@ -24,11 +21,11 @@ export const dynamic = "force-dynamic";
 
 /**
  * الإعدادات ← الربط (للمالك بس): «المفاتيح والروابط» (كل سطر: اكتب/ارفع المفتاح مرة وما بيرجع، أو توكن من «توكنات الأنظمة»، و«اختبر الربط») · جاهزية الربط ·
- * ربط Claude والاستوديو · الكتابة على ميتا. A value saved here wins over the server's; delete it and the server's comes back (D62).
+ * ربط Claude والاستوديو. «تجريبي / حقيقي» للكتابة على ميتا على بطاقة ميتا. A value saved here wins over the server's; delete it and the server's comes back (D62).
  */
 export default async function ConnectionsPage() {
   await requirePage("owner_only");
-  const [readiness, edit] = await Promise.all([loadReadiness(), loadEditView()]);
+  const readiness = await loadReadiness();
   const linked = readiness.rows.filter((r) => r.linked && !r.broken).length;
   return (
     <div className="space-y-3">
@@ -74,16 +71,6 @@ export default async function ConnectionsPage() {
       <FoldCard id="studio" title="ربط الاستوديو" summary="توكن للاستوديو اللي بيطلب ويسلّم الفيديوهات">
         <StudioLink />
       </FoldCard>
-      {edit ? (
-        <FoldCard id="meta-write" title="الكتابة على ميتا" summary={edit.writeMode === "live" ? "الكتابة حقيقية" : "الكتابة تجريبية"}>
-          <div className="grid gap-3">
-            <Panel className="space-y-1">
-              <p className="text-base font-semibold text-fg">الكتابة على ميتا</p>
-              <p className={cn("text-base", edit.writeMode === "live" ? "text-warn" : "text-fg-muted")}>{edit.writeMode === "live" ? "حقيقية — كل قرار بيوصل لميتا" : "تجريبية — كل قرار بيتسجّل وما بيوصل لميتا"}</p>
-            </Panel>
-          </div>
-        </FoldCard>
-      ) : null}
     </div>
   );
 }

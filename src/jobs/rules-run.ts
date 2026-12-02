@@ -8,7 +8,7 @@
  *   • spend_spike — the day's spend is above 1.75 × the planned daily budgets: every running daily budget of the account is cut by 30%.
  * Each rule acts at most ONCE per account per Amman day (a failed change is tried again, `WATCH.tries` times in all), so a cut never compounds
  * and a «رجّع» of the owner's stands. Everything else is an alert. Ads, ad sets and products are still judged by the night round alone.
- * With META_WRITE_MODE=dry_run nothing reaches Meta, and the alert says so.
+ * With the switch on «تجريبي» (the default) nothing reaches Meta, and the alert says so.
  */
 import { db } from "@/server/db";
 import { isSafetyRule, outcomeSentence, SAFETY_ACTION, watchAccount, watchAd, WATCH, type Alert, type Held, type Outcome, type RuleKey, type SafetyRule } from "@/core/rules";

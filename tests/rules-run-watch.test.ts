@@ -85,6 +85,8 @@ vi.mock("@/server/audit", () => ({ audit: async () => {} }));
 vi.mock("@/jobs/runner", () => ({ lastSuccess: async () => (s.fresh ? new Date(s.now.getTime() - 20 * 60_000) : null) }));
 vi.mock("@/jobs/account-safety", () => ({ accountRestricted: async () => false }));
 vi.mock("@/jobs/meta-sync", () => ({ metaToken: async () => "token" }));
+// the owner's saved «تجريبي / حقيقي» switch follows the mode this test sets
+vi.mock("@/server/write-mode", () => ({ refreshWriteMode: async () => (s.writeMode === "live" ? { mode: "live", confirmedAt: "2026-12-02T10:00:00.000Z", by: "u" } : { mode: "dry_run", confirmedAt: null, by: null }) }));
 vi.mock("@/meta/write", () => ({
   writeMode: () => s.writeMode,
   applyItem: async (draft: { objectId: string }) => (s.sent.push(draft), { response: {}, verified: !s.failIds.has(draft.objectId), readBack: {} }),

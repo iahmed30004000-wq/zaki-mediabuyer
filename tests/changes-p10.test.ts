@@ -70,6 +70,8 @@ vi.mock("@/server/db", () => {
 vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
 vi.mock("@/jobs/account-safety", () => ({ accountRestricted: async () => false }));
 vi.mock("@/jobs/meta-sync", () => ({ metaToken: async () => s.token }));
+// the owner's saved «تجريبي / حقيقي» switch follows the mode this test sets
+vi.mock("@/server/write-mode", () => ({ refreshWriteMode: async () => (s.mode === "live" ? { mode: "live", confirmedAt: "2026-12-02T10:00:00.000Z", by: "u" } : { mode: "dry_run", confirmedAt: null, by: null }) }));
 vi.mock("@/meta/read", () => ({
   readCampaigns: async () => {
     s.liveReads++;
@@ -138,6 +140,20 @@ describe("approval reads the trial again (R-08)", () => {
     s.accountCampaigns = book(60, 45);
     const cs = await propose(prop("above_cap"), { type: "user", id: "u" });
     expect((await approve(cs.id as string, owner)).state).toBe("executed");
+  });
+});
+
+describe("the owner's switch is read fresh before anything is written (D144)", () => {
+  it("a change made while «حقيقي» was on does not go to Meta once he is back on «تجريبي»: it fails with the sentence and nothing is sent", async () => {
+    s.accountCampaigns = book(60, 30);
+    s.mode = "live";
+    s.token = "t";
+    const cs = await propose(prop(), { type: "user", id: "u" });
+    expect(cs.writeMode).toBe("live");
+    s.mode = "dry_run";
+    const r = await approve(cs.id as string, owner);
+    expect(r.state).toBe("failed");
+    expect(String(r.error)).toContain("انقفلت");
   });
 });
 

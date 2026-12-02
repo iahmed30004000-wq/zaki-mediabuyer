@@ -2,7 +2,7 @@
  * meta.upload (spec 7.4, 13.6) — every `ready` video without a Meta video id goes to the ad account of its product's
  * market, under its registry name, by the resumable API; the asset becomes `uploaded` once Meta says the video is
  * ready. A failure retries on the next run; after 5 attempts the video is marked dead and the owner is alerted.
- * Dry-run (META_WRITE_MODE ≠ live): nothing is sent, the asset stays `ready`.
+ * Dry-run (the owner's switch is «تجريبي», the default): nothing is sent, the asset stays `ready`.
  *
  * v6 · P11: with more than one account that could take a market's videos the owner says which (`creative.upload_accounts`);
  * until then they wait and he is told once — never «the first account». The account is written beside the video id.
@@ -13,6 +13,7 @@ import { uploadAccount } from "@/core/launch-guard";
 import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { writeMode } from "@/meta/write";
+import { refreshWriteMode } from "@/server/write-mode";
 import { metaWriteGate } from "@/core/readiness";
 import { uploadVideo } from "@/meta/video-upload";
 import { metaToken } from "./meta-sync";
@@ -25,8 +26,8 @@ const LOOK_AT = 200;
 const REMIND_MS = 7 * 86_400_000;
 
 export async function uploadReadyCreatives(limit = 10, now = new Date()) {
-  // live asked for but not allowed (no META_LIVE_VERIFIED / no token): stop with the sentence, do not pretend it was a dry-run
-  const gate = metaWriteGate(process.env, !!(await metaToken()));
+  // live asked for but not allowed (no Meta key): stop with the sentence, do not pretend it was a dry-run. The owner's switch is read fresh.
+  const gate = metaWriteGate(await refreshWriteMode(), !!(await metaToken()));
   if (gate.error) throw new Error(gate.error);
   const mode = writeMode();
   const token = mode === "live" ? await metaToken() : null;

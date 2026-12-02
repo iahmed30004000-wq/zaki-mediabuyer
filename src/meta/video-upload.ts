@@ -3,7 +3,7 @@
  * protocol of the official SDK (video-uploader.js): `start` with the size → `transfer` chunks until start == end →
  * `finish` with the title, then wait until `status.video_status` is no longer `processing`. The ad later uses the
  * returned `video_id` directly (no search by name, so V14 ↔ V140 cannot be mixed up).
- * Dry-run (META_WRITE_MODE ≠ live) uploads nothing and says so.
+ * Dry-run (the owner's switch is «تجريبي», the default) uploads nothing and says so.
  */
 import { openAsBlob } from "node:fs";
 import { stat } from "node:fs/promises";

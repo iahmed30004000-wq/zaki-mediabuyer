@@ -8,6 +8,7 @@ import { N8N_CREATOR } from "@/core/n8n-starters";
 import { metaToken } from "@/jobs/meta-sync";
 import { assistantConfigured, externalModelsOff } from "@/server/assistant/config";
 import { db } from "@/server/db";
+import { refreshWriteMode } from "@/server/write-mode";
 import { envProblems, type EnvProblem } from "@/core/env-check";
 import { jobReason, ROW_JOBS, withoutCoolify, type ConnStatus } from "@/core/connection-status";
 import { rowOf } from "@/core/connections";
@@ -109,7 +110,8 @@ async function lastMetaWrite(): Promise<LastCall> {
 
 export async function loadReadiness(env: Record<string, string | undefined> = process.env): Promise<Readiness> {
   const token = await metaToken().then((t) => t !== null, () => false);
-  const gate = metaWriteGate(env, token);
+  const saved = await refreshWriteMode();
+  const gate = metaWriteGate(saved, token);
   const rows: ReadinessRow[] = [];
   const statuses: Record<string, ConnStatus> = await connectionStatuses().catch(() => ({}));
   // A9: Hermes stopped: it is not a link to get ready (the site's own Telegram bot still sends, so its lines stay)
@@ -120,8 +122,7 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
     if (i.key === "metaWrite") {
       missing = [];
       if (!token) missing.push("META_SYSTEM_USER_TOKEN");
-      if (env.META_WRITE_MODE !== "live") missing.push("META_WRITE_MODE=live");
-      if (env.META_LIVE_VERIFIED !== "1") missing.push("META_LIVE_VERIFIED=1");
+      if (saved.mode !== "live") missing.push("META_WRITE_SWITCH");
     }
     // the Claude key may be the one linked from the site (encrypted in the database)
     if (i.key === "assistant" && missing.length && (await assistantConfigured())) missing = [];
@@ -138,6 +139,6 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
     rows.push({ key: i.key, label: i.label, why: i.why, writes: i.writes, later: !!i.later, linked: missing.length === 0, missing: missing.map(keyWords), last, broken });
   }
   const line =
-    gate.mode === "live" ? "حقيقية — كل قرار بيوصل لميتا" : gate.error ? gate.error : "تجريبية — كل قرار بيتسجّل شو كان رح ينبعت وما بينبعت. بتتفتح لما ينحط وضع الكتابة الحقيقية وتأكيدك على تجربة ناجحة، بإعدادات الخادم.";
+    gate.mode === "live" ? "حقيقية — كل قرار بيوصل لميتا" : gate.error ? gate.error : "تجريبية — كل قرار بيتسجّل شو كان رح ينبعت وما بينبعت. بتتفتح لما تضغط «حقيقي» بالربط ← ميتا وتأكّد إنك جرّبت على الحساب التجريبي.";
   return { demo: isDemo(env), rows, env: envProblems(env, process.env.NODE_ENV === "production"), metaWrite: { mode: gate.mode, line } };
 }

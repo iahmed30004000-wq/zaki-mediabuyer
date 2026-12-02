@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { INTEGRATIONS, MissingKeyError, integrationOf, isDemo, isLinked, metaWriteGate, missingGroups, missingText, requireKeys } from "@/core/readiness";
 import { applyItem, writeMode } from "@/meta/write";
+import { TRIAL, writeModeOf } from "@/core/meta-write-mode";
 
 const NOTHING = {};
 
@@ -54,33 +55,25 @@ describe("what each link needs", () => {
   });
 });
 
-describe("no write to Meta without META_LIVE_VERIFIED", () => {
-  const live = { META_WRITE_MODE: "live", META_SYSTEM_USER_TOKEN: "t" };
+describe("no write to Meta unless the owner switched «حقيقي» on (D144)", () => {
+  const live = { mode: "live", confirmedAt: "2026-12-02T10:00:00.000Z", by: "u1" } as const;
 
   it("dry-run is the default and asks nothing", () => {
-    expect(metaWriteGate(NOTHING)).toEqual({ mode: "dry_run", error: null });
-    expect(metaWriteGate({ META_WRITE_MODE: "dry_run" })).toEqual({ mode: "dry_run", error: null });
-    expect(writeMode(NOTHING)).toBe("dry_run");
+    expect(metaWriteGate(TRIAL, false)).toEqual({ mode: "dry_run", error: null });
+    expect(metaWriteGate(TRIAL, true)).toEqual({ mode: "dry_run", error: null });
+    expect(writeModeOf(TRIAL)).toBe("dry_run");
+    expect(writeMode()).toBe("dry_run");
   });
 
-  it("asking for live without the verified flag is refused out loud, never run as a quiet dry-run", () => {
-    const g = metaWriteGate(live);
+  it("live without a Meta key is refused out loud, never run as a quiet dry-run", () => {
+    const g = metaWriteGate(live, false);
     expect(g.mode).toBe("dry_run");
-    expect(g.error).toContain("تأكيدك على التجربة");
-    expect(writeMode(live)).toBe("dry_run");
-    for (const v of ["0", "true", "yes", ""]) expect(metaWriteGate({ ...live, META_LIVE_VERIFIED: v }).error).toContain("تأكيدك على التجربة");
+    expect(g.error).toContain("توكن ميتا");
   });
 
-  it("verified but no token: refused, naming the token", () => {
-    expect(metaWriteGate({ META_WRITE_MODE: "live", META_LIVE_VERIFIED: "1" }).error).toContain("توكن ميتا");
-    // the token may be the encrypted connection in the database
-    expect(metaWriteGate({ META_WRITE_MODE: "live", META_LIVE_VERIFIED: "1" }, true)).toEqual({ mode: "live", error: null });
-  });
-
-  it("live needs all three: the mode, the verified flag and a token", () => {
-    expect(metaWriteGate({ ...live, META_LIVE_VERIFIED: "1" })).toEqual({ mode: "live", error: null });
-    expect(writeMode({ ...live, META_LIVE_VERIFIED: "1" })).toBe("live");
-    expect(writeMode({ META_LIVE_VERIFIED: "1" })).toBe("dry_run");
+  it("live needs the saved confirmed switch AND a token (the token may be the encrypted connection)", () => {
+    expect(metaWriteGate(live, true)).toEqual({ mode: "live", error: null });
+    expect(writeModeOf(live)).toBe("live");
   });
 
   it("a live item with no client throws instead of recording a made-up success", async () => {

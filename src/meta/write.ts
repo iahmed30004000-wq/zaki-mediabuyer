@@ -3,7 +3,7 @@
  *
  *   dry_run (the default) — nothing is sent; the item records exactly what WOULD be sent. This is how every rule runs
  *                           until the guard has passed its test on a test ad account (spec 14, Phase 2 gate).
- *   live                  — META_WRITE_MODE=live: POST the absolute value, then read the object back and compare.
+ *   live                  — the owner's «حقيقي» switch (الإعدادات ← الربط ← ميتا, D144): POST the absolute value, then read the object back and compare.
  * Writes are absolute (a status, a budget), so repeating one is harmless; an item that already has an answer is never
  * sent again (its idempotency key is unique in the database). A create is never retried and is checked field by field
  * against its template (src/core/verify.ts) before anything is switched on. In dry_run a created object gets a unique
@@ -14,16 +14,16 @@ import type { MetaClient } from "./client";
 import type { ChangeItemDraft } from "@/core/changeset";
 import { READ_FIELDS, verifyCreated, type Mismatch } from "@/core/verify";
 import type { Expectation } from "@/core/templates";
+import { currentSavedWriteMode, writeModeOf, type WriteMode } from "@/core/meta-write-mode";
 
-export type WriteMode = "dry_run" | "live";
+export type { WriteMode } from "@/core/meta-write-mode";
 
 /**
- * «live» needs BOTH `META_WRITE_MODE=live` and `META_LIVE_VERIFIED=1` (the owner saw a write work on the test ad account).
- * Asking for live without the second is not a quiet dry-run: `metaWriteGate` (src/core/readiness.ts) says so, and the callers that
- * would have written stop with that sentence.
+ * The one accessor: «live» only when the owner saved and confirmed «حقيقي» from the site (src/core/meta-write-mode.ts). The server environment is not read.
+ * Asking for live without a Meta key is not a quiet dry-run: `metaWriteGate` (src/core/readiness.ts) says so, and the callers that would have written stop with that sentence.
  */
-export function writeMode(env: Record<string, string | undefined> = process.env): WriteMode {
-  return env.META_WRITE_MODE === "live" && env.META_LIVE_VERIFIED === "1" ? "live" : "dry_run";
+export function writeMode(): WriteMode {
+  return writeModeOf(currentSavedWriteMode());
 }
 
 /** What goes to Meta for one item: budgets are in the account's minor units (cents for USD). */
