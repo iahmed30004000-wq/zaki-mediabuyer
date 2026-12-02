@@ -3,6 +3,7 @@
  * `loadResults()` · and the pages of one job and one run. A fixed number of queries whatever the number of jobs (W-20); everything that decides a word, a lamp or a lane is
  * in `src/core/tasks-view.ts` (pure) — this file only reads rows and hands them over. A demo site has the seeded jobs and no run.
  */
+import { mergedLines, type MergedLine } from "@/core/job-map";
 import { runDays } from "@/core/week";
 import { cache } from "react";
 import { ammanKey } from "@/core/dates";
@@ -238,6 +239,8 @@ export interface AllView {
   /** how many pairs look like one job written twice (the button «نظّف المكرّر» shows when there are) */
   duplicates: number;
   total: number;
+  /** the jobs that were merged into another: their number stays, the line says «مدموجة بـ#X» (T6 · D156) */
+  merged: MergedLine[];
 }
 
 export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: string | null; taskKeys?: string[] | null; duplicates?: number } = {}): Promise<AllView> {
@@ -263,7 +266,8 @@ export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: s
     tasks = rows.map(asTask);
   }
   const groups = buildAll({ jobs: jobs.jobs, last, tasks, names, now, filter: { kind: opts.kind ?? null, who: opts.who ?? null } });
-  return { demo: jobs.demo, groups, who: whoOptions(jobs.jobs, tasks, names), duplicates: opts.duplicates ?? 0, total: jobs.jobs.length + tasks.length };
+  const merged = jobs.demo ? [] : mergedLines(await db.workflow.findMany({ select: { key: true, number: true, name: true, mergedInto: true } }));
+  return { demo: jobs.demo, groups, who: whoOptions(jobs.jobs, tasks, names), duplicates: opts.duplicates ?? 0, total: jobs.jobs.length + tasks.length, merged };
 }
 
 // ───────────────────────────── «النتائج» ─────────────────────────────

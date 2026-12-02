@@ -1,9 +1,8 @@
 /**
  * ONE MAP OF JOBS — pure (docs/rebuild-v6/01-model.md §12, W-23 · U-03). The site owns the map and the numbers: the agent's list is a hint.
- * Here is what needs no database: when two names are the same name, the next free number, the pairs that look like one job written twice, the order
- * of the one-time renumbering, and the reference a run keeps when it moves into another job.
+ * Here is what needs no database: when two names are the same name, the next free number, the pairs that look like one job written twice, and the
+ * reference a run keeps when it moves into another job. A job's number is its own for good (T6 · D156): nothing here renumbers the map.
  */
-import { JOB_DOMAINS } from "./jobs";
 
 export const MAX_JOB_NUMBER = 999;
 
@@ -41,7 +40,7 @@ export function findNameClash(jobs: readonly Pick<MapJob, "key" | "name">[], nam
   return jobs.find((j) => j.key !== except && normalizeName(j.name) === want) ?? null;
 }
 
-/** The next free number: one more than the biggest in use (1 when the map is empty), never above 999 — and then the first gap. */
+/** The next free number: one more than the biggest ever given (1 when the map is empty) — a number of a job that was put away or merged counts as given, it is never handed again — never above 999, and then the first gap. */
 export function nextNumber(used: readonly (number | null | undefined)[]): number {
   const set = new Set(used.filter((n): n is number => typeof n === "number" && n >= 1));
   const top = set.size ? Math.max(...set) : 0;
@@ -115,18 +114,6 @@ export function suggestDuplicates(jobs: readonly MapJob[]): DuplicatePair[] {
 }
 
 /**
- * The one-time renumbering after the tidy-up: 1…N in the order domain → old number (a job with none goes last) → name. Returns the number each key gets.
- */
-export function renumberOrder(jobs: readonly Pick<MapJob, "key" | "name" | "number" | "domain">[]): Map<string, number> {
-  const rank = (d: string | undefined) => {
-    const i = (JOB_DOMAINS as readonly string[]).indexOf(d ?? "");
-    return i === -1 ? JOB_DOMAINS.length : i;
-  };
-  const sorted = [...jobs].sort((a, b) => rank(a.domain) - rank(b.domain) || (a.number ?? Number.MAX_SAFE_INTEGER) - (b.number ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name, "ar") || a.key.localeCompare(b.key));
-  return new Map(sorted.map((j, i) => [j.key, i + 1]));
-}
-
-/**
  * The reference a run keeps when it moves into another job: its own, unless that job already has one like it — then it takes a suffix
  * («…-m7», «…-m7-2»). `taken` is the set of references the job already has.
  */
@@ -150,4 +137,32 @@ export function followMerged(key: string, mergedInto: ReadonlyMap<string, string
     cur = next;
   }
   return cur;
+}
+
+/** A job that was merged into another, as the list shows it: its own number stays, and the line says where it went. */
+export interface MergedLine {
+  key: string;
+  number: number | null;
+  name: string;
+  /** the job it finally leads to (a short chain, never a loop) */
+  intoKey: string;
+  intoNumber: number | null;
+  intoName: string;
+  /** «مدموجة بـ#7» — or «مدموجة بـ«الاسم»» when the job it joined has no number */
+  word: string;
+}
+
+export const mergedWord = (into: { number: number | null; name: string }): string => (into.number !== null ? `مدموجة بـ#${into.number}` : `مدموجة بـ«${into.name}»`);
+
+/** The merged jobs of a list of rows (every row of the map, put away or not), in the order of their own numbers. A row whose target is not there is left out. */
+export function mergedLines(rows: readonly { key: string; number: number | null; name: string; mergedInto: string | null }[]): MergedLine[] {
+  const by = new Map(rows.map((r) => [r.key, r]));
+  const out: MergedLine[] = [];
+  for (const r of rows) {
+    if (!r.mergedInto) continue;
+    const into = by.get(followMerged(r.key, new Map(rows.map((x) => [x.key, x.mergedInto]))));
+    if (!into || into.key === r.key) continue;
+    out.push({ key: r.key, number: r.number, name: r.name, intoKey: into.key, intoNumber: into.number, intoName: into.name, word: mergedWord(into) });
+  }
+  return out.sort((a, b) => (a.number ?? Number.MAX_SAFE_INTEGER) - (b.number ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name, "ar") || a.key.localeCompare(b.key));
 }
