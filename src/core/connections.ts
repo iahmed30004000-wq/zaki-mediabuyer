@@ -6,12 +6,12 @@
  */
 import { inspectServiceAccount } from "./service-account";
 import { checkExternalModelUrl, checkInternalModelUrl, checkModelName, checkUsdPer1k } from "./model-values";
-import { checkChatList } from "./chat-ids";
+import { checkChatId, checkChatList } from "./chat-ids";
 import { checkApiVersion, checkDatasetId, checkTestCode } from "./meta-values";
 import { checkN8nBase, checkWebhookList } from "./n8n-paths";
 import { checkHostList } from "./web-hosts";
 
-export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin" | "chatids" | "modelurl" | "modelurl_public" | "modelname" | "usd" | "driveid";
+export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin" | "chatids" | "chatid" | "modelurl" | "modelurl_public" | "modelname" | "usd" | "driveid";
 
 export interface ConnField {
   /** the environment variable it stands for (and the name it is stored under) */
@@ -192,6 +192,18 @@ export const ROWS: readonly ConnRow[] = [
     ],
     testable: true,
   },
+  {
+    key: "hermes",
+    title: "هيرمز (طلبات الفيديو)",
+    kind: "internal",
+    fields: [
+      { name: "HERMES_BASE_URL", label: "عنوان هيرمز", kind: "url", example: "https://hermes.example.com", hint: "عنوان هيرمز على سيرفرك. الموقع بيبعت له طلبات الفيديو (هوكات · سيناريو · تيست · تعب) على هالعنوان. https لازم." },
+      { name: "HERMES_TOKEN", label: "مفتاح هيرمز", kind: "secret", hint: "المفتاح اللي هيرمز بيطلبه من الموقع. بينحفظ مشفّر وما بيرجع يظهر." },
+      { name: "TELEGRAM_HERMES_CHAT_ID", label: "رقم محادثة هيرمز بتيليجرام (بديل)", kind: "chatid", example: "-1001234567890", hint: "إذا هيرمز بيستلم طلباته بمحادثة تيليجرام بدل العنوان. محادثة إلو لحاله، مش محادثتك. بيستعمل بوت تيليجرام اللي بالبطاقة اللي فوق." },
+    ],
+    testable: true,
+    note: "هيرمز شغّال على سيرفرك. هالبطاقة بتحفظ بس طريق وصول طلبات الفيديو له، وما بتغيّر وين بتوصل أي تنبيه. «اختبر الربط» بيقرا بس: ما بيبعت طلب ولا رسالة.",
+  },
   { key: "assistant", title: "مفتاح الذكاء الاصطناعي (Claude)", kind: "info", fields: [], testable: false, note: "من «ربط مفتاح Claude» تحت." },
 ];
 
@@ -267,6 +279,10 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
     case "chatids": {
       const r = checkChatList(v);
       return r.ok ? { ok: true, value: r.ids.join(",") } : { ok: false, error: r.error };
+    }
+    case "chatid": {
+      const r = checkChatId(v);
+      return r.ok ? { ok: true, value: r.id } : { ok: false, error: r.error };
     }
     case "modelurl":
       return checkInternalModelUrl(v);

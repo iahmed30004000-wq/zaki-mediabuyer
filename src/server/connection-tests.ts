@@ -245,6 +245,39 @@ const TESTS: Record<string, Tester> = {
     return { ok: true, message: `تمام — ${bot} شغّال وبيشوف محادثتك. قراءة بس، ما انبعتت رسالة.${more}` };
   },
 
+  // T7 · D158 — Hermes: READ-ONLY, nothing is sent. The address gets ONE plain GET of its root (no key in it, no body: only «does it answer»); the chat gets Telegram's `getMe` + `getChat`.
+  // Every route that is written must pass. The key itself can only be proven by a real request, so the sentence says so instead of pretending.
+  async hermes(fetchImpl) {
+    const base = process.env.HERMES_BASE_URL?.trim().replace(/\/+$/, "");
+    const key = process.env.HERMES_TOKEN?.trim();
+    const chat = process.env.TELEGRAM_HERMES_CHAT_ID?.trim();
+    if (!base && !key && !chat) return { ok: false, message: "اكتب عنوان هيرمز ومفتاحه، أو رقم محادثته بتيليجرام" };
+    if (base && !key) return { ok: false, message: "اكتب مفتاح هيرمز — عنوان بلا مفتاح ما بيشتغل" };
+    if (key && !base && !chat) return { ok: false, message: "اكتب عنوان هيرمز" };
+    const parts: string[] = [];
+    if (base && key) {
+      let res: Response;
+      try {
+        res = await fetchImpl(`${base}/`, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(T) });
+      } catch {
+        return { ok: false, message: unreachable("هيرمز") };
+      }
+      if (res.status >= 300 && res.status < 400) return { ok: false, message: "هيرمز رد بتحويل — اتأكد إنو العنوان هو عنوان هيرمز نفسه" };
+      if (res.status >= 500) return { ok: false, message: statusWords(res.status, "هيرمز") };
+      parts.push("العنوان بيردّ (المفتاح بيتأكد من أول طلب حقيقي، لأن الفحص ما بيبعت طلب)");
+    }
+    if (chat) {
+      const bot = process.env.TELEGRAM_BOT_TOKEN?.trim();
+      if (!bot) return { ok: false, message: "رقم محادثة هيرمز مكتوب بس مفتاح بوت تيليجرام ناقص — اكتبه ببطاقة تيليجرام أول" };
+      const me = await telegramRead(fetchImpl, bot, "getMe");
+      if (!me.ok) return { ok: false, message: me.status === 401 || me.status === 404 ? "تيليجرام رفض مفتاح البوت — اتأكد منه ببطاقة تيليجرام" : me.status === null ? unreachable("تيليجرام") : statusWords(me.status, "تيليجرام") };
+      const c = await telegramRead(fetchImpl, bot, "getChat", `?chat_id=${encodeURIComponent(chat)}`);
+      if (!c.ok) return { ok: false, message: c.status === 400 || c.status === 403 ? "البوت ما بيشوف محادثة هيرمز — ضيف البوت للمحادثة وتأكد من الرقم" : c.status === null ? unreachable("تيليجرام") : statusWords(c.status, "تيليجرام") };
+      parts.push("البوت بيشوف محادثة هيرمز");
+    }
+    return { ok: true, message: `تمام — ${parts.join(" · ")}. قراءة بس: ما انبعت طلب ولا رسالة لهيرمز` };
+  },
+
   async workspace(fetchImpl) {
     const why = missingText("workspace");
     if (why) return { ok: false, message: why };
