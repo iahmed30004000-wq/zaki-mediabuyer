@@ -36,6 +36,7 @@ export const KIND_TABLE: readonly NotifyKindInfo[] = [
   { kind: "stock.red", label: "مخزون قليل", example: "«كمأة» بتكفي 5 أيام", pref: "silent", asleep: "hold" },
   { kind: "report.morning", label: "تقرير الصبح", example: "تقرير الصبح جاهز", pref: "silent", asleep: "pass" },
   { kind: "backup.failed", label: "النسخة الاحتياطية أو السحب ما اشتغل", example: "النسخة الاحتياطية ما اشتغلت", pref: "ring", asleep: "hold" },
+  { kind: "agent.unlinked", label: "وكيل مش مربوط", example: "ميوز مش مربوط", pref: "silent", asleep: "hold" },
   { kind: "agent.silent", label: "وكيل ساكت", example: "Claude الرئيسي ساكت من 3 ساعات", pref: "silent", asleep: "hold" },
 ];
 

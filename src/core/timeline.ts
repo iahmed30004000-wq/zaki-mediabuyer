@@ -49,6 +49,8 @@ export interface LineJob {
   weekdays?: readonly number[] | null;
   /** ISO of the newer of «the job was made» and «its schedule last changed»: a slot before it was never expected (the one rule of «فاتت»: src/core/missed-rule.ts) */
   since?: string | null;
+  /** T4: nothing is expected of it — every step is «ناقص» (a draft) or its agent is not connected (src/core/alert-digest.ts): its slots are never «فاتت» */
+  muted?: boolean;
 }
 export interface LineRun {
   id: string;
@@ -91,7 +93,7 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
   const inDay = runs.filter((r) => Date.parse(r.startedAt) >= bounds.from.getTime() && Date.parse(r.startedAt) < bounds.to.getTime());
 
   for (const job of jobs) {
-    if (!job.enabled) continue;
+    if (!job.enabled || job.muted) continue;
     const kind = job.kind ?? "recurring";
     if (kind === "manual" || (!job.schedule && kind !== "once")) continue;
     const graceMin = job.graceMin ?? MISSED_DEFAULT_GRACE_MIN;

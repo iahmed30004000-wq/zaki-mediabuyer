@@ -1,0 +1,130 @@
+/**
+ * T4 · D137 — the whole road of the alerts on the in-memory stand-in for the database: the watchdog plans, the notices are written, and the ONE sender decides what leaves.
+ * Nothing real is ever called: Telegram is a pretend server that records what it was given (and the test asserts what it was given — and that nothing else left).
+ *   • 24 jobs of an unconnected agent → ONE notice about the agent, no «فاتت» per job, no «فاتت» per slot.
+ *   • a draft (all steps «ناقص») → nothing at all.
+ *   • the connected agent's missed jobs → ONE digest, then silence for an hour, then the next digest.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { jobRow } from "./helpers/fake-db";
+
+const h = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import("./helpers/fake-db").makeFakeDb> }));
+vi.mock("@/server/db", async () => {
+  const { makeFakeDb, addUsers } = await import("./helpers/fake-db");
+  h.db = addUsers(makeFakeDb()) as never;
+  return { db: h.db };
+});
+vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
+vi.mock("@/server/env", () => ({ appOrigin: () => "https://x.test", omsLinked: () => false }));
+// the watchdog's own imports must not reach anything outside: the real senders are replaced by pretend ones
+vi.mock("@/adapters/telegram", async (orig) => ({ ...(await orig<typeof import("@/adapters/telegram")>()), telegramFromEnv: () => null }));
+
+import { WATCHDOG_SINCE_KEY } from "@/core/health";
+import { runWatchdog } from "@/jobs/watchdog";
+import { dispatchDue } from "@/jobs/notify-dispatch";
+
+type Rows = Record<string, any>[];
+const rows = (name: string): Rows => (h.db as unknown as Record<string, { rows: Rows }>)[name]!.rows;
+const OLD = new Date(Date.UTC(2026, 10, 1));
+const Z = (hh: number, mm = 0) => new Date(Date.UTC(2026, 10, 22, hh, mm));
+/** the sender: records every message, never goes out */
+function pretendTelegram() {
+  const sent: string[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    expect(String(url)).toContain("api.telegram.org"); // it is the only door, and it is the stub's
+    sent.push(JSON.parse(String(init.body)).text);
+    return new Response("{}", { status: 200 });
+  }) as unknown as typeof fetch;
+  return { sent, deps: { fcm: null, origin: "https://x.test", telegram: { token: "tg-test", chatId: "owner-chat", fetch: fetchImpl } } };
+}
+async function addJob(key: string, extra: Record<string, unknown> = {}) {
+  return h.db.workflow.create({ data: { ...jobRow(key, ["read", "judge"]), schedule: "0 10 * * *", createdAt: OLD, ...extra } });
+}
+const DRAFT_GRAPH = { nodes: [{ id: "start", type: "trigger", label: "بداية" }, { id: "a", type: "step", label: "ناقص: شو بيصير هون" }], edges: [{ from: "start", to: "a" }] };
+
+beforeEach(async () => {
+  for (const t of Object.values(h.db)) if (t && typeof t === "object" && "rows" in t) (t as { rows: unknown[] }).rows.length = 0;
+  h.db.lock.held = false;
+  await h.db.setting.create({ data: { key: WATCHDOG_SINCE_KEY, value: { at: OLD.toISOString() } } });
+  await (h.db as unknown as { user: { create: (a: unknown) => Promise<unknown> } }).user.create({ data: { id: "u-owner", email: "o@x.test", role: "OWNER", active: true } });
+  await h.db.actor.create({ data: { key: "claude", name: "Claude الرئيسي", kind: "agent", lastSeenAt: new Date("2026-11-21T00:00:00Z") } });
+  await h.db.actor.create({ data: { key: "muse", name: "ميوز", kind: "agent" } });
+  await h.db.apiToken.create({ data: { name: "claude", tokenHash: "h1", prefix: "mb_c", actorKey: "claude" } });
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
+describe("a night like the one with 35 messages", () => {
+  async function seedNight() {
+    for (let i = 0; i < 3; i++) await addJob(`claude-${i}`);
+    for (let i = 0; i < 24; i++) await addJob(`muse-${i}`, { assigneeKey: "muse", executor: "muse" });
+    await addJob("sketch", { graph: DRAFT_GRAPH });
+  }
+
+  it("the watchdog writes 3 missed runs and ONE notice about Muse — nothing for the 24, nothing for the draft", async () => {
+    await seedNight();
+    const pass = await runWatchdog(Z(7, 20));
+    expect(pass.planned).toEqual({ miss: 3, unlinked: 1 });
+    expect(rows("workflowRun").map((r) => r.status)).toEqual(["missed", "missed", "missed"]);
+    const kinds = rows("notification").map((n) => n.kind).sort();
+    expect(kinds).toEqual(["agent.unlinked", "run.missed", "run.missed", "run.missed"]);
+    const u = rows("notification").find((n) => n.kind === "agent.unlinked")!;
+    expect(u).toMatchObject({ key: "agent.unlinked:muse", title: "ميوز مش مربوط", href: "/settings/connections" });
+    expect(u.body).toContain("24 مهمة");
+    // every later pass of the clock: still nothing more about Muse
+    const again = await runWatchdog(Z(7, 21));
+    expect(again.planned).toEqual({});
+    expect(rows("notification")).toHaveLength(4);
+  });
+
+  it("the sender: ONE digest for the 3, ONE notice for Muse — and a quiet hour after", async () => {
+    await seedNight();
+    await runWatchdog(Z(7, 20));
+    const tg = pretendTelegram();
+    await dispatchDue(Z(7, 21), tg.deps);
+    expect(tg.sent).toHaveLength(2);
+    const digest = tg.sent.find((m) => m.includes("ما وصل تسجيلها"))!;
+    expect(digest).toContain("3 ما وصل تسجيلها");
+    expect(digest).not.toContain("فشل");
+    expect(tg.sent.some((m) => m.includes("ميوز مش مربوط"))).toBe(true);
+    expect(rows("notification").every((n) => n.sentAt)).toBe(true);
+
+    // an hour of new trouble: a fourth Claude job misses at 13:00 Amman... it waits, nothing goes
+    await addJob("claude-late", { schedule: "30 10 * * *" });
+    await runWatchdog(Z(7, 50));
+    await dispatchDue(Z(7, 51), tg.deps);
+    expect(tg.sent).toHaveLength(2);
+    expect(rows("notification").find((n) => n.href === "/tasks/claude-late")).toMatchObject({ sentAt: null, lastError: "digest_wait" });
+    // not before the hour is over
+    await dispatchDue(Z(8, 19), tg.deps);
+    expect(tg.sent).toHaveLength(2);
+    // after the hour: the next digest — alone, so it goes as itself
+    await dispatchDue(Z(8, 22), tg.deps);
+    expect(tg.sent).toHaveLength(3);
+    expect(tg.sent[2]).toContain("claude-late");
+  });
+
+  it("a job that FAILED is told apart from one that sent no log, in the same digest", async () => {
+    await addJob("silent-1");
+    await addJob("broke-1");
+    await runWatchdog(Z(7, 20));
+    // the second one did run (the agent logged it), and it failed
+    const run = rows("workflowRun").find((r) => rows("workflow").find((w) => w.id === r.workflowId)?.key === "broke-1")!;
+    Object.assign(run, { status: "failed", endReason: "error", doneBy: "claude" });
+    const { emit } = await import("@/server/events");
+    await emit({ kind: "run.failed", runId: run.id, jobKey: "broke-1", jobName: "مهمة broke-1", scheduledFor: run.scheduledFor, detail: "الخطوة 2 رجعت خطأ" }, null);
+    const tg = pretendTelegram();
+    await dispatchDue(Z(7, 22), tg.deps);
+    expect(tg.sent).toHaveLength(1);
+    expect(tg.sent[0]).toContain("1 ما وصل تسجيلها · 1 فشلت");
+  });
+
+  it("when an agent becomes connected its jobs are watched again, one by one, like any other job's", async () => {
+    await addJob("muse-1", { assigneeKey: "muse", executor: "muse" });
+    await runWatchdog(Z(7, 20));
+    expect(rows("workflowRun")).toHaveLength(0);
+    await h.db.actor.updateMany({ where: { key: "muse" }, data: { lastSeenAt: Z(7, 30) } });
+    await h.db.apiToken.create({ data: { name: "muse", tokenHash: "h2", prefix: "mb_m", actorKey: "muse" } });
+    await runWatchdog(Z(7, 40));
+    expect(rows("workflowRun").map((r) => r.status)).toEqual(["missed"]);
+  });
+});

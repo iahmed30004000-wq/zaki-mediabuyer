@@ -9,6 +9,7 @@ import { ammanKey, addDays, isKey } from "./dates";
 import { dayLine, workdayBounds, workdayOf, type LineJob, type LineRun } from "./timeline";
 import { stateOfRun, whoIs, runHref, type Names, type ViewJob, type ViewRun } from "./tasks-view";
 import { wordOf } from "./state-word";
+import { jobStanding } from "./alert-digest";
 
 export const TABLE_STATES = ["done", "broke", "missed", "run", "wait", "next", "skipped", "off"] as const;
 export type TableState = (typeof TABLE_STATES)[number];
@@ -168,7 +169,7 @@ export function buildRunTable(input: TableInput): TableRow[] {
   const jobOf = new Map(on.map((j) => [j.key, j]));
   const runs = input.runs.filter((r) => jobOf.has(r.jobKey));
   const runOf = new Map(runs.map((r) => [r.id, r]));
-  const lineJobs: LineJob[] = on.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: true, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null }));
+  const lineJobs: LineJob[] = on.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: true, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null, muted: jobStanding(j) !== "normal" }));
   const lineRuns: LineRun[] = runs.map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
   const line = dayLine(lineJobs, lineRuns, input.window.bounds, input.now);
 
