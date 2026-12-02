@@ -7,3 +7,6 @@ node_modules/
 next-env.d.ts
 vendor/*/
 !vendor/README.md
+
+# the standalone 3D engine: made by every build (scripts/world-engine-build.mjs)
+public/world/engine/

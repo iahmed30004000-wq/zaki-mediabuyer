@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from "react";
 import { preload } from "react-dom";
 import { mark } from "./marks";
-import { POSTER_FADE_MS, POSTER_SIZE, POSTER_SRC, nextPosterPhase, posterVariantFromClasses, type PosterPhase, type PosterVariant } from "./poster";
+import { POSTER_ALT, POSTER_FADE_MS, POSTER_FADING_CLASS, POSTER_IMG_BASE_CLASS, POSTER_SHOWN_CLASS, POSTER_SIZE, POSTER_SRC, WORLD_HINT_CLASS, WORLD_HINT_TEXT, nextPosterPhase, posterVariantFromClasses, type PosterPhase, type PosterVariant } from "./poster";
 
 /** The picture the server chose from the theme cookie, handed down to the map (the office page puts it here; the loading stand-in of the 3D chunk reads it). */
 export const PosterVariantContext = createContext<PosterVariant | null>(null);
@@ -37,14 +37,14 @@ export function WorldPoster({ variant, phase = "shown", onFaded }: { variant: Po
       src={POSTER_SRC[variant]}
       width={POSTER_SIZE.width}
       height={POSTER_SIZE.height}
-      alt="صورة المكتب"
+      alt={POSTER_ALT}
       decoding="async"
       fetchPriority="high"
       draggable={false}
       data-world-poster={phase}
       aria-hidden={phase === "fading" ? true : undefined}
       onTransitionEnd={onFaded}
-      className={`pointer-events-none absolute inset-0 z-[1] size-full select-none object-cover transition-opacity ease-out motion-reduce:transition-none ${phase === "fading" ? "opacity-0" : "opacity-100"}`}
+      className={`${POSTER_IMG_BASE_CLASS} ${phase === "fading" ? POSTER_FADING_CLASS : POSTER_SHOWN_CLASS}`}
       style={{ transitionDuration: `${POSTER_FADE_MS}ms` }}
     />
   );
@@ -96,5 +96,5 @@ export function WorldMapLoading() {
 
 /** «عم نجهّز المكتب…» as a small note at the edge of the picture: it blocks nothing, the picture is what the eye sees. */
 export function WorldHint() {
-  return <p className="pointer-events-none absolute inset-x-0 bottom-2.5 z-[2] !mx-auto w-max rounded-full bg-scrim/70 !px-3 !py-0.5 text-sm font-bold text-white">عم نجهّز المكتب…</p>;
+  return <p className={WORLD_HINT_CLASS}>{WORLD_HINT_TEXT}</p>;
 }

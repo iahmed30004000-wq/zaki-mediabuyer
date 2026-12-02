@@ -11,16 +11,18 @@ import type { WorldModule } from "../types";
 
 export const envModule: WorldModule = {
   id: "env",
-  init(ctx) {
-    const { renderer, scene, layout: L } = ctx;
-    const dark = ctx.opts.dark;
-
+  attach(ctx) {
+    const { renderer } = ctx;
     // the renderer, as the mockup: three.js is colour-managed now, so the output is sRGB
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.toneMapping = ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFSoftShadowMap;
+  },
+  init(ctx) {
+    const { scene, layout: L } = ctx;
+    const dark = ctx.opts.dark;
 
     scene.background = skyTexture(dark);
     scene.fog = new Fog(dark ? "#1E2350" : "#DCEBFF", 55, 110);

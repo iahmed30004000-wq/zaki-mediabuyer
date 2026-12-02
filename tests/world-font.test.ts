@@ -74,7 +74,7 @@ describe("world/font.ts", () => {
 
   it("the page's own script asks for the face (warmWorld) and the map waits for it before it builds", () => {
     expect(readFileSync(path.join(R, "src/components/ui/world/warm.ts"), "utf8")).toContain("loadWorldFont()");
-    expect(readFileSync(path.join(R, "src/components/ui/world/world-3d.tsx"), "utf8")).toContain("await worldFontReady()");
+    expect(readFileSync(path.join(R, "src/components/ui/world/engine.ts"), "utf8")).toContain("await worldFontReady()");
     // draw.ts keeps saying `fontFace` for the files that already take it from there
     expect(readFileSync(path.join(R, "src/components/ui/world/draw.ts"), "utf8")).toContain("export { fontFace }");
   });

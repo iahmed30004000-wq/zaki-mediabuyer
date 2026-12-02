@@ -39,8 +39,8 @@ function tagOf(o: Object3D | null): { room?: string; k?: string } | null {
 }
 
 function start(ctx: WorldContext): Live {
-  const { layout, camera, renderer } = ctx;
-  const el = renderer.domElement;
+  const { layout, camera } = ctx;
+  const el = ctx.canvas;
   const host = ctx.opts.host;
   const reduced = ctx.opts.reducedMotion;
   const home = homeView(layout);

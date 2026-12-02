@@ -81,7 +81,8 @@ function shadowsOff(ctx: WorldContext): void {
 
 export const perfModule: WorldModule = {
   id: "perf",
-  init(ctx) {
+  // it only sets the renderer's size and pixel ratio and watches the tab: nothing of the scene, so it starts when the renderer is here
+  attach(ctx) {
     const { renderer, opts } = ctx;
     const host = opts.host;
     const live: Live = { q: initialQuality(window.devicePixelRatio), off: () => {} };

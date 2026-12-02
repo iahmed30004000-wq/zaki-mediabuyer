@@ -1,107 +1,132 @@
 "use client";
 
-import { worldFontReady } from "./font";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { preload } from "react-dom";
 import type { WorldSnapshot } from "@/core/world";
 import { CameraControls } from "./camera-controls";
 import { WorldFallback } from "./fallback";
-import { iconSvg } from "./icon-svg";
 import type { WorldHost } from "./host";
+import { ISLAND_ID, adoptable, fadePoster, islandHtml, newRegistry, type EngineRef, type WorldRegistry } from "./island";
+import { LOAD_LATE_MS, roomsKey } from "./loading";
 import { mark } from "./marks";
-import { LOAD_TIMEOUT_MS, roomsKey } from "./loading";
-import type { PosterVariant } from "./poster";
+import { POSTER_SRC, type PosterVariant } from "./poster";
 import { useWorld } from "./use-world";
-import { MAP_BOX_CLASS, WorldHint, WorldPoster, usePosterPhase, usePosterVariant } from "./world-poster";
+import { MAP_BOX_CLASS, usePosterVariant } from "./world-poster";
 
-/** Does this browser have WebGL? (A phone with it switched off, an old one, a test browser: the world falls back.) */
-export function hasWebGL(): boolean {
-  try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") ?? c.getContext("webgl"));
-  } catch {
-    return false;
+/** Loads the engine the page itself starts: the file the bootstrap used is the first choice (the browser has it already); else the page's own copy of the same code (a development server, a build without the engine file, a file that failed). */
+async function loadEngine(engine: EngineRef | null | undefined): Promise<typeof import("./engine")> {
+  if (engine) {
+    try {
+      return (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ engine.entry)) as typeof import("./engine");
+    } catch (e) {
+      console.error("world engine file failed, using the page's own copy:", e instanceof Error ? e.message : e);
+    }
   }
+  return import("./engine");
 }
 
 /**
- * THE SHELL OF THE WORLD (docs/lego/world-pack/LANES.md): «وين كل واحد هلق». It owns nothing that is drawn — it loads three.js in the browser, builds the host with the modules of `modules/index.ts`, keeps it fed with the snapshot (every 5 s, only while the tab is seen), and shows the fallback
- * without WebGL. Owned by Phase 0 only.
- * The picture of the empty office (`poster.ts`) is the first child of the box and stays until the first frame of the 3D world is drawn, then fades out (S3); `poster="none"` is for taking the picture itself.
+ * THE SHELL OF THE WORLD (docs/lego/world-pack/LANES.md): «وين كل واحد هلق». It owns nothing that is drawn — it hands the map's box to the engine (`engine.ts`), keeps the host fed with the snapshot (every 5 s, only while the tab is seen), wires the taps and the zoom
+ * buttons to it, and shows the fallback without WebGL. Owned by Phase 0 only.
+ *
+ * T3a: the box is an ISLAND (`island.ts`): the server writes the picture, the snapshot and a bootstrap script into the first HTML, the engine builds the map into it before this component has even hydrated, and the effect below ADOPTS that
+ * running host. Where the bootstrap did not run (a development server, a client-side visit, a failure) it builds the world itself, exactly as it did before. React never touches what is inside the island.
+ * The picture of the empty office (`poster.ts`) is in it from the first paint and stays until the first frame of the 3D world is drawn, then fades out (S3); `poster="none"` is for taking the picture itself.
  */
-export function World3D({ initial, onRoom, onDesk, live = true, poster }: { initial: WorldSnapshot; onRoom?: (key: string) => void; onDesk?: (key: string) => void; live?: boolean; poster?: PosterVariant | "none" }) {
+export function World3D({ initial, onRoom, onDesk, live = true, poster, engine }: { initial: WorldSnapshot; onRoom?: (key: string) => void; onDesk?: (key: string) => void; live?: boolean; poster?: PosterVariant | "none"; engine?: EngineRef | null }) {
   const el = useRef<HTMLDivElement | null>(null);
   const [host, setHost] = useState<WorldHost | null>(null);
   const [mode, setMode] = useState<"loading" | "3d" | "flat">("loading");
+  const [alive, setAlive] = useState(false);
   const world = useWorld(initial, live);
   const variant = usePosterVariant(poster);
-  const { phase, onFaded } = usePosterPhase(mode);
   const latest = useRef(world);
   latest.current = world;
   const cb = useRef({ onRoom, onDesk });
   cb.current = { onRoom, onDesk };
+  // the markup inside the island is made ONCE per mount and never changes (a change would make React rewrite the island and wipe the canvas); the server adds the snapshot and the bootstrap to it, the browser never does
+  const [html] = useState(() => islandHtml({ variant, boot: typeof window === "undefined" && engine ? { engine, snapshot: initial } : null }));
+  if (variant) preload(POSTER_SRC[variant], { as: "image", fetchPriority: "high" });
   // the world is built ONCE per mount: again only when the SET of rooms changes (a system added or removed). A new name, logo or icon repaints the sign in place; a refresh of the snapshot never rebuilds anything.
   const rooms = roomsKey(world.systems);
 
   useEffect(() => {
     const node = el.current;
     if (!node) return;
-    mark("world:effect");
-    if (!hasWebGL()) {
-      setMode("flat");
-      return;
-    }
+    mark("world:adopt-start");
     let dead = false;
-    let built: WorldHost | null = null;
+    let reg: WorldRegistry | null = null;
+    // from now on a tap on a room or a desk reaches the page's own handlers (before that a tap on the map did nothing, as it never did before the page woke up)
+    const wire = (r: WorldRegistry): void => {
+      r.cb.onRoom = (k) => cb.current.onRoom?.(k);
+      r.cb.onDesk = (k) => cb.current.onDesk?.(k);
+    };
     (async () => {
       try {
+        const boot = window.__mbWorld;
+        if (boot && adoptable(boot, node, rooms) === "adopt") {
+          // the engine started before the page was alive: wait for it (not for ever), then use what it built
+          let late: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([boot.ready, new Promise<void>((res) => (late = setTimeout(res, LOAD_LATE_MS)))]);
+          clearTimeout(late);
+          if (dead) return;
+          if (adoptable(boot, node, rooms) === "adopt" && (boot.state === "ready" || boot.state === "flat")) {
+            mark("world:adopted");
+            reg = boot;
+            wire(boot);
+            // the page is alive: the world that was held at its first frame runs on
+            boot.resume?.();
+            if (boot.state === "flat") setMode("flat");
+            else {
+              setHost(boot.host);
+              setMode("3d");
+            }
+            return;
+          }
+        }
+        // nothing running to take over (the rooms changed, a client-side visit, a failed, late or missing bootstrap): the page builds its own
+        if (boot && boot.node === node) {
+          boot.abandoned = true;
+          boot.destroy?.();
+        }
+        const mine = newRegistry(node);
+        wire(mine);
+        reg = mine;
         mark("world:import-start");
-        const { WorldHost: Host } = await import("./host");
+        const { startWorld } = await loadEngine(engine);
         mark("world:import-end");
         if (dead) return;
-        // the lettering is in Changa, which the page asks for only here (font.ts): in already, in the usual case, since `warmWorld()` asked with the page's script
-        await worldFontReady();
-        mark("world:font");
+        await startWorld(node, latest.current, mine);
         if (dead) return;
-        // no model file is asked for here any more (T2b): the people's files come after the first frame, a few at a time (`characters/driver.ts`, released by the host)
-        mark("world:new-host");
-        built = new Host(
-          { host: node, dark: document.documentElement.classList.contains("dark"), reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, iconSvg, onRoom: (k) => cb.current.onRoom?.(k), onDesk: (k) => cb.current.onDesk?.(k) },
-          latest.current,
-        );
-        // mount() returns right after the first frame; the guard is for a browser that stalls, so the overlay can never stay for ever
-        let stalled: ReturnType<typeof setTimeout> | undefined;
-        const guard = new Promise<void>((res) => {
-          stalled = setTimeout(res, LOAD_TIMEOUT_MS);
-        });
-        await Promise.race([built.mount(), guard]);
-        clearTimeout(stalled);
-        if (dead) {
-          built.destroy();
-          return;
-        }
-        mark("world:mounted");
-        // at once, in this turn (not queued behind what the world does next): the picture's fade starts in the very commit that shows the map
-        const ready = built;
-        flushSync(() => {
-          setHost(ready);
+        if (mine.state === "ready") {
+          setHost(mine.host);
           setMode("3d");
-        });
+        } else {
+          fadePoster(node, "flat", false);
+          setMode("flat");
+        }
       } catch (e) {
         console.error("world failed:", e instanceof Error ? e.message : e);
-        built?.destroy();
         if (!dead) setMode("flat");
       }
     })();
-    const ro = new ResizeObserver(() => built?.resize());
-    ro.observe(node);
     return () => {
       dead = true;
-      ro.disconnect();
-      built?.destroy();
+      if (reg) {
+        reg.abandoned = true;
+        reg.destroy?.();
+      }
+      if (window.__mbWorld === reg) window.__mbWorld = undefined;
       setHost(null);
     };
+    // `engine` is the same for the life of the page; the world is built again only when the set of rooms changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rooms]);
+
+  // the zoom buttons come with the live page (before it they would do nothing)
+  useEffect(() => {
+    setAlive(true);
+  }, []);
 
   useEffect(() => {
     host?.setState(world);
@@ -116,10 +141,9 @@ export function World3D({ initial, onRoom, onDesk, live = true, poster }: { init
   return (
     <div className="space-y-2">
       {/* on a computer (≥ 900 px, where the side bar is) the map takes the height of the window under the header; the host's ResizeObserver redraws it at the new size */}
-      <div ref={el} className={MAP_BOX_CLASS} data-world="3d" role="group" aria-label="خريطة المكتب والأنظمة بالثلاثي الأبعاد">
-        {variant ? <WorldPoster variant={variant} phase={phase} onFaded={onFaded} /> : null}
-        <CameraControls host={host} />
-        {mode === "loading" ? <WorldHint /> : null}
+      <div className={MAP_BOX_CLASS} role="group" aria-label="خريطة المكتب والأنظمة بالثلاثي الأبعاد">
+        <div ref={el} id={ISLAND_ID} data-world="3d" className="size-full" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: html }} />
+        {alive ? <CameraControls host={host} /> : null}
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ import { listGoals } from "@/server/goals";
 import { countInbox, loadInbox } from "@/server/inbox";
 import { loadOffice } from "@/server/office";
 import { loadWorldSnapshot } from "@/server/world-snapshot";
+import { readEngineManifest } from "@/server/world-engine";
 
 export const metadata = { title: "المكتب" };
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export default async function OfficePage() {
   return (
     <LegoRoot>
       <LiveRefresh />
-      <OfficeLive initial={office} world={world} items={decisions} decisionCount={decisionCount} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} poster={poster} />
+      <OfficeLive initial={office} world={world} items={decisions} decisionCount={decisionCount} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} poster={poster} engine={world ? readEngineManifest() : null} />
     </LegoRoot>
   );
 }

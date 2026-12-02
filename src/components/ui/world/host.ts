@@ -1,7 +1,7 @@
 /**
  * WORLD · Phase 0 — THE HOST: builds the context, runs the modules (`modules/index.ts`) and the walkers (`characters/driver.ts`), draws, and cleans up. It draws nothing itself. Owned by Phase 0 only.
  */
-import { Material, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, WebGLRenderer } from "three";
+import { Material, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, type WebGLRenderer } from "three";
 import { mapLayout, sectionsFor } from "@/core/world-map";
 import type { WorldSnapshot } from "@/core/world";
 import { ASSETS } from "./assets";
@@ -21,15 +21,24 @@ export class WorldHost {
   private raf = 0;
   private last = 0;
   private disposed = false;
+  private prepared = false;
+  private attached = false;
+  /** T3a: the first frame is drawn but the loop and the later builds wait for `resume()` (the page is still waking up: its own script needs the main thread more than an animation nobody can touch yet) */
+  private held = false;
   /** the modules whose `init` has run (only those are updated and disposed) */
   private inited = new Set<WorldModule>();
   private driver: ReturnType<typeof createDriver>;
 
-  constructor(opts: WorldOptions, state: WorldSnapshot) {
-    const renderer = new WebGLRenderer({ antialias: true, alpha: false });
+  /**
+   * T3a: the renderer is not part of the constructor. It comes from `webgl-renderer.ts` — the biggest part of three.js, a file of its own that the browser fetches beside the rest of the engine — and may arrive after the rest. So the host is built in
+   * three steps: `prepare()` builds the scene (the modules' `init` and the people's stand-ins: everything but drawing), `attach(renderer)` hands the renderer over (the modules' `attach`), `mount()` puts the canvas in the page and draws the first frame.
+   */
+  constructor(opts: WorldOptions, state: WorldSnapshot, canvas?: HTMLCanvasElement) {
     this.ctx = {
       opts,
-      renderer,
+      canvas: canvas ?? document.createElement("canvas"),
+      // until `attach`: a module that touches it in `init` is a bug, and says so
+      renderer: new Proxy({}, { get: (_t, key) => { throw new Error(`world: the renderer is not attached yet (${String(key)})`); } }) as WebGLRenderer,
       scene: new Scene(),
       camera: new PerspectiveCamera(34, 1, 0.5, 300),
       layout: mapLayout(sectionsFor(state.systems.map((s) => s.key))),
@@ -50,24 +59,55 @@ export class WorldHost {
     this.driver = createDriver(this.ctx);
   }
 
+  /** Builds the scene, with no renderer: the modules of the first frame (`init`) and a stand-in for every desk. The heavy part of the first frame (the renderer's file is still arriving while this runs). Once. */
+  prepare(): void {
+    if (this.prepared) return;
+    this.prepared = true;
+    mark("world:mount");
+    for (const m of MODULES) if (!LATER.has(m.id)) this.initModule(m);
+    if (this.disposed) return;
+    mark("world:first-modules");
+    // the people: a placeholder in every desk's spot (synchronous), the real characters follow without blocking anything
+    this.syncDriver();
+    mark("world:characters-stand-in");
+  }
+
+  /** The renderer has arrived (made on `ctx.canvas`): the modules that need it set it up, in their order. Once. */
+  attach(renderer: WebGLRenderer): void {
+    if (this.attached || this.disposed) return;
+    this.attached = true;
+    this.ctx.renderer = renderer;
+    for (const m of MODULES) if (this.inited.has(m)) m.attach?.(this.ctx);
+    mark("world:attached");
+  }
+
   /**
    * Builds the world and draws its FIRST FRAME, then returns. The first frame is the environment: ground, the office, the rooms and their signs (the modules of `FIRST_FRAME`, quick and synchronous). The canvas goes in the page, one frame is drawn, the loop
    * starts, and only then come the things that are not needed to see the office (`LATER`: the rooms of the street and the racks and lamps in them), one module after the other and each in small turns so the frames keep coming, and the characters (placeholders in their spots at once, the real ones
    * swapped in one by one as their files arrive: `characters/driver.ts`). Nothing slow is waited for: an init that answers with a promise carries on beside the loop. A module that throws loses only itself, never the office.
    */
-  async mount(): Promise<void> {
+  async mount(opts: { hold?: boolean } = {}): Promise<void> {
     const { ctx } = this;
-    mark("world:mount");
-    for (const m of MODULES) if (!LATER.has(m.id)) this.initModule(m);
+    this.prepare();
+    if (!this.attached) throw new Error("world: mount() before attach(renderer)");
     if (this.disposed) return;
-    mark("world:first-modules");
-    ctx.opts.host.appendChild(ctx.renderer.domElement);
+    ctx.opts.host.appendChild(ctx.canvas);
     this.resize();
-    // the people: a placeholder in every desk's spot (synchronous), the real characters follow without blocking anything
-    this.syncDriver();
-    mark("world:characters-stand-in");
     this.drawFrame(0);
     mark("world:first-frame");
+    if (opts.hold) {
+      this.held = true;
+      return;
+    }
+    this.start();
+    this.initLater();
+  }
+
+  /** Starts what `mount({ hold: true })` held back: the loop, the people's models, the rooms of the street. Once; a world that was not held ignores it. */
+  resume(): void {
+    if (!this.held || this.disposed) return;
+    this.held = false;
+    mark("world:resume");
     this.start();
     this.initLater();
   }
@@ -142,6 +182,8 @@ export class WorldHost {
     this.ctx.renderer.setSize(w, h, false);
     this.ctx.camera.aspect = w / h;
     this.ctx.camera.updateProjectionMatrix();
+    // a new size clears the canvas: while the loop is held nothing would draw it again
+    if (this.held) this.ctx.renderer.render(this.ctx.scene, this.ctx.camera);
   }
 
   private setPaused(p: boolean): void {
@@ -150,7 +192,7 @@ export class WorldHost {
   }
 
   private start(): void {
-    if (this.raf || this.disposed || this.ctx.paused) return;
+    if (this.raf || this.disposed || this.ctx.paused || this.held) return;
     this.last = 0;
     this.raf = requestAnimationFrame((ts) => this.loop(ts));
   }
@@ -180,7 +222,7 @@ export class WorldHost {
         x.dispose();
       });
     });
-    ctx.renderer.dispose();
-    ctx.renderer.domElement.remove();
+    if (this.attached) ctx.renderer.dispose();
+    ctx.canvas.remove();
   }
 }
