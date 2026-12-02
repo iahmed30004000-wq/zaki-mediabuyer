@@ -40,7 +40,7 @@
  */
 import { runOnce, stopStarting, sweepInterrupted } from "../src/jobs/runner";
 import { JOB_RETRIES } from "../src/core/job-slot";
-import { WORKER_TICK_KEY } from "../src/core/health";
+import { WORKER_ERROR_KEY, WORKER_TICK_KEY, workerErrorSay } from "../src/core/health";
 import { startOverlay } from "../src/server/connections";
 import { metaToken, syncMeta } from "../src/jobs/meta-sync";
 import { computeTruthDays, omsOptions, rebuildTruth, syncOms } from "../src/jobs/truth";
@@ -302,6 +302,9 @@ if (process.argv[1]?.includes("worker")) {
         await tick();
       } catch (e) {
         console.error("tick failed:", e instanceof Error ? e.message : e);
+        // T4: kept on the site too (a short, masked line), so «ليش وقف السحب؟» has an answer without reading the server's log
+        const value = { at: new Date().toISOString(), say: workerErrorSay(e) };
+        await db.setting.upsert({ where: { key: WORKER_ERROR_KEY }, create: { key: WORKER_ERROR_KEY, value }, update: { value } }).catch(() => undefined);
       }
     })();
     return inflight;

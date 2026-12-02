@@ -13,6 +13,7 @@ import { audit } from "./audit";
 import { connectionStatuses } from "./connection-status";
 import { HttpError } from "./auth";
 import { db } from "./db";
+import { loadOmsBeat, type OmsBeatView } from "./oms-beat";
 import { setSetting } from "./settings";
 import { MASTER_KEY_MISSING, masterKeyConfigured, openSecret, sealSecret } from "./secrets";
 
@@ -76,6 +77,8 @@ export interface RowView {
   status: ConnStatus | null;
   testable: boolean;
   fields: FieldView[];
+  /** T4 · D141: for the OMS row, when it last pulled, when it pulls next, and whether it has stopped */
+  heartbeat?: OmsBeatView;
 }
 
 export interface ConnectionsView {
@@ -93,6 +96,7 @@ export async function connectionsView(): Promise<ConnectionsView> {
   const st = state();
   const statuses = await connectionStatuses();
   const rows: RowView[] = [];
+  const beat = await loadOmsBeat().catch(() => undefined);
   for (const row of ROWS) {
     const fields: FieldView[] = row.fields.map((f) => {
       const rec = byName.get(f.name);
@@ -110,7 +114,7 @@ export async function connectionsView(): Promise<ConnectionsView> {
       }
       return view;
     });
-    rows.push({ key: row.key, title: row.title, kind: row.kind, note: row.note, linked: row.kind === "info" ? false : safeLinked(row.key), status: statuses[row.key] ?? null, testable: row.testable, fields });
+    rows.push({ key: row.key, title: row.title, kind: row.kind, note: row.note, linked: row.kind === "info" ? false : safeLinked(row.key), status: statuses[row.key] ?? null, testable: row.testable, fields, ...(row.key === "oms" && beat ? { heartbeat: beat } : {}) });
   }
   return { masterKey: masterKeyConfigured(), rows };
 }
