@@ -135,7 +135,7 @@ describe("jargon: only inside Arabic UI text — not in code, comments or Englis
     const src = 'const a = "مش مربوط — ناقص N8N_BASE_URL بـ Coolify";';
     for (const f of ["src/core/readiness.ts", "src/core/connections.ts", "src/lib/readiness-view.ts", "src/lib/settings-view.ts"]) expect(countSource(src, f).jargon, f).toBe(0);
     expect(countSource(src, "src/core/alerts.ts").jargon).toBe(1);
-    expect(JARGON_ALLOWED.length).toBe(10);
+    expect(JARGON_ALLOWED.length).toBe(11); // + the Muse card (T4), which lives on the connections page
   });
 });
 

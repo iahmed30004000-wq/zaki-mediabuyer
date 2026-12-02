@@ -128,3 +128,22 @@ describe("a night like the one with 35 messages", () => {
     expect(rows("workflowRun").map((r) => r.status)).toEqual(["missed"]);
   });
 });
+
+describe("who counts as connected (an older token is tied to nobody and always acted as Claude)", () => {
+  it("Claude with an untied token that has been used, or a run written by it (doneBy null, source mcp), is connected; Muse with nothing is not", async () => {
+    const { loadAgentLinks } = await import("@/server/agent-link");
+    await h.db.actor.updateMany({ where: { key: "claude" }, data: { lastSeenAt: null } });
+    rows("apiToken").length = 0;
+    expect((await loadAgentLinks(["claude", "muse"])).get("claude")).toMatchObject({ linked: false, why: "no_token" });
+    await h.db.apiToken.create({ data: { name: "old", tokenHash: "h-old", prefix: "mbm_old", actorKey: null, scopes: ["mcp"] } });
+    expect((await loadAgentLinks(["claude"])).get("claude")).toMatchObject({ linked: false, why: "never_heard" });
+    await h.db.apiToken.updateMany({ where: { tokenHash: "h-old" }, data: { lastUsedAt: new Date("2026-11-21T10:00:00Z") } });
+    expect((await loadAgentLinks(["claude"])).get("claude")).toMatchObject({ linked: true, key: "claude" });
+    // …or it has logged a run (an old token's runs carry no doneBy)
+    await h.db.apiToken.updateMany({ where: { tokenHash: "h-old" }, data: { lastUsedAt: null } });
+    const wf = await addJob("any");
+    await h.db.workflowRun.create({ data: { workflowId: wf.id, ref: "r1", status: "ok", source: "mcp", doneBy: null, startedAt: new Date("2026-11-21T10:00:00Z") } });
+    expect((await loadAgentLinks(["claude", "muse"])).get("claude")?.linked).toBe(true);
+    expect((await loadAgentLinks(["claude", "muse"])).get("muse")).toMatchObject({ linked: false, why: "no_token" });
+  });
+});
