@@ -19,7 +19,7 @@ import { db } from "@/server/db";
 export const metadata = { title: "كل المهام" };
 export const dynamic = "force-dynamic";
 
-const WHY: Record<DuplicateReason, string> = { name: "نفس الاسم", schedule: "نفس الموعد ونفس المنفّذ", linked: "مرتبطتين" };
+const WHY: Record<DuplicateReason, string> = { name: "نفس الاسم", schedule: "نفس الموعد ونفس المنفّذ", steps: "خطواتها موجودة جوّا مهمة ثانية", linked: "مرتبطتين" };
 
 /**
  * المهام ← كل المهام: ONE list of the jobs and the people's tasks (kind «لشخص»), in two groups; filters for the kind and the person. «⋯»: «قرّر عليهم مرة وحدة» (the decision sheet),

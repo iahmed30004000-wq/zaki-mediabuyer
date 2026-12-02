@@ -26,6 +26,10 @@ import { readWeek } from "@/core/week";
 import { currentCaller, requirePage } from "@/server/auth";
 import { db } from "@/server/db";
 import { loadJob } from "@/server/job-map";
+import { loadAgentLinks } from "@/server/agent-link";
+import { jobOffStory } from "@/server/job-off";
+import { jobStanding } from "@/core/alert-digest";
+import { standingLine } from "@/core/job-off";
 import { loadPieceCatalog } from "@/server/lego";
 import { listOrders } from "@/server/orders";
 import { listSentenceRules } from "@/server/sentence-rules";
@@ -72,6 +76,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const lineRead = graphToSteps(job.graph);
   const ctx = pieceContext(catalog);
   const rules = demo ? [] : (await listSentenceRules().catch(() => [])).filter((r) => r.enabled && (r.scope === "all" || r.scope === key)).map((r) => ({ id: r.id, text: renderRule(r.kind, r.segs, ctx), then: r.then }));
+  // T4: why a job is off and who turned it off (from the audit log), a draft, or an agent that is not connected — one line in the details, in plain words
+  const standing = demo ? null : await standingOf(job.key, job.assigneeKey, card.graph, !!card.recipe).catch(() => null);
   const orders = demo ? [] : await listOrders({ job: { key: job.key, domain: job.domain } });
   return (
     <div className="space-y-6">
@@ -118,6 +124,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
           {job.description ? <p className="text-base leading-7 text-fg">{job.description}</p> : null}
           <FactsTable
             facts={[
+              { label: "حالتها", value: standing },
               { label: "الموعد", value: job.words },
               { label: "بتشتغل من", value: job.facts.runsFrom ?? job.assigneeName },
               { label: "من وين إجت", value: job.facts.origin },
@@ -133,3 +140,11 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   );
 }
 
+
+/** The one line about the job's state: off (and by whom) · still a draft · its agent is not connected. Null when nothing is wrong. */
+async function standingOf(key: string, assignee: string | null, graph: Parameters<typeof jobStanding>[0]["graph"], recipe: boolean): Promise<string | null> {
+  const off = await jobOffStory(key);
+  if (!off) return null;
+  const link = assignee && !recipe ? (await loadAgentLinks([assignee])).get(assignee) : undefined;
+  return standingLine(off, jobStanding({ graph, agentLinked: link ? link.linked : undefined }));
+}
