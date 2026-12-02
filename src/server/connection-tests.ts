@@ -65,6 +65,33 @@ async function telegramRead(fetchImpl: typeof fetch, token: string, method: stri
   }
 }
 
+/**
+ * A model row's test (T6): ONE read of the model list (`GET {address}/models`) and a check that the typed name is on it. No question is ever sent to the model, so nothing —
+ * not a number, not a name — leaves with the test. The key goes in the header only; a refused answer is said by its status, never its body.
+ */
+async function modelListTest(which: "INTERNAL" | "EXTERNAL", fetchImpl: typeof fetch): Promise<TestResult> {
+  const base = process.env[`${which}_MODEL_BASE_URL`]?.trim().replace(/\/+$/, "");
+  const key = process.env[`${which}_MODEL_KEY`]?.trim();
+  const name = process.env[`${which}_MODEL_NAME`]?.trim();
+  const what = which === "INTERNAL" ? "النموذج الداخلي" : "النموذج الخارجي";
+  if (!base) return { ok: false, message: `اكتب عنوان ${what} أول` };
+  if (which === "EXTERNAL" && !key) return { ok: false, message: "اكتب مفتاح النموذج الخارجي — بلاه ما بيشتغل" };
+  if (which === "EXTERNAL" && !name) return { ok: false, message: "اكتب اسم النموذج الخارجي" };
+  let res: Response;
+  try {
+    res = await fetchImpl(`${base}/models`, { headers: { accept: "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) }, redirect: "error", signal: AbortSignal.timeout(T) });
+  } catch {
+    return { ok: false, message: unreachable(what) };
+  }
+  if (!res.ok) return { ok: false, message: statusWords(res.status, what) };
+  const list = ((await res.json().catch(() => null)) as { data?: { id?: unknown }[] } | null)?.data;
+  const ids = Array.isArray(list) ? list.map((m) => m.id).filter((x): x is string => typeof x === "string") : [];
+  if (!ids.length) return { ok: false, message: `${what} ردّ بلا أسماء نماذج — اتأكد إنو العنوان بينتهي بـ /v1` };
+  const some = ids.slice(0, 12).join(" · ");
+  if (name && !ids.includes(name)) return { ok: false, message: `النموذج «${name}» مش بقائمة ${what}. الموجود: ${some}` };
+  return { ok: true, message: `تمام — ${what} ردّ${name ? ` و«${name}» موجود` : ""}. قراءة بس: ما انسأل شي ولا انبعت أي نص. الموجود: ${some}` };
+}
+
 type Tester = (fetchImpl: typeof fetch) => Promise<TestResult>;
 
 const TESTS: Record<string, Tester> = {
@@ -180,6 +207,8 @@ const TESTS: Record<string, Tester> = {
     if (!res.ok) return { ok: false, message: statusWords(res.status, "n8n") };
     return { ok: true, message: `تمام — n8n شغّال وبيردّ. ${saved}. ما اننادى ولا رابط تنفيذ` };
   },
+  model_internal: (fetchImpl) => modelListTest("INTERNAL", fetchImpl),
+  model_external: (fetchImpl) => modelListTest("EXTERNAL", fetchImpl),
 
   async replies(fetchImpl) {
     const o = repliesFromEnv(fetchImpl);
