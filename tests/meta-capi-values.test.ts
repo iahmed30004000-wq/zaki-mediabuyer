@@ -81,10 +81,10 @@ afterEach(async () => {
 });
 
 describe("what the owner may write", () => {
-  it("version: v<2 digits>.0, not older than the one the site was checked against (v24.0)", () => {
-    expect(checkApiVersion("v24.0")).toEqual({ ok: true, value: "v24.0" });
+  it("version: only the list of src/core/meta-versions.ts (D159) — the details are in tests/meta-versions.test.ts", () => {
+    expect(checkApiVersion("v27.0")).toEqual({ ok: true, value: "v27.0" });
     expect(checkApiVersion(" V25.0 ")).toEqual({ ok: true, value: "v25.0" });
-    for (const bad of ["24.0", "v24", "v24.1", "v23.0", "v2.0", "v100.0", "latest", "v24.0/me", "v24.0?x=1", "../v24.0", ""]) {
+    for (const bad of ["24.0", "v24", "v24.1", "v24.0", "v23.0", "v2.0", "v100.0", "latest", "v27.0/me", "v27.0?x=1", "../v27.0", ""]) {
       expect(checkApiVersion(bad).ok, bad).toBe(false);
     }
   });
@@ -99,7 +99,7 @@ describe("what the owner may write", () => {
   it("are fields of the Meta card, checked by the same functions the save uses; the version is not a secret", () => {
     const row = rowOf("meta")!;
     for (const n of ["META_API_VERSION", "META_DATASET_ID", "CAPI_TEST_EVENT_CODE"]) expect(row.fields.map((f) => f.name)).toContain(n);
-    expect(checkValue(fieldOf("META_API_VERSION")!, "v23.0")).toMatchObject({ ok: false });
+    expect(checkValue(fieldOf("META_API_VERSION")!, "v24.0")).toMatchObject({ ok: false });
     expect(checkValue(fieldOf("META_DATASET_ID")!, "123456789012345")).toEqual({ ok: true, value: "123456789012345" });
     // the send switch is NOT a plain field: it cannot be saved without its confirmation
     expect(fieldOf("CAPI_SEND")).toBeUndefined();
@@ -108,7 +108,7 @@ describe("what the owner may write", () => {
 
 describe("saved value, then the server's, then the default", () => {
   it("saved wins over the server value; «امسح» gives the server value back; a bad value saves nothing", async () => {
-    process.env.META_API_VERSION = "v24.0";
+    process.env.META_API_VERSION = "v26.0";
     await expect(saveField("META_API_VERSION", "v1.0", "u-owner")).rejects.toThrow();
     expect(h.conn.size).toBe(0);
     await saveField("META_API_VERSION", "v25.0", "u-owner");
@@ -116,7 +116,7 @@ describe("saved value, then the server's, then the default", () => {
     expect(h.audits[0]).toMatchObject({ action: "connection.save", target: { id: "META_API_VERSION" } });
     expect(process.env.META_API_VERSION).toBe("v25.0");
     await clearField("META_API_VERSION", "u-owner");
-    expect(process.env.META_API_VERSION).toBe("v24.0");
+    expect(process.env.META_API_VERSION).toBe("v26.0");
   });
   it("dataset and test code are read where they always were (the overlay), and the test code reaches the send", async () => {
     await saveField("META_DATASET_ID", "123456789012345", "u-owner");

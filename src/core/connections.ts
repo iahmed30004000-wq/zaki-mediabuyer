@@ -8,6 +8,7 @@ import { inspectServiceAccount } from "./service-account";
 import { checkExternalModelUrl, checkInternalModelUrl, checkModelName, checkUsdPer1k } from "./model-values";
 import { checkChatId, checkChatList } from "./chat-ids";
 import { checkApiVersion, checkDatasetId, checkTestCode } from "./meta-values";
+import { DEFAULT_API_VERSION, versionsHint } from "./meta-versions";
 import { checkN8nBase, checkWebhookList } from "./n8n-paths";
 import { checkHostList } from "./web-hosts";
 
@@ -40,7 +41,7 @@ export const ROWS: readonly ConnRow[] = [
     kind: "external",
     fields: [
       { name: "META_SYSTEM_USER_TOKEN", label: "توكن المستخدم النظامي", kind: "secret", hint: "من Business Settings ← System Users. بيظهر مرة وحدة عند ميتا." },
-      { name: "META_API_VERSION", label: "إصدار ميتا (اختياري)", kind: "version", example: "v24.0", hint: "إذا تركته فاضي الموقع بيستعمل v24.0 (اللي انفحص عليه). بتغيّره بس إذا ميتا طلبت." },
+      { name: "META_API_VERSION", label: "إصدار ميتا (اختياري)", kind: "version", example: DEFAULT_API_VERSION, hint: `${versionsHint()} بتغيّره بس إذا ميتا طلبت.` },
       { name: "META_DATASET_ID", label: "معرّف مجموعة بيانات الأحداث (اختياري)", kind: "dataset", example: "123456789012345", hint: "من مدير الأحداث عند ميتا. إذا تركته فاضي بياخد أول وحدة انسحبت من الحساب. مش سرّ." },
       { name: "CAPI_TEST_EVENT_CODE", label: "كود تجربة الأحداث (اختياري)", kind: "code", example: "TEST12345", hint: "من تبويب «Test Events» عند ميتا. إذا انكتب، كل حدث بينبعت بيطلع بالتجربة بس عند ميتا. مش سرّ." },
     ],

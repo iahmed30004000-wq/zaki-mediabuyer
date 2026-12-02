@@ -11,7 +11,7 @@ import { missingText } from "@/core/readiness";
 import { pickModel } from "@/core/engine";
 import { capiSendOn } from "@/core/capi";
 import { statusWords } from "@/core/connections";
-import { CHECKED_API_VERSION } from "@/core/meta-values";
+import { DEFAULT_API_VERSION, versionWarning } from "@/core/meta-versions";
 import { siteConfigFrom } from "@/core/step-exec";
 import { inspectServiceAccount } from "@/core/service-account";
 import { publishLine, type PublishFacts } from "@/core/workspace-publish";
@@ -98,7 +98,7 @@ const TESTS: Record<string, Tester> = {
   async meta(fetchImpl) {
     const why = missingText("meta");
     if (why) return { ok: false, message: why };
-    const version = process.env.META_API_VERSION?.trim() || CHECKED_API_VERSION;
+    const version = process.env.META_API_VERSION?.trim() || DEFAULT_API_VERSION;
     let res: Response;
     try {
       res = await fetchImpl(`https://graph.facebook.com/${version}/me?fields=id,name`, { headers: { authorization: `Bearer ${process.env.META_SYSTEM_USER_TOKEN}` }, signal: AbortSignal.timeout(T) });
@@ -108,7 +108,7 @@ const TESTS: Record<string, Tester> = {
     if (res.status === 400 || res.status === 401) return { ok: false, message: "ميتا رفض التوكن (غلط أو انتهى) — خذ توكن جديد من System Users" };
     if (!res.ok) return { ok: false, message: statusWords(res.status, "ميتا") };
     const j = (await res.json().catch(() => ({}))) as { name?: string };
-    return { ok: true, message: `تمام — ميتا قبلت التوكن${j.name ? ` (${j.name})` : ""} بإصدار ${version}. قراءة بس، ما انغيّر شي. ${metaSavedLine()}` };
+    return { ok: true, message: `تمام — ميتا قبلت التوكن${j.name ? ` (${j.name})` : ""} بإصدار ${version}. قراءة بس، ما انغيّر شي. ${metaSavedLine()}${versionWarning(version) ? ` تنبيه: ${versionWarning(version)}.` : ""}` };
   },
 
   async drive(fetchImpl) {
