@@ -10,7 +10,9 @@ import { readWaiting, repliesFromEnv } from "@/adapters/replies";
 import { missingText } from "@/core/readiness";
 import { pickModel } from "@/core/engine";
 import { statusWords } from "@/core/connections";
+import { publishLine, type PublishFacts } from "@/core/workspace-publish";
 import { audit } from "./audit";
+import { db } from "./db";
 
 export interface TestResult {
   ok: boolean;
@@ -187,9 +189,24 @@ const TESTS: Record<string, Tester> = {
     // W2: does the key hold the extension (moves, the card's log, the people numbers)? One read that only the new key may make
     const more = await bearerGet(process.env.WORKSPACE_BASE_URL!, "/api/v1/people/stats", process.env.WORKSPACE_API_TOKEN!, "Workspace", fetchImpl);
     const extension = more.ok ? "الباب الجديد (النقل والسجل وأرقام الناس) شغّال" : "الباب الجديد لسا مش مربوط: اعمل مفتاح جديد من «توكنات الأنظمة» بالورك سبيس والصقه هون، وبعدين الغِ القديم";
-    return { ok: true, message: `تمام — Workspace ردّ: ${n} لوح. ${extension}` };
+    return { ok: true, message: `تمام — Workspace ردّ: ${n} لوح. ${extension}. ${publishLine(await publishFacts(), new Date())}` };
   },
 };
+
+/** What the site knows about the cards it really sent (read-only; never fails the test). */
+async function publishFacts(): Promise<PublishFacts | null> {
+  try {
+    const [pushed, last, refused, why] = await Promise.all([
+      db.task.count({ where: { wsId: { not: null } } }),
+      db.task.findFirst({ where: { wsId: { not: null }, wsSyncedAt: { not: null } }, orderBy: { wsSyncedAt: "desc" }, select: { wsSyncedAt: true } }),
+      db.task.count({ where: { wsId: null, wsError: { not: null }, archivedAt: null } }),
+      db.task.findFirst({ where: { wsId: null, wsError: { not: null }, archivedAt: null }, orderBy: { updatedAt: "desc" }, select: { wsError: true } }),
+    ]);
+    return { pushed, lastPushedAt: last?.wsSyncedAt ?? null, refused, lastRefusal: why?.wsError ?? null };
+  } catch {
+    return null;
+  }
+}
 
 export const testableRows = Object.keys(TESTS);
 
