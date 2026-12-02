@@ -130,8 +130,8 @@ describe("the pieces", () => {
     expect(adapterMissing("read", { sys: "email" })).toBeNull();
     const node = { id: "a", type: "step", label: "x", permission: "green", piece: "read", slots: { sys: "sheets", what: "المنتجات" }, executor: "system", assignee: "site" } as never;
     const plan = planPiece(node, { adapters: adapterSupports, missing: adapterMissing, jobAssignee: "gem" });
-    expect(plan).toMatchObject({ mode: "handoff", assignee: "gem", reason: "ناقصها ربط: Google Sheets" });
-    expect(dryRun([node], { adapters: adapterSupports, missing: adapterMissing }, { names: {}, systems: [{ key: "sheets", name: "الشيت", active: true }], rules: [], workflowKey: "j" })[0]!.missing).toContain("ناقصها ربط: Google Sheets");
+    expect(plan).toMatchObject({ mode: "handoff", assignee: "owner", reason: "ناقص مفتاح Google Sheets — الصقه من «الإعدادات ← الربط» وكمّل" }); // T4 · D144: it STOPS for the owner
+    expect(dryRun([node], { adapters: adapterSupports, missing: adapterMissing }, { names: {}, systems: [{ key: "sheets", name: "الشيت", active: true }], rules: [], workflowKey: "j" })[0]!.missing).toContain("ناقص مفتاح Google Sheets — الصقه من «الإعدادات ← الربط» وكمّل");
     expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "المنتجات" }) as never)).toMatchObject({ ok: false, error: "ناقصها ربط: Google Sheets" });
     process.env = prev;
   });

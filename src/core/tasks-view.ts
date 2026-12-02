@@ -34,6 +34,8 @@ export interface ViewJob {
   since?: string | null;
   /** «الأيام»: the weekdays it runs on, when the task says */
   weekdays?: number[] | null;
+  /** T4 · D145: «عارض» (default) or «منفّذ» */
+  mode?: "viewer" | "executor";
   /** T4: false = its agent has no token / was never heard from (src/core/alert-digest.ts): nothing is expected of it, and its slots are not «فاتت» */
   agentLinked?: boolean;
   /** one of the site's own recipes: nobody in the queue could resume it, so a stopped run is run again */
@@ -549,6 +551,8 @@ export interface AllRow {
   word: WordState | null;
   domain: JobDomain;
   href: string;
+  /** a job: «عارض» or «منفّذ» (T4 · D145) */
+  mode?: "viewer" | "executor";
 }
 
 export interface AllGroup {
@@ -595,6 +599,7 @@ export function buildAll(input: AllInput): AllGroup[] {
       word: last ? stateOfRun(last) : null,
       domain: j.domain,
       href: jobHref(j.key),
+      mode: j.mode ?? "viewer",
     });
   }
   for (const t of input.tasks) {

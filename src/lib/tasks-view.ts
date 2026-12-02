@@ -25,6 +25,7 @@ import { db } from "@/server/db";
 import { directoryNames } from "@/server/directory";
 import { loadReports, type ReportRow } from "@/server/reports";
 import { loadAgentLinks } from "@/server/agent-link";
+import { modeOf } from "@/core/job-mode";
 import { loadDay } from "./day-view";
 import { loadJobs, type JobView } from "./jobs-view";
 
@@ -34,6 +35,8 @@ const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() 
 // ───────────────────────────── the rows ─────────────────────────────
 
 interface JobRow {
+  /** T4 · D145: «viewer» or «executor» */
+  mode?: string | null;
   /** «الأيام» as stored */
   week?: unknown;
   id: string;
@@ -76,6 +79,7 @@ const asJob = (j: JobRow, links?: ReadonlyMap<string, { linked: boolean }>): Vie
   since: iso(j.scheduleChangedAt && j.createdAt && j.scheduleChangedAt > j.createdAt ? j.scheduleChangedAt : (j.createdAt ?? j.scheduleChangedAt ?? null)),
   ...(runDays(j.week) ? { weekdays: runDays(j.week) } : {}),
   ...(j.recipe ? { recipe: j.recipe } : {}),
+  mode: modeOf(j.mode),
   ...(j.assigneeKey && links?.get(j.assigneeKey)?.linked === false && !j.recipe ? { agentLinked: false } : {}),
   graph: GraphSchema.safeParse(j.graph).data ?? EMPTY,
 });

@@ -5,6 +5,7 @@ import { Pill } from "@/components/ui/pill";
 import { StateWord } from "@/components/ui/state-word";
 import { Lamp } from "@/components/ui/lamp";
 import type { AllGroup, AllRow } from "@/core/tasks-view";
+import { MODE_AR } from "@/core/job-mode";
 import { cn } from "@/lib/utils";
 import { JobSwitch } from "./job-actions";
 
@@ -19,6 +20,7 @@ function Row({ r, canSwitch }: { r: AllRow; canSwitch: boolean }) {
         </span>
       </Link>
       <Pill>{r.kindLabel}</Pill>
+      {r.type === "job" ? <Pill tone={r.mode === "executor" ? "info" : "neutral"}>{MODE_AR[r.mode ?? "viewer"]}</Pill> : null}
       {r.word ? (
         <StateWord state={r.word} who={r.who} />
       ) : r.type === "person" && r.lamp !== "off" ? (

@@ -1075,6 +1075,13 @@ model Workflow {
   week              Json?
   /// v6: the key of the job this one was merged into (a duplicate)
   mergedInto        String?
+  /// T4 · D145: «عارض» (viewer: the site follows and records; the agent runs and reports, as always) or «منفّذ» (executor: the site runs the steps it can and drops the agent's steps into the queue). Every job starts as a viewer.
+  mode              String   @default("viewer")
+  /// T4 · D145: the last try-run («جرّب»): when, whether it passed, which version of the steps it tried, and the step-by-step report. A try is never a run: it is not in the runs table or the counters.
+  tryAt             DateTime?
+  tryOk             Boolean?
+  tryVersion        Int?
+  tryReport         Json?
   scheduleChangedAt DateTime?
   /// v6: for the jobs the site itself carries out — stock_alert · daily_summary · remind · metric_watch
   recipe            String?

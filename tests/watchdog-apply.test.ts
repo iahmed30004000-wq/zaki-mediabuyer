@@ -281,6 +281,28 @@ describe("the watchdog", () => {
     });
   });
 
+  describe("«عارض» and «منفّذ» (T4 · D145)", () => {
+    it("a viewer job whose agent wakes itself is left alone; the same job as an executor is run by the site from the clock", async () => {
+      await addJob("viewer-job");
+      await addJob("exec-job", { mode: "executor" });
+      h.exec.mockResolvedValue({ ref: `slot-${SLOT}`, status: "ok", ran: [] });
+      const out = await runWatchdog(Z(7, 1));
+      expect(out.planned).toEqual({ fire: 1 });
+      expect(h.exec).toHaveBeenCalledTimes(1);
+      expect(h.exec.mock.calls[0]![0]).toBe("exec-job");
+      expect(h.exec.mock.calls[0]![3]).toMatchObject({ ref: `slot-${SLOT}`, trigger: "schedule" });
+      // nothing was asked of the agent for the viewer
+      expect(rows("handoff").filter((x) => x.workflowKey === "viewer-job")).toHaveLength(0);
+    });
+    it("an executor job with nothing the site may run drops the whole request in the queue, like a press of «شغّل هلق»", async () => {
+      await addJob("exec-job", { mode: "executor" });
+      h.exec.mockRejectedValueOnce(new ExecRefused("ما في خطوة بينفّذها الموقع هون", 400));
+      await runWatchdog(Z(7, 1));
+      expect(rows("handoff")).toHaveLength(1);
+      expect(rows("handoff")[0]).toMatchObject({ workflowKey: "exec-job", assignee: "claude" });
+    });
+  });
+
   describe("stuck", () => {
     it("a run that waits more than 30 minutes is told once, whatever number of passes come after", async () => {
       const wf = await addJob("w", { schedule: null });

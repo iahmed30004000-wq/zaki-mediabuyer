@@ -20,6 +20,11 @@ export function AllMenu({ canDecide, duplicates, archived = 0 }: { canDecide: bo
             <Link href="/tasks/all?decide=1">قرّر عليهم مرة وحدة</Link>
           </DropdownMenuItem>
         ) : null}
+        {canDecide ? (
+          <DropdownMenuItem asChild>
+            <Link href="/tasks/all?inventory=1">مين بينفّذ كل خطوة</Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem asChild>
           <a href="/print/work" target="_blank" rel="noreferrer">
             نسخة للطباعة
