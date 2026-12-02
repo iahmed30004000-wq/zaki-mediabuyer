@@ -12,6 +12,9 @@
  *   close_handoff    the run it was for already ended: nothing left to ask
  *   finish_job       a one-off that ran, or a window that ended: finished
  *   expire_approval  a request for the owner that ran out
+ *   unlinked         a job's agent is not connected: ONE notice about the agent (never one per slot) — and nothing else is expected of its jobs
+ *
+ * A DRAFT (every step «ناقص») is not watched at all, and neither are the slots of a job whose agent is not connected (T4 · D137, src/core/alert-digest.ts).
  *
  * No storm out of the past: the slots counted for a job start at the newest of «the first time the watchdog ever ran» (`since`), the day the job
  * was made, the day its schedule last changed — and never more than the last 6 hours. The same goes for the runs: a run whose last word is older than
@@ -32,7 +35,8 @@ export type WatchAction =
   | { type: "close_handoff"; id: string }
   | { type: "finish_job"; jobKey: string }
   | { type: "expire_approval"; id: string }
-  | { type: "stuck"; runId: string; minutes: number };
+  | { type: "stuck"; runId: string; minutes: number }
+  | { type: "unlinked"; agentKey: string; jobs: number };
 
 export interface WatchJob extends SlotJob {
   key: string;
@@ -46,6 +50,12 @@ export interface WatchJob extends SlotJob {
   maxRunMin: number;
   createdAt: Date;
   scheduleChangedAt: Date | null;
+  /** who carries it out (an Actor.key) — only read to say which agent is not connected */
+  assigneeKey?: string | null;
+  /** every step is «ناقص»: nobody has defined it yet, nothing is expected of it (src/core/alert-digest.ts) */
+  draft?: boolean;
+  /** false: its agent has no token or was never heard from — nothing is expected of its slots, and the agent is told about once */
+  agentLinked?: boolean;
 }
 
 export interface WatchRun {
@@ -83,6 +93,8 @@ export interface WatchSnapshot {
   approvals: WatchApproval[];
   /** the first time the watchdog ever ran (Setting `watchdog.since`): nothing earlier is counted */
   since: Date;
+  /** the agents already told about as «مش مربوط» (their notice exists): said once, never again */
+  toldUnlinked?: readonly string[];
 }
 
 const MIN = 60_000;
@@ -113,8 +125,16 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
   const runAt = new Map(s.runs.map((r) => [`${r.jobKey}\u0000${r.ref}`, r]));
 
   // ── the slots ──
+  const unlinked = new Map<string, number>();
   for (const job of jobs) {
     if (!isWatched(job)) continue;
+    // a draft is not defined yet: nothing is expected of it, so nothing can be late
+    if (job.draft) continue;
+    // its agent is not connected: its slots are not «فاتت» one by one — the agent is told about once, below
+    if (job.agentLinked === false && job.assigneeKey) {
+      unlinked.set(job.assigneeKey, (unlinked.get(job.assigneeKey) ?? 0) + 1);
+      continue;
+    }
     const mine = runsOf.get(job.key) ?? [];
     const floor = Math.max(watchFloor(s.since, now), job.createdAt.getTime(), job.scheduleChangedAt?.getTime() ?? 0);
     const slots = jobSlots(job, new Date(floor), now);
@@ -137,6 +157,9 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
       if (mine.some((r) => r.status === "ok" && answers(job, r, at))) out.push({ type: "finish_job", jobKey: job.key });
     } else if (job.kind === "window" && job.endsAt && new Date(job.endsAt).getTime() <= t) out.push({ type: "finish_job", jobKey: job.key });
   }
+
+  const told = new Set(s.toldUnlinked ?? []);
+  for (const [agentKey, n] of [...unlinked.entries()].filter(([k]) => !told.has(k)).sort((a, b) => a[0].localeCompare(b[0]))) out.push({ type: "unlinked", agentKey, jobs: n });
 
   // ── the runs ──
   const expiring = new Set(s.handoffs.filter((h) => h.status === "open" && h.expiresAt && h.expiresAt.getTime() <= t && h.runRef).map((h) => `${h.workflowKey}\u0000${h.runRef}`));

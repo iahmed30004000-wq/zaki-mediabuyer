@@ -33,7 +33,7 @@ const KINDS = KIND_TABLE.map((k) => k.kind);
 
 describe("the table of kinds", () => {
   it("has the kinds of the plan, each with a default and what it does asleep", () => {
-    expect(KINDS).toEqual(["approval.new", "run.stuck", "run.missed", "run.failed", "run.done", "stock.red", "report.morning", "backup.failed", "agent.silent"]);
+    expect(KINDS).toEqual(["approval.new", "run.stuck", "run.missed", "run.failed", "run.done", "stock.red", "report.morning", "backup.failed", "agent.unlinked", "agent.silent"]);
     for (const k of KIND_TABLE) {
       expect(NOTIFY_PREFS).toContain(k.pref);
       expect(["wake", "hold", "pass"]).toContain(k.asleep);

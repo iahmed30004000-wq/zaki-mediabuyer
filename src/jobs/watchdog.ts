@@ -23,6 +23,9 @@ import { RecipeRefused, runRecipe } from "@/server/recipes";
 import { ExecRefused, executeWorkflow, realDeps } from "@/server/step-exec";
 import { isEngineJob, queueEngineRun } from "@/server/engine";
 import { logRun } from "@/server/workflows";
+import { isDraftGraph, unlinkedNotice } from "@/core/alert-digest";
+import { loadAgentLinks } from "@/server/agent-link";
+import { createNotification } from "@/server/notify";
 
 export { watchPlan };
 
@@ -62,13 +65,17 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     db.handoff.findMany({ where: { status: { in: ["open", "claimed"] } }, take: 500 }),
     db.approval.findMany({ where: { status: { in: ["pending", "postponed"] }, expiresAt: { lt: now } }, take: 200 }),
   ]);
+  // T4: which agents are connected (one read for all of them), so a job of an agent that never was is not «فاتت» a slot at a time
+  const links = await loadAgentLinks(wfs.filter((w) => w.enabled && !w.finishedAt && !w.mergedInto && !isEngineJob(w) && w.wake !== "site_run" && !w.recipe && w.assigneeKey).map((w) => w.assigneeKey!));
+  const toldRows = [...links.values()].some((l) => !l.linked) ? await db.notification.findMany({ where: { audience: "owner", key: { startsWith: "agent.unlinked:" } }, select: { key: true } }) : [];
   const seen = new Set<string>();
   const runs = [...live, ...ancient, ...ranOnce]
     .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), ids.has(r.workflowId))))
     .map((r) => ({ id: r.id, jobKey: ids.get(r.workflowId)!, ref: r.ref, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, updatedAt: r.updatedAt }));
   return {
     since,
-    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: w.wake === "self" && siteWakes(w) ? "site" : w.wake, maxRunMin: w.maxRunMin, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week) })),
+    toldUnlinked: toldRows.map((r) => (r.key ?? "").slice("agent.unlinked:".length)),
+    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: w.wake === "self" && siteWakes(w) ? "site" : w.wake, maxRunMin: w.maxRunMin, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true })),
     runs,
     handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil })),
     approvals: approvals.map((a) => ({ id: a.id, status: a.status, expiresAt: a.expiresAt, postponedUntil: a.postponedUntil })),
@@ -232,6 +239,19 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           const r = await db.approval.updateMany({ where: { id: a.id, OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }], expiresAt: { lt: now } }, data: { status: "expired" } });
           if (!r.count) { skip(); continue; }
           done("expire_approval");
+          break;
+        }
+        case "unlinked": {
+          // ONE notice about the agent, ever (the key is the agent's): not one per job, not one per slot
+          const actor = await db.actor.findUnique({ where: { key: a.agentKey } });
+          if (!actor) { skip(); continue; }
+          const link = (await loadAgentLinks([a.agentKey])).get(a.agentKey);
+          if (!link || link.linked) { skip(); continue; }
+          const n = unlinkedNotice({ key: actor.key, name: actor.name }, link.why, a.jobs);
+          const r = await createNotification({ urgency: n.urgency, audience: "owner", title: n.title, body: n.body, href: n.href, source: "workflow", key: n.key, kind: n.kind });
+          if (!r.created) { skip(); continue; }
+          await audit(ACTOR, "agent.unlinked", { type: "actor", id: actor.key }, { after: { why: link.why, jobs: a.jobs } });
+          done("unlinked");
           break;
         }
         case "stuck": {

@@ -24,6 +24,7 @@ import type { RoleKey } from "@/core/roles";
 import { db } from "@/server/db";
 import { directoryNames } from "@/server/directory";
 import { loadReports, type ReportRow } from "@/server/reports";
+import { loadAgentLinks } from "@/server/agent-link";
 import { loadDay } from "./day-view";
 import { loadJobs, type JobView } from "./jobs-view";
 
@@ -58,7 +59,7 @@ interface JobRow {
 }
 
 const EMPTY: WfGraph = { nodes: [], edges: [] };
-const asJob = (j: JobRow): ViewJob => ({
+const asJob = (j: JobRow, links?: ReadonlyMap<string, { linked: boolean }>): ViewJob => ({
   key: j.key,
   number: j.number,
   name: j.name,
@@ -75,6 +76,7 @@ const asJob = (j: JobRow): ViewJob => ({
   since: iso(j.scheduleChangedAt && j.createdAt && j.scheduleChangedAt > j.createdAt ? j.scheduleChangedAt : (j.createdAt ?? j.scheduleChangedAt ?? null)),
   ...(runDays(j.week) ? { weekdays: runDays(j.week) } : {}),
   ...(j.recipe ? { recipe: j.recipe } : {}),
+  ...(j.assigneeKey && links?.get(j.assigneeKey)?.linked === false && !j.recipe ? { agentLinked: false } : {}),
   graph: GraphSchema.safeParse(j.graph).data ?? EMPTY,
 });
 
@@ -85,7 +87,8 @@ export async function readJobs(): Promise<{ jobs: ViewJob[]; ids: Map<string, st
     return { jobs, ids: new Map(jobs.map((j) => [j.key, j.key])), demo: true };
   }
   const rows = await db.workflow.findMany({ where: { archivedAt: null, mergedInto: null }, orderBy: [{ number: "asc" }, { name: "asc" }] });
-  return { jobs: rows.map(asJob), ids: new Map(rows.map((r) => [r.id, r.key])), demo: false };
+  const links = await loadAgentLinks(rows.filter((r) => r.enabled && !r.recipe && r.wake !== "site_run" && r.assigneeKey).map((r) => r.assigneeKey!)).catch(() => new Map());
+  return { jobs: rows.map((r) => asJob(r, links)), ids: new Map(rows.map((r) => [r.id, r.key])), demo: false };
 }
 
 interface RunRow {

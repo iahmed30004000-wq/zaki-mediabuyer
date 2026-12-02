@@ -13,6 +13,7 @@
  */
 import type { Notification } from "@prisma/client";
 import { effectiveMode } from "@/core/mode";
+import { DIGEST_LAST_KEY, DIGEST_WAIT, buildDigest, isDigestKind, planDigest } from "@/core/alert-digest";
 import {
   BURST_WINDOW_MS,
   FRESH_MS,
@@ -63,6 +64,18 @@ export interface DispatchStats {
   noChannel: number;
   failed: number;
   gaveUp: number;
+}
+
+/** When the last «فاتت / فشلت» digest went out (T4 · D137): one at most an hour. */
+async function lastDigestAt(): Promise<Date | null> {
+  const row = await db.setting.findUnique({ where: { key: DIGEST_LAST_KEY } });
+  const at = (row?.value as { at?: unknown } | null)?.at;
+  const d = typeof at === "string" ? new Date(at) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+async function markDigestSent(now: Date): Promise<void> {
+  const value = { at: now.toISOString() };
+  await db.setting.upsert({ where: { key: DIGEST_LAST_KEY }, create: { key: DIGEST_LAST_KEY, value }, update: { value } });
 }
 
 const zero = (): DispatchStats => ({ due: 0, sent: 0, held: 0, siteOnly: 0, noChannel: 0, failed: 0, gaveUp: 0 });
@@ -272,8 +285,18 @@ async function processAudience(audience: string, rows: Notification[], now: Date
   if (fresh.length) {
     const since = new Date(now.getTime() - BURST_WINDOW_MS);
     const recent = (await db.notification.findMany({ where: { audience, sentAt: { gte: since } } })).filter((r) => r.channels.includes("push")).length;
-    if (isBurst(recent, fresh.length)) units.push({ rows: fresh, text: burstText(fresh.length), href: "/", kind: "burst", ring: false });
-    else for (const p of fresh) units.push({ rows: [p], text: pushText(p.row), href: pushHref(p.row.href), kind: p.row.kind ?? "notice", ring: p.plan.ring });
+    // T4 · D137: «فاتت» / «فشلت» never go one by one. What is due waits for the hour's digest, which tells the two kinds apart and counts by job.
+    const dp = planDigest(fresh.map((p) => ({ p, id: p.row.id, kind: p.row.kind, href: p.row.href, title: p.row.title })), only ? null : await lastDigestAt(), now);
+    for (const w of dp.wait) {
+      if (w.p.row.lastError !== DIGEST_WAIT) await db.notification.updateMany({ where: { id: w.id, sentAt: null }, data: { lastError: DIGEST_WAIT } });
+      stats.held += 1;
+    }
+    if (dp.digest.length) units.push({ rows: dp.digest.map((x) => x.p), text: buildDigest(dp.digest), href: "/tasks", kind: "digest", ring: false });
+    const rest = [...dp.plain, ...(dp.single ? [dp.single] : [])].map((x) => x.p);
+    if (rest.length) {
+      if (isBurst(recent, rest.length)) units.push({ rows: rest, text: burstText(rest.length), href: "/", kind: "burst", ring: false });
+      else for (const p of rest) units.push({ rows: [p], text: pushText(p.row), href: pushHref(p.row.href), kind: p.row.kind ?? "notice", ring: p.plan.ring });
+    }
   }
   for (const u of units) {
     const won = await claim(u.rows, now);
@@ -282,6 +305,7 @@ async function processAudience(audience: string, rows: Notification[], now: Date
     const res = await sendUnit(unit, ctx, deps.fcm, origin, now);
     if (only && won.some((x) => x.row.id === only.id)) only.out.sent = res;
     await settle(unit, res, ctx, now, stats);
+    if (res.channels.length && won.some((x) => isDigestKind(x.row.kind))) await markDigestSent(now);
   }
 }
 

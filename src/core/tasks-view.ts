@@ -12,6 +12,7 @@ import { STATE_WORDS, runWordState, wordOf, type WordState } from "./state-word"
 import { dueState } from "./tasks";
 import { dayLine, missedMoments, workdayBounds, type LineJob, type LineRun, type MissedMoment } from "./timeline";
 import type { NodeStates, WfGraph } from "./workflow";
+import { jobStanding } from "./alert-digest";
 
 // ───────────────────────────── the rows the loaders hand in ─────────────────────────────
 
@@ -33,6 +34,8 @@ export interface ViewJob {
   since?: string | null;
   /** «الأيام»: the weekdays it runs on, when the task says */
   weekdays?: number[] | null;
+  /** T4: false = its agent has no token / was never heard from (src/core/alert-digest.ts): nothing is expected of it, and its slots are not «فاتت» */
+  agentLinked?: boolean;
   /** one of the site's own recipes: nobody in the queue could resume it, so a stopped run is run again */
   recipe?: string | null;
   graph: Pick<WfGraph, "nodes" | "edges">;
@@ -256,7 +259,7 @@ function cardOf(job: ViewJob, run: ViewRun, names: Names, now: Date, more = 0): 
 }
 
 /** The jobs and runs as `dayLine` reads them: the one place that builds them, for the board and for the lanes, so they lay the same day out. */
-const lineJobsOf = (jobs: readonly ViewJob[]): LineJob[] => jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null }));
+const lineJobsOf = (jobs: readonly ViewJob[]): LineJob[] => jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null, muted: jobStanding(j) !== "normal" }));
 const lineRunsOf = (runs: readonly ViewRun[], jobOf: ReadonlyMap<string, unknown>): LineRun[] => runs.filter((r) => jobOf.has(r.jobKey)).map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
 
 export interface NowInput {
