@@ -7,6 +7,7 @@
  * Nothing goes to Meta in dry_run; the rows wait as «pending» until the live link is opened.
  */
 import { db } from "@/server/db";
+import { refreshCapiSend } from "@/server/capi-switch";
 import { getSetting } from "@/server/settings";
 import { bodyOf, capiSendOn, eventsOf, sendable, type Channel } from "@/core/capi";
 import { readCapiIdentifiers, type OmsOptions } from "@/adapters/oms";
@@ -15,8 +16,9 @@ import { MetaApiError, type MetaClient } from "@/meta/client";
 const DAY = 86_400_000;
 const MAX_ATTEMPTS = 3;
 
-export async function enqueueCapi(now = new Date(), env: Record<string, string | undefined> = process.env) {
-  // R-11: off by default — the OMS is the only sender, so not even a pending row is made
+export async function enqueueCapi(now = new Date(), env?: Record<string, string | undefined>) {
+  // R-11: off by default — the OMS is the only sender, so not even a pending row is made. The owner's switch is re-read from the database first (D150)
+  if (!env) await refreshCapiSend();
   if (!capiSendOn(env)) return { orders: 0, events: 0, queued: 0, off: true as const };
   const purchaseOn = String(await getSetting("capi.purchase_on")) === "delivered" ? "delivered" : "confirmed";
   // method «mcp» = order rows made from a tally Claude pushed: they stand for orders the OMS has not been asked about, so no
@@ -36,7 +38,7 @@ export interface SendOptions {
   meta: MetaClient | null;
   oms: OmsOptions | null;
   datasetId: string | null;
-  /** Meta's Test Events code: the first real event is tried there (spec 9.1) */
+  /** Meta's Test Events code: the first real event is tried there (spec 9.1). Not given = the one the owner saved on «الربط» (CAPI_TEST_EVENT_CODE); `null` = none */
   testEventCode?: string | null;
   now?: Date;
   limit?: number;
@@ -45,9 +47,11 @@ export interface SendOptions {
 
 export async function sendCapi(o: SendOptions) {
   const now = o.now ?? new Date();
+  const testCode = o.testEventCode === undefined ? process.env.CAPI_TEST_EVENT_CODE?.trim() || null : o.testEventCode;
   const stats = { sent: 0, rejected: 0, expired: 0, skipped: 0, waiting: 0 };
   // R-11: nothing is read, expired or sent while the switch is off
-  if (!capiSendOn(o.env ?? process.env)) return { ...stats, off: true as const };
+  if (!o.env) await refreshCapiSend();
+  if (!capiSendOn(o.env)) return { ...stats, off: true as const };
   const pending = await db.capiEvent.findMany({ where: { state: "pending" }, orderBy: { eventTime: "asc" }, take: o.limit ?? 500 });
   const fresh = [];
   for (const e of pending) {
@@ -79,7 +83,7 @@ export async function sendCapi(o: SendOptions) {
   for (let i = 0; i < batch.length; i += 200) {
     const part = batch.slice(i, i + 200);
     try {
-      const r = await o.meta.post<{ events_received?: number; fbtrace_id?: string }>(`${o.datasetId}/events`, { data: part.map((p) => p.body), ...(o.testEventCode ? { test_event_code: o.testEventCode } : {}) });
+      const r = await o.meta.post<{ events_received?: number; fbtrace_id?: string }>(`${o.datasetId}/events`, { data: part.map((p) => p.body), ...(testCode ? { test_event_code: testCode } : {}) });
       // only what Meta answered is kept — never the identifiers that were sent
       await db.capiEvent.updateMany({ where: { id: { in: part.map((p) => p.rowId) } }, data: { state: "sent", sentAt: now, datasetId: o.datasetId, response: { events_received: r.events_received ?? null, batch: part.length, fbtrace_id: r.fbtrace_id ?? null }, error: null, attempts: { increment: 1 } } });
       stats.sent += part.length;

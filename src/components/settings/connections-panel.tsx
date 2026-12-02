@@ -1,6 +1,7 @@
 "use client";
 
 import { TelegramHook } from "@/components/setup/telegram-hook";
+import { CapiSendSwitch } from "@/components/settings/capi-send-switch";
 import { MetaWriteSwitch } from "@/components/settings/meta-write-switch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, CircleAlert } from "lucide-react";
@@ -252,7 +253,12 @@ function RowCard({ row, masterKey, onChanged }: { row: RowView; masterKey: boole
           )}
         </div>
       ) : null}
-      {row.key === "meta" ? <MetaWriteSwitch /> : null}
+      {row.key === "meta" ? (
+        <>
+          <MetaWriteSwitch />
+          <CapiSendSwitch />
+        </>
+      ) : null}
       {row.key === "telegram" && row.linked ? (
         <div className="space-y-1.5 border-t border-border pt-3">
           <p className="text-sm leading-5 text-fg-muted">عشان تيليجرام يبعت «اوقف» للموقع: سجّل الربط مرة وحدة بعد ما تحفظ المفتاح ورقم محادثتك.</p>

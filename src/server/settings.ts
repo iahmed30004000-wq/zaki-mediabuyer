@@ -55,6 +55,8 @@ export const DEFAULT_SETTINGS = {
   "capi.purchase_on": "confirmed",
   /** T5 · D144 — the owner's «تجريبي / حقيقي» switch for writes to Meta (src/core/meta-write-mode.ts). A trial until he confirms «حقيقي» from «الربط» (who + when are kept); the server environment is not read */
   "meta.write_mode": { mode: "dry_run", confirmedAt: null, by: null } as { mode: "dry_run" | "live"; confirmedAt: string | null; by: string | null },
+  /** T6 · D150 — the owner's «إرسال أحداث الشراء لميتا» switch (src/core/capi-switch.ts). null = never saved (then the old server value, if any, counts); saved = off unless he confirmed «شغّال» (who + when) */
+  "capi.send": null as { on: boolean; confirmedAt: string | null; by: string | null } | null,
   /** when the OMS address or token was last saved from the site (ISO): a failure before it is not counted against the OMS, and the worker pulls at its first turn after it (R-26) */
   "oms.linkedAt": null as string | null,
   "market.SY": { msg_channel: "whatsapp", min_age: 18, team_hours_until: "17:00", payment_note: "الدفع من حساب مالي برّا سوريا" },

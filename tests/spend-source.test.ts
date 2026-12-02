@@ -71,6 +71,8 @@ describe("the Meta key on the settings screen (already there — held so it stay
     const { ROWS } = await import("@/core/connections");
     const meta = ROWS.find((r) => r.key === "meta")!;
     expect(meta).toMatchObject({ testable: true, kind: "external" });
-    expect(meta.fields).toEqual([expect.objectContaining({ name: "META_SYSTEM_USER_TOKEN", kind: "secret" })]);
+    expect(meta.fields[0]).toMatchObject({ name: "META_SYSTEM_USER_TOKEN", kind: "secret" });
+    // the only secret on the card is the key itself (T6 · D150 added the version, dataset and test code beside it, none secret)
+    expect(meta.fields.filter((f) => f.kind === "secret")).toHaveLength(1);
   });
 });
