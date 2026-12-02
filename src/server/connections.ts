@@ -16,6 +16,7 @@ import { HttpError } from "./auth";
 import { db } from "./db";
 import { loadOmsBeat, type OmsBeatView } from "./oms-beat";
 import { setSetting } from "./settings";
+import { refreshCapiSend } from "./capi-switch";
 import { refreshWriteMode } from "./write-mode";
 import { MASTER_KEY_MISSING, masterKeyConfigured, openSecret, sealSecret } from "./secrets";
 
@@ -41,6 +42,7 @@ export async function storedValues(): Promise<Record<string, string>> {
 export async function reloadOverlay(): Promise<void> {
   // the owner's «تجريبي / حقيقي» switch rides the same half-minute reload (it fails closed to «تجريبي»)
   await refreshWriteMode();
+  await refreshCapiSend();
   try {
     applyOverlay(process.env, state(), await storedValues());
   } catch {

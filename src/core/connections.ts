@@ -5,9 +5,10 @@
  * ever sees a value's content beyond checking its shape.
  */
 import { inspectServiceAccount } from "./service-account";
+import { checkApiVersion, checkDatasetId, checkTestCode } from "./meta-values";
 import { checkHostList } from "./web-hosts";
 
-export type FieldKind = "secret" | "file" | "text" | "url" | "hosts";
+export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code";
 
 export interface ConnField {
   /** the environment variable it stands for (and the name it is stored under) */
@@ -34,9 +35,14 @@ export const ROWS: readonly ConnRow[] = [
     key: "meta",
     title: "ميتا (System User)",
     kind: "external",
-    fields: [{ name: "META_SYSTEM_USER_TOKEN", label: "توكن المستخدم النظامي", kind: "secret", hint: "من Business Settings ← System Users. بيظهر مرة وحدة عند ميتا." }],
+    fields: [
+      { name: "META_SYSTEM_USER_TOKEN", label: "توكن المستخدم النظامي", kind: "secret", hint: "من Business Settings ← System Users. بيظهر مرة وحدة عند ميتا." },
+      { name: "META_API_VERSION", label: "إصدار ميتا (اختياري)", kind: "version", example: "v24.0", hint: "إذا تركته فاضي الموقع بيستعمل v24.0 (اللي انفحص عليه). بتغيّره بس إذا ميتا طلبت." },
+      { name: "META_DATASET_ID", label: "معرّف مجموعة بيانات الأحداث (اختياري)", kind: "dataset", example: "123456789012345", hint: "من مدير الأحداث عند ميتا. إذا تركته فاضي بياخد أول وحدة انسحبت من الحساب. مش سرّ." },
+      { name: "CAPI_TEST_EVENT_CODE", label: "كود تجربة الأحداث (اختياري)", kind: "code", example: "TEST12345", hint: "من تبويب «Test Events» عند ميتا. إذا انكتب، كل حدث بينبعت بيطلع بالتجربة بس عند ميتا. مش سرّ." },
+    ],
     testable: true,
-    note: "الكتابة على ميتا تجريبية دايماً لحد ما تفتحها إنت من تحت (تجريبي / حقيقي).",
+    note: "الكتابة على ميتا تجريبية دايماً لحد ما تفتحها إنت من تحت (تجريبي / حقيقي). وإرسال أحداث الشراء لميتا مطفي لحد ما تفتحه إنت من تحت.",
   },
   {
     key: "drive",
@@ -200,6 +206,12 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
       const r = checkHostList(v);
       return r.ok ? { ok: true, value: r.hosts.join(",") } : { ok: false, error: r.error };
     }
+    case "version":
+      return checkApiVersion(v);
+    case "dataset":
+      return checkDatasetId(v);
+    case "code":
+      return checkTestCode(v);
     case "text":
       if (!/^[A-Za-z0-9_.:\/-]{1,128}$/.test(v)) return { ok: false, error: "المعرّف حروف وأرقام ونقطة وشرطة بس" };
       return { ok: true, value: v };

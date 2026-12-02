@@ -9,7 +9,9 @@ import { checkFcmAccess, fcmFromEnv, firebaseMissing } from "@/adapters/fcm";
 import { readWaiting, repliesFromEnv } from "@/adapters/replies";
 import { missingText } from "@/core/readiness";
 import { pickModel } from "@/core/engine";
+import { capiSendOn } from "@/core/capi";
 import { statusWords } from "@/core/connections";
+import { CHECKED_API_VERSION } from "@/core/meta-values";
 import { inspectServiceAccount } from "@/core/service-account";
 import { publishLine, type PublishFacts } from "@/core/workspace-publish";
 import { audit } from "./audit";
@@ -45,13 +47,19 @@ async function bearerGet(base: string, path: string, token: string, what: string
   }
 }
 
+/** What is saved beside the token, said without calling anyone (the same read-only test; nothing new is asked of Meta). */
+function metaSavedLine(): string {
+  const set = (n: string) => !!process.env[n]?.trim();
+  return `مجموعة البيانات: ${set("META_DATASET_ID") ? "مكتوبة" : "بتنسحب من الحساب"} · كود التجربة: ${set("CAPI_TEST_EVENT_CODE") ? "مكتوب (الأحداث بتطلع تجربة)" : "مش مكتوب"} · إرسال الشراء: ${capiSendOn() ? "شغّال" : "مطفي"}.`;
+}
+
 type Tester = (fetchImpl: typeof fetch) => Promise<TestResult>;
 
 const TESTS: Record<string, Tester> = {
   async meta(fetchImpl) {
     const why = missingText("meta");
     if (why) return { ok: false, message: why };
-    const version = process.env.META_API_VERSION ?? "v24.0";
+    const version = process.env.META_API_VERSION?.trim() || CHECKED_API_VERSION;
     let res: Response;
     try {
       res = await fetchImpl(`https://graph.facebook.com/${version}/me?fields=id,name`, { headers: { authorization: `Bearer ${process.env.META_SYSTEM_USER_TOKEN}` }, signal: AbortSignal.timeout(T) });
@@ -61,7 +69,7 @@ const TESTS: Record<string, Tester> = {
     if (res.status === 400 || res.status === 401) return { ok: false, message: "ميتا رفض التوكن (غلط أو انتهى) — خذ توكن جديد من System Users" };
     if (!res.ok) return { ok: false, message: statusWords(res.status, "ميتا") };
     const j = (await res.json().catch(() => ({}))) as { name?: string };
-    return { ok: true, message: `تمام — ميتا قبلت التوكن${j.name ? ` (${j.name})` : ""}. قراءة بس، ما انغيّر شي` };
+    return { ok: true, message: `تمام — ميتا قبلت التوكن${j.name ? ` (${j.name})` : ""} بإصدار ${version}. قراءة بس، ما انغيّر شي. ${metaSavedLine()}` };
   },
 
   async drive(fetchImpl) {

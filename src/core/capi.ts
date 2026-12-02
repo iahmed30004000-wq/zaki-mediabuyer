@@ -5,13 +5,14 @@
  * exact body per channel. Customer identifiers arrive at send time, are hashed here and never stored.
  */
 import { createHash } from "node:crypto";
+import { currentSavedCapiSend, resolveCapiSend } from "./capi-switch";
 
 /**
- * THE SWITCH (v6 · P0-2, R-11 · Q14). The owner decided on 17/11 that the OMS is the only sender of purchase events to Meta: two senders on one pixel
- * double-count. So this site does NOT enqueue or send conversion events unless `CAPI_SEND=1` is set on purpose. Off is the default and the safe state.
+ * THE SWITCH (v6 · P0-2, R-11 · Q14; T6 · D150). The owner decided on 17/11 that the OMS is the only sender of purchase events to Meta: two senders on one pixel
+ * double-count. So this site does NOT enqueue or send conversion events unless the owner turned the switch on from «الربط ← ميتا» (a saved setting with his confirmation —
+ * src/core/capi-switch.ts). Off is the default and the safe state. A caller that passes its own `env` (a test, a script) is asking about that env alone: `CAPI_SEND === "1"`.
  */
-export const capiSendOn = (env: Record<string, string | undefined> = process.env): boolean => env.CAPI_SEND === "1";
-
+export const capiSendOn = (env?: Record<string, string | undefined>): boolean => (env ? env.CAPI_SEND === "1" : resolveCapiSend(currentSavedCapiSend(), process.env.CAPI_SEND).on);
 export type OrderStatus = "new" | "confirmed" | "shipped" | "delivered" | "returned" | "canceled";
 export type Channel = "website" | "whatsapp" | "messenger";
 
