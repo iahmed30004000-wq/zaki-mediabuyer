@@ -2,6 +2,8 @@ import Link from "next/link";
 import { AllList } from "@/components/tasks/all-list";
 import { AllMenu } from "@/components/tasks/all-menu";
 import { DecideAll } from "@/components/tasks/decide-all";
+import { InventoryPanel } from "@/components/tasks/inventory-panel";
+import { loadInventory } from "@/server/job-inventory";
 import { TidyPanel, type TidyPair } from "@/components/tasks/tidy-panel";
 import { Chip } from "@/components/ui/chip";
 import type { DuplicateReason } from "@/core/job-map";
@@ -25,7 +27,7 @@ const WHY: Record<DuplicateReason, string> = { name: "نفس الاسم", schedu
  * المهام ← كل المهام: ONE list of the jobs and the people's tasks (kind «لشخص»), in two groups; filters for the kind and the person. «⋯»: «قرّر عليهم مرة وحدة» (the decision sheet),
  * «نسخة للطباعة», and «نظّف المكرّر» when the site found a job written twice — the screen where the owner tidies the map once (`?tidy=1`).
  */
-export default async function TasksAllPage({ searchParams: searchParamsP }: { searchParams: Promise<{ kind?: string; who?: string; decide?: string; tidy?: string }> }) {
+export default async function TasksAllPage({ searchParams: searchParamsP }: { searchParams: Promise<{ kind?: string; who?: string; decide?: string; tidy?: string; inventory?: string }> }) {
   await requirePage("work.view");
   const sp = await searchParamsP;
   const me = await currentCaller();
@@ -83,6 +85,8 @@ export default async function TasksAllPage({ searchParams: searchParamsP }: { se
         </div>
       ) : null}
       {sheet ? <DecideAll jobs={sheet} /> : null}
+      {sp.inventory && owner && live ? <InventoryPanel jobs={await loadInventory()} /> : null}
+      {sp.inventory && owner && live ? <InventoryPanel jobs={await loadInventory()} /> : null}
       {sp.tidy && owner ? <TidyPanel pairs={tidy} neverRun={neverRun} archived={archivedCount} /> : null}
       <AllList groups={view.groups} canSwitch={owner} />
     </div>
