@@ -234,6 +234,7 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     standingOrder: makeTable(() => ({}), [], clock),
     task: makeTable(() => ({ assignee: null, status: "new", dueAt: null, archivedAt: null, priority: "normal" }), [], clock),
     notification: makeTable(() => ({ audience: "owner", body: null, href: null, source: "mcp", key: null, readAt: null, sentAt: null, kind: null, ring: false, channels: [], attempts: 0, nextTryAt: null, lastError: null }), [["audience", "key"]], clock),
+    runAlert: makeTable(() => ({ slot: null }), [["runId", "kind"], ["jobKey", "slot", "kind"]], clock),
     pushDevice: makeTable(() => ({ userId: null, kind: "fcm_fid", keys: null, label: null, platform: null, lastSeenAt: null, revokedAt: null, failedAt: null }), [["token"]], clock),
     alert: makeTable(() => ({ href: null, sentAt: null, readAt: null }), [], clock),
     agentRun: makeTable(() => ({ blocked: null, tokensIn: 0, tokensOut: 0, costUsd: 0, ms: 0, error: null }), [], clock),

@@ -58,6 +58,26 @@ export interface RunEventFacts {
 /** Does the job want this event? `done` is only for jobs that ask for it; the others are on unless the owner took them off. */
 export const wantsEvent = (kind: RunEventKind, notifyOn: readonly string[] | null | undefined): boolean => (notifyOn ?? ["missed", "stuck", "failed"]).includes(NOTIFY_FLAG[kind]);
 
+/**
+ * What makes a run's event «the same one» (T6 · D155). A run is told once per kind — and a «واقفة» is told once per SLOT of the job as well: two runs of the same
+ * slot (the agent logged it again under another `ref`) both reach the same waiting minute in one pass, and the owner must not read the same sentence twice.
+ * «فشلت» is not told once per slot: a retry that fails again is news.
+ */
+export const ONCE_PER_SLOT: readonly RunEventKind[] = ["run.stuck"];
+
+export interface RunAlertGuard {
+  kind: RunEventKind;
+  runId: string;
+  jobKey: string;
+  /** the minute of the slot (ISO, to the minute), only for a kind told once per slot and a run that has a slot; else null */
+  slot: string | null;
+}
+
+export function runAlertGuard(f: Pick<RunEventFacts, "kind" | "runId" | "jobKey" | "scheduledFor">): RunAlertGuard {
+  const slot = ONCE_PER_SLOT.includes(f.kind) && f.scheduledFor ? f.scheduledFor.toISOString().slice(0, 16) : null;
+  return { kind: f.kind, runId: f.runId, jobKey: f.jobKey, slot };
+}
+
 /** The row of a run's event. */
 export function runEventRow(f: RunEventFacts): EventRow {
   const href = `/tasks/${f.jobKey}`;
