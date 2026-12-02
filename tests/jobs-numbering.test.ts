@@ -31,15 +31,15 @@ describe("the next free number", () => {
     for (const t of Object.values(h.db)) if (t && typeof t === "object" && "rows" in t) (t as { rows: unknown[] }).rows.length = 0;
   });
 
-  it("is one more than the biggest number of a job that is not put away", async () => {
+  it("is one more than the biggest number ever given — a job put away or merged keeps its number (D156)", async () => {
     expect(await nextJobNumber()).toBe(1);
     await h.db.workflow.create({ data: jobRow("a", ["x"], { number: 4 }) });
     await h.db.workflow.create({ data: jobRow("b", ["x"], { number: 9, archivedAt: new Date() }) });
     await h.db.workflow.create({ data: jobRow("c", ["x"]) });
-    expect(await nextJobNumber()).toBe(5);
+    expect(await nextJobNumber()).toBe(10);
     expect(await numberTaken(4, null)).toBe(true);
     expect(await numberTaken(4, "a")).toBe(false);
-    expect(await numberTaken(9, null)).toBe(false);
+    expect(await numberTaken(9, null)).toBe(true);
   });
 
   it("a job made from the site (createWorkflow) takes the next one, then the next", async () => {

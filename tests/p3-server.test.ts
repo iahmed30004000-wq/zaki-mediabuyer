@@ -124,31 +124,33 @@ describe("«نظّف المكرّر»", () => {
     expect((await listNeverRun()).map((j) => j.key)).toEqual(["planted"]);
   });
 
-  it("merges the pairs he chose, puts away what never ran, and numbers the map 1…N — nothing is deleted", async () => {
-    const r = await tidyJobs({ merges: [{ keep: "night-a", drop: "night-b" }], archive: ["planted"], renumber: true }, owner, NOW);
+  it("merges the pairs he chose and puts away what never ran — and NO number changes (T6 · D156) — nothing is deleted", async () => {
+    const before = Object.fromEntries(rows("workflow").map((w) => [w.key, w.number]));
+    expect(before).toEqual({ "night-a": 1, "night-b": 5, planted: 9, "planted-ran": 10 });
+    const r = await tidyJobs({ merges: [{ keep: "night-a", drop: "night-b" }], archive: ["planted"] }, owner, NOW);
     expect(r).toMatchObject({ merged: 1, archived: 1, refused: [] });
-    expect(r.renumbered).toMatchObject({ total: 2 });
+    expect(r).not.toHaveProperty("renumbered");
+    expect(Object.fromEntries(rows("workflow").map((w) => [w.key, w.number]))).toEqual(before);
     const byKey = Object.fromEntries(rows("workflow").map((w) => [w.key, w]));
     expect(byKey["night-b"]).toMatchObject({ mergedInto: "night-a", enabled: false });
     expect(byKey["night-b"].archivedAt).toBeInstanceOf(Date);
     expect(byKey["planted"].archivedAt).toBeInstanceOf(Date);
     expect(byKey["planted"].enabled).toBe(false);
     expect(rows("workflow")).toHaveLength(4); // nothing deleted
-    // the two that are left are numbered 1 and 2 (ads first, then ops)
-    expect([byKey["night-a"].number, byKey["planted-ran"].number]).toEqual([1, 2]);
+    // the merged one and the put-away one keep their own numbers; the one that ran keeps 10 (it was 2 before the fix)
+    expect([byKey["night-a"].number, byKey["night-b"].number, byKey["planted"].number, byKey["planted-ran"].number]).toEqual([1, 5, 9, 10]);
   });
 
-  it("a merge that is refused is reported and the rest goes on; with nothing done there is no renumbering", async () => {
-    const r = await tidyJobs({ merges: [{ keep: "night-a", drop: "ghost" }, { keep: "night-a", drop: "night-a" }], archive: [], renumber: true }, owner, NOW);
+  it("a merge that is refused is reported and the rest goes on", async () => {
+    const r = await tidyJobs({ merges: [{ keep: "night-a", drop: "ghost" }, { keep: "night-a", drop: "night-a" }], archive: [] }, owner, NOW);
     expect(r.merged).toBe(0);
     expect(r.refused).toHaveLength(2);
-    expect(r.renumbered).toBeNull();
   });
 
   it("archiving the same key twice, or a key that is already away, changes nothing the second time", async () => {
-    const first = await tidyJobs({ merges: [], archive: ["planted", "planted"], renumber: false }, owner, NOW);
+    const first = await tidyJobs({ merges: [], archive: ["planted", "planted"] }, owner, NOW);
     expect(first.archived).toBe(1);
-    expect((await tidyJobs({ merges: [], archive: ["planted"], renumber: false }, owner, NOW)).archived).toBe(0);
+    expect((await tidyJobs({ merges: [], archive: ["planted"] }, owner, NOW)).archived).toBe(0);
   });
 });
 

@@ -47,7 +47,7 @@ export default async function TasksAllPage({ searchParams: searchParamsP }: { se
   const chip = (on: boolean) => cn("h-10 max-md:h-11 px-3 text-sm", on && "border-accent bg-accent text-accent-fg");
 
   // the tasks put away: «احذف كل المؤرشف» in the tidy-up deletes them for good (D85)
-  const archivedCount = live && !!me && !me.demo && can(me.role, "owner_only") ? await db.workflow.count({ where: { archivedAt: { not: null } } }) : 0;
+  const archivedCount = live && !!me && !me.demo && can(me.role, "owner_only") ? await db.workflow.count({ where: { archivedAt: { not: null }, mergedInto: null } }) : 0;
   let tidy: TidyPair[] = [];
   if (sp.tidy && owner) {
     const { jobs } = await loadJobs();
@@ -88,7 +88,7 @@ export default async function TasksAllPage({ searchParams: searchParamsP }: { se
       {sp.inventory && owner && live ? <InventoryPanel jobs={await loadInventory()} /> : null}
       {sp.inventory && owner && live ? <InventoryPanel jobs={await loadInventory()} /> : null}
       {sp.tidy && owner ? <TidyPanel pairs={tidy} neverRun={neverRun} archived={archivedCount} /> : null}
-      <AllList groups={view.groups} canSwitch={owner} />
+      <AllList groups={view.groups} canSwitch={owner} merged={kind || who ? [] : view.merged} />
     </div>
   );
 }

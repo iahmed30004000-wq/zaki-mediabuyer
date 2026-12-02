@@ -31,7 +31,7 @@ interface Answer {
 
 /**
  * «نظّف المكرّر» (docs/rebuild-v6/02-screens.md §3.3): the site suggests the pairs that look like one job written twice and the jobs it planted that never ran; the owner ticks «هاي هي» for
- * each pair he agrees with, and one press merges them (the second joins the first and keeps its history in it), puts away what never ran, and numbers the map 1…N. Nothing is deleted.
+ * each pair he agrees with, and one press merges them (the second joins the first and keeps its history in it), and puts away what never ran. The numbers do not change: the merged one keeps its own and reads «مدموجة بـ#X». Nothing is deleted.
  */
 export function TidyPanel({ pairs, neverRun, archived = 0 }: { pairs: TidyPair[]; neverRun: TidyJob[]; /** how many tasks are archived (the number «احذف كل المؤرشف» would delete) */ archived?: number }) {
   const router = useRouter();
@@ -51,7 +51,7 @@ export function TidyPanel({ pairs, neverRun, archived = 0 }: { pairs: TidyPair[]
   async function run() {
     setBusy(true);
     try {
-      const r = await callJson<Answer>("/api/jobs/tidy", { method: "POST", body: { merges: [...merge].map((i) => ({ keep: pairs[i]!.keep.key, drop: pairs[i]!.drop.key })), archive: [...archive], renumber: true } });
+      const r = await callJson<Answer>("/api/jobs/tidy", { method: "POST", body: { merges: [...merge].map((i) => ({ keep: pairs[i]!.keep.key, drop: pairs[i]!.drop.key })), archive: [...archive] } });
       if (!r.ok) return toast(r.error ?? "صار خطأ", "error");
       if (r.data?.demo) return toast("بالوضع التجريبي ما تغيّر شي", "info");
       const d = r.data ?? {};
@@ -123,7 +123,7 @@ export function TidyPanel({ pairs, neverRun, archived = 0 }: { pairs: TidyPair[]
         <ButtonLink href="/tasks/all" variant="ghost">
           سكّر
         </ButtonLink>
-        <span className="text-base text-fg-muted">بعد التنظيف بتتعدّل الأرقام 1…N.</span>
+        <span className="text-base text-fg-muted">الأرقام ما بتتغيّر أبداً. المدموجة بتضل برقمها وبتكتب «مدموجة بـ#…».</span>
       </div>
       {archived > 0 ? (
         <div className="space-y-2 border-t border-border pt-4">
