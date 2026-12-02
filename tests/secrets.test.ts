@@ -53,14 +53,15 @@ describe("what may be written from the site", () => {
     expect(FIELD_NAMES).toContain("META_SYSTEM_USER_TOKEN");
     expect(FIELD_NAMES).toContain("GOOGLE_SERVICE_ACCOUNT_JSON");
   });
-  it("the rule of 17/11 (17:30): a system's token is made by the system that owns the data (scopes + expiry) and pasted here — write-only. D136 (30/11, the owner): the Telegram bot key is written here too; still no Hermes token", () => {
+  it("the rule of 17/11 (17:30): a system's token is made by the system that owns the data (scopes + expiry) and pasted here — write-only. D136 (30/11, the owner): the Telegram bot key is written here too; D158 (2/12): Hermes' key is written here as well (D121 is cancelled)", () => {
     const secrets = (k: string) => rowOf(k)!.fields.filter((f) => f.kind === "secret").map((f) => f.name);
     expect(secrets("oms")).toEqual(["OMS_TOKEN", "OMS_EVENT_SECRET"]);
     expect(secrets("replies")).toEqual(["REPLIES_TOKEN"]);
     expect(secrets("workspace")).toEqual(["WORKSPACE_API_TOKEN"]);
     expect(secrets("meta")).toEqual(["META_SYSTEM_USER_TOKEN"]);
     expect(secrets("telegram")).toEqual(["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"]);
-    expect(ROWS.flatMap((r) => r.fields).some((f) => /HERMES/.test(f.name))).toBe(false);
+    expect(secrets("hermes")).toEqual(["HERMES_TOKEN"]);
+    expect(ROWS.flatMap((r) => r.fields).filter((f) => /HERMES/.test(f.name)).map((f) => f.name).sort()).toEqual(["HERMES_BASE_URL", "HERMES_TOKEN", "TELEGRAM_HERMES_CHAT_ID"]);
     // each token field says where it is made and which scopes it needs
     for (const n of ["OMS_TOKEN", "WORKSPACE_API_TOKEN"]) expect(fieldOf(n)!.hint, n).toMatch(/توكنات الأنظمة/);
     // the replies system is Chatwoot (D124): its token is a user's Access Token, and the hint says what that user needs
