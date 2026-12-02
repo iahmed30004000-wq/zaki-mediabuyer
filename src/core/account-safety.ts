@@ -90,6 +90,8 @@ export interface CampaignGapInput {
   webOrders: number;
 }
 
+import type { AttributionDiagnosis } from "./attribution-diagnosis";
+
 export interface AttributionHealth {
   gaps: { campaign: string; gap_pct: number; likely_cause: string }[];
   attribution_health: "good" | "weak" | "broken";
@@ -98,11 +100,14 @@ export interface AttributionHealth {
   capi_accepted_pct: number | null;
   capi_issues: { error: string; fix: string }[];
   notify: ("replies" | "oms" | "mediabuyer")[];
+  /** T4 · D142: the week by channel, and where the orders without an ad id were lost (counts only) — absent in a report written before */
+  by_channel?: AttributionDiagnosis["byChannel"];
+  losses?: AttributionDiagnosis["losses"];
 }
 
 const TOLERATED_GAP = 20;
 
-export function attributionHealth(i: { campaigns: CampaignGapInput[]; ordersByMethod: Record<string, number>; capiAcceptedPct: number | null; capiErrors: string[] }): AttributionHealth {
+export function attributionHealth(i: { campaigns: CampaignGapInput[]; ordersByMethod: Record<string, number>; capiAcceptedPct: number | null; capiErrors: string[]; diagnosis?: AttributionDiagnosis }): AttributionHealth {
   const gaps = i.campaigns
     .filter((c) => c.webOrders >= 5)
     .map((c) => {
@@ -111,7 +116,8 @@ export function attributionHealth(i: { campaigns: CampaignGapInput[]; ordersByMe
       return { campaign: c.campaign, gap_pct: gap, likely_cause };
     })
     .sort((a, b) => Math.abs(b.gap_pct) - Math.abs(a.gap_pct));
-  const total = Object.values(i.ordersByMethod).reduce((a, b) => a + b, 0);
+  // an order made from a tally Claude pushed («mcp») carries no tags by nature: it is not part of how well real orders reach their ad
+  const total = Object.entries(i.ordersByMethod).filter(([m]) => m !== "mcp").reduce((a, [, n]) => a + n, 0);
   const attributed_pct = total ? Math.round(((i.ordersByMethod.ad_id ?? 0) / total) * 1000) / 10 : null;
   const bigGaps = gaps.filter((g) => Math.abs(g.gap_pct) > TOLERATED_GAP).length;
 
@@ -128,5 +134,5 @@ export function attributionHealth(i: { campaigns: CampaignGapInput[]; ordersByMe
     error,
     fix: /190|token|OAuth/i.test(error) ? "توكن ميتا انتهى أو ناقصه صلاحية — جدّده من الإعدادات" : /7 أيام|too old/i.test(error) ? "الإرسال كل 15 دقيقة لازم يضل شغّال — تأكد إن العامل مش واقف" : /identifier|معرّف/i.test(error) ? "الـ OMS لازم يحفظ fbc و fbp والهاتف مع كل طلب (P0.1)" : "شوف الخطأ بأداة Test Events عند ميتا",
   }));
-  return { gaps, attribution_health: health, attributed_pct, capi_accepted_pct: i.capiAcceptedPct, capi_issues, notify: [...notify] };
+  return { gaps, attribution_health: health, attributed_pct, capi_accepted_pct: i.capiAcceptedPct, capi_issues, notify: [...notify], ...(i.diagnosis ? { by_channel: i.diagnosis.byChannel, losses: i.diagnosis.losses } : {}) };
 }

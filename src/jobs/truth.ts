@@ -17,7 +17,7 @@ import { campaignMarket, catalogueConflicts, isMarket, orderConflicts, splitKey,
 import { encodeGap } from "@/core/truth-money";
 import { loadProductMarkets, loadRates, objectCurrencies, spendConverter } from "@/server/money";
 import { setSetting } from "@/server/settings";
-import { courierFields, readCatalogue, readOrders, toAttributedOrder, type OmsOptions, type OmsOrder, type OmsProduct } from "@/adapters/oms";
+import { courierFields, readCatalogue, readOrders, safeAttributedOrder, type OmsOptions, type OmsOrder, type OmsProduct } from "@/adapters/oms";
 
 export function omsOptions(fetchImpl?: typeof fetch): OmsOptions | null {
   const baseUrl = omsBaseUrl() ?? undefined;
@@ -91,13 +91,15 @@ async function pullOrders(o: OmsOptions, since: Date) {
   // the OMS is the truth: order rows made from a tally Claude pushed (method «mcp») for the days it just read step aside
   await db.attributedOrder.deleteMany({ where: { method: "mcp", createdAtOms: { gte: since } } });
   let orders = 0;
+  let scrubbedOrders = 0;
   for (const raw of raws) {
-    const row = toAttributedOrder(raw, windowH);
+    const { row, scrubbed } = safeAttributedOrder(raw, windowH);
+    if (scrubbed.length) scrubbedOrders++;
     await db.attributedOrder.upsert({ where: { omsOrderId: row.omsOrderId }, create: row, update: row });
     orders++;
   }
   await noteCouriers(raws);
-  return { orders, codes: raws.map((r) => r.product_code) };
+  return { orders, scrubbedOrders, codes: raws.map((r) => r.product_code) };
 }
 
 /** A8: a courier the orders name gets its row by itself; its name and «has an API» follow the OMS, the address stays the owner's. */
@@ -139,6 +141,7 @@ export async function syncOms(o: OmsOptions, since: Date) {
   if (ordersError !== null) throw new Error([ordersError, productsError, products?.costsRefused].filter(Boolean).join(" · "));
   return {
     orders: pulled!.orders,
+    ...(pulled!.scrubbedOrders ? { scrubbedOrders: pulled!.scrubbedOrders } : {}),
     products: products?.catalogue.length ?? 0,
     conflicts,
     missingRates: products?.missingRates ?? [],

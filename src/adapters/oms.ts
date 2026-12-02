@@ -184,6 +184,24 @@ export function attributionOf(o: OmsOrder): { method: "ad_id" | "naming" | "none
   return { method: "none", creativeCode: null };
 }
 
+/**
+ * What the pull stores: the order itself, with a phone-like free field (the ad's name, the landing address) left OUT and counted — never kept. The strict `toAttributedOrder` refuses such an order whole, which used to fail
+ * the entire pull for one order and kept every later order out until it aged past the window (T4 · D141): the numbers stood still for a field that is not the order.
+ */
+export function safeAttributedOrder(o: OmsOrder, confirmWindowH: number): { row: ReturnType<typeof toAttributedOrder>; scrubbed: ("ad_name" | "landing_page")[] } {
+  const scrubbed: ("ad_name" | "landing_page")[] = [];
+  const clean: OmsOrder = { ...o };
+  if (o.ad_name && PHONE.test(o.ad_name)) {
+    clean.ad_name = null;
+    scrubbed.push("ad_name");
+  }
+  if (o.landing_page && PHONE.test(o.landing_page)) {
+    clean.landing_page = null;
+    scrubbed.push("landing_page");
+  }
+  return { row: toAttributedOrder(clean, confirmWindowH), scrubbed };
+}
+
 /** The row stored for an order — refuses anything that smells of a phone number in a free field. */
 export function toAttributedOrder(o: OmsOrder, confirmWindowH: number) {
   for (const v of [o.ad_name, o.landing_page]) if (v && PHONE.test(v)) throw new Error(`order ${o.order_id}: a phone-like value in a public field — refused`);

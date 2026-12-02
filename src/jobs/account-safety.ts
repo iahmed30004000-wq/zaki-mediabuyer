@@ -5,6 +5,7 @@
 import { db } from "@/server/db";
 import { appealDraft, attributionHealth, judgeAccount } from "@/core/account-safety";
 import { capiHealth } from "@/core/capi";
+import { diagnoseAttribution } from "@/core/attribution-diagnosis";
 import { isEmptyReport } from "@/core/report-empty";
 
 const HOUR = 3_600_000;
@@ -60,7 +61,7 @@ export async function buildAttributionHealth(now = new Date()) {
     row.n += i.purchases;
     purchases.set(c.metaId, row);
   }
-  const orders = await db.attributedOrder.findMany({ where: { createdAtOms: { gte: since }, isFake: false }, select: { campaignId: true, channel: true, method: true } });
+  const orders = await db.attributedOrder.findMany({ where: { createdAtOms: { gte: since }, isFake: false }, select: { campaignId: true, channel: true, method: true, lpUrl: true, adId: true } });
   const web = new Map<string, number>();
   const byMethod: Record<string, number> = {};
   for (const o of orders) {
@@ -74,6 +75,7 @@ export async function buildAttributionHealth(now = new Date()) {
     ordersByMethod: byMethod,
     capiAcceptedPct: capiHealth(counts).acceptedPct,
     capiErrors: errors.filter(Boolean),
+    diagnosis: diagnoseAttribution(orders.map((o) => ({ channel: o.channel, method: o.method, adId: o.adId, lpUrl: o.lpUrl }))),
   });
 }
 
@@ -83,6 +85,6 @@ export async function storeAttributionHealth(now = new Date()) {
   forDate.setUTCHours(0, 0, 0, 0);
   const text = JSON.stringify(h);
   await db.report.upsert({ where: { kind_forDate: { kind: "attribution", forDate } }, create: { kind: "attribution", forDate, text, empty: isEmptyReport("attribution", text) }, update: { text, empty: isEmptyReport("attribution", text) } });
-  if (h.attribution_health === "broken") await db.alert.create({ data: { kind: "attribution", tone: "danger", text: `صحة الإسناد مكسورة: ${h.attributed_pct ?? "—"}% بس من الطلبات واصلة لإعلانها · CAPI ${h.capi_accepted_pct ?? "—"}% مقبول`, href: "/ads/health" } });
+  if (h.attribution_health === "broken") await db.alert.create({ data: { kind: "attribution", tone: "danger", text: `صحة الإسناد مكسورة: ${h.attributed_pct ?? "—"}% بس من الطلبات واصلة لإعلانها · CAPI ${h.capi_accepted_pct ?? "—"}% مقبول${h.losses?.[0] ? ` · أكتر ضياع (${h.losses[0].count}): ${h.losses[0].say}` : ""}`, href: "/ads/health" } });
   return { health: h.attribution_health, gaps: h.gaps.length };
 }

@@ -1,6 +1,7 @@
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { Num } from "@/components/mb/num";
 import { Panel, Section } from "@/components/mb/section";
+import { channelWord } from "@/core/attribution-diagnosis";
 import { loadDataset } from "@/lib/source";
 import { loadDataHealth, loadSafety } from "@/lib/launch-view";
 
@@ -35,6 +36,26 @@ export async function DataHealth() {
           ))}
         </div>
       </Section>
+
+      {health?.losses?.length ? (
+        <Section title="وين ضايعة الطلبات؟" hint="طلبات آخر 7 أيام ما وصلها رقم إعلان — كل سطر بيقول وين انقطعت السلسلة (الإعلان ← الصفحة ← الـOMS ← هون)">
+          <Panel className="space-y-3">
+            {health.byChannel?.length ? (
+              <p className="text-sm text-fg-muted">
+                {health.byChannel.map((c) => `${channelWord(c.channel)}: ${c.withAdId} من ${c.total}${c.pct === null ? "" : ` (${c.pct}%)`}`).join(" · ")}
+              </p>
+            ) : null}
+            {health.losses.map((l) => (
+              <div key={l.key} className="space-y-0.5 text-sm">
+                <p className="text-fg">
+                  <span className="font-semibold">{l.count}</span> — {l.say}
+                </p>
+                {l.fix ? <p className="text-fg-muted">اللي لازم يتغيّر: {l.fix}</p> : null}
+              </div>
+            ))}
+          </Panel>
+        </Section>
+      ) : null}
 
       {health?.gaps.length ? (
         <Section title="الفرق لكل حملة" hint="ميتا مقابل طلبات الـ OMS من صفحات الهبوط، آخر 7 أيام — الأسوأ أول">

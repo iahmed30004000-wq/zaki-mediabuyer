@@ -137,6 +137,9 @@ export interface DataHealthView {
   capi: { sent: number; rejected: number; expired: number; skipped: number; pending: number };
   health: AttributionHealth["attribution_health"] | null;
   gaps: { campaign: string; gap: number; cause: string }[];
+  /** T4 · D142: the week by channel, and where the orders without an ad id were lost (null in a report written before) */
+  byChannel: AttributionHealth["by_channel"] | null;
+  losses: AttributionHealth["losses"] | null;
 }
 
 export async function loadDataHealth(): Promise<DataHealthView | null> {
@@ -153,6 +156,8 @@ export async function loadDataHealth(): Promise<DataHealthView | null> {
     capi: { sent: counts.sent ?? 0, rejected: counts.rejected ?? 0, expired: counts.expired ?? 0, skipped: counts.skipped ?? 0, pending: counts.pending ?? 0 },
     health: h?.attribution_health ?? null,
     gaps,
+    byChannel: h?.by_channel ?? null,
+    losses: h?.losses ?? null,
   };
 }
 
