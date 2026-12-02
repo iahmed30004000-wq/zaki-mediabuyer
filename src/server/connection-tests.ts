@@ -54,6 +54,17 @@ function metaSavedLine(): string {
   return `مجموعة البيانات: ${set("META_DATASET_ID") ? "مكتوبة" : "بتنسحب من الحساب"} · كود التجربة: ${set("CAPI_TEST_EVENT_CODE") ? "مكتوب (الأحداث بتطلع تجربة)" : "مش مكتوب"} · إرسال الشراء: ${capiSendOn() ? "شغّال" : "مطفي"}.`;
 }
 
+/** One read-only call to Telegram's API. The key is part of its address, so nothing of an error is kept: only the status. */
+async function telegramRead(fetchImpl: typeof fetch, token: string, method: string, query = ""): Promise<{ ok: true; json: { result?: { username?: string } } } | { ok: false; status: number | null }> {
+  try {
+    const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}${query}`, { signal: AbortSignal.timeout(T) });
+    if (!res.ok) return { ok: false, status: res.status };
+    return { ok: true, json: (await res.json().catch(() => ({}))) as { result?: { username?: string } } };
+  } catch {
+    return { ok: false, status: null };
+  }
+}
+
 type Tester = (fetchImpl: typeof fetch) => Promise<TestResult>;
 
 const TESTS: Record<string, Tester> = {
@@ -192,21 +203,17 @@ const TESTS: Record<string, Tester> = {
     if (!token) return { ok: false, message: "اكتب مفتاح البوت أول (من @BotFather)" };
     if (!chat) return { ok: false, message: "اكتب رقم محادثتك (من @userinfobot)" };
     // two reads, no message sent: who the bot is, and whether it can see the chat
-    const call = async (method: string, query = ""): Promise<{ ok: true; json: { result?: { username?: string } } } | { ok: false; status: number | null }> => {
-      try {
-        const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}${query}`, { signal: AbortSignal.timeout(T) });
-        if (!res.ok) return { ok: false, status: res.status };
-        return { ok: true, json: (await res.json().catch(() => ({}))) as { result?: { username?: string } } };
-      } catch {
-        return { ok: false, status: null };
-      }
-    };
-    const me = await call("getMe");
+    const me = await telegramRead(fetchImpl, token, "getMe");
     if (!me.ok) return { ok: false, message: me.status === 401 || me.status === 404 ? "تيليجرام رفض المفتاح (غلط أو انلغى) — خذ المفتاح من @BotFather من جديد" : me.status === null ? unreachable("تيليجرام") : statusWords(me.status, "تيليجرام") };
-    const c = await call("getChat", `?chat_id=${encodeURIComponent(chat)}`);
+    const c = await telegramRead(fetchImpl, token, "getChat", `?chat_id=${encodeURIComponent(chat)}`);
     const bot = me.json.result?.username ? `@${me.json.result.username}` : "البوت";
     if (!c.ok) return { ok: false, message: c.status === 400 || c.status === 403 ? `المفتاح تمام (${bot}) بس ما قدر يشوف هالمحادثة — ابعت للبوت رسالة أول (اضغط Start) وتأكد من الرقم` : c.status === null ? unreachable("تيليجرام") : statusWords(c.status, "تيليجرام") };
-    return { ok: true, message: `تمام — ${bot} شغّال وبيشوف محادثتك. قراءة بس، ما انبعتت رسالة` };
+    // the other chats he listed (T6): one read each, at most ten; a chat the bot cannot see is said, it does not fail the card
+    const extra = (process.env.TELEGRAM_ALLOWED_CHAT_IDS ?? "").split(",").map((x) => x.trim()).filter((x) => x && x !== chat).slice(0, 10);
+    let blind = 0;
+    for (const id of extra) if (!(await telegramRead(fetchImpl, token, "getChat", `?chat_id=${encodeURIComponent(id)}`)).ok) blind++;
+    const more = extra.length ? ` المحادثات التانية: ${extra.length - blind} من ${extra.length} بيشوفها.` : "";
+    return { ok: true, message: `تمام — ${bot} شغّال وبيشوف محادثتك. قراءة بس، ما انبعتت رسالة.${more}` };
   },
 
   async workspace(fetchImpl) {
