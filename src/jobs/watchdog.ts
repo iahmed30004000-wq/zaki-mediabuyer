@@ -24,6 +24,7 @@ import { ExecRefused, executeWorkflow, realDeps } from "@/server/step-exec";
 import { isEngineJob, queueEngineRun } from "@/server/engine";
 import { logRun } from "@/server/workflows";
 import { isDraftGraph, unlinkedNotice } from "@/core/alert-digest";
+import { effectiveWake, modeOf } from "@/core/job-mode";
 import { loadAgentLinks } from "@/server/agent-link";
 import { createNotification } from "@/server/notify";
 
@@ -75,7 +76,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   return {
     since,
     toldUnlinked: toldRows.map((r) => (r.key ?? "").slice("agent.unlinked:".length)),
-    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: w.wake === "self" && siteWakes(w) ? "site" : w.wake, maxRunMin: w.maxRunMin, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true })),
+    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: w.maxRunMin, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true })),
     runs,
     handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil })),
     approvals: approvals.map((a) => ({ id: a.id, status: a.status, expiresAt: a.expiresAt, postponedUntil: a.postponedUntil })),
@@ -124,7 +125,7 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
         case "fire": {
           const wf = await db.workflow.findUnique({ where: { key: a.jobKey } });
           // a task whose doer is the site is the site's to wake, whatever its old «wake» said
-          if (!wf || !wf.enabled || wf.archivedAt || (wf.wake === "self" && !siteWakes(wf))) { skip(); continue; }
+          if (!wf || !wf.enabled || wf.archivedAt || (wf.wake === "self" && !siteWakes(wf) && modeOf(wf.mode) !== "executor")) { skip(); continue; }
           const slot = new Date(a.slot);
           const ref = slotRef(slot);
           if (await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref } }, select: { id: true } })) { skip(); continue; }
@@ -136,7 +137,8 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
             break;
           }
           // LEGO · L14: a chain of pieces is driven by the site when the clock asks — it runs the pieces it can and hands the rest to their doers (a job of old steps keeps its old way)
-          if (wf.wake === "site_run" || (wf.wake === "site" && !wf.recipe && (wf.graph as { nodes?: { piece?: string }[] } | null)?.nodes?.some((n) => !!n.piece))) {
+          // T4 · D145: a job in «منفّذ» mode is run by the site whatever its steps are made of (a job of old steps runs the ones the site may and hands the rest over)
+          if (wf.wake === "site_run" || (modeOf(wf.mode) === "executor" && !wf.recipe) || (wf.wake === "site" && !wf.recipe && (wf.graph as { nodes?: { piece?: string }[] } | null)?.nodes?.some((n) => !!n.piece))) {
             try {
               const r = await executeWorkflow(wf.key, ACTOR, realDeps(), { ref, scheduledFor: slot, trigger: "schedule" });
               await audit(ACTOR, "workflow.scheduled", { type: "workflow", id: wf.key }, { after: { slot: a.slot, how: "site", status: r.status } });

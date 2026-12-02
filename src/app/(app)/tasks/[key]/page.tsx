@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { LiveRefresh } from "@/components/tasks/live";
-import { TryRun } from "@/components/tasks/try-run";
+import { JobModeBar } from "@/components/tasks/job-mode-bar";
+import { modeOf } from "@/core/job-mode";
 import { DoerPick } from "@/components/tasks/doer-pick";
 import { OrdersSection } from "@/components/work/orders-section";
 import { FactsTable } from "@/components/ui/facts-table";
@@ -71,7 +72,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       nodeRun[n.id] = { lamp: stepLamp(st), note: st?.note ?? null, error: st?.error ?? null };
     }
   }
-  const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, week: true } });
+  const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, week: true, mode: true, version: true, tryAt: true, tryOk: true, tryVersion: true, tryReport: true } });
   const days = timing ? { week: readWeek(timing.week) } : null;
   const lineRead = graphToSteps(job.graph);
   const ctx = pieceContext(catalog);
@@ -82,6 +83,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
+      {timing && !card.recipe ? <JobModeBar jobKey={job.key} mode={modeOf(timing.mode)} enabled={job.enabled} version={timing.version} tryAt={timing.tryAt?.toISOString() ?? null} tryOk={timing.tryOk} tryVersion={timing.tryVersion} tryReport={timing.tryReport} canControl={canControl} /> : null}
       <LegoRoot>
         <TaskPage
           data={data}
@@ -111,7 +113,6 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       {canControl && !card.recipe ? (
         <div className="flex flex-wrap items-end gap-4">
           {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
-          <TryRun jobKey={job.key} enabled={job.enabled} />
         </div>
       ) : null}
       {days && (owner || days.week) ? (

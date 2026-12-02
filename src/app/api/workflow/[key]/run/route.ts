@@ -8,6 +8,8 @@ import { isDemo } from "@/core/readiness";
 import { db } from "@/server/db";
 import { dispatchRoutine } from "@/server/routine";
 import { engineOff, isEngineJob, queueEngineRun } from "@/server/engine";
+import { modeOf } from "@/core/job-mode";
+import { ExecRefused, executeWorkflow, realDeps } from "@/server/step-exec";
 
 export const dynamic = "force-dynamic";
 
@@ -35,13 +37,22 @@ export async function POST(_req: Request, { params: paramsP }: { params: Promise
         const runId = open?.id ?? (await queueEngineRun(job.key, `manual-${Date.now()}`, { trigger: "manual" }));
         return NextResponse.json({ ok: true, created: !open, runId, routine: engineOff() ?? (open ? "في تشغيل بالدور من قبل" : "انحط بالدور — المحرّك بيبلّش خلال دقيقة") });
       }
+      // T4 · D145: a job in «منفّذ» mode is run by the site itself right now: the steps it can, then the rest dropped into the queue for Claude, Muse or a person. A job it has nothing to run in goes to the queue as a whole, as always.
+      if (job && !job.archivedAt && modeOf(job.mode) === "executor" && !job.recipe) {
+        try {
+          const x = await executeWorkflow(job.key, { type: "user", id: caller.id }, realDeps(), { trigger: "manual" });
+          return NextResponse.json({ ok: true, created: true, site: true, status: x.status, ran: x.ran, ...(x.handedOver ? { handedOver: x.handedOver } : {}) });
+        } catch (e) {
+          if (!(e instanceof ExecRefused && e.status === 400)) throw e;
+        }
+      }
       const r = await requestRun(params.key, { type: "user", id: caller.id });
       // A16: a press goes to the Claude routine at once (the same request never twice); a failure to send never undoes the request
       const sent = r.handoff.assignee === "claude" ? await dispatchRoutine(new Date(), { handoffId: r.handoff.id }).catch(() => null) : null;
       const run = r.handoff.runRef && job ? await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: job.id, ref: r.handoff.runRef } }, select: { id: true } }).catch(() => null) : null;
       return NextResponse.json({ ok: true, created: r.created, ...(r.since ? { since: r.since } : {}), handoff: r.handoff, runId: run?.id ?? null, routine: sent?.note ?? null });
     } catch (e) {
-      if (e instanceof HandoffRefused || e instanceof RecipeRefused) throw new HttpError(e.status, e.message);
+      if (e instanceof HandoffRefused || e instanceof RecipeRefused || e instanceof ExecRefused) throw new HttpError(e.status, e.message);
       throw e;
     }
   } catch (e) {

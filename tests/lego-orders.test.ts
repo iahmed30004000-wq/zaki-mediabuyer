@@ -80,8 +80,8 @@ describe("the orders system", () => {
     delete process.env.OMS_BASE_URL;
     expect(adapterMissing("read", { sys: "orders", what: "x" })).toBe("ناقصها ربط: نظام الطلبات");
     const node = { id: "a", type: "step", label: "x", permission: "green", piece: "read", slots: { sys: "orders", what: "طلبات اليوم" }, executor: "system", assignee: "site" } as never;
-    expect(planPiece(node, { adapters: adapterSupports, missing: adapterMissing })).toMatchObject({ mode: "handoff", reason: "ناقصها ربط: نظام الطلبات" });
-    expect(dryRun([node], { adapters: adapterSupports, missing: adapterMissing }, { names: {}, systems: [{ key: "orders", name: "نظام الطلبات", active: true }], rules: [], workflowKey: "j" })[0]!.missing).toContain("ناقصها ربط: نظام الطلبات");
+    expect(planPiece(node, { adapters: adapterSupports, missing: adapterMissing })).toMatchObject({ mode: "handoff", assignee: "owner", reason: "ناقص مفتاح نظام الطلبات — الصقه من «الإعدادات ← الربط» وكمّل" }); // T4 · D144: it STOPS for the owner
+    expect(dryRun([node], { adapters: adapterSupports, missing: adapterMissing }, { names: {}, systems: [{ key: "orders", name: "نظام الطلبات", active: true }], rules: [], workflowKey: "j" })[0]!.missing).toContain("ناقص مفتاح نظام الطلبات — الصقه من «الإعدادات ← الربط» وكمّل");
     expect(await ADAPTERS.read!.run(ctx({ sys: "orders", what: "طلبات اليوم" }) as never)).toMatchObject({ ok: false, error: "ناقصها ربط: نظام الطلبات" });
   });
 });

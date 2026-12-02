@@ -22,6 +22,9 @@ export function shortResult(text: string | null | undefined): string | null {
   return t.length > RESULT_MAX ? `${t.slice(0, RESULT_MAX - 1)}…` : t;
 }
 
+/** «ناقصها ربط: الورك سبيس» → «ناقص مفتاح الورك سبيس — الصقه من «الإعدادات ← الربط» وكمّل». */
+export const missingKeyStop = (why: string): string => `ناقص مفتاح ${why.replace(/^ناقصها ربط:\s*/, "")} — الصقه من «الإعدادات ← الربط» وكمّل`;
+
 export interface PlanOpts {
   /** the pieces the site can run by itself (an adapter exists) */
   adapters?: ReadonlySet<string> | ((piece: string, slots?: Slots) => boolean);
@@ -64,7 +67,8 @@ export function planPiece(node: Pick<WfNode, "type" | "piece" | "slots" | "execu
   if (doer.kind === "site") {
     if (canAdapt(opts.adapters, node.piece, node.slots) && (node.permission === "green" || (node.permission === "yellow" && opts.gated))) {
       const why = opts.missing?.(node.piece, node.slots);
-      if (why) return { mode: "handoff", assignee: jobDoer, doer, reason: why };
+      // T4 · D144: a piece the SITE carries out whose key is not saved STOPS and waits for the owner («ناقص مفتاح …») — it is not handed to an agent that cannot supply the key, and it is never left to run out into «فاتت»
+      if (why) return { mode: "handoff", assignee: "owner", doer, reason: missingKeyStop(why) };
       return { mode: "site", adapter: node.piece, doer };
     }
     return { mode: "handoff", assignee: jobDoer, doer, reason: node.permission !== "green" && !(node.permission === "yellow" && opts.gated) ? "الصلاحية مش خضراء — الموقع بينفّذ الأخضر بس" : `الموقع لسا ما بينفّذ «${def.key}» بنفسه — بتروح للوكيل` };
@@ -170,7 +174,7 @@ export function dryRun(nodes: readonly WfNode[], opts: PlanOpts, env: DryEnv): D
       else if (system && !system.active) missing.push(`«${system.name}» موقوف`);
       if (plan?.cut) missing.push(plan.reason ?? "الوصلة مقطوعة");
       if (plan?.mode === "handoff" && plan.doer === null) missing.push("ما في مين ينفّذها");
-      if (plan?.mode === "handoff" && plan.doer?.kind === "site") missing.push(plan.reason?.startsWith("ناقصها ربط") ? plan.reason : "الموقع لسا ما بينفّذها بنفسه");
+      if (plan?.mode === "handoff" && plan.doer?.kind === "site") missing.push((plan.reason?.startsWith("ناقصها ربط") || plan.reason?.startsWith("ناقص مفتاح")) ? plan.reason : "الموقع لسا ما بينفّذها بنفسه");
       let link: DryStep["link"] = null;
       if (plan?.doer && plan.doer.kind === "agent" && sys) link = plan.cut ? "cut" : opts.doers?.reach.some((r) => r.actorKey === plan.doer!.key && r.system === sys && r.state === "limited") ? "limited" : opts.doers?.reach.some((r) => r.actorKey === plan.doer!.key && r.system === sys) ? "ok" : "unknown";
       const how: DryStep["how"] = n.type === "approval" ? "approval" : plan?.mode === "site" ? "site" : "handoff";
