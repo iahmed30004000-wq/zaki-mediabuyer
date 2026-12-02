@@ -4,13 +4,14 @@
  */
 import { SET_LABEL_AR } from "@/core/set-labels";
 
-export type Source = "meta" | "truth" | "estimate";
+export type Source = "meta" | "truth" | "estimate" | "pushed";
 
-export const SOURCE_AR: Record<Source, string> = { meta: "ميتا", truth: "حقيقي", estimate: "تقدير" };
+export const SOURCE_AR: Record<Source, string> = { meta: "ميتا", truth: "حقيقي", estimate: "تقدير", pushed: "من Claude" };
 export const SOURCE_HINT: Record<Source, string> = {
   meta: "من أرقام ميتا نفسها — للتشغيل اللحظي وقواعد الأمان بس.",
   truth: "من الـ OMS: طلبات حقيقية مؤكدة ومُسلَّمة. هاد الرقم اللي بنقرر عليه.",
   estimate: "تقدير من أرقام المنتج لحد ما يصير في 50 شحنة حقيقية.",
+  pushed: "الصرف بعتتو Claude بجولة الليل، مش مسحوب من ميتا مباشرة. بيتبدّل بأرقام ميتا لما ينربط مفتاحها.",
 };
 
 export interface Term {
