@@ -12,6 +12,8 @@ import { temuHunt } from "./temu-hunt";
 
 import { productIdeas } from "./product-ideas";
 
+import { facebookCompetitorRadar } from "./facebook-competitor-radar";
+
 import { nightAdsRound } from "./night-ads-round";
 
 export const JOB_CHAINS: readonly JobChain[] = [
@@ -27,6 +29,8 @@ export const JOB_CHAINS: readonly JobChain[] = [
   videosToBank,
 
   productIdeas,
+
+  facebookCompetitorRadar,
 
   nightAdsRound,
 ];
