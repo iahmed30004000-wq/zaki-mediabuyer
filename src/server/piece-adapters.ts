@@ -26,6 +26,10 @@ import type { Breach } from "@/core/run-rules";
 import type { RuleLike } from "@/core/sentence-rules";
 import { db } from "./db";
 import { createNotification } from "./notify";
+import { OmsError, readOrders as readOmsOrders, type OmsOrder } from "@/adapters/oms";
+import { groupPages, withCost } from "@/core/page-orders";
+import { keyMs } from "@/core/dates";
+import { omsBaseUrl, omsToken } from "./env";
 
 export interface AdapterCtx {
   workflow: string;
@@ -107,9 +111,17 @@ const compare: AdapterDef = {
   supports: (s) => COMPARE.includes(s.with ?? ""),
   run: async (c) => {
     const m = c.bag.metric;
+    const against = c.node.slots?.with ?? "";
+    // T8 · D161: a list of pages (each with the real cost of an order) is compared with the owner's target cost: every line says whether it is above it
+    if (!m && against === "مرجع القواعد" && c.bag.items?.some((i) => typeof i.costPerOrder === "number")) {
+      const target = (await getRules()).rules.targetCost;
+      if (target === null || target === undefined) return refuse("ناقص: رقم الهدف لتكلفة الطلب — اكتبه من «القواعد»");
+      const items = c.bag.items.map((i) => (typeof i.costPerOrder === "number" ? { ...i, targetCost: target, aboveTarget: i.costPerOrder > target ? 1 : 0 } : i));
+      const known = items.filter((i) => typeof i.costPerOrder === "number");
+      return { ok: true, note: `${known.filter((i) => i.aboveTarget === 1).length} صفحة فوق الهدف (${target}) من ${known.length} صفحة تكلفتها معروفة`, bag: { ...c.bag, items } };
+    }
     if (!m) return refuse("ما في رقم نقارنه — حط «احسب» قبلها");
     const today = ammanKey(c.now);
-    const against = c.node.slots?.with ?? "";
     if (against === "مرجع القواعد") {
       const pick = RULE_OF_METRIC[m.key];
       if (!pick) return refuse(`«${m.label ?? m.key}» ما إلها رقم بقواعد الحملات — قارنها بغير مرجع`);
@@ -371,6 +383,52 @@ export function ordersView(label: string, ref?: string | null): "today" | "yeste
   return null;
 }
 
+/** What a view of the orders is about: the numbers of each product (the default), or each landing page of each product (T8 · D161). */
+export function ordersKind(label: string, ref?: string | null): "products" | "pages" {
+  return /\bpages\b|صفحات/.test(`${ref ?? ""} ${label}`) ? "pages" : "products";
+}
+/** The window of a view as instants on the Amman clock (UTC+3): today, yesterday, or the last 7 days up to now. */
+export function viewWindow(view: "today" | "yesterday" | "7d", now: Date): { from: Date; to: Date } {
+  const today = ammanKey(now);
+  const start = (key: string) => new Date(keyMs(key) - 3 * 3_600_000);
+  if (view === "today") return { from: start(today), to: new Date(start(today).getTime() + 86_400_000) };
+  if (view === "yesterday") return { from: start(addDays(today, -1)), to: start(today) };
+  return { from: start(addDays(today, -6)), to: new Date(start(today).getTime() + 86_400_000) };
+}
+
+/** The orders of a window straight from the OMS, with the key saved on the site (the network is the one the run was handed: a test hands in its own). Never a name, phone or address — the OMS door has none. */
+async function liveOrders(c: AdapterCtx, from: Date): Promise<{ ok: true; orders: OmsOrder[] } | { ok: false; error: string; retryable: boolean }> {
+  const baseUrl = omsBaseUrl();
+  const token = omsToken();
+  if (!baseUrl || !token) return { ok: false, error: missingConnection("oms"), retryable: false };
+  try {
+    return { ok: true, orders: await readOmsOrders({ baseUrl, token, fetch: c.deps?.fetch, sleep: async () => {} }, from) };
+  } catch (e) {
+    if (e instanceof OmsError) return { ok: false, error: e.status === 401 || e.status === 403 ? `نظام الطلبات رفض المفتاح (${e.status}) — راجعه من الربط ← الـOMS` : `نظام الطلبات ردّ ${e.status}`, retryable: e.status >= 500 || e.status === 429 };
+    return { ok: false, error: "ما قدرنا نقرا من نظام الطلبات (انقطع الاتصال أو الرد مش بالشكل المتفق عليه)", retryable: true };
+  }
+}
+
+/** «اقرا {طلبات صفحات الهبوط} من نظام الطلبات»: one line per product and landing page with its orders, confirmed, cancelled and — when the ads' spend is known — the real cost of an order (T8 · D161). */
+async function readOrderPages(c: AdapterCtx, what: string, view: "today" | "yesterday" | "7d"): Promise<AdapterResult> {
+  const { from, to } = viewWindow(view, c.now);
+  const r = await liveOrders(c, from);
+  if (!r.ok) return r;
+  const { loadPageSpend } = await import("./page-numbers");
+  const money = await loadPageSpend(from, to).catch(() => null);
+  const grouped = groupPages(r.orders, money?.landing ?? [], from, to);
+  const rows = money ? withCost(grouped, money.spend, money.fx) : grouped;
+  const items: Item[] = rows.slice(0, 200).map((x) => {
+    const item: Item = { product: x.product, page: x.page, orders: x.orders, confirmed: x.confirmed, cancelled: x.cancelled };
+    if (x.lp) item.lp = x.lp;
+    if (x.costPerOrder !== null) item.costPerOrder = x.costPerOrder;
+    return item;
+  });
+  const known = rows.filter((x) => x.costPerOrder !== null).length;
+  const note = `${items.length} صفحة بـ«${what}»${items.length ? ` — تكلفة الطلب معروفة لـ${known} منها${money ? "" : " (أرقام الصرف مش متوفرة هلق)"}` : " (ما في طلبات بهالفترة)"}`;
+  return { ok: true, note, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+}
+
 /**
  * «اقرا {طلبات} من نظام الطلبات»: COUNTS AND TOTALS ONLY — a line per product with its orders, confirmed, rejected, cancelled, shipped, delivered, returned and the confirmation rate, from the numbers the site already holds of that system
  * (`loadNumbers`). No order, no customer, no phone, no address, no money figure ever leaves it.
@@ -384,6 +442,7 @@ const readOrders: AdapterDef = {
     const row = await db.systemObject.findFirst({ where: { system: "orders", capability: "read", label: what, active: true } });
     const view = ordersView(what, row?.ref);
     if (!view) return refuse(`«${what}» مش عرض بعرفه: اليوم · مبارح · آخر 7 أيام`);
+    if (ordersKind(what, row?.ref) === "pages") return readOrderPages(c, what, view);
     const n = await loadNumbers({ d: view }, c.now);
     if (n.demo) return refuse("نظام الطلبات مش مربوط بأرقام حقيقية");
     const items: Item[] = [];
