@@ -582,22 +582,23 @@ const readSite: AdapterDef = {
     const reads = await import("./site-reads");
     const nf = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
     if (/جدول/.test(what)) {
-      const t = await reads.readRunTableToday(c.now);
+      const t = await reads.readRunTableToday(c.now, /مبارح/.test(what) ? "yesterday" : "today");
       if (!t) return refuse("جدول التشغيل مش متوفر هلق (الموقع بلا تشغيلات حقيقية)");
       const items: Item[] = t.problems.map((p) => ({ task: p.task, state: p.state, ...(p.why ? { why: p.why } : {}) }));
       const w = (k: string, label: string) => (t.counts[k as keyof typeof t.counts] ? `${label} ${t.counts[k as keyof typeof t.counts]}` : null);
       const line = [w("done", "تمت"), w("broke", "تعطّلت"), w("missed", "فاتت"), w("wait", "واقفة"), w("run", "شغّالة")].filter(Boolean).join(" · ") || "ما في تشغيلات اليوم";
-      return { ok: true, note: `جدول اليوم: ${line}`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+      return { ok: true, note: `جدول ${/مبارح/.test(what) ? "مبارح" : "اليوم"}: ${line}`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
     }
     if (/أرقام|ارقام/.test(what)) {
-      const today = reads.todayKey(c.now);
+      const yday = /مبارح/.test(what);
+      const today = yday ? addDays(reads.todayKey(c.now), -1) : reads.todayKey(c.now);
       const items: Item[] = [];
       for (const [key, label] of reads.DAY_NUMBERS) {
         const v = await numberOf(key, today, today, c.now);
         items.push(v === null ? { number: label, value: "—" } : { number: label, value: v });
       }
       const line = items.map((i) => `${i.number} ${typeof i.value === "number" ? nf.format(i.value) : "—"}`).join(" · ");
-      return { ok: true, note: `أرقام اليوم: ${line}`, bag: { ...c.bag, lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+      return { ok: true, note: `أرقام ${yday ? "مبارح" : "اليوم"}: ${line}`, bag: { ...c.bag, lists: { ...(c.bag.lists ?? {}), [what]: items } } };
     }
     if (!process.env.REPLIES_BASE_URL?.trim() || !process.env.REPLIES_TOKEN?.trim()) return refuse(missingKeySentence("مفتاح نظام الردود", "نظام الردود"));
     const r = await reads.readRepliesLast();
