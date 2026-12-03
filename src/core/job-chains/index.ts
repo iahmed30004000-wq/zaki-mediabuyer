@@ -7,6 +7,8 @@ import { endOfDayReport } from "./end-of-day-report";
 import { shamOrdersRound } from "./sham-orders-round";
 
 import { videosToBank } from "./videos-to-bank";
+
+import { omsLesson } from "./oms-lesson";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
 import { temuHunt } from "./temu-hunt";
 
@@ -28,6 +30,8 @@ export const JOB_CHAINS: readonly JobChain[] = [
   productIdeas,
 
   facebookCompetitorRadar,
+
+  omsLesson,
 
   ...museChains,
 ];
