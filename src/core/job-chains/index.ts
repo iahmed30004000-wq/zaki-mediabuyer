@@ -1,7 +1,7 @@
 /** The registry of the jobs rebuilt as chains of pieces (T8 · D161). One file per job; this list is the only place that names them all. */
 import type { JobChain } from "../job-chains";
 import { recoveryLists } from "./recovery-lists";
-
+import { museChains } from "./muse-jobs";
 import { endOfDayReport } from "./end-of-day-report";
 
 import { shamOrdersRound } from "./sham-orders-round";
@@ -19,7 +19,6 @@ import { facebookCompetitorRadar } from "./facebook-competitor-radar";
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
   recoveryLists,
-
   endOfDayReport,
 
   shamOrdersRound,
@@ -33,5 +32,7 @@ export const JOB_CHAINS: readonly JobChain[] = [
   facebookCompetitorRadar,
 
   omsLesson,
+
+  ...museChains,
 ];
 export const chainOf = (key: string): JobChain | undefined => JOB_CHAINS.find((c) => c.key === key);
