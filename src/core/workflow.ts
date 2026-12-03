@@ -11,6 +11,7 @@
  */
 import { z } from "zod";
 
+import { HandoffToSchema, MAX_STEP_RULES, ResultToSchema, StartedBySchema, StepMinSchema } from "./job-sheet";
 import { DATA_SOURCES, EXECUTORS, NODE_STATUSES, NODE_TYPES, PERMISSIONS, type Executor, type Permission } from "./workflow-pure";
 
 export * from "./workflow-pure";
@@ -43,6 +44,16 @@ export const NodeSchema = z
       .optional(),
     /** LEGO · L0: the «وإذا…» of the piece (what happens when it is refused, fails or gets no answer) */
     otherwise: z.string().trim().max(120).optional(),
+    /** T10 · D169 — the task sheet, per step (all optional: a drawing without them stays valid). Who starts it (claude · muse · site · person:<actor key>) */
+    startedBy: StartedBySchema.optional(),
+    /** who it hands to after this step: an actor key, «site» or «owner» */
+    handoffTo: HandoffToSchema.optional(),
+    /** where its result is written: a Telegram topic (by name), a Workspace card, a sheet, or the site */
+    resultTo: ResultToSchema.optional(),
+    /** the minutes this step should take (by hand, never a guess); the actual comes from the runs */
+    expectedMin: StepMinSchema.optional(),
+    /** the conditions and rules special to this step, in full */
+    rules: z.string().max(MAX_STEP_RULES).optional(),
     x: z.number().optional(),
     y: z.number().optional(),
   })

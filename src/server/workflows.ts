@@ -20,6 +20,7 @@ import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, Gr
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
+import { MAX_JOB_RULES, StepMinSchema, sheetRefusal } from "@/core/job-sheet";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { rememberSlotValues } from "./lego";
@@ -298,6 +299,9 @@ export interface WorkflowCard {
   notifyOn: string[];
   /** the job the site itself carries out (docs/rebuild-v6/01-model.md §9), or null */
   recipe: string | null;
+  /** T10 · D169 — the task sheet: the rules special to this task (full text) and the minutes it should take (by hand); null = not written */
+  rules: string | null;
+  expectedMin: number | null;
 }
 
 const LIVE_HOURS = 6;
@@ -374,6 +378,8 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       ownerEdited: w.ownerEdited,
       notifyOn: w.notifyOn,
       recipe: w.recipe,
+      rules: w.rules,
+      expectedMin: w.expectedMin,
     };
   });
 }
@@ -407,6 +413,10 @@ export const WorkflowPatch = z
     brain: z.enum(["server", "claude_api"]).optional(),
     /** T9 · D168: the Telegram topic this task's results go to (a topic of the register, by key or name); null takes it off */
     resultTopic: z.string().trim().min(1).max(60).nullable().optional(),
+    /** T10 · D169 — the task sheet: the rules special to this task, in full (≤8000); null takes them off */
+    rules: z.string().trim().max(MAX_JOB_RULES).nullable().optional(),
+    /** the minutes the whole task should take, by hand; null takes it off */
+    expectedMin: StepMinSchema.nullable().optional(),
     /** «الأيام»; null takes them off and the task runs as its schedule says */
     week: WeekSchema.nullable().optional(),
     graph: GraphSchema.optional(),
@@ -430,7 +440,14 @@ export class WorkflowConflict extends Error {
   }
 }
 
-export const graphTexts = (g: WfGraph) => g.nodes.flatMap((n) => [n.label, n.assignee, n.prompt, n.inputs, n.outputs, n.destination, n.fallback, n.target, n.desc]);
+export const graphTexts = (g: WfGraph) => g.nodes.flatMap((n) => [n.label, n.assignee, n.prompt, n.inputs, n.outputs, n.destination, n.fallback, n.target, n.desc, n.rules, n.resultTo?.name, n.resultTo?.ref]);
+
+/** The names a drawing's sheet uses for people must be in the directory (data): the refusal in Arabic, or null. Only what is written is checked, so an old drawing is never refused. */
+async function sheetPeopleRefusal(graph: WfGraph, actors?: readonly { key: string }[]): Promise<string | null> {
+  if (!graph.nodes.some((n) => n.startedBy?.startsWith("person:") || n.handoffTo)) return null;
+  const rows = actors ?? (await db.actor.findMany({ select: { key: true } }));
+  return sheetRefusal(graph, new Set(rows.map((a) => a.key)));
+}
 
 /**
  * Edits a workflow (or its kill switch). A change to the graph is a new version (a graph that says nothing new is not: saving
@@ -472,8 +489,12 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     if (!row) throw new RunRefused(`«${patch.resultTopic.slice(0, 40)}» مش توبيك معروف — شوف الإعدادات ← الإشعارات ← تيليجرام`);
     patch = { ...patch, resultTopic: row.key };
   }
-  const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, ...(patch.graph ? graphTexts(patch.graph) : []), ...(patch.week ? weekTexts(patch.week) : []));
+  const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, patch.rules ?? undefined, ...(patch.graph ? graphTexts(patch.graph) : []), ...(patch.week ? weekTexts(patch.week) : []));
   if (refusal) throw new RunRefused(refusal);
+  if (patch.graph) {
+    const bad = await sheetPeopleRefusal(patch.graph);
+    if (bad) throw new RunRefused(bad);
+  }
   // one of the five executors is in the team from the moment a task is given to it
   const exec = patch.assigneeKey ? executorOf(patch.assigneeKey) : undefined;
   if (exec) await db.actor.createMany({ data: [{ key: exec.key, name: exec.name, kind: "agent", concurrency: exec.concurrency, way: exec.receives === "push" ? "push" : "tools" }], skipDuplicates: true });
@@ -532,6 +553,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
           ...(patch.brain !== undefined ? { brain: patch.brain } : {}),
           ...(patch.resultTopic !== undefined ? { resultTopic: patch.resultTopic } : {}),
+          ...(patch.rules !== undefined ? { rules: patch.rules || null } : {}),
+          ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
           // a change of days is a change of time: nothing before it reads «فاتت»
           ...(patch.week !== undefined ? { week: patch.week === null ? Prisma.DbNull : json(patch.week), ...(JSON.stringify(runDays(patch.week)) !== JSON.stringify(runDays(before.week)) ? { scheduleChangedAt: now } : {}) } : {}),
           ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : {}),
@@ -604,6 +627,8 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Prom
     if (input.copy_of || input.template) throw new RunRefused("رسم جاهز أو قالب أو نسخة — واحد منهم بس");
     const bad = refuseIfPrivate(...graphTexts(input.graph), input.note);
     if (bad) throw new RunRefused(bad);
+    const unknown = await sheetPeopleRefusal(input.graph);
+    if (unknown) throw new RunRefused(unknown);
     graph = input.graph;
     note = input.note ?? "مسودة من المساعد";
   } else if (input.copy_of) {

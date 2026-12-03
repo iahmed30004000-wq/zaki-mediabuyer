@@ -1088,6 +1088,10 @@ model Workflow {
   recipeParams      Json?
   /// T9 · D168: the Telegram topic this task's results go to (a topic key); null = none chosen yet — the site says «ناقص» and invents nothing
   resultTopic       String?
+  /// T10 · D169 — the task sheet: the conditions and rules special to this task, in full text (not a link)
+  rules             String?
+  /// T10 · D169 — the minutes the whole task should take, by hand; the actual is the average of the last runs that went well
+  expectedMin       Int?
   runs         WorkflowRun[]
   versions     WorkflowVersion[]
 }

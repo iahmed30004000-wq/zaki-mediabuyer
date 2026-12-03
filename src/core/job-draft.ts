@@ -14,6 +14,7 @@ import { eventSlots, eventWords, validateEvent } from "./triggers";
 import { z } from "zod";
 import { addDays, ammanClock, ammanInstant, ammanKey, isKey, keyMs } from "./dates";
 import type { JobDomain, JobKind } from "./jobs";
+import { carrySheet } from "./job-sheet";
 import { cutLabel, isPieceKey, pieceDef, pieceToNode, renderSentence, validatePiece, type Doer, type PieceContext, type Slots } from "./pieces";
 import { RECIPES, RECIPE_TITLE, normalizeRecipe, recipeSteps, validateRecipe, type RecipeName } from "./recipes";
 import type { Executor, Permission, WfEdge, WfGraph, WfNode } from "./workflow";
@@ -527,6 +528,8 @@ export function draftGraph(steps: readonly DraftStep[], opts: { executor: Execut
       else if (!was?.piece && from.type === NODE_OF[step.verb]) node = { ...from, label: labelOf(step), ...(was?.verb !== step.verb ? { permission: PERMISSION_OF[step.verb] } : {}) };
       else node = freshNode(step, from.id, executor);
     } else node = freshNode(step, keep ? nextId() : `s${i + 1}`, executor);
+    // T10: the task sheet of a step (who starts it, who it hands to, where it writes, its minutes, its rules) is not the piece's: a step made again keeps it
+    if (from) node = carrySheet(from, node);
     if (step.off === true) node = { ...node, disabled: true };
     else if (step.off === false) {
       const { disabled: _off, ...rest } = node;

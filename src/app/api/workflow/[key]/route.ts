@@ -3,6 +3,8 @@ import { ZodError } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { RunRefused, WorkflowConflict, WorkflowPatch, runsOf, updateWorkflow } from "@/server/workflows";
 import { DeleteRefused, deleteWorkflowPermanently } from "@/server/workflow-delete";
+import { sheetGaps } from "@/core/job-sheet";
+import { loadBook } from "@/server/topics";
 import { isDemo } from "@/core/readiness";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +35,9 @@ export async function PATCH(req: Request, { params: paramsP }: { params: Promise
     try {
       const card = await updateWorkflow(params.key, parsed.data, { type: "user", id: caller.id });
       if (!card && !parsed.data.archived) throw new HttpError(404, "المهمة مش موجود");
-      return NextResponse.json({ ok: true, workflow: card });
+      // T10: what the sheet cannot say yet (a result topic nobody wrote in the register): sentences, never a refusal
+      const gaps = card && parsed.data.graph ? sheetGaps(parsed.data.graph, await loadBook().catch(() => null)) : [];
+      return NextResponse.json({ ok: true, workflow: card, ...(gaps.length ? { gaps } : {}) });
     } catch (e) {
       if (e instanceof WorkflowConflict) throw new HttpError(409, e.message);
       if (e instanceof RunRefused) throw new HttpError(400, e.message);
