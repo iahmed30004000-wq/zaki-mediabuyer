@@ -10,6 +10,8 @@ import { videosToBank } from "./videos-to-bank";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
 import { temuHunt } from "./temu-hunt";
 
+import { productIdeas } from "./product-ideas";
+
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
   recoveryLists,
@@ -21,5 +23,7 @@ export const JOB_CHAINS: readonly JobChain[] = [
   temuHunt,
 
   videosToBank,
+
+  productIdeas,
 ];
 export const chainOf = (key: string): JobChain | undefined => JOB_CHAINS.find((c) => c.key === key);
