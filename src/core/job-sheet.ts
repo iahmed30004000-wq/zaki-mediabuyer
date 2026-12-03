@@ -166,3 +166,27 @@ export function sheetRefusal(graph: WfGraph, known: ReadonlySet<string>): string
 
 /** Every free text a sheet carries (the job's rules and what the steps say), for the privacy check: no customer detail and no key goes in. */
 export const sheetTexts = (g: WfGraph, jobRules?: string | null): string[] => [jobRules ?? "", ...g.nodes.flatMap((n) => [n.rules ?? "", n.resultTo?.name ?? "", n.resultTo?.ref ?? ""])];
+
+// ───────────────────────────── words for the screen ─────────────────────────────
+
+/** The words of a person/agent key on the sheet: the directory's name when it has one (data), else the plain word the owner knows. `names` is key → name from the directory. */
+export function whoWords(value: string | null | undefined, names: Readonly<Record<string, string>> = {}): string {
+  if (!value) return "—";
+  const key = value.startsWith("person:") ? value.slice(7) : value;
+  if (key === "site") return "الموقع";
+  if (key === "owner") return names.owner ?? "المالك";
+  if (key === "claude") return names.claude ?? "Claude";
+  if (key === "muse") return names.muse ?? "ميوز";
+  return names[key] ?? key;
+}
+
+/** «توبيك: المشاكل» — where a step writes, in the owner's words; «—» when nothing is written. */
+export function resultWords(r: ResultTo | null | undefined): string {
+  return r ? `${RESULT_KIND_WORDS[r.kind]}: ${r.name}` : "—";
+}
+
+/** True when the two drawings differ only in the sheet fields (nothing the task does changed): the save writes them in place and the version stays (so a passed «جرّب» still counts). */
+export function sheetOnlyChange(prev: WfGraph, next: WfGraph): boolean {
+  const proj = (g: WfGraph) => JSON.stringify(g.nodes.map((n) => [n.id, ...SHEET_FIELDS.map((k) => n[k] ?? null)]));
+  return proj(prev) !== proj(next);
+}

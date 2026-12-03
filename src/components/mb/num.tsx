@@ -16,6 +16,8 @@ const SOURCE_STYLE: Record<Source, string> = {
   truth: "border-accent/40 bg-accent/10 text-accent",
   estimate: "border-dashed border-warn/60 text-warn",
   pushed: "border-dashed border-border bg-surface-2 text-fg-muted",
+  hand: "border-border bg-surface-2 text-fg-muted",
+  log: "border-border bg-surface-2 text-fg-muted",
 };
 
 /** The badge beside a number: ميتا · حقيقي · تقدير (spec 3.9). */
