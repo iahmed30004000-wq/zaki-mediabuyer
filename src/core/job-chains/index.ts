@@ -10,6 +10,8 @@ import { videosToBank } from "./videos-to-bank";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
 import { temuHunt } from "./temu-hunt";
 
+import { productIdeas } from "./product-ideas";
+
 import { facebookEveningPost } from "./facebook-evening-post";
 
 export const JOB_CHAINS: readonly JobChain[] = [
@@ -23,6 +25,8 @@ export const JOB_CHAINS: readonly JobChain[] = [
   temuHunt,
 
   videosToBank,
+
+  productIdeas,
 
   facebookEveningPost,
 ];
