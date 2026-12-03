@@ -8,6 +8,7 @@ import type { SheetActual } from "@/core/job-sheet-actual";
 import type { TopicBook } from "@/core/telegram-topics";
 import type { WfGraph } from "@/core/workflow";
 import type { TermKey } from "@/lib/glossary";
+import { PlacesPick, type PlacesPickProps } from "./places-pick";
 import { SheetDiagram } from "./sheet-diagram";
 import { SheetEdit, type SheetEditProps } from "./sheet-edit";
 
@@ -33,6 +34,7 @@ export function TaskSheet({
   names,
   book,
   edit,
+  place,
 }: {
   graph: WfGraph;
   rules: string | null;
@@ -43,6 +45,8 @@ export function TaskSheet({
   book: TopicBook | null;
   /** the owner's editor (null for anybody else) */
   edit: SheetEditProps | null;
+  /** T10 · D174: where the task works, in words (the country and the store, the pages), and the owner's picker */
+  place?: { words: string | null; pages: string[]; pick: PlacesPickProps | null };
 }) {
   const steps = sheetSteps(graph);
   const total = sumExpectedMin(graph);
@@ -82,7 +86,10 @@ export function TaskSheet({
   return (
     <section data-tour="sheet" aria-label="ورقة المهمة" className="space-y-4">
       <div className="flex items-end justify-between gap-3">
-        <SectionTitle hint="خطوة خطوة: مين بيبلّش، لمين بتسلّم، ووين بتكتب النتيجة، وكم بتاخد.">ورقة المهمة</SectionTitle>
+        <div className="flex flex-wrap items-center gap-2">
+          <SectionTitle hint="خطوة خطوة: مين بيبلّش، لمين بتسلّم، ووين بتكتب النتيجة، وكم بتاخد.">ورقة المهمة</SectionTitle>
+          {place?.words ? <Pill tone="info">{place.words}</Pill> : null}
+        </div>
         {edit ? <SheetEdit {...edit} /> : null}
       </div>
 
@@ -92,6 +99,8 @@ export function TaskSheet({
       <FactsTable
         showEmpty
         facts={[
+          { label: "البلد والمتجر", value: place?.words ?? null },
+          { label: "الصفحات", value: place?.pages.length ? place.pages.join("، ") : null },
           { label: "المدة المتوقعة للمهمة", value: <Mins value={expectedMin} term="sheetExpected" /> },
           {
             label: "مجموع مدة الخطوات",
@@ -130,6 +139,8 @@ export function TaskSheet({
           </ol>
         ) : null}
       </div>
+
+      {place?.pick ? <PlacesPick {...place.pick} /> : null}
 
       <div className="space-y-2">
         <h3 className="font-display text-base font-extrabold text-fg">الرسمة</h3>

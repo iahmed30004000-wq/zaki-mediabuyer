@@ -8,13 +8,13 @@ import { isPieceKey, pieceToNode, type Doer, type Slots } from "./pieces";
 import type { WfEdge, WfGraph, WfNode } from "./workflow";
 
 /** The fields of a job the owner can edit by hand — the names of the columns, as `ownerEdited` keeps them. */
-export const OWNER_FIELDS = ["name", "description", "schedule", "scheduleText", "kind", "runsAt", "endsAt", "note", "number", "domain", "rules", "expectedMin", "resultTopic"] as const;
+export const OWNER_FIELDS = ["name", "description", "schedule", "scheduleText", "kind", "runsAt", "endsAt", "note", "number", "domain", "rules", "expectedMin", "resultTopic", "countries", "storeKey", "pageKeys"] as const;
 export type OwnerField = (typeof OWNER_FIELDS)[number];
 
 /** What the owner's own save of a job (the settings sheet, the schedule) marks as «his»: only what really changed. */
 export function ownerEditedFields(
-  patch: { name?: string; description?: string | null; schedule?: string | null; rules?: string | null; expectedMin?: number | null; resultTopic?: string | null },
-  before: { name: string; description: string | null; schedule: string | null; rules?: string | null; expectedMin?: number | null; resultTopic?: string | null },
+  patch: { name?: string; description?: string | null; schedule?: string | null; rules?: string | null; expectedMin?: number | null; resultTopic?: string | null; countries?: string[]; storeKey?: string | null; pageKeys?: string[] },
+  before: { name: string; description: string | null; schedule: string | null; rules?: string | null; expectedMin?: number | null; resultTopic?: string | null; countries?: string[]; storeKey?: string | null; pageKeys?: string[] },
 ): OwnerField[] {
   const out: OwnerField[] = [];
   if (patch.name !== undefined && patch.name !== before.name) out.push("name");
@@ -25,6 +25,11 @@ export function ownerEditedFields(
   if (patch.rules !== undefined && (patch.rules || null) !== (before.rules ?? null)) out.push("rules");
   if (patch.expectedMin !== undefined && patch.expectedMin !== (before.expectedMin ?? null)) out.push("expectedMin");
   if (patch.resultTopic !== undefined && patch.resultTopic !== (before.resultTopic ?? null)) out.push("resultTopic");
+  // T10 · D174: where the task works (its countries, store and pages) is his too once he changes it; lists are compared as sets
+  const set = (a: readonly string[] | undefined) => JSON.stringify([...new Set(a ?? [])].sort());
+  if (patch.countries !== undefined && set(patch.countries) !== set(before.countries)) out.push("countries");
+  if (patch.storeKey !== undefined && patch.storeKey !== (before.storeKey ?? null)) out.push("storeKey");
+  if (patch.pageKeys !== undefined && set(patch.pageKeys) !== set(before.pageKeys)) out.push("pageKeys");
   return out;
 }
 

@@ -5,7 +5,7 @@
  */
 import { refuseIfPrivate } from "./refuse-private";
 import { itemKey, type Item } from "./run-bag";
-import { messageViolations, timeAllows, valuesOf, type RuleLike } from "./sentence-rules";
+import { messageViolations, scopeApplies, timeAllows, valuesOf, type RuleLike, type TaskRef } from "./sentence-rules";
 
 /** The words of a «{what} بس {window}» rule a piece falls under (pieces that touch nobody and nothing are in none). */
 export const TIME_WHAT: Readonly<Record<string, string>> = {
@@ -61,7 +61,7 @@ export interface RunCheck {
 const norm = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
 /** The time window for a piece: allowed now, or held until it opens. */
-export function checkTime(rules: readonly RuleLike[], piece: string, now: Date, task: string): RunCheck {
+export function checkTime(rules: readonly RuleLike[], piece: string, now: Date, task: TaskRef): RunCheck {
   const what = TIME_WHAT[piece];
   if (!what) return { ok: true };
   const r = timeAllows(rules, what, now, task);
@@ -70,7 +70,7 @@ export function checkTime(rules: readonly RuleLike[], piece: string, now: Date, 
 }
 
 /** A message as it is about to go: no customer data; what a «لازم …» rule says it must hold; a mention (if the piece names one) alone on the last line. */
-export function checkMessage(text: string, rules: readonly RuleLike[], piece: string, task: string, mention?: string | readonly string[] | null): RunCheck {
+export function checkMessage(text: string, rules: readonly RuleLike[], piece: string, task: TaskRef, mention?: string | readonly string[] | null): RunCheck {
   const priv = refuseIfPrivate(text);
   if (priv) return { ok: false, breach: "stop", why: priv };
   const target = MESSAGE_TARGET[piece];
@@ -104,9 +104,9 @@ export interface Repeat {
  * «ممنوع يتكرر {نفس …} خلال {period}»: the items whose own key appears in `history` (moments each was done) inside the period. `history` maps an item key to the moments. The check does not read what kind of thing it is: a rule on «نفس المنتج»
  * is about the keys the run carries, and a run carries one kind of thing.
  */
-export function checkRepeats(items: readonly Item[], history: ReadonlyMap<string, readonly Date[]>, rules: readonly RuleLike[], now: Date, task: string): Repeat | null {
+export function checkRepeats(items: readonly Item[], history: ReadonlyMap<string, readonly Date[]>, rules: readonly RuleLike[], now: Date, task: TaskRef): Repeat | null {
   for (const r of rules) {
-    if (r.kind !== "once" || !r.enabled || (r.scope !== "all" && r.scope !== task)) continue;
+    if (r.kind !== "once" || !r.enabled || !scopeApplies(r.scope, task)) continue;
     const span = PERIOD_MS[norm(valuesOf(r.segs).period)] ?? PERIOD_MS["يوم"]!;
     const again: Item[] = [];
     const keep: Item[] = [];

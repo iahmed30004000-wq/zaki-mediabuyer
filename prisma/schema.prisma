@@ -1121,6 +1121,10 @@ model Workflow {
   rules             String?
   /// T10 · D169 — the minutes the whole task should take, by hand; the actual is the average of the last runs that went well
   expectedMin       Int?
+  /// T10 · D174 — where the task works: the countries it is for (Country.key), its store (Store.key) and the pages it uses (Page.metaId). Empty / null = not said
+  countries         String[] @default([])
+  storeKey          String?
+  pageKeys          String[] @default([])
   runs         WorkflowRun[]
   versions     WorkflowVersion[]
 }

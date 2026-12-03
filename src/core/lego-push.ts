@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { SET_KEYS } from "./numbers";
+import { SCOPE_RE } from "./sentence-rules";
 import { ACTOR_PRESETS, BREAK_ACTIONS, CAPABILITIES, REACH_STATES, REACH_WAYS, RULE_SHAPES } from "./pieces";
 import { PERMISSIONS } from "./workflow";
 import { refuseIfPrivate } from "./push-rows";
@@ -105,7 +106,7 @@ export const SentenceRuleIn = z
     kind: z.enum(RULE_SHAPES.map((r) => r.key) as [string, ...string[]]).describe(RULE_SHAPES.map((r) => r.key).join(" · ")),
     segs: z.array(RuleSegIn).min(0).max(12).describe("كلمات الجملة: [{slot, value}] حسب شكل القاعدة"),
     then: z.enum(BREAK_ACTIONS).nullable().optional().describe("«وإذا انكسرت»"),
-    scope: z.string().trim().regex(/^(all|[a-z0-9-]{2,60})$/).optional().describe("all أو مفتاح مهمة"),
+    scope: z.string().trim().regex(SCOPE_RE).optional().describe("all أو مفتاح مهمة أو country:SY (كل مهام بلد)"),
     enabled: z.boolean().optional(),
     order: z.number().int().min(0).max(999).optional(),
   })

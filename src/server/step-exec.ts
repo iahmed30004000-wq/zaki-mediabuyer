@@ -23,6 +23,7 @@ import type { Breach } from "@/core/run-rules";
 import type { RuleLike } from "@/core/sentence-rules";
 import { applyBreach, enforceRepeats, timeCheck } from "./run-rules";
 import { listSentenceRules } from "./sentence-rules";
+import { rulesForTask } from "@/core/sentence-rules";
 import { UnknownJob, logRun } from "./workflows";
 
 export class ExecRefused extends Error {
@@ -203,7 +204,7 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   let bag: Bag = cleanBag((await db.workflowRun.findFirst({ where: { workflowId: wf.id, ref }, select: { bag: true } }))?.bag);
   const ran: ExecResult["ran"] = [];
   // the sentence rules that are on: the one who takes a piece is told the ones that touch it
-  const sentenceRules = (await listSentenceRules().catch(() => [])).map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled }));
+  const sentenceRules = rulesForTask((await listSentenceRules().catch(() => [])).map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled })), { key, countries: (wf as { countries?: string[] }).countries ?? [] });
   const promptOf = (step: PlanStep) => handoffPrompt(step.node, prev, undefined, step.node.piece ? rulesTouching(step.node.piece, sentenceRules, key) : [], bag.items ?? []);
   const handoff = async (step: PlanStep, kind: "node_failed" | "needs_input", why: string, lastError?: string) => {
     await createHandoff(

@@ -28,6 +28,8 @@ import { emit } from "./events";
 import { loadJob, nextJobNumber, withNumberLock } from "./job-map";
 import { nameKey, topicRows } from "@/core/telegram-topics";
 import { loadBook } from "./topics";
+import { loadPlaces } from "./places";
+import { MAX_PLACES_PER_TASK, checkPlaces } from "@/core/places";
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
@@ -304,6 +306,10 @@ export interface WorkflowCard {
   expectedMin: number | null;
   /** T9: the key of the Telegram topic its results go to */
   resultTopic: string | null;
+  /** T10 · D174 — where the task works: its countries, its store and its pages */
+  countries: string[];
+  storeKey: string | null;
+  pageKeys: string[];
 }
 
 const LIVE_HOURS = 6;
@@ -383,6 +389,9 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       rules: w.rules,
       expectedMin: w.expectedMin,
       resultTopic: w.resultTopic,
+      countries: w.countries ?? [],
+      storeKey: w.storeKey ?? null,
+      pageKeys: w.pageKeys ?? [],
     };
   });
 }
@@ -420,6 +429,10 @@ export const WorkflowPatch = z
     rules: z.string().trim().max(MAX_JOB_RULES).nullable().optional(),
     /** the minutes the whole task should take, by hand; null takes it off */
     expectedMin: StepMinSchema.nullable().optional(),
+    /** T10 · D174 — where the task works: its countries (codes), its store and its pages (Meta ids); an empty list / null takes it off */
+    countries: z.array(z.string().trim().min(1).max(8)).max(MAX_PLACES_PER_TASK).optional(),
+    storeKey: z.string().trim().min(1).max(40).nullable().optional(),
+    pageKeys: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional(),
     /** «الأيام»; null takes them off and the task runs as its schedule says */
     week: WeekSchema.nullable().optional(),
     graph: GraphSchema.optional(),
@@ -492,6 +505,14 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     if (!row) throw new RunRefused(`«${patch.resultTopic.slice(0, 40)}» مش توبيك معروف — شوف الإعدادات ← الإشعارات ← تيليجرام`);
     patch = { ...patch, resultTopic: row.key };
   }
+  // T10 · D174: the countries, the store and the pages are ones the site knows (cleaned: codes upper-cased, no duplicates); anything else is refused with the sentence that says where to add it
+  if (patch.countries !== undefined || patch.storeKey !== undefined || patch.pageKeys !== undefined) {
+    const [book, cur] = await Promise.all([loadPlaces(), db.workflow.findUnique({ where: { key }, select: { countries: true, storeKey: true, pageKeys: true } })]);
+    const checked = checkPlaces({ countries: patch.countries ?? cur?.countries ?? [], storeKey: patch.storeKey === undefined ? (cur?.storeKey ?? null) : patch.storeKey, pageKeys: patch.pageKeys ?? cur?.pageKeys ?? [] }, book);
+    const mine = checked.issues.filter((i) => (i.field === "countries" && patch.countries !== undefined) || (i.field === "store" && patch.storeKey !== undefined) || (i.field === "pages" && patch.pageKeys !== undefined));
+    if (mine.length) throw new RunRefused(mine[0]!.text);
+    patch = { ...patch, ...(patch.countries !== undefined ? { countries: checked.countries ?? [] } : {}), ...(patch.storeKey !== undefined ? { storeKey: checked.storeKey ?? null } : {}), ...(patch.pageKeys !== undefined ? { pageKeys: checked.pageKeys ?? [] } : {}) };
+  }
   const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, patch.rules ?? undefined, ...(patch.graph ? graphTexts(patch.graph) : []), ...(patch.week ? weekTexts(patch.week) : []));
   if (refusal) throw new RunRefused(refusal);
   if (patch.graph) {
@@ -562,6 +583,9 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.resultTopic !== undefined ? { resultTopic: patch.resultTopic } : {}),
           ...(patch.rules !== undefined ? { rules: patch.rules || null } : {}),
           ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
+          ...(patch.countries !== undefined ? { countries: patch.countries } : {}),
+          ...(patch.storeKey !== undefined ? { storeKey: patch.storeKey } : {}),
+          ...(patch.pageKeys !== undefined ? { pageKeys: patch.pageKeys } : {}),
           // a change of days is a change of time: nothing before it reads «فاتت»
           ...(patch.week !== undefined ? { week: patch.week === null ? Prisma.DbNull : json(patch.week), ...(JSON.stringify(runDays(patch.week)) !== JSON.stringify(runDays(before.week)) ? { scheduleChangedAt: now } : {}) } : {}),
           ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : sheetOnly ? { graph: json(patch.graph) } : {}),

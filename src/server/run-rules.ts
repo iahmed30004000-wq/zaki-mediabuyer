@@ -5,7 +5,7 @@
 import { BREACH_WORDS, checkMessage, checkRepeats, type Breach, type RunCheck } from "@/core/run-rules";
 import { cleanBag, type Bag, type Item } from "@/core/run-bag";
 import { itemKey } from "@/core/run-bag";
-import { ruleForAgent, type RuleLike } from "@/core/sentence-rules";
+import { ruleForAgent, rulesForTask, type RuleLike } from "@/core/sentence-rules";
 import { checkTime } from "@/core/run-rules";
 import { GraphSchema, type WfNode } from "@/core/workflow";
 import { audit, type Actor } from "./audit";
@@ -17,8 +17,13 @@ import { logRun } from "./workflows";
 
 const SITE: Actor = { type: "system", id: "run-rules" };
 
-export async function loadRuleLikes(): Promise<RuleLike[]> {
-  return (await listSentenceRules().catch(() => [])).map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled }));
+/**
+ * The sentence rules that are on, as the checks read them. With `task`, the rules of a COUNTRY are settled for that task (T10 · D174): one of a country the task works in becomes the task's own rule, one of another country (or for a
+ * task with no countries) is left out. A rule of «all» or of one task key is exactly as it always was.
+ */
+export async function loadRuleLikes(task?: { key: string; countries?: readonly string[] | null }): Promise<RuleLike[]> {
+  const rules = (await listSentenceRules().catch(() => [])).map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled }));
+  return task ? rulesForTask(rules, task) : rules;
 }
 
 export type Outcome = "held" | "skipped" | "stopped" | "continued";
@@ -71,7 +76,7 @@ export async function releaseHeldRuns(now = new Date()): Promise<number> {
     const hold = cleanBag(run.bag).hold!;
     const g = GraphSchema.safeParse(run.workflow.graph);
     const node = g.success ? g.data.nodes.find((x) => x.id === hold.node) : undefined;
-    if (!node || (timeCheck(rules, node, run.workflow.key, now) !== null)) continue;
+    if (!node || (timeCheck(rulesForTask(rules, { key: run.workflow.key, countries: run.workflow.countries }), node, run.workflow.key, now) !== null)) continue;
     const { hold: _h, ...rest } = cleanBag(run.bag);
     void _h;
     await db.workflowRun.update({ where: { id: run.id }, data: { bag: rest as never } });
@@ -115,7 +120,8 @@ export async function enforceRepeats(wf: { id: string; key: string; name: string
 
 /** The check of a message the site is about to send for a piece (a post, a message, a reminder): no customer data, what the rules say it must hold, and the mention alone on the last line. Used by every adapter that sends words. */
 export async function guardOutgoing(text: string, node: Pick<WfNode, "piece" | "slots">, task: string): Promise<RunCheck> {
-  const rules = await loadRuleLikes();
+  const wfRow = await db.workflow.findUnique({ where: { key: task }, select: { countries: true } }).catch(() => null);
+  const rules = await loadRuleLikes({ key: task, countries: wfRow?.countries ?? [] });
   const mentionKey = node.slots?.mention?.trim();
   let mention: string[] = [];
   if (mentionKey && mentionKey !== "none" && mentionKey !== "بلا") {

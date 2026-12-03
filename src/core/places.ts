@@ -119,9 +119,13 @@ export interface PlacesIn {
   pageKeys?: readonly string[];
 }
 
+export type PlaceField = "countries" | "store" | "pages";
+
 export interface PlacesCheck {
   /** each refusal as a sentence the owner understands */
   problems: string[];
+  /** the same refusals, each with the field it belongs to (so a push can refuse that field alone) */
+  issues: { field: PlaceField; text: string }[];
   /** the cleaned lists (duplicates out, countries upper-cased) */
   countries: string[] | undefined;
   storeKey: string | null | undefined;
@@ -133,23 +137,24 @@ export interface PlacesCheck {
  * countries is refused (the task would say two things at once); a page of another store than the task's is refused. An empty list is allowed (the task is for no country in particular).
  */
 export function checkPlaces(input: PlacesIn, book: PlacesBook): PlacesCheck {
-  const problems: string[] = [];
+  const issues: { field: PlaceField; text: string }[] = [];
+  const problem = (field: PlaceField, text: string) => void issues.push({ field, text });
   const countries = input.countries ? [...new Set(input.countries.map((c) => c.trim().toUpperCase()).filter(Boolean))] : undefined;
   const pageKeys = input.pageKeys ? [...new Set(input.pageKeys.map((p) => p.trim()).filter(Boolean))] : undefined;
   const storeKey = input.storeKey === undefined ? undefined : input.storeKey === null || input.storeKey.trim() === "" ? null : input.storeKey.trim().toLowerCase();
-  if (countries && countries.length > MAX_PLACES_PER_TASK) problems.push(`البلدان كتيرة (الحد ${MAX_PLACES_PER_TASK})`);
-  if (pageKeys && pageKeys.length > MAX_PLACES_PER_TASK * 3) problems.push(`الصفحات كتيرة (الحد ${MAX_PLACES_PER_TASK * 3})`);
+  if (countries && countries.length > MAX_PLACES_PER_TASK) problem("countries", `البلدان كتيرة (الحد ${MAX_PLACES_PER_TASK})`);
+  if (pageKeys && pageKeys.length > MAX_PLACES_PER_TASK * 3) problem("pages", `الصفحات كتيرة (الحد ${MAX_PLACES_PER_TASK * 3})`);
   for (const c of countries ?? []) {
-    if (!COUNTRY_KEY_RE.test(c)) problems.push(`رمز البلد «${c}» لازم حرفين إنجليزي مثل JO`);
-    else if (!book.countries.some((x) => x.key === c)) problems.push(`ناقص: البلد «${c}» — ضيفه من الإعدادات ← متقدّم ← البلدان والمتاجر`);
+    if (!COUNTRY_KEY_RE.test(c)) problem("countries", `رمز البلد «${c}» لازم حرفين إنجليزي مثل JO`);
+    else if (!book.countries.some((x) => x.key === c)) problem("countries", `ناقص: البلد «${c}» — ضيفه من الإعدادات ← متقدّم ← البلدان والمتاجر`);
   }
   const store = storeKey ? book.stores.find((s) => s.key === storeKey) : undefined;
-  if (storeKey && !store) problems.push(`ناقص: المتجر «${storeKey}» — ضيفه من الإعدادات ← متقدّم ← البلدان والمتاجر`);
-  if (store && countries?.length && !countries.includes(store.countryKey)) problems.push(`المتجر «${store.name}» من بلد «${countryName(store.countryKey, book.countries)}» وهاد مش بين بلدان المهمة`);
+  if (storeKey && !store) problem("store", `ناقص: المتجر «${storeKey}» — ضيفه من الإعدادات ← متقدّم ← البلدان والمتاجر`);
+  if (store && countries?.length && !countries.includes(store.countryKey)) problem("store", `المتجر «${store.name}» من بلد «${countryName(store.countryKey, book.countries)}» وهاد مش بين بلدان المهمة`);
   for (const p of pageKeys ?? []) {
     const page = book.pages.find((x) => x.metaId === p);
-    if (!page) problems.push(`ناقص: الصفحة «${p}» مش موجودة — بتنضاف من ربط ميتا أو من الإعدادات ← المنتجات`);
-    else if (store && page.storeKey && page.storeKey !== store.key) problems.push(`الصفحة «${page.name}» مربوطة بمتجر تاني مش «${store.name}»`);
+    if (!page) problem("pages", `ناقص: الصفحة «${p}» مش موجودة — بتنضاف من ربط ميتا أو من الإعدادات ← المنتجات`);
+    else if (store && page.storeKey && page.storeKey !== store.key) problem("pages", `الصفحة «${page.name}» مربوطة بمتجر تاني مش «${store.name}»`);
   }
-  return { problems, countries, storeKey, pageKeys };
+  return { problems: issues.map((i) => i.text), issues, countries, storeKey, pageKeys };
 }

@@ -9,6 +9,7 @@ import { db } from "./db";
 import { loadJob } from "./job-map";
 import { adapterMissing, adapterSupports } from "./piece-adapters";
 import { listSentenceRules } from "./sentence-rules";
+import { rulesForTask } from "@/core/sentence-rules";
 import { loadDoerContext } from "./step-exec";
 
 export interface DryResult {
@@ -30,7 +31,7 @@ export async function dryRunJob(key: string): Promise<DryResult | null> {
     {
       names: nameOf,
       systems: systems.map((s) => ({ key: s.key, name: s.name, active: s.active })),
-      rules: rules.map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled })),
+      rules: rulesForTask(rules.map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled })), { key: wf.key, countries: wf.countries }),
       workflowKey: wf.key,
       connected: connectedFrom(process.env),
       ctx: pieceContext({ systems: systems.map((s) => ({ key: s.key, name: s.name, capabilities: s.capabilities as string[], active: s.active })), actors: actors.map((a) => ({ key: a.key, name: a.name, kind: "agent" as const })) }),
