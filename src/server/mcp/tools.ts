@@ -15,7 +15,7 @@
  *
  * A tool never throws at the model: what is wrong with a call comes back in words (`isError`) so it can fix the call.
  */
-import { topicName } from "@/core/telegram-topics";
+import { knownTopic, missingTopicSentence, nameKey, topicName, topicRows } from "@/core/telegram-topics";
 import { loadPlaces } from "../places";
 import { loadBook } from "../topics";
 import { dayBlock, dayText } from "@/core/week";
@@ -395,15 +395,23 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         audience: z.string().trim().min(1).max(30).optional().describe("الافتراضي owner"),
         href: z.string().trim().max(200).optional().describe("مسار بالموقع، مثلاً /ads"),
         key: z.string().trim().min(1).max(100).optional().describe("نفس المفتاح = نفس التنبيه"),
+        topic: z.string().trim().min(1).max(60).optional().describe("اسم توبيك تيليجرام من سجل المالك (مثلاً «ملخصات ميوز»، «تقارير وأداء»): التنبيه بيروح له، حتى لو أصفر. توبيك مش مكتوب بسجل المالك بينرفض بجملة «ناقص»"),
       })
       .strict(),
     readOnly: false,
     run: async (a) => {
-      const i = a as { title: string; body?: string; urgency: "red" | "orange" | "yellow"; audience?: string; href?: string; key?: string };
+      const i = a as { title: string; body?: string; urgency: "red" | "orange" | "yellow"; audience?: string; href?: string; key?: string; topic?: string };
       const refusal = refuseIfPrivate(i.title, i.body);
       if (refusal) return fail(refusal);
       if (i.href && !i.href.startsWith("/")) return fail("href: مسار داخلي بيبدأ بـ /");
-      const n = await createNotification({ ...i, source: "mcp" });
+      // a topic is kept by its key; a name nobody wrote is «ناقص» — refused, never guessed
+      let topic: string | undefined;
+      if (i.topic) {
+        const book = await loadBook().catch(() => null);
+        if (!book || !knownTopic(book, i.topic)) return fail(missingTopicSentence(i.topic));
+        topic = topicRows(book).find((r) => r.key === i.topic || nameKey(r.name) === nameKey(i.topic!))?.key ?? i.topic;
+      }
+      const n = await createNotification({ ...i, topic, source: "mcp" });
       const d = n.created ? await dispatchNotification(n.id) : { delivered: true, delivery: "queued" as const, reason: "موجود من قبل" };
       // `delivery` is what is true now (queued · held_asleep · site_only); `delivered` is true only when a channel really took it
       return ok(`${n.created ? "انحفظ" : "موجود"} التنبيه — ${d.delivered ? "انبعت" : (d.reason ?? "ما انبعت")}`, { id: n.id, created: n.created, delivered: d.delivered, delivery: d.delivery, reason: "reason" in d ? d.reason : undefined });
