@@ -41,6 +41,8 @@ import { systemOf } from "@/core/doer";
 import { instructionFor, pieceContext, renderSentence, isPieceKey } from "@/core/pieces";
 import { loadPieceCatalog } from "../lego";
 import { sentencesForAgents } from "../sentence-rules";
+import { COUNTRY_ARG_HINT, askedCountry, placementWord, splitByJob, splitOwn, splitSentences, whyUnset } from "./country";
+import { placementOf } from "@/core/country-scope";
 import { LegoRefused, pushCounters, pushDirectory, pushGoals, pushSentenceRules, pushSystems, reportReach, reportText as legoReportText } from "../lego-push";
 import { HandoffComplete, HandoffCreate, HandoffRefused, claimHandoff, completeHandoff, createHandoff, listHandoffs } from "../handoffs";
 
@@ -65,6 +67,21 @@ async function legoRun(what: string, f: () => Promise<import("../lego-push").Rep
 
 const ok = (text: string, data?: Record<string, unknown>): ToolResult => ({ text: data ? `${text}\n${JSON.stringify(data)}` : text, data });
 const fail = (text: string): ToolResult => ({ text, isError: true });
+
+/** T11 · D183: what log_run says back about the country: where the task is, and a warning when the caller says another — the run itself is already recorded. */
+async function runCountry(job: string, asked: string | undefined): Promise<{ say: string; data: { task: string | null; unset: boolean; asked?: string | null; mismatch?: true } }> {
+  const row = await db.workflow.findUnique({ where: { key: job }, select: { countries: true } });
+  const p = placementOf(row?.countries);
+  const task = placementWord(p);
+  const want = askedCountry(asked);
+  const given = want.ok ? want.choice : null;
+  if (p.kind === "unset") return { say: `⚠️ المهمة بدها تحديد بلد (${p.why === "many" ? "مكتوب إلها أكتر من بلد" : "ما انكتب إلها بلد"}) — المالك بيحدّده من «بدها تحديد بلد».`, data: { task, unset: true, ...(asked ? { asked: given } : {}) } };
+  if (!want.ok || (given && given !== task)) return { say: !want.ok ? `⚠️ country مش مفهوم — التشغيل انسجّل، والمهمة تحت «${task}».` : `⚠️ سجّلت التشغيل تحت «${given}» والمهمة تحت «${task}» — راجع إنك شغّال على البلد الصح.`, data: { task, unset: false, asked: given, mismatch: true } };
+  return { say: "", data: { task, unset: false, ...(given ? { asked: given } : {}) } };
+}
+
+/** T11 · D183: the optional country every read tool takes (additive) */
+const countryArg = z.string().trim().min(1).max(8).optional().describe(COUNTRY_ARG_HINT);
 
 const rowsOf = <T extends z.ZodTypeAny>(row: T, max: number, what: string) => z.object({ rows: z.array(row).min(1).max(max).describe(what) }).strict();
 const looseRows = (max: number) => z.object({ rows: z.array(z.unknown()).min(1).max(max) }).strict();
@@ -128,12 +145,15 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     readOnly: false,
     run: async (a, ctx) => {
       try {
-        const r = await logRun(a as z.infer<typeof LogRunInput>, ctx.actor, "mcp", new Date(), { actorKey: ctx.actorKey });
+        const { country: asked, ...call } = a as z.infer<typeof LogRunInput>;
+        const r = await logRun(call, ctx.actor, "mcp", new Date(), { actorKey: ctx.actorKey });
+        // T11 · D183: the run is recorded first, always; the country is only said back (where the task is, and a warning when it is not where the caller says)
+        const country = await runCountry(r.workflow.key, asked);
         const note =
           (r.workflow.enabled ? "" : " ⚠️ المالك طفّا هالورك فلو (enabled=false) — لا تكمّل.") +
           (r.stop ? " ⛔ المالك لغى هالتشغيل (stop=true) — وقّف." : "") +
           (r.disabled_steps.length ? ` الخطوات المطفية: ${r.disabled_steps.join("، ")} — تخطّاها.` : "");
-        return ok(`${r.created ? "سُجّل" : "تحدّث"} تشغيل «${r.workflow.name}» — ${r.run.status}.${note}`, { run: r.run, workflow: r.workflow, disabled_steps: r.disabled_steps, stop: r.stop, orders_changed_at: r.orders_changed_at });
+        return ok(`${r.created ? "سُجّل" : "تحدّث"} تشغيل «${r.workflow.name}» — ${r.run.status}.${note}${country.say ? ` ${country.say}` : ""}`, { run: r.run, workflow: r.workflow, disabled_steps: r.disabled_steps, stop: r.stop, orders_changed_at: r.orders_changed_at, country: country.data });
       } catch (e) {
         if (e instanceof UnknownJob) return fail(`المفتاح مش معروف. المفاتيح: ${e.known.join("، ")}. أو ابعت create_if_missing=true لورك فلو جديد.`);
         if (e instanceof RunRefused) return fail(e.message);
@@ -223,14 +243,20 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       .object({
         all: z.boolean().optional().describe("true: كل مهام الموقع مش بس مهامك"),
         key: z.string().trim().min(1).max(60).optional().describe("مهمة وحدة بمفتاحها"),
+        country: countryArg,
       })
       .strict(),
     readOnly: true,
     run: async (a, ctx) => {
-      const q = a as { all?: boolean; key?: string };
+      const q = a as { all?: boolean; key?: string; country?: string };
+      const want = askedCountry(q.country);
+      if (!want.ok) return fail(want.text);
       const now = new Date();
       const cards = await listWorkflows(now);
-      const mine = cards.filter((c) => (q.key ? c.key === q.key : q.all || actorOwnsAssignee(ctx.actorKey, c.assigneeKey ?? "claude")));
+      const owned = cards.filter((c) => (q.key ? c.key === q.key : q.all || actorOwnsAssignee(ctx.actorKey, c.assigneeKey ?? "claude")));
+      // T11 · D183: with a country, only the jobs placed under it; the ones with no single country are listed apart (country_unset), never dropped
+      const split = splitOwn(owned, want.choice);
+      const mine = split.shown;
       // the words of each step: its piece, its chips, the sentence it reads as, and what the one who carries it out reads (LEGO · L4)
       const pctx = pieceContext(await loadPieceCatalog());
       const topicBook = mine.some((c) => c.resultTopic) ? await loadBook().catch(() => null) : null;
@@ -253,6 +279,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         result_topic: c.resultTopic ? { key: c.resultTopic, name: topicBook ? topicName(topicBook, c.resultTopic) : c.resultTopic } : null,
         // T10 · D174: وين المهمة بتشتغل: بلدانها (رموز)، متجرها، وصفحاتها (رقم ميتا + اسمها) — فاضي/null = ما انكتب
         countries: c.countries,
+        // T11 · D183: بلد المهمة (رمز واحد أو all = عام)؛ null = بدها تحديد بلد (ما انكتب أو أكتر من واحد)
+        country: placementWord(placementOf(c.countries)),
         store: c.storeKey ? { key: c.storeKey, name: places?.stores.find((x) => x.key === c.storeKey)?.name ?? c.storeKey } : null,
         pages: c.pageKeys.map((k) => ({ key: k, name: places?.pages.find((x) => x.metaId === k)?.name ?? k })),
         // «الأيام»: today's part of a task that differs by day (and whether it runs today at all)
@@ -291,7 +319,9 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         next_run: c.nextRun,
         last_run: c.lastRun ? { ref: c.lastRun.ref, status: c.lastRun.status, started_at: c.lastRun.startedAt, scheduled_for: c.lastRun.scheduledFor ?? null } : null,
       }));
-      return ok(jobs.length ? `${jobs.length} مهمة: ${jobs.slice(0, 8).map((j) => `${j.number ?? "—"} ${j.name}${j.enabled ? "" : " (مطفية)"}`).join("، ")}${jobs.length > 8 ? "…" : ""}` : "ما في مهام مكلّف فيها وكيلك — جرّب all=true.", { jobs });
+      const country_unset = split.unset.map((c) => ({ key: c.key, name: c.name, why: whyUnset(placementOf(c.countries)), countries: c.countries }));
+      const unsetNote = country_unset.length ? ` — ${country_unset.length} مهمة بدها تحديد بلد (country_unset)` : "";
+      return ok((jobs.length ? `${jobs.length} مهمة: ${jobs.slice(0, 8).map((j) => `${j.number ?? "—"} ${j.name}${j.enabled ? "" : " (مطفية)"}`).join("، ")}${jobs.length > 8 ? "…" : ""}` : want.choice ? `ما في مهام تحت «${want.choice}».` : "ما في مهام مكلّف فيها وكيلك — جرّب all=true.") + unsetNote, { jobs, country_unset });
     },
   },
   {
@@ -356,15 +386,21 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         ids: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
         since: z.string().trim().min(8).max(40).optional().describe("وقت ISO — بس اللي تغيّر بعده"),
         limit: z.number().int().min(1).max(200).optional(),
+        country: countryArg,
       })
       .strict(),
     readOnly: true,
     run: async (a) => {
-      const i = a as { status?: string[]; ids?: string[]; since?: string; limit?: number };
+      const i = a as { status?: string[]; ids?: string[]; since?: string; limit?: number; country?: string };
+      const want = askedCountry(i.country);
+      if (!want.ok) return fail(want.text);
       const since = i.since ? new Date(i.since) : undefined;
       if (since && Number.isNaN(since.getTime())) return fail("since: وقت مش صحيح");
-      const list = await listApprovals({ status: i.status, ids: i.ids, since, limit: i.limit });
-      return ok(`${list.length} طلب`, { approvals: list });
+      const all = await listApprovals({ status: i.status, ids: i.ids, since, limit: i.limit });
+      // T11 · D183: an approval takes its country from its task; one with no task is not a task's and is never hidden
+      const split = await splitByJob(all, (x) => x.workflowKey, want.choice);
+      const country_unset = split.unset.map((x) => ({ id: x.id, title: x.title, job: x.workflowKey }));
+      return ok(`${split.shown.length} طلب${country_unset.length ? ` — ${country_unset.length} على مهمة بدها تحديد بلد (country_unset)` : ""}`, { approvals: split.shown, country_unset });
     },
   },
   {
@@ -433,25 +469,35 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     name: "get_rules",
     title: "قواعد الحملات",
     description: "القواعد الحالية (الإصدار الأخير دايماً): الأرقام والنصوص الـ 14، و standing_orders = الأوامر السارية (تعليمات المالك المؤقتة اللي بتأثّر على مهام)، و sentences = قواعد المالك كجمل (ممنوع · لازم · وقّف · موافقتي · وقت · حد) مع «وإذا انكسرت» لكل وحدة: اشتغل عليها وإذا انكسرت وحدة اعمل اللي بتقوله. اقراها بأول كل تشغيل: الأمر اللي بيشدّد (restrict) بيغلب أي قاعدة. إذا في أرقام ناقصة (missing) قول للمالك بدل ما تخمّن — وما تنفّذ قاعدة رقمها ناقص.",
-    input: z.object({}).strict(),
+    input: z.object({ country: countryArg }).strict(),
     readOnly: true,
-    run: async () => {
+    run: async (a) => {
+      const want = askedCountry((a as { country?: string }).country);
+      if (!want.ok) return fail(want.text);
       const r = await getRules();
       const standing_orders = await standingOrdersForClaude();
       // LEGO · L7: the owner's rules as sentences (the ones that are on), with what to do when one is broken
-      const sentences = await sentencesForAgents();
-      return ok(`القواعد v${r.version}${r.missing.length ? ` — ناقص ${r.missing.length} رقم` : ""}${standing_orders.length ? ` — ${standing_orders.length} أمر ساري` : ""}${sentences.length ? ` — ${sentences.length} قاعدة جمل` : ""}`, { version: r.version, updated_at: r.updatedAt, rules: r.rules, text: r.text, missing: r.missing, standing_orders, sentences });
+      // T11 · D183: with a country, the sentences that APPLY to work there (every `all` one, the country's own, its tasks'); a rule of a task with no country is in country_unset (it still applies to that task)
+      const split = await splitSentences(await sentencesForAgents(), want.choice);
+      const sentences = split.shown;
+      const country_unset = split.unset;
+      return ok(`القواعد v${r.version}${r.missing.length ? ` — ناقص ${r.missing.length} رقم` : ""}${standing_orders.length ? ` — ${standing_orders.length} أمر ساري` : ""}${sentences.length ? ` — ${sentences.length} قاعدة جمل` : ""}${country_unset.length ? ` — ${country_unset.length} قاعدة على مهمة بدها تحديد بلد (country_unset)` : ""}`, { version: r.version, updated_at: r.updatedAt, rules: r.rules, text: r.text, missing: r.missing, standing_orders, sentences, country_unset });
     },
   },
   {
     name: "list_tasks",
     title: "المهام",
-    description: "اقرا المهام: بالحالة (new · doing · waiting_approval · stalled · done)، المسؤول، اللوحة. المهام المؤرشفة ما بتطلع.",
-    input: z.object({ status: z.array(z.enum(TASK_STATUSES)).max(5).optional(), assignee: z.string().trim().min(1).max(40).optional(), board: z.string().trim().min(1).max(40).optional(), limit: z.number().int().min(1).max(300).optional() }).strict(),
+    description: "اقرا المهام: بالحالة (new · doing · waiting_approval · stalled · done)، المسؤول، اللوحة. المهام المؤرشفة ما بتطلع. country (T11): بلد واحد أو all = عام: بس اللي تحته، واللي بلا بلد بـ country_unset.",
+    input: z.object({ status: z.array(z.enum(TASK_STATUSES)).max(5).optional(), assignee: z.string().trim().min(1).max(40).optional(), board: z.string().trim().min(1).max(40).optional(), limit: z.number().int().min(1).max(300).optional(), country: countryArg }).strict(),
     readOnly: true,
     run: async (a) => {
-      const list = await listTasks(a as Parameters<typeof listTasks>[0]);
-      return ok(`${list.length} مهمة`, { tasks: list });
+      const { country, ...f } = a as Parameters<typeof listTasks>[0] & { country?: string };
+      const want = askedCountry(country);
+      if (!want.ok) return fail(want.text);
+      // T11 · D183: a task is under one country or «عام»; the ones with none are counted apart, not dropped
+      const split = splitOwn(await listTasks(f), want.choice);
+      const country_unset = split.unset.map((t) => ({ id: t.id, title: t.title, why: whyUnset(placementOf(t.countries)), countries: t.countries ?? [] }));
+      return ok(`${split.shown.length} مهمة${country_unset.length ? ` — ${country_unset.length} بدها تحديد بلد (country_unset)` : ""}`, { tasks: split.shown, country_unset });
     },
   },
   {
@@ -496,13 +542,21 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         assignee: z.string().trim().min(1).max(40).optional().describe("الافتراضي: وكيل توكنك (Claude = كل أنواع Claude). أو hermes · muse · مفتاح شخص"),
         status: z.array(z.enum(HANDOFF_STATUSES)).max(4).optional().describe("الافتراضي open + claimed"),
         workflow: z.string().trim().min(1).max(60).optional(),
+        country: countryArg,
       })
       .strict(),
     readOnly: true,
     run: async (a, ctx) => {
-      const q = a as { assignee?: string; status?: (typeof HANDOFF_STATUSES)[number][]; workflow?: string };
-      const list = await listHandoffs({ assignee: q.assignee ?? ctx.actorKey ?? "claude", status: q.status, workflow: q.workflow });
-      return ok(list.length ? `في ${list.length} مسلَّم: ${list.slice(0, 5).map((h) => `«${h.title}» (${h.workflowKey})`).join("، ")}` : "ما في شي مسلَّم هلأ.", { handoffs: list });
+      const q = a as { assignee?: string; status?: (typeof HANDOFF_STATUSES)[number][]; workflow?: string; country?: string };
+      const want = askedCountry(q.country);
+      if (!want.ok) return fail(want.text);
+      const all = await listHandoffs({ assignee: q.assignee ?? ctx.actorKey ?? "claude", status: q.status, workflow: q.workflow });
+      // T11 · D183: a handoff takes its country from its task; one on a task with no country is in country_unset (still yours to see, never lost)
+      const split = await splitByJob(all, (h) => h.workflowKey, want.choice);
+      const list = split.shown;
+      const country_unset = split.unset.map((h) => ({ id: h.id, title: h.title, job: h.workflowKey }));
+      const unsetNote = country_unset.length ? ` — ${country_unset.length} على مهمة بدها تحديد بلد (country_unset)` : "";
+      return ok((list.length ? `في ${list.length} مسلَّم: ${list.slice(0, 5).map((h) => `«${h.title}» (${h.workflowKey})`).join("، ")}` : "ما في شي مسلَّم هلأ.") + unsetNote, { handoffs: list, country_unset });
     },
   },
   {
@@ -620,6 +674,7 @@ export const SERVER_INSTRUCTIONS = [
   "طلبات الفيديوهات (هوكات · سيناريو · تيست · فيديو تعبان): get_video_requests ← claim_video_request ← complete_video_request (مع new_videos لما يطلع فيديو جاهز).",
   "خريطة مهامك: الموقع هو الساعة والسجل — اقرا جدولتك بـ get_jobs (فيها wake: self بتصحى لحالك، site الموقع بيطلبها منك بالطابور فاقرا get_handoffs كل 10 دقايق)، وابعت push_jobs (replace=true) بعد أي تغيير بجدولتك؛ الجواب بيقلك أي مهمة طفّاها المالك. اقرا enabled بجواب log_run كمان. بأول كل تشغيل ابعت scheduled_for (موعده) ليتربط بموعده — وإلا الموقع بيكتب «فاتت» لو ما وصل تسجيل خلال المهلة.",
   "ليغو (المكتب والقطع): مهامك بتجي خطواتها كقطع — get_jobs بيعطيك لكل خطوة piece وslots وsentence وinstruction (اللي بتنفّذه). وصلاتك: report_reach (وين بتوصل وين لأ) بصفّك إنت بس. المخطّط بيحمّل بيانات المالك بـ push_systems (أنظمته وأغراضها) وpush_directory (فريقه ووصلاته) وpush_sentence_rules (قواعده جمل) وpush_goals (أهدافه) وpush_counters (أرقام العدّادات). كلهم: dry_run=true للتجربة، وبنفس key ما بيتكرر شي، وأي بيانات زبون بترفض البعتة كلها. push_jobs بيقبل القطع بالفروع: {piece, slots, otherwise?, doer?}. ورقة المهمة (كلها اختيارية): على المهمة rules · expected_min · result_topic (اسم توبيك من سجل تيليجرام) · countries (رموز مثل SY JO) · store (مفتاح المتجر) · pages (أرقام صفحات ميتا) — كلها من إعدادات «البلدان والمتاجر»، ومجهول بينرفض هالحقل بس، وعلى الفرع started_by · handoff_to · result_to · expected_min · rules؛ dry_run=true بيقلك شو رح يتكتب وشو رح ينرفض وليش. الشكل الكامل بـ docs/lego/parity/T10/FILL_FORMAT.md.",
+  "البلدان (T11): كل مهمة وقاعدة تحت بلد واحد أو «عام» (all). get_jobs · get_rules · get_handoffs · get_approvals · list_tasks بياخدوا country (SY · JO… أو all): بترجع بس اللي تحته، واللي بلا بلد (ما انكتب أو أكتر من واحد) بيجي بـ country_unset ولا بينشطب ولا بيتخمّن؛ قاعدة all بتنطبق دايماً. بدون country كل شي متل قبل. log_run بياخد country كمان: بينسجّل دايماً، وجوابه فيه country (بلد المهمة وتحذير لو غير). المهمة اللي بدها بلدين: مهمتين، كل وحدة ببلدها.",
   "كل نداء مسجّل. استعمل ref/key ثابت حتى لو أعدت المحاولة ما يتكرر شي. جواب log_run فيه disabled_steps (خطوات طفّاها المالك) وstop (لغى التشغيل).",
 ].join("\n");
 
