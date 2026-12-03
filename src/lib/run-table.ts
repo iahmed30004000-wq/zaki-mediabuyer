@@ -40,12 +40,12 @@ export interface RunTableView {
 
 const KEY = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 
-export async function loadRunTable(q: RunTableQuery, role: RoleKey | null, now = new Date()): Promise<RunTableView> {
+export async function loadRunTable(q: RunTableQuery, role: RoleKey | null, now = new Date(), country: string | null = null): Promise<RunTableView> {
   const window = tableWindow({ range: q.tr, from: q.tfrom, to: q.tto }, now);
   const job = q.tj && KEY.test(q.tj) ? q.tj : null;
   const who = q.tw && KEY.test(q.tw) ? q.tw : null;
   const state = q.ts === "problems" || (TABLE_STATES as readonly string[]).includes(q.ts ?? "") ? (q.ts as TableState | "problems") : null;
-  const jobs = await readJobs();
+  const jobs = await readJobs({ country });
   const names = await directoryNames().catch(() => ({}) as Names);
   const people = whoOptions(jobs.jobs, [], names);
   const options = jobs.jobs.map((j) => ({ key: j.key, label: j.number === null ? j.name : `#${String(j.number).padStart(2, "0")} ${j.name}` }));

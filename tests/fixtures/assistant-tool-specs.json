@@ -401,6 +401,12 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 80
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "description": "بلد واحد (رمز مثل SY) أو all لـ«عام» — بلا بلد المهمة بتنتظر المالك يحدّدها"
         }
       },
       "required": [

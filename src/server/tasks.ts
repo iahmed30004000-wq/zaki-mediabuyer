@@ -9,6 +9,9 @@ import { refuseIfPrivate } from "@/core/push-rows";
 import { parseQuickAdd } from "@/core/tasks";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
+import { placementOf, showsIn } from "@/core/country-scope";
+import { checkPlaces } from "@/core/places";
+import { loadPlaces } from "./places";
 import { quickAddBoardWords, resolveBoardKey } from "./ui-config";
 
 export const TASK_STATUSES = ["new", "doing", "waiting_approval", "stalled", "done"] as const;
@@ -30,6 +33,7 @@ export const TaskCreateInput = z
     board: text(40).optional().describe("main · confirmation · leak · basha · stock …"),
     link_type: text(30).optional().describe("workflow · approval · video · campaign · product"),
     link_id: text(80).optional(),
+    country: z.string().trim().min(2).max(8).optional().describe("بلد واحد (رمز مثل SY) أو all لـ«عام» — بلا بلد المهمة بتنتظر المالك يحدّدها"),
   })
   .strict();
 export type TaskCreateT = z.infer<typeof TaskCreateInput>;
@@ -61,6 +65,8 @@ export interface TaskView {
   linkType: string | null;
   linkId: string | null;
   source: string;
+  /** T11 · D179: the one country (or `all`); empty = waits for the owner to place it */
+  countries?: string[];
   /** the task is a Workspace card */
   workspace?: boolean;
   createdAt: string;
@@ -80,6 +86,7 @@ export const taskView = (t: Task): TaskView => ({
   linkType: t.linkType,
   linkId: t.linkId,
   source: t.source,
+  countries: t.countries ?? [],
   ...(t.wsId ? { workspace: true } : {}),
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
@@ -101,7 +108,7 @@ function dueOf(s: string | undefined | null): Date | null | undefined {
   return d;
 }
 
-export async function listTasks(f: { status?: string[]; assignee?: string; /** only these people's tasks (a role that sees its own or its team's) */ assigneeIn?: string[]; board?: string; limit?: number; includeArchived?: boolean; /** finished tasks only when they finished this recently */ doneWithinDays?: number } = {}, now = new Date()): Promise<TaskView[]> {
+export async function listTasks(f: { /** T11 · D179: only what belongs under this country (or «عام»); what has none is not listed (the strip counts it) */ country?: string | null; status?: string[]; assignee?: string; /** only these people's tasks (a role that sees its own or its team's) */ assigneeIn?: string[]; board?: string; limit?: number; includeArchived?: boolean; /** finished tasks only when they finished this recently */ doneWithinDays?: number } = {}, now = new Date()): Promise<TaskView[]> {
   const rows = await db.task.findMany({
     where: {
       ...(f.status?.length ? { status: { in: f.status } } : {}),
@@ -114,7 +121,8 @@ export async function listTasks(f: { status?: string[]; assignee?: string; /** o
     orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
     take: Math.min(f.limit ?? 100, 300),
   });
-  return rows.map(taskView);
+  const shown = f.country ? rows.filter((r) => showsIn(placementOf(r.countries), f.country!)) : rows;
+  return shown.map(taskView);
 }
 
 export async function createTask(i: TaskCreateT, actor: Actor, source: "ui" | "mcp" | "workflow" | "assistant"): Promise<TaskView> {
@@ -122,8 +130,15 @@ export async function createTask(i: TaskCreateT, actor: Actor, source: "ui" | "m
   if (refusal) throw new TaskRefused(refusal);
   // a board that was merged into another is that other: a task made for the old key lands where its tasks went
   const board = await resolveBoardKey(i.board ?? "main");
+  // T11 · D179: ONE country, or «عام»; one the site does not know is refused with the sentence that says where to add it
+  let countries: string[] = [];
+  if (i.country) {
+    const checked = checkPlaces({ countries: [i.country] }, await loadPlaces());
+    if (checked.problems.length) throw new TaskRefused(checked.problems[0]!);
+    countries = checked.countries ?? [];
+  }
   const row = await db.task.create({
-    data: { title: i.title, note: i.note ?? null, assignee: i.assignee ?? null, executor: i.executor ?? null, dueAt: dueOf(i.due_at) ?? null, priority: i.priority ?? "normal", status: i.status ?? "new", board, linkType: i.link_type ?? null, linkId: i.link_id ?? null, source },
+    data: { title: i.title, note: i.note ?? null, assignee: i.assignee ?? null, executor: i.executor ?? null, dueAt: dueOf(i.due_at) ?? null, priority: i.priority ?? "normal", status: i.status ?? "new", board, linkType: i.link_type ?? null, linkId: i.link_id ?? null, source, countries },
   });
   await audit(actor, "task.create", { type: "task", id: row.id }, { after: { title: row.title, assignee: row.assignee, source } });
   return taskView(row);
@@ -156,10 +171,10 @@ export async function updateTask(i: TaskUpdateT, actor: Actor): Promise<TaskView
 // ───────────────────────────── the board (v3 · E) ─────────────────────────────
 
 /** «بكرا لميوز: …» → a task. The board the person is looking at is the default when the line names none. */
-export async function quickAddTask(text: string, actor: Actor, opts: { board?: string } = {}, now = new Date()): Promise<TaskView> {
+export async function quickAddTask(text: string, actor: Actor, opts: { board?: string; country?: string } = {}, now = new Date()): Promise<TaskView> {
   const q = parseQuickAdd(text, now, await quickAddBoardWords());
   if (!q) throw new TaskRefused("اكتب شو بدك (مثلاً «بكرا لميوز: اعمل 4 هوكات»)");
-  return createTask({ title: q.title.slice(0, 200), ...(q.assignee ? { assignee: q.assignee } : {}), ...(q.due_at ? { due_at: q.due_at } : {}), ...(q.priority ? { priority: q.priority } : {}), board: q.board ?? opts.board ?? "main" }, actor, "ui");
+  return createTask({ title: q.title.slice(0, 200), ...(q.assignee ? { assignee: q.assignee } : {}), ...(q.due_at ? { due_at: q.due_at } : {}), ...(q.priority ? { priority: q.priority } : {}), board: q.board ?? opts.board ?? "main", ...(opts.country ? { country: opts.country } : {}) }, actor, "ui");
 }
 
 export const TaskBulkInput = z

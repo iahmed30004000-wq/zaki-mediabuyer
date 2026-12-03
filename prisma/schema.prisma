@@ -1310,6 +1310,8 @@ model Task {
   /// ui · mcp · workflow · assistant
   source     String    @default("ui")
   archivedAt DateTime?
+  /// T11 · D179 — the ONE country this task is for (Country.key), or `all` («عام»); empty = not placed yet (it waits in «بدها تحديد بلد»). The owner sets it.
+  countries  String[]  @default([])
   /// Zaki Workspace (the one-way door, v3 · W): this task's id there once it was sent, when it was last asked about, the last refusal
   wsId       String?   @unique
   wsSyncedAt DateTime?

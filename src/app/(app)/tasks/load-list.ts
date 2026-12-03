@@ -14,8 +14,8 @@ const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() 
  * What the tasks list reads (LEGO PARITY · P3-2): every job that is not put away, the run each card shows — the ones that are going or stopped in the last day, and the LATEST run of every job (so a card never says
  * «ما اشتغلت لسا» about a job that did run last week) — who is on the team, and what each agent reported about each system. A fixed number of queries whatever the number of jobs. The demo has the seeded jobs and no run.
  */
-export async function loadTasksInput(now = new Date(), only?: string): Promise<TasksAdapterInput & { demo: boolean }> {
-  const [all, directory, names, catalog] = await Promise.all([readJobs(), loadDirectory({ includeInactive: true }), directoryNames().catch(() => ({}) as Record<string, string>), loadPieceCatalog()]);
+export async function loadTasksInput(now = new Date(), only?: string, country: string | null = null): Promise<TasksAdapterInput & { demo: boolean }> {
+  const [all, directory, names, catalog] = await Promise.all([readJobs({ country: only ? null : country }), loadDirectory({ includeInactive: true }), directoryNames().catch(() => ({}) as Record<string, string>), loadPieceCatalog()]);
   // one job (the page of a task) or all of them (the list)
   const jobs = only ? all.jobs.filter((j) => j.key === only) : all.jobs;
   const ids = only ? new Map([...all.ids].filter(([, key]) => key === only)) : all.ids;
