@@ -40,3 +40,11 @@
 - `Country` · `Store` · `Page.storeKey` (ميغريشن `20261211090000_t10_places`، إضافي، بيبذر الست أسواق). الشاشة: «متقدّم ← البلدان والمتاجر».
 - `src/core/places.ts`: `checkPlaces` (بلد/متجر/صفحات المهمة: مجهول = «ناقص: … ضيفه من …»، متجر من بلد مش بالمهمة = رفض، صفحة من متجر تاني = رفض) جاهزة لـ5ب.
 - ما انلمس: MARKETS، ترجمتها، محرّك أرقام الحملات، المهام نفسها (5ب).
+
+## المرحلة 5ب — ربط المهام والقواعد والـMCP (PR هاد)
+- `Workflow.countries/storeKey/pageKeys` (ميغريشن `20261211100000_t10_task_places`). `pageKeys` = `Page.metaId`.
+- `checkPlaces` بتصنّف كل مشكلة بحقلها (`issues`)، و`refusedField` بتحدد أي حقل بينرفض (حقله إذا انبعت، وإلا الحقل اللي بتخصّه إذا انبعت).
+- القواعد: `SCOPE_RE` (all | country:XX | مفتاح)، `scopeApplies`، `rulesForTask`. التطبيق وقت التشغيل بـ`loadRuleLikes({key, countries})`.
+- الشاشات: فلتر البلد بـ`/tasks/all`، وسم + محرّر `PlacesPick` بورقة المهمة، قائمة النطاق بشاشة القواعد فيها بلدان.
+- لقطات MCP اتحدّثت بقصد: حقول `countries/store/pages` بـ`push_jobs`، ونطاق `push_sentence_rules`، ووصف `get_jobs`.
+- ما انلمس: محرّك أرقام الحملات وMARKETS.

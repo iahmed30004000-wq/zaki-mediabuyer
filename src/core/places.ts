@@ -125,7 +125,7 @@ export interface PlacesCheck {
   /** each refusal as a sentence the owner understands */
   problems: string[];
   /** the same refusals, each with the field it belongs to (so a push can refuse that field alone) */
-  issues: { field: PlaceField; text: string }[];
+  issues: { field: PlaceField; text: string; /** the other field this one is about (a store that is not in the task's countries is also about the countries) */ also?: PlaceField }[];
   /** the cleaned lists (duplicates out, countries upper-cased) */
   countries: string[] | undefined;
   storeKey: string | null | undefined;
@@ -137,8 +137,8 @@ export interface PlacesCheck {
  * countries is refused (the task would say two things at once); a page of another store than the task's is refused. An empty list is allowed (the task is for no country in particular).
  */
 export function checkPlaces(input: PlacesIn, book: PlacesBook): PlacesCheck {
-  const issues: { field: PlaceField; text: string }[] = [];
-  const problem = (field: PlaceField, text: string) => void issues.push({ field, text });
+  const issues: PlacesCheck["issues"] = [];
+  const problem = (field: PlaceField, text: string, also?: PlaceField) => void issues.push({ field, text, ...(also ? { also } : {}) });
   const countries = input.countries ? [...new Set(input.countries.map((c) => c.trim().toUpperCase()).filter(Boolean))] : undefined;
   const pageKeys = input.pageKeys ? [...new Set(input.pageKeys.map((p) => p.trim()).filter(Boolean))] : undefined;
   const storeKey = input.storeKey === undefined ? undefined : input.storeKey === null || input.storeKey.trim() === "" ? null : input.storeKey.trim().toLowerCase();
@@ -150,11 +150,31 @@ export function checkPlaces(input: PlacesIn, book: PlacesBook): PlacesCheck {
   }
   const store = storeKey ? book.stores.find((s) => s.key === storeKey) : undefined;
   if (storeKey && !store) problem("store", `ناقص: المتجر «${storeKey}» — ضيفه من الإعدادات ← متقدّم ← البلدان والمتاجر`);
-  if (store && countries?.length && !countries.includes(store.countryKey)) problem("store", `المتجر «${store.name}» من بلد «${countryName(store.countryKey, book.countries)}» وهاد مش بين بلدان المهمة`);
+  if (store && countries?.length && !countries.includes(store.countryKey)) problem("store", `المتجر «${store.name}» من بلد «${countryName(store.countryKey, book.countries)}» وهاد مش بين بلدان المهمة`, "countries");
   for (const p of pageKeys ?? []) {
     const page = book.pages.find((x) => x.metaId === p);
     if (!page) problem("pages", `ناقص: الصفحة «${p}» مش موجودة — بتنضاف من ربط ميتا أو من الإعدادات ← المنتجات`);
-    else if (store && page.storeKey && page.storeKey !== store.key) problem("pages", `الصفحة «${page.name}» مربوطة بمتجر تاني مش «${store.name}»`);
+    else if (store && page.storeKey && page.storeKey !== store.key) problem("pages", `الصفحة «${page.name}» مربوطة بمتجر تاني مش «${store.name}»`, "store");
   }
   return { problems: issues.map((i) => i.text), issues, countries, storeKey, pageKeys };
+}
+
+/**
+ * The «country» entries of the rules screen's scope picker: one for every active country and for every country a rule already names (even a switched-off or unknown one). The words say «كل مهام سوريا»; a country that a rule names
+ * and no task works under says so («ما تنطبق على أي مهمة»), so a rule that would be skipped is never hidden.
+ */
+export function countryScopeJobs(countries: readonly CountryRow[], rules: readonly { scope: string; enabled: boolean }[], tasks: readonly { countries?: readonly string[] | null }[]): { key: string; name: string }[] {
+  const named = new Set(rules.flatMap((r) => (/^country:[A-Z]{2}$/.test(r.scope) ? [r.scope.slice(8)] : [])));
+  const codes = [...new Set([...countries.filter((c) => c.active).map((c) => c.key), ...named])];
+  return codes.map((code) => {
+    const none = !tasks.some((t) => (t.countries ?? []).includes(code));
+    return { key: `country:${code}`, name: `كل مهام ${countryName(code, countries)}${named.has(code) && none ? " — ما تنطبق على أي مهمة" : ""}` };
+  });
+}
+
+/**
+ * The field of a save that an issue refuses: the issue's own field when it was sent, else the other field it is about when that was sent, else none (what is already saved is not refused again). When both were sent, the issue's own field is the one.
+ */
+export function refusedField(issue: PlacesCheck["issues"][number], sent: Readonly<Record<PlaceField, boolean>>): PlaceField | null {
+  return sent[issue.field] ? issue.field : issue.also && sent[issue.also] ? issue.also : null;
 }

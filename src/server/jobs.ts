@@ -23,7 +23,7 @@ import { loadJob, nextJobNumber, numberTaken, withNumberLock } from "./job-map";
 import { loadPieceCatalog, type PieceCatalog } from "./lego";
 import { loadBook } from "./topics";
 import { loadPlaces } from "./places";
-import { MAX_PLACES_PER_TASK, checkPlaces, type PlaceField } from "@/core/places";
+import { MAX_PLACES_PER_TASK, checkPlaces, refusedField, type PlaceField } from "@/core/places";
 import { RunRefused, updateWorkflow } from "./workflows";
 import type { Prisma } from "@prisma/client";
 
@@ -237,11 +237,16 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       let pageKeys: string[] | undefined;
       if (j.countries !== undefined || j.store !== undefined || j.pages !== undefined) {
         const checked = checkPlaces({ countries: j.countries ?? existing?.countries ?? [], storeKey: j.store === undefined ? (existing?.storeKey ?? null) : j.store, pageKeys: j.pages ?? existing?.pageKeys ?? [] }, await loadPlaces());
-        const bad = (f: PlaceField) => checked.issues.filter((i) => i.field === f);
-        const refuse = (field: string, f: PlaceField) => rejected.push({ field, error: bad(f).map((i) => i.text).join(" · ") });
-        if (j.countries !== undefined) bad("countries").length ? refuse("countries", "countries") : (countries = checked.countries ?? []);
-        if (j.store !== undefined) bad("store").length ? refuse("store", "store") : (storeKey = checked.storeKey ?? null);
-        if (j.pages !== undefined) bad("pages").length ? refuse("pages", "pages") : (pageKeys = checked.pageKeys ?? []);
+        const sent = { countries: j.countries !== undefined, store: j.store !== undefined, pages: j.pages !== undefined };
+        const refused = new Map<PlaceField, string[]>();
+        for (const i of checked.issues) {
+          const f = refusedField(i, sent);
+          if (f) refused.set(f, [...(refused.get(f) ?? []), i.text]);
+        }
+        const say = (field: string, f: PlaceField) => rejected.push({ field, error: refused.get(f)!.join(" · ") });
+        if (j.countries !== undefined) refused.has("countries") ? say("countries", "countries") : (countries = checked.countries ?? []);
+        if (j.store !== undefined) refused.has("store") ? say("store", "store") : (storeKey = checked.storeKey ?? null);
+        if (j.pages !== undefined) refused.has("pages") ? say("pages", "pages") : (pageKeys = checked.pageKeys ?? []);
       }
       const wanted = {
         name: j.name,

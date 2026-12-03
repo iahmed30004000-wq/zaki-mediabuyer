@@ -26,6 +26,8 @@ import { listOrders } from "@/server/orders";
 import { loadPieceCatalog } from "@/server/lego";
 import { getRules } from "@/server/rules";
 import { listSentenceRules } from "@/server/sentence-rules";
+import { loadPlaces } from "@/server/places";
+import { countryScopeJobs } from "@/core/places";
 
 export const metadata = { title: "القواعد" };
 export const dynamic = "force-dynamic";
@@ -76,11 +78,14 @@ export default async function RulesPage() {
       ? Promise.resolve([])
       : db.workflow.findMany({
           where: { archivedAt: null, mergedInto: null },
-          select: { key: true, name: true },
+          select: { key: true, name: true, countries: true },
           orderBy: { number: "asc" },
           take: 200,
         }),
   ]);
+  // T10 · D174: a rule can be for a whole COUNTRY (its scope is `country:SY`): the picker lists the active countries, and a country rule that no task works under says so — a rule is never skipped without a word
+  const places = demo ? null : await loadPlaces().catch(() => null);
+  const countryScopes = places ? countryScopeJobs(places.countries, sentences, taskRows) : [];
   // the goals (L8): a role without `work.view` sees none; money goals are left out by the loader for a role without `money.view`
   const seesGoals = !!me && can(me.role, "work.view");
   const [goalList, counters] = await Promise.all([seesGoals ? listGoals({ includeOff: owner }).catch(() => []) : Promise.resolve([]), owner ? counterKeys().catch(() => []) : Promise.resolve([])]);
@@ -105,7 +110,7 @@ export default async function RulesPage() {
       <LegoRoot>
         <LegoRulesScreen
           rules={sentences}
-          jobs={taskRows.map((t) => ({ key: t.key, name: t.name }))}
+          jobs={[...taskRows.map((t) => ({ key: t.key, name: t.name })), ...countryScopes]}
           ctx={pieceContext(catalog, Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)])))}
           actors={catalog.actors.map((a) => ({
             key: a.key,

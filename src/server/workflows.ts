@@ -29,7 +29,7 @@ import { loadJob, nextJobNumber, withNumberLock } from "./job-map";
 import { nameKey, topicRows } from "@/core/telegram-topics";
 import { loadBook } from "./topics";
 import { loadPlaces } from "./places";
-import { MAX_PLACES_PER_TASK, checkPlaces } from "@/core/places";
+import { MAX_PLACES_PER_TASK, checkPlaces, refusedField } from "@/core/places";
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
@@ -509,7 +509,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   if (patch.countries !== undefined || patch.storeKey !== undefined || patch.pageKeys !== undefined) {
     const [book, cur] = await Promise.all([loadPlaces(), db.workflow.findUnique({ where: { key }, select: { countries: true, storeKey: true, pageKeys: true } })]);
     const checked = checkPlaces({ countries: patch.countries ?? cur?.countries ?? [], storeKey: patch.storeKey === undefined ? (cur?.storeKey ?? null) : patch.storeKey, pageKeys: patch.pageKeys ?? cur?.pageKeys ?? [] }, book);
-    const mine = checked.issues.filter((i) => (i.field === "countries" && patch.countries !== undefined) || (i.field === "store" && patch.storeKey !== undefined) || (i.field === "pages" && patch.pageKeys !== undefined));
+    const sent = { countries: patch.countries !== undefined, store: patch.storeKey !== undefined, pages: patch.pageKeys !== undefined };
+    const mine = checked.issues.filter((i) => refusedField(i, sent) !== null);
     if (mine.length) throw new RunRefused(mine[0]!.text);
     patch = { ...patch, ...(patch.countries !== undefined ? { countries: checked.countries ?? [] } : {}), ...(patch.storeKey !== undefined ? { storeKey: checked.storeKey ?? null } : {}), ...(patch.pageKeys !== undefined ? { pageKeys: checked.pageKeys ?? [] } : {}) };
   }

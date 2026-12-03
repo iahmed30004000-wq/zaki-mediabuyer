@@ -243,10 +243,13 @@ export interface AllView {
   merged: MergedLine[];
 }
 
-export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: string | null; taskKeys?: string[] | null; duplicates?: number } = {}): Promise<AllView> {
+export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: string | null; taskKeys?: string[] | null; duplicates?: number; /** T10 · D174: only the jobs that work in this country (a person's task has no country, so it is left out) */ country?: string | null } = {}): Promise<AllView> {
   const now = opts.now ?? new Date();
   const names = await directoryNames().catch(() => ({}) as Names);
-  const jobs = await readJobs();
+  const read = await readJobs();
+  // T10 · D174: the country filter — the jobs that name this country; a person's task has none, so it is not listed under a country
+  const inCountry = opts.country && !read.demo ? new Set((await db.workflow.findMany({ where: { countries: { has: opts.country } }, select: { key: true } })).map((w) => w.key)) : null;
+  const jobs = inCountry ? { ...read, jobs: read.jobs.filter((j) => inCountry.has(j.key)) } : read;
   const last = new Map<string, Pick<ViewRun, "status" | "nodeStates">>();
   const newestAt = new Map<string, number>();
   let tasks: ViewTask[] = [];
@@ -262,7 +265,7 @@ export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: s
         last.set(key, { status: r.status, nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} });
       }
     }
-    const rows = await db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 300 });
+    const rows = inCountry ? [] : await db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 300 });
     tasks = rows.map(asTask);
   }
   const groups = buildAll({ jobs: jobs.jobs, last, tasks, names, now, filter: { kind: opts.kind ?? null, who: opts.who ?? null } });
