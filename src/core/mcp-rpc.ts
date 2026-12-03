@@ -86,11 +86,45 @@ function validationText(e: { issues: { path: readonly PropertyKey[]; message: st
   return "المدخلات مش صحيحة: " + e.issues.slice(0, 8).map((i) => `${i.path.map(String).join(".") || "(الأساس)"} — ${i.message}`).join(" · ");
 }
 
+/**
+ * A client may keep the tool's schema it saw at the start of a long session, or send a flag the way a form does: `"true"` / `"false"` as text. Where (and only where) the tool asks for a boolean and got exactly that word, the
+ * word is read as the boolean — a text field that holds the word «true» is never touched, and the schema the tool publishes does not change.
+ */
+export function parseLenient(schema: ZodTypeAny, input: unknown) {
+  let value: unknown = input;
+  for (let pass = 0; pass < 6; pass++) {
+    const r = schema.safeParse(value);
+    if (r.success) return r;
+    const fixes = r.error.issues.filter((i) => i.code === "invalid_type" && (i as { expected?: string }).expected === "boolean");
+    let changed = false;
+    for (const i of fixes) {
+      const path = i.path;
+      if (!path.length) continue;
+      let parent: unknown = value;
+      for (const k of path.slice(0, -1)) parent = (parent as Record<PropertyKey, unknown> | undefined)?.[k];
+      const last = path[path.length - 1]!;
+      if (!parent || typeof parent !== "object") continue;
+      const cur = (parent as Record<PropertyKey, unknown>)[last];
+      if (typeof cur !== "string") continue;
+      const word = cur.trim().toLowerCase();
+      if (word !== "true" && word !== "false") continue;
+      // never mutate the caller's object: copy the way down to the field
+      if (!changed) value = structuredClone(value);
+      let p2: unknown = value;
+      for (const k of path.slice(0, -1)) p2 = (p2 as Record<PropertyKey, unknown>)[k];
+      (p2 as Record<PropertyKey, unknown>)[last] = word === "true";
+      changed = true;
+    }
+    if (!changed) return r;
+  }
+  return schema.safeParse(value);
+}
+
 async function callTool<Ctx>(tools: ToolDef<Ctx>[], params: unknown, ctx: Ctx) {
   const p = (params ?? {}) as { name?: unknown; arguments?: unknown };
   const tool = tools.find((t) => t.name === p.name);
   if (!tool) return { unknown: true as const };
-  const parsed = tool.input.safeParse(p.arguments ?? {});
+  const parsed = parseLenient(tool.input, p.arguments ?? {});
   if (!parsed.success) return { result: { content: [{ type: "text", text: validationText(parsed.error) }], isError: true } };
   try {
     const r = await tool.run(parsed.data, ctx);

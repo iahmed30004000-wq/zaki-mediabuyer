@@ -191,3 +191,16 @@ describe("FILL_FORMAT.md", () => {
     expect(wf("weekly-report-example").rules).toContain("بلا أي بيانات زبائن");
   });
 });
+
+describe("a push with no branches leaves the steps as they are", () => {
+  it("sheet fields only: the old steps stay on, none is marked gone, the version does not move", async () => {
+    await push([J("jb-keep", { branches: [{ id: "s1", label: "اقرا" }, { id: "s2", label: "بلّغ" }] })]);
+    const before = JSON.stringify(wf("jb-keep").graph);
+    const v = wf("jb-keep").version;
+    const r = await push([J("jb-keep", { rules: "قاعدة", expected_min: 12 })]);
+    expect(r.jobs[0]).toMatchObject({ ok: true });
+    expect(JSON.stringify(wf("jb-keep").graph)).toBe(before);
+    expect(wf("jb-keep").version).toBe(v);
+    expect(wf("jb-keep")).toMatchObject({ rules: "قاعدة", expectedMin: 12 });
+  });
+});
