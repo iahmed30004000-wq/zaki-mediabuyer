@@ -18,7 +18,6 @@ import { currentCaller } from "@/server/auth";
 import { lastStockAlert, latestMetric, loadOpsRules, loadTeam, metricSeries, type TeamData, type TeamRow } from "@/server/ops";
 import { listOrders } from "@/server/orders";
 import { OpsRulesForm } from "./ops-rules-form";
-import { MarketSwitcher } from "@/components/numbers/market-switcher";
 
 const pctText = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const num = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
@@ -140,7 +139,6 @@ export async function StockPage({ market = null }: { market?: string | null } = 
   const [rows, alert, facts] = await Promise.all([stockRows(market), lastStockAlert(), loadSourceFacts()]);
   return (
     <div className="space-y-4">
-      <MarketSwitcher market={market} />
       {rows.length && !facts.stockFresh ? <p className="rounded-card border border-warn/45 bg-warn/[0.06] p-3 text-base text-fg">قراءة المخزون أقدم من 24 ساعة: الأيام اللي بتكفي تقدير لحد ما Claude يبعت قراءة جديدة.</p> : null}
       <StockTable rows={rows.sort((a, b) => (a.cover ?? 9e9) - (b.cover ?? 9e9))} />
       {alert ? <p className="text-sm text-fg-muted">آخر تنبيه مخزون: <span className="font-semibold text-fg">{alert.title}</span></p> : null}

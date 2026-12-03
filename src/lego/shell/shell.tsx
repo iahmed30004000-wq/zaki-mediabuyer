@@ -14,7 +14,7 @@ import "./shell.css";
  * (each is `position:fixed`; see shell.css for why the page is not inside `.lego`). The page (`children`) sits beside it in a plain column; a mockup screen brings its own `<LegoRoot>`, a page of the site's own keeps
  * its look. `data` is what the layout read about the person; `stop` is the site's full-stop button (its two confirmations are the site's own; only the button is dressed here); `banner` is whatever the layout wants at the top of the page (the demo line, only when the site is on the demo data).
  */
-export function LegoShell({ data, stop, banner, children }: { data: ShellData; stop?: ReactNode; banner?: ReactNode; children: ReactNode }) {
+export function LegoShell({ data, stop, country, banner, children }: { data: ShellData; stop?: ReactNode; /** T11: the country switcher of the whole site */ country?: ReactNode; banner?: ReactNode; children: ReactNode }) {
   return (
     <LegoToastScope>
       <div className="shl">
@@ -22,7 +22,7 @@ export function LegoShell({ data, stop, banner, children }: { data: ShellData; s
           <ShellDataProvider value={data}>
             <ShellUiProvider>
               <LegoSidebar />
-              <LegoTopBar stop={stop} />
+              <LegoTopBar stop={stop} country={country} />
               <LegoBottomNav />
               <ShellPanels />
             </ShellUiProvider>

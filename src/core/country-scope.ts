@@ -1,0 +1,115 @@
+/**
+ * ONE COUNTRY AT A TIME (T11 · D178) — pure. «كل بلد بدي أنفصل فيه لحاله عشان ما تختلط علي»: the site shows one country (or «عام») at a time. A task, a rule or a goal belongs to ONE country, or to «عام» (all), or it is not placed yet
+ * and waits in the list «بدها تحديد بلد» — it is never shown under a country by a guess, and never silently dropped.
+ *
+ *   placement   country X · general («عام», written `all`) · unset (nothing written, or two countries — an old task that says both is left as it is, not split)
+ *   the choice  `?country=` in the address, else the last one (cookie `mb_country`), else Syria; «عام» is a choice too. The old `?market=` of the numbers is the same thing (a market code is a country code).
+ *
+ * Nothing here reads a database or a cookie: the callers give the values. It changes NO run-time behaviour: a rule of «all» still applies to every task whatever country is chosen (the choice only filters what is SHOWN).
+ */
+
+/** «عام»: the word the data uses (a task's `countries: ["all"]`, a rule's `all`) and the name the screens show. */
+export const GENERAL = "all";
+export const GENERAL_WORDS = "عام";
+/** The country the site opens on the first time. */
+export const DEFAULT_COUNTRY = "SY";
+export const COUNTRY_COOKIE = "mb_country";
+/** A year, in seconds. */
+export const COUNTRY_COOKIE_AGE = 31_536_000;
+
+const CODE = /^[A-Z]{2}$/;
+
+/** `sy ` → `SY`; «all» (any case) → `all`; anything else is no choice (null). */
+export function normalizeChoice(v: string | null | undefined): string | null {
+  const t = (v ?? "").trim();
+  if (!t) return null;
+  if (t.toLowerCase() === GENERAL) return GENERAL;
+  const u = t.toUpperCase();
+  return CODE.test(u) ? u : null;
+}
+
+export type Placement = { kind: "country"; key: string } | { kind: "general" } | { kind: "unset"; why: "empty" | "many" };
+
+/** Where a task (its `countries` list) belongs: one country, «عام», or nowhere yet (nothing written, or two or more — never guessed, never split). */
+export function placementOf(countries: readonly string[] | null | undefined): Placement {
+  const list = [...new Set((countries ?? []).map(normalizeChoice).filter((c): c is string => c !== null))];
+  if (!list.length) return { kind: "unset", why: "empty" };
+  if (list.length > 1) return { kind: "unset", why: "many" };
+  return list[0] === GENERAL ? { kind: "general" } : { kind: "country", key: list[0]! };
+}
+
+/**
+ * Where a rule (its scope) belongs: `all` is «عام», `country:XX` is that country, and a task key belongs where its task does (`task`: the placement of that task; none known = not placed).
+ */
+export function placementOfScope(scope: string, task?: Placement | null): Placement {
+  if (scope === "all") return { kind: "general" };
+  const m = /^country:([A-Z]{2})$/.exec(scope);
+  if (m) return { kind: "country", key: m[1]! };
+  return task ?? { kind: "unset", why: "empty" };
+}
+
+/** Does something placed here show under the chosen country? A country shows only its own, «عام» only what is written «عام»; what is not placed shows under none (it has its own list). */
+export function showsIn(p: Placement, choice: string): boolean {
+  if (p.kind === "unset") return false;
+  return p.kind === "general" ? choice === GENERAL : choice === p.key;
+}
+
+export const needsCountry = (p: Placement): boolean => p.kind === "unset";
+
+/** The rows that show under the choice, and how many are waiting for a country (the strip on every filtered screen). */
+export function splitByCountry<T>(rows: readonly T[], placementOfRow: (r: T) => Placement, choice: string): { shown: T[]; unplaced: T[] } {
+  const shown: T[] = [];
+  const unplaced: T[] = [];
+  for (const r of rows) {
+    const p = placementOfRow(r);
+    if (needsCountry(p)) unplaced.push(r);
+    else if (showsIn(p, choice)) shown.push(r);
+  }
+  return { shown, unplaced };
+}
+
+/** The sentence that refuses two countries on one task / rule / goal; null when it is one country, «عام», or nothing yet (an empty list is allowed: the thing waits in «بدها تحديد بلد»). */
+export function singleCountryRefusal(countries: readonly string[] | null | undefined): string | null {
+  const list = [...new Set((countries ?? []).map((c) => normalizeChoice(c) ?? c.trim()).filter(Boolean))];
+  if (list.length <= 1) return null;
+  return "بلد واحد بس لكل مهمة: اختار بلد واحد أو «عام». المهمة اللي بدها تشتغل ببلدين بتنعمل مهمتين، كل وحدة ببلدها";
+}
+
+export interface CountryOption {
+  key: string;
+  label: string;
+}
+
+/** The choices of the switcher: the active countries of the settings, then «عام». */
+export function countryOptions(countries: readonly { key: string; nameAr: string; active: boolean }[]): CountryOption[] {
+  return [...countries.filter((c) => c.active).map((c) => ({ key: c.key, label: c.nameAr })), { key: GENERAL, label: GENERAL_WORDS }];
+}
+
+/**
+ * The country the site shows now: the address (`?country=`, or the old `?market=` of the numbers) beats the last choice (the cookie), which beats Syria. Only a choice the site offers counts (an active country, or «عام»);
+ * a choice it does not offer is passed over to the next one — a stale cookie never leaves the screen on a country that is off.
+ */
+export function chooseCountry(input: { country?: string | null; market?: string | null; cookie?: string | null }, options: readonly CountryOption[]): string {
+  const offered = new Set(options.map((o) => o.key));
+  for (const v of [input.country, input.market, input.cookie]) {
+    const c = normalizeChoice(v);
+    if (c && offered.has(c)) return c;
+  }
+  if (offered.has(DEFAULT_COUNTRY)) return DEFAULT_COUNTRY;
+  return options[0]?.key ?? GENERAL;
+}
+
+/** The market the numbers read for a choice: «عام» is every market (null), a country is its own market. */
+export const marketOfChoice = (choice: string): string | null => (choice === GENERAL ? null : choice);
+
+/** The word of a country on a screen: «عام» for the general, the Arabic name for a known country, the code for one the site has no name for. */
+export const countryLabel = (key: string, options: readonly CountryOption[]): string => (key === GENERAL ? GENERAL_WORDS : (options.find((o) => o.key === key)?.label ?? key));
+
+/** A screen's query with the chosen country kept on it (the old `market` is dropped: it is the same thing). */
+export function withCountry(query: string, choice: string | null | undefined): string {
+  const q = new URLSearchParams(query);
+  q.delete("market");
+  q.delete("country");
+  if (choice) q.set("country", choice);
+  return q.toString();
+}

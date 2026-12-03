@@ -28,7 +28,7 @@ export function useClock(): { day: string; time: string } | null {
  * and «⋯» (search · the assistant · صاحي/نايم · what this page is · the settings · sign out). Under the name: the one question of the place, or — on the three screens that carry their own big title —
  * the day and the time.
  */
-export function LegoTopBar({ stop }: { stop?: ReactNode }) {
+export function LegoTopBar({ stop, country }: { stop?: ReactNode; country?: ReactNode }) {
   const place = useCurrentPlace();
   const pathname = usePathname() ?? "/";
   const { unread } = useBell();
@@ -60,6 +60,7 @@ export function LegoTopBar({ stop }: { stop?: ReactNode }) {
           </div>
         </div>
         <div className="shl-acts">
+          {country ? <span className="shl-country">{country}</span> : null}
           {stop ? <span className="shl-stop">{stop}</span> : null}
           <button type="button" className="ib" aria-label={unread ? `الإشعارات — ${unread} ما انقرت` : "الإشعارات"} onClick={() => ui.open("bell")}>
             <Icon n="bell" />

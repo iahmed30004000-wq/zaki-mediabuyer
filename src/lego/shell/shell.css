@@ -23,6 +23,8 @@ html.dark .shl,html[data-theme="dark"] .shl{background:#0D0F17}
 .lego .shl-acts .ib{position:relative;box-shadow:0 3px 0 var(--lip),inset 0 0 0 2px var(--line)}
 .lego .shl-acts .ib:active{transform:translateY(2px);box-shadow:0 1px 0 var(--lip),inset 0 0 0 2px var(--line)}
 /* the full stop is the site's own component (its two confirmations); only its button is dressed as the mockup's `.ib`, the danger colour being the mockup's `--bad` */
+.lego .shl-country{display:inline-flex;align-items:center}
+.lego .shl-country select{height:44px;border-radius:15px;font-weight:700}
 .lego .shl-stop button{width:44px;height:44px;border-radius:15px;background:var(--paper);color:var(--bad);display:grid;place-items:center;font-size:19px;box-shadow:0 3px 0 var(--lip),inset 0 0 0 2px var(--line)}
 .lego .shl-stop button:active{transform:translateY(2px)}
 .lego .shl-stop button svg{width:1.2em;height:1.2em}
