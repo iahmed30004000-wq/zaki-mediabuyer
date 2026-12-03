@@ -91,6 +91,8 @@ export interface GoalEditing {
   tasks: [string, string][];
   /** the products a goal can be limited to: `[code, label]` */
   products: [string, string][];
+  /** the countries a goal can be for (T11 · D181): `[code, plain Arabic name]`; each is offered as «كل <البلد>» */
+  countries?: [string, string][];
 }
 
 export interface LegoGoalsX extends LegoGoals {

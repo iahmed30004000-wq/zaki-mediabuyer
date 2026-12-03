@@ -6,6 +6,7 @@ import { OfficeLive } from "./office-live";
 import { LiveRefresh } from "@/components/tasks/live";
 import { can } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
+import { selectedCountry } from "@/server/country";
 import { listGoals } from "@/server/goals";
 import { countInbox, loadInbox } from "@/server/inbox";
 import { loadOffice } from "@/server/office";
@@ -30,7 +31,7 @@ export default async function OfficePage() {
     loadOffice(),
     me ? loadInbox(me, { limit: DECISIONS_READ }).catch(() => []) : Promise.resolve([]),
     me ? countInbox(me).catch(() => 0) : Promise.resolve(0),
-    listGoals().catch(() => []),
+    selectedCountry().then((country) => listGoals({ country })).catch(() => []),
   ]);
   const owner = !!me && !me.demo && can(me.role, "owner_only");
   const world = await loadWorldSnapshot(new Date(), office).catch(() => null);

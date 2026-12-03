@@ -117,7 +117,7 @@ export function GoalStrip({ goals }: { goals: LegoGoals }) {
     if (k === "on")
       return pick({
         title,
-        opts: [{ v: "all", l: "كل المنتجات" }, ...edit.products.map(([v, l]) => ({ v, l }))],
+        opts: [{ v: "all", l: "كل المنتجات (عام)" }, ...(edit.countries ?? []).map(([v, l]) => ({ v: `country:${v}`, l: `كل ${l}` })), ...edit.products.map(([v, l]) => ({ v, l }))],
         cur: g.scope,
         onPick: (v) => void write(`/api/goals/${key}`, "PATCH", { scope: v }),
       });

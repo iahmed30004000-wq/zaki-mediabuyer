@@ -81,6 +81,38 @@ export function splitRulesByCountry<T extends { scope: string }>(rules: readonly
   return splitByCountry(rules, (r) => placementOfScope(r.scope, taskPlaces.get(r.scope) ?? null), choice);
 }
 
+// ───────────── goals and counters (T11 · D181) ─────────────
+
+/** What a goal's scope may be: «عام» (`all`), one country (`country:SY`), or one product / task (its key). */
+export const GOAL_SCOPE_RE = /^(all|country:[A-Z]{2}|[a-z0-9-]{2,60})$/;
+export const GOAL_SCOPE_SENTENCE = "النطاق: «عام» (all) أو منتج أو مهمة وحدة أو بلد واحد (country:SY). الهدف اللي بدو ينطبق ببلدين بينعمل هدفين، كل وحدة ببلدها";
+
+/**
+ * Where a goal belongs: its scope says («عام» / a country); a product's goal takes its product's market (the P11 market line); a task's goal takes its task's country. A key nobody knows, or a product with no market, is not placed.
+ * `productMarkets` and `tasks` are keyed in lower case (the scope is).
+ */
+export function placementOfGoal(scope: string, ctx: { tasks?: ReadonlyMap<string, Placement>; productMarkets?: ReadonlyMap<string, string | null> } = {}): Placement {
+  if (scope === GENERAL) return { kind: "general" };
+  const m = /^country:([A-Z]{2})$/.exec(scope);
+  if (m) return { kind: "country", key: m[1]! };
+  const task = ctx.tasks?.get(scope);
+  if (task) return task;
+  const market = normalizeChoice(ctx.productMarkets?.get(scope.toLowerCase()) ?? null);
+  return market && market !== GENERAL ? { kind: "country", key: market } : { kind: "unset", why: "empty" };
+}
+
+const samePlace = (a: Placement, b: Placement): boolean => a.kind === b.kind && (a.kind !== "country" || (b.kind === "country" && a.key === b.key));
+
+/**
+ * A counter is ONE number a day for ONE key: two goals of different countries (or a country and «عام») cannot count the same key, or their countries would mix. Returns the sentence that refuses it, or null. A goal that is not placed
+ * (an old one on a product with no market) never refuses and is never refused: the old data is not touched.
+ */
+export function counterClash(mine: Placement, others: readonly { counts: string; key: string; placement: Placement }[], counts: string, selfKey?: string): string | null {
+  if (mine.kind === "unset") return null;
+  const other = others.find((g) => g.counts === counts && g.key !== selfKey && g.placement.kind !== "unset" && !samePlace(g.placement, mine));
+  return other ? `العدّاد «${counts}» عند هدف ببلد تاني — كل بلد إله عدّاد لحاله (مثلاً ${counts}-sy و${counts}-jo)، عشان ما تختلط الأرقام` : null;
+}
+
 /** The rows that show under the choice, and how many are waiting for a country (the strip on every filtered screen). */
 export function splitByCountry<T>(rows: readonly T[], placementOfRow: (r: T) => Placement, choice: string): { shown: T[]; unplaced: T[] } {
   const shown: T[] = [];

@@ -25,6 +25,7 @@ import type { GoalView } from "@/server/goals";
 import type { RuleView } from "@/server/sentence-rules";
 import { BREAK_ACTIONS, RULE_SHAPES, lineFromTemplate, type Line, type PieceContext, type RuleShape as SiteShape, type SlotSpec } from "@/core/pieces";
 import { caughtToday } from "@/core/rule-catches";
+import { DEFAULT_COUNTRIES, countryName } from "@/core/places";
 import { renderRule, parseWindow, valuesOf } from "@/core/sentence-rules";
 import { IF_BEHIND_AR, PERIOD_AR, elapsedDays, paceLine, type GoalPeriod, type GoalIfBehind, type GoalState } from "@/core/goals";
 import type { RuleCol, RuleShape } from "./types";
@@ -208,7 +209,11 @@ const ST: Record<GoalState, GoalStX> = {
 };
 
 /** The scope word of a goal (`on`): «كل المنتجات» or the product's code. */
-export const scopeWord = (scope: string): string => (scope === "all" ? "كل المنتجات" : scope);
+export const scopeWord = (scope: string): string => {
+  if (scope === "all") return "كل المنتجات";
+  const c = /^country:([A-Z]{2})$/.exec(scope);
+  return c ? `كل ${countryName(c[1]!, DEFAULT_COUNTRIES)}` : scope;
+};
 
 function calcOf(g: GoalView, now: Date): GoalCalcX {
   const r = g.reading;

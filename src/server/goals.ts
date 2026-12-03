@@ -3,6 +3,9 @@
  * the arithmetic is `src/core/goals.ts`. A goal counted in money is seen only with `money.view`. An hourly pass (`evaluateGoals`) says so when a goal is behind — once per goal per day.
  */
 import { z } from "zod";
+import { GENERAL, GOAL_SCOPE_RE, GOAL_SCOPE_SENTENCE, counterClash, placementOf, placementOfGoal, splitByCountry, type Placement } from "@/core/country-scope";
+import { isMarket } from "@/core/markets";
+import { scopeCountry } from "@/core/sentence-rules";
 import { ammanKey } from "@/core/dates";
 import { GOAL_IF_BEHIND, GOAL_PERIODS, isCountable, refusalForData } from "@/core/lego-push";
 import { isMoneyGoal, isSiteNumber, planFor, readGoal, validateGoal, periodBounds, PERIOD_THIS, type GoalReading, type PlanStep } from "@/core/goals";
@@ -22,6 +25,24 @@ import { shapePlan } from "@/core/goal-plan";
 
 export class GoalRefused extends Error {}
 
+/** Where the keys a goal can be scoped to belong (T11 · D181): the tasks' countries and the products' markets, keyed in lower case, and where every goal stands (for the counter check). */
+export async function goalContext(): Promise<{ tasks: Map<string, Placement>; productMarkets: Map<string, string | null>; goals: { key: string; counts: string; placement: Placement }[] }> {
+  const [tasks, products, goals] = await Promise.all([
+    db.workflow.findMany({ select: { key: true, countries: true } }),
+    db.productEconomics.findMany({ select: { productCode: true, market: true } }),
+    db.goal.findMany({ where: { archivedAt: null }, select: { key: true, counts: true, scope: true } }),
+  ]);
+  const ctx = { tasks: new Map(tasks.map((t) => [t.key.toLowerCase(), placementOf(t.countries)])), productMarkets: new Map(products.map((p) => [p.productCode.toLowerCase(), p.market ?? null])) };
+  return { ...ctx, goals: goals.map((g) => ({ key: g.key, counts: g.counts, placement: placementOfGoal(g.scope, ctx) })) };
+}
+
+/** The sentence that refuses a goal whose counter another goal of a different country (or «عام») already counts; null when it is fine. */
+export async function counterClashFor(want: { counts: string; scope: string }, selfKey?: string): Promise<string | null> {
+  if (isSiteNumber(want.counts)) return null;
+  const ctx = await goalContext();
+  return counterClash(placementOfGoal(want.scope, ctx), ctx.goals, want.counts, selfKey);
+}
+
 export const GoalBody = z
   .object({
     name: z.string().trim().min(1).max(80),
@@ -29,7 +50,7 @@ export const GoalBody = z
     unit: z.string().trim().max(20).nullable().optional(),
     target: z.number().positive().max(1e12),
     period: z.enum(GOAL_PERIODS),
-    scope: z.string().trim().regex(/^(all|[a-z0-9-]{2,60})$/).optional(),
+    scope: z.string().trim().regex(GOAL_SCOPE_RE, GOAL_SCOPE_SENTENCE).optional(),
     ifBehind: z.enum(GOAL_IF_BEHIND).optional(),
     ifBehindTask: z.string().trim().regex(/^[a-z0-9-]{2,60}$/).nullable().optional(),
     enabled: z.boolean().optional(),
@@ -90,13 +111,25 @@ export async function reachedFor(rows: readonly Pick<Row, "counts" | "period" | 
       );
     return sets.get(period)!;
   };
+  const byMarket = new Map<string, Promise<{ totals: NumbersSet } | null>>();
+  const loadMarket = (period: string, market: string) => {
+    const k = `${period}|${market}`;
+    if (!byMarket.has(k)) {
+      const b = periodBounds(period as never, today);
+      const to = b.to < today ? b.to : today;
+      byMarket.set(k, loadNumbers({ d: "custom", from: b.from, to, market }, now).then((n) => (n.demo ? null : { totals: n.totals.current })).catch(() => null));
+    }
+    return byMarket.get(k)!;
+  };
   const out: (number | null)[] = [];
   for (const g of rows) {
     const b = periodBounds(g.period as never, today);
     const to = b.to < today ? b.to : today;
     if (isSiteNumber(g.counts)) {
       const s = await load(g.period);
-      const set = !s ? null : g.scope === "all" ? s.totals : (s.byProduct.get(g.scope) ?? null);
+      const c = scopeCountry(g.scope);
+      // T11 · D181: a country's goal reads that market's numbers (a country the numbers have no market for is «—», never every market)
+      const set = c ? (isMarket(c) ? ((await loadMarket(g.period, c))?.totals ?? null) : null) : !s ? null : g.scope === "all" ? s.totals : (s.byProduct.get(g.scope) ?? null);
       const v = set ? set[g.counts as keyof NumbersSet] : null;
       out.push(typeof v === "number" && Number.isFinite(v) ? v : null);
     } else {
@@ -108,11 +141,13 @@ export async function reachedFor(rows: readonly Pick<Row, "counts" | "period" | 
 }
 
 /** The goals that are on, with how far each is. Without `money.view` the goals counted in money are left out (not shown as zero). */
-export async function listGoals(opts: { now?: Date; includeOff?: boolean; money?: boolean } = {}): Promise<GoalView[]> {
+export async function listGoals(opts: { now?: Date; includeOff?: boolean; money?: boolean; /** T11 · D181: only the goals that belong under this country («عام» = scope `all`; a product's goal takes its market) */ country?: string | null; /** only the goals that are not placed (a product with no market, an unknown key) */ unplaced?: boolean } = {}): Promise<GoalView[]> {
   const now = opts.now ?? new Date();
   const money = opts.money ?? (await viewerMayMoney());
   const rows = (await db.goal.findMany({ where: { archivedAt: null, ...(opts.includeOff ? {} : { enabled: true }) }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] })) as unknown as Row[];
-  const seen = rows.filter((r) => money || !isMoneyGoal(r.counts));
+  const ctx = opts.country || opts.unplaced ? await goalContext() : null;
+  const placed = ctx ? splitByCountry(rows, (r) => placementOfGoal(r.scope, ctx), opts.country ?? "") : null;
+  const seen = (placed ? (opts.unplaced ? placed.unplaced : placed.shown) : rows).filter((r) => money || !isMoneyGoal(r.counts));
   const reached = await reachedFor(seen, now);
   return seen.map((r, i) => {
     const target = Number(r.target);
@@ -162,6 +197,8 @@ async function checkBody(b: { name: string; counts: string; target: number; peri
 export async function createGoal(input: GoalBodyT, actor: Actor): Promise<{ key: string }> {
   const ifBehind = input.ifBehind ?? "notify";
   await checkBody({ ...input, ifBehind });
+  const clash = await counterClashFor({ counts: input.counts, scope: input.scope ?? "all" });
+  if (clash) throw new GoalRefused(clash);
   const last = await db.goal.findFirst({ orderBy: { order: "desc" } });
   const key = await freeKey(input.name);
   await db.goal.create({
@@ -186,6 +223,8 @@ export async function updateGoal(key: string, patch: z.infer<typeof GoalPatch>, 
     enabled: patch.enabled ?? before.enabled,
   };
   await checkBody(want);
+  const clash = await counterClashFor({ counts: want.counts, scope: want.scope }, key);
+  if (clash) throw new GoalRefused(clash);
   await db.goal.update({ where: { key }, data: { ...want, ifBehindTask: want.ifBehind === "task" ? want.ifBehindTask : null } });
   await audit(actor, "goal.update", { type: "goal", id: key }, { before: { target: Number(before.target), enabled: before.enabled }, after: { target: want.target, enabled: want.enabled } });
   return true;
@@ -240,10 +279,20 @@ export async function evaluateGoals(now = new Date()): Promise<EvaluateReport> {
 
 // ───────────────────────────── «كيف نوصل؟» ─────────────────────────────
 
+/** How many goals are not placed under any country (T11 · D181): the strip's number. No numbers are read. */
+export async function countUnplacedGoals(): Promise<number> {
+  const ctx = await goalContext();
+  return ctx.goals.filter((g) => g.placement.kind === "unset").length;
+}
+
 /** Counter keys that have a number (what a goal may count besides the site's own numbers). */
-export async function counterKeys(): Promise<string[]> {
+export async function counterKeys(opts: { /** T11 · D181: only the counters that fit this country: one that another country's (or «عام») goal already counts is left out, so the countries never mix */ country?: string | null } = {}): Promise<string[]> {
   const rows = await db.counterDay.findMany({ distinct: ["key"], select: { key: true }, orderBy: { key: "asc" }, take: 100 });
-  return rows.map((r) => r.key);
+  const keys = rows.map((r) => r.key);
+  if (!opts.country) return keys;
+  const ctx = await goalContext();
+  const mine: Placement = opts.country === GENERAL ? { kind: "general" } : { kind: "country", key: opts.country };
+  return keys.filter((k) => counterClash(mine, ctx.goals, k) === null);
 }
 
 /**
