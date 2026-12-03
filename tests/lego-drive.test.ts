@@ -98,10 +98,10 @@ describe("the pieces", () => {
     expect(await ADAPTERS.save!.run(ctx({ sys: "drive", what: "التقارير" }, { items: [{ phone: "0791234567" }] }) as never)).toMatchObject({ ok: false });
     expect(await ADAPTERS.save!.run(ctx({ sys: "drive", what: "غير موجود" }, { items: [{ a: 1 }] }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ما إله رابط") });
     h.linked = false;
-    expect(await ADAPTERS.save!.run(ctx({ sys: "drive", what: "التقارير" }, { items: [{ a: 1 }] }) as never)).toMatchObject({ ok: false, error: "ناقصها ربط: جوجل درايف" });
+    expect(await ADAPTERS.save!.run(ctx({ sys: "drive", what: "التقارير" }, { items: [{ a: 1 }] }) as never)).toMatchObject({ ok: false, error: "ناقص مفتاح: ملف حساب جوجل — حطّه من الربط ← جوجل درايف (Service Account)" });
     const prev = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
     delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
-    expect(adapterMissing("watch", { sys: "drive", what: "x" })).toBe("ناقصها ربط: جوجل درايف");
+    expect(adapterMissing("watch", { sys: "drive", what: "x" })).toBe("ناقص مفتاح: ملف حساب جوجل — حطّه من الربط ← جوجل درايف (Service Account)");
     if (prev) process.env.GOOGLE_SERVICE_ACCOUNT_JSON = prev;
   });
 });

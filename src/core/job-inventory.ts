@@ -4,6 +4,7 @@
  * Nothing here reads a database or the network.
  */
 import type { PlanStep } from "./step-exec";
+import { isMissingText } from "./connected";
 
 export type DoerClass = "site" | "claude" | "muse" | "agent" | "person" | "owner";
 export type HowStep = "site_read" | "site_write" | "site_old" | "queue" | "approval" | "display_only";
@@ -39,11 +40,11 @@ export function inventoryOf(plan: readonly PlanStep[], names: (key: string) => s
       const write = s.adapter ? !READERS.has(s.adapter) : true;
       return { ...base, doerName: "الموقع", how: s.adapter ? (write ? "site_write" : "site_read") : "site_old", fromSite: true, missing: null };
     }
-    const missing = s.reason?.startsWith("ناقص مفتاح") || /الصلاحية مش خضراء|الموقع لسا ما بينفّذ/.test(s.reason ?? "") ? s.reason! : null;
+    const missing = isMissingText(s.reason) || /الصلاحية مش خضراء|الموقع لسا ما بينفّذ/.test(s.reason ?? "") ? s.reason! : null;
     if (doer === "owner") return { ...base, doerName: "المالك", how: "approval", fromSite: false, missing };
     const who = s.assignee ? names(s.assignee) : doer === "claude" ? "Claude" : "—";
     // a step for an agent or a person is words the site hands over: it displays it and waits for the return
-    return { ...base, doerName: who, how: missing && !s.reason?.startsWith("ناقص مفتاح") ? "display_only" : "queue", fromSite: false, missing };
+    return { ...base, doerName: who, how: missing && !isMissingText(s.reason) ? "display_only" : "queue", fromSite: false, missing };
   });
 }
 
