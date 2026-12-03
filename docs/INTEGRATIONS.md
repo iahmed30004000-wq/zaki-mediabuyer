@@ -149,7 +149,7 @@ Registry = truth: `CreativeAsset(crCode, md5, source, sourceRef=VP id, driveFile
 
 ### 4.5 Meta
 
-- Media Buyer: System User token (`ads_read` now; `ads_management` only for the test account), API **v24.0**. Replies: classic Login + page tokens (graph v21). The OMS: ad-account tokens for spend sync (encrypted). Three independent credentials; if the OMS also syncs spend, **two systems read the same ad account — that is fine (read), but only Media Buyer may write**.
+- Media Buyer: System User token (`ads_read` now; `ads_management` only for the test account), API **v27.0 by default** (the list of accepted versions: `src/core/meta-versions.ts`, D159; v24.0 expired 6/10/2026). Replies: classic Login + page tokens (graph v21). The OMS: ad-account tokens for spend sync (encrypted). Three independent credentials; if the OMS also syncs spend, **two systems read the same ad account — that is fine (read), but only Media Buyer may write**.
 - To get `ad_id` / `adset_id` on web orders (4.1 item 5) the ads need **URL parameters**: `ad_id={{ad.id}}&adset_id={{adset.id}}&campaign_id={{campaign.id}}`. Media Buyer's launch builder must add them when it creates ads. **VERIFY against the Meta Marketing API docs for v24.0 before writing the field** (CLAUDE.md: no guessing endpoints/fields).
 
 ## 5. Go-live order for these links (owner does the credentials, in Coolify only)

@@ -27,15 +27,13 @@ type Rows = Record<string, any>[];
 const rows = (name: string): Rows => (h.db as unknown as Record<string, { rows: Rows }>)[name]!.rows;
 const OLD = new Date(Date.UTC(2026, 10, 1));
 const Z = (hh: number, mm = 0) => new Date(Date.UTC(2026, 10, 22, hh, mm));
-/** the sender: records every message, never goes out */
+/** the sender: T9 · D168 — a problem goes to its Telegram topic (tests/t9-topics-feed.test.ts), never to the owner's own chat; what the sender itself still carries is the phone. Pretend phone: records every push, never goes out */
+const pushed = vi.hoisted(() => ({ list: [] as string[] }));
+vi.mock("@/adapters/fcm", async (orig) => ({ ...(await orig<typeof import("@/adapters/fcm")>()), sendFcm: async (_c: unknown, _d: unknown, m: { title: string; body: string }) => { pushed.list.push(`${m.title}\n${m.body}`); return { ok: true }; } }));
 function pretendTelegram() {
-  const sent: string[] = [];
-  const fetchImpl = (async (url: string, init: RequestInit) => {
-    expect(String(url)).toContain("api.telegram.org"); // it is the only door, and it is the stub's
-    sent.push(JSON.parse(String(init.body)).text);
-    return new Response("{}", { status: 200 });
-  }) as unknown as typeof fetch;
-  return { sent, deps: { fcm: null, origin: "https://x.test", telegram: { token: "tg-test", chatId: "owner-chat", fetch: fetchImpl } } };
+  pushed.list.length = 0;
+  rows("pushDevice").push({ id: "d-phone", userId: "u-owner", token: "phone-A-installation-id", kind: "fcm_fid", revokedAt: null });
+  return { sent: pushed.list, deps: { fcm: { projectId: "p", account: { client_email: "svc@p.iam.gserviceaccount.com", private_key: "x" } } as never, origin: "https://x.test", telegram: null } };
 }
 async function addJob(key: string, extra: Record<string, unknown> = {}) {
   return h.db.workflow.create({ data: { ...jobRow(key, ["read", "judge"]), schedule: "0 10 * * *", createdAt: OLD, ...extra } });

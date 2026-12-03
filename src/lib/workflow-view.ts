@@ -52,6 +52,12 @@ export async function loadWorkflowCards(now = new Date()): Promise<{ cards: Work
       ownerEdited: [],
       notifyOn: ["missed", "stuck", "failed"],
       recipe: null,
+      rules: null,
+      expectedMin: null,
+      resultTopic: null,
+      countries: [],
+      storeKey: null,
+      pageKeys: [],
     })),
   };
 }

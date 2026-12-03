@@ -1,9 +1,9 @@
 /**
  * One map of jobs (docs/rebuild-v6/01-model.md §12, W-23 · U-03): the pairs that look like one job twice, the merge itself (runs move, refs that clash take a
- * suffix, the dropped job is put away and leads to the one that kept it), and the one-time renumbering.
+ * suffix, the dropped job is put away and leads to the one that kept it), and the numbers that never move (T6 · D156).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { followMerged, findNameClash, mergedRef, nextNumber, normalizeName, renumberOrder, suggestDuplicates, type MapJob } from "@/core/job-map";
+import { followMerged, findNameClash, mergedLines, mergedRef, mergedWord, nextNumber, normalizeName, suggestDuplicates, type MapJob } from "@/core/job-map";
 import { jobRow } from "./helpers/fake-db";
 
 const h = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import("./helpers/fake-db").makeFakeDb> }));
@@ -16,7 +16,7 @@ vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
 vi.mock("@/server/env", () => ({ appOrigin: () => "https://x.test", omsLinked: () => false }));
 vi.mock("@/adapters/telegram", () => ({ sendTelegram: async () => undefined, telegramFromEnv: () => null }));
 
-import { MergeRefused, listDuplicates, loadJob, mergeJobs, renumberJobs } from "@/server/job-map";
+import { MergeRefused, listDuplicates, loadJob, mergeJobs, nextJobNumber, numberTaken } from "@/server/job-map";
 import { logRun } from "@/server/workflows";
 import { requestRun } from "@/server/handoffs";
 
@@ -99,17 +99,27 @@ describe("suggestDuplicates — the pairs the owner decides on", () => {
   });
 });
 
-describe("renumberOrder — 1…N by domain, then the old number, then the name", () => {
-  it("orders by domain (ads before ops), then the old number (none goes last), then the name", () => {
-    const out = renumberOrder([
-      { key: "o2", name: "ب", number: 3, domain: "ops" },
-      { key: "a1", name: "ج", number: 7, domain: "ads" },
-      { key: "a0", name: "أ", number: 7, domain: "ads" },
-      { key: "an", name: "ز", number: null, domain: "ads" },
-      { key: "o1", name: "أ", number: 1, domain: "ops" },
+describe("«مدموجة بـ#X» — pure", () => {
+  const map = [
+    { key: "a", number: 1, name: "الفحص اليومي", mergedInto: null },
+    { key: "b", number: 5, name: "الفحص اليومي", mergedInto: "a" },
+    { key: "c", number: 6, name: "ثالثة", mergedInto: "b" },
+    { key: "d", number: 7, name: "تايهة", mergedInto: "ghost" },
+    { key: "e", number: null, name: "بلا رقم", mergedInto: "a" },
+  ];
+
+  it("the word is the number of the job it joined — or its name when it has none", () => {
+    expect(mergedWord({ number: 7, name: "x" })).toBe("مدموجة بـ#7");
+    expect(mergedWord({ number: null, name: "الفحص" })).toBe("مدموجة بـ«الفحص»");
+  });
+
+  it("every merged job keeps its own number and leads to the job at the end of the chain; one whose target is gone is left out", () => {
+    const out = mergedLines(map);
+    expect(out.map((m) => [m.key, m.number, m.intoKey, m.word])).toEqual([
+      ["b", 5, "a", "مدموجة بـ#1"],
+      ["c", 6, "a", "مدموجة بـ#1"],
+      ["e", null, "a", "مدموجة بـ#1"],
     ]);
-    expect([...out.entries()].sort((x, y) => x[1] - y[1]).map(([k]) => k)).toEqual(["a0", "a1", "an", "o1", "o2"]);
-    expect([...out.values()].sort((x, y) => x - y)).toEqual([1, 2, 3, 4, 5]);
   });
 });
 
@@ -164,13 +174,13 @@ describe("the server side", () => {
     expect(out).toEqual([{ keep: "drop", drop: "keep", reasons: ["name", "steps"] }]);
   });
 
-  it("renumbers 1…N over the jobs that are not put away, and says how many changed", async () => {
-    await h.db.workflow.create({ data: jobRow("ops1", ["a"], { number: 40, domain: "ops", name: "ز" }) });
-    await h.db.workflow.create({ data: jobRow("gone", ["a"], { number: 41, archivedAt: NOW, name: "م" }) });
-    const r = await renumberJobs(owner);
-    expect(r).toEqual({ changed: 1, total: 3 });
-    expect(rows("workflow").filter((w) => !w.archivedAt).map((w) => [w.key, w.number]).sort()).toEqual([["drop", 2], ["keep", 1], ["ops1", 3]]);
-    expect(rows("workflow").find((w) => w.key === "gone")!.number).toBe(41);
-    expect(await renumberJobs(owner)).toEqual({ changed: 0, total: 3 });
+  it("a number is never handed again: the one of a merged or put-away job still counts as given", async () => {
+    await h.db.workflow.create({ data: jobRow("top", ["a"], { number: 9, archivedAt: NOW, name: "م" }) });
+    expect(await nextJobNumber()).toBe(10);
+    expect(await numberTaken(9, null)).toBe(true);
+    expect(await numberTaken(9, "top")).toBe(false);
+    await mergeJobs("keep", "drop", owner, NOW);
+    expect(await numberTaken(2, null)).toBe(true);
+    expect(await nextJobNumber()).toBe(10);
   });
 });

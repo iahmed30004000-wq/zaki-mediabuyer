@@ -35,9 +35,9 @@ export async function deleteWorkflowPermanently(key: string, actor: Actor): Prom
   return { key: row.key, name: row.name };
 }
 
-/** Every archived task, for good. A task that is going right now is left (and counted), the rest go. */
+/** Every archived task, for good. A task that is going right now is left (and counted), the rest go. A task that was MERGED into another is not archived work: it stays, with its number, so its old key still leads to the one that kept it (T6 · D156). */
 export async function purgeArchived(actor: Actor): Promise<{ deleted: number; skipped: number }> {
-  const rows = await db.workflow.findMany({ where: { archivedAt: { not: null } } });
+  const rows = await db.workflow.findMany({ where: { archivedAt: { not: null }, mergedInto: null } });
   let deleted = 0;
   let skipped = 0;
   for (const row of rows) {

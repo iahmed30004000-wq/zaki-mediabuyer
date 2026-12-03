@@ -1,6 +1,10 @@
 import { ModeSwitch } from "@/components/home/mode-switch";
 import { ModeSettings } from "@/components/settings/mode-settings";
 import { NotificationsPanel } from "@/components/settings/notifications-panel";
+import { FoldCard } from "@/components/settings/fold-card";
+import { TelegramTopicsPanel } from "@/components/settings/telegram-topics-panel";
+import { topicRows } from "@/core/telegram-topics";
+import { lastDeliveries, loadBook } from "@/server/topics";
 import { firebaseMissing } from "@/adapters/fcm";
 import { agoWords } from "@/core/bell";
 import { isDemo } from "@/core/readiness";
@@ -15,7 +19,7 @@ export const metadata = { title: "الإشعارات" };
 export const dynamic = "force-dynamic";
 
 /**
- * الإعدادات ← الإشعارات (docs/rebuild-v6/05-notify.md §4): what rings, what is silent and what stays in the bell — per kind of notice; this phone and the other phones with «شيله»; a test;
+ * الإعدادات ← الإشعارات (docs/rebuild-v6/05-notify.md §4; and, from T9 · D168, «تيليجرام: وين بتروح كل رسالة» — the numbers of the groups and topics): what rings, what is silent and what stays in the bell — per kind of notice; this phone and the other phones with «شيله»; a test;
  * and the awake / asleep switch with its schedule (moved here from «القواعد»). With Firebase not set up it says what is missing and what still works.
  */
 export default async function NotificationsPage() {
@@ -32,6 +36,11 @@ export default async function NotificationsPage() {
     demo ? Promise.resolve([]) : listDevices(me.id),
     demo ? Promise.resolve({ waiting: 0, held: 0, gaveUp: 0 }) : audienceOfUser(me).then((a) => (a ? loadNotifyStatus(a, now) : { waiting: 0, held: 0, gaveUp: 0 })),
   ]);
+  // T9 · D168: where each kind of message goes on Telegram — the owner's alone (the numbers are his to write)
+  const owner = can(me.role, "owner_only") && !me.demo && !demo;
+  const book = owner ? await loadBook() : null;
+  const last = owner ? await lastDeliveries().catch(() => ({})) : {};
+  const rows = book ? topicRows(book) : [];
   return (
     <div className="space-y-4">
       <NotificationsPanel
@@ -44,6 +53,11 @@ export default async function NotificationsPage() {
         gaveUp={status.gaveUp}
         demo={demo}
       />
+      {book ? (
+        <FoldCard id="telegram" title="تيليجرام: وين بتروح كل رسالة" summary={`${rows.filter((t) => t.gap === null).length} من ${rows.length} توبيك جاهز`}>
+          <TelegramTopicsPanel book={book} last={last} nowIso={now.toISOString()} demo={false} />
+        </FoldCard>
+      ) : null}
       {mode && wf ? (
         <section id="mode" className="scroll-mt-24 space-y-3">
           <h2 className="text-base font-extrabold text-fg">صاحي ونايم</h2>

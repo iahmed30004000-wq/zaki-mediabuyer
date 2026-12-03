@@ -20,11 +20,16 @@ import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, Gr
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
+import { MAX_JOB_RULES, StepMinSchema, sheetChangedSteps, sheetMark, sheetOnlyChange, sheetRefusal } from "@/core/job-sheet";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { rememberSlotValues } from "./lego";
 import { emit } from "./events";
 import { loadJob, nextJobNumber, withNumberLock } from "./job-map";
+import { nameKey, topicRows } from "@/core/telegram-topics";
+import { loadBook } from "./topics";
+import { loadPlaces } from "./places";
+import { MAX_PLACES_PER_TASK, checkPlaces, refusedField } from "@/core/places";
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
@@ -296,6 +301,15 @@ export interface WorkflowCard {
   notifyOn: string[];
   /** the job the site itself carries out (docs/rebuild-v6/01-model.md §9), or null */
   recipe: string | null;
+  /** T10 · D169 — the task sheet: the rules special to this task (full text) and the minutes it should take (by hand); null = not written */
+  rules: string | null;
+  expectedMin: number | null;
+  /** T9: the key of the Telegram topic its results go to */
+  resultTopic: string | null;
+  /** T10 · D174 — where the task works: its countries, its store and its pages */
+  countries: string[];
+  storeKey: string | null;
+  pageKeys: string[];
 }
 
 const LIVE_HOURS = 6;
@@ -372,6 +386,12 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       ownerEdited: w.ownerEdited,
       notifyOn: w.notifyOn,
       recipe: w.recipe,
+      rules: w.rules,
+      expectedMin: w.expectedMin,
+      resultTopic: w.resultTopic,
+      countries: w.countries ?? [],
+      storeKey: w.storeKey ?? null,
+      pageKeys: w.pageKeys ?? [],
     };
   });
 }
@@ -403,6 +423,16 @@ export const WorkflowPatch = z
     fallbackKey: z.enum(["claude", "muse", "hermes", "n8n"]).nullable().optional(),
     priority: z.enum(["high", "normal", "low"]).optional(),
     brain: z.enum(["server", "claude_api"]).optional(),
+    /** T9 · D168: the Telegram topic this task's results go to (a topic of the register, by key or name); null takes it off */
+    resultTopic: z.string().trim().min(1).max(60).nullable().optional(),
+    /** T10 · D169 — the task sheet: the rules special to this task, in full (≤8000); null takes them off */
+    rules: z.string().trim().max(MAX_JOB_RULES).nullable().optional(),
+    /** the minutes the whole task should take, by hand; null takes it off */
+    expectedMin: StepMinSchema.nullable().optional(),
+    /** T10 · D174 — where the task works: its countries (codes), its store and its pages (Meta ids); an empty list / null takes it off */
+    countries: z.array(z.string().trim().min(1).max(8)).max(MAX_PLACES_PER_TASK).optional(),
+    storeKey: z.string().trim().min(1).max(40).nullable().optional(),
+    pageKeys: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional(),
     /** «الأيام»; null takes them off and the task runs as its schedule says */
     week: WeekSchema.nullable().optional(),
     graph: GraphSchema.optional(),
@@ -426,7 +456,14 @@ export class WorkflowConflict extends Error {
   }
 }
 
-export const graphTexts = (g: WfGraph) => g.nodes.flatMap((n) => [n.label, n.assignee, n.prompt, n.inputs, n.outputs, n.destination, n.fallback, n.target, n.desc]);
+export const graphTexts = (g: WfGraph) => g.nodes.flatMap((n) => [n.label, n.assignee, n.prompt, n.inputs, n.outputs, n.destination, n.fallback, n.target, n.desc, n.rules, n.resultTo?.name, n.resultTo?.ref]);
+
+/** The names a drawing's sheet uses for people must be in the directory (data): the refusal in Arabic, or null. Only what is written is checked, so an old drawing is never refused. */
+async function sheetPeopleRefusal(graph: WfGraph, actors?: readonly { key: string }[]): Promise<string | null> {
+  if (!graph.nodes.some((n) => n.startedBy?.startsWith("person:") || n.handoffTo)) return null;
+  const rows = actors ?? (await db.actor.findMany({ select: { key: true } }));
+  return sheetRefusal(graph, new Set(rows.map((a) => a.key)));
+}
 
 /**
  * Edits a workflow (or its kill switch). A change to the graph is a new version (a graph that says nothing new is not: saving
@@ -462,8 +499,27 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     if (patch.schedule) throw new RunRefused("المرة الوحدة ما إلها جدول");
   }
   if (patch.schedule && !isValidCron(patch.schedule)) throw new RunRefused("schedule: الجدولة لازم cron من 5 خانات (دقيقة ساعة يوم شهر يوم-بالأسبوع)");
-  const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, ...(patch.graph ? graphTexts(patch.graph) : []), ...(patch.week ? weekTexts(patch.week) : []));
+  // T9 · D168: a result topic is one the register knows (kept by its key); the numbers of the topic are the owner's other screen
+  if (patch.resultTopic) {
+    const row = topicRows(await loadBook()).find((t) => t.key === patch.resultTopic || nameKey(t.name) === nameKey(patch.resultTopic!));
+    if (!row) throw new RunRefused(`«${patch.resultTopic.slice(0, 40)}» مش توبيك معروف — شوف الإعدادات ← الإشعارات ← تيليجرام`);
+    patch = { ...patch, resultTopic: row.key };
+  }
+  // T10 · D174: the countries, the store and the pages are ones the site knows (cleaned: codes upper-cased, no duplicates); anything else is refused with the sentence that says where to add it
+  if (patch.countries !== undefined || patch.storeKey !== undefined || patch.pageKeys !== undefined) {
+    const [book, cur] = await Promise.all([loadPlaces(), db.workflow.findUnique({ where: { key }, select: { countries: true, storeKey: true, pageKeys: true } })]);
+    const checked = checkPlaces({ countries: patch.countries ?? cur?.countries ?? [], storeKey: patch.storeKey === undefined ? (cur?.storeKey ?? null) : patch.storeKey, pageKeys: patch.pageKeys ?? cur?.pageKeys ?? [] }, book);
+    const sent = { countries: patch.countries !== undefined, store: patch.storeKey !== undefined, pages: patch.pageKeys !== undefined };
+    const mine = checked.issues.filter((i) => refusedField(i, sent) !== null);
+    if (mine.length) throw new RunRefused(mine[0]!.text);
+    patch = { ...patch, ...(patch.countries !== undefined ? { countries: checked.countries ?? [] } : {}), ...(patch.storeKey !== undefined ? { storeKey: checked.storeKey ?? null } : {}), ...(patch.pageKeys !== undefined ? { pageKeys: checked.pageKeys ?? [] } : {}) };
+  }
+  const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, patch.rules ?? undefined, ...(patch.graph ? graphTexts(patch.graph) : []), ...(patch.week ? weekTexts(patch.week) : []));
   if (refusal) throw new RunRefused(refusal);
+  if (patch.graph) {
+    const bad = await sheetPeopleRefusal(patch.graph);
+    if (bad) throw new RunRefused(bad);
+  }
   // one of the five executors is in the team from the moment a task is given to it
   const exec = patch.assigneeKey ? executorOf(patch.assigneeKey) : undefined;
   if (exec) await db.actor.createMany({ data: [{ key: exec.key, name: exec.name, kind: "agent", concurrency: exec.concurrency, way: exec.receives === "push" ? "push" : "tools" }], skipDuplicates: true });
@@ -489,6 +545,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
       const prev = GraphSchema.safeParse(before.graph);
       const diff = patch.graph && prev.success ? graphDiff(prev.data, patch.graph) : null;
       const newVersion = !!patch.graph && (!diff || isChanged(diff));
+      // T10: a change only to the task sheet (notes of the steps) is written in place: the version stays, so a passed «جرّب» still counts
+      const sheetOnly = !!patch.graph && !newVersion && prev.success && sheetOnlyChange(prev.data, patch.graph);
       if (newVersion) {
         // the version being replaced is kept, once (a workflow made before versions existed has none)
         await tx.workflowVersion.upsert({
@@ -498,7 +556,9 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
         });
       }
       // what the owner changes by hand is his: a push of the agent's map does not write over it (W-13)
-      const edited = actor.type === "user" ? ownerEditedFields(patch, before) : [];
+      const edited: string[] = actor.type === "user" ? ownerEditedFields(patch, before) : [];
+      // T10: the steps whose sheet the owner changed by hand are his (a push of the agent's map does not write over them)
+      if (actor.type === "user" && patch.graph && prev.success) edited.push(...sheetChangedSteps(prev.data, patch.graph).map(sheetMark));
       const after = await tx.workflow.update({
         where: { key },
         data: {
@@ -521,12 +581,19 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.fallbackKey !== undefined ? { fallbackKey: patch.fallbackKey } : {}),
           ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
           ...(patch.brain !== undefined ? { brain: patch.brain } : {}),
+          ...(patch.resultTopic !== undefined ? { resultTopic: patch.resultTopic } : {}),
+          ...(patch.rules !== undefined ? { rules: patch.rules || null } : {}),
+          ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
+          ...(patch.countries !== undefined ? { countries: patch.countries } : {}),
+          ...(patch.storeKey !== undefined ? { storeKey: patch.storeKey } : {}),
+          ...(patch.pageKeys !== undefined ? { pageKeys: patch.pageKeys } : {}),
           // a change of days is a change of time: nothing before it reads «فاتت»
           ...(patch.week !== undefined ? { week: patch.week === null ? Prisma.DbNull : json(patch.week), ...(JSON.stringify(runDays(patch.week)) !== JSON.stringify(runDays(before.week)) ? { scheduleChangedAt: now } : {}) } : {}),
-          ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : {}),
+          ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : sheetOnly ? { graph: json(patch.graph) } : {}),
           ...(patch.archived === undefined ? {} : { archivedAt: patch.archived ? new Date() : null }),
         },
       });
+      if (sheetOnly) await tx.workflowVersion.updateMany({ where: { workflowId: after.id, version: after.version }, data: { graph: json(patch.graph) } });
       if (newVersion) await tx.workflowVersion.create({ data: { workflowId: after.id, version: after.version, graph: json(patch.graph), note: patch.note ?? (diff ? diffText(diff) : null), createdBy: actor.id ?? actor.type } });
       return { before, after };
     },
@@ -593,6 +660,8 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Prom
     if (input.copy_of || input.template) throw new RunRefused("رسم جاهز أو قالب أو نسخة — واحد منهم بس");
     const bad = refuseIfPrivate(...graphTexts(input.graph), input.note);
     if (bad) throw new RunRefused(bad);
+    const unknown = await sheetPeopleRefusal(input.graph);
+    if (unknown) throw new RunRefused(unknown);
     graph = input.graph;
     note = input.note ?? "مسودة من المساعد";
   } else if (input.copy_of) {

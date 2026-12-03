@@ -1,7 +1,7 @@
 /**
  * TELEGRAM CHAT NUMBERS THE OWNER WRITES ON THE «الربط» SCREEN (T6 · D152), pure. A chat number is a whole number (a group's is negative). They are the chats the bot may TALK WITH
- * besides the owner's (`TELEGRAM_ALLOWED_CHAT_IDS`) — they may only send «اوقف» and the like; anything that spends is still refused (D136). (Hermes' chat and address are not here: the owner removed Hermes, D121.)
- * Nothing here changes where an existing alert goes: the owner's own chat (`TELEGRAM_OWNER_CHAT_ID`) is still the only destination of every alert (`notify-dispatch`, D136).
+ * besides the owner's (`TELEGRAM_ALLOWED_CHAT_IDS`) — they may only send «اوقف» and the like; anything that spends is still refused (D136). (Hermes' own chat is a different key, `TELEGRAM_HERMES_CHAT_ID`, on Hermes' card — D158.)
+ * (T9 · D168 changed this: a notice that has a Telegram topic goes to the topic, never to the owner's own chat; `TELEGRAM_OWNER_CHAT_ID` stays for «اوقف»-style talk and the notices that have no topic.)
  */
 export const MAX_ALLOWED_CHATS = 20;
 const ID = /^-?\d{5,20}$/;

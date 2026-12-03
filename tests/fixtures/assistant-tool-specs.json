@@ -664,6 +664,51 @@
               "otherwise": {
                 "type": "string",
                 "maxLength": 120
+              },
+              "startedBy": {
+                "type": "string",
+                "pattern": "^(claude|muse|site|person:[a-z][a-z0-9_-]{1,31})$"
+              },
+              "handoffTo": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+              },
+              "resultTo": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "telegram_topic",
+                      "ws_card",
+                      "sheet",
+                      "site"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "ref": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "expectedMin": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10080
+              },
+              "rules": {
+                "type": "string",
+                "maxLength": 4000
               }
             },
             "required": [
@@ -835,6 +880,51 @@
             "otherwise": {
               "type": "string",
               "maxLength": 120
+            },
+            "startedBy": {
+              "type": "string",
+              "pattern": "^(claude|muse|site|person:[a-z][a-z0-9_-]{1,31})$"
+            },
+            "handoffTo": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+            },
+            "resultTo": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "telegram_topic",
+                    "ws_card",
+                    "sheet",
+                    "site"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "ref": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "kind",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "expectedMin": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10080
+            },
+            "rules": {
+              "type": "string",
+              "maxLength": 4000
             }
           },
           "required": [
@@ -963,6 +1053,51 @@
             "otherwise": {
               "type": "string",
               "maxLength": 120
+            },
+            "startedBy": {
+              "type": "string",
+              "pattern": "^(claude|muse|site|person:[a-z][a-z0-9_-]{1,31})$"
+            },
+            "handoffTo": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+            },
+            "resultTo": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "telegram_topic",
+                    "ws_card",
+                    "sheet",
+                    "site"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "ref": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "kind",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "expectedMin": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10080
+            },
+            "rules": {
+              "type": "string",
+              "maxLength": 4000
             }
           },
           "additionalProperties": false
@@ -1271,6 +1406,25 @@
               },
               "off": {
                 "type": "boolean"
+              },
+              "sheet": {
+                "type": "object",
+                "properties": {
+                  "startedBy": {
+                    "type": "string",
+                    "pattern": "^(claude|muse|site|person:[a-z][a-z0-9_-]{1,31})$"
+                  },
+                  "handoffTo": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+                  },
+                  "expectedMin": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10080
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "required": [

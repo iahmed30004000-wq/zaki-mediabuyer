@@ -6,12 +6,13 @@
  */
 import { inspectServiceAccount } from "./service-account";
 import { checkExternalModelUrl, checkInternalModelUrl, checkModelName, checkUsdPer1k } from "./model-values";
-import { checkChatList } from "./chat-ids";
+import { checkChatId, checkChatList } from "./chat-ids";
 import { checkApiVersion, checkDatasetId, checkTestCode } from "./meta-values";
+import { DEFAULT_API_VERSION, versionsHint } from "./meta-versions";
 import { checkN8nBase, checkWebhookList } from "./n8n-paths";
 import { checkHostList } from "./web-hosts";
 
-export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin" | "chatids" | "modelurl" | "modelurl_public" | "modelname" | "usd";
+export type FieldKind = "secret" | "file" | "text" | "url" | "hosts" | "version" | "dataset" | "code" | "names" | "origin" | "chatids" | "chatid" | "modelurl" | "modelurl_public" | "modelname" | "usd" | "driveid";
 
 export interface ConnField {
   /** the environment variable it stands for (and the name it is stored under) */
@@ -40,7 +41,7 @@ export const ROWS: readonly ConnRow[] = [
     kind: "external",
     fields: [
       { name: "META_SYSTEM_USER_TOKEN", label: "توكن المستخدم النظامي", kind: "secret", hint: "من Business Settings ← System Users. بيظهر مرة وحدة عند ميتا." },
-      { name: "META_API_VERSION", label: "إصدار ميتا (اختياري)", kind: "version", example: "v24.0", hint: "إذا تركته فاضي الموقع بيستعمل v24.0 (اللي انفحص عليه). بتغيّره بس إذا ميتا طلبت." },
+      { name: "META_API_VERSION", label: "إصدار ميتا (اختياري)", kind: "version", example: DEFAULT_API_VERSION, hint: `${versionsHint()} بتغيّره بس إذا ميتا طلبت.` },
       { name: "META_DATASET_ID", label: "معرّف مجموعة بيانات الأحداث (اختياري)", kind: "dataset", example: "123456789012345", hint: "من مدير الأحداث عند ميتا. إذا تركته فاضي بياخد أول وحدة انسحبت من الحساب. مش سرّ." },
       { name: "CAPI_TEST_EVENT_CODE", label: "كود تجربة الأحداث (اختياري)", kind: "code", example: "TEST12345", hint: "من تبويب «Test Events» عند ميتا. إذا انكتب، كل حدث بينبعت بيطلع بالتجربة بس عند ميتا. مش سرّ." },
     ],
@@ -56,6 +57,8 @@ export const ROWS: readonly ConnRow[] = [
       { name: "DRIVE_PRODUCTS_FOLDER_ID", label: "مجلد «المنتجات» (الوارد)", kind: "text", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345", hint: "معرّف المجلد من رابطه. مش سرّ." },
       { name: "DRIVE_PRODUCTION_FOLDER_ID", label: "مجلد مكتبة الفيديوهات", kind: "text", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345" },
       { name: "DRIVE_STUDIO_FOLDER_ID", label: "مجلد الاستوديو", kind: "text", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345" },
+      { name: "DRIVE_REGISTER_FILE_ID", label: "ملف سجلّك (اختياري)", kind: "driveid", example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345", hint: "معرّف ملف السجل (CSV أو Sheet) من رابطه، إذا اسمه مش الاسم المعتاد. لازم مشارك مع إيميل الحساب. مش سرّ." },
+      { name: "STUDIO_URL_ALLOW", label: "مواقع تنزيل فيديوهات الاستوديو (اختياري)", kind: "hosts", example: "cdn.example.com", hint: "موقع بكل سطر، باسمه الكامل، https بس. إذا كتبت قائمة الموقع بينزّل من هدول بس؛ إذا تركتها فاضية بينزّل من أي موقع عام (أبداً من عنوان داخلي)." },
     ],
     testable: true,
   },
@@ -75,7 +78,7 @@ export const ROWS: readonly ConnRow[] = [
     title: "نظام الردود",
     kind: "internal",
     fields: [
-      { name: "REPLIES_BASE_URL", label: "عنوان نظام الردود", kind: "url", example: "https://replies.example.com" },
+      { name: "REPLIES_BASE_URL", label: "عنوان نظام الردود", kind: "url", example: "https://chat.zakiai.io" },
       { name: "REPLIES_ACCOUNT_ID", label: "رقم الحساب (إذا مش 1)", kind: "text", example: "1", hint: "الرقم اللي بالرابط بعد accounts. إذا تركته فاضي = 1." },
       { name: "REPLIES_TOKEN", label: "توكن المستخدم", kind: "secret", hint: "من Chatwoot ← صورتك ← Profile settings ← Access Token. المستخدم لازم يكون بكل الصناديق، و«مدير» عشان أوقات الرد." },
     ],
@@ -179,6 +182,18 @@ export const ROWS: readonly ConnRow[] = [
     ],
     testable: true,
   },
+  {
+    key: "hermes",
+    title: "هيرمز (طلبات الفيديو)",
+    kind: "internal",
+    fields: [
+      { name: "HERMES_BASE_URL", label: "عنوان هيرمز", kind: "url", example: "https://hermes.example.com", hint: "عنوان هيرمز على سيرفرك. الموقع بيبعت له طلبات الفيديو (هوكات · سيناريو · تيست · تعب) على هالعنوان. https لازم." },
+      { name: "HERMES_TOKEN", label: "مفتاح هيرمز", kind: "secret", hint: "المفتاح اللي هيرمز بيطلبه من الموقع. بينحفظ مشفّر وما بيرجع يظهر." },
+      { name: "TELEGRAM_HERMES_CHAT_ID", label: "رقم محادثة هيرمز بتيليجرام (بديل)", kind: "chatid", example: "-1001234567890", hint: "إذا هيرمز بيستلم طلباته بمحادثة تيليجرام بدل العنوان. محادثة إلو لحاله، مش محادثتك. بيستعمل بوت تيليجرام اللي بالبطاقة اللي فوق." },
+    ],
+    testable: true,
+    note: "هيرمز شغّال على سيرفرك. هالبطاقة بتحفظ بس طريق وصول طلبات الفيديو له، وما بتغيّر وين بتوصل أي تنبيه. «اختبر الربط» بيقرا بس: ما بيبعت طلب ولا رسالة.",
+  },
   { key: "assistant", title: "مفتاح الذكاء الاصطناعي (Claude)", kind: "info", fields: [], testable: false, note: "من «ربط مفتاح Claude» تحت." },
 ];
 
@@ -255,6 +270,10 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
       const r = checkChatList(v);
       return r.ok ? { ok: true, value: r.ids.join(",") } : { ok: false, error: r.error };
     }
+    case "chatid": {
+      const r = checkChatId(v);
+      return r.ok ? { ok: true, value: r.id } : { ok: false, error: r.error };
+    }
     case "modelurl":
       return checkInternalModelUrl(v);
     case "modelurl_public":
@@ -263,6 +282,9 @@ export function checkValue(f: ConnField, raw: unknown): Checked {
       return checkModelName(v);
     case "usd":
       return checkUsdPer1k(v);
+    case "driveid":
+      if (!/^[A-Za-z0-9_-]{10,100}$/.test(v)) return { ok: false, error: "معرّف الملف حروف وأرقام وشرطة بس (الجزء الطويل من رابطه)" };
+      return { ok: true, value: v };
     case "text":
       if (!/^[A-Za-z0-9_.:\/-]{1,128}$/.test(v)) return { ok: false, error: "المعرّف حروف وأرقام ونقطة وشرطة بس" };
       return { ok: true, value: v };

@@ -4,14 +4,16 @@
  */
 import { SET_LABEL_AR } from "@/core/set-labels";
 
-export type Source = "meta" | "truth" | "estimate" | "pushed";
+export type Source = "meta" | "truth" | "estimate" | "pushed" | "hand" | "log";
 
-export const SOURCE_AR: Record<Source, string> = { meta: "ميتا", truth: "حقيقي", estimate: "تقدير", pushed: "من Claude" };
+export const SOURCE_AR: Record<Source, string> = { meta: "ميتا", truth: "حقيقي", estimate: "تقدير", pushed: "من Claude", hand: "مكتوب", log: "من السجل" };
 export const SOURCE_HINT: Record<Source, string> = {
   meta: "من أرقام ميتا نفسها — للتشغيل اللحظي وقواعد الأمان بس.",
   truth: "من الـ OMS: طلبات حقيقية مؤكدة ومُسلَّمة. هاد الرقم اللي بنقرر عليه.",
   estimate: "تقدير من أرقام المنتج لحد ما يصير في 50 شحنة حقيقية.",
   pushed: "الصرف بعتتو Claude بجولة الليل، مش مسحوب من ميتا مباشرة. بيتبدّل بأرقام ميتا لما ينربط مفتاحها.",
+  hand: "رقم انكتب بإيدك أو بإيد Claude: الموقع ما بيخمّن مدة.",
+  log: "من سجل تشغيلات الموقع نفسه: وقت بداية التشغيل ونهايته.",
 };
 
 export interface Term {
@@ -76,6 +78,10 @@ export const GLOSSARY = {
   // the videos board (v3 · D)
   bankCount: { name: "البنك", formula: "عدد فيديوهات المنتج اللي مش مستبعدة (بالبنك · جاهز · مرفوع · بالتجربة · رابح · تعبان) مقابل الهدف 50", meaning: "تحت 50: المنتج بدو فيديوهات جديدة — هوكات على الرابحين وسيناريوهات.", source: "truth" },
   minSpend: { name: "حد الترتيب", formula: "اللي كتبته إنت بالدولار؛ وإذا فاضي: ضعف هدف تكلفة الطلب للمنتج", meaning: "فيديو صرف أقل منه بآخر 7 أيام ما بيتصنّف رابح — طلب رخيص من صرف قليل حظ مش نتيجة.", source: "estimate" },
+  sheetExpected: { name: "المدة المتوقعة", formula: "الرقم اللي انكتب بالدقايق للخطوة أو للمهمة", meaning: "للمقارنة بس: ما بيوقف شي ولا بيغيّر موعد.", source: "hand" },
+  sheetExpectedSum: { name: "مجموع مدة الخطوات", formula: "جمع المدة المتوقعة للخطوات المشغّلة (الموقع بيجمعها)", meaning: "إذا في خطوات ما انكتبت مدتها فهو «على الأقل»: ما بنحسبها صفر.", source: "hand" },
+  sheetActual: { name: "الفعلي", formula: "متوسط آخر 7 تشغيلات خلصت تمام (من بدايتها لنهايتها)", meaning: "كم أخدت فعلاً. قارنه بالمتوقعة: إذا الفرق كبير غيّر الرقم أو اسأل ليش.", source: "log" },
+  sheetActualStep: { name: "الفعلي للخطوة", formula: "متوسط وقت الخطوة بآخر 7 تشغيلات خلصت تمام، من وقت تبليغ المنفّذ ببدايتها ونهايتها", meaning: "بيظهر بس إذا الخطوة اتسجّل وقتها بتشغيلين على الأقل؛ غير هيك «—».", source: "log" },
 } satisfies Record<string, Term>;
 
 export type TermKey = keyof typeof GLOSSARY;

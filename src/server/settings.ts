@@ -9,6 +9,7 @@ import { emptyUi, type UiConfig } from "@/core/customize";
 import type { ProductConflict } from "@/core/markets";
 import { DEFAULT_MODE, type NightPermission, type OwnerMode } from "@/core/mode";
 import { DEFAULT_RULES, type CampaignRules } from "@/core/rules-v2";
+import { emptyBook, type TopicBook } from "@/core/telegram-topics";
 import { db } from "./db";
 import { audit } from "./audit";
 
@@ -71,6 +72,8 @@ export const DEFAULT_SETTINGS = {
   "owner.wake_kinds": [] as string[],
   /** v4 · F — the campaign rules v2 (src/core/rules-v2.ts): no amount of money until the owner types it */
   "campaign.rules": DEFAULT_RULES as CampaignRules,
+  /** T9 · D168 — the Telegram topics register: each group's number and each topic's number, written by the owner from «الإعدادات ← الإشعارات». Empty until he writes it: nothing of it is in the code */
+  "telegram.topics": emptyBook() as TopicBook,
   /** who gets which alert: a person's key → the Telegram chat id to reach them on (the owner's is TELEGRAM_OWNER_CHAT_ID) */
   "notify.contacts": {} as Record<string, string>,
   /** v3 · D — the least a video must spend (USD, over its last 7 days) before it is ranked as a winner. null until the owner types it: then twice the cost he aims for per order */

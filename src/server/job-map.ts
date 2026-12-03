@@ -4,7 +4,7 @@
  * The screen that lets the owner tidy up is P3's — these are the pieces it calls.
  */
 import type { Prisma, Workflow } from "@prisma/client";
-import { MAX_JOB_NUMBER, mergedRef, nextNumber, renumberOrder, suggestDuplicates, type DuplicatePair } from "@/core/job-map";
+import { mergedRef, nextNumber, suggestDuplicates, type DuplicatePair } from "@/core/job-map";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
 
@@ -31,15 +31,25 @@ export async function loadJob(key: string, client: Client = db): Promise<Workflo
   return row;
 }
 
-/** The next free number among the jobs that are not put away. Call it inside `withNumberLock` when the number is about to be written. */
+/**
+ * The next free number. A job's number is its own for good (T6 · D156): the number of a job that was put away or merged still counts as given, so it is never handed to another job
+ * (a «مدموجة بـ#7» line would say the wrong thing). Call it inside `withNumberLock` when the number is about to be written.
+ */
 export async function nextJobNumber(client: Client = db): Promise<number> {
-  const rows = await client.workflow.findMany({ where: { archivedAt: null, number: { not: null } }, select: { number: true } });
-  return nextNumber(rows.map((r) => r.number));
+  const rows = await client.workflow.findMany({ where: { number: { not: null } }, select: { number: true, archivedAt: true } });
+  const live = rows.filter((r) => !r.archivedAt).map((r) => r.number);
+  const all = rows.map((r) => r.number);
+  // above the biggest ever given; only when the map is full is a gap among the jobs still on it used
+  try {
+    return nextNumber(all);
+  } catch {
+    return nextNumber(live);
+  }
 }
 
-/** Is this number taken by another job that is not put away? */
+/** Is this number held by another job — one that is put away or merged still holds its number? */
 export async function numberTaken(number: number, exceptKey: string | null, client: Client = db): Promise<boolean> {
-  const hit = await client.workflow.findFirst({ where: { number, archivedAt: null, ...(exceptKey ? { key: { not: exceptKey } } : {}) }, select: { key: true } });
+  const hit = await client.workflow.findFirst({ where: { number, ...(exceptKey ? { key: { not: exceptKey } } : {}) }, select: { key: true } });
   return !!hit;
 }
 
@@ -79,24 +89,21 @@ export interface TidyInput {
   merges: { keep: string; drop: string }[];
   /** the jobs that never ran, put away */
   archive: string[];
-  /** renumber 1…N when everything else is done */
-  renumber: boolean;
 }
 
 export interface TidyResult {
   merged: number;
   archived: number;
-  renumbered: { changed: number; total: number } | null;
   /** what was refused, in words (the rest went through) */
   refused: string[];
 }
 
 /**
- * «نظّف المكرّر» (v6 · P3): the owner's tidy-up of the map in one press — the pairs he chose are merged (`mergeJobs`), the jobs that never ran are put away (nothing is deleted),
- * and the map is renumbered 1…N. A step that is refused (a job that was merged meanwhile, say) is reported and the rest goes on; nothing here touches Meta.
+ * «نظّف المكرّر» (v6 · P3): the owner's tidy-up of the map in one press — the pairs he chose are merged (`mergeJobs`), the jobs that never ran are put away (nothing is deleted).
+ * T6 · D156: the numbers are NOT touched — a job keeps its number for good, and the merged one keeps its own (it reads «مدموجة بـ#X»). A step that is refused (a job that was merged meanwhile, say) is reported and the rest goes on; nothing here touches Meta.
  */
 export async function tidyJobs(input: TidyInput, actor: Actor, now = new Date()): Promise<TidyResult> {
-  const out: TidyResult = { merged: 0, archived: 0, renumbered: null, refused: [] };
+  const out: TidyResult = { merged: 0, archived: 0, refused: [] };
   for (const m of input.merges) {
     try {
       await mergeJobs(m.keep, m.drop, actor, now);
@@ -112,7 +119,6 @@ export async function tidyJobs(input: TidyInput, actor: Actor, now = new Date())
     out.archived = r.count;
     await audit(actor, "workflow.archive_unrun", { type: "workflow", id: "map" }, { after: { keys: keys.slice(0, 30), archived: r.count } });
   }
-  if (input.renumber && (out.merged > 0 || out.archived > 0)) out.renumbered = await renumberJobs(actor);
   return out;
 }
 
@@ -161,26 +167,6 @@ export async function mergeJobs(keepKey: string, dropKey: string, actor: Actor, 
     },
     { timeout: 30_000 },
   );
-  await audit(actor, "workflow.merge", { type: "workflow", id: out.keep.id }, { after: { keep: out.keep.key, drop: out.drop.key, runs: out.runs, renamedRefs: out.renamedRefs } });
+  await audit(actor, "workflow.merge", { type: "workflow", id: out.keep.id }, { after: { keep: out.keep.key, keepNumber: out.keep.number, drop: out.drop.key, dropNumber: out.drop.number, runs: out.runs, renamedRefs: out.renamedRefs } });
   return { keep: out.keep.key, drop: out.drop.key, runs: out.runs, renamedRefs: out.renamedRefs, handoffs: out.handoffs, approvals: out.approvals };
-}
-
-/** The one-time renumbering after a tidy-up: 1…N in the order domain → old number → name, over the jobs that are not put away. Returns how many changed. */
-export async function renumberJobs(actor: Actor): Promise<{ changed: number; total: number }> {
-  const done = await withNumberLock(async (tx) => {
-    const rows = await tx.workflow.findMany({ where: { archivedAt: null }, select: { id: true, key: true, name: true, number: true, domain: true } });
-    if (rows.length > MAX_JOB_NUMBER) throw new MergeRefused("أكتر من 999 مهمة");
-    const order = renumberOrder(rows);
-    let changed = 0;
-    for (const r of rows) {
-      const n = order.get(r.key)!;
-      if (r.number !== n) {
-        await tx.workflow.update({ where: { id: r.id }, data: { number: n } });
-        changed++;
-      }
-    }
-    return { changed, total: rows.length };
-  });
-  await audit(actor, "workflow.renumber", { type: "workflow", id: "map" }, { after: done });
-  return done;
 }

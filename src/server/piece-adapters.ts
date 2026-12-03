@@ -15,7 +15,7 @@ import type { Slots } from "@/core/pieces";
 import type { WfNode } from "@/core/workflow";
 import { loadNumbers } from "@/lib/numbers-view";
 import { metricLabel } from "@/lib/glossary";
-import { connectedFrom, missingConnection, type ConnKey } from "@/core/connected";
+import { connectedFrom, missingConnection, missingKeySentence, type ConnKey } from "@/core/connected";
 import { createTextFile, driveFromEnv, listNewFiles } from "@/adapters/drive";
 import { allowedChats, sendTelegram, telegramFromEnv } from "@/adapters/telegram";
 import { isPrivateIp, replyNote, resolveTarget, signBody, siteConfigFrom, type SiteConfig } from "@/core/step-exec";
@@ -26,6 +26,12 @@ import type { Breach } from "@/core/run-rules";
 import type { RuleLike } from "@/core/sentence-rules";
 import { db } from "./db";
 import { createNotification } from "./notify";
+import { knownTopic, nameKey, TOPIC_CATALOG } from "@/core/telegram-topics";
+import { loadBook, sendReport } from "./topics";
+import { OmsError, readOrders as readOmsOrders, type OmsOrder } from "@/adapters/oms";
+import { groupPages, withCost } from "@/core/page-orders";
+import { keyMs } from "@/core/dates";
+import { omsBaseUrl, omsToken } from "./env";
 
 export interface AdapterCtx {
   workflow: string;
@@ -60,7 +66,9 @@ const notify: AdapterDef = {
     const how = c.node.slots?.how ?? "برنّة";
     const urgency = URGENCY[how as keyof typeof URGENCY] ?? "orange";
     const body = shortResult(c.prev) ?? undefined;
-    const r = await createNotification({ urgency, title: c.workflowName.slice(0, 200), ...(body ? { body } : {}), href: `/tasks/${c.workflow}`, source: "workflow", key: `run:${c.runRef}:${c.node.id}` });
+    // T9 · D168: the task's own message goes to the Telegram topic the task chose (none chosen: the site says «ناقص» once and the message stays on the phone and the bell)
+    const wf = await db.workflow.findUnique({ where: { id: c.workflowId }, select: { resultTopic: true } }).catch(() => null);
+    const r = await createNotification({ urgency, title: c.workflowName.slice(0, 200), ...(body ? { body } : {}), href: `/tasks/${c.workflow}`, source: "workflow", key: `run:${c.runRef}:${c.node.id}`, ...(wf?.resultTopic ? { topic: wf.resultTopic } : {}) });
     return { ok: true, note: r.created ? "انبعت إشعار للمالك" : "الإشعار انبعت قبل" };
   },
 };
@@ -107,9 +115,17 @@ const compare: AdapterDef = {
   supports: (s) => COMPARE.includes(s.with ?? ""),
   run: async (c) => {
     const m = c.bag.metric;
+    const against = c.node.slots?.with ?? "";
+    // T8 · D161: a list of pages (each with the real cost of an order) is compared with the owner's target cost: every line says whether it is above it
+    if (!m && against === "مرجع القواعد" && c.bag.items?.some((i) => typeof i.costPerOrder === "number")) {
+      const target = (await getRules()).rules.targetCost;
+      if (target === null || target === undefined) return refuse("ناقص: رقم الهدف لتكلفة الطلب — اكتبه من «القواعد»");
+      const items = c.bag.items.map((i) => (typeof i.costPerOrder === "number" ? { ...i, targetCost: target, aboveTarget: i.costPerOrder > target ? 1 : 0 } : i));
+      const known = items.filter((i) => typeof i.costPerOrder === "number");
+      return { ok: true, note: `${known.filter((i) => i.aboveTarget === 1).length} صفحة فوق الهدف (${target}) من ${known.length} صفحة تكلفتها معروفة`, bag: { ...c.bag, items } };
+    }
     if (!m) return refuse("ما في رقم نقارنه — حط «احسب» قبلها");
     const today = ammanKey(c.now);
-    const against = c.node.slots?.with ?? "";
     if (against === "مرجع القواعد") {
       const pick = RULE_OF_METRIC[m.key];
       if (!pick) return refuse(`«${m.label ?? m.key}» ما إلها رقم بقواعد الحملات — قارنها بغير مرجع`);
@@ -261,7 +277,7 @@ const readSheet: AdapterDef = {
     if (!o) return refuse(missingConnection("sheets"));
     const what = c.node.slots?.what ?? "";
     const ref = await refOf("sheets", "read", what);
-    if (!ref) return refuse(`«${what}» ما إله رابط — ضيفه بأغراض النظام «Google Sheets»`);
+    if (!ref) return refuse(`ناقص: رابط «${what}» — ضيفه بأغراض النظام «Google Sheets»`);
     try {
       const { rows } = await readRows(o, ref);
       const items: Item[] = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, numeric(v)])));
@@ -286,7 +302,7 @@ const rowsToSheet: AdapterDef = {
     if (bad) return bad;
     const what = c.node.slots?.what ?? "";
     const ref = await refOf("sheets", "rows", what);
-    if (!ref) return refuse(`«${what}» ما إله رابط — ضيفه بأغراض النظام «Google Sheets»`);
+    if (!ref) return refuse(`ناقص: رابط «${what}» — ضيفه بأغراض النظام «Google Sheets»`);
     const items = c.bag.items!;
     const priv = refuseIfPrivate(JSON.stringify(items));
     if (priv) return refuse(priv);
@@ -320,7 +336,7 @@ const watchDrive: AdapterDef = {
     if (!o) return refuse(missingConnection("drive"));
     const what = c.node.slots?.what ?? "";
     const ref = await refOf("drive", "watch", what);
-    if (!ref) return refuse(`المجلد «${what}» ما إله رابط — ضيفه بأغراض النظام «Google Drive»`);
+    if (!ref) return refuse(`ناقص: رابط المجلد «${what}» — ضيفه بأغراض النظام «Google Drive»`);
     const last = await db.workflowRun.findFirst({ where: { workflowId: c.workflowId, status: "ok", ref: { not: c.runRef } }, orderBy: { startedAt: "desc" } });
     const since = last ? last.startedAt : new Date(c.now.getTime() - 86_400_000);
     try {
@@ -346,7 +362,7 @@ const saveToDrive: AdapterDef = {
     if (bad) return bad;
     const what = c.node.slots?.what ?? "";
     const ref = await refOf("drive", "save", what);
-    if (!ref) return refuse(`المجلد «${what}» ما إله رابط — ضيفه بأغراض النظام «Google Drive»`);
+    if (!ref) return refuse(`ناقص: رابط المجلد «${what}» — ضيفه بأغراض النظام «Google Drive»`);
     const csv = toCsv(c.bag.items!);
     const priv = refuseIfPrivate(csv);
     if (priv) return refuse(priv);
@@ -371,6 +387,70 @@ export function ordersView(label: string, ref?: string | null): "today" | "yeste
   return null;
 }
 
+/** What a view of the orders is about: the numbers of each product (the default), or each landing page of each product (T8 · D161). */
+export function ordersKind(label: string, ref?: string | null): "products" | "pages" | "queue" {
+  const text = `${ref ?? ""} ${label}`;
+  if (/\bqueue\b|طابور/.test(text)) return "queue";
+  return /\bpages\b|صفحات/.test(text) ? "pages" : "products";
+}
+/** The window of a view as instants on the Amman clock (UTC+3): today, yesterday, or the last 7 days up to now. */
+export function viewWindow(view: "today" | "yesterday" | "7d", now: Date): { from: Date; to: Date } {
+  const today = ammanKey(now);
+  const start = (key: string) => new Date(keyMs(key) - 3 * 3_600_000);
+  if (view === "today") return { from: start(today), to: new Date(start(today).getTime() + 86_400_000) };
+  if (view === "yesterday") return { from: start(addDays(today, -1)), to: start(today) };
+  return { from: start(addDays(today, -6)), to: new Date(start(today).getTime() + 86_400_000) };
+}
+
+/** The orders of a window straight from the OMS, with the key saved on the site (the network is the one the run was handed: a test hands in its own). Never a name, phone or address — the OMS door has none. */
+async function liveOrders(c: AdapterCtx, from: Date): Promise<{ ok: true; orders: OmsOrder[] } | { ok: false; error: string; retryable: boolean }> {
+  const baseUrl = omsBaseUrl();
+  const token = omsToken();
+  if (!baseUrl || !token) return { ok: false, error: missingConnection("oms"), retryable: false };
+  try {
+    return { ok: true, orders: await readOmsOrders({ baseUrl, token, fetch: c.deps?.fetch, sleep: async () => {} }, from) };
+  } catch (e) {
+    if (e instanceof OmsError) return { ok: false, error: e.status === 401 || e.status === 403 ? `نظام الطلبات رفض المفتاح (${e.status}) — راجعه من الربط ← الـOMS` : `نظام الطلبات ردّ ${e.status}`, retryable: e.status >= 500 || e.status === 429 };
+    return { ok: false, error: "ما قدرنا نقرا من نظام الطلبات (انقطع الاتصال أو الرد مش بالشكل المتفق عليه)", retryable: true };
+  }
+}
+
+/** «اقرا {طلبات صفحات الهبوط} من نظام الطلبات»: one line per product and landing page with its orders, confirmed, cancelled and — when the ads' spend is known — the real cost of an order (T8 · D161). */
+async function readOrderPages(c: AdapterCtx, what: string, view: "today" | "yesterday" | "7d"): Promise<AdapterResult> {
+  const { from, to } = viewWindow(view, c.now);
+  const r = await liveOrders(c, from);
+  if (!r.ok) return r;
+  const { loadPageSpend } = await import("./page-numbers");
+  const money = await loadPageSpend(from, to).catch(() => null);
+  const grouped = groupPages(r.orders, money?.landing ?? [], from, to);
+  const rows = money ? withCost(grouped, money.spend, money.fx) : grouped;
+  const items: Item[] = rows.slice(0, 200).map((x) => {
+    const item: Item = { product: x.product, page: x.page, orders: x.orders, confirmed: x.confirmed, cancelled: x.cancelled };
+    if (x.lp) item.lp = x.lp;
+    if (x.costPerOrder !== null) item.costPerOrder = x.costPerOrder;
+    return item;
+  });
+  const known = rows.filter((x) => x.costPerOrder !== null).length;
+  const note = `${items.length} صفحة بـ«${what}»${items.length ? ` — تكلفة الطلب معروفة لـ${known} منها${money ? "" : " (أرقام الصرف مش متوفرة هلق)"}` : " (ما في طلبات بهالفترة)"}`;
+  return { ok: true, note, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+}
+
+/** How far back the orders door is asked for the queue (the door's own limit is 31 days of updates). */
+const QUEUE_DAYS = 30;
+
+/**
+ * «اقرا {عدد الطلبات بطابور الجديد} من نظام الطلبات» (T8 · D165): how many orders are in the «new» state right now — a count, straight from the OMS with the site's key. Only the «new» queue is known (the door has
+ * no other queue); an order that has not been touched for more than the window is not seen, and the note says so. Never an order, a name, a phone or an address.
+ */
+async function readQueue(c: AdapterCtx, what: string): Promise<AdapterResult> {
+  if (!/جديد|new/i.test(what)) return refuse(`«${what}»: الطابور الوحيد اللي بعرفه هو «الجديد»`);
+  const r = await liveOrders(c, new Date(c.now.getTime() - QUEUE_DAYS * 86_400_000));
+  if (!r.ok) return r;
+  const n = r.orders.filter((o) => o.status === "new" && !o.is_fake).length;
+  const items: Item[] = [{ queue: "جديد", orders: n }];
+  return { ok: true, note: `${n} طلب بطابور الجديد (آخر ${QUEUE_DAYS} يوم)`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+}
+
 /**
  * «اقرا {طلبات} من نظام الطلبات»: COUNTS AND TOTALS ONLY — a line per product with its orders, confirmed, rejected, cancelled, shipped, delivered, returned and the confirmation rate, from the numbers the site already holds of that system
  * (`loadNumbers`). No order, no customer, no phone, no address, no money figure ever leaves it.
@@ -382,8 +462,10 @@ const readOrders: AdapterDef = {
     if (!connectedFrom(process.env).oms) return refuse(missingConnection("oms"));
     const what = c.node.slots?.what ?? "";
     const row = await db.systemObject.findFirst({ where: { system: "orders", capability: "read", label: what, active: true } });
+    if (ordersKind(what, row?.ref) === "queue") return readQueue(c, what);
     const view = ordersView(what, row?.ref);
     if (!view) return refuse(`«${what}» مش عرض بعرفه: اليوم · مبارح · آخر 7 أيام`);
+    if (ordersKind(what, row?.ref) === "pages") return readOrderPages(c, what, view);
     const n = await loadNumbers({ d: view }, c.now);
     if (n.demo) return refuse("نظام الطلبات مش مربوط بأرقام حقيقية");
     const items: Item[] = [];
@@ -472,11 +554,21 @@ const msgTelegram: AdapterDef = {
 
 /** «انشر بـ{what} على تيليجرام»: to the chat or channel the object stands for. */
 const postTelegram: AdapterDef = {
-  needs: (s) => (onTelegram(s) ? "telegram" : null),
+  // T9 · D168: a topic of the register needs only the bot's key (its group comes from the register, not from the owner's own chat)
+  needs: (s) => (onTelegram(s) && !TOPIC_CATALOG.some((t) => nameKey(t.name) === nameKey(s.what ?? "")) ? "telegram" : null),
   supports: (s) => onTelegram(s) && !!s.what?.trim(),
   run: async (c) => {
-    if (!telegramFromEnv()) return refuse(missingConnection("telegram"));
     const what = c.node.slots?.what ?? "";
+    // T9 · D168: «انشر بـ«المشاكل» على تيليجرام» — a name the topics register knows goes to that topic (its group and number are the owner's data); a topic that is not set stops with «ناقص» and goes nowhere else
+    if (knownTopic(await loadBook(), what)) {
+      const t = await textToSend(c);
+      if (isResult(t)) return t;
+      if (c.bag.sent?.includes(c.node.id)) return { ok: true, note: "الرسالة انبعتت قبل" };
+      const r = await sendReport(what, t.text);
+      if (!r.ok) return { ok: false, error: r.error, retryable: r.retryable };
+      return { ok: true, note: `نشرنا بتوبيك «${r.topic}» على تيليجرام`, bag: { ...c.bag, sent: [...(c.bag.sent ?? []), c.node.id] } };
+    }
+    if (!telegramFromEnv()) return refuse(missingConnection("telegram"));
     const chat = await refOf("telegram", "post", what);
     if (!chat) return refuse(`«${what}» ما إله محادثة — ضيفه بأغراض النظام «تيليجرام»`);
     const t = await textToSend(c);
@@ -492,11 +584,49 @@ const postAny: AdapterDef = {
   run: (c) => (onTelegram(c.node.slots ?? {}) ? postTelegram.run(c) : postWorkspace.run(c)),
 };
 
-/** `read` is carried out by the system the piece is for: a sheet, the orders system or a web address. */
+const onSite = (s: Slots) => s.sys === "mediabuyer";
+/**
+ * «اقرا {…} من الميديا باير» (T8 · D166): the site's own views for the day's report — «جدول تشغيل مهام اليوم» (counts and the tasks that broke), «أرقام اليوم» (the site's own spend · orders · confirmed · delivered, «—» when
+ * unknown) and «قدرة الرد» (the replies system's last reading; with no replies key saved it stops with the exact key sentence). Words and counts only, no customer data, nothing written.
+ */
+const readSite: AdapterDef = {
+  supports: (s) => onSite(s) && /جدول|أرقام|ارقام|قدرة/.test(s.what ?? ""),
+  run: async (c) => {
+    const what = c.node.slots?.what ?? "";
+    const reads = await import("./site-reads");
+    const nf = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+    if (/جدول/.test(what)) {
+      const t = await reads.readRunTableToday(c.now, /مبارح/.test(what) ? "yesterday" : "today");
+      if (!t) return refuse("جدول التشغيل مش متوفر هلق (الموقع بلا تشغيلات حقيقية)");
+      const items: Item[] = t.problems.map((p) => ({ task: p.task, state: p.state, ...(p.why ? { why: p.why } : {}) }));
+      const w = (k: string, label: string) => (t.counts[k as keyof typeof t.counts] ? `${label} ${t.counts[k as keyof typeof t.counts]}` : null);
+      const line = [w("done", "تمت"), w("broke", "تعطّلت"), w("missed", "فاتت"), w("wait", "واقفة"), w("run", "شغّالة")].filter(Boolean).join(" · ") || "ما في تشغيلات اليوم";
+      return { ok: true, note: `جدول ${/مبارح/.test(what) ? "مبارح" : "اليوم"}: ${line}`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+    }
+    if (/أرقام|ارقام/.test(what)) {
+      const yday = /مبارح/.test(what);
+      const today = yday ? addDays(reads.todayKey(c.now), -1) : reads.todayKey(c.now);
+      const items: Item[] = [];
+      for (const [key, label] of reads.DAY_NUMBERS) {
+        const v = await numberOf(key, today, today, c.now);
+        items.push(v === null ? { number: label, value: "—" } : { number: label, value: v });
+      }
+      const line = items.map((i) => `${i.number} ${typeof i.value === "number" ? nf.format(i.value) : "—"}`).join(" · ");
+      return { ok: true, note: `أرقام ${yday ? "مبارح" : "اليوم"}: ${line}`, bag: { ...c.bag, lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+    }
+    if (!process.env.REPLIES_BASE_URL?.trim() || !process.env.REPLIES_TOKEN?.trim()) return refuse(missingKeySentence("مفتاح نظام الردود", "نظام الردود"));
+    const r = await reads.readRepliesLast();
+    if (!r) return { ok: true, note: "قدرة الرد: — (لسا ما انقرت، القراءة كل ربع ساعة)", bag: c.bag };
+    const items: Item[] = [{ waiting: r.unanswered ?? "—", firstAnswerMin: r.firstResponseMin ?? "—" }];
+    return { ok: true, note: `قدرة الرد: ${r.unanswered ?? "—"} منتظر، أول رد ${r.firstResponseMin === null ? "—" : `${nf.format(r.firstResponseMin)} دقيقة`}`, bag: { ...c.bag, lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+  },
+};
+
+/** `read` is carried out by the system the piece is for: a sheet, the orders system, a web address or the site's own numbers. */
 const readAny: AdapterDef = {
   needs: (s) => readSheet.needs!(s) ?? readOrders.needs!(s) ?? readWeb.needs!(s),
-  supports: (s) => readSheet.supports!(s) || readOrders.supports!(s) || readWeb.supports!(s),
-  run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : onWeb(c.node.slots ?? {}) ? readWeb.run(c) : readSheet.run(c)),
+  supports: (s) => readSheet.supports!(s) || readOrders.supports!(s) || readWeb.supports!(s) || readSite.supports!(s),
+  run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : onWeb(c.node.slots ?? {}) ? readWeb.run(c) : onSite(c.node.slots ?? {}) ? readSite.run(c) : readSheet.run(c)),
 };
 
 // ───────────────────────────── a web address and n8n (L23) ─────────────────────────────

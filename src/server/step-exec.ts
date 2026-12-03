@@ -7,7 +7,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { sendTelegram, telegramFromEnv } from "@/adapters/telegram";
+import { TopicRefusal, sendTaskResult, telegramTokenFromEnv } from "./topics";
 import { isPrivateIp, overdueNodes, planWorkflow, replyNote, retryDelays, signBody, siteConfigFrom, siteRun, stepBody, stepMessage, timeoutMs, type PlanStep, type SiteConfig, type StepContext } from "@/core/step-exec";
 import { fallbackAssignee, type DoerCtx } from "@/core/doer";
 import { handoffPrompt, rulesTouching, shortResult } from "@/core/piece-run";
@@ -23,6 +23,7 @@ import type { Breach } from "@/core/run-rules";
 import type { RuleLike } from "@/core/sentence-rules";
 import { applyBreach, enforceRepeats, timeCheck } from "./run-rules";
 import { listSentenceRules } from "./sentence-rules";
+import { rulesForTask } from "@/core/sentence-rules";
 import { UnknownJob, logRun } from "./workflows";
 
 export class ExecRefused extends Error {
@@ -38,18 +39,19 @@ export interface ExecDeps {
   resolve: (host: string) => Promise<string[]>;
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
-  telegram: ((text: string) => Promise<void>) | null;
+  /** T9 · D168: a step that tells Telegram goes to the topic its TASK chose (`jobKey`); the bot's key is all it needs */
+  telegram: ((text: string, jobKey: string) => Promise<void>) | null;
 }
 
 export function realDeps(): ExecDeps {
-  const tg = telegramFromEnv();
+  const tg = telegramTokenFromEnv();
   return {
     cfg: siteConfigFrom(process.env),
     fetch,
     resolve: async (host) => (await lookup(host, { all: true })).map((a) => a.address),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => new Date(),
-    telegram: tg ? (text) => sendTelegram(tg, text) : null,
+    telegram: tg ? (text, jobKey) => sendTaskResult(jobKey, text) : null,
   };
 }
 
@@ -79,9 +81,11 @@ async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d
     if (!m.ok) return fail(m.why);
     if (!d.telegram) return fail("تيليجرام مش مربوط");
     try {
-      await d.telegram(m.text);
+      await d.telegram(m.text, ctx.workflow);
       return { ok: true, note: "انبعتت لتيليجرام" };
     } catch (e) {
+      // what the owner must write (a topic, a key) is said as it is and never retried
+      if (e instanceof TopicRefusal) return fail(e.message);
       // the token is part of Telegram's address: say only that it failed, never what the error carries
       return fail(e instanceof Error && /answered (\d+)/.test(e.message) ? `تيليجرام ${e.message.match(/answered (\d+)/)![1]}` : "تيليجرام ما ردّ", true);
     }
@@ -200,7 +204,7 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   let bag: Bag = cleanBag((await db.workflowRun.findFirst({ where: { workflowId: wf.id, ref }, select: { bag: true } }))?.bag);
   const ran: ExecResult["ran"] = [];
   // the sentence rules that are on: the one who takes a piece is told the ones that touch it
-  const sentenceRules = (await listSentenceRules().catch(() => [])).map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled }));
+  const sentenceRules = rulesForTask((await listSentenceRules().catch(() => [])).map((r) => ({ id: r.id, key: r.key, kind: r.kind, segs: r.segs, then: r.then, scope: r.scope, enabled: r.enabled })), { key, countries: (wf as { countries?: string[] }).countries ?? [] });
   const promptOf = (step: PlanStep) => handoffPrompt(step.node, prev, undefined, step.node.piece ? rulesTouching(step.node.piece, sentenceRules, key) : [], bag.items ?? []);
   const handoff = async (step: PlanStep, kind: "node_failed" | "needs_input", why: string, lastError?: string) => {
     await createHandoff(

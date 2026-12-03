@@ -94,13 +94,19 @@ export async function syncWorkspace(d: DoorDeps | null, now = new Date()): Promi
   // ── back: once the owner matched stages to columns and the key holds the extension, every change of a card is read (W2) ──
   const { columnMap, peopleStats, pullChanges } = await import("./workspace-w2");
   // D134: the cards of the recurring tasks follow their runs, once the owner picked the two columns
-  const { jobColumns, moveJobCards } = await import("./workspace-jobs");
+  const { commentJobRuns, jobColumns, moveJobCards } = await import("./workspace-jobs");
   if ((await jobColumns()).since && (await peopleStats(d, now.getTime())).linked) {
     const j = await moveJobCards(d, now);
     if (j.problem) {
       out.failed += j.failed;
       out.note = `كروت المهام: ${j.problem}`;
     }
+    // T9 · D168: each run that ended also leaves its line on the card (the door's comment point; «ما عنده» is said in the status and asked again later)
+    const c = await commentJobRuns(d, now);
+    if (c.problem) {
+      out.failed += c.failed;
+      out.note = `${out.note ? `${out.note} · ` : ""}تعليقات الكروت: ${c.problem}`;
+    } else if (c.unsupported) out.note = `${out.note ? `${out.note} · ` : ""}تعليق الكرت: ورك سبيس ما عنده نقطة التعليق لسا`;
   }
   if (Object.keys((await columnMap()).columns).length && (await peopleStats(d, now.getTime())).linked) {
     const c = await pullChanges(d, now);

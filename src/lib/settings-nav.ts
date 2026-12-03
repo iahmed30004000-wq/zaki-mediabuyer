@@ -1,5 +1,5 @@
 /**
- * THE SETTINGS MAP (docs/rebuild/02-structure.md §3.7, plus «الإشعارات» from v6 · P7): seven pages, and «متقدّم» holds five more. The long page of v1–v4 is gone; its old `#anchors` are sent to the
+ * THE SETTINGS MAP (docs/rebuild/02-structure.md §3.7, plus «الإشعارات» from v6 · P7): seven pages, and «متقدّم» holds six more. The long page of v1–v4 is gone; its old `#anchors` are sent to the
  * new address by the browser (a hash never reaches the server), and `/settings#guide` etc. that older alerts and messages stored keep working.
  */
 export interface SettingsPage {
@@ -21,6 +21,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
 
 export const ADVANCED_PAGES: readonly SettingsPage[] = [
   { href: "/settings/advanced/customize", title: "التخصيص", line: "لوحات مهام الفريق، حقول بطاقاتها، المحذوفات" },
+  { href: "/settings/advanced/places", title: "البلدان والمتاجر", line: "البلدان اللي بنشتغل فيها، متجر كل بلد، وصفحة كل متجر" },
   { href: "/settings/advanced/automation", title: "الأتمتة والجدولة", line: "n8n، تنفيذ الخطوات من الموقع، الجدولة" },
   { href: "/settings/advanced/manual", title: "الإدخال اليدوي", line: "لصق الأرقام، الاستيراد، التصدير" },
   { href: "/settings/advanced/log", title: "السجل", line: "مين عمل شو ومتى: ناس، قواعد، وكلاء، النظام" },

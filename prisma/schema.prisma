@@ -169,8 +169,37 @@ model Page {
   metaId    String   @unique
   name      String
   code      String? // SP · VP · AJ
+  /// T10 · D173: the store this page belongs to (a `Store.key`); null = not linked yet
+  storeKey  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// T10 · D173 «البلدان»: the countries the site works in. Seeded from MARKETS (SY and JO on, the rest off); the owner adds more from the settings. Never deleted — a country is switched off.
+model Country {
+  id        String   @id @default(cuid())
+  /// two capital letters (SY · JO …): the same code the campaign names carry
+  key       String   @unique
+  nameAr    String
+  /// the ISO code of its currency (JOD · SYP …)
+  currency  String
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// T10 · D173 «المتاجر»: a store of a country, as the owner writes it in the settings. `omsStoreId` is the id the orders system knows it by (data, never in the repo); its Pages are the `Page` rows whose `storeKey` is this key.
+model Store {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  name       String
+  countryKey String
+  currency   String
+  omsStoreId String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 model Dataset {
@@ -1086,6 +1115,16 @@ model Workflow {
   /// v6: for the jobs the site itself carries out — stock_alert · daily_summary · remind · metric_watch
   recipe            String?
   recipeParams      Json?
+  /// T9 · D168: the Telegram topic this task's results go to (a topic key); null = none chosen yet — the site says «ناقص» and invents nothing
+  resultTopic       String?
+  /// T10 · D169 — the task sheet: the conditions and rules special to this task, in full text (not a link)
+  rules             String?
+  /// T10 · D169 — the minutes the whole task should take, by hand; the actual is the average of the last runs that went well
+  expectedMin       Int?
+  /// T10 · D174 — where the task works: the countries it is for (Country.key), its store (Store.key) and the pages it uses (Page.metaId). Empty / null = not said
+  countries         String[] @default([])
+  storeKey          String?
+  pageKeys          String[] @default([])
   runs         WorkflowRun[]
   versions     WorkflowVersion[]
 }
@@ -1143,6 +1182,8 @@ model WorkflowRun {
   costUsd      Decimal? @db.Decimal(10, 4)
   /// D134: what this run did to the task's Workspace card — done · back · stays · no:<status>; null = nothing yet
   wsCard       String?
+  /// T9 · D168: the comment this run left on the task's Workspace card — done · no:<status> · unsupported; null = nothing yet
+  wsComment    String?
   /// LEGO · L10: what passes between the pieces of this run — a short list of items and the last number found (src/core/run-bag.ts)
   bag          Json?
 
@@ -1239,6 +1280,8 @@ model Notification {
   attempts  Int       @default(0)
   nextTryAt DateTime?
   lastError String?
+  /// T9 · D168: the Telegram topic this notice goes to (a key of src/core/telegram-topics.ts, or the owner's own topic key); null = told from its kind
+  topic     String?
 
   @@unique([audience, key])
   @@index([audience, createdAt])
@@ -1678,4 +1721,20 @@ model WorldImage {
   bytes     Bytes
   size      Int
   createdAt DateTime @default(now())
+}
+
+/// T9 · D168: one row per message the site sent (or tried to send) to a Telegram topic — makes it once: `ref` is `n:<notification>` · `r:<run>` · `d:<topic>:<hour>`. Additive only.
+model TopicDelivery {
+  id        String    @id @default(cuid())
+  ref       String    @unique
+  topic     String
+  /// sent · missing (the topic is not set) · failed (will be tried again) · gave_up · private (customer data: never sent) · skipped (nothing left to say)
+  status    String
+  attempts  Int       @default(0)
+  nextTryAt DateTime?
+  lastError String?
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([topic, createdAt])
 }

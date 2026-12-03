@@ -114,7 +114,7 @@ describe("the pieces", () => {
   it("read refuses a sheet with a customer's data in it, and a name with no link", async () => {
     sheet = [["اسم", "جوال"], ["أ", "0791234567"]];
     expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "المنتجات" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("بيانات زبون") });
-    expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "مجهول" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ما إله رابط") });
+    expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "مجهول" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ناقص: رابط") });
   });
   it("rows: follows the sheet's own header row; with no list it fails in words", async () => {
     const r = await ADAPTERS.rows!.run(ctx({ sys: "sheets", what: "السجل" }, { items: [{ سعر: 5, اسم: "د" }] }) as never);
@@ -126,13 +126,13 @@ describe("the pieces", () => {
     h.linked = false;
     const prev = { ...process.env };
     delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
-    expect(adapterMissing("read", { sys: "sheets", what: "x" })).toBe("ناقصها ربط: Google Sheets");
+    expect(adapterMissing("read", { sys: "sheets", what: "x" })).toBe("ناقص مفتاح: ملف حساب جوجل — حطّه من الربط ← جوجل درايف (Service Account)");
     expect(adapterMissing("read", { sys: "email" })).toBeNull();
     const node = { id: "a", type: "step", label: "x", permission: "green", piece: "read", slots: { sys: "sheets", what: "المنتجات" }, executor: "system", assignee: "site" } as never;
     const plan = planPiece(node, { adapters: adapterSupports, missing: adapterMissing, jobAssignee: "gem" });
-    expect(plan).toMatchObject({ mode: "handoff", assignee: "owner", reason: "ناقص مفتاح Google Sheets — الصقه من «الإعدادات ← الربط» وكمّل" }); // T4 · D144: it STOPS for the owner
-    expect(dryRun([node], { adapters: adapterSupports, missing: adapterMissing }, { names: {}, systems: [{ key: "sheets", name: "الشيت", active: true }], rules: [], workflowKey: "j" })[0]!.missing).toContain("ناقص مفتاح Google Sheets — الصقه من «الإعدادات ← الربط» وكمّل");
-    expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "المنتجات" }) as never)).toMatchObject({ ok: false, error: "ناقصها ربط: Google Sheets" });
+    expect(plan).toMatchObject({ mode: "handoff", assignee: "owner", reason: "ناقص مفتاح: ملف حساب جوجل — حطّه من الربط ← جوجل درايف (Service Account)" }); // T4 · D144: it STOPS for the owner
+    expect(dryRun([node], { adapters: adapterSupports, missing: adapterMissing }, { names: {}, systems: [{ key: "sheets", name: "الشيت", active: true }], rules: [], workflowKey: "j" })[0]!.missing).toContain("ناقص مفتاح: ملف حساب جوجل — حطّه من الربط ← جوجل درايف (Service Account)");
+    expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "المنتجات" }) as never)).toMatchObject({ ok: false, error: "ناقص مفتاح: ملف حساب جوجل — حطّه من الربط ← جوجل درايف (Service Account)" });
     process.env = prev;
   });
 });

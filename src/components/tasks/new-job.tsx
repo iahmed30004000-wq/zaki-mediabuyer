@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { ChoiceTile } from "@/components/ui/choice-tile";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
@@ -37,6 +38,7 @@ import { Tap } from "@/components/ui/tap";
 import { pieceContext, pieceDef, starterCatalog, type FamilyKey } from "@/core/pieces";
 import { SHAPE_TEMPLATES, shapeDraft, shortVerb } from "@/core/piece-templates";
 import { JOB_TEMPLATES, templateDraft } from "@/core/job-templates";
+import { TASK_TYPES, taskType, typeDraft, typeMinutesWords, typeResultWords } from "@/core/task-types";
 import { RECIPE_DOMAIN, suggestRecipeName } from "@/core/recipes";
 import { callJson } from "@/lib/call";
 import type { PieceCatalog } from "@/server/lego";
@@ -224,6 +226,8 @@ export function NewJob({ people, products = [], assistant = { on: false, message
   const persons = people.filter((p) => p.kind === "person");
   // the owner's own blocks, kept while he looks at the site's recipes (switching back brings them back)
   const stash = useRef<JobDraft["steps"]>([]);
+  /** the task type the draft started from, for the note of what is left for the owner to fill in */
+  const [typeKey, setTypeKey] = useState<string | null>(null);
 
   // a draft the assistant's card left in the panel: filled in once, for the owner to look at and approve
   useEffect(() => {
@@ -268,8 +272,20 @@ export function NewJob({ people, products = [], assistant = { on: false, message
     const t = shapeDraft(key, pieceContext(catalog));
     if (!t) return;
     setError(null);
+    setTypeKey(null);
     setNameTouched(false);
     setDraft(t);
+    setMode("build");
+    window.scrollTo({ top: 0 });
+  };
+  /** a task type (T10): the steps with their sheet defaults — who starts, who hands over, the minutes; the rules stay empty and the owner fills what the note says */
+  const pickType = (key: string) => {
+    const t = typeDraft(key, new Date());
+    if (!t) return;
+    setError(null);
+    setNameTouched(false);
+    setTypeKey(key);
+    setDraft({ ...t, assigneeKey: people.some((p) => p.key === t.assigneeKey) ? t.assigneeKey : "" });
     setMode("build");
     window.scrollTo({ top: 0 });
   };
@@ -277,6 +293,7 @@ export function NewJob({ people, products = [], assistant = { on: false, message
     const t = templateDraft(key, new Date());
     if (!t) return;
     setError(null);
+    setTypeKey(null);
     setNameTouched(false);
     // a person the template does not know is not guessed: the owner picks one
     setDraft({ ...t, assigneeKey: people.some((p) => p.key === t.assigneeKey) ? t.assigneeKey : "" });
@@ -292,6 +309,7 @@ export function NewJob({ people, products = [], assistant = { on: false, message
   /** «عدّلها بإيدي»: the assistant's draft opens in «ركّبها», filled in */
   const openForEdit = (d: JobDraft) => {
     setError(null);
+    setTypeKey(null);
     setNameTouched(true);
     setDraft(d);
     setMode("build");
@@ -368,6 +386,13 @@ export function NewJob({ people, products = [], assistant = { on: false, message
               </Tap>
             ))}
           </div>
+          <h3 className="pt-3 text-base font-bold text-fg">أنواع المهام</h3>
+          <p className="text-base text-fg-muted">الهيكل بس: الموعد والخطوات ومين بيبلّش ومين بيسلّم. القواعد وأسماء الأماكن بتعبّيها إنت.</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {TASK_TYPES.map((t) => (
+              <ChoiceTile key={t.key} title={t.title} hint={`${t.hint} · نحو ${typeMinutesWords(t)}`} onClick={() => pickType(t.key)} />
+            ))}
+          </div>
           <h3 className="pt-3 text-base font-bold text-fg">قوالب جاهزة من شغلك</h3>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {JOB_TEMPLATES.map((t) => (
@@ -377,6 +402,12 @@ export function NewJob({ people, products = [], assistant = { on: false, message
         </Question>
       ) : (
         <>
+          {typeKey && taskType(typeKey) ? (
+            <Card className="space-y-1 p-3">
+              <p className="text-base font-bold text-fg">نوع «{taskType(typeKey)!.title}»: الهيكل جاهز</p>
+              <p className="text-base text-fg-muted">النتيجة بتنكتب بـ{typeResultWords(taskType(typeKey)!)} (بتسمّيه من ورقة المهمة). لازم تعبّي: {taskType(typeKey)!.needs.join(" · ")}.</p>
+            </Card>
+          ) : null}
           <Question n={1} id="q-who" tour="who" title="مين بدّه يعملها؟">
             {people.length ? (
               <div role="group" aria-label="مين بدّه يعملها" className="grid grid-cols-2 gap-2 sm:grid-cols-3">

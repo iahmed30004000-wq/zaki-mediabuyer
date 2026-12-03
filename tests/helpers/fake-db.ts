@@ -226,7 +226,7 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
   let tick = 0;
   const clock = () => new Date(start.getTime() + ++tick);
   const db = {
-    workflow: makeTable(() => ({ description: null, schedule: null, executor: "claude_mcp", dataSource: "mcp", permission: "green", enabled: true, version: 1, archivedAt: null, number: null, domain: "ads", kind: "recurring", scheduleText: null, runsAt: null, endsAt: null, finishedAt: null, runsFrom: null, origin: null, touches: [], talksTo: [], note: null, advice: null, adviceText: null, decision: null, decidedAt: null, source: "seed", assigneeKey: null, wake: "self", graceMin: 15, maxRunMin: 90, notifyOn: ["missed", "stuck", "failed"], ownerEdited: [], mergedInto: null, scheduleChangedAt: null, recipe: null, recipeParams: null, mode: "viewer", tryAt: null, tryOk: null, tryVersion: null, tryReport: null }), [["key"]], clock),
+    workflow: makeTable(() => ({ description: null, schedule: null, executor: "claude_mcp", dataSource: "mcp", permission: "green", enabled: true, version: 1, archivedAt: null, number: null, domain: "ads", kind: "recurring", scheduleText: null, runsAt: null, endsAt: null, finishedAt: null, runsFrom: null, origin: null, touches: [], talksTo: [], note: null, advice: null, adviceText: null, decision: null, decidedAt: null, source: "seed", assigneeKey: null, wake: "self", graceMin: 15, maxRunMin: 90, notifyOn: ["missed", "stuck", "failed"], ownerEdited: [], mergedInto: null, scheduleChangedAt: null, recipe: null, recipeParams: null, mode: "viewer", countries: [], storeKey: null, pageKeys: [], tryAt: null, tryOk: null, tryVersion: null, tryReport: null }), [["key"]], clock),
     workflowRun: makeTable(() => ({ trigger: "schedule", source: "mcp", finishedAt: null, summary: null, metrics: null, artifacts: null, nodeStates: {}, report: null, scheduledFor: null, doneBy: null, heartbeatAt: null, graphVersion: null, endReason: null }), [["workflowId", "ref"]], clock),
     workflowVersion: makeTable(() => ({ note: null, createdBy: null }), [["workflowId", "version"]], clock),
     handoff: makeTable(() => ({ runRef: null, nodeId: null, context: {}, assignee: "claude", status: "open", claimedBy: null, claimedAt: null, result: null, resultNote: null, doneBy: null, doneAt: null, createdBy: null, scheduledFor: null, expiresAt: null, leaseUntil: null, claimNonce: null }), [], clock),
@@ -235,6 +235,11 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     task: makeTable(() => ({ assignee: null, status: "new", dueAt: null, archivedAt: null, priority: "normal" }), [], clock),
     notification: makeTable(() => ({ audience: "owner", body: null, href: null, source: "mcp", key: null, readAt: null, sentAt: null, kind: null, ring: false, channels: [], attempts: 0, nextTryAt: null, lastError: null }), [["audience", "key"]], clock),
     runAlert: makeTable(() => ({ slot: null }), [["runId", "kind"], ["jobKey", "slot", "kind"]], clock),
+    /** T9 · D168: one row per message told to a Telegram topic */
+    country: makeTable(() => ({ active: true, sortOrder: 0 }), [["key"]], clock),
+    store: makeTable(() => ({ omsStoreId: null, active: true }), [["key"]], clock),
+    page: makeTable(() => ({ code: null, storeKey: null }), [["metaId"]], clock),
+    topicDelivery: makeTable(() => ({ status: "sending", attempts: 0, nextTryAt: null, lastError: null, sentAt: null }), [["ref"]], clock),
     pushDevice: makeTable(() => ({ userId: null, kind: "fcm_fid", keys: null, label: null, platform: null, lastSeenAt: null, revokedAt: null, failedAt: null }), [["token"]], clock),
     alert: makeTable(() => ({ href: null, sentAt: null, readAt: null }), [], clock),
     agentRun: makeTable(() => ({ blocked: null, tokensIn: 0, tokensOut: 0, costUsd: 0, ms: 0, error: null }), [], clock),

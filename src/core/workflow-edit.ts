@@ -234,7 +234,13 @@ export interface GraphDiff {
   removedEdges: number;
 }
 
-const FIELDS = (n: WfNode) => JSON.stringify({ ...n, x: undefined, y: undefined });
+/** What makes a step «changed»: everything the task does. Its x/y are the layout's, and the task sheet (T10: who starts it, who it hands to, where it writes, its minutes, its rules) is the owner's notes: changing them is not a new version. */
+const FIELDS = (n: WfNode) => {
+  const { x: _x, y: _y, startedBy: _a, handoffTo: _b, resultTo: _c, expectedMin: _d, rules: _e, ...rest } = n;
+  void [_x, _y, _a, _b, _c, _d, _e];
+  // the keys in a fixed order: a drawing read back from the database does not list them as the one the page sends
+  return JSON.stringify(Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))));
+};
 
 export function graphDiff(a: WfGraph, b: WfGraph): GraphDiff {
   const am = new Map(a.nodes.map((n) => [n.id, n]));

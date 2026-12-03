@@ -56,12 +56,42 @@ export function parseWindow(raw: string): { from: number; to: number } | null {
   return { from: a, to: b };
 }
 
+/** What a rule's scope may be: all tasks, one task (its key), or a country (`country:SY`, T10 · D174). */
+export const SCOPE_RE = /^(all|country:[A-Z]{2}|[a-z0-9-]{2,60})$/;
+export const COUNTRY_SCOPE = /^country:([A-Z]{2})$/;
+export const countryScope = (code: string): string => `country:${code.toUpperCase()}`;
+/** The country a scope names («SY» for `country:SY`); null for «all» or a task key. */
+export const scopeCountry = (scope: string): string | null => COUNTRY_SCOPE.exec(scope)?.[1] ?? null;
+
+/** A task as the rules see it: its key and the countries it works in. A bare key (an old call) carries no countries. */
+export type TaskRef = string | { key: string; countries?: readonly string[] | null };
+
+/**
+ * Does a rule of this scope apply to this task? `all` always; a task key only to that task; a COUNTRY only to a task whose countries hold it (a task with no countries gets no country rule). With no task at all (a check that is
+ * not about one task) every scope applies — nothing is skipped silently.
+ */
+export function scopeApplies(scope: string, task?: TaskRef): boolean {
+  if (scope === "all" || !task) return true;
+  const ref = typeof task === "string" ? { key: task, countries: [] as readonly string[] } : task;
+  const c = scopeCountry(scope);
+  if (c) return (ref.countries ?? []).includes(c);
+  return scope === ref.key;
+}
+
+/**
+ * The rules as ONE task meets them: a rule of a country the task works in becomes a rule of that task (its scope is the task's key), a rule of another country is left out, and every other rule is exactly as it was.
+ * The checks that only know a task's key (`timeAllows`, `messageViolations`, `checkRepeats`) then work unchanged.
+ */
+export function rulesForTask<T extends { scope: string }>(rules: readonly T[], task: { key: string; countries?: readonly string[] | null }): T[] {
+  return rules.flatMap((r) => (scopeCountry(r.scope) ? (scopeApplies(r.scope, task) ? [{ ...r, scope: task.key }] : []) : [r]));
+}
+
 /** The first thing wrong with a rule, in words; null when it is sound. */
 export function validateRule(r: Pick<RuleLike, "kind" | "segs" | "then" | "scope">): string | null {
   const bad = ruleSegsRefusal(r.kind, r.segs);
   if (bad) return bad;
   if (r.then && !(BREAK_ACTIONS as readonly string[]).includes(r.then)) return "«وإذا انكسرت» مش من الخيارات";
-  if (!/^(all|[a-z0-9-]{2,60})$/.test(r.scope)) return "النطاق: كل المهام أو مهمة وحدة";
+  if (!SCOPE_RE.test(r.scope)) return "النطاق: كل المهام أو مهمة وحدة أو بلد";
   const v = valuesOf(r.segs);
   if (r.kind === "time" && !parseWindow(v.window ?? "")) return "الوقت لازم يكون من ساعة لساعة، مثلاً 10:00-22:00";
   if (r.kind === "mix") {
@@ -82,7 +112,13 @@ export interface Conflict {
 }
 
 const norm = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-const overlaps = (a: string, b: string) => a === "all" || b === "all" || a === b;
+// a country and a task may meet (a task of that country), so they count as overlapping; two different countries never do (T10 · D174)
+const overlaps = (a: string, b: string) => {
+  if (a === "all" || b === "all" || a === b) return true;
+  const ca = scopeCountry(a);
+  const cb = scopeCountry(b);
+  return ca && cb ? ca === cb : !!(ca || cb);
+};
 const idOf = (r: RuleLike) => r.id ?? r.key ?? "";
 
 function windowsOverlap(a: { from: number; to: number }, b: { from: number; to: number }): boolean {
@@ -136,7 +172,7 @@ export function ruleForAgent(r: RuleLike, ctx?: PieceContext): { key: string | n
 
 // ───────────────────────────── what the site can check itself ─────────────────────────────
 
-const appliesTo = (r: RuleLike, task?: string) => r.enabled && (r.scope === "all" || !task || r.scope === task);
+const appliesTo = (r: RuleLike, task?: TaskRef) => r.enabled && scopeApplies(r.scope, task);
 
 /** The minute of the Amman day. */
 const minuteOf = (now: Date): number => {
@@ -145,7 +181,7 @@ const minuteOf = (now: Date): number => {
 };
 
 /** May `what` happen now? «{what} بس {window}»: allowed only inside every window that names it. Returns the rule that says no, with the time the window opens again. */
-export function timeAllows(rules: readonly RuleLike[], what: string, now: Date, task?: string): { ok: true } | { ok: false; rule: RuleLike; opensAt: string } {
+export function timeAllows(rules: readonly RuleLike[], what: string, now: Date, task?: TaskRef): { ok: true } | { ok: false; rule: RuleLike; opensAt: string } {
   const t = minuteOf(now);
   for (const r of rules) {
     if (r.kind !== "time" || !appliesTo(r, task)) continue;
@@ -160,7 +196,7 @@ export function timeAllows(rules: readonly RuleLike[], what: string, now: Date, 
 }
 
 /** «ممنوع يتكرر {what} خلال {period}»: has the same thing (by its own key: a product, an idea, a video, a message) been done inside the period? `history` are the moments it was. */
-export function onceViolation(rules: readonly RuleLike[], what: string, history: readonly Date[], now: Date, task?: string): RuleLike | null {
+export function onceViolation(rules: readonly RuleLike[], what: string, history: readonly Date[], now: Date, task?: TaskRef): RuleLike | null {
   for (const r of rules) {
     if (r.kind !== "once" || !appliesTo(r, task)) continue;
     const v = valuesOf(r.segs);
@@ -172,7 +208,7 @@ export function onceViolation(rules: readonly RuleLike[], what: string, history:
 }
 
 /** «لازم {كل رسالة} {يكون فيها · يخلص مع · تكون بصيغة} {X}»: the rules a text breaks, for a target («كل رسالة» · «كل منشور» · «كل تشغيل» …). */
-export function messageViolations(text: string, rules: readonly RuleLike[], target: string, task?: string): RuleLike[] {
+export function messageViolations(text: string, rules: readonly RuleLike[], target: string, task?: TaskRef): RuleLike[] {
   const t = norm(text);
   return rules.filter((r) => {
     if (r.kind !== "must" || !appliesTo(r, task)) return false;

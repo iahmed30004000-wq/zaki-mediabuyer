@@ -34,7 +34,7 @@
 2. claim_handoff مع id = handoff، وخذ رمز claim. إذا انرفض (حدا أخده أو خلصت مهلته): وقّف بلا ما تعمل شي.
 3. log_run: job = task، ref = run، status = "running"، و scheduled_for (إذا مش none)، و trigger.
 4. get_mode و get_rules. القواعد اللي بتخص هالمهمة بتمشي عليها قبل أي خطوة.
-5. اقرا اسم المهمة ووصفها وخطواتها. نفّذ الخطوات بالترتيب، وتخطّى أي خطوة enabled=false أو مذكورة بـ disabled_steps. قبل كل خطوة log_run مع node {id, status: "running"}، وبعدها {id, status: "done"} أو {id, status: "failed", note: السبب بالعربي}.
+5. اقرا اسم المهمة ووصفها وقواعدها (rules بنصها الكامل، وهي شروط عليك) وخطواتها (ولكل خطوة rules وhandoff_to وresult_to: لمين بتسلّم ووين بتكتب نتيجتها). نفّذ الخطوات بالترتيب، وتخطّى أي خطوة enabled=false أو مذكورة بـ disabled_steps. قبل كل خطوة log_run مع node {id, status: "running"}، وبعدها {id, status: "done"} أو {id, status: "failed", note: السبب بالعربي}.
 6. إذا ما في ولا خطوة ولا وصف بيقول شو تعمل: log_run status = "failed" و summary = "ما في خطوات مكتوبة لهالمهمة"، وبعدين complete_handoff مع run_status = "failed". ما تخمّن المهمة من اسمها.
 7. إذا أي جواب log_run قال stop=true أو enabled=false: وقّف فوراً.
 8. تشغيل طويل: log_run مع heartbeat = true كل 20 دقيقة.
@@ -64,3 +64,10 @@
 - ما بتنبعت: مهمة مطفية أو مؤرشفة أو سودا · طلب انأخد أو خلصت مهلته · طلب عمله وكيل.
 - الإعادة بس بعد 429 أو 5xx (لحد 4 محاولات). رفض = «تعطّلت» بسببها. ما وصل رد = ما منعيد.
 - المرجع: `platform.claude.com/docs/en/api/claude-code/routines-fire` و `code.claude.com/docs/en/routines` (تجريبية، ممكن تتغيّر).
+
+
+## ورقة المهمة (T10)
+
+كل مهمة إلها «ورقة» بصفحتها على الموقع: لكل خطوة مين بيبلّش (`started_by`) ولمين بتسلّم (`handoff_to`) ووين بتكتب نتيجتها (`result_to`) والمدة المتوقعة (`expected_min`) وقواعدها (`rules`)، وللمهمة `rules` و`expected_min` و`result_topic`. بتقراها بـ`get_jobs` (null = ما انكتب)، وبتعبّيها بـ`push_jobs` (كلها اختيارية؛ اللي ما ببعته ما بينلمس، وnull بيشيله). جرّب أول شي بـ`dry_run=true`: بيقلك شو رح يتكتب وشو رح ينرفض وليش، وما بيكتب. اللي عدّله المالك بإيده من الورقة ما بينكتب فوقه (`kept_yours`). الشكل الدقيق والأمثلة: `docs/lego/parity/T10/FILL_FORMAT.md`.
+
+«الفعلي» اللي بتشوفه المالك بالورقة بيجي من تبليغك لكل خطوة: `log_run` مع `node {id, status: "running"}` وقت ما تبدأها، و`{id, status: "done"}` وقت ما تخلصها. بلا هالتبليغ بيضل الفعلي للمهمة كاملة بس.

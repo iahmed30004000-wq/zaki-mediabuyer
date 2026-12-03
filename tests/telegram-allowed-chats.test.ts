@@ -1,6 +1,6 @@
 /**
  * T6 · D152 — the extra Telegram chats the bot may talk with are entered on the «الربط» screen. Validation, saved wins then the server value, the test only READS, and no alert
- * changes destination (the owner's chat stays the only one). Hermes is NOT on the screen (the owner removed it, D121). No message is sent: the global fetch is a trap.
+ * changes destination (the owner's chat stays the only one). Hermes' own chat is on ITS card, not on this list (D158 cancelled D121: Hermes runs). No message is sent: the global fetch is a trap.
  */
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,12 +66,13 @@ describe("what the owner may write", () => {
     expect(checkChatList("123456789\n@zaki")).toMatchObject({ ok: false, error: expect.stringContaining("السطر 2") });
     expect(checkChatList(Array.from({ length: MAX_ALLOWED_CHATS + 1 }, (_, i) => String(100000 + i)).join("\n")).ok).toBe(false);
   });
-  it("is a field of the Telegram card, a plain list; and Hermes stays off the screen (the owner removed it, D121)", () => {
+  it("is a field of the Telegram card, a plain list; Hermes' chat is NOT in it — it is a field of Hermes' own card (D158, which cancelled D121)", () => {
     expect(rowOf("telegram")!.fields.map((f) => f.name)).toContain("TELEGRAM_ALLOWED_CHAT_IDS");
     expect(fieldOf("TELEGRAM_ALLOWED_CHAT_IDS")!.kind).toBe("chatids");
     expect(checkValue(fieldOf("TELEGRAM_ALLOWED_CHAT_IDS")!, "111111\n222222")).toEqual({ ok: true, value: "111111,222222" });
-    expect(ROWS.map((r) => r.key)).not.toContain("hermes");
-    expect(FIELD_NAMES.some((n) => /HERMES/.test(n))).toBe(false);
+    expect(rowOf("telegram")!.fields.map((f) => f.name)).not.toContain("TELEGRAM_HERMES_CHAT_ID");
+    expect(rowOf("hermes")!.fields.map((f) => f.name)).toContain("TELEGRAM_HERMES_CHAT_ID");
+    expect(FIELD_NAMES.filter((n) => /HERMES/.test(n)).sort()).toEqual(["HERMES_BASE_URL", "HERMES_TOKEN", "TELEGRAM_HERMES_CHAT_ID"]);
   });
 });
 

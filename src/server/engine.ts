@@ -27,6 +27,7 @@ import { db } from "./db";
 import { emit } from "./events";
 import { getRules } from "./rules";
 import { listSentenceRules } from "./sentence-rules";
+import { scopeApplies } from "@/core/sentence-rules";
 import { logRun } from "./workflows";
 import { renderRule } from "@/core/sentence-rules";
 import { pieceContext } from "@/core/pieces";
@@ -166,7 +167,8 @@ export function engineTools(runRef: string, jobKey: string, now: Date, base: Too
 async function rulesText(jobKey: string): Promise<string> {
   const [rules, sentences, catalog] = await Promise.all([getRules(), listSentenceRules().catch(() => []), loadPieceCatalog().catch(() => null)]);
   const ctx = catalog ? pieceContext(catalog) : null;
-  const lines = ctx ? sentences.filter((r) => r.enabled && (r.scope === "all" || r.scope === jobKey)).map((r) => `- ${renderRule(r.kind, r.segs, ctx)}`) : [];
+  const wfRow = await db.workflow.findUnique({ where: { key: jobKey }, select: { countries: true } }).catch(() => null);
+  const lines = ctx ? sentences.filter((r) => r.enabled && scopeApplies(r.scope, { key: jobKey, countries: wfRow?.countries ?? [] })).map((r) => `- ${renderRule(r.kind, r.segs, ctx)}`) : [];
   return [rules.text, ...lines].filter(Boolean).join("\n").slice(0, 8_000);
 }
 

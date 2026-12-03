@@ -14,6 +14,7 @@ import { eventSlots, eventWords, validateEvent } from "./triggers";
 import { z } from "zod";
 import { addDays, ammanClock, ammanInstant, ammanKey, isKey, keyMs } from "./dates";
 import type { JobDomain, JobKind } from "./jobs";
+import { HandoffToSchema, StartedBySchema, StepMinSchema, carrySheet } from "./job-sheet";
 import { cutLabel, isPieceKey, pieceDef, pieceToNode, renderSentence, validatePiece, type Doer, type PieceContext, type Slots } from "./pieces";
 import { RECIPES, RECIPE_TITLE, normalizeRecipe, recipeSteps, validateRecipe, type RecipeName } from "./recipes";
 import type { Executor, Permission, WfEdge, WfGraph, WfNode } from "./workflow";
@@ -100,6 +101,8 @@ export interface DraftStep {
   doer?: Doer;
   /** the owner switched this one off (the node is written `disabled`); undefined = leave the node as it is */
   off?: boolean;
+  /** T10 · D172: the defaults of the task sheet a task TYPE gives this step (who starts it, who it hands to, its minutes): written on the node when it has none of its own */
+  sheet?: { startedBy?: string; handoffTo?: string; expectedMin?: number };
   /** only while editing a drawing that exists (never saved, never sent): the id of the node this step came from, so a step that moves, or whose neighbours move, is still that node */
   nodeId?: string;
 }
@@ -152,6 +155,7 @@ export const JobDraftSchema = z
             otherwise: z.string().max(120).optional(),
             doer: z.object({ key: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/), kind: z.enum(["agent", "person", "site"]) }).strict().optional(),
             off: z.boolean().optional(),
+            sheet: z.object({ startedBy: StartedBySchema.optional(), handoffTo: HandoffToSchema.optional(), expectedMin: StepMinSchema.optional() }).strict().optional(),
           })
           .strict(),
       )
@@ -221,6 +225,7 @@ export function normalizeDraft(d: JobDraft): JobDraft {
       if (s.doer) out.doer = { ...s.doer };
     }
     if (s.off !== undefined) out.off = s.off;
+    if (s.sheet && Object.keys(s.sheet).length) out.sheet = { ...s.sheet };
     return out;
   });
   const when: When = d.when.kind === "weekly" ? { ...d.when, days: [...new Set(d.when.days)].sort((a, b) => a - b) } : d.when;
@@ -527,6 +532,10 @@ export function draftGraph(steps: readonly DraftStep[], opts: { executor: Execut
       else if (!was?.piece && from.type === NODE_OF[step.verb]) node = { ...from, label: labelOf(step), ...(was?.verb !== step.verb ? { permission: PERMISSION_OF[step.verb] } : {}) };
       else node = freshNode(step, from.id, executor);
     } else node = freshNode(step, keep ? nextId() : `s${i + 1}`, executor);
+    // T10: the task sheet of a step (who starts it, who it hands to, where it writes, its minutes, its rules) is not the piece's: a step made again keeps it
+    if (from) node = carrySheet(from, node);
+    // T10 · D172: what a task type gave this step is only a default — it never overwrites what the node already says
+    if (step.sheet) node = carrySheet({ ...node, ...step.sheet } as WfNode, node);
     if (step.off === true) node = { ...node, disabled: true };
     else if (step.off === false) {
       const { disabled: _off, ...rest } = node;

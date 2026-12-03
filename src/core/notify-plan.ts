@@ -43,6 +43,8 @@ export const KIND_TABLE: readonly NotifyKindInfo[] = [
 /** Kinds that are the same line on the settings page and the same choice: «run.lost» is «run.failed», the two alike are one row. */
 const ALIAS: Readonly<Record<string, string>> = {
   "run.lost": "run.failed",
+  // T6 · D157: a run that waits on the owner follows the owner's choice for «مهمة واقفة» (and only ever goes out in the hourly digest)
+  "run.owner_wait": "run.stuck",
   "stock.orange": "stock.red",
   "worker.down": "backup.failed",
   "sync.failed": "backup.failed",
@@ -165,8 +167,9 @@ export const burstText = (n: number): { title: string; body: string } => ({ titl
 
 // ─── asleep: one notice when he wakes ───
 
-const GROUP_OF: Readonly<Record<string, "stopped" | "missed" | "decision" | "stock" | "broken">> = {
+const GROUP_OF: Readonly<Record<string, "stopped" | "missed" | "decision" | "stock" | "broken" | "waits">> = {
   "run.stuck": "stopped",
+  "run.owner_wait": "waits",
   "run.failed": "stopped",
   "run.lost": "stopped",
   "run.missed": "missed",
@@ -182,6 +185,7 @@ const WORDS: Readonly<Record<string, readonly [string, string]>> = {
   stopped: ["وقفت", "وقفوا"],
   missed: ["فاتت", "فاتوا"],
   decision: ["قرار", "قرارات"],
+  waits: ["بانتظارك", "بانتظارك"],
   stock: ["مخزون قليل", "مخزون قليل"],
   broken: ["عطل", "أعطال"],
   other: ["تنبيه", "تنبيهات"],
@@ -194,7 +198,7 @@ export function sleepDigest(kinds: readonly (string | null)[]): { title: string;
     const g = (k && GROUP_OF[k]) || "other";
     counts.set(g, (counts.get(g) ?? 0) + 1);
   }
-  const order = ["decision", "stopped", "missed", "broken", "stock", "other"];
+  const order = ["decision", "waits", "stopped", "missed", "broken", "stock", "other"];
   const parts = order.filter((g) => counts.has(g)).map((g) => `${counts.get(g)} ${WORDS[g]![counts.get(g)! === 1 ? 0 : 1]}`);
   let title = `وإنت نايم: ${parts.join("، ")}`;
   if (title.length > 45) title = `وإنت نايم: ${kinds.length} إشعارات`;
