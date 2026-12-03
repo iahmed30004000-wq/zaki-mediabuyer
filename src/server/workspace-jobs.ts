@@ -4,10 +4,11 @@
  * nothing moves before that, and no run that ended before it moves anything.
  *
  * T9 · D168: every run that ends also leaves a short COMMENT on its card (`commentJobRuns`) — «✅ خلصت 14:05: …» or «⚠️ فشلت …» — so the card tells what happened, not only where it stands. The comment point
- * (`POST /api/v1/tasks/{id}/comments`) is not in the door's contract yet (docs/WORKSPACE_W2.md §6): when the door says it has none, the site says so in the integration status and asks again after six hours;
- * nothing is invented in its place. A run is commented once (`WorkflowRun.wsComment`), with one stable key per run.
+ * is `POST /api/v1/tasks/{id}/comments` (confirmed from the door's code, contract §12): Bearer key + Idempotency-Key, the right `tasks.comment`, the field `text` (1–2000), nothing else (an extra field is a 422). A 403 is the OLD key
+ * (made before the comment point existed): the status says «المفتاح قديم — اعمل مفتاح جديد من توكنات الأنظمة». A 404 is the bridge door switched off, or a card that is not in the key's space: said once, asked again after six hours.
+ * A run is commented once (`WorkflowRun.wsComment`), with one stable key per run; after a server error the next try reads `GET /api/v1/tasks/{id}/activity` for a `task.commented` first.
  */
-import { COMMENT_RETRY_MS, runComment } from "@/core/workspace-publish";
+import { COMMENT_RETRY_MS, RETRY_MARK, commentSeenSince, doorProblemWords, runComment } from "@/core/workspace-publish";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { moveKey } from "@/core/workspace-w2";
 import { audit } from "./audit";
@@ -52,14 +53,14 @@ export async function moveJobCards(d: DoorDeps, now = new Date()): Promise<JobCa
     const r = await call(d, "POST", `/api/v1/tasks/${encodeURIComponent(job.wsCardId!)}/move`, { columnId }, moveKey(`run-${runId}-${to === "back" ? "back" : "done"}`));
     if (!r.ok && (r.status >= 500 || r.status === 429 || r.status === 403)) {
       out.failed++;
-      out.problem = r.code ?? String(r.status);
+      out.problem = doorProblemWords(r.status, r.code);
       return "retry";
     }
     await db.workflowRun.update({ where: { id: runId }, data: { wsCard: r.ok ? to : `no:${r.status}` } });
     await audit({ type: "system", id: "workspace.jobs" }, "task.workspace.card", { type: "workflow", id: job.key }, { after: { run: runId, to, status: r.status, ...(r.code ? { code: r.code } : {}) } });
     if (r.ok) return "ok";
     out.failed++;
-    out.problem = r.code ?? String(r.status);
+    out.problem = doorProblemWords(r.status, r.code);
     return "no";
   };
 
@@ -109,11 +110,22 @@ export async function commentJobRuns(d: DoorDeps, now = new Date()): Promise<Com
   const jobs = new Map((await db.workflow.findMany({ where: { wsCardId: { not: null }, archivedAt: null }, select: { id: true, key: true, wsCardId: true } })).map((w) => [w.id, w]));
   if (!jobs.size) return out;
   const from = new Date(Math.max(Date.parse(cfg.since), now.getTime() - LOOK_BACK_MS));
-  const ended = await db.workflowRun.findMany({ where: { workflowId: { in: [...jobs.keys()] }, finishedAt: { gte: from }, status: { in: ["ok", "failed", "lost", "missed"] }, wsComment: null }, orderBy: { finishedAt: "asc" }, take: MOVES });
+  const ended = await db.workflowRun.findMany({ where: { workflowId: { in: [...jobs.keys()] }, finishedAt: { gte: from }, status: { in: ["ok", "failed", "lost", "missed"] }, OR: [{ wsComment: null }, { wsComment: { startsWith: RETRY_MARK } }] }, orderBy: { finishedAt: "asc" }, take: MOVES });
   for (const run of ended) {
     const job = jobs.get(run.workflowId)!;
     const text = runComment(run, (t) => refuseIfPrivate(t) !== null);
     if (!text) continue;
+    // an earlier try got no answer (a server error): before it is written again, read the card's activity — if the comment is already there, it is not written twice
+    if (run.wsComment?.startsWith(RETRY_MARK)) {
+      const since = Date.parse(run.wsComment.slice(RETRY_MARK.length));
+      const seen = await call(d, "GET", `/api/v1/tasks/${encodeURIComponent(job.wsCardId!)}/activity?limit=50`);
+      if (seen.ok && Number.isFinite(since) && commentSeenSince(seen.list, since)) {
+        await db.workflowRun.update({ where: { id: run.id }, data: { wsComment: "done" } });
+        await audit({ type: "system", id: "workspace.jobs" }, "task.workspace.comment", { type: "workflow", id: job.key }, { after: { run: run.id, status: seen.status, found: "activity" } });
+        out.commented++;
+        continue;
+      }
+    }
     const r = await call(d, "POST", `/api/v1/tasks/${encodeURIComponent(job.wsCardId!)}/comments`, { text }, `mb:comment:run-${run.id}`);
     if (r.ok) {
       await db.workflowRun.update({ where: { id: run.id }, data: { wsComment: "done" } });
@@ -127,13 +139,15 @@ export async function commentJobRuns(d: DoorDeps, now = new Date()): Promise<Com
       return { ...out, unsupported: true };
     }
     if (r.status >= 500 || r.status === 429 || r.status === 403) {
+      // no answer is not «it did not land»: the next round reads the activity first
+      if (r.status >= 500 && !run.wsComment) await db.workflowRun.update({ where: { id: run.id }, data: { wsComment: `${RETRY_MARK}${now.toISOString()}` } });
       out.failed++;
-      out.problem = r.code ?? String(r.status);
+      out.problem = doorProblemWords(r.status, r.code);
       return out;
     }
     await db.workflowRun.update({ where: { id: run.id }, data: { wsComment: `no:${r.status}` } });
     out.failed++;
-    out.problem = r.code ?? String(r.status);
+    out.problem = doorProblemWords(r.status, r.code);
   }
   return out;
 }

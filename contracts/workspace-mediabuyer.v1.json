@@ -230,14 +230,14 @@
     },
     {
       "id": "task.comment",
-      "status": "ADD",
+      "status": "EXISTS",
       "method": "POST",
       "path": "/api/v1/tasks/{id}/comments",
       "headers": {
         "Idempotency-Key": "mb:comment:run-<runId>",
         "Content-Type": "application/json"
       },
-      "change": "T9 · D168: a short comment on a task's card after each run of a recurring task («✅ خلصت 14:05: …» / «⚠️ فشلت …»). Not in the door's contract yet (docs/WORKSPACE_W2.md §6). The media buyer asks for it; a 404/405/501 is read as «the door has none yet» (said in the integration status, asked again after six hours), never as a failure of the run.",
+      "change": "T9 · D168 / D177: a short comment on a task's card after each run of a recurring task («✅ خلصت 14:05: …» / «⚠️ فشلت …»). Confirmed from the door's own code (contract §12, 3/12): Bearer key + Idempotency-Key (8–128 of [A-Za-z0-9._:-]), the right tasks.comment, the field `text` (1–2000), actorUserId optional, an extra field is a 422, answer 201 {data:{id,taskId,at}}. A 403 is a key made before the comment point (the site says «المفتاح قديم — اعمل مفتاح جديد من توكنات الأنظمة»); a 404 is the bridge door switched off or a card outside the key's space (asked again after six hours). After a 5xx the site reads GET /api/v1/tasks/{id}/activity for a task.commented before it writes again.",
       "request_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
