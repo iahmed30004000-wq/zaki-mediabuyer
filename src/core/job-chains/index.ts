@@ -1,12 +1,16 @@
 /** The registry of the jobs rebuilt as chains of pieces (T8 · D161). One file per job; this list is the only place that names them all. */
 import type { JobChain } from "../job-chains";
 import { recoveryLists } from "./recovery-lists";
+
+import { endOfDayReport } from "./end-of-day-report";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
 import { productIdeas } from "./product-ideas";
 
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
   recoveryLists,
+
+  endOfDayReport,
 
   productIdeas,
 ];
