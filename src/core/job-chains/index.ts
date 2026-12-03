@@ -6,6 +6,7 @@ import { endOfDayReport } from "./end-of-day-report";
 
 import { shamOrdersRound } from "./sham-orders-round";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
+import { temuHunt } from "./temu-hunt";
 
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
@@ -14,5 +15,7 @@ export const JOB_CHAINS: readonly JobChain[] = [
   endOfDayReport,
 
   shamOrdersRound,
+
+  temuHunt,
 ];
 export const chainOf = (key: string): JobChain | undefined => JOB_CHAINS.find((c) => c.key === key);
