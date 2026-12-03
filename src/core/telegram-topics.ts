@@ -44,7 +44,7 @@ export const TOPIC_CATALOG: readonly TopicDef[] = [
   { key: "test_video_links", name: "روابط فيديوهات التيست", group: "clips" },
   { key: "clip_bank", name: "بنك المقاطع", group: "clips" },
   { key: "confirm_team", name: "فريق التأكيد", group: "sehha" },
-  { key: "girls_requests", name: "طلبات البنات", group: "sehha" },
+  { key: "girls_requests", name: "طلبات البنات", group: "management" },
 ];
 
 /** The topics the code sends to by itself (what each kind of message means). */
