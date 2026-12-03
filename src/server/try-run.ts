@@ -9,7 +9,8 @@
  */
 import type { Prisma } from "@prisma/client";
 import { planWorkflow, type PlanStep } from "@/core/step-exec";
-import { shortResult } from "@/core/piece-run";
+import { missingKeyStop, shortResult } from "@/core/piece-run";
+import { isMissingText } from "@/core/connected";
 import { GraphSchema } from "@/core/workflow";
 import { tryPassed, trySummary, type TryStep } from "@/core/job-mode";
 import type { Bag } from "@/core/run-bag";
@@ -39,7 +40,8 @@ export interface TryResult {
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-const keyOf = (why: string) => why.replace(/^ناقص مفتاح\s*/, "").replace(/^ناقصها ربط:\s*/, "").replace(/\s*—.*$/, "");
+/** What a stop says in the report: the site's own sentence («ناقص مفتاح: X — حطّه من الربط ← Y» or «ناقص: Z — اكتبه بالخطوة») word for word; the old words are put in the same form. */
+const stopWords = (why: string) => (isMissingText(why) && /^ناقص(?: مفتاح)?:/.test(why) ? why : missingKeyStop(why.replace(/^ناقص مفتاح\s*/, "")));
 
 export async function tryJob(key: string, actor: Actor, d: TryDeps = realTryDeps()): Promise<TryResult> {
   const wf = await loadJob(key);
@@ -63,8 +65,8 @@ export async function tryJob(key: string, actor: Actor, d: TryDeps = realTryDeps
       continue;
     }
     if (s.mode === "handoff") {
-      if (s.reason?.startsWith("ناقص مفتاح")) {
-        steps.push({ ...base, kind: "missing", note: s.reason, doer: "الموقع" });
+      if (isMissingText(s.reason)) {
+        steps.push({ ...base, kind: "missing", note: stopWords(s.reason!), doer: "الموقع" });
         continue;
       }
       const approval = s.node.type === "approval" || s.node.piece === "approve";
@@ -86,8 +88,8 @@ export async function tryJob(key: string, actor: Actor, d: TryDeps = realTryDeps
           bag = r.bag ?? bag;
           prev = shortResult(r.note) ?? prev;
           steps.push({ ...base, kind: "read", note: clip(shortResult(r.note) ?? "تمّت", 300), doer: "الموقع" });
-        } else if (/^ناقصها ربط|^ناقص مفتاح/.test(r.error)) {
-          steps.push({ ...base, kind: "missing", note: `ناقص مفتاح ${keyOf(r.error)}`, doer: "الموقع" });
+        } else if (isMissingText(r.error)) {
+          steps.push({ ...base, kind: "missing", note: stopWords(r.error), doer: "الموقع" });
         } else {
           steps.push({ ...base, kind: "failed", note: clip(r.error, 300), doer: "الموقع" });
         }

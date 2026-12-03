@@ -70,8 +70,8 @@ describe("the post", () => {
     expect(await ADAPTERS.post!.run(ctx({}) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ما في نص") });
     expect(await ADAPTERS.post!.run(ctx({ text: "x" }, { sys: "workspace", what: "تقرير" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("المنشن") });
     delete process.env.WORKSPACE_BASE_URL;
-    expect(adapterMissing("post", { sys: "workspace", what: "x" })).toBe("ناقصها ربط: الورك سبيس");
-    expect(await ADAPTERS.post!.run(ctx({ text: "x\n@sami" }) as never)).toMatchObject({ ok: false, error: "ناقصها ربط: الورك سبيس" });
+    expect(adapterMissing("post", { sys: "workspace", what: "x" })).toBe("ناقص مفتاح: مفتاح الورك سبيس — حطّه من الربط ← Zaki Workspace");
+    expect(await ADAPTERS.post!.run(ctx({ text: "x\n@sami" }) as never)).toMatchObject({ ok: false, error: "ناقص مفتاح: مفتاح الورك سبيس — حطّه من الربط ← Zaki Workspace" });
   });
   it("the words are checked: a customer's data stops it; a «لازم» rule asks to change the wording; the mention must be alone on the last line", async () => {
     expect(await ADAPTERS.post!.run(ctx({ text: "اتصل 0791234567" }) as never)).toMatchObject({ ok: false, breach: "stop" });

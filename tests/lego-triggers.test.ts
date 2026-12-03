@@ -79,7 +79,7 @@ describe("«جرّبها»", () => {
     const start = { id: "start", type: "trigger", label: "لما …", permission: "green", slots: { on: "file_new", detail: "الفواتير" } } as never;
     const out = dryRun([start], {}, { names: {}, systems: [], rules: [], workflowKey: "j", connected: { drive: false } });
     expect(out[0]).toMatchObject({ how: "trigger", from: "مجلد على Google Drive" });
-    expect(out[0]!.missing).toEqual(["ناقصها ربط: جوجل درايف"]);
+    expect(out[0]!.missing).toEqual(["ناقص مفتاح: ملف حساب جوجل — حطّه من الربط ← جوجل درايف (Service Account)"]);
     expect(dryRun([start], {}, { names: {}, systems: [], rules: [], workflowKey: "j", connected: { drive: true } })[0]!.missing).toEqual([]);
   });
 });
