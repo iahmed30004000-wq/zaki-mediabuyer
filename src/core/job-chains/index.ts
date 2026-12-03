@@ -16,6 +16,8 @@ import { productIdeas } from "./product-ideas";
 
 import { facebookCompetitorRadar } from "./facebook-competitor-radar";
 
+import { nightAdsRound } from "./night-ads-round";
+
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
   recoveryLists,
@@ -34,5 +36,7 @@ export const JOB_CHAINS: readonly JobChain[] = [
   omsLesson,
 
   ...museChains,
+
+  nightAdsRound,
 ];
 export const chainOf = (key: string): JobChain | undefined => JOB_CHAINS.find((c) => c.key === key);
