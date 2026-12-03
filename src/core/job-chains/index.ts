@@ -12,6 +12,8 @@ import { temuHunt } from "./temu-hunt";
 
 import { productIdeas } from "./product-ideas";
 
+import { facebookCompetitorRadar } from "./facebook-competitor-radar";
+
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
   recoveryLists,
@@ -25,5 +27,7 @@ export const JOB_CHAINS: readonly JobChain[] = [
   videosToBank,
 
   productIdeas,
+
+  facebookCompetitorRadar,
 ];
 export const chainOf = (key: string): JobChain | undefined => JOB_CHAINS.find((c) => c.key === key);
