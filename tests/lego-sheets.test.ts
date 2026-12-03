@@ -114,7 +114,7 @@ describe("the pieces", () => {
   it("read refuses a sheet with a customer's data in it, and a name with no link", async () => {
     sheet = [["اسم", "جوال"], ["أ", "0791234567"]];
     expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "المنتجات" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("بيانات زبون") });
-    expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "مجهول" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ما إله رابط") });
+    expect(await ADAPTERS.read!.run(ctx({ sys: "sheets", what: "مجهول" }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ناقص: رابط") });
   });
   it("rows: follows the sheet's own header row; with no list it fails in words", async () => {
     const r = await ADAPTERS.rows!.run(ctx({ sys: "sheets", what: "السجل" }, { items: [{ سعر: 5, اسم: "د" }] }) as never);

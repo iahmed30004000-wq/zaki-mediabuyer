@@ -96,7 +96,7 @@ describe("the pieces", () => {
     expect(calls.find((c) => c.url.includes("/upload/"))!.body).toContain("مهمة 2026-11-30.csv");
     expect(await ADAPTERS.save!.run(ctx({ sys: "drive", what: "التقارير" }) as never)).toMatchObject({ ok: false });
     expect(await ADAPTERS.save!.run(ctx({ sys: "drive", what: "التقارير" }, { items: [{ phone: "0791234567" }] }) as never)).toMatchObject({ ok: false });
-    expect(await ADAPTERS.save!.run(ctx({ sys: "drive", what: "غير موجود" }, { items: [{ a: 1 }] }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ما إله رابط") });
+    expect(await ADAPTERS.save!.run(ctx({ sys: "drive", what: "غير موجود" }, { items: [{ a: 1 }] }) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ناقص: رابط") });
     h.linked = false;
     expect(await ADAPTERS.save!.run(ctx({ sys: "drive", what: "التقارير" }, { items: [{ a: 1 }] }) as never)).toMatchObject({ ok: false, error: "ناقص مفتاح: ملف حساب جوجل — حطّه من الربط ← جوجل درايف (Service Account)" });
     const prev = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;

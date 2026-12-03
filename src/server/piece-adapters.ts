@@ -273,7 +273,7 @@ const readSheet: AdapterDef = {
     if (!o) return refuse(missingConnection("sheets"));
     const what = c.node.slots?.what ?? "";
     const ref = await refOf("sheets", "read", what);
-    if (!ref) return refuse(`«${what}» ما إله رابط — ضيفه بأغراض النظام «Google Sheets»`);
+    if (!ref) return refuse(`ناقص: رابط «${what}» — ضيفه بأغراض النظام «Google Sheets»`);
     try {
       const { rows } = await readRows(o, ref);
       const items: Item[] = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, numeric(v)])));
@@ -298,7 +298,7 @@ const rowsToSheet: AdapterDef = {
     if (bad) return bad;
     const what = c.node.slots?.what ?? "";
     const ref = await refOf("sheets", "rows", what);
-    if (!ref) return refuse(`«${what}» ما إله رابط — ضيفه بأغراض النظام «Google Sheets»`);
+    if (!ref) return refuse(`ناقص: رابط «${what}» — ضيفه بأغراض النظام «Google Sheets»`);
     const items = c.bag.items!;
     const priv = refuseIfPrivate(JSON.stringify(items));
     if (priv) return refuse(priv);
@@ -332,7 +332,7 @@ const watchDrive: AdapterDef = {
     if (!o) return refuse(missingConnection("drive"));
     const what = c.node.slots?.what ?? "";
     const ref = await refOf("drive", "watch", what);
-    if (!ref) return refuse(`المجلد «${what}» ما إله رابط — ضيفه بأغراض النظام «Google Drive»`);
+    if (!ref) return refuse(`ناقص: رابط المجلد «${what}» — ضيفه بأغراض النظام «Google Drive»`);
     const last = await db.workflowRun.findFirst({ where: { workflowId: c.workflowId, status: "ok", ref: { not: c.runRef } }, orderBy: { startedAt: "desc" } });
     const since = last ? last.startedAt : new Date(c.now.getTime() - 86_400_000);
     try {
@@ -358,7 +358,7 @@ const saveToDrive: AdapterDef = {
     if (bad) return bad;
     const what = c.node.slots?.what ?? "";
     const ref = await refOf("drive", "save", what);
-    if (!ref) return refuse(`المجلد «${what}» ما إله رابط — ضيفه بأغراض النظام «Google Drive»`);
+    if (!ref) return refuse(`ناقص: رابط المجلد «${what}» — ضيفه بأغراض النظام «Google Drive»`);
     const csv = toCsv(c.bag.items!);
     const priv = refuseIfPrivate(csv);
     if (priv) return refuse(priv);
