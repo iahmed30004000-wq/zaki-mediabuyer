@@ -210,6 +210,16 @@ export function safeAttributedOrder(o: OmsOrder, confirmWindowH: number): { row:
   return { row: toAttributedOrder(clean, confirmWindowH), scrubbed };
 }
 
+/**
+ * The site counts web orders by the word «website» (reports, alerts, why-lost, CAPI), but the OMS's own word for an order that came from a landing page is its own business: the contract example says
+ * `landing_page`. Every spelling of «a web page» is stored as «website»; messaging channels are only lower-cased; nothing else is guessed. (T8 · D164)
+ */
+const WEB_CHANNELS = new Set(["website", "web", "site", "landing", "landing_page", "landing_pages", "pages", "zaki_pages", "online"]);
+export const channelOf = (raw: string): string => {
+  const c = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return WEB_CHANNELS.has(c) ? "website" : c;
+};
+
 /** The row stored for an order — refuses anything that smells of a phone number in a free field. */
 export function toAttributedOrder(o: OmsOrder, confirmWindowH: number) {
   for (const [v, test] of [[o.ad_name, PHONE.test.bind(PHONE)], [o.landing_page, phoneLike]] as const) if (v && test(v)) throw new Error(`order ${o.order_id}: a phone-like value in a public field — refused`);
@@ -219,7 +229,7 @@ export function toAttributedOrder(o: OmsOrder, confirmWindowH: number) {
     omsOrderId: o.order_id,
     productCode: o.product_code,
     market: o.country,
-    channel: o.channel,
+    channel: channelOf(o.channel),
     adId: o.ad_id ?? null,
     adSetId: o.adset_id ?? null,
     campaignId: o.campaign_id ?? null,
