@@ -113,7 +113,8 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
   const rows: ReadinessRow[] = [];
   const statuses: Record<string, ConnStatus> = await connectionStatuses().catch(() => ({}));
   // D158: Hermes is back on the list (the owner confirmed it runs on his server since 30/11; D121 is cancelled)
-  for (const i of INTEGRATIONS) {
+  // D175: the engine's card left «الربط» by the owner's order — it is not a link to get ready from the site
+  for (const i of INTEGRATIONS.filter((x) => x.key !== "engine")) {
     let missing = missingGroups(i, env);
     // the token may be the encrypted connection in the database
     if ((i.key === "meta" || i.key === "metaWrite") && token) missing = missing.filter((m) => m !== "META_SYSTEM_USER_TOKEN");

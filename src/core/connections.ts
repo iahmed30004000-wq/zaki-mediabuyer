@@ -131,18 +131,7 @@ export const ROWS: readonly ConnRow[] = [
     testable: true,
     note: "بلا هالست ما بتوصل إشعارات للجوال: بتضل بالجرس بالموقع بس. كل القيم بتنلصق هون بالموقع، مش بإعدادات السيرفر.",
   },
-  {
-    key: "engine",
-    title: "المحرّك — سيرفري (DeepSeek)",
-    kind: "external",
-    fields: [
-      { name: "ENGINE_BASE_URL", label: "عنوان سيرفري", kind: "url", example: "https://glm.erv.zakiai.io/v1", hint: "بوابة OmniRoute تبعك (متوافقة مع OpenAI)، والعنوان بينتهي بـ v1." },
-      { name: "ENGINE_MODEL", label: "اسم النموذج (اختياري)", kind: "text", example: "deepseek-chat", hint: "إذا تركته فاضي الموقع بياخد نموذج DeepSeek من القائمة. «اختبر الربط» بيعرض الأسماء." },
-      { name: "ENGINE_API_KEY", label: "مفتاح البوابة", kind: "secret", hint: "بتعمله من لوحة OmniRoute وبتلصقه هون. بيتخزّن مشفّر." },
-    ],
-    testable: true,
-    note: "المهام اللي «مين ينفّذ» فيها «الموقع» بينفّذها الموقع بهالنموذج: بيقرا وبيطلب موافقتك بس، ما بيصرف ولا بيغيّر ولا بيبعت.",
-  },
+  // «المحرّك — سيرفري (DeepSeek)» is gone from this screen by the owner's order: ENGINE_* are read from the server environment only.
   {
     key: "model_internal",
     title: "النموذج الداخلي (على جهازك)",
