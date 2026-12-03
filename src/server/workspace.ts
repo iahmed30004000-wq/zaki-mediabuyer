@@ -106,7 +106,7 @@ export async function syncWorkspace(d: DoorDeps | null, now = new Date()): Promi
     if (c.problem) {
       out.failed += c.failed;
       out.note = `${out.note ? `${out.note} · ` : ""}تعليقات الكروت: ${c.problem}`;
-    } else if (c.unsupported) out.note = `${out.note ? `${out.note} · ` : ""}تعليق الكرت: ورك سبيس ما عنده نقطة التعليق لسا`;
+    } else if (c.unsupported) out.note = `${out.note ? `${out.note} · ` : ""}تعليق الكرت: الورك سبيس رد «مش موجود» (باب الربط مطفي؟ أو الكرت مش من مساحة المفتاح) — بنسأل من جديد بعد 6 ساعات`;
   }
   if (Object.keys((await columnMap()).columns).length && (await peopleStats(d, now.getTime())).linked) {
     const c = await pullChanges(d, now);

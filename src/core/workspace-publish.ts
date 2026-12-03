@@ -60,3 +60,16 @@ export function runComment(run: RunForComment, isPrivate: (text: string) => bool
 
 /** How long the site waits before it asks the door for comments again, after the door said it has none. */
 export const COMMENT_RETRY_MS = 6 * 3_600_000;
+
+/** What the status line says when the door refused a card move or a comment: a 403 is the old key (made before the comment point, or without the right to comment and move); anything else is the code it gave, or the status. */
+export const STALE_KEY_WORDS = "المفتاح قديم — اعمل مفتاح جديد من توكنات الأنظمة";
+export const doorProblemWords = (status: number, code?: string): string => (status === 403 ? STALE_KEY_WORDS : (code ?? String(status)));
+/** A comment whose answer was lost (a server error, or no answer) is marked so; the next round reads the card's activity before it writes again. */
+export const RETRY_MARK = "retry:";
+/** Did the card's activity (`GET /api/v1/tasks/{id}/activity`) record a comment at or after `since`? */
+export function commentSeenSince(list: readonly unknown[], since: number): boolean {
+  return list.some((x) => {
+    const e = x as { event?: unknown; at?: unknown } | null;
+    return !!e && e.event === "task.commented" && typeof e.at === "string" && Date.parse(e.at) >= since - 60_000;
+  });
+}
