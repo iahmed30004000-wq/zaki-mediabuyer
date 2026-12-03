@@ -384,8 +384,10 @@ export function ordersView(label: string, ref?: string | null): "today" | "yeste
 }
 
 /** What a view of the orders is about: the numbers of each product (the default), or each landing page of each product (T8 · D161). */
-export function ordersKind(label: string, ref?: string | null): "products" | "pages" {
-  return /\bpages\b|صفحات/.test(`${ref ?? ""} ${label}`) ? "pages" : "products";
+export function ordersKind(label: string, ref?: string | null): "products" | "pages" | "queue" {
+  const text = `${ref ?? ""} ${label}`;
+  if (/\bqueue\b|طابور/.test(text)) return "queue";
+  return /\bpages\b|صفحات/.test(text) ? "pages" : "products";
 }
 /** The window of a view as instants on the Amman clock (UTC+3): today, yesterday, or the last 7 days up to now. */
 export function viewWindow(view: "today" | "yesterday" | "7d", now: Date): { from: Date; to: Date } {
@@ -429,6 +431,22 @@ async function readOrderPages(c: AdapterCtx, what: string, view: "today" | "yest
   return { ok: true, note, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
 }
 
+/** How far back the orders door is asked for the queue (the door's own limit is 31 days of updates). */
+const QUEUE_DAYS = 30;
+
+/**
+ * «اقرا {عدد الطلبات بطابور الجديد} من نظام الطلبات» (T8 · D165): how many orders are in the «new» state right now — a count, straight from the OMS with the site's key. Only the «new» queue is known (the door has
+ * no other queue); an order that has not been touched for more than the window is not seen, and the note says so. Never an order, a name, a phone or an address.
+ */
+async function readQueue(c: AdapterCtx, what: string): Promise<AdapterResult> {
+  if (!/جديد|new/i.test(what)) return refuse(`«${what}»: الطابور الوحيد اللي بعرفه هو «الجديد»`);
+  const r = await liveOrders(c, new Date(c.now.getTime() - QUEUE_DAYS * 86_400_000));
+  if (!r.ok) return r;
+  const n = r.orders.filter((o) => o.status === "new" && !o.is_fake).length;
+  const items: Item[] = [{ queue: "جديد", orders: n }];
+  return { ok: true, note: `${n} طلب بطابور الجديد (آخر ${QUEUE_DAYS} يوم)`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+}
+
 /**
  * «اقرا {طلبات} من نظام الطلبات»: COUNTS AND TOTALS ONLY — a line per product with its orders, confirmed, rejected, cancelled, shipped, delivered, returned and the confirmation rate, from the numbers the site already holds of that system
  * (`loadNumbers`). No order, no customer, no phone, no address, no money figure ever leaves it.
@@ -440,6 +458,7 @@ const readOrders: AdapterDef = {
     if (!connectedFrom(process.env).oms) return refuse(missingConnection("oms"));
     const what = c.node.slots?.what ?? "";
     const row = await db.systemObject.findFirst({ where: { system: "orders", capability: "read", label: what, active: true } });
+    if (ordersKind(what, row?.ref) === "queue") return readQueue(c, what);
     const view = ordersView(what, row?.ref);
     if (!view) return refuse(`«${what}» مش عرض بعرفه: اليوم · مبارح · آخر 7 أيام`);
     if (ordersKind(what, row?.ref) === "pages") return readOrderPages(c, what, view);
