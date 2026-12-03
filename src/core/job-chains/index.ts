@@ -6,6 +6,8 @@ import { endOfDayReport } from "./end-of-day-report";
 
 import { shamOrdersRound } from "./sham-orders-round";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
+import { temuHunt } from "./temu-hunt";
+
 import { facebookCompetitorRadar } from "./facebook-competitor-radar";
 
 export const JOB_CHAINS: readonly JobChain[] = [
@@ -15,6 +17,8 @@ export const JOB_CHAINS: readonly JobChain[] = [
   endOfDayReport,
 
   shamOrdersRound,
+
+  temuHunt,
 
   facebookCompetitorRadar,
 ];
