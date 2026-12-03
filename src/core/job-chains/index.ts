@@ -2,9 +2,11 @@
 import type { JobChain } from "../job-chains";
 import { recoveryLists } from "./recovery-lists";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
+import { nightAdsRound } from "./night-ads-round";
 
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
   recoveryLists,
+  nightAdsRound,
 ];
 export const chainOf = (key: string): JobChain | undefined => JOB_CHAINS.find((c) => c.key === key);
