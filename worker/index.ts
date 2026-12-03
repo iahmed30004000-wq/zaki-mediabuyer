@@ -92,6 +92,7 @@ import { courierSlot } from "../src/core/couriers";
 import { runCourierCheck } from "../src/jobs/courier-check";
 import { dispatchRoutine } from "../src/server/routine";
 import { runEngine } from "../src/server/engine";
+import { applyJobChains } from "../src/server/job-chains";
 import { dispatchPush } from "../src/server/executors";
 
 const DAY = 86_400_000;
@@ -113,6 +114,12 @@ export async function tick(now = new Date()) {
   const yesterday = iso(new Date(utcDay(t.date).getTime() - DAY));
   const halfHour = `${t.date}T${String(t.hour).padStart(2, "0")}:${t.minute < 30 ? "00" : "30"}`;
   const day = t.hour >= 8;
+
+  // T8 · D161: a job still on its original free-text steps becomes a chain of pieces (once an hour; a job already converted, or edited since, is left alone)
+  await runOnce("jobs.chains", `${t.date}T${String(t.hour).padStart(2, "0")}`, async () => {
+    const r = await applyJobChains({ type: "system" });
+    return { converted: r.filter((x) => x.state === "converted").length, changed: r.filter((x) => x.state === "changed").length };
+  }).catch(() => undefined);
 
   if (day || t.hour % 2 === 0) {
     await runOnce("meta.sync", day ? halfHour : `${t.date}T${t.hour}`, async () => {

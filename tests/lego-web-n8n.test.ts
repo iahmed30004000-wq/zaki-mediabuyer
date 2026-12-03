@@ -77,7 +77,7 @@ describe("a web address", () => {
     answer = () => new Response("x", { status: 503 });
     expect(await ADAPTERS.read!.run(ctx({ sys: "web", what: "الأسعار" }) as never)).toMatchObject({ ok: false, retryable: true });
     delete process.env.STEP_HTTP_ALLOW;
-    expect(adapterMissing("read", { sys: "web", what: "x" })).toBe("ناقصها ربط: العناوين المسموحة");
+    expect(adapterMissing("read", { sys: "web", what: "x" })).toBe("ناقص مفتاح: قائمة المواقع المسموحة — حطّه من الربط ← الويب — المواقع المسموحة");
   });
 });
 
@@ -104,8 +104,8 @@ describe("n8n", () => {
     expect(await ADAPTERS.act!.run(ctx({ sys: "n8n", what: "مجهول" }, bag) as never)).toMatchObject({ ok: false, error: expect.stringContaining("ما إله webhook") });
     expect(calls).toHaveLength(0);
     delete process.env.N8N_BASE_URL;
-    expect(adapterMissing("act", { sys: "n8n", what: "x" })).toBe("ناقصها ربط: n8n");
-    expect(await ADAPTERS.act!.run(ctx({ sys: "n8n", what: "جولة" }, bag) as never)).toMatchObject({ ok: false, error: "ناقصها ربط: n8n" });
+    expect(adapterMissing("act", { sys: "n8n", what: "x" })).toBe("ناقص مفتاح: كلمة توقيع n8n — حطّه من الربط ← n8n (تنفيذ الخطوات)");
+    expect(await ADAPTERS.act!.run(ctx({ sys: "n8n", what: "جولة" }, bag) as never)).toMatchObject({ ok: false, error: "ناقص مفتاح: كلمة توقيع n8n — حطّه من الربط ← n8n (تنفيذ الخطوات)" });
   });
   it("a refusal from n8n is told by its status; a server error is worth trying again", async () => {
     answer = () => new Response("no", { status: 500 });

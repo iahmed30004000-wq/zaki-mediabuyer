@@ -50,7 +50,7 @@ describe("who carries out each step", () => {
   it("a step the site would run but has no key for says what is missing, and a job of old steps is displayed only", async () => {
     const inv = await loadInventory();
     const key = inv.find((j) => j.key === "needs-key")!;
-    expect(key.steps[0]!.missing).toContain("ناقص مفتاح نظام الطلبات");
+    expect(key.steps[0]!.missing).toContain("ناقص مفتاح: مفتاح نظام الطلبات — حطّه من الربط ← الـOMS");
     expect(key.line).toContain("ناقص");
     const old = inv.find((j) => j.key === "old-steps")!;
     expect(old.executes).toBe("agent");

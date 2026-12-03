@@ -86,9 +86,9 @@ describe("telegram pieces", () => {
     expect(r).toMatchObject({ ok: false, error: "تيليجرام ردّ 429", retryable: true });
     expect(JSON.stringify(r)).not.toContain("123:abc");
   });
-  it("without the link: «ناقصها ربط: تيليجرام»", async () => {
+  it("without the link: «ناقص مفتاح: مفتاح بوت تيليجرام — حطّه من الربط ← تيليجرام»", async () => {
     delete process.env.TELEGRAM_BOT_TOKEN;
-    expect(adapterMissing("msg", { sys: "telegram", actor: "sami" })).toBe("ناقصها ربط: تيليجرام");
-    expect(await ADAPTERS.post!.run(ctx({ sys: "telegram", what: "قناة الفريق" }) as never)).toMatchObject({ ok: false, error: "ناقصها ربط: تيليجرام" });
+    expect(adapterMissing("msg", { sys: "telegram", actor: "sami" })).toBe("ناقص مفتاح: مفتاح بوت تيليجرام — حطّه من الربط ← تيليجرام");
+    expect(await ADAPTERS.post!.run(ctx({ sys: "telegram", what: "قناة الفريق" }) as never)).toMatchObject({ ok: false, error: "ناقص مفتاح: مفتاح بوت تيليجرام — حطّه من الربط ← تيليجرام" });
   });
 });
