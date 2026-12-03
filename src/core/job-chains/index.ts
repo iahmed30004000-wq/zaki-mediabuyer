@@ -4,6 +4,8 @@ import { recoveryLists } from "./recovery-lists";
 
 import { endOfDayReport } from "./end-of-day-report";
 
+import { shamOrdersRound } from "./sham-orders-round";
+
 import { videosToBank } from "./videos-to-bank";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
 
@@ -12,6 +14,8 @@ export const JOB_CHAINS: readonly JobChain[] = [
   recoveryLists,
 
   endOfDayReport,
+
+  shamOrdersRound,
 
   videosToBank,
 ];
