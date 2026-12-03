@@ -169,8 +169,37 @@ model Page {
   metaId    String   @unique
   name      String
   code      String? // SP · VP · AJ
+  /// T10 · D173: the store this page belongs to (a `Store.key`); null = not linked yet
+  storeKey  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// T10 · D173 «البلدان»: the countries the site works in. Seeded from MARKETS (SY and JO on, the rest off); the owner adds more from the settings. Never deleted — a country is switched off.
+model Country {
+  id        String   @id @default(cuid())
+  /// two capital letters (SY · JO …): the same code the campaign names carry
+  key       String   @unique
+  nameAr    String
+  /// the ISO code of its currency (JOD · SYP …)
+  currency  String
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// T10 · D173 «المتاجر»: a store of a country, as the owner writes it in the settings. `omsStoreId` is the id the orders system knows it by (data, never in the repo); its Pages are the `Page` rows whose `storeKey` is this key.
+model Store {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  name       String
+  countryKey String
+  currency   String
+  omsStoreId String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 model Dataset {

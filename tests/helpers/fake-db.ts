@@ -236,6 +236,9 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     notification: makeTable(() => ({ audience: "owner", body: null, href: null, source: "mcp", key: null, readAt: null, sentAt: null, kind: null, ring: false, channels: [], attempts: 0, nextTryAt: null, lastError: null }), [["audience", "key"]], clock),
     runAlert: makeTable(() => ({ slot: null }), [["runId", "kind"], ["jobKey", "slot", "kind"]], clock),
     /** T9 · D168: one row per message told to a Telegram topic */
+    country: makeTable(() => ({ active: true, sortOrder: 0 }), [["key"]], clock),
+    store: makeTable(() => ({ omsStoreId: null, active: true }), [["key"]], clock),
+    page: makeTable(() => ({ code: null, storeKey: null }), [["metaId"]], clock),
     topicDelivery: makeTable(() => ({ status: "sending", attempts: 0, nextTryAt: null, lastError: null, sentAt: null }), [["ref"]], clock),
     pushDevice: makeTable(() => ({ userId: null, kind: "fcm_fid", keys: null, label: null, platform: null, lastSeenAt: null, revokedAt: null, failedAt: null }), [["token"]], clock),
     alert: makeTable(() => ({ href: null, sentAt: null, readAt: null }), [], clock),
