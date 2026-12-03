@@ -14,9 +14,9 @@ export interface RunTableToday {
   problems: { task: string; state: string; why: string }[];
 }
 
-/** Today's run table, as the dashboard shows it; null when the site has no runs to show (a demo site). */
-export async function readRunTableToday(now: Date): Promise<RunTableToday | null> {
-  const v = await loadRunTable({ tr: "today" }, null, now);
+/** Today's (or yesterday's) run table, as the dashboard shows it; null when the site has no runs to show (a demo site). */
+export async function readRunTableToday(now: Date, range: "today" | "yesterday" = "today"): Promise<RunTableToday | null> {
+  const v = await loadRunTable({ tr: range }, null, now);
   if (v.demo) return null;
   const counts: Partial<Record<TableState, number>> = {};
   for (const [k, n] of Object.entries(v.counts)) if (n > 0 && k !== "off") counts[k as TableState] = n;
