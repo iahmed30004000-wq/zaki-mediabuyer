@@ -20,7 +20,7 @@ import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, Gr
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
-import { MAX_JOB_RULES, StepMinSchema, sheetOnlyChange, sheetRefusal } from "@/core/job-sheet";
+import { MAX_JOB_RULES, StepMinSchema, sheetChangedSteps, sheetMark, sheetOnlyChange, sheetRefusal } from "@/core/job-sheet";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { rememberSlotValues } from "./lego";
@@ -302,6 +302,8 @@ export interface WorkflowCard {
   /** T10 · D169 — the task sheet: the rules special to this task (full text) and the minutes it should take (by hand); null = not written */
   rules: string | null;
   expectedMin: number | null;
+  /** T9: the key of the Telegram topic its results go to */
+  resultTopic: string | null;
 }
 
 const LIVE_HOURS = 6;
@@ -380,6 +382,7 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       recipe: w.recipe,
       rules: w.rules,
       expectedMin: w.expectedMin,
+      resultTopic: w.resultTopic,
     };
   });
 }
@@ -531,7 +534,9 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
         });
       }
       // what the owner changes by hand is his: a push of the agent's map does not write over it (W-13)
-      const edited = actor.type === "user" ? ownerEditedFields(patch, before) : [];
+      const edited: string[] = actor.type === "user" ? ownerEditedFields(patch, before) : [];
+      // T10: the steps whose sheet the owner changed by hand are his (a push of the agent's map does not write over them)
+      if (actor.type === "user" && patch.graph && prev.success) edited.push(...sheetChangedSteps(prev.data, patch.graph).map(sheetMark));
       const after = await tx.workflow.update({
         where: { key },
         data: {

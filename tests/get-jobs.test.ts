@@ -58,8 +58,8 @@ describe("get_jobs", () => {
     expect(j).toMatchObject({ key: "daily-check", number: 2, name: "الفحص اليومي", kind: "recurring", enabled: true, finished: false, wake: "site", assignee: "claude", schedule: "43 10 * * *", schedule_text: "10:43", grace_min: 15, max_run_min: 90 });
     // every step carries its piece, words, doer, sentence and instruction (LEGO · L4): an old step is free text — no piece, its label is its sentence
     expect(j.steps).toEqual([
-      { id: "read", title: "خطوة read", enabled: true, piece: null, slots: null, otherwise: null, doer: null, sentence: "خطوة read", instruction: "خطوة read" },
-      { id: "judge", title: "خطوة judge", enabled: false, piece: null, slots: null, otherwise: null, doer: null, sentence: "خطوة judge", instruction: "خطوة judge" },
+      { id: "read", title: "خطوة read", enabled: true, piece: null, slots: null, otherwise: null, doer: null, started_by: null, handoff_to: null, result_to: null, expected_min: null, rules: null, sentence: "خطوة read", instruction: "خطوة read" },
+      { id: "judge", title: "خطوة judge", enabled: false, piece: null, slots: null, otherwise: null, doer: null, started_by: null, handoff_to: null, result_to: null, expected_min: null, rules: null, sentence: "خطوة judge", instruction: "خطوة judge" },
     ]);
     expect(j.next_run).toEqual(expect.stringMatching(/^2026|^20\d\d-/));
     expect(j.last_run).toEqual({ ref: "r1", status: "ok", started_at: "2026-11-22T07:43:00.000Z", scheduled_for: "2026-11-22T07:43:00.000Z" });

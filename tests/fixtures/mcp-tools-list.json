@@ -777,7 +777,7 @@
       {
         "name": "push_jobs",
         "title": "ابعت خريطة مهامك",
-        "description": "ابعت جدولتك كلها (من 1 لـ 40 مهمة): لكل مهمة مفتاحها (نفس مفتاح log_run)، رقمها، اسمها، المجال (ads/ops)، نوعها، موعدها (cron أو كلام)، وفروعها. مفتاح المالك بيغلب: مهمة أو فرع طفّاه ما بيرجع يشتغل، وقراره عليها ما بينمسح. الجواب بيقلك لكل مهمة: enabled (إذا false وقّف) وحالة فروعها وقرار المالك. replace=true بيعلّم اللي غاب عن القائمة «خلصت» (ولا شي بينحذف) وfinished=false بيرجّع يفتحها. الرقم من الموقع: رقمك بيتاخد بس لو فاضي، وإلا بيتبدّل (الجواب فيه الرقم الصحيح). اسم بيطابق مهمة موجودة بينرفض ومعه مفتاحها. اللي عدّله المالك بإيده (الاسم، الموعد…) ما بينكتب فوقه — الجواب بيقلك kept_yours. الفرع اللي غاب عن قائمتك بيتطفّى وبيتعلّم (gone_steps) وما بيضل بصمت.",
+        "description": "ابعت جدولتك كلها (من 1 لـ 40 مهمة): لكل مهمة مفتاحها (نفس مفتاح log_run)، رقمها، اسمها، المجال (ads/ops)، نوعها، موعدها (cron أو كلام)، وفروعها. مفتاح المالك بيغلب: مهمة أو فرع طفّاه ما بيرجع يشتغل، وقراره عليها ما بينمسح. الجواب بيقلك لكل مهمة: enabled (إذا false وقّف) وحالة فروعها وقرار المالك. replace=true بيعلّم اللي غاب عن القائمة «خلصت» (ولا شي بينحذف) وfinished=false بيرجّع يفتحها. الرقم من الموقع: رقمك بيتاخد بس لو فاضي، وإلا بيتبدّل (الجواب فيه الرقم الصحيح). اسم بيطابق مهمة موجودة بينرفض ومعه مفتاحها. اللي عدّله المالك بإيده (الاسم، الموعد…) ما بينكتب فوقه — الجواب بيقلك kept_yours. الفرع اللي غاب عن قائمتك بيتطفّى وبيتعلّم (gone_steps) وما بيضل بصمت. ورقة المهمة (كلها اختيارية، ما ببعته ما بينلمس، وnull بيشيله): على المهمة rules (قواعدها بنصها الكامل) · expected_min (دقايق) · result_topic (اسم التوبيك من سجل إعدادات تيليجرام؛ اسم مش بالسجل بينرفض هو بس بجملة «ناقص: توبيك …» والباقي بينكتب)، وعلى كل فرع started_by (claude · muse · site · person:<مفتاح>) · handoff_to (مفتاح من الفريق أو site أو owner) · result_to {kind: telegram_topic|ws_card|sheet|site, name, ref?} · expected_min · rules. مفتاح موظف مش بالفريق بينرفض المهمة كلها. dry_run=true بيقلك لكل مهمة شو رح يتكتب (wrote) وشو انرفض وليش (rejected · gaps) وحالة الخطوات (steps) وما بيكتب شي. اللي عدّله المالك بإيده من الورقة (القواعد، المدة، التوبيك، ورقة خطوة) ما بينكتب فوقه (kept_yours · sheet_kept_yours). الشكل الكامل بـ docs/lego/parity/T10/FILL_FORMAT.md.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -938,6 +938,57 @@
                           "type": "string",
                           "pattern": "^[a-z][a-z0-9_-]{1,31}$",
                           "description": "مفتاح مين بينفّذ هالقطعة من الدليل (وكيل نشط، أو شخص، أو site)"
+                        },
+                        "started_by": {
+                          "type": "string",
+                          "pattern": "^(claude|muse|site|person:[a-z][a-z0-9_-]{1,31})$",
+                          "description": "مين بيبلّش الخطوة: claude · muse · site · person:<مفتاح الموظف>"
+                        },
+                        "handoff_to": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+                          "description": "لمين بتسلّم بعدها: مفتاح من الفريق أو site أو owner"
+                        },
+                        "result_to": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "telegram_topic",
+                                "ws_card",
+                                "sheet",
+                                "site"
+                              ]
+                            },
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "ref": {
+                              "type": "string",
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "name"
+                          ],
+                          "additionalProperties": false,
+                          "description": "وين بتكتب نتيجتها: {kind: telegram_topic|ws_card|sheet|site, name, ref?}؛ التوبيك باسمه من إعدادات تيليجرام"
+                        },
+                        "expected_min": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10080,
+                          "description": "المدة المتوقعة للخطوة بالدقايق (1–10080)"
+                        },
+                        "rules": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000,
+                          "description": "قواعد وشروط الخطوة بنصها الكامل (≤4000)"
                         }
                       },
                       "required": [
@@ -950,6 +1001,24 @@
                   },
                   "finished": {
                     "type": "boolean"
+                  },
+                  "rules": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8000,
+                    "description": "قواعد المهمة وشروطها بنصها الكامل (≤8000)"
+                  },
+                  "expected_min": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10080,
+                    "description": "المدة المتوقعة للمهمة كلها بالدقايق"
+                  },
+                  "result_topic": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "description": "اسم التوبيك (من سجل إعدادات تيليجرام) اللي نتيجة المهمة بتروح له؛ اسم مش بالسجل بينرفض هو بس"
                   }
                 },
                 "required": [
@@ -967,6 +1036,10 @@
             "replace": {
               "type": "boolean",
               "description": "true: المهام اللي مصدرها mcp وغايبة عن القائمة بتتعلّم «خلصت» (ولا شي بينحذف)"
+            },
+            "dry_run": {
+              "type": "boolean",
+              "description": "true: بيقلك لكل مهمة شو رح يتكتب وشو رح ينرفض وليش، وما بيكتب ولا شي"
             }
           },
           "required": [
@@ -1613,7 +1686,7 @@
       {
         "name": "get_jobs",
         "title": "شو جدولتي؟",
-        "description": "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs.",
+        "description": "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs. ورقة المهمة (T10): rules (قواعدها بنصها) · expected_min (دقايق) · result_topic، ولكل خطوة started_by · handoff_to · result_to · expected_min · rules (null = ما انكتب).",
         "inputSchema": {
           "type": "object",
           "properties": {

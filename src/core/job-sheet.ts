@@ -190,3 +190,14 @@ export function sheetOnlyChange(prev: WfGraph, next: WfGraph): boolean {
   const proj = (g: WfGraph) => JSON.stringify(g.nodes.map((n) => [n.id, ...SHEET_FIELDS.map((k) => n[k] ?? null)]));
   return proj(prev) !== proj(next);
 }
+
+/** The ids of the steps whose sheet fields differ between two drawings (a step that is new counts when it carries any). */
+export function sheetChangedSteps(prev: WfGraph, next: WfGraph): string[] {
+  const proj = (n: WfNode | undefined) => JSON.stringify(SHEET_FIELDS.map((k) => n?.[k] ?? null));
+  const before = new Map(prev.nodes.map((n) => [n.id, n]));
+  return next.nodes.filter((n) => proj(n) !== proj(before.get(n.id))).map((n) => n.id);
+}
+
+/** The mark in `Workflow.ownerEdited` that says «the owner edited this step's sheet by hand»: a push of the agent's map does not write over it. */
+export const sheetMark = (stepId: string): string => `sheet:${stepId}`;
+export const sheetMarkedSteps = (ownerEdited: readonly string[]): Set<string> => new Set(ownerEdited.filter((m) => m.startsWith("sheet:")).map((m) => m.slice(6)));

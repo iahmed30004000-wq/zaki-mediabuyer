@@ -10,7 +10,9 @@ import { JOB_ADVICE, JOB_DOMAINS, JOB_KINDS, JOB_DECISIONS, stepNumberOf } from 
 import { refuseIfPrivate } from "@/core/push-rows";
 import { isValidCron } from "@/core/cron";
 import { findNameClash } from "@/core/job-map";
-import { mergeBranches, stepNode, withoutOwnerEdited, type BranchIn } from "@/core/push-jobs";
+import { HandoffToSchema, MAX_JOB_RULES, MAX_STEP_RULES, ResultToSchema, StartedBySchema, StepMinSchema, sheetGaps, sheetMarkedSteps, sheetRefusal } from "@/core/job-sheet";
+import { missingTopicSentence, nameKey, topicRows } from "@/core/telegram-topics";
+import { mergeBranches, stepNode, withoutOwnerEdited, type BranchIn, type SheetIn } from "@/core/push-jobs";
 import { cutLabel, isPieceKey, pieceContext, renderSentence, validatePiece, type PieceContext } from "@/core/pieces";
 import { GraphSchema, type WfGraph, type WfNode } from "@/core/workflow";
 import { ensureLayout } from "@/core/workflow-edit";
@@ -19,6 +21,7 @@ import { db } from "./db";
 import { createHandoff } from "./handoffs";
 import { loadJob, nextJobNumber, numberTaken, withNumberLock } from "./job-map";
 import { loadPieceCatalog, type PieceCatalog } from "./lego";
+import { loadBook } from "./topics";
 import { RunRefused, updateWorkflow } from "./workflows";
 import type { Prisma } from "@prisma/client";
 
@@ -37,8 +40,26 @@ const Branch = z
     slots: z.record(z.string().regex(/^[a-z][A-Za-z0-9_]{0,23}$/), z.string().max(300)).refine((r) => Object.keys(r).length <= 12).optional().describe("كلمات القطعة (خانة ← قيمة)"),
     otherwise: z.string().trim().max(120).optional().describe("«وإذا…» للقطعة"),
     doer: z.string().trim().regex(/^[a-z][a-z0-9_-]{1,31}$/).optional().describe("مفتاح مين بينفّذ هالقطعة من الدليل (وكيل نشط، أو شخص، أو site)"),
+    /** T10 · D169 — the sheet of the step. Left out: not touched. `null`: takes the field off */
+    started_by: StartedBySchema.nullable().optional().describe("مين بيبلّش الخطوة: claude · muse · site · person:<مفتاح الموظف>"),
+    handoff_to: HandoffToSchema.nullable().optional().describe("لمين بتسلّم بعدها: مفتاح من الفريق أو site أو owner"),
+    result_to: ResultToSchema.nullable().optional().describe("وين بتكتب نتيجتها: {kind: telegram_topic|ws_card|sheet|site, name, ref?}؛ التوبيك باسمه من إعدادات تيليجرام"),
+    expected_min: StepMinSchema.nullable().optional().describe("المدة المتوقعة للخطوة بالدقايق (1–10080)"),
+    rules: z.string().trim().min(1).max(MAX_STEP_RULES).nullable().optional().describe("قواعد وشروط الخطوة بنصها الكامل (≤4000)"),
   })
   .strict();
+
+/** The sheet fields a branch carries, as the core wants them (a key that was not sent stays out). */
+const sheetOf = (b: z.infer<typeof Branch>): SheetIn | undefined => {
+  const out: SheetIn = {
+    ...(b.started_by !== undefined ? { startedBy: b.started_by } : {}),
+    ...(b.handoff_to !== undefined ? { handoffTo: b.handoff_to } : {}),
+    ...(b.result_to !== undefined ? { resultTo: b.result_to } : {}),
+    ...(b.expected_min !== undefined ? { expectedMin: b.expected_min } : {}),
+    ...(b.rules !== undefined ? { rules: b.rules } : {}),
+  };
+  return Object.keys(out).length ? out : undefined;
+};
 
 const JobIn = z
   .object({
@@ -61,6 +82,10 @@ const JobIn = z
     advice_text: text(300).optional(),
     branches: z.array(Branch).max(20).optional(),
     finished: z.boolean().optional(),
+    /** T10 · D169 — the sheet of the task: its rules in full, its minutes, and the Telegram topic its results go to. `null` takes it off */
+    rules: z.string().trim().min(1).max(MAX_JOB_RULES).nullable().optional().describe("قواعد المهمة وشروطها بنصها الكامل (≤8000)"),
+    expected_min: StepMinSchema.nullable().optional().describe("المدة المتوقعة للمهمة كلها بالدقايق"),
+    result_topic: z.string().trim().min(1).max(60).nullable().optional().describe("اسم التوبيك (من سجل إعدادات تيليجرام) اللي نتيجة المهمة بتروح له؛ اسم مش بالسجل بينرفض هو بس"),
   })
   .strict();
 
@@ -68,6 +93,7 @@ export const PushJobsInput = z
   .object({
     jobs: z.array(JobIn).min(1).max(40).describe("خريطة مهامك: من 1 لـ 40"),
     replace: z.boolean().optional().describe("true: المهام اللي مصدرها mcp وغايبة عن القائمة بتتعلّم «خلصت» (ولا شي بينحذف)"),
+    dry_run: z.boolean().optional().describe("true: بيقلك لكل مهمة شو رح يتكتب وشو رح ينرفض وليش، وما بيكتب ولا شي"),
   })
   .strict();
 export type PushJobsInputT = z.infer<typeof PushJobsInput>;
@@ -90,6 +116,16 @@ export interface PushJobResult {
   /** fields the owner edited by hand: kept as he left them, the push did not write them */
   kept_yours?: string[];
   error?: string;
+  /** T10: `dry_run` — nothing was written; this is what would be */
+  dry_run?: true;
+  /** the fields of the job that were written (or, in a dry run, would be): only the ones whose value really changes */
+  wrote?: string[];
+  /** a field of the job that was refused, and why (the rest of the job still landed) */
+  rejected?: { field: string; error: string }[];
+  /** what the sheet cannot say yet («ناقص: توبيك …») — the push wrote it all the same */
+  gaps?: string[];
+  /** the steps: new ones, back ones, and the sheet fields written per step; `sheet_kept_yours` are steps whose sheet the owner edited by hand (not written) */
+  steps?: { added: string[]; revived: string[]; gone: string[]; sheet: { id: string; wrote: string[] }[]; sheet_kept_yours: string[] };
 }
 export interface PushJobsResult {
   jobs: PushJobResult[];
@@ -97,7 +133,10 @@ export interface PushJobsResult {
   finished: string[];
 }
 
-const texts = (j: JobInT) => [j.name, j.schedule_text, j.runs_from, j.origin, j.description, j.note, j.advice_text, ...(j.touches ?? []), ...(j.talks_to ?? []), ...(j.branches ?? []).flatMap((b) => [b.label, b.desc, b.otherwise, ...Object.values(b.slots ?? {})])];
+/** The sheet fields of a step node (for the report). */
+const SHEET_KEYS = ["startedBy", "handoffTo", "resultTo", "expectedMin", "rules"] as const;
+
+const texts = (j: JobInT) => [j.name, j.schedule_text, j.runs_from, j.origin, j.description, j.note, j.advice_text, ...(j.touches ?? []), ...(j.talks_to ?? []), ...(j.branches ?? []).flatMap((b) => [b.label, b.desc, b.otherwise, ...Object.values(b.slots ?? {}), b.rules, b.result_to?.name, b.result_to?.ref]), j.rules];
 
 /** A new job's drawing: the trigger, then its branches in a straight line. */
 function drawing(j: { schedule_text?: string; branches?: BranchIn[] }): WfGraph {
@@ -112,11 +151,11 @@ function drawing(j: { schedule_text?: string; branches?: BranchIn[] }): WfGraph 
  * (`label` is written from the words, with the names the owner knows), and its doer is looked up in the directory (an unknown one is refused). A branch without a piece is what it always was.
  */
 async function resolveBranches(raw: readonly z.infer<typeof Branch>[], load: () => Promise<PieceCatalog>): Promise<BranchIn[]> {
-  if (!raw.some((b) => b.piece)) return raw.map((b) => ({ id: b.id, label: b.label, ...(b.desc ? { desc: b.desc } : {}), ...(b.enabled !== undefined ? { enabled: b.enabled } : {}) }));
+  if (!raw.some((b) => b.piece)) return raw.map((b) => ({ id: b.id, label: b.label, ...(b.desc ? { desc: b.desc } : {}), ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(sheetOf(b) ? { sheet: sheetOf(b) } : {}) }));
   const catalog = await load();
   const ctx: PieceContext = pieceContext(catalog);
   return raw.map((b) => {
-    const base: BranchIn = { id: b.id, label: b.label, ...(b.desc ? { desc: b.desc } : {}), ...(b.enabled !== undefined ? { enabled: b.enabled } : {}) };
+    const base: BranchIn = { id: b.id, label: b.label, ...(b.desc ? { desc: b.desc } : {}), ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(sheetOf(b) ? { sheet: sheetOf(b) } : {}) };
     if (!b.piece) return base;
     if (!isPieceKey(b.piece)) throw new RunRefused(`الفرع «${b.id}»: القطعة «${b.piece}» مش بالكتالوج`);
     const check = validatePiece({ key: b.piece, slots: b.slots, otherwise: b.otherwise }, ctx);
@@ -149,6 +188,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
   const executor = carrier === "hermes" || carrier === "muse" ? carrier : "claude_mcp";
   const results: PushJobResult[] = [];
   let catalogOnce: Promise<PieceCatalog> | null = null;
+  let knownActors: Set<string> | null = null;
   const loadCatalog = () => (catalogOnce ??= loadPieceCatalog());
   const names = await db.workflow.findMany({ where: { archivedAt: null }, select: { key: true, name: true } });
   // every key the agent listed is «still there» — also one that is refused below, and the job a merged key lands on: `replace` finishes only what the list does not mention
@@ -177,6 +217,15 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         const clash = findNameClash(names, j.name, existing?.key);
         if (clash) throw new RunRefused(`في مهمة بنفس الاسم «${clash.name}» — مفتاحها ${clash.key}. استعمل نفس المفتاح بدل ما تعمل مهمة جديدة`);
       }
+      // T10: the Telegram topic of the job's results — by its name in the register; a name nobody wrote is refused (this field only) with the sentence that says where to add it
+      const rejected: { field: string; error: string }[] = [];
+      let resultTopic: string | null | undefined;
+      if (j.result_topic === null) resultTopic = null;
+      else if (j.result_topic !== undefined) {
+        const row = topicRows(await loadBook()).find((t) => t.key === j.result_topic || nameKey(t.name) === nameKey(j.result_topic!));
+        if (row) resultTopic = row.key;
+        else rejected.push({ field: "result_topic", error: missingTopicSentence(j.result_topic.slice(0, 60)) });
+      }
       const wanted = {
         name: j.name,
         domain: j.domain,
@@ -193,13 +242,47 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         ...(j.note !== undefined ? { note: j.note } : {}),
         ...(j.advice ? { advice: j.advice } : {}),
         ...(j.advice_text !== undefined ? { adviceText: j.advice_text } : {}),
+        ...(j.rules !== undefined ? { rules: j.rules } : {}),
+        ...(j.expected_min !== undefined ? { expectedMin: j.expected_min } : {}),
+        ...(resultTopic !== undefined ? { resultTopic } : {}),
       };
       const { data: fields, kept } = withoutOwnerEdited(wanted, mine);
       // finished: true closes it (once); finished: false opens it again; saying nothing leaves it as it is
       const finishing = j.finished === true ? { finishedAt: existing?.finishedAt ?? now } : j.finished === false ? { finishedAt: null } : {};
+      // the fields whose value really changes (a created job writes them all)
+      const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      const wrote = Object.entries(fields).filter(([k, v]) => !existing || !same(v, (existing as unknown as Record<string, unknown>)[k])).map(([k]) => k);
+
+      // the drawing the job ends with, worked out BEFORE any write: the sheet's people are checked against the team (a refusal leaves the job as it was)
+      const keepSheet = sheetMarkedSteps(mine);
+      const baseParsed = existing ? GraphSchema.safeParse(existing.graph) : null;
+      const baseGraph = baseParsed?.success ? (baseParsed.data as WfGraph) : null;
+      const merged = existing && baseGraph && branches.length ? mergeBranches(baseGraph, branches, { keepSheet }) : null;
+      const newGraph = existing ? null : drawing({ schedule_text: j.schedule_text, branches });
+      const finalGraph = existing ? (merged?.graph ?? baseGraph) : newGraph;
+      const touched = new Set(branches.map((b) => b.id));
+      if (finalGraph && branches.some((b) => b.sheet)) {
+        knownActors ??= new Set((await db.actor.findMany({ select: { key: true } })).map((a) => a.key));
+        const bad = sheetRefusal({ nodes: finalGraph.nodes.filter((n) => touched.has(n.id)), edges: [] }, knownActors);
+        if (bad) throw new RunRefused(bad);
+      }
+      const gaps = finalGraph && (finalGraph.nodes.some((n) => n.resultTo?.kind === "telegram_topic")) ? sheetGaps(finalGraph, await loadBook()).map((g) => g.text) : [];
+      const stepsReport = {
+        added: merged?.added ?? (newGraph ? branches.map((b) => b.id) : []),
+        revived: merged?.revived ?? [],
+        gone: merged?.gone ?? [],
+        sheet: merged?.sheet ?? (newGraph ? newGraph.nodes.filter((n) => touched.has(n.id)).map((n) => ({ id: n.id, wrote: SHEET_KEYS.filter((k) => n[k] !== undefined) as string[] })).filter((x) => x.wrote.length) : []),
+        sheet_kept_yours: merged?.sheetKept ?? [],
+      };
+      const sheetReport = { ...(rejected.length ? { rejected } : {}), ...(gaps.length ? { gaps } : {}), ...(branches.length ? { steps: stepsReport } : {}) };
+
+      if (input.dry_run) {
+        results.push({ key, ok: true, dry_run: true, created: !existing, enabled: existing?.enabled ?? true, wrote, ...redirected, ...(kept.length ? { kept_yours: kept } : {}), ...sheetReport });
+        continue;
+      }
 
       if (!existing) {
-        const graph = drawing({ schedule_text: j.schedule_text, branches });
+        const graph = newGraph!;
         const row = await withNumberLock(async (tx) => {
           const number = j.number !== undefined && !(await numberTaken(j.number, null, tx)) ? j.number : await nextJobNumber(tx);
           const made = await tx.workflow.create({ data: { key: j.key, name: j.name, executor, dataSource: "mcp", permission: "green", enabled: true, source: "mcp", graph: json(graph), assigneeKey: carrier, ...(fields as object), ...finishing, number } });
@@ -208,7 +291,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         });
         names.push({ key: row.key, name: row.name });
         await audit(actor, "workflow.push_jobs", { type: "workflow", id: row.id }, { after: { key: row.key, created: true, number: row.number } });
-        results.push({ key: row.key, ok: true, created: true, enabled: row.enabled, number: row.number, decision: row.decision, branches: branches.map((b) => ({ id: b.id, enabled: b.enabled !== false })) });
+        results.push({ key: row.key, ok: true, created: true, enabled: row.enabled, number: row.number, decision: row.decision, branches: branches.map((b) => ({ id: b.id, enabled: b.enabled !== false })), wrote, ...sheetReport });
         continue;
       }
 
@@ -218,16 +301,12 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         const number = existing.number !== null ? existing.number : j.number !== undefined && !(await numberTaken(j.number, existing.key, tx)) ? j.number : await nextJobNumber(tx);
         return tx.workflow.update({ where: { key: existing.key }, data: { ...(fields as object), ...finishing, number, ...(timeMoved ? { scheduleChangedAt: now } : {}) } });
       });
-      let graph = GraphSchema.safeParse(existing.graph).success ? (GraphSchema.parse(existing.graph) as WfGraph) : null;
-      let gone: string[] = [];
-      if (graph && branches.length) {
-        const merged = mergeBranches(graph, branches);
-        gone = merged.gone;
-        if (merged.graph) {
-          const laid = ensureLayout(merged.graph);
-          await updateWorkflow(existing.key, { graph: laid, note: gone.length ? `من خريطة Claude — غابت: ${gone.join("، ")}` : "من خريطة Claude" }, actor);
-          graph = laid;
-        }
+      let graph = baseGraph;
+      const gone: string[] = merged?.gone ?? [];
+      if (graph && merged?.graph) {
+        const laid = ensureLayout(merged.graph);
+        await updateWorkflow(existing.key, { graph: laid, note: gone.length ? `من خريطة Claude — غابت: ${gone.join("، ")}` : "من خريطة Claude" }, actor);
+        graph = laid;
       }
       await audit(actor, "workflow.push_jobs", { type: "workflow", id: row.id }, { after: { key: row.key, created: false, number: row.number, ...(kept.length ? { kept } : {}) } });
       const states = (graph?.nodes ?? []).filter((n) => n.type !== "trigger").map((n) => ({ id: n.id, enabled: !n.disabled }));
@@ -242,6 +321,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         ...redirected,
         ...(gone.length ? { gone_steps: gone } : {}),
         ...(kept.length ? { kept_yours: kept } : {}),
+        wrote,
+        ...sheetReport,
       });
     } catch (e) {
       if (e instanceof RunRefused) results.push({ key: j.key, ok: false, error: e.message });
@@ -252,10 +333,10 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
   if (input.replace) {
     const gone = await db.workflow.findMany({ where: { source: "mcp", archivedAt: null, finishedAt: null, mergedInto: null, key: { notIn: [...landed] } }, select: { id: true, key: true } });
     for (const g of gone) {
-      await db.workflow.update({ where: { id: g.id }, data: { finishedAt: now } });
+      if (!input.dry_run) await db.workflow.update({ where: { id: g.id }, data: { finishedAt: now } });
       finished.push(g.key);
     }
-    if (finished.length) await audit(actor, "workflow.push_jobs", { type: "workflow", id: "map" }, { after: { replaced: finished } });
+    if (finished.length && !input.dry_run) await audit(actor, "workflow.push_jobs", { type: "workflow", id: "map" }, { after: { replaced: finished } });
   }
   return { jobs: results, finished };
 }

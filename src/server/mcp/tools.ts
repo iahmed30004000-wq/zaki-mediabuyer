@@ -15,6 +15,8 @@
  *
  * A tool never throws at the model: what is wrong with a call comes back in words (`isError`) so it can fix the call.
  */
+import { topicName } from "@/core/telegram-topics";
+import { loadBook } from "../topics";
 import { dayBlock, dayText } from "@/core/week";
 import { z } from "zod";
 import { MetricRow, StockRow, VideoRow, refuseIfPrivate } from "@/core/push-rows";
@@ -142,13 +144,15 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     name: "push_jobs",
     title: "ابعت خريطة مهامك",
     description:
-      "ابعت جدولتك كلها (من 1 لـ 40 مهمة): لكل مهمة مفتاحها (نفس مفتاح log_run)، رقمها، اسمها، المجال (ads/ops)، نوعها، موعدها (cron أو كلام)، وفروعها. مفتاح المالك بيغلب: مهمة أو فرع طفّاه ما بيرجع يشتغل، وقراره عليها ما بينمسح. الجواب بيقلك لكل مهمة: enabled (إذا false وقّف) وحالة فروعها وقرار المالك. replace=true بيعلّم اللي غاب عن القائمة «خلصت» (ولا شي بينحذف) وfinished=false بيرجّع يفتحها. الرقم من الموقع: رقمك بيتاخد بس لو فاضي، وإلا بيتبدّل (الجواب فيه الرقم الصحيح). اسم بيطابق مهمة موجودة بينرفض ومعه مفتاحها. اللي عدّله المالك بإيده (الاسم، الموعد…) ما بينكتب فوقه — الجواب بيقلك kept_yours. الفرع اللي غاب عن قائمتك بيتطفّى وبيتعلّم (gone_steps) وما بيضل بصمت.",
+      "ابعت جدولتك كلها (من 1 لـ 40 مهمة): لكل مهمة مفتاحها (نفس مفتاح log_run)، رقمها، اسمها، المجال (ads/ops)، نوعها، موعدها (cron أو كلام)، وفروعها. مفتاح المالك بيغلب: مهمة أو فرع طفّاه ما بيرجع يشتغل، وقراره عليها ما بينمسح. الجواب بيقلك لكل مهمة: enabled (إذا false وقّف) وحالة فروعها وقرار المالك. replace=true بيعلّم اللي غاب عن القائمة «خلصت» (ولا شي بينحذف) وfinished=false بيرجّع يفتحها. الرقم من الموقع: رقمك بيتاخد بس لو فاضي، وإلا بيتبدّل (الجواب فيه الرقم الصحيح). اسم بيطابق مهمة موجودة بينرفض ومعه مفتاحها. اللي عدّله المالك بإيده (الاسم، الموعد…) ما بينكتب فوقه — الجواب بيقلك kept_yours. الفرع اللي غاب عن قائمتك بيتطفّى وبيتعلّم (gone_steps) وما بيضل بصمت. ورقة المهمة (كلها اختيارية، ما ببعته ما بينلمس، وnull بيشيله): على المهمة rules (قواعدها بنصها الكامل) · expected_min (دقايق) · result_topic (اسم التوبيك من سجل إعدادات تيليجرام؛ اسم مش بالسجل بينرفض هو بس بجملة «ناقص: توبيك …» والباقي بينكتب)، وعلى كل فرع started_by (claude · muse · site · person:<مفتاح>) · handoff_to (مفتاح من الفريق أو site أو owner) · result_to {kind: telegram_topic|ws_card|sheet|site, name, ref?} · expected_min · rules. مفتاح موظف مش بالفريق بينرفض المهمة كلها. dry_run=true بيقلك لكل مهمة شو رح يتكتب (wrote) وشو انرفض وليش (rejected · gaps) وحالة الخطوات (steps) وما بيكتب شي. اللي عدّله المالك بإيده من الورقة (القواعد، المدة، التوبيك، ورقة خطوة) ما بينكتب فوقه (kept_yours · sheet_kept_yours). الشكل الكامل بـ docs/lego/parity/T10/FILL_FORMAT.md.",
     input: PushJobsInput,
     readOnly: false,
     run: async (a, ctx) => {
+      const dry = !!(a as PushJobsInputT).dry_run;
       const r = await upsertJobs(a as PushJobsInputT, ctx.actor, new Date(), { actorKey: ctx.actorKey });
       const bad = r.jobs.filter((j) => !j.ok);
-      return ok(`خريطة المهام: ${r.jobs.filter((j) => j.ok).length} انسجّلت${bad.length ? `، ${bad.length} انرفضت (${bad.map((b) => `${b.key}: ${b.error}`).join(" · ")})` : ""}${r.finished.length ? `، وانعلّم «خلصت»: ${r.finished.join("، ")}` : ""}.`, { jobs: r.jobs, finished: r.finished });
+      const part = r.jobs.filter((j) => j.ok && j.rejected?.length);
+      return ok(`${dry ? "تجربة (ما انكتب شي) — " : ""}خريطة المهام: ${r.jobs.filter((j) => j.ok).length} ${dry ? "رح تنسجّل" : "انسجّلت"}${part.length ? `، ${part.length} فيها حقل انرفض (${part.map((p) => `${p.key}: ${p.rejected!.map((x) => x.error).join(" · ")}`).join(" | ")})` : ""}${bad.length ? `، ${bad.length} انرفضت (${bad.map((b) => `${b.key}: ${b.error}`).join(" · ")})` : ""}${r.finished.length ? `، وانعلّم «خلصت»: ${r.finished.join("، ")}` : ""}.`, { jobs: r.jobs, finished: r.finished });
     },
   },
   {
@@ -213,7 +217,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     name: "get_jobs",
     title: "شو جدولتي؟",
     description:
-      "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs.",
+      "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs. ورقة المهمة (T10): rules (قواعدها بنصها) · expected_min (دقايق) · result_topic، ولكل خطوة started_by · handoff_to · result_to · expected_min · rules (null = ما انكتب).",
     input: z
       .object({
         all: z.boolean().optional().describe("true: كل مهام الموقع مش بس مهامك"),
@@ -228,6 +232,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       const mine = cards.filter((c) => (q.key ? c.key === q.key : q.all || actorOwnsAssignee(ctx.actorKey, c.assigneeKey ?? "claude")));
       // the words of each step: its piece, its chips, the sentence it reads as, and what the one who carries it out reads (LEGO · L4)
       const pctx = pieceContext(await loadPieceCatalog());
+      const topicBook = mine.some((c) => c.resultTopic) ? await loadBook().catch(() => null) : null;
       const cutSystems = new Set(ctx.actorKey ? (await db.actorReach.findMany({ where: { actorKey: ctx.actorKey, state: "cut" }, select: { system: true } })).map((r) => r.system) : []);
       const jobs = mine.map((c) => ({
         key: c.key,
@@ -240,6 +245,10 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         assignee: c.assigneeKey ?? "claude",
         // what the owner wrote about the task: read it with the steps
         description: c.description ?? null,
+        // T10 · ورقة المهمة: قواعدها بنصها الكامل، مدتها المتوقعة (دقايق)، والتوبيك اللي نتيجتها بتروح له (باسمه من إعدادات تيليجرام) — null = ما انكتب
+        rules: c.rules ?? null,
+        expected_min: c.expectedMin ?? null,
+        result_topic: c.resultTopic ? { key: c.resultTopic, name: topicBook ? topicName(topicBook, c.resultTopic) : c.resultTopic } : null,
         // «الأيام»: today's part of a task that differs by day (and whether it runs today at all)
         ...(c.week ? (() => { const d = dayBlock(c.week, now)!; return { runs_today: d.runs, today: dayText(d) }; })() : {}),
         schedule: c.schedule,
@@ -261,6 +270,12 @@ export const TOOLS: ToolDef<McpCtx>[] = [
               slots: piece ? (n.slots ?? {}) : null,
               otherwise: n.otherwise ?? null,
               doer: n.assignee ?? null,
+              // T10 · ورقة الخطوة (null = ما انكتب)
+              started_by: n.startedBy ?? null,
+              handoff_to: n.handoffTo ?? null,
+              result_to: n.resultTo ?? null,
+              expected_min: n.expectedMin ?? null,
+              rules: n.rules ?? null,
               sentence: piece ? renderSentence(input, pctx) : n.label,
               instruction: piece ? instructionFor(input, pctx) : (n.prompt?.trim() || n.label),
               // LEGO · L13: this piece's system is one the caller reported cut from — it will not be able to take it
@@ -590,7 +605,7 @@ export const SERVER_INSTRUCTIONS = [
   "المالك بيضغط «شغّل هلق» على ورك فلو، وأي خطوة بتوقف: بتنزل بطابور التسليم. اقرا get_handoffs بأول كل تشغيل، خذ البند (claim_handoff) فبيرجّعلك رمز claim، نفّذه وسجّله بـ log_run (ref ثابت لازم)، وجاوب بـ complete_handoff مع الرمز. خطوة وقفت عندك: create_handoff بدل ما تخليها. بعد ما تنفّذ قرار للمالك: ack_approval.",
   "طلبات الفيديوهات (هوكات · سيناريو · تيست · فيديو تعبان): get_video_requests ← claim_video_request ← complete_video_request (مع new_videos لما يطلع فيديو جاهز).",
   "خريطة مهامك: الموقع هو الساعة والسجل — اقرا جدولتك بـ get_jobs (فيها wake: self بتصحى لحالك، site الموقع بيطلبها منك بالطابور فاقرا get_handoffs كل 10 دقايق)، وابعت push_jobs (replace=true) بعد أي تغيير بجدولتك؛ الجواب بيقلك أي مهمة طفّاها المالك. اقرا enabled بجواب log_run كمان. بأول كل تشغيل ابعت scheduled_for (موعده) ليتربط بموعده — وإلا الموقع بيكتب «فاتت» لو ما وصل تسجيل خلال المهلة.",
-  "ليغو (المكتب والقطع): مهامك بتجي خطواتها كقطع — get_jobs بيعطيك لكل خطوة piece وslots وsentence وinstruction (اللي بتنفّذه). وصلاتك: report_reach (وين بتوصل وين لأ) بصفّك إنت بس. المخطّط بيحمّل بيانات المالك بـ push_systems (أنظمته وأغراضها) وpush_directory (فريقه ووصلاته) وpush_sentence_rules (قواعده جمل) وpush_goals (أهدافه) وpush_counters (أرقام العدّادات). كلهم: dry_run=true للتجربة، وبنفس key ما بيتكرر شي، وأي بيانات زبون بترفض البعتة كلها. push_jobs بيقبل القطع بالفروع: {piece, slots, otherwise?, doer?}.",
+  "ليغو (المكتب والقطع): مهامك بتجي خطواتها كقطع — get_jobs بيعطيك لكل خطوة piece وslots وsentence وinstruction (اللي بتنفّذه). وصلاتك: report_reach (وين بتوصل وين لأ) بصفّك إنت بس. المخطّط بيحمّل بيانات المالك بـ push_systems (أنظمته وأغراضها) وpush_directory (فريقه ووصلاته) وpush_sentence_rules (قواعده جمل) وpush_goals (أهدافه) وpush_counters (أرقام العدّادات). كلهم: dry_run=true للتجربة، وبنفس key ما بيتكرر شي، وأي بيانات زبون بترفض البعتة كلها. push_jobs بيقبل القطع بالفروع: {piece, slots, otherwise?, doer?}. ورقة المهمة (كلها اختيارية): على المهمة rules · expected_min · result_topic (اسم توبيك من سجل تيليجرام)، وعلى الفرع started_by · handoff_to · result_to · expected_min · rules؛ dry_run=true بيقلك شو رح يتكتب وشو رح ينرفض وليش. الشكل الكامل بـ docs/lego/parity/T10/FILL_FORMAT.md.",
   "كل نداء مسجّل. استعمل ref/key ثابت حتى لو أعدت المحاولة ما يتكرر شي. جواب log_run فيه disabled_steps (خطوات طفّاها المالك) وstop (لغى التشغيل).",
 ].join("\n");
 
