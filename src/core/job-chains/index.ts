@@ -22,6 +22,8 @@ import { nightAdsRound } from "./night-ads-round";
 
 import { seedChains } from "./seed-jobs";
 
+import { facebookEveningPost } from "./facebook-evening-post";
+
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
   recoveryLists,
@@ -45,5 +47,7 @@ export const JOB_CHAINS: readonly JobChain[] = [
   ...museChains,
 
   nightAdsRound,
+
+  facebookEveningPost,
 ];
 export const chainOf = (key: string): JobChain | undefined => JOB_CHAINS.find((c) => c.key === key);
