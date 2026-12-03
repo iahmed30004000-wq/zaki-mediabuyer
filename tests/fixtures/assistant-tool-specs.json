@@ -1406,6 +1406,25 @@
               },
               "off": {
                 "type": "boolean"
+              },
+              "sheet": {
+                "type": "object",
+                "properties": {
+                  "startedBy": {
+                    "type": "string",
+                    "pattern": "^(claude|muse|site|person:[a-z][a-z0-9_-]{1,31})$"
+                  },
+                  "handoffTo": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{1,31}$"
+                  },
+                  "expectedMin": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10080
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "required": [
