@@ -3,6 +3,8 @@ import type { JobChain } from "../job-chains";
 import { recoveryLists } from "./recovery-lists";
 
 import { endOfDayReport } from "./end-of-day-report";
+
+import { shamOrdersRound } from "./sham-orders-round";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
 import { nightAdsRound } from "./night-ads-round";
 
@@ -11,6 +13,8 @@ export const JOB_CHAINS: readonly JobChain[] = [
   recoveryLists,
 
   endOfDayReport,
+
+  shamOrdersRound,
 
   nightAdsRound,
 ];
