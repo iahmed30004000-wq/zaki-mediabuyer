@@ -15,7 +15,7 @@ import type { Slots } from "@/core/pieces";
 import type { WfNode } from "@/core/workflow";
 import { loadNumbers } from "@/lib/numbers-view";
 import { metricLabel } from "@/lib/glossary";
-import { connectedFrom, missingConnection, type ConnKey } from "@/core/connected";
+import { connectedFrom, missingConnection, missingKeySentence, type ConnKey } from "@/core/connected";
 import { createTextFile, driveFromEnv, listNewFiles } from "@/adapters/drive";
 import { allowedChats, sendTelegram, telegramFromEnv } from "@/adapters/telegram";
 import { isPrivateIp, replyNote, resolveTarget, signBody, siteConfigFrom, type SiteConfig } from "@/core/step-exec";
@@ -551,11 +551,48 @@ const postAny: AdapterDef = {
   run: (c) => (onTelegram(c.node.slots ?? {}) ? postTelegram.run(c) : postWorkspace.run(c)),
 };
 
-/** `read` is carried out by the system the piece is for: a sheet, the orders system or a web address. */
+const onSite = (s: Slots) => s.sys === "mediabuyer";
+/**
+ * «اقرا {…} من الميديا باير» (T8 · D166): the site's own views for the day's report — «جدول تشغيل مهام اليوم» (counts and the tasks that broke), «أرقام اليوم» (the site's own spend · orders · confirmed · delivered, «—» when
+ * unknown) and «قدرة الرد» (the replies system's last reading; with no replies key saved it stops with the exact key sentence). Words and counts only, no customer data, nothing written.
+ */
+const readSite: AdapterDef = {
+  supports: (s) => onSite(s) && /جدول|أرقام|ارقام|قدرة/.test(s.what ?? ""),
+  run: async (c) => {
+    const what = c.node.slots?.what ?? "";
+    const reads = await import("./site-reads");
+    const nf = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+    if (/جدول/.test(what)) {
+      const t = await reads.readRunTableToday(c.now);
+      if (!t) return refuse("جدول التشغيل مش متوفر هلق (الموقع بلا تشغيلات حقيقية)");
+      const items: Item[] = t.problems.map((p) => ({ task: p.task, state: p.state, ...(p.why ? { why: p.why } : {}) }));
+      const w = (k: string, label: string) => (t.counts[k as keyof typeof t.counts] ? `${label} ${t.counts[k as keyof typeof t.counts]}` : null);
+      const line = [w("done", "تمت"), w("broke", "تعطّلت"), w("missed", "فاتت"), w("wait", "واقفة"), w("run", "شغّالة")].filter(Boolean).join(" · ") || "ما في تشغيلات اليوم";
+      return { ok: true, note: `جدول اليوم: ${line}`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+    }
+    if (/أرقام|ارقام/.test(what)) {
+      const today = reads.todayKey(c.now);
+      const items: Item[] = [];
+      for (const [key, label] of reads.DAY_NUMBERS) {
+        const v = await numberOf(key, today, today, c.now);
+        items.push(v === null ? { number: label, value: "—" } : { number: label, value: v });
+      }
+      const line = items.map((i) => `${i.number} ${typeof i.value === "number" ? nf.format(i.value) : "—"}`).join(" · ");
+      return { ok: true, note: `أرقام اليوم: ${line}`, bag: { ...c.bag, lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+    }
+    if (!process.env.REPLIES_BASE_URL?.trim() || !process.env.REPLIES_TOKEN?.trim()) return refuse(missingKeySentence("مفتاح نظام الردود", "نظام الردود"));
+    const r = await reads.readRepliesLast();
+    if (!r) return { ok: true, note: "قدرة الرد: — (لسا ما انقرت، القراءة كل ربع ساعة)", bag: c.bag };
+    const items: Item[] = [{ waiting: r.unanswered ?? "—", firstAnswerMin: r.firstResponseMin ?? "—" }];
+    return { ok: true, note: `قدرة الرد: ${r.unanswered ?? "—"} منتظر، أول رد ${r.firstResponseMin === null ? "—" : `${nf.format(r.firstResponseMin)} دقيقة`}`, bag: { ...c.bag, lists: { ...(c.bag.lists ?? {}), [what]: items } } };
+  },
+};
+
+/** `read` is carried out by the system the piece is for: a sheet, the orders system, a web address or the site's own numbers. */
 const readAny: AdapterDef = {
   needs: (s) => readSheet.needs!(s) ?? readOrders.needs!(s) ?? readWeb.needs!(s),
-  supports: (s) => readSheet.supports!(s) || readOrders.supports!(s) || readWeb.supports!(s),
-  run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : onWeb(c.node.slots ?? {}) ? readWeb.run(c) : readSheet.run(c)),
+  supports: (s) => readSheet.supports!(s) || readOrders.supports!(s) || readWeb.supports!(s) || readSite.supports!(s),
+  run: (c) => (onOrders(c.node.slots ?? {}) ? readOrders.run(c) : onWeb(c.node.slots ?? {}) ? readWeb.run(c) : onSite(c.node.slots ?? {}) ? readSite.run(c) : readSheet.run(c)),
 };
 
 // ───────────────────────────── a web address and n8n (L23) ─────────────────────────────
