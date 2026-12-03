@@ -53,7 +53,7 @@ export function engineConfig(): EngineConfig | null {
 /** Why the engine cannot work now, or null. */
 export function engineOff(): string | null {
   if (externalModelsOff()) return "وضع الخصوصية (الداخلي بس) شغّال بالخادم — المحرّك مقفول";
-  return engineConfig() ? null : "المحرّك مش مربوط (الإعدادات ← الربط ← المحرّك: العنوان والمفتاح)";
+  return engineConfig() ? null : "المحرّك مش مربوط (العنوان والمفتاح بينحطّوا بإعدادات الخادم)";
 }
 
 /** The names of the models the server offers. */

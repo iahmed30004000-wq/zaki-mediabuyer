@@ -50,7 +50,8 @@ export interface Readiness {
   metaWrite: { mode: "dry_run" | "live"; line: string };
 }
 
-const GONE = new Set(["hermes"]);
+// hermes: stopped (A9). engine: its card left «الربط» by the owner's order — not a link to get ready from the site.
+const GONE = new Set(["hermes", "engine"]);
 
 /** An integration that is a part of one connection row. */
 const ROW_OF: Record<string, string> = { metaWrite: "meta", driveLibrary: "drive", studioDrive: "drive" };
