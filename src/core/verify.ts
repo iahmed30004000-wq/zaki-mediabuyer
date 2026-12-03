@@ -5,6 +5,7 @@
  * Any difference = the object stays PAUSED, the change fails and the owner is told exactly what differs.
  */
 import { CREATIVE_FEATURES_OFF, URL_TAGS } from "./templates";
+import { targetingDeviceProblems } from "./meta-v27-guards";
 
 export interface Mismatch {
   object: string;
@@ -46,6 +47,7 @@ export function verifyAdSet(name: string, actual: Obj, expected: { countries: st
   need("is_dynamic_creative", false, "جمهور لكل إبداع / الإبداع الديناميكي");
   const bid = get(actual, "bid_strategy");
   if (bid !== undefined && bid !== "LOWEST_COST_WITHOUT_CAP") out.push({ object: name, field: "bid_strategy", expected: "LOWEST_COST_WITHOUT_CAP", actual: bid, sentence: `المزايدة: المطلوب أعلى حجم بدون سقف والموجود ${String(bid)}` });
+  for (const sentence of targetingDeviceProblems(get(actual, "targeting"))) out.push({ object: name, field: "targeting.device", expected: null, actual: "device", sentence });
   if (get(actual, "targeting.flexible_spec")) out.push({ object: name, field: "targeting.flexible_spec", expected: null, actual: get(actual, "targeting.flexible_spec"), sentence: "في اهتمامات (Detailed targeting) — ممنوعة بالقالب" });
   return out;
 }
