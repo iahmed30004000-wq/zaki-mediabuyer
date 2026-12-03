@@ -8,6 +8,7 @@ import { shamOrdersRound } from "./sham-orders-round";
 
 import { omsLesson } from "./oms-lesson";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
+import { temuHunt } from "./temu-hunt";
 
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
@@ -16,6 +17,8 @@ export const JOB_CHAINS: readonly JobChain[] = [
   endOfDayReport,
 
   shamOrdersRound,
+
+  temuHunt,
 
   omsLesson,
 ];
