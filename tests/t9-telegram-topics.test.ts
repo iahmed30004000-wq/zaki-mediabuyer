@@ -42,10 +42,10 @@ describe("the topics the owner asked for, by the names they carry", () => {
   it("17 topics in 4 groups, every name as the owner wrote it", () => {
     expect(TOPIC_GROUPS.map((g) => g.name)).toEqual(["الادارة", "أبحاث", "انتاج المقاطع", "صحة بلس"]);
     const by = (g: string) => TOPIC_CATALOG.filter((t) => t.group === g).map((t) => t.name);
-    expect(by("management")).toEqual(["ملخصات ميوز", "الموافقات", "تقارير وأداء", "المشاكل", "رادار", "نشرة السوق", "المؤثرين", "الموردين"]);
+    expect(by("management")).toEqual(["ملخصات ميوز", "الموافقات", "تقارير وأداء", "المشاكل", "رادار", "نشرة السوق", "المؤثرين", "الموردين", "طلبات البنات"]);
     expect(by("research")).toEqual(["ترندات انستا", "بحث المنتجات", "صيد الصين", "صيد الأفكار", "تيك توك"]);
     expect(by("clips")).toEqual(["روابط فيديوهات التيست", "بنك المقاطع"]);
-    expect(by("sehha")).toEqual(["فريق التأكيد", "طلبات البنات"]);
+    expect(by("sehha")).toEqual(["فريق التأكيد"]);
     expect(TOPIC_CATALOG).toHaveLength(17);
     expect(new Set(TOPIC_CATALOG.map((t) => t.key)).size).toBe(17);
   });
