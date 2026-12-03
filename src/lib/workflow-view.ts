@@ -55,6 +55,9 @@ export async function loadWorkflowCards(now = new Date()): Promise<{ cards: Work
       rules: null,
       expectedMin: null,
       resultTopic: null,
+      countries: [],
+      storeKey: null,
+      pageKeys: [],
     })),
   };
 }

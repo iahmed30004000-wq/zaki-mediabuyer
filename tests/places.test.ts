@@ -99,8 +99,8 @@ describe("checking what a task names (5b uses it)", () => {
   };
   it("a sound set passes and is cleaned (codes upper-cased, duplicates out)", () => {
     const r = checkPlaces({ countries: ["jo", "JO"], storeKey: "Store-A", pageKeys: ["pg-1", "pg-1", "pg-3"] }, book);
-    expect(r).toEqual({ problems: [], countries: ["JO"], storeKey: "store-a", pageKeys: ["pg-1", "pg-3"] });
-    expect(checkPlaces({}, book)).toEqual({ problems: [], countries: undefined, storeKey: undefined, pageKeys: undefined });
+    expect(r).toEqual({ problems: [], issues: [], countries: ["JO"], storeKey: "store-a", pageKeys: ["pg-1", "pg-3"] });
+    expect(checkPlaces({}, book)).toEqual({ problems: [], issues: [], countries: undefined, storeKey: undefined, pageKeys: undefined });
     expect(checkPlaces({ storeKey: null }, book).storeKey).toBeNull();
   });
   it("an unknown country, store or page is «ناقص» with where to add it; a store of another country or a page of another store is refused", () => {

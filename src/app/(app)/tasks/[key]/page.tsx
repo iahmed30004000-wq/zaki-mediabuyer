@@ -14,7 +14,9 @@ import { ammanKey } from "@/core/dates";
 import { isLiveRun, stepLamp } from "@/core/run-state";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
-import { renderRule } from "@/core/sentence-rules";
+import { renderRule, scopeApplies } from "@/core/sentence-rules";
+import { placeWords } from "@/core/places";
+import { loadPlaces } from "@/server/places";
 import { pieceContext } from "@/core/pieces";
 import { eventOfNode } from "@/core/triggers";
 import { stepOrder, type Executor } from "@/core/workflow";
@@ -82,11 +84,14 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const topics = owner && !demo ? topicRows(await loadBook()).map((t) => ({ key: t.key, name: t.name, groupName: t.groupName, ready: t.gap === null })) : [];
   const lineRead = graphToSteps(job.graph);
   const ctx = pieceContext(catalog);
-  const rules = demo ? [] : (await listSentenceRules().catch(() => [])).filter((r) => r.enabled && (r.scope === "all" || r.scope === key)).map((r) => ({ id: r.id, text: renderRule(r.kind, r.segs, ctx), then: r.then }));
+  const rules = demo ? [] : (await listSentenceRules().catch(() => [])).filter((r) => r.enabled && scopeApplies(r.scope, { key, countries: card.countries })).map((r) => ({ id: r.id, text: renderRule(r.kind, r.segs, ctx), then: r.then }));
   // T4: why a job is off and who turned it off (from the audit log), a draft, or an agent that is not connected — one line in the details, in plain words
   const standing = demo ? null : await standingOf(job.key, job.assigneeKey, card.graph, !!card.recipe).catch(() => null);
   // T10: the sheet of the task — the «الفعلي» from its run log, and who is who (data)
   const [actual, sheetPeople, book] = demo ? [{ job: null, steps: {} }, { names: {}, people: [] }, null] : await Promise.all([loadActual(job.key).catch(() => ({ job: null, steps: {} })), loadSheetPeople().catch(() => ({ names: {}, people: [] })), loadBook().catch(() => null)]);
+  // T10 · D174: where the task works (its countries, store and pages) — a badge for everybody, the picker for the owner
+  const places = demo ? null : await loadPlaces().catch(() => null);
+  const place = places ? { words: placeWords({ countries: card.countries, storeKey: card.storeKey }, places), pages: card.pageKeys.map((k) => places.pages.find((p) => p.metaId === k)?.name ?? k), pick: owner ? { jobKey: job.key, countries: card.countries, storeKey: card.storeKey, pageKeys: card.pageKeys, book: places } : null } : undefined;
   const orders = demo ? [] : await listOrders({ job: { key: job.key, domain: job.domain } });
   return (
     <div className="space-y-6">
@@ -124,6 +129,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
         actual={actual}
         names={sheetPeople.names}
         book={book}
+        place={place}
         edit={owner && !demo ? { jobKey: job.key, version: card.version, graph: card.graph, rules: card.rules, expectedMin: card.expectedMin, people: sheetPeople.people, topics: book ? topicRows(book).map((t) => t.name) : [] } : null}
       />
       {/* the old settings (who thinks, a one-off try, the days) come AFTER the builder: the pieces are the page, the title bar with «رجوع» is its top */}

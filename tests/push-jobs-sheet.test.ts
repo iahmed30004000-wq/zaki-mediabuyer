@@ -178,14 +178,16 @@ describe("FILL_FORMAT.md", () => {
   it("its full example is a valid push once the placeholders are filled, and lands as written", async () => {
     const md = fs.readFileSync(path.resolve(__dirname, "../docs/lego/parity/T10/FILL_FORMAT.md"), "utf8");
     const block = /```json\n([\s\S]*?)\n```/.exec(md)![1]!;
-    const filled = block.replace(/"person:<[^>]*>"/g, '"person:emp1"').replace(/"<مفتاح الموظف[^>]*>"/g, '"emp1"').replace(/<اسم التوبيك[^>]*>/g, "problems").replace(/<[^>]*>/g, "x");
+    const filled = block.replace(/"person:<[^>]*>"/g, '"person:emp1"').replace(/"<مفتاح الموظف[^>]*>"/g, '"emp1"').replace(/<اسم التوبيك[^>]*>/g, "problems").replace(/<رمز البلد>/g, "SY").replace(/<مفتاح المتجر>/g, "store-ex").replace(/<رقم الصفحة من ميتا>/g, "pg-ex").replace(/<[^>]*>/g, "x");
     const input = PushJobsInput.parse(JSON.parse(filled));
+    await h.db.store.create({ data: { key: "store-ex", name: "متجر", countryKey: "SY", currency: "SYP" } });
+    await h.db.page.create({ data: { metaId: "pg-ex", name: "صفحة" } });
     const dry = await upsertJobs(input, agent, NOW);
     expect(dry.jobs[0]).toMatchObject({ ok: true, dry_run: true, created: true });
     expect(dry.jobs[0]!.rejected).toBeUndefined();
     const real = await upsertJobs({ ...input, dry_run: undefined }, agent, NOW);
     expect(real.jobs[0]).toMatchObject({ ok: true, created: true });
-    expect(wf("weekly-report-example")).toMatchObject({ expectedMin: 45, resultTopic: "problems" });
+    expect(wf("weekly-report-example")).toMatchObject({ expectedMin: 45, resultTopic: "problems", countries: ["SY"], storeKey: "store-ex", pageKeys: ["pg-ex"] });
     expect(wf("weekly-report-example").rules).toContain("بلا أي بيانات زبائن");
   });
 });

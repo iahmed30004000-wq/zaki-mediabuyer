@@ -22,6 +22,8 @@ import { createHandoff } from "./handoffs";
 import { loadJob, nextJobNumber, numberTaken, withNumberLock } from "./job-map";
 import { loadPieceCatalog, type PieceCatalog } from "./lego";
 import { loadBook } from "./topics";
+import { loadPlaces } from "./places";
+import { MAX_PLACES_PER_TASK, checkPlaces, refusedField, type PlaceField } from "@/core/places";
 import { RunRefused, updateWorkflow } from "./workflows";
 import type { Prisma } from "@prisma/client";
 
@@ -85,6 +87,9 @@ const JobIn = z
     /** T10 · D169 — the sheet of the task: its rules in full, its minutes, and the Telegram topic its results go to. `null` takes it off */
     rules: z.string().trim().min(1).max(MAX_JOB_RULES).nullable().optional().describe("قواعد المهمة وشروطها بنصها الكامل (≤8000)"),
     expected_min: StepMinSchema.nullable().optional().describe("المدة المتوقعة للمهمة كلها بالدقايق"),
+    countries: z.array(z.string().trim().min(2).max(8)).max(MAX_PLACES_PER_TASK).optional().describe("البلدان اللي المهمة إلها (رموز مثل SY JO من إعدادات البلدان والمتاجر)؛ [] بتشيلها"),
+    store: z.string().trim().min(1).max(40).nullable().optional().describe("مفتاح المتجر (من إعدادات البلدان والمتاجر)؛ null بيشيله"),
+    pages: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional().describe("رقم الصفحات من ميتا اللي المهمة بتستعملها (لازم تكون موجودة)؛ [] بتشيلها"),
     result_topic: z.string().trim().min(1).max(60).nullable().optional().describe("اسم التوبيك (من سجل إعدادات تيليجرام) اللي نتيجة المهمة بتروح له؛ اسم مش بالسجل بينرفض هو بس"),
   })
   .strict();
@@ -136,7 +141,7 @@ export interface PushJobsResult {
 /** The sheet fields of a step node (for the report). */
 const SHEET_KEYS = ["startedBy", "handoffTo", "resultTo", "expectedMin", "rules"] as const;
 
-const texts = (j: JobInT) => [j.name, j.schedule_text, j.runs_from, j.origin, j.description, j.note, j.advice_text, ...(j.touches ?? []), ...(j.talks_to ?? []), ...(j.branches ?? []).flatMap((b) => [b.label, b.desc, b.otherwise, ...Object.values(b.slots ?? {}), b.rules, b.result_to?.name, b.result_to?.ref]), j.rules];
+const texts = (j: JobInT) => [j.name, j.schedule_text, j.runs_from, j.origin, j.description, j.note, j.advice_text, ...(j.touches ?? []), ...(j.talks_to ?? []), ...(j.branches ?? []).flatMap((b) => [b.label, b.desc, b.otherwise, ...Object.values(b.slots ?? {}), b.rules, b.result_to?.name, b.result_to?.ref]), j.rules, ...(j.countries ?? []), j.store, ...(j.pages ?? [])];
 
 /** A new job's drawing: the trigger, then its branches in a straight line. */
 function drawing(j: { schedule_text?: string; branches?: BranchIn[] }): WfGraph {
@@ -226,6 +231,23 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         if (row) resultTopic = row.key;
         else rejected.push({ field: "result_topic", error: missingTopicSentence(j.result_topic.slice(0, 60)) });
       }
+      // T10 · D174: the countries, the store and the pages the task works with — each is one of the owner's (settings ← البلدان والمتاجر); a wrong one refuses THAT field only, with the sentence that says where to add it
+      let countries: string[] | undefined;
+      let storeKey: string | null | undefined;
+      let pageKeys: string[] | undefined;
+      if (j.countries !== undefined || j.store !== undefined || j.pages !== undefined) {
+        const checked = checkPlaces({ countries: j.countries ?? existing?.countries ?? [], storeKey: j.store === undefined ? (existing?.storeKey ?? null) : j.store, pageKeys: j.pages ?? existing?.pageKeys ?? [] }, await loadPlaces());
+        const sent = { countries: j.countries !== undefined, store: j.store !== undefined, pages: j.pages !== undefined };
+        const refused = new Map<PlaceField, string[]>();
+        for (const i of checked.issues) {
+          const f = refusedField(i, sent);
+          if (f) refused.set(f, [...(refused.get(f) ?? []), i.text]);
+        }
+        const say = (field: string, f: PlaceField) => rejected.push({ field, error: refused.get(f)!.join(" · ") });
+        if (j.countries !== undefined) refused.has("countries") ? say("countries", "countries") : (countries = checked.countries ?? []);
+        if (j.store !== undefined) refused.has("store") ? say("store", "store") : (storeKey = checked.storeKey ?? null);
+        if (j.pages !== undefined) refused.has("pages") ? say("pages", "pages") : (pageKeys = checked.pageKeys ?? []);
+      }
       const wanted = {
         name: j.name,
         domain: j.domain,
@@ -245,6 +267,9 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         ...(j.rules !== undefined ? { rules: j.rules } : {}),
         ...(j.expected_min !== undefined ? { expectedMin: j.expected_min } : {}),
         ...(resultTopic !== undefined ? { resultTopic } : {}),
+        ...(countries !== undefined ? { countries } : {}),
+        ...(storeKey !== undefined ? { storeKey } : {}),
+        ...(pageKeys !== undefined ? { pageKeys } : {}),
       };
       const { data: fields, kept } = withoutOwnerEdited(wanted, mine);
       // finished: true closes it (once); finished: false opens it again; saying nothing leaves it as it is

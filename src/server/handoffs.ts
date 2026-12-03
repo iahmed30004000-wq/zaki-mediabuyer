@@ -427,8 +427,8 @@ export async function completeHandoff(id: string, input: HandoffCompleteT, by: s
   // LEGO · L10: the list the piece leaves for the next one (short items, no customer data) is kept with the run
   if (input.items?.length && found?.run) {
     // «ممنوع يتكرر»: what the agent leaves is checked against what was done before inside the period (the repeats go; the rule's own answer happens)
-    const wfRow = await db.workflow.findUnique({ where: { key: done.workflowKey }, select: { id: true, key: true, name: true } });
-    const rules = wfRow ? await loadRuleLikes() : [];
+    const wfRow = await db.workflow.findUnique({ where: { key: done.workflowKey }, select: { id: true, key: true, name: true, countries: true } });
+    const rules = wfRow ? await loadRuleLikes({ key: wfRow.key, countries: wfRow.countries }) : [];
     const e = wfRow && done.nodeId ? await enforceRepeats(wfRow, { id: done.nodeId, label: done.title }, found.run.ref, cleanItems(input.items), rules, now) : { items: cleanItems(input.items), note: null };
     await db.workflowRun.update({ where: { id: found.run.id }, data: { bag: { ...cleanBag(found.run.bag), items: e.items } as never } });
   }
