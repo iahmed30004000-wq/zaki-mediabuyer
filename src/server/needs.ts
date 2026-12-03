@@ -11,9 +11,9 @@ import type { Caller } from "./auth";
 import { taskKeysFor } from "./directory";
 import { loadInbox } from "./inbox";
 
-export async function loadNeeds(me: Caller | null, plan: HomePlan) {
+export async function loadNeeds(me: Caller | null, plan: HomePlan, opts: { /** T11 · D180: what belongs under this country (a decision or a stopped run takes its country from its task) */ country?: string | null; /** only what waits on a task without a country */ unplaced?: boolean } = {}) {
   const keys = me && plan.tasks ? await taskKeysFor(me) : [];
-  const [decisions, tasks, today] = await Promise.all([me && plan.decisions ? loadInbox(me) : Promise.resolve([]), plan.tasks ? loadHomeTasks(keys) : Promise.resolve(null), loadToday()]);
+  const [decisions, tasks, today] = await Promise.all([me && plan.decisions ? loadInbox(me, opts) : Promise.resolve([]), plan.tasks ? loadHomeTasks(keys, opts) : Promise.resolve(null), loadToday()]);
   const urgent: TodayAlert[] = today.alerts.filter(isUrgent);
   const warns: TodayAlert[] = today.alerts.filter((a) => a.tone === "warn");
   const told: TodayAlert[] = today.alerts.filter((a) => !asksSomething(a));

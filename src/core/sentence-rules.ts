@@ -58,6 +58,8 @@ export function parseWindow(raw: string): { from: number; to: number } | null {
 
 /** What a rule's scope may be: all tasks, one task (its key), or a country (`country:SY`, T10 · D174). */
 export const SCOPE_RE = /^(all|country:[A-Z]{2}|[a-z0-9-]{2,60})$/;
+/** The sentence a bad scope is refused with: a rule is for ONE country (or «عام», `all`), never two. (T11 · D180) */
+export const SCOPE_SENTENCE = "النطاق: «عام» (all) أو مهمة وحدة أو بلد واحد (country:SY). القاعدة اللي بدها تنطبق ببلدين بتنعمل قاعدتين، كل وحدة ببلدها";
 export const COUNTRY_SCOPE = /^country:([A-Z]{2})$/;
 export const countryScope = (code: string): string => `country:${code.toUpperCase()}`;
 /** The country a scope names («SY» for `country:SY`); null for «all» or a task key. */
@@ -91,7 +93,7 @@ export function validateRule(r: Pick<RuleLike, "kind" | "segs" | "then" | "scope
   const bad = ruleSegsRefusal(r.kind, r.segs);
   if (bad) return bad;
   if (r.then && !(BREAK_ACTIONS as readonly string[]).includes(r.then)) return "«وإذا انكسرت» مش من الخيارات";
-  if (!SCOPE_RE.test(r.scope)) return "النطاق: كل المهام أو مهمة وحدة أو بلد";
+  if (!SCOPE_RE.test(r.scope)) return SCOPE_SENTENCE;
   const v = valuesOf(r.segs);
   if (r.kind === "time" && !parseWindow(v.window ?? "")) return "الوقت لازم يكون من ساعة لساعة، مثلاً 10:00-22:00";
   if (r.kind === "mix") {

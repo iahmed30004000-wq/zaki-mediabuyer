@@ -56,6 +56,31 @@ export function showsIn(p: Placement, choice: string): boolean {
 
 export const needsCountry = (p: Placement): boolean => p.kind === "unset";
 
+/**
+ * Rows that belong to a TASK (an approval, a request, a run: they take their country from their task). A row with no task (a change to a campaign, a standing order) is not a task's and is not hidden by a country: it stays in `shown`.
+ * A row whose task is not placed (nothing written, two countries, or no such task any more) is in `unplaced`, never shown under a country by a guess. A row placed elsewhere is in neither.
+ */
+export function splitByTask<T>(rows: readonly T[], taskOf: (r: T) => string | null | undefined, places: ReadonlyMap<string, Placement>, choice: string): { shown: T[]; unplaced: T[] } {
+  const shown: T[] = [];
+  const unplaced: T[] = [];
+  for (const r of rows) {
+    const key = taskOf(r);
+    if (!key) {
+      shown.push(r);
+      continue;
+    }
+    const p = places.get(key) ?? ({ kind: "unset", why: "empty" } as const);
+    if (needsCountry(p)) unplaced.push(r);
+    else if (showsIn(p, choice)) shown.push(r);
+  }
+  return { shown, unplaced };
+}
+
+/** The rules that show under the choice: a rule's country is its scope's (`all` = «عام», `country:XX`), or its task's when the scope is a task key; a rule of a task that has no country is `unplaced` (it waits with its task). */
+export function splitRulesByCountry<T extends { scope: string }>(rules: readonly T[], taskPlaces: ReadonlyMap<string, Placement>, choice: string): { shown: T[]; unplaced: T[] } {
+  return splitByCountry(rules, (r) => placementOfScope(r.scope, taskPlaces.get(r.scope) ?? null), choice);
+}
+
 /** The rows that show under the choice, and how many are waiting for a country (the strip on every filtered screen). */
 export function splitByCountry<T>(rows: readonly T[], placementOfRow: (r: T) => Placement, choice: string): { shown: T[]; unplaced: T[] } {
   const shown: T[] = [];

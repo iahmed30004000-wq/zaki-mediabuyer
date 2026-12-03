@@ -102,6 +102,7 @@ export function LegoRulesScreen({
   actors = EMPTY_ACTORS,
   canEdit,
   catches: fed,
+  defaultScope = "all",
   children,
 }: {
   rules: RuleView[];
@@ -111,6 +112,8 @@ export function LegoRulesScreen({
   canEdit: boolean;
   /** A SEAM FOR THE DEV HARNESS ONLY (`/dev/parity/*`): when given, the screen reads the rule catches from here and never asks the network. Production pages leave it out. */
   catches?: RuleCatchesLive;
+  /** the scope a NEW rule starts with: «كل مهام <البلد>» when a country is chosen (so it stays under that country), «عام» (`all`) otherwise (T11 · D180) */
+  defaultScope?: string;
   /** what goes under the rules inside the page (the goals section) */
   children?: ReactNode;
 }) {
@@ -362,7 +365,7 @@ export function LegoRulesScreen({
       back: false,
       spec: {
         title: "على شو بتنطبق؟",
-        opts: [{ v: "all", l: "كل المهام", ic: "stack" }, ...jobs.map((j) => ({ v: j.key, l: j.name }))],
+        opts: [{ v: "all", l: "عام (كل المهام)", ic: "stack" }, ...jobs.map((j) => ({ v: j.key, l: j.name }))],
         cur: r.scope,
         onPick: (v) => void patch(r.id, { scope: v }),
       },
@@ -403,7 +406,7 @@ export function LegoRulesScreen({
         kind: draft.kind,
         segs: draftSegs,
         then: draft.then,
-        scope: "all",
+        scope: defaultScope,
         enabled: true,
       }
     : null;
@@ -418,7 +421,7 @@ export function LegoRulesScreen({
         kind: draft.kind,
         segs: draftSegs,
         then: draft.then,
-        scope: "all",
+        scope: defaultScope,
         enabled: true,
       },
     });
@@ -580,7 +583,7 @@ export function LegoRulesScreen({
           seg: shapeSentence(draftShape, ctx, draft.values),
           then: draft.then ?? "",
           thenRaw: draft.then,
-          scope: "all",
+          scope: defaultScope,
           segs: draftSegs,
           text: "",
         }

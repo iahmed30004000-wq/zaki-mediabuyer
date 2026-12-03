@@ -1363,7 +1363,7 @@
             "scope": {
               "type": "string",
               "pattern": "^(all|country:[A-Z]{2}|[a-z0-9-]{2,60})$",
-              "description": "all أو مفتاح مهمة أو country:SY (كل مهام بلد)"
+              "description": "all («عام») أو مفتاح مهمة أو country:SY (كل مهام بلد واحد)"
             },
             "enabled": {
               "type": "boolean"

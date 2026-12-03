@@ -1,6 +1,7 @@
 import { InboxCard } from "@/components/inbox/inbox-card";
 import { EmptyState } from "@/components/ui/card";
 import { loadInboxLater } from "@/server/inbox";
+import { selectedCountry } from "@/server/country";
 import { currentCaller, requirePage } from "@/server/auth";
 
 export const metadata = { title: "مؤجّلة" };
@@ -10,7 +11,8 @@ export const dynamic = "force-dynamic";
 export default async function InboxLaterPage() {
   await requirePage("inbox.view");
   const caller = await currentCaller();
-  const items = caller ? await loadInboxLater(caller) : [];
+  // T11 · D180: the header's country
+  const items = caller ? await loadInboxLater(caller, { country: await selectedCountry() }) : [];
   return items.length ? (
     <div className="grid gap-3 lg:grid-cols-2">
       {items.map((i) => (
