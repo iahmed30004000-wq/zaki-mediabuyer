@@ -172,6 +172,14 @@ export const readProducts = async (o: OmsOptions): Promise<OmsProduct[]> => (awa
 const PHONE = /(?:\+|00)\d{8,}|\b0?[79]\d{8}\b/;
 
 /**
+ * A landing address carries the ad's own numbers (`utm_content=<ad id>` and its campaign / ad-set): a Meta id is 15–18 digits that never start with 0, and a run of zeros inside it ("…10000000009")
+ * looks like an international phone prefix to the check above. Only the VALUE of those named parameters, and only when it is a plain number that does not start with 0 (a phone starts with 00 or +),
+ * is taken out before the phone check; every other part of the address is still checked as it was. (T8)
+ */
+const ID_PARAM = /([?&](?:utm_content|utm_term|utm_campaign|ad_id|adset_id|campaign_id)=)[1-9]\d{5,24}(?=$|[&#])/gi;
+const phoneLike = (landing: string): boolean => PHONE.test(landing.replace(ID_PARAM, "$1"));
+
+/**
  * How an order is tied to an ad, best first (spec 5.7): the ad id from the link / first message, else the ad name
  * (CR code), else the campaign's naming (product level only), else none — and the method is stored, so every
  * number derived from it says «حقيقي» or «تقدير».
@@ -195,23 +203,33 @@ export function safeAttributedOrder(o: OmsOrder, confirmWindowH: number): { row:
     clean.ad_name = null;
     scrubbed.push("ad_name");
   }
-  if (o.landing_page && PHONE.test(o.landing_page)) {
+  if (o.landing_page && phoneLike(o.landing_page)) {
     clean.landing_page = null;
     scrubbed.push("landing_page");
   }
   return { row: toAttributedOrder(clean, confirmWindowH), scrubbed };
 }
 
+/**
+ * The site counts web orders by the word «website» (reports, alerts, why-lost, CAPI), but the OMS's own word for an order that came from a landing page is its own business: the contract example says
+ * `landing_page`. Every spelling of «a web page» is stored as «website»; messaging channels are only lower-cased; nothing else is guessed. (T8 · D164)
+ */
+const WEB_CHANNELS = new Set(["website", "web", "site", "landing", "landing_page", "landing_pages", "pages", "zaki_pages", "online"]);
+export const channelOf = (raw: string): string => {
+  const c = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return WEB_CHANNELS.has(c) ? "website" : c;
+};
+
 /** The row stored for an order — refuses anything that smells of a phone number in a free field. */
 export function toAttributedOrder(o: OmsOrder, confirmWindowH: number) {
-  for (const v of [o.ad_name, o.landing_page]) if (v && PHONE.test(v)) throw new Error(`order ${o.order_id}: a phone-like value in a public field — refused`);
+  for (const [v, test] of [[o.ad_name, PHONE.test.bind(PHONE)], [o.landing_page, phoneLike]] as const) if (v && test(v)) throw new Error(`order ${o.order_id}: a phone-like value in a public field — refused`);
   const created = new Date(o.created_at);
   const d = (v: string | null | undefined) => (v ? new Date(v) : null);
   return {
     omsOrderId: o.order_id,
     productCode: o.product_code,
     market: o.country,
-    channel: o.channel,
+    channel: channelOf(o.channel),
     adId: o.ad_id ?? null,
     adSetId: o.adset_id ?? null,
     campaignId: o.campaign_id ?? null,
