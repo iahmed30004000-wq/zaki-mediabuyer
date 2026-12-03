@@ -37,14 +37,13 @@ const outbound = vi.fn(async () => {
 });
 const realFetch = globalThis.fetch;
 /** the only open door: a recorder that never leaves the process */
+/** the sender: T9 · D168 — a problem goes to its Telegram topic (tests/t9-topics-feed.test.ts), never to the owner's own chat; what the sender itself still carries is the phone. Pretend phone: records every push, never goes out */
+const pushed = vi.hoisted(() => ({ list: [] as string[] }));
+vi.mock("@/adapters/fcm", async (orig) => ({ ...(await orig<typeof import("@/adapters/fcm")>()), sendFcm: async (_c: unknown, _d: unknown, m: { title: string; body: string }) => { pushed.list.push(`${m.title}\n${m.body}`); return { ok: true }; } }));
 function pretendTelegram() {
-  const sent: string[] = [];
-  const fetchImpl = (async (url: string, init: RequestInit) => {
-    expect(String(url)).toContain("api.telegram.org");
-    sent.push(JSON.parse(String(init.body)).text);
-    return new Response("{}", { status: 200 });
-  }) as unknown as typeof fetch;
-  return { sent, deps: { fcm: null, origin: "https://x.test", telegram: { token: "tg-test", chatId: "owner-chat", fetch: fetchImpl } } };
+  pushed.list.length = 0;
+  rows("pushDevice").push({ id: "d-phone", userId: "u-owner", token: "phone-A-installation-id", kind: "fcm_fid", revokedAt: null });
+  return { sent: pushed.list, deps: { fcm: { projectId: "p", account: { client_email: "svc@p.iam.gserviceaccount.com", private_key: "x" } } as never, origin: "https://x.test", telegram: null } };
 }
 const addJob = (key: string, extra: Record<string, unknown> = {}) => h.db.workflow.create({ data: { ...jobRow(key, ["read", "judge"]), schedule: "0 10 * * *", createdAt: OLD, ...extra } });
 const runOf = (key: string) => rows("workflowRun").filter((r) => rows("workflow").find((w) => w.id === r.workflowId)?.key === key);

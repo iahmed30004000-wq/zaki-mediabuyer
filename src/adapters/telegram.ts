@@ -6,6 +6,8 @@
 export interface TelegramOptions {
   token: string;
   chatId: string;
+  /** T9 · D168: the topic (message_thread_id) of a forum group the message goes to; left out, it goes to the chat itself */
+  threadId?: number;
   fetch?: typeof fetch;
 }
 
@@ -34,7 +36,7 @@ export async function sendTelegram(o: TelegramOptions, text: string): Promise<vo
     const res = await (o.fetch ?? fetch)(`https://api.telegram.org/bot${o.token}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: o.chatId, text: part, disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: o.chatId, ...(o.threadId !== undefined ? { message_thread_id: o.threadId } : {}), text: part, disable_web_page_preview: true }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) throw new Error(`Telegram answered ${res.status}`);

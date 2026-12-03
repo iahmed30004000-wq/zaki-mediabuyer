@@ -65,6 +65,7 @@ import { storeAnalysis } from "../src/agents/analyst";
 import { weeklyCreativeRequests } from "../src/agents/strategist";
 import { readAlerts, queueAlerts } from "../src/jobs/alerts";
 import { dispatchDue } from "../src/jobs/notify-dispatch";
+import { feedTopics } from "../src/jobs/topic-feed";
 import { createNotification } from "../src/server/notify";
 import { MetaClient } from "../src/meta/client";
 import { writeMode } from "../src/meta/write";
@@ -79,7 +80,8 @@ import { syncDriveLibrary } from "../src/jobs/drive-library";
 import { processPendingRequests } from "../src/server/studio-launch";
 import { syncReplies } from "../src/jobs/replies";
 import { repliesFromEnv } from "../src/adapters/replies";
-import { sendTelegram, telegramFromEnv } from "../src/adapters/telegram";
+import { sendReport } from "../src/server/topics";
+import { TOPIC } from "../src/core/telegram-topics";
 import { sweepTimeouts } from "../src/server/step-exec";
 import { evaluateGoals } from "../src/server/goals";
 import { pollFiles, pollNumbers, pollTaskEnded } from "../src/server/triggers";
@@ -215,6 +217,8 @@ export async function tick(now = new Date()) {
   }
   // the one sender of notices (docs/rebuild-v6/05-notify.md §2): every minute, no row of its own. Two workers never send the same notice (each row is claimed first).
   await dispatchDue(now).catch((e) => console.error("notify dispatch failed:", e instanceof Error ? e.message : e));
+  // T9 · D168: the same notices (and the results of the tasks) to the Telegram topic that carries their name
+  await feedTopics(now).catch((e) => console.error("topic feed failed:", e instanceof Error ? e.message : e));
   if (t.sunday && t.hour >= 4) await runOnce("db.cleanup", t.date, () => weeklyCleanup(now));
   await runOnce("capi.send", quarter, async () => {
     // R-11: the OMS is the only sender of conversion events (owner, 17/11): off unless CAPI_SEND=1
@@ -256,15 +260,16 @@ export async function tick(now = new Date()) {
     if ((kind === "weekly" ? t.saturday : t.firstOfMonth) && t.hour >= 10) {
       await runOnce(`report.${kind}`, t.date, async () => {
         const r = await storePeriodReport(kind, now);
-        const tg = telegramFromEnv();
-        if (!tg) {
-          requireKeys("telegram");
-          return { ...r, skipped: "Telegram not linked (demo)" };
-        }
         const report = await db.report.findUniqueOrThrow({ where: { kind_forDate: { kind, forDate: r.forDate } } });
-        await sendTelegram(tg, report.text);
+        // T9 · D168: the weekly and monthly reports go to the topic «تقارير وأداء» — not to a chat of the owner's own, and never to a group by guess
+        const sent = await sendReport(TOPIC.reports, report.text);
+        if (!sent.ok) {
+          if (sent.retryable) throw new Error(sent.error);
+          if (!sent.missing) requireKeys("telegram");
+          return { ...r, skipped: sent.error };
+        }
         await db.report.update({ where: { id: report.id }, data: { sentAt: new Date() } });
-        return { ...r, sent: true };
+        return { ...r, sent: true, topic: sent.topic };
       }, { retries: kind === "weekly" ? JOB_RETRIES["report.weekly"] : 0 });
     }
   }
@@ -282,14 +287,15 @@ export async function tick(now = new Date()) {
       if (empty) return { empty: true, chars: text.length };
       // v6 · P7: «تقرير الصبح جاهز» — a silent notice (the report itself still goes to Telegram below, as its own message)
       await createNotification({ urgency: "yellow", kind: "report.morning", title: "تقرير الصبح جاهز", body: "أرقام أمس كاملة بالموقع.", href: "/tasks/results", source: "report", key: `report.morning:${yesterday}` }).catch(() => undefined);
-      const tg = telegramFromEnv();
-      if (!tg) {
-        requireKeys("telegram");
-        return { skipped: "Telegram not linked (demo)", chars: text.length };
+      // T9 · D168: the morning report goes to «تقارير وأداء» (the notice above is only for the bell: «جاهز»)
+      const sent = await sendReport(TOPIC.reports, text);
+      if (!sent.ok) {
+        if (sent.retryable) throw new Error(sent.error);
+        if (!sent.missing) requireKeys("telegram");
+        return { skipped: sent.error, chars: text.length };
       }
-      await sendTelegram(tg, text);
       await db.report.update({ where: { kind_forDate: { kind: "morning", forDate: utcDay(yesterday) } }, data: { sentAt: new Date() } });
-      return { sent: true, chars: text.length };
+      return { sent: true, topic: sent.topic, chars: text.length };
     }, { retries: JOB_RETRIES["report.morning"] });
   }
 }
