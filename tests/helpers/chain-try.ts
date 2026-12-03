@@ -3,7 +3,7 @@
  * the step report, the missing-key sentence, ZERO outbound writes (no POST, no row, no notice, no handoff, no approval), and the approval gate. Nothing real is ever called.
  */
 import { expect } from "vitest";
-import { chainGraph, type JobChain } from "@/core/job-chains";
+import { chainGraph, titlesHash, type JobChain } from "@/core/job-chains";
 import type { FakeDb } from "./fake-db";
 
 export const NOW = new Date("2026-12-03T11:40:00Z");
@@ -36,3 +36,21 @@ export function omsFetch(orders: unknown[], seen: { url: string; method: string 
 }
 
 export const order = (id: string, product: string, status: string, page: string | null, at = "2026-12-03T08:00:00Z") => ({ order_id: id, product_code: product, country: "SY", channel: "landing", status, created_at: at, order_value: "10.00", currency: "USD", landing_page: page });
+
+/**
+ * Placeholder titles for a job whose real step titles must not be written in this public repo (names, figures): the conversion tests run on a copy of the chain whose `fromHash` is the placeholders' hash. The real hash
+ * is checked by shape only (64 hex), and by the live conversion on the first deploy.
+ */
+export function withPlaceholders(chain: JobChain, ids: readonly string[]): { chain: JobChain; titles: string[]; graph: ReturnType<typeof originalGraph> } {
+  const titles = ids.map((id) => `الخطوة الأصلية ${id}`);
+  const copy: JobChain = { ...chain, fromHash: titlesHash(titles) };
+  return { chain: copy, titles, graph: originalGraph(titles, ids) };
+}
+
+/** The plan of the converted chain, every step (what the site runs, what goes to whom, what stops and why): the part «جرّب» cannot show after the first handoff. */
+export async function planOf(chain: JobChain, graphBefore: ReturnType<typeof originalGraph>) {
+  const { planWorkflow } = await import("@/core/step-exec");
+  const { adapterMissing, adapterSupports } = await import("@/server/piece-adapters");
+  const graph = chainGraph(chain, graphBefore as never)!;
+  return planWorkflow(graph, { allow: [], n8nSecret: null, n8nBase: null } as never, { adapters: adapterSupports, missing: adapterMissing, jobAssignee: "claude" });
+}
