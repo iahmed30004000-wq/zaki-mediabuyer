@@ -31,3 +31,32 @@ export function publishLine(f: PublishFacts | null, now: Date): string {
   if (f.refused) parts.push(`${f.refused} انرفضوا${f.lastRefusal ? ` (${f.lastRefusal.slice(0, 120)})` : ""}`);
   return `النشر (إنشاء كروت المهام): ${parts.join(" · ")}. ${tail}`;
 }
+
+// ───────────────────────────── the comment a run leaves on its task's card (T9 · D168) ─────────────────────────────
+
+export interface RunForComment {
+  status: string;
+  /** the run's one-line result (the agent's own words) */
+  summary: string | null;
+  finishedAt: Date | null;
+}
+
+const WORD: Record<string, string> = { ok: "خلصت", failed: "فشلت", lost: "انقطعت", missed: "فاتت" };
+
+const hhmm = (d: Date): string => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+
+/**
+ * The words on the card after a run: what happened and when, and the run's own one line. Short (the door takes a short text), no link, no name, no number of money. A line that carries private data is dropped and the card still
+ * says what happened. Null for a run that is not over.
+ */
+export function runComment(run: RunForComment, isPrivate: (text: string) => boolean): string | null {
+  const word = WORD[run.status];
+  if (!word) return null;
+  const at = run.finishedAt ? ` ${hhmm(run.finishedAt)}` : "";
+  const line = run.summary?.trim();
+  const tail = line && !isPrivate(line) ? `: ${line.length > 240 ? `${line.slice(0, 239).trimEnd()}…` : line}` : "";
+  return `${run.status === "ok" ? "✅" : "⚠️"} ${word}${at}${tail}`.slice(0, 400);
+}
+
+/** How long the site waits before it asks the door for comments again, after the door said it has none. */
+export const COMMENT_RETRY_MS = 6 * 3_600_000;

@@ -67,6 +67,8 @@ const notice = (over: Record<string, unknown> = {}) =>
   createNotification({ urgency: "orange", audience: "owner", kind: "run.stuck", title: "جولة الليل واقفة", body: "بانتظار حدا من 30 دقيقة. اضغط تشوف.", href: "/work/job/night", key: `k${Math.random()}`, ...over } as never);
 const mode = (m: "awake" | "asleep") => rows("setting").push({ key: "owner.mode", value: { mode: m, since: null, schedule: { enabled: false, awake: "10:00", asleep: "02:00" } }, version: 1 });
 const row = (id: string) => rows("notification").find((r) => r.id === id)!;
+/** A notice with NO Telegram topic (T9 · D168: the morning report goes by its own road): the old owner-chat fallback still applies to it. A routed kind (a problem, a decision) goes to its topic and never to the owner's chat — see t9-topics-feed.test.ts. */
+const PLAIN = { kind: "report.morning", title: "جولة الليل واقفة" };
 
 beforeEach(() => {
   resetFcmTokenCache();
@@ -77,7 +79,7 @@ beforeEach(() => {
 
 describe("Firebase is not set up yet (no key, no phone): nothing is invented, nothing is lost", () => {
   it("a red notice stays in the bell, honestly unsent: no sentAt, no failure counted, the reason is «no_channel»; the tool hears «site_only»", async () => {
-    const n = await notice({ urgency: "red", kind: "approval.new", key: undefined });
+    const n = await notice({ urgency: "red", kind: "report.morning", key: undefined });
     const d = await dispatchOne(n.id, NOW, { fcm: null, telegram: null, origin: ORIGIN });
     expect(d).toMatchObject({ delivered: false, delivery: "site_only" });
     expect(row(n.id)).toMatchObject({ sentAt: null, attempts: 0, lastError: NO_CHANNEL, channels: [] });
@@ -85,14 +87,14 @@ describe("Firebase is not set up yet (no key, no phone): nothing is invented, no
   });
 
   it("the clock does not burn the notice: every pass leaves it for the day the setup is done", async () => {
-    const n = await notice();
+    const n = await notice(PLAIN);
     for (let i = 0; i < 4; i++) await dispatchDue(min(i * 20), { fcm: null, telegram: null, origin: ORIGIN });
     expect(row(n.id)).toMatchObject({ sentAt: null, attempts: 0, lastError: NO_CHANNEL });
   });
 
   it("the day Firebase and a phone are there, a fresh one goes out; one older than a day never does", async () => {
-    const fresh = await notice();
-    const stale = await notice();
+    const fresh = await notice(PLAIN);
+    const stale = await notice(PLAIN);
     row(stale.id).createdAt = new Date(NOW.getTime() - 25 * 3_600_000);
     await dispatchDue(NOW, { fcm: null, telegram: null, origin: ORIGIN });
     const f = firebase();
@@ -106,13 +108,37 @@ describe("Firebase is not set up yet (no key, no phone): nothing is invented, no
 
   it("Telegram, when it is linked, is the way out while no phone can be reached", async () => {
     const tg = telegram();
-    const n = await notice();
+    const n = await notice(PLAIN);
     const d = await dispatchOne(n.id, NOW, { fcm: null, telegram: tg.opts, origin: ORIGIN });
     expect(d).toMatchObject({ delivered: true, via: "telegram", delivery: "queued" });
     expect(row(n.id)).toMatchObject({ channels: ["telegram"], lastError: null });
     expect(row(n.id).sentAt).not.toBeNull();
     expect(tg.sent[0]).toContain("جولة الليل واقفة");
     expect(tg.sent[0]).toContain(`${ORIGIN}/work/job/night`);
+  });
+});
+
+describe("T9 · D168: a notice that has a Telegram topic never goes to the owner's own chat", () => {
+  it("a problem and a decision with Telegram linked and no phone: nothing goes to the owner chat (the topic feed takes them); the report notice, which has no topic, still can", async () => {
+    const tg = telegram();
+    const problem = await notice({ kind: "run.stuck" });
+    const decision = await notice({ urgency: "red", kind: "approval.new", key: "approval:t9a" });
+    const plain = await notice(PLAIN);
+    await dispatchDue(NOW, { fcm: null, telegram: tg.opts, origin: ORIGIN });
+    expect(tg.sent).toHaveLength(1);
+    expect(tg.sent[0]).toContain("جولة الليل واقفة");
+    expect(row(problem.id).channels).toEqual([]);
+    expect(row(decision.id).channels).toEqual([]);
+    expect(row(plain.id).channels).toEqual(["telegram"]);
+  });
+
+  it("the phone is still tried for a routed notice (the topic is an addition, not a replacement)", async () => {
+    const f = firebase();
+    device("u-owner", "phone-A-installation-id");
+    const n = await notice({ kind: "run.stuck" });
+    await dispatchOne(n.id, NOW, { fcm: f.cfg, telegram: null, origin: ORIGIN });
+    expect(f.sends).toHaveLength(1);
+    expect(row(n.id).channels).toEqual(["push"]);
   });
 });
 
@@ -219,7 +245,7 @@ describe("a failure is kept and retried on the ladder; the end is said in the be
     const f = firebase(() => ({ status: 503 }));
     const tg = telegram();
     device("u-owner", "phone-A-installation-id");
-    const n = await notice();
+    const n = await notice(PLAIN);
     await dispatchOne(n.id, NOW, { fcm: f.cfg, telegram: tg.opts, origin: ORIGIN });
     expect(row(n.id)).toMatchObject({ channels: ["telegram"], attempts: 0 });
     expect(row(n.id).sentAt).not.toBeNull();

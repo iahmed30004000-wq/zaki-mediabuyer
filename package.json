@@ -27,6 +27,7 @@
     "themes:css": "tsx scripts/build-themes-css.mjs",
     "n8n:build": "tsx scripts/build-n8n.ts",
     "ui:baseline": "tsx scripts/ui-baseline.ts",
+    "telegram:topics": "tsx scripts/telegram-topics-fill.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",

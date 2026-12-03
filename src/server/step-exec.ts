@@ -7,7 +7,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { sendTelegram, telegramFromEnv } from "@/adapters/telegram";
+import { TopicRefusal, sendTaskResult, telegramTokenFromEnv } from "./topics";
 import { isPrivateIp, overdueNodes, planWorkflow, replyNote, retryDelays, signBody, siteConfigFrom, siteRun, stepBody, stepMessage, timeoutMs, type PlanStep, type SiteConfig, type StepContext } from "@/core/step-exec";
 import { fallbackAssignee, type DoerCtx } from "@/core/doer";
 import { handoffPrompt, rulesTouching, shortResult } from "@/core/piece-run";
@@ -38,18 +38,19 @@ export interface ExecDeps {
   resolve: (host: string) => Promise<string[]>;
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
-  telegram: ((text: string) => Promise<void>) | null;
+  /** T9 · D168: a step that tells Telegram goes to the topic its TASK chose (`jobKey`); the bot's key is all it needs */
+  telegram: ((text: string, jobKey: string) => Promise<void>) | null;
 }
 
 export function realDeps(): ExecDeps {
-  const tg = telegramFromEnv();
+  const tg = telegramTokenFromEnv();
   return {
     cfg: siteConfigFrom(process.env),
     fetch,
     resolve: async (host) => (await lookup(host, { all: true })).map((a) => a.address),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => new Date(),
-    telegram: tg ? (text) => sendTelegram(tg, text) : null,
+    telegram: tg ? (text, jobKey) => sendTaskResult(jobKey, text) : null,
   };
 }
 
@@ -79,9 +80,11 @@ async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d
     if (!m.ok) return fail(m.why);
     if (!d.telegram) return fail("تيليجرام مش مربوط");
     try {
-      await d.telegram(m.text);
+      await d.telegram(m.text, ctx.workflow);
       return { ok: true, note: "انبعتت لتيليجرام" };
     } catch (e) {
+      // what the owner must write (a topic, a key) is said as it is and never retried
+      if (e instanceof TopicRefusal) return fail(e.message);
       // the token is part of Telegram's address: say only that it failed, never what the error carries
       return fail(e instanceof Error && /answered (\d+)/.test(e.message) ? `تيليجرام ${e.message.match(/answered (\d+)/)![1]}` : "تيليجرام ما ردّ", true);
     }

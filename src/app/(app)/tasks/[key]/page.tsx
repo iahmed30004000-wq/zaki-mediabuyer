@@ -3,6 +3,9 @@ import { LiveRefresh } from "@/components/tasks/live";
 import { JobModeBar } from "@/components/tasks/job-mode-bar";
 import { modeOf } from "@/core/job-mode";
 import { DoerPick } from "@/components/tasks/doer-pick";
+import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
+import { topicRows } from "@/core/telegram-topics";
+import { loadBook } from "@/server/topics";
 import { OrdersSection } from "@/components/work/orders-section";
 import { FactsTable } from "@/components/ui/facts-table";
 import { ammanKey } from "@/core/dates";
@@ -72,8 +75,9 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       nodeRun[n.id] = { lamp: stepLamp(st), note: st?.note ?? null, error: st?.error ?? null };
     }
   }
-  const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, week: true, mode: true, version: true, tryAt: true, tryOk: true, tryVersion: true, tryReport: true } });
+  const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, resultTopic: true, week: true, mode: true, version: true, tryAt: true, tryOk: true, tryVersion: true, tryReport: true } });
   const days = timing ? { week: readWeek(timing.week) } : null;
+  const topics = owner && !demo ? topicRows(await loadBook()).map((t) => ({ key: t.key, name: t.name, groupName: t.groupName, ready: t.gap === null })) : [];
   const lineRead = graphToSteps(job.graph);
   const ctx = pieceContext(catalog);
   const rules = demo ? [] : (await listSentenceRules().catch(() => [])).filter((r) => r.enabled && (r.scope === "all" || r.scope === key)).map((r) => ({ id: r.id, text: renderRule(r.kind, r.segs, ctx), then: r.then }));
@@ -113,6 +117,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       {canControl && !card.recipe ? (
         <div className="flex flex-wrap items-end gap-4">
           {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
+          {owner && timing ? <ResultTopicPick jobKey={job.key} value={timing.resultTopic} topics={topics} /> : null}
         </div>
       ) : null}
       {days && (owner || days.week) ? (

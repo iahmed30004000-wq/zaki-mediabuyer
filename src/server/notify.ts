@@ -24,6 +24,8 @@ export interface NotifyInput {
   key?: string;
   /** what kind of notice this is (src/core/notify-plan.ts); left out, it is told from the source and the colour */
   kind?: string;
+  /** T9 · D168: the Telegram topic this notice is for (its key or the name it carries); left out, the topic is told from the kind (src/core/telegram-topics.ts) */
+  topic?: string;
 }
 
 /** A notice that did not say its kind: the stock ones are known by their source or their key, the rest by their colour alone. */
@@ -40,7 +42,7 @@ export async function createNotification(i: NotifyInput): Promise<{ id: string; 
     if (found) return { id: found.id, created: false };
   }
   try {
-    const row = await db.notification.create({ data: { urgency: i.urgency, audience, title: i.title.slice(0, 200), body: i.body?.slice(0, 600) ?? null, href: i.href ?? null, source: i.source ?? "mcp", key: i.key ?? null, kind: inferKind(i) } });
+    const row = await db.notification.create({ data: { urgency: i.urgency, audience, title: i.title.slice(0, 200), body: i.body?.slice(0, 600) ?? null, href: i.href ?? null, source: i.source ?? "mcp", key: i.key ?? null, kind: inferKind(i), topic: i.topic?.slice(0, 60) ?? null } });
     return { id: row.id, created: true };
   } catch (e) {
     // two identical alerts at once: the second finds the first

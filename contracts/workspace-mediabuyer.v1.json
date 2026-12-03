@@ -227,6 +227,37 @@
         "finishedAt": "2026-11-19T09:12:00Z"
       },
       "notes": "Only a close comes back (`status = done` or a `finishedAt`): a reopened task is the owner's to move in the media buyer."
+    },
+    {
+      "id": "task.comment",
+      "status": "ADD",
+      "method": "POST",
+      "path": "/api/v1/tasks/{id}/comments",
+      "headers": {
+        "Idempotency-Key": "mb:comment:run-<runId>",
+        "Content-Type": "application/json"
+      },
+      "change": "T9 · D168: a short comment on a task's card after each run of a recurring task («✅ خلصت 14:05: …» / «⚠️ فشلت …»). Not in the door's contract yet (docs/WORKSPACE_W2.md §6). The media buyer asks for it; a 404/405/501 is read as «the door has none yet» (said in the integration status, asked again after six hours), never as a failure of the run.",
+      "request_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "example_request": {
+        "text": "✅ خلصت 14:05: 12 منتج مرشح"
+      },
+      "size": "small — one more point beside the move",
+      "blocking": false
     }
   ],
   "env": {

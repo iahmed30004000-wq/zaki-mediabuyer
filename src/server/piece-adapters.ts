@@ -26,6 +26,8 @@ import type { Breach } from "@/core/run-rules";
 import type { RuleLike } from "@/core/sentence-rules";
 import { db } from "./db";
 import { createNotification } from "./notify";
+import { knownTopic, nameKey, TOPIC_CATALOG } from "@/core/telegram-topics";
+import { loadBook, sendReport } from "./topics";
 import { OmsError, readOrders as readOmsOrders, type OmsOrder } from "@/adapters/oms";
 import { groupPages, withCost } from "@/core/page-orders";
 import { keyMs } from "@/core/dates";
@@ -64,7 +66,9 @@ const notify: AdapterDef = {
     const how = c.node.slots?.how ?? "برنّة";
     const urgency = URGENCY[how as keyof typeof URGENCY] ?? "orange";
     const body = shortResult(c.prev) ?? undefined;
-    const r = await createNotification({ urgency, title: c.workflowName.slice(0, 200), ...(body ? { body } : {}), href: `/tasks/${c.workflow}`, source: "workflow", key: `run:${c.runRef}:${c.node.id}` });
+    // T9 · D168: the task's own message goes to the Telegram topic the task chose (none chosen: the site says «ناقص» once and the message stays on the phone and the bell)
+    const wf = await db.workflow.findUnique({ where: { id: c.workflowId }, select: { resultTopic: true } }).catch(() => null);
+    const r = await createNotification({ urgency, title: c.workflowName.slice(0, 200), ...(body ? { body } : {}), href: `/tasks/${c.workflow}`, source: "workflow", key: `run:${c.runRef}:${c.node.id}`, ...(wf?.resultTopic ? { topic: wf.resultTopic } : {}) });
     return { ok: true, note: r.created ? "انبعت إشعار للمالك" : "الإشعار انبعت قبل" };
   },
 };
@@ -550,11 +554,21 @@ const msgTelegram: AdapterDef = {
 
 /** «انشر بـ{what} على تيليجرام»: to the chat or channel the object stands for. */
 const postTelegram: AdapterDef = {
-  needs: (s) => (onTelegram(s) ? "telegram" : null),
+  // T9 · D168: a topic of the register needs only the bot's key (its group comes from the register, not from the owner's own chat)
+  needs: (s) => (onTelegram(s) && !TOPIC_CATALOG.some((t) => nameKey(t.name) === nameKey(s.what ?? "")) ? "telegram" : null),
   supports: (s) => onTelegram(s) && !!s.what?.trim(),
   run: async (c) => {
-    if (!telegramFromEnv()) return refuse(missingConnection("telegram"));
     const what = c.node.slots?.what ?? "";
+    // T9 · D168: «انشر بـ«المشاكل» على تيليجرام» — a name the topics register knows goes to that topic (its group and number are the owner's data); a topic that is not set stops with «ناقص» and goes nowhere else
+    if (knownTopic(await loadBook(), what)) {
+      const t = await textToSend(c);
+      if (isResult(t)) return t;
+      if (c.bag.sent?.includes(c.node.id)) return { ok: true, note: "الرسالة انبعتت قبل" };
+      const r = await sendReport(what, t.text);
+      if (!r.ok) return { ok: false, error: r.error, retryable: r.retryable };
+      return { ok: true, note: `نشرنا بتوبيك «${r.topic}» على تيليجرام`, bag: { ...c.bag, sent: [...(c.bag.sent ?? []), c.node.id] } };
+    }
+    if (!telegramFromEnv()) return refuse(missingConnection("telegram"));
     const chat = await refOf("telegram", "post", what);
     if (!chat) return refuse(`«${what}» ما إله محادثة — ضيفه بأغراض النظام «تيليجرام»`);
     const t = await textToSend(c);

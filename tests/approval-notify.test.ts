@@ -19,6 +19,9 @@ vi.mock("@/server/auth", () => ({
   },
 }));
 
+const pushed = vi.hoisted(() => ({ list: [] as { title: string; body: string; href: string }[] }));
+vi.mock("@/adapters/fcm", async (orig) => ({ ...(await orig<typeof import("@/adapters/fcm")>()), sendFcm: async (_c: unknown, _d: unknown, m: { title: string; body: string; href: string }) => { pushed.list.push({ title: m.title, body: m.body, href: m.href }); return { ok: true }; } }));
+
 import { ApprovalInput, decideApproval, refreshApprovals, requestApproval, Refused } from "@/server/approvals";
 import { TOOLS } from "@/server/mcp/tools";
 
@@ -42,6 +45,7 @@ beforeEach(() => {
   delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   process.env.APP_URL = "https://mb.example.test";
   telegramTexts = [];
+  pushed.list.length = 0;
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -51,6 +55,12 @@ afterEach(() => {
     else process.env[k] = v;
   }
 });
+
+/** a phone that took the push (T9 · D168: Telegram is no longer the owner-chat fallback for a decision — it goes to its topic, from the topic feed) */
+function linkPhone() {
+  process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({ client_email: "svc@p.iam.gserviceaccount.com", private_key: "x", project_id: "p" });
+  rows("pushDevice").push({ id: "d-phone", userId: "u-owner", token: "phone-A-installation-id", kind: "fcm_fid", revokedAt: null });
+}
 
 function linkTelegram() {
   process.env.TELEGRAM_BOT_TOKEN = "tg-token-for-the-test";
@@ -76,37 +86,45 @@ describe("the request becomes one notice, and the agent hears what is true", () 
     expect(rows("approval")[0]!.notifiedAt).toBeNull();
   });
 
-  it("awake with Telegram linked: «queued», it really went, and the message only opens the decision (no approving from there)", async () => {
-    linkTelegram();
+  it("awake with a phone linked: «queued», it really rang, and the push only opens the decision (no approving from there)", async () => {
+    linkPhone();
     setMode("awake");
     const r = await ask({ amount: 20 });
     expect(r.delivery).toBe("queued");
-    expect(telegramTexts).toHaveLength(1);
-    expect(telegramTexts[0]).toContain("بدّها قرارك: تكبير «حرير 3» +20%");
-    expect(telegramTexts[0]).toContain(`https://mb.example.test/inbox/${encodeURIComponent(`approval:${r.approval.id}`)}`);
-    expect(telegramTexts[0]).toContain("المبلغ 20$");
-    expect(rows("notification")[0]).toMatchObject({ channels: ["telegram"], ring: true });
+    expect(pushed.list).toHaveLength(1);
+    expect(pushed.list[0]!.title).toContain("بدّها قرارك: تكبير «حرير 3» +20%");
+    expect(pushed.list[0]!.href).toBe(`/inbox/${encodeURIComponent(`approval:${r.approval.id}`)}`);
+    expect(rows("notification")[0]).toMatchObject({ channels: ["push"], ring: true });
     expect(rows("approval")[0]!.notifiedAt).toEqual(NOW);
   });
 
-  it("asleep: «held_asleep», nothing goes out; a decision of a kind he marked «يصحّيني» is the one that still goes", async () => {
+  it("T9 · D168: with Telegram linked and no phone, a decision never goes to the owner's own chat — it waits for its topic «الموافقات» (the topic feed), and the agent hears the truth: «site_only»", async () => {
     linkTelegram();
+    setMode("awake");
+    const r = await ask({ amount: 20 });
+    expect(r.delivery).toBe("site_only");
+    expect(telegramTexts).toHaveLength(0);
+    expect(rows("notification")[0]).toMatchObject({ kind: "approval.new", channels: [] });
+  });
+
+  it("asleep: «held_asleep», nothing goes out; a decision of a kind he marked «يصحّيني» is the one that still goes", async () => {
+    linkPhone();
     setMode("asleep");
     const held = await ask({ ref: "r1" });
     expect(held.delivery).toBe("held_asleep");
-    expect(telegramTexts).toHaveLength(0);
+    expect(pushed.list).toHaveLength(0);
     rows("setting").push({ key: "owner.wake_kinds", value: ["cap_raise"], version: 1 });
     const wake = await ask({ ref: "r2", kind: "cap_raise" });
     expect(wake.delivery).toBe("queued");
-    expect(telegramTexts).toHaveLength(1);
+    expect(pushed.list).toHaveLength(1);
   });
 
-  it("orange is silent by default but still goes to a phone or Telegram when awake; yellow is only news (the bell)", async () => {
-    linkTelegram();
+  it("orange is silent by default but still goes to a phone when awake; yellow is only news (the bell)", async () => {
+    linkPhone();
     setMode("awake");
     expect((await ask({ ref: "o1", urgency: "orange" })).delivery).toBe("queued");
     expect((await ask({ ref: "y1", urgency: "yellow" })).delivery).toBe("site_only");
-    expect(telegramTexts).toHaveLength(1);
+    expect(pushed.list).toHaveLength(1);
   });
 
   it("the same `ref` twice is one request and one notice", async () => {
@@ -155,7 +173,7 @@ describe("the agent's tools say the same words", () => {
   it("notify: `delivery` is what is true, and `delivered` is true only when a channel took it", async () => {
     const quiet = (await tool("notify").run({ title: "المخزون قليل", urgency: "orange", key: "stk1" }, ctx)) as { data?: { delivered: boolean; delivery: string } };
     expect(quiet.data).toMatchObject({ delivered: false, delivery: "site_only" });
-    linkTelegram();
+    linkPhone();
     setMode("awake");
     const sent = (await tool("notify").run({ title: "المخزون قليل جداً", urgency: "red", key: "stk2" }, ctx)) as { data?: { delivered: boolean; delivery: string } };
     expect(sent.data).toMatchObject({ delivered: true, delivery: "queued" });

@@ -31,6 +31,7 @@ import {
   type PrefsMap,
 } from "@/core/notify-plan";
 import { refuseIfPrivate } from "@/core/push-rows";
+import { topicOfNotice } from "@/core/telegram-topics";
 import { sendFcm, fcmFromEnv, type FcmConfig, type PushMessage } from "@/adapters/fcm";
 import { sendTelegram, telegramFromEnv, type TelegramOptions } from "@/adapters/telegram";
 import { db } from "@/server/db";
@@ -128,7 +129,9 @@ interface RowPlan {
 }
 
 function planRow(row: Notification, ctx: AudienceCtx, wakeOwner: boolean, now: Date): RowPlan {
-  const telegram = ctx.telegram !== null;
+  // T9 · D168: a notice that has a Telegram topic goes there (src/jobs/topic-feed.ts), never to the owner's own chat: the phone is still tried, and with no phone it waits for one like any other notice
+  const routed = topicOfNotice({ audience: row.audience, kind: row.kind, source: row.source, key: row.key, urgency: row.urgency, topic: row.topic }).topic !== null;
+  const telegram = ctx.telegram !== null && !routed;
   const per = ctx.recipients.map((r) => ({ r, p: planDelivery({ kind: row.kind, urgency: row.urgency, wakeOwner }, r.prefs, ctx.mode, r.devices.length, now, { telegram }) }));
   const go = per.filter((x) => x.p.channels.length > 0);
   if (go.length) {

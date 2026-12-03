@@ -1,8 +1,14 @@
 /**
  * THE CARD OF A RECURRING TASK (D134, the owner's rule of 30/11): a run that succeeds moves the task's card to «خلصت», and on the next round the card goes back
  * to «مجدولة». A run that failed or is stuck moves nothing: the card stays where it is. A one-time task stays «خلصت». The owner picks the two columns once;
- * nothing moves before that, and no run that ended before it moves anything. The door has no comment yet, so nothing is written on the card.
+ * nothing moves before that, and no run that ended before it moves anything.
+ *
+ * T9 · D168: every run that ends also leaves a short COMMENT on its card (`commentJobRuns`) — «✅ خلصت 14:05: …» or «⚠️ فشلت …» — so the card tells what happened, not only where it stands. The comment point
+ * (`POST /api/v1/tasks/{id}/comments`) is not in the door's contract yet (docs/WORKSPACE_W2.md §6): when the door says it has none, the site says so in the integration status and asks again after six hours;
+ * nothing is invented in its place. A run is commented once (`WorkflowRun.wsComment`), with one stable key per run.
  */
+import { COMMENT_RETRY_MS, runComment } from "@/core/workspace-publish";
+import { refuseIfPrivate } from "@/core/push-rows";
 import { moveKey } from "@/core/workspace-w2";
 import { audit } from "./audit";
 import { db } from "./db";
@@ -78,6 +84,56 @@ export async function moveJobCards(d: DoorDeps, now = new Date()): Promise<JobCa
     const answer = await move(run.id, job, cfg.done, job.kind === "once" ? "stays" : "done");
     if (answer === "retry") break;
     if (answer === "ok") out.moved++;
+  }
+  return out;
+}
+
+export interface CommentResult {
+  commented: number;
+  failed: number;
+  /** the door has no comment point (yet): nothing was written, and the site asks again later */
+  unsupported?: boolean;
+  problem?: string;
+}
+
+const COMMENTS_KEY = "workspace.comments";
+
+/** One short comment on the card of every task whose run just ended (a success, a failure, a cut-off or a missed slot). */
+export async function commentJobRuns(d: DoorDeps, now = new Date()): Promise<CommentResult> {
+  const out: CommentResult = { commented: 0, failed: 0 };
+  const cfg = await jobColumns();
+  if (!cfg.since) return out;
+  const mark = await db.setting.findUnique({ where: { key: COMMENTS_KEY } });
+  const at = (mark?.value as { unsupportedAt?: unknown } | null)?.unsupportedAt;
+  if (typeof at === "string" && now.getTime() - Date.parse(at) < COMMENT_RETRY_MS) return { ...out, unsupported: true };
+  const jobs = new Map((await db.workflow.findMany({ where: { wsCardId: { not: null }, archivedAt: null }, select: { id: true, key: true, wsCardId: true } })).map((w) => [w.id, w]));
+  if (!jobs.size) return out;
+  const from = new Date(Math.max(Date.parse(cfg.since), now.getTime() - LOOK_BACK_MS));
+  const ended = await db.workflowRun.findMany({ where: { workflowId: { in: [...jobs.keys()] }, finishedAt: { gte: from }, status: { in: ["ok", "failed", "lost", "missed"] }, wsComment: null }, orderBy: { finishedAt: "asc" }, take: MOVES });
+  for (const run of ended) {
+    const job = jobs.get(run.workflowId)!;
+    const text = runComment(run, (t) => refuseIfPrivate(t) !== null);
+    if (!text) continue;
+    const r = await call(d, "POST", `/api/v1/tasks/${encodeURIComponent(job.wsCardId!)}/comments`, { text }, `mb:comment:run-${run.id}`);
+    if (r.ok) {
+      await db.workflowRun.update({ where: { id: run.id }, data: { wsComment: "done" } });
+      await audit({ type: "system", id: "workspace.jobs" }, "task.workspace.comment", { type: "workflow", id: job.key }, { after: { run: run.id, status: r.status } });
+      out.commented++;
+      continue;
+    }
+    // the door has no such point: said once, asked again later, nothing else invented
+    if (r.status === 405 || r.status === 501 || (r.status === 404 && !/task|card/i.test(r.code ?? ""))) {
+      await db.setting.upsert({ where: { key: COMMENTS_KEY }, create: { key: COMMENTS_KEY, value: { unsupportedAt: now.toISOString() } }, update: { value: { unsupportedAt: now.toISOString() } } });
+      return { ...out, unsupported: true };
+    }
+    if (r.status >= 500 || r.status === 429 || r.status === 403) {
+      out.failed++;
+      out.problem = r.code ?? String(r.status);
+      return out;
+    }
+    await db.workflowRun.update({ where: { id: run.id }, data: { wsComment: `no:${r.status}` } });
+    out.failed++;
+    out.problem = r.code ?? String(r.status);
   }
   return out;
 }

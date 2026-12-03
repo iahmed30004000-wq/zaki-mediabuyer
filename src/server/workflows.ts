@@ -25,6 +25,8 @@ import { audit, type Actor } from "./audit";
 import { rememberSlotValues } from "./lego";
 import { emit } from "./events";
 import { loadJob, nextJobNumber, withNumberLock } from "./job-map";
+import { nameKey, topicRows } from "@/core/telegram-topics";
+import { loadBook } from "./topics";
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
@@ -403,6 +405,8 @@ export const WorkflowPatch = z
     fallbackKey: z.enum(["claude", "muse", "hermes", "n8n"]).nullable().optional(),
     priority: z.enum(["high", "normal", "low"]).optional(),
     brain: z.enum(["server", "claude_api"]).optional(),
+    /** T9 · D168: the Telegram topic this task's results go to (a topic of the register, by key or name); null takes it off */
+    resultTopic: z.string().trim().min(1).max(60).nullable().optional(),
     /** «الأيام»; null takes them off and the task runs as its schedule says */
     week: WeekSchema.nullable().optional(),
     graph: GraphSchema.optional(),
@@ -462,6 +466,12 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     if (patch.schedule) throw new RunRefused("المرة الوحدة ما إلها جدول");
   }
   if (patch.schedule && !isValidCron(patch.schedule)) throw new RunRefused("schedule: الجدولة لازم cron من 5 خانات (دقيقة ساعة يوم شهر يوم-بالأسبوع)");
+  // T9 · D168: a result topic is one the register knows (kept by its key); the numbers of the topic are the owner's other screen
+  if (patch.resultTopic) {
+    const row = topicRows(await loadBook()).find((t) => t.key === patch.resultTopic || nameKey(t.name) === nameKey(patch.resultTopic!));
+    if (!row) throw new RunRefused(`«${patch.resultTopic.slice(0, 40)}» مش توبيك معروف — شوف الإعدادات ← الإشعارات ← تيليجرام`);
+    patch = { ...patch, resultTopic: row.key };
+  }
   const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, ...(patch.graph ? graphTexts(patch.graph) : []), ...(patch.week ? weekTexts(patch.week) : []));
   if (refusal) throw new RunRefused(refusal);
   // one of the five executors is in the team from the moment a task is given to it
@@ -521,6 +531,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.fallbackKey !== undefined ? { fallbackKey: patch.fallbackKey } : {}),
           ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
           ...(patch.brain !== undefined ? { brain: patch.brain } : {}),
+          ...(patch.resultTopic !== undefined ? { resultTopic: patch.resultTopic } : {}),
           // a change of days is a change of time: nothing before it reads «فاتت»
           ...(patch.week !== undefined ? { week: patch.week === null ? Prisma.DbNull : json(patch.week), ...(JSON.stringify(runDays(patch.week)) !== JSON.stringify(runDays(before.week)) ? { scheduleChangedAt: now } : {}) } : {}),
           ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : {}),
