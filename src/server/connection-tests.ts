@@ -15,8 +15,10 @@ import { DEFAULT_API_VERSION, versionWarning } from "@/core/meta-versions";
 import { siteConfigFrom } from "@/core/step-exec";
 import { inspectServiceAccount } from "@/core/service-account";
 import { publishLine, type PublishFacts } from "@/core/workspace-publish";
+import { groupRows } from "@/core/telegram-topics";
 import { audit } from "./audit";
 import { db } from "./db";
+import { loadBook } from "./topics";
 
 export interface TestResult {
   ok: boolean;
@@ -55,14 +57,32 @@ function metaSavedLine(): string {
 }
 
 /** One read-only call to Telegram's API. The key is part of its address, so nothing of an error is kept: only the status. */
-async function telegramRead(fetchImpl: typeof fetch, token: string, method: string, query = ""): Promise<{ ok: true; json: { result?: { username?: string } } } | { ok: false; status: number | null }> {
+async function telegramRead(fetchImpl: typeof fetch, token: string, method: string, query = ""): Promise<{ ok: true; json: { result?: { username?: string; id?: number; status?: string } } } | { ok: false; status: number | null }> {
   try {
     const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}${query}`, { signal: AbortSignal.timeout(T) });
     if (!res.ok) return { ok: false, status: res.status };
-    return { ok: true, json: (await res.json().catch(() => ({}))) as { result?: { username?: string } } };
+    return { ok: true, json: (await res.json().catch(() => ({}))) as { result?: { username?: string; id?: number; status?: string } } };
   } catch {
     return { ok: false, status: null };
   }
+}
+
+/**
+ * The groups of the topics register (T9): for each one that has a number, is the bot an administrator there? Two reads per group (`getChat`, `getChatMember` of the bot itself), at most ten groups, nothing sent. A group the bot cannot see
+ * or is not an administrator in is named, because that is the one the topic messages would not reach. An empty register says nothing.
+ */
+async function topicGroupsLine(fetchImpl: typeof fetch, token: string, botId: number | undefined): Promise<string> {
+  const book = await loadBook().catch(() => null);
+  if (!book || !botId) return "";
+  const groups = groupRows(book).filter((g) => g.chatId).slice(0, 10);
+  if (!groups.length) return "";
+  const bad: string[] = [];
+  for (const g of groups) {
+    const m = await telegramRead(fetchImpl, token, "getChatMember", `?chat_id=${encodeURIComponent(g.chatId!)}&user_id=${botId}`);
+    if (!m.ok) bad.push(`${g.name} (ما بيشوفه)`);
+    else if (m.json.result?.status !== "administrator" && m.json.result?.status !== "creator") bad.push(`${g.name} (مش مشرف)`);
+  }
+  return bad.length ? ` جروبات التوبيكات: ${groups.length - bad.length} من ${groups.length} البوت مشرف فيها — ناقص: ${bad.join("، ")}.` : ` جروبات التوبيكات: البوت مشرف بالـ${groups.length}.`;
 }
 
 /**
@@ -242,7 +262,8 @@ const TESTS: Record<string, Tester> = {
     let blind = 0;
     for (const id of extra) if (!(await telegramRead(fetchImpl, token, "getChat", `?chat_id=${encodeURIComponent(id)}`)).ok) blind++;
     const more = extra.length ? ` المحادثات التانية: ${extra.length - blind} من ${extra.length} بيشوفها.` : "";
-    return { ok: true, message: `تمام — ${bot} شغّال وبيشوف محادثتك. قراءة بس، ما انبعتت رسالة.${more}` };
+    const groups = await topicGroupsLine(fetchImpl, token, me.json.result?.id);
+    return { ok: true, message: `تمام — ${bot} شغّال وبيشوف محادثتك. قراءة بس، ما انبعتت رسالة.${more}${groups}` };
   },
 
   // T7 · D158 — Hermes: READ-ONLY, nothing is sent. The address gets ONE plain GET of its root (no key in it, no body: only «does it answer»); the chat gets Telegram's `getMe` + `getChat`.
