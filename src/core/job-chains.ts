@@ -26,6 +26,8 @@ export interface ChainStep {
   gap?: string;
   /** a plain note on the step, in the owner's words (never a stop) */
   desc?: string;
+  /** the step was switched off by the owner in the original job: it stays off */
+  disabled?: boolean;
 }
 
 /** A thing the chain reads or writes by name (an «غرض» of a system): added once if it is not there. */
@@ -74,7 +76,7 @@ const ctx = () => {
 export function chainNode(s: ChainStep): WfNode {
   const node = pieceToNode({ key: s.piece, slots: s.slots, otherwise: s.otherwise }, { id: s.id, ...(s.doer ? { doer: s.doer } : {}), ctx: ctx() });
   const withSource: WfNode = node.type === "step" && node.executor !== "system" ? { dataSource: "mcp", ...node } : node;
-  return { ...withSource, ...(s.gap ? { desc: `ناقص: ${s.gap}`.slice(0, 300) } : s.desc ? { desc: s.desc.slice(0, 300) } : {}) };
+  return { ...withSource, ...(s.disabled ? { disabled: true } : {}), ...(s.gap ? { desc: `ناقص: ${s.gap}`.slice(0, 300) } : s.desc ? { desc: s.desc.slice(0, 300) } : {}) };
 }
 
 /** The new drawing: the job's own trigger first, then the chain in a line. Null when the job is not in front of its original steps. */
