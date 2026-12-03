@@ -66,6 +66,8 @@ export function LaunchWizard({ open, onOpenChange, options }: { open: boolean; o
   const router = useRouter();
 
   const p = options.products.find((x) => x.code === product);
+  // T11 · D182: the pages offered are the ones of the product's market (the country of the page's store); a page with no store yet is offered to every market
+  const pagesHere = options.pages.filter((x) => !x.market || !p || x.market === p.market);
   const tpl = TEMPLATES.find((t) => t.key === template);
   const ready = options.creatives.filter((c) => c.product === product);
   // never «the first account»: with two of the product's market (or none) the owner picks, among the accounts that hold the chosen videos (src/core/launch-guard.ts)
@@ -90,9 +92,10 @@ export function LaunchWizard({ open, onOpenChange, options }: { open: boolean; o
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the product changes only; the options are read once for it
   }, [product]);
   useEffect(() => {
-    setPage((v) => v || options.pages[0]?.metaId || "");
+    setPage((v) => (pagesHere.some((x) => x.metaId === v) ? v : (pagesHere[0]?.metaId ?? "")));
     setDataset((v) => v || options.datasets[0]?.metaId || "");
-  }, [options]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the pages of the product's market are worked out from the options and the product
+  }, [options, product]);
 
   const body = p && tpl && account ? { template: tpl.key, productCode: p.code, market: p.market, accountMetaId: account.metaId, pageMetaId: page, datasetMetaId: dataset, landingUrl: url, lpCode: lp, crCodes: picked, message, title } : null;
   const formOk = !!body && !!page && !!dataset && /^https:\/\//.test(url) && /^LP\d$/.test(lp) && message.trim().length > 0 && title.trim().length > 0;
@@ -242,7 +245,7 @@ export function LaunchWizard({ open, onOpenChange, options }: { open: boolean; o
                 <label className="block">
                   <Label>الصفحة</Label>
                   <Select value={page} onChange={(e) => setPage(e.target.value)}>
-                    {options.pages.map((x) => <option key={x.metaId} value={x.metaId}>{x.name} ({x.code})</option>)}
+                    {pagesHere.map((x) => <option key={x.metaId} value={x.metaId}>{x.name} ({x.code})</option>)}
                   </Select>
                 </label>
                 <label className="block">

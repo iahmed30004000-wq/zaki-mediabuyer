@@ -22,7 +22,8 @@ export interface LaunchOptions {
   creatives: { code: string; product: string; label: string; accountMetaId?: string | null }[];
   /** `market` null: the owner set none on the account */
   accounts: { metaId: string; name: string; market: string | null; currency: string }[];
-  pages: { metaId: string; code: string; name: string }[];
+  /** `market`: the country of the page's store (T11 · D182); null when the page has no store yet, so it is offered to every market */
+  pages: { metaId: string; code: string; name: string; market?: string | null }[];
   datasets: { metaId: string; name: string }[];
   /** the product's landing pages from the settings (LP1 → its link) */
   landing: { productCode: string; lpCode: string; url: string }[];
@@ -40,14 +41,16 @@ export async function loadLaunchOptions(): Promise<LaunchOptions> {
       landing: [{ productCode: "TRF01", lpCode: "LP1", url: "https://crm.zakiai.io/lp/kamaa" }],
     };
   }
-  const [econ, assets, accounts, pages, datasets, aliasRows] = await Promise.all([
+  const [econ, assets, accounts, pages, datasets, aliasRows, stores] = await Promise.all([
     db.productEconomics.findMany({ orderBy: { productCode: "asc" } }),
     db.creativeAsset.findMany({ where: { metaVideoId: { not: null }, status: { in: ["uploaded", "ready"] }, policyFlag: { not: "red" } }, orderBy: { crCode: "desc" }, take: 200 }),
     db.adAccount.findMany({ orderBy: { name: "asc" } }),
     db.page.findMany({ where: { code: { not: null } }, orderBy: { code: "asc" } }),
     db.dataset.findMany({ orderBy: { createdAt: "asc" } }),
     db.productAlias.findMany({ select: { productCode: true, alias: true } }),
+    db.store.findMany({ select: { key: true, countryKey: true } }),
   ]);
+  const storeCountry = new Map(stores.map((s) => [s.key, s.countryKey]));
   // U-08: the launch wizard lists a product by its Arabic name
   const labels = productLabels(econ, aliasRows);
   const products = await Promise.all(econ.map(async (e) => ({ code: e.productCode, name: nameOf(labels, e.productCode), market: e.market, tOrder: (await productTargets(e.productCode))?.tOrder ?? 0, estimated: e.source !== "actual", stockDays: e.stockDays })));
@@ -56,7 +59,7 @@ export async function loadLaunchOptions(): Promise<LaunchOptions> {
     products,
     creatives: assets.map((a) => ({ code: a.crCode, product: a.productCode ?? "", accountMetaId: a.metaAccountId, label: [a.hookType, a.angle, a.conceptId, a.durationS ? `${Number(a.durationS).toFixed(0)}ث` : null].filter(Boolean).join(" · ") })),
     accounts: accounts.map((a) => ({ metaId: a.metaId, name: a.name, market: a.market, currency: a.currency })),
-    pages: pages.map((p) => ({ metaId: p.metaId, code: p.code!, name: p.name })),
+    pages: pages.map((p) => ({ metaId: p.metaId, code: p.code!, name: p.name, market: p.storeKey ? (storeCountry.get(p.storeKey) ?? null) : null })),
     datasets: datasets.map((d) => ({ metaId: d.metaId, name: d.name })),
     landing: (await getSetting("landing.pages")) as LaunchOptions["landing"],
   };

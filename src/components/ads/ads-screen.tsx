@@ -2,6 +2,8 @@ import { AdsView } from "@/components/ads/ads-view";
 import { SpendSourceLine } from "@/components/ads/spend-source-note";
 import { FxNotice } from "@/components/numbers/fx-notice";
 import { selectedMarket } from "@/server/country";
+import { CountryStrip } from "@/components/tasks/country-strip";
+import { NoMarketList, noMarketWords } from "@/components/ads/no-market-list";
 import { isMarket } from "@/core/markets";
 import type { Filters } from "@/core/ads-table";
 import { loadAdsTable } from "@/lib/ads-table";
@@ -20,6 +22,8 @@ export interface AdsSearch {
   status?: string;
   market?: string;
   country?: string;
+  /** T11 · D182: `1` lists the campaigns that have no market */
+  unplaced?: string;
   d?: string;
   from?: string;
   to?: string;
@@ -42,6 +46,10 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
   const spendNote = await loadSpendSource(table.range).catch(() => null);
 
   const market = await selectedMarket(searchParams);
+  // T11 · D182: the header's country is the market filter (its own «السوق» menu is gone). A campaign whose name and account say no market is not shown under a country by a guess: it is counted in the strip and listed by `?unplaced=1`.
+  const noMarket = table.rows.filter((r) => r.level === "campaign" && !r.market);
+  const rowsHere = market ? table.rows.filter((r) => r.market === market) : table.rows;
+  const scoped = { ...table, products: market ? table.products.filter((p) => rowsHere.some((r) => r.product?.code === p.code)) : table.products, pages: market ? [...new Set(rowsHere.flatMap((r) => r.pages))].sort() : table.pages };
   // v6 · P11: «حسب المنتج» is a line per product AND market — a product in two markets is never folded into one
   const products = productMarketViews(ds)
     .filter((v) => !market || v.market === market)
@@ -56,11 +64,14 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
     market,
   };
 
+  const here = tab === "tests" ? "/ads/tests" : "/dashboard?tab=ads";
+  if (searchParams.unplaced === "1") return <NoMarketList names={noMarket.map((r) => r.name)} back={here} />;
   return (
     <div className="space-y-4">
+      {market ? <CountryStrip count={noMarket.length} text={noMarketWords} href={`${here}${here.includes("?") ? "&" : "?"}unplaced=1`} /> : null}
       {spendNote ? <SpendSourceLine note={spendNote} /> : null}
       <FxNotice codes={table.missingRates ?? []} />
-      <AdsView table={table} columns={columns} filters={filters} products={products} initialTab={tab} openId={searchParams.open} launchOptions={launchOptions} experiments={experiments.filter((e) => !market || e.market === market)} />
+      <AdsView key={market ?? "all"} table={scoped} columns={columns} filters={filters} products={products} initialTab={tab} openId={searchParams.open} launchOptions={launchOptions} experiments={experiments.filter((e) => !market || e.market === market)} />
     </div>
   );
 }

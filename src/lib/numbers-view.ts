@@ -16,7 +16,7 @@
  * product in two markets it is placed only when nothing else tells that day, and then on the «unknown market» line — never added on top of one market.
  */
 import { mergeMissing, normalizeCurrency, rowCurrency, toUsd } from "@/core/currency";
-import { campaignMarket, isMarket, marketName, productMarkets, splitKey } from "@/core/markets";
+import { campaignMarket, isMarketCode, marketName, productMarkets, splitKey } from "@/core/markets";
 import { addDays, baselineWindow, eachDay, keyMs, ammanKey, parseRange, previousRange, rangeLabel, type Range } from "@/core/dates";
 import { computeSet, coverUrgency, emptyRaw, scaleFlows, sumRaw, topReasons, totalSet, type Ctx, type NumbersSet, type Offer, type ProductNumbers, type Raw, type Reason } from "@/core/numbers";
 import { matureThrough, METRIC_KEYS, seriesOf, valueOf, type MetricKey } from "@/core/compare";
@@ -328,7 +328,7 @@ export interface NumbersQuery {
 
 async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<NumbersData> {
   const range = parseRange(q, now);
-  const market = isMarket(q.market) ? q.market : null;
+  const market = isMarketCode(q.market) ? q.market : null;
   if (isDemo(process.env)) return demoNumbers(range, market);
 
   const prevW = previousRange(range);
@@ -403,7 +403,7 @@ export async function loadSeriesMany(keys: readonly MetricKey[], opts: { days?: 
   }
   const first = addDays(to, -(days - 1));
   const g = await gather(addDays(first, -29), to, now);
-  const market = isMarket(opts.market) ? opts.market : null;
+  const market = isMarketCode(opts.market) ? opts.market : null;
   const codes = [...g.keys].filter((c) => (!opts.product || c === opts.product) && (!market || g.markets.marketOfKey(c) === market));
   const sets = new Map<string, NumbersSet | null>();
   for (const day of eachDay(first, to)) {

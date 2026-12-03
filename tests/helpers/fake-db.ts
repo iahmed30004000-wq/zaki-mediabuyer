@@ -244,6 +244,10 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     alert: makeTable(() => ({ href: null, sentAt: null, readAt: null }), [], clock),
     agentRun: makeTable(() => ({ blocked: null, tokensIn: 0, tokensOut: 0, costUsd: 0, ms: 0, error: null }), [], clock),
     productEconomics: makeTable(() => ({ stockDays: null }), [["productCode"]], clock),
+    /** T11 · D182: a product's home market is read from the campaigns and the orders (`productHomeMarkets`) */
+    campaign: makeTable(() => ({ parsedMarket: null, productCode: null }), [["metaId"]], clock),
+    attributedOrder: makeTable(() => ({ isFake: false, market: null, productCode: null }), [], clock),
+    adAccount: makeTable(() => ({ market: null }), [["metaId"]], clock),
     stockSnapshot: makeTable(() => ({ units: null, source: "mcp" }), [], clock),
     setting: makeTable(() => ({ version: 1 }), [["key"]], clock),
     systemRow: makeTable(() => ({ icon: "Plug", capabilities: [], active: true, order: 0 }), [["key"]], clock),

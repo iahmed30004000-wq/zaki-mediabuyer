@@ -81,6 +81,19 @@ export function splitRulesByCountry<T extends { scope: string }>(rules: readonly
   return splitByCountry(rules, (r) => placementOfScope(r.scope, taskPlaces.get(r.scope) ?? null), choice);
 }
 
+// ───────────── things that take their country from a MARKET (T11 · D182) ─────────────
+
+/**
+ * A product, a video, a campaign: they have no country of their own, they take their market's (a market IS a country, `markets.ts`). In the numbers family «عام» is every market (the approved reading of the switcher), a country is its own market,
+ * and a thing whose market nobody knows is «unplaced» — never shown under a country by a guess and never dropped: it is counted and listed.
+ */
+export function marketShows(market: string | null | undefined, choice: string): "shown" | "unplaced" | "other" {
+  if (choice === GENERAL) return "shown";
+  const m = normalizeChoice(market ?? null);
+  if (!m || m === GENERAL) return "unplaced";
+  return m === choice ? "shown" : "other";
+}
+
 // ───────────── goals and counters (T11 · D181) ─────────────
 
 /** What a goal's scope may be: «عام» (`all`), one country (`country:SY`), or one product / task (its key). */
