@@ -3,7 +3,7 @@
  * the minutes are added up by code (a step that says nothing is never zero), no customer detail or key goes into a sheet, and a step made again from its piece keeps its sheet.
  */
 import { describe, expect, it, vi } from "vitest";
-import { carrySheet, minutesWords, sheetGaps, sheetRefusal, sheetSteps, sheetTexts, sumExpectedMin } from "@/core/job-sheet";
+import { sheetOnlyChange, carrySheet, minutesWords, sheetGaps, sheetRefusal, sheetSteps, sheetTexts, sumExpectedMin } from "@/core/job-sheet";
 import { draftGraph, nodeToStep } from "@/core/job-draft";
 import { mergeBranches } from "@/core/push-jobs";
 import { chainGraph, titlesHash } from "@/core/job-chains";
@@ -116,6 +116,19 @@ describe("the site's own door", () => {
   });
 });
 
+describe("a change to the sheet alone keeps the version", () => {
+  it("the notes are written in place: same version, same try; a real change of the steps is a new version", async () => {
+    await upsertJobs({ jobs: [{ key: "sheet-d", name: "مهمة د", domain: "ads", kind: "recurring" }] }, agent, NOW);
+    await updateWorkflow("sheet-d", { graph: g([{ id: "a", label: "أ" }]) }, owner, NOW);
+    const v = wf("sheet-d").version;
+    await updateWorkflow("sheet-d", { graph: g([{ id: "a", label: "أ", expectedMin: 20, handoffTo: "owner", rules: "ملاحظة" }]) }, owner, NOW);
+    expect(wf("sheet-d").version).toBe(v);
+    expect(JSON.stringify(wf("sheet-d").graph)).toContain('"expectedMin":20');
+    await updateWorkflow("sheet-d", { graph: g([{ id: "a", label: "أ تانية", expectedMin: 20 }]) }, owner, NOW);
+    expect(wf("sheet-d").version).toBe(v + 1);
+  });
+});
+
 describe("a step made again keeps its sheet", () => {
   const sheet = { startedBy: "claude", handoffTo: "site", resultTo: { kind: "site" as const, name: "اللوحة" }, expectedMin: 9, rules: "قاعدة" };
   it("carrySheet copies only what the new node lacks", () => {
@@ -135,11 +148,13 @@ describe("a step made again keeps its sheet", () => {
     const m = mergeBranches(base, [{ id: "a", label: "جديد", piece: "free", slots: { text: "جديد" } }]);
     expect(m.graph?.nodes.find((n) => n.id === "a")).toMatchObject({ ...sheet });
   });
-  it("a change only to the sheet is a change of the drawing (a new version)", async () => {
+  it("a change only to the sheet is NOT a new version of the drawing (a passed «جرّب» still counts)", async () => {
     const { graphDiff, isChanged } = await import("@/core/workflow-edit");
     const a = g([{ id: "a", label: "أ" }]);
     const b = g([{ id: "a", label: "أ", expectedMin: 5 }]);
-    expect(isChanged(graphDiff(a, b))).toBe(true);
-    expect(isChanged(graphDiff(a, a))).toBe(false);
+    expect(isChanged(graphDiff(a, b))).toBe(false);
+    expect(sheetOnlyChange(a, b)).toBe(true);
+    expect(sheetOnlyChange(a, a)).toBe(false);
+    expect(isChanged(graphDiff(a, g([{ id: "a", label: "أ تانية" }])))).toBe(true);
   });
 });

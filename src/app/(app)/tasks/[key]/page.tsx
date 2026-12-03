@@ -7,6 +7,8 @@ import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
 import { topicRows } from "@/core/telegram-topics";
 import { loadBook } from "@/server/topics";
 import { OrdersSection } from "@/components/work/orders-section";
+import { TaskSheet } from "@/components/tasks/task-sheet";
+import { loadActual, loadSheetPeople } from "@/server/job-sheet";
 import { FactsTable } from "@/components/ui/facts-table";
 import { ammanKey } from "@/core/dates";
 import { isLiveRun, stepLamp } from "@/core/run-state";
@@ -83,6 +85,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const rules = demo ? [] : (await listSentenceRules().catch(() => [])).filter((r) => r.enabled && (r.scope === "all" || r.scope === key)).map((r) => ({ id: r.id, text: renderRule(r.kind, r.segs, ctx), then: r.then }));
   // T4: why a job is off and who turned it off (from the audit log), a draft, or an agent that is not connected — one line in the details, in plain words
   const standing = demo ? null : await standingOf(job.key, job.assigneeKey, card.graph, !!card.recipe).catch(() => null);
+  // T10: the sheet of the task — the «الفعلي» from its run log, and who is who (data)
+  const [actual, sheetPeople, book] = demo ? [{ job: null, steps: {} }, { names: {}, people: [] }, null] : await Promise.all([loadActual(job.key).catch(() => ({ job: null, steps: {} })), loadSheetPeople().catch(() => ({ names: {}, people: [] })), loadBook().catch(() => null)]);
   const orders = demo ? [] : await listOrders({ job: { key: job.key, domain: job.domain } });
   return (
     <div className="space-y-6">
@@ -113,6 +117,15 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
           nowIso={now.toISOString()}
         />
       </LegoRoot>
+      <TaskSheet
+        graph={card.graph}
+        rules={card.rules}
+        expectedMin={card.expectedMin}
+        actual={actual}
+        names={sheetPeople.names}
+        book={book}
+        edit={owner && !demo ? { jobKey: job.key, version: card.version, graph: card.graph, rules: card.rules, expectedMin: card.expectedMin, people: sheetPeople.people, topics: book ? topicRows(book).map((t) => t.name) : [] } : null}
+      />
       {/* the old settings (who thinks, a one-off try, the days) come AFTER the builder: the pieces are the page, the title bar with «رجوع» is its top */}
       {canControl && !card.recipe ? (
         <div className="flex flex-wrap items-end gap-4">

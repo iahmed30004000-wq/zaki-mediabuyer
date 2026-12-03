@@ -20,7 +20,7 @@ import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, Gr
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
-import { MAX_JOB_RULES, StepMinSchema, sheetRefusal } from "@/core/job-sheet";
+import { MAX_JOB_RULES, StepMinSchema, sheetOnlyChange, sheetRefusal } from "@/core/job-sheet";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { rememberSlotValues } from "./lego";
@@ -520,6 +520,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
       const prev = GraphSchema.safeParse(before.graph);
       const diff = patch.graph && prev.success ? graphDiff(prev.data, patch.graph) : null;
       const newVersion = !!patch.graph && (!diff || isChanged(diff));
+      // T10: a change only to the task sheet (notes of the steps) is written in place: the version stays, so a passed «جرّب» still counts
+      const sheetOnly = !!patch.graph && !newVersion && prev.success && sheetOnlyChange(prev.data, patch.graph);
       if (newVersion) {
         // the version being replaced is kept, once (a workflow made before versions existed has none)
         await tx.workflowVersion.upsert({
@@ -557,10 +559,11 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
           // a change of days is a change of time: nothing before it reads «فاتت»
           ...(patch.week !== undefined ? { week: patch.week === null ? Prisma.DbNull : json(patch.week), ...(JSON.stringify(runDays(patch.week)) !== JSON.stringify(runDays(before.week)) ? { scheduleChangedAt: now } : {}) } : {}),
-          ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : {}),
+          ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : sheetOnly ? { graph: json(patch.graph) } : {}),
           ...(patch.archived === undefined ? {} : { archivedAt: patch.archived ? new Date() : null }),
         },
       });
+      if (sheetOnly) await tx.workflowVersion.updateMany({ where: { workflowId: after.id, version: after.version }, data: { graph: json(patch.graph) } });
       if (newVersion) await tx.workflowVersion.create({ data: { workflowId: after.id, version: after.version, graph: json(patch.graph), note: patch.note ?? (diff ? diffText(diff) : null), createdBy: actor.id ?? actor.type } });
       return { before, after };
     },
