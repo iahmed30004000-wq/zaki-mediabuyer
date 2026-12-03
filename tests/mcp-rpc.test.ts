@@ -136,3 +136,34 @@ describe("zod → JSON Schema", () => {
     expect(s.required).toEqual(["a", "b", "c", "e"]);
   });
 });
+
+const flagTool: ToolDef<Ctx> = {
+  name: "flag",
+  title: "علم",
+  description: "بيقرا علم",
+  input: z.object({ dry_run: z.boolean().optional(), label: z.string().optional(), rows: z.array(z.object({ on: z.boolean().optional() })).optional() }).strict(),
+  readOnly: true,
+  run: async (a) => ({ text: "ok", data: a as Record<string, unknown> }),
+};
+
+describe("a flag sent as the words «true» / «false» is read as the boolean (a client that kept an old schema, or sent it like a form)", () => {
+  const flag = async (args: unknown) => {
+    const r = await handleRpc(rpc("tools/call", { name: "flag", arguments: args }), [flagTool], { calls: [] }, INFO);
+    return (r.body as { result: { isError?: boolean; structuredContent?: Record<string, unknown>; content: { text: string }[] } }).result;
+  };
+  it("a text «true» / «false» (any case, spaces) where the tool asks for a boolean, also inside rows", async () => {
+    expect((await flag({ dry_run: "true" })).structuredContent).toEqual({ dry_run: true });
+    expect((await flag({ dry_run: " False " })).structuredContent).toEqual({ dry_run: false });
+    expect((await flag({ rows: [{ on: "TRUE" }, { on: false }] })).structuredContent).toEqual({ rows: [{ on: true }, { on: false }] });
+  });
+  it("a text field that holds the word is never touched; any other word for a boolean is still refused", async () => {
+    expect((await flag({ label: "true" })).structuredContent).toEqual({ label: "true" });
+    const bad = await flag({ dry_run: "yes" });
+    expect(bad.isError).toBe(true);
+    expect(bad.content[0]!.text).toContain("dry_run");
+  });
+  it("the published schema still says boolean", () => {
+    const schema = toolList([flagTool])[0]!.inputSchema as { properties: { dry_run: { type: string } } };
+    expect(schema.properties.dry_run.type).toBe("boolean");
+  });
+});
