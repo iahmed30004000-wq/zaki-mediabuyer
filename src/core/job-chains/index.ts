@@ -12,6 +12,8 @@ import { temuHunt } from "./temu-hunt";
 
 import { productIdeas } from "./product-ideas";
 
+import { facebookCompetitorRadar } from "./facebook-competitor-radar";
+
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
   recoveryLists,
@@ -24,6 +26,8 @@ export const JOB_CHAINS: readonly JobChain[] = [
   videosToBank,
 
   productIdeas,
+
+  facebookCompetitorRadar,
 
   ...museChains,
 ];
