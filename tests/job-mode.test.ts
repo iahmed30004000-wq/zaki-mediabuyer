@@ -129,7 +129,7 @@ describe("«جرّب»: real reads, writes shown, nothing outbound", () => {
     await addJob("j2", [node("a", "اقرا طلبات اليوم", { piece: "read", slots: { sys: "orders", what: "طلبات اليوم" } })]);
     const r = await tryJob("j2", user, deps() as never);
     expect(r.steps[0]).toMatchObject({ kind: "missing" });
-    expect(r.steps[0]!.note).toContain("ناقص مفتاح نظام الطلبات");
+    expect(r.steps[0]!.note).toContain("ناقص مفتاح: مفتاح نظام الطلبات — حطّه من الربط ← الـOMS");
     expect(r.ok).toBe(false);
     expect(rows("workflow")[0]).toMatchObject({ tryOk: false });
   });
