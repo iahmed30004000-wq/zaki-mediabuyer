@@ -3,12 +3,17 @@ import type { JobChain } from "../job-chains";
 import { recoveryLists } from "./recovery-lists";
 import { museChains } from "./muse-jobs";
 import { endOfDayReport } from "./end-of-day-report";
+
+import { shamOrdersRound } from "./sham-orders-round";
 import { zakiPagesFollowup } from "./zaki-pages-followup";
 
 export const JOB_CHAINS: readonly JobChain[] = [
   zakiPagesFollowup,
   recoveryLists,
   endOfDayReport,
+
+  shamOrdersRound,
+
   ...museChains,
 ];
 export const chainOf = (key: string): JobChain | undefined => JOB_CHAINS.find((c) => c.key === key);
