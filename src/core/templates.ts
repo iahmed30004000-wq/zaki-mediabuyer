@@ -9,6 +9,7 @@
  * Everything is created PAUSED; activation comes only after the read-back matches (src/core/verify.ts).
  */
 import { formatCampaignName, type Market, type Stage } from "./naming";
+import { assertV27Payload } from "./meta-v27-guards";
 
 /** The creative enhancements a video/text ad can get by default — every one opted out by name (spec 5.3). */
 export const CREATIVE_FEATURES_OFF = [
@@ -86,6 +87,13 @@ export interface PlannedObject {
 
 /** The objects to create, in order; `{{ref:x}}` in a payload is replaced by the id Meta gave object x. */
 export function buildPlan(r: LaunchRequest): PlannedObject[] {
+  const plan = buildPlanRaw(r);
+  // Meta v27.0 (D160): every creative says its opt-outs out loud, no ad set targets a device — a plan that does not is never returned
+  for (const o of plan) assertV27Payload(o.type, o.payload);
+  return plan;
+}
+
+function buildPlanRaw(r: LaunchRequest): PlannedObject[] {
   const t = TEMPLATES[r.template];
   const campaignName = formatCampaignName({ market: r.market, productCode: r.productCode, objective: "WEB", stage: t.stage, date: r.date, seq: r.seq });
   const out: PlannedObject[] = [];

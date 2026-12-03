@@ -40,3 +40,7 @@
 - رابط صفحة الترقيم بـ`tests/meta-client.test.ts` (`.../v24.0/act_1/insights`) — نص تجريبي بيتأكد إنو الموقع بيتبع `paging.next` ما بدّه نسخة.
 - `docs/INTEGRATIONS.md` «graph v21» — نظام الردود (Chatwoot)، مش ميتا الإعلانات.
 - ما انضاف تحقق وقت التشغيل: لو الخادم فيه `META_API_VERSION` منتهي، العميل بيستعمله متل ما هو (بلا تحويل صامت)، و«اختبر الربط» بيحذّر.
+
+
+## المهمة 3 — حقول الكتابة راجعناها على v27.0 (T8-1، D160)
+«حقول الكتابة انراجعت على v27.0»: كل إعلان بيبنيه الموقع (باني واحد: `buildPlan`) بيكتب صراحة `OPT_OUT` لـ`standard_enhancements` و`product_extensions` (`degrees_of_freedom_spec.creative_features_spec`) ولـ`contextual_multi_ads`، وما في استهداف جهاز/نظام (`src/core/meta-v27-guards.ts`، آخر باب بـ`applyItem`). مسار الحقل نفسه على v27.0 **غير متحقَّق منه بالوثائق** (ما انفتحت من الجلسة) — هو نفس الهيكل القديم. ما في Lookalike ولا كتالوج ولا دفعات بالكود. التفاصيل بـD160 و`tests/meta-v27-defaults.test.ts`.

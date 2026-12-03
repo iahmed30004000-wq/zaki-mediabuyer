@@ -14,6 +14,7 @@ import type { MetaClient } from "./client";
 import type { ChangeItemDraft } from "@/core/changeset";
 import { READ_FIELDS, verifyCreated, type Mismatch } from "@/core/verify";
 import type { Expectation } from "@/core/templates";
+import { assertV27Payload } from "@/core/meta-v27-guards";
 import { currentSavedWriteMode, writeModeOf, type WriteMode } from "@/core/meta-write-mode";
 
 export type { WriteMode } from "@/core/meta-write-mode";
@@ -58,6 +59,7 @@ export async function applyItem(item: ChangeItemDraft, mode: WriteMode, client: 
   const payload = payloadOf(item);
   if (item.op === "create") {
     const ref = item.after.ref ?? "object";
+    assertV27Payload(item.objectType, payload); // Meta v27.0 (D160): the last gate for a creative or ad set that came from any path
     if (mode === "dry_run" || !client) return { response: { dryRun: true, wouldPost: { endpoint: item.after.endpoint, ...payload } }, verified: true, readBack: null, createdId: `dry_${ref}_${randomUUID().slice(0, 8)}` };
     const response = await client.post<{ id: string }>(item.after.endpoint ?? "", payload, { retry: false });
     const readBack = await client.get<Record<string, unknown>>(response.id, { fields: READ_FIELDS[item.objectType] });
