@@ -3,20 +3,27 @@
  * (`Workflow.ownerEdited`) is never written over, a step that is no longer in the agent's list is marked (not left behind as if nothing happened, not
  * deleted), and a step that comes back is switched on again. Nothing here reads a database.
  */
+import { carrySheet } from "./job-sheet";
 import { isPieceKey, pieceToNode, type Doer, type Slots } from "./pieces";
 import type { WfEdge, WfGraph, WfNode } from "./workflow";
 
 /** The fields of a job the owner can edit by hand — the names of the columns, as `ownerEdited` keeps them. */
-export const OWNER_FIELDS = ["name", "description", "schedule", "scheduleText", "kind", "runsAt", "endsAt", "note", "number", "domain"] as const;
+export const OWNER_FIELDS = ["name", "description", "schedule", "scheduleText", "kind", "runsAt", "endsAt", "note", "number", "domain", "rules", "expectedMin"] as const;
 export type OwnerField = (typeof OWNER_FIELDS)[number];
 
 /** What the owner's own save of a job (the settings sheet, the schedule) marks as «his»: only what really changed. */
-export function ownerEditedFields(patch: { name?: string; description?: string | null; schedule?: string | null }, before: { name: string; description: string | null; schedule: string | null }): OwnerField[] {
+export function ownerEditedFields(
+  patch: { name?: string; description?: string | null; schedule?: string | null; rules?: string | null; expectedMin?: number | null },
+  before: { name: string; description: string | null; schedule: string | null; rules?: string | null; expectedMin?: number | null },
+): OwnerField[] {
   const out: OwnerField[] = [];
   if (patch.name !== undefined && patch.name !== before.name) out.push("name");
   if (patch.description !== undefined && patch.description !== before.description) out.push("description");
   // the cron and the words that say it are one thing: if he moved the time, the agent's words for the old one must not come back
   if (patch.schedule !== undefined && patch.schedule !== before.schedule) out.push("schedule", "scheduleText");
+  // T10: the task sheet's two fields are his the moment he changes them (an agent's push does not write over them)
+  if (patch.rules !== undefined && (patch.rules || null) !== (before.rules ?? null)) out.push("rules");
+  if (patch.expectedMin !== undefined && patch.expectedMin !== (before.expectedMin ?? null)) out.push("expectedMin");
   return out;
 }
 
@@ -92,7 +99,7 @@ export function mergeBranches(graph: WfGraph, branches: readonly BranchIn[]): Br
       // a piece: the node is made again from the piece (its place on the board, its switch and its note stay)
       if (b.piece && isPieceKey(b.piece)) {
         const made = stepNode({ ...b, enabled: undefined });
-        const next: WfNode = { ...made, ...(n.x !== undefined ? { x: n.x } : {}), ...(n.y !== undefined ? { y: n.y } : {}), ...(n.disabled ? { disabled: true } : {}), ...(n.desc ? { desc: n.desc } : {}) };
+        const next: WfNode = carrySheet(n, { ...made, ...(n.x !== undefined ? { x: n.x } : {}), ...(n.y !== undefined ? { y: n.y } : {}), ...(n.disabled ? { disabled: true } : {}), ...(n.desc ? { desc: n.desc } : {}) });
         if (JSON.stringify(next) !== JSON.stringify(n)) {
           nodes[at] = next;
           n = next;
