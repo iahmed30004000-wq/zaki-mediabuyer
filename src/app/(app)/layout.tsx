@@ -15,6 +15,8 @@ import { isDemo } from "@/core/readiness";
 import { countWaiting } from "@/lib/inbox-count";
 import { currentCaller } from "@/server/auth";
 import { loadDirectory } from "@/server/directory";
+import { CountrySwitcher } from "@/components/shell/country-switcher";
+import { countryChoices, selectedCountry } from "@/server/country";
 import { db } from "@/server/db";
 
 /** The ad accounts the full stop can be aimed at: the REAL ones (never the demo list). In the demo the list is empty — «كل الحسابات» only. */
@@ -29,7 +31,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const me = await currentCaller();
   // a person who is not signed in goes to the door
   if (!me) redirect("/login");
-  const [inbox, directory, accounts] = await Promise.all([countWaiting(me), loadDirectory().catch(() => []), loadStopAccounts()]);
+  const [inbox, directory, accounts, countries] = await Promise.all([countWaiting(me), loadDirectory().catch(() => []), loadStopAccounts(), countryChoices()]);
+  const country = await selectedCountry();
   // a role sees only its own places (docs/rebuild/05-permissions.md §3): the bar hides the rest, and an address that is not theirs answers «هالصفحة مش من صلاحياتك»
   const path = (await headers()).get("x-pathname") ?? "/";
   if (me && path === "/office" && !hasHome(me.role)) redirect(ROLE_START[me.role]);
@@ -42,6 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <ShellProvider canEdit={canEdit} inbox={inbox} places={me ? ROLE_PLACES[me.role] : undefined} settings={!me || can(me.role, "settings.view")} caps={me ? capabilitiesOf(me.role) : undefined} stopAccounts={accounts}>
         <LegoShell
           data={{ places: ROLE_PLACES[me.role], inbox, caps: capabilitiesOf(me.role), settings: can(me.role, "settings.view"), signedIn: !me.demo, roleLabel: ROLE_AR[me.role] }}
+          country={<CountrySwitcher options={countries} initial={country} />}
           stop={can(me.role, "ads.pause") ? <KillSwitch compact accounts={accounts} /> : null}
           banner={
             <>

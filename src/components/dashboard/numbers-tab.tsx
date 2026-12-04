@@ -1,6 +1,6 @@
 import { FunnelView, PeriodSwitcher, ProductsCompareTable, RangeLine, ReadinessBlock, SummaryChart, TileView, TodaySoFar } from "@/components/numbers/summary";
 import { FxNotice } from "@/components/numbers/fx-notice";
-import { MarketSwitcher } from "@/components/numbers/market-switcher";
+import { selectedMarket } from "@/server/country";
 import { SectionTitle } from "@/components/ui/section-title";
 import { isMarket, withMarket } from "@/core/markets";
 import { missingCount } from "@/core/numbers-readiness";
@@ -23,6 +23,7 @@ export interface NumbersSearch {
   from?: string;
   to?: string;
   market?: string;
+  country?: string;
 }
 
 export async function NumbersTab({ search }: { search: NumbersSearch }) {
@@ -30,7 +31,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
   // the ads' side (spend, cost, products, «شو عملنا») is for a role with `ads.view`; a role that only has the operations' numbers is never handed it (src/core/numbers-scope.ts)
   const ads = !!me && seesAdsNumbers(me.role);
   const now = new Date();
-  const market = isMarket(search.market) ? search.market : null;
+  const market = await selectedMarket(search);
   const [loaded, events, today] = await Promise.all([
     loadCompare({ now, period: search, market }),
     ads ? loadEvents(chartRange(now)).catch(() => []) : Promise.resolve([]),
@@ -44,7 +45,6 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
       {c.demo ? <p className="rounded-card border border-dashed border-warn/50 bg-warn/5 p-3 text-base text-warn">بيانات تجريبية — أرقام مثال بنفس الحسابات.</p> : null}
       <div className="space-y-2">
         <PeriodSwitcher period={c.period} from={c.range.from} to={c.range.to} yesterday={addDays(ammanKey(now), -1)} />
-        <MarketSwitcher market={market} />
         <RangeLine line={c.freshness.line} range={c.range} prev={c.prev} />
       </div>
       <FxNotice codes={c.missingRates ?? []} unplaced={c.unplacedPushed ?? []} />

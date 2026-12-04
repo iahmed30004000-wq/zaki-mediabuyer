@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { FxNotice } from "@/components/numbers/fx-notice";
-import { MarketSwitcher } from "@/components/numbers/market-switcher";
+import { selectedMarket } from "@/server/country";
 import { Groups, Six, StatTile } from "@/components/numbers/numbers-view";
 import { isMarket, marketLabel, withMarket } from "@/core/markets";
 import { PeriodSwitcher } from "@/components/numbers/period-switcher";
@@ -32,10 +32,10 @@ const stat = (k: (typeof STATS)[number]["key"]) => STATS.find((s) => s.key === k
  * صفحة المنتج (v6 · P6): one product from end to end — the ads (the cost of a real order against its break-even, with its 30-day line), the operation (six numbers, the 31 behind «كل الأرقام»), the stock and the
  * video bank. Every number is a «كنا ← صرنا» tile from the same loaders as the products screen — nothing is computed here. The standing orders on the product are at the foot.
  */
-export async function ProductScreen({ code, search }: { code: string; search: { p?: string; from?: string; to?: string; market?: string } }) {
+export async function ProductScreen({ code, search }: { code: string; search: { p?: string; from?: string; to?: string; market?: string; country?: string } }) {
   const now = new Date();
   const w = comparePeriod(search, now);
-  const market = isMarket(search.market) ? search.market : null;
+  const market = await selectedMarket(search);
   const [data, board, me] = await Promise.all([loadNumbers({ d: "custom", from: w.from, to: w.to, market }, now), loadBoard().catch(() => null), currentCaller()]);
   // a product seen in two markets has a line per market: this page shows ONE of them and says which — never the two folded together
   const lines = data.products.filter((x) => x.code === code);
@@ -58,7 +58,6 @@ export async function ProductScreen({ code, search }: { code: string; search: { 
       </div>
       <div className="space-y-2">
         <PeriodSwitcher period={w.period} from={w.from} to={w.to} yesterday={addDays(ammanKey(now), -1)} />
-        <MarketSwitcher market={market} />
         <RangeLine line={freshness(facts).line} range={w} prev={previousRange(w)} />
       </div>
       <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} />

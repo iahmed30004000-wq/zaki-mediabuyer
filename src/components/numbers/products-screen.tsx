@@ -1,5 +1,5 @@
 import { FxNotice } from "@/components/numbers/fx-notice";
-import { MarketSwitcher } from "@/components/numbers/market-switcher";
+import { selectedMarket } from "@/server/country";
 import { NumbersView } from "@/components/numbers/numbers-view";
 import { isMarket, withMarket } from "@/core/markets";
 import { PeriodSwitcher } from "@/components/numbers/period-switcher";
@@ -17,10 +17,10 @@ import { currentCaller } from "@/server/auth";
  * «الأرقام ← المنتجات» (v6 · P6): every number of the window, per product and in total, each with the window before it and the difference in words — the same screen the old «المنتجات» address shows until P8
  * moves it. The window always ends yesterday (a day that is not finished takes no part in a comparison); the choice lives in the address.
  */
-export async function ProductsScreen({ search }: { search: { p?: string; from?: string; to?: string; market?: string } }) {
+export async function ProductsScreen({ search }: { search: { p?: string; from?: string; to?: string; market?: string; country?: string } }) {
   const now = new Date();
   const w = comparePeriod(search, now);
-  const market = isMarket(search.market) ? search.market : null;
+  const market = await selectedMarket(search);
   const [data, me] = await Promise.all([loadNumbers({ d: "custom", from: w.from, to: w.to, market }, now), currentCaller()]);
   const read = await loadSourceFacts({ now, products: data.products });
   const facts = data.missingRates.length ? { ...read, fxMissing: data.missingRates } : read;
@@ -30,7 +30,6 @@ export async function ProductsScreen({ search }: { search: { p?: string; from?: 
     <div className="space-y-4">
       <div className="space-y-2">
         <PeriodSwitcher period={w.period} from={w.from} to={w.to} yesterday={addDays(ammanKey(now), -1)} />
-        <MarketSwitcher market={market} />
         <RangeLine line={freshness(facts).line} range={w} prev={previousRange(w)} />
       </div>
       <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} />

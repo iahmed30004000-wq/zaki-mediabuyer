@@ -1,7 +1,7 @@
 import { AdsView } from "@/components/ads/ads-view";
 import { SpendSourceLine } from "@/components/ads/spend-source-note";
 import { FxNotice } from "@/components/numbers/fx-notice";
-import { MarketSwitcher } from "@/components/numbers/market-switcher";
+import { selectedMarket } from "@/server/country";
 import { isMarket } from "@/core/markets";
 import type { Filters } from "@/core/ads-table";
 import { loadAdsTable } from "@/lib/ads-table";
@@ -19,6 +19,7 @@ export interface AdsSearch {
   kind?: string;
   status?: string;
   market?: string;
+  country?: string;
   d?: string;
   from?: string;
   to?: string;
@@ -40,7 +41,7 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
 
   const spendNote = await loadSpendSource(table.range).catch(() => null);
 
-  const market = isMarket(searchParams.market) ? searchParams.market : null;
+  const market = await selectedMarket(searchParams);
   // v6 · P11: «حسب المنتج» is a line per product AND market — a product in two markets is never folded into one
   const products = productMarketViews(ds)
     .filter((v) => !market || v.market === market)
@@ -59,7 +60,6 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
     <div className="space-y-4">
       {spendNote ? <SpendSourceLine note={spendNote} /> : null}
       <FxNotice codes={table.missingRates ?? []} />
-      {tab === "tests" ? <MarketSwitcher market={market} /> : null}
       <AdsView table={table} columns={columns} filters={filters} products={products} initialTab={tab} openId={searchParams.open} launchOptions={launchOptions} experiments={experiments.filter((e) => !market || e.market === market)} />
     </div>
   );

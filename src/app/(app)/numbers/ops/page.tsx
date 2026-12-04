@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { SectionSkeleton } from "@/components/home/home-sections";
 import { ConfirmPage, FunnelSection, LeakSection, OpsJobs, OpsOrders, ShippingPage } from "@/components/ops/ops-sections";
-import { MarketSwitcher } from "@/components/numbers/market-switcher";
+import { selectedMarket } from "@/server/country";
 import { CouriersSection } from "@/components/ops/couriers-section";
 import { isMarket } from "@/core/markets";
 import { requirePage } from "@/server/auth";
@@ -14,13 +14,11 @@ export const dynamic = "force-dynamic";
  * shipping (what did not land, what is stuck and returned), the operations jobs and the standing orders that touch them. Read only: no button changes an order or a shipment. A section whose numbers
  * Claude never sent says so, in words, or is not drawn — nothing is made up.
  */
-export default async function NumbersOpsPage({ searchParams: searchParamsP }: { searchParams: Promise<{ market?: string }> }) {
+export default async function NumbersOpsPage({ searchParams: searchParamsP }: { searchParams: Promise<{ market?: string; country?: string }> }) {
   await requirePage("ops.view");
-  const asked = (await searchParamsP).market;
-  const market = isMarket(asked) ? asked : null;
+  const market = await selectedMarket(await searchParamsP);
   return (
     <div className="space-y-8">
-      <MarketSwitcher market={market} />
       <Suspense fallback={<SectionSkeleton rows={1} />}>
         <FunnelSection market={market} />
       </Suspense>
