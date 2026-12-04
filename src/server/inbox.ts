@@ -8,7 +8,7 @@ import { isDemo } from "@/core/readiness";
 import { trialSentence } from "@/core/reached-meta";
 import { can } from "@/core/roles";
 import { loadChanges, type ChangeView } from "@/lib/changes-view";
-import { countsInBadge, splitByTask, type Placement } from "@/core/country-scope";
+import { countsInBadge, GENERAL, splitByTask, type Placement } from "@/core/country-scope";
 import type { Caller } from "./auth";
 import { jobPlacements } from "./country";
 import { db } from "./db";
@@ -160,15 +160,25 @@ export async function getInboxItem(caller: Caller, id: string): Promise<InboxLoo
   return { state: "missing", item: null };
 }
 
+/** What the red number counts under the header's country (T11 · D185, D190): the same rows the number counts, so the office's decisions and its count read one rule. `limit` cuts the list, never the count. */
+export async function loadInboxForBadge(caller: Caller, country: string, opts: { limit?: number } = {}): Promise<InboxItem[]> {
+  const places = await jobPlacements();
+  const rows = (await loadInbox(caller)).filter((i) => countsInBadge(i.from?.jobKey ? (places.get(i.from.jobKey) ?? ({ kind: "unset", why: "empty" } as const)) : null, country));
+  return opts.limit ? rows.slice(0, opts.limit) : rows;
+}
+
+/** The office's decisions at the door and their number (T11 · D190): one rule with the red number — under a country its own, what has no country, and «عام»; under «عام» all of them. */
+export async function officeDecisions(caller: Caller, country: string, limit: number): Promise<{ items: InboxItem[]; count: number }> {
+  const [items, count] = await Promise.all([country === GENERAL ? loadInbox(caller, { limit }) : loadInboxForBadge(caller, country, { limit }), countInbox(caller, country)]);
+  return { items, count };
+}
+
 /** The red number beside «بانتظارك»: cheap (counts, no rows), the same conditions as `loadInbox`; with a country it reads the rows to place each one. */
 export async function countInbox(caller?: Caller | null, country?: string | null): Promise<number> {
   try {
     if (caller && !can(caller.role, "inbox.view")) return 0;
     // T11 · D185: under a country the number is that country's, plus everything that has no country (so nothing is hidden), plus what is «عام»; the exact rows are read, the same as the list
-    if (caller && country) {
-      const places = await jobPlacements();
-      return (await loadInbox(caller)).filter((i) => countsInBadge(i.from?.jobKey ? (places.get(i.from.jobKey) ?? ({ kind: "unset", why: "empty" } as const)) : null, country)).length;
-    }
+    if (caller && country) return (await loadInboxForBadge(caller, country)).length;
     // a role that sees only some areas gets the exact count of what it sees (the cheap count below is for the ones that see all three)
     if (caller && !(can(caller.role, "ads.view") && can(caller.role, "ops.view") && can(caller.role, "work.view"))) return (await loadInbox(caller)).length;
     if (demo()) return (await loadChanges()).filter((c) => c.state === "pending_approval").length;
