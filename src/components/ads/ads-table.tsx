@@ -239,7 +239,8 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
   const [picker, setPicker] = useState(false);
   const [help, setHelp] = useState<ColumnDef | null>(null);
 
-  const active = filtersActive(filters);
+  // T11 · D182: the market is the header's country, not a filter of this table: it never makes the table «filtered»
+  const active = filtersActive({ ...filters, market: null });
   const shown = useMemo(() => filterTree(data.rows, filters), [data.rows, filters]);
   const namingCount = data.rows.filter((r) => r.needsNaming).length;
   const defs = cols.map((k) => DEF.get(k)!).filter(Boolean);
@@ -298,12 +299,6 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
           <option value="test">اختبارات</option>
           <option value="scale">تكبير</option>
         </Select>
-        <Select aria-label="السوق" value={filters.market ?? ""} onChange={(e) => setF({ market: e.target.value || null })} className={select}>
-          <option value="">كل الأسواق</option>
-          {MARKETS.map((m) => (
-            <option key={m} value={m}>{MARKET_AR[m]}</option>
-          ))}
-        </Select>
         <Select aria-label="الحالة" value={filters.status ?? ""} onChange={(e) => setF({ status: e.target.value || null })} className={select}>
           <option value="">كل الحالات</option>
           {(Object.keys(STATUS_LABEL) as (keyof typeof STATUS_LABEL)[]).map((s) => (
@@ -312,7 +307,7 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
           {namingCount ? <option value="naming">بدها تسمية ({namingCount})</option> : null}
         </Select>
         {active ? (
-          <Button variant="ghost" size="sm" onClick={() => setF({ product: null, page: null, kind: "all", status: null, market: null })}>
+          <Button variant="ghost" size="sm" onClick={() => setF({ product: null, page: null, kind: "all", status: null })}>
             شيل الفلاتر
           </Button>
         ) : null}

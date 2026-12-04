@@ -63,7 +63,8 @@ export function PlacesPick({ jobKey, countries, storeKey, pageKeys, book }: Plac
       <Field label="المتجر">
         <Select value={store} onChange={(e) => setStore(e.target.value)}>
           <option value="">بلا متجر</option>
-          {book.stores.map((s) => (
+          {/* T11 · D182: the stores of the chosen country (every store while the country is «عام» or not chosen yet); the saved one stays in the list */}
+          {book.stores.filter((s) => !country || country === GENERAL || s.countryKey === country || s.key === store).map((s) => (
             <option key={s.key} value={s.key}>
               {s.name}
             </option>
@@ -74,7 +75,7 @@ export function PlacesPick({ jobKey, countries, storeKey, pageKeys, book }: Plac
         <legend className="text-base font-semibold text-fg">الصفحات</legend>
         {book.pages.length ? (
           <div className="flex flex-wrap gap-x-4">
-            {book.pages.map((p) => (
+            {book.pages.filter((p) => !store || !p.storeKey || p.storeKey === store || pages.includes(p.metaId)).map((p) => (
               <Checkbox key={p.metaId} label={p.name} checked={pages.includes(p.metaId)} onChange={() => setPages(toggle(pages, p.metaId))} />
             ))}
           </div>

@@ -10,6 +10,12 @@ import { MARKETS, MARKET_AR, type Market } from "./naming";
 
 export const isMarket = (v: unknown): v is Market => typeof v === "string" && (MARKETS as readonly string[]).includes(v);
 
+/**
+ * T11 · D182: a market IS a country (its code): a country the owner added in the settings (AE …) is a market the moment an order or a campaign says so, without being added to `MARKETS` first. A filter by a market that is not
+ * in `MARKETS` reads the lines that say that code — never every market. (`isMarket` stays for the places that need one of the known ones.)
+ */
+export const isMarketCode = (v: unknown): v is string => typeof v === "string" && /^[A-Z]{2}$/.test(v);
+
 export const UNKNOWN_MARKET_AR = "سوق مش معروف";
 
 /** The Arabic name of a market; a country the site has no name for is written as it came. */

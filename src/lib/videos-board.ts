@@ -307,6 +307,21 @@ export function assembleBoard(src: Source, bank: BankVideo[], requests: RequestR
   };
 }
 
+/** T11 · D182: the board of the products that belong under a country (`keep`), with its totals worked out again over them. */
+export function boardOf(data: BoardData, keep: (productCode: string) => boolean): BoardData {
+  const products = data.products.filter((p) => keep(p.code));
+  return {
+    ...data,
+    products,
+    totals: {
+      videos: products.reduce((n, p) => n + p.bank.count, 0),
+      winners: products.reduce((n, p) => n + p.winners.length, 0),
+      tired: products.reduce((n, p) => n + p.tiredCount, 0),
+      openRequests: products.reduce((n, p) => n + p.requests.filter((r) => isOpenRequest(r.status)).length, 0),
+    },
+  };
+}
+
 // ───────────────────────────── where the facts come from ─────────────────────────────
 
 /** The demo's videos: the demo registry's, tied to the demo ads by their CR codes. */
