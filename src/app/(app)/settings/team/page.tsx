@@ -2,6 +2,8 @@ import { FoldCard } from "@/components/settings/fold-card";
 import { AgentTokens, ActorsPanel, ConnectedApps, type TokenRow } from "@/components/settings/team-directory";
 import { AgentsTable, MatrixLegend, RolesTable } from "@/components/settings/permission-matrix";
 import { TeamPanel } from "@/components/settings/editors";
+import { OwnerEmailCard } from "@/components/settings/owner-email-card";
+import { loadOwnerEmailView } from "@/server/owner-email";
 import { ExecutorsPanel } from "@/components/settings/executors-panel";
 import { agentMatrix, roleMatrix } from "@/core/permissions";
 import { isDemo } from "@/core/readiness";
@@ -44,6 +46,7 @@ export default async function TeamSettingsPage() {
     demo ? Promise.resolve([]) : db.adAccount.findMany({ select: { name: true, autonomyLevel: true } }),
     owner && !demo ? listConnected() : Promise.resolve([]),
   ]);
+  const ownerEmail = owner && !demo ? await loadOwnerEmailView(me?.id ?? null) : null;
   const agents = directory.filter((a) => a.kind === "agent" && a.active);
   const names = new Map(directory.map((a) => [a.key, a.name]));
   const tokenRows: TokenRow[] = tokens.map((t) => ({ id: t.id, name: t.name, prefix: t.prefix, scopes: t.scopes, actorKey: t.actorKey, actorName: t.actorKey ? names.get(t.actorKey) ?? t.actorKey : null, lastUsed: ago(t.lastUsedAt), revoked: !!t.revokedAt }));
@@ -57,6 +60,12 @@ export default async function TeamSettingsPage() {
       <FoldCard id="team" open title="الناس" summary={edit ? `${edit.team.length} حساب · كل واحد بدور جاهز، بدون خانات تعدّلها` : "بتظهر لما يشتغل الموقع على البيانات الحقيقية"}>
         {edit ? <TeamPanel team={edit.team} me={me && !me.demo ? me.id : null} /> : <p className="text-sm text-fg-muted">الحسابات بتظهر لما يشتغل الموقع على البيانات الحقيقية.</p>}
       </FoldCard>
+
+      {ownerEmail ? (
+        <FoldCard id="owner-email" title="بريد المالك" summary={ownerEmail.effective ? `${ownerEmail.effective} · ${ownerEmail.source === "site" ? "من الموقع" : "من السيرفر"}` : "ما في إيميل محدّد"}>
+          <OwnerEmailCard key={ownerEmail.saved ?? "none"} view={ownerEmail} />
+        </FoldCard>
+      ) : null}
 
       <FoldCard id="directory" title="دليل الفريق" summary={`${directory.filter((a) => a.active).length} بالدليل — الأسماء والفرق ورقم تيليجرام: بيانات، مش كود`}>
         {owner ? <ActorsPanel actors={directory} users={edit?.team.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, email: u.email })) ?? []} /> : <p className="text-sm text-fg-muted">التعديل للمالك.</p>}
