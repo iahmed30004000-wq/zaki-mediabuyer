@@ -1,7 +1,7 @@
 /**
  * THE SAFE META CLIENT (spec 9.1) — read-only in Phase 1.
  *
- *   • Version from the environment (META_API_VERSION), else the newest supported one — `DEFAULT_API_VERSION` in src/core/meta-versions.ts, the ONE list (D159).
+ *   • Version from the environment (META_API_VERSION), else the newest supported one — the ONE list in src/core/meta-versions.ts (D159). A value outside the list falls back to the newest, with one warning (D192).
  *   • Usage headers (x-business-use-case-usage / x-app-usage / x-ad-account-usage) are read on every answer:
  *     slow down at 75%, stop at 90% (spec 9.1). The numbers go to `onUsage` for the dashboard counter.
  *   • Transient errors (rate limits, 5xx, timeouts) are retried with growing waits; permission and input errors
@@ -9,7 +9,7 @@
  *   • The token goes in the Authorization header, never in a URL, a log line or an error message.
  *   • Pages are followed through `paging.next` (its host is checked to be graph.facebook.com).
  */
-import { DEFAULT_API_VERSION } from "../core/meta-versions";
+import { resolveApiVersion } from "./api-version";
 
 export interface MetaError {
   code?: number;
@@ -76,7 +76,7 @@ export class MetaClient {
   private lastUsage = 0;
 
   constructor(private readonly o: ClientOptions) {
-    this.base = `https://graph.facebook.com/${o.version ?? process.env.META_API_VERSION ?? DEFAULT_API_VERSION}`;
+    this.base = `https://graph.facebook.com/${resolveApiVersion(o.version)}`;
     this.f = o.fetch ?? fetch;
     this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }

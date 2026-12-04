@@ -5,7 +5,7 @@
  */
 import type { ConnState } from "./connection-status";
 import { SYSTEM_WORDS, type ConnField } from "./connections";
-import { DEFAULT_API_VERSION, EXPIRED_VERSIONS, SUPPORTED_VERSIONS, versionWarning } from "./meta-versions";
+import { DEFAULT_API_VERSION, EXPIRED_VERSIONS, SUPPORTED_VERSIONS, effectiveVersion, versionWarning } from "./meta-versions";
 
 /** The systems the site cannot do without, in the owner's order. */
 export const ESSENTIAL: readonly string[] = ["meta", "oms", "workspace", "telegram", "drive", "replies"];
@@ -100,7 +100,7 @@ export function lastChange(fields: readonly { updatedAt?: string; updatedBy?: st
 }
 
 /**
- * The Meta version in use (saved from the site, or from the server) when it is NOT one the site accepts — said beside the field, in short, with what to do. The value itself is shown as it is
+ * The Meta version configured (saved from the site, or from the server) when it is NOT one the site accepts: it says what is configured, that the site uses the newest (D192) instead, and what to do — beside the field and on the row. The value itself is shown as it is
  * and nothing is changed behind the owner's back. null when there is nothing to say (empty, or an accepted version).
  */
 export function metaVersionNotice(value: string | undefined, source: "app" | "env" | "none"): string | null {
@@ -108,8 +108,10 @@ export function metaVersionNotice(value: string | undefined, source: "app" | "en
   if (!v || source === "none") return null;
   if (!versionWarning(v)) return null;
   const expired = EXPIRED_VERSIONS[v.toLowerCase()];
-  const todo = source === "app" ? `بدّله بواحد من المقبولين واحفظ، أو امسحه ليرجع الافتراضي (${DEFAULT_API_VERSION}).` : "جاي من إعدادات الخادم: غيّره أو شيله من هناك.";
-  return `الإصدار اللي شغّال هلق (${v}) ${expired ? `انتهى عند ميتا بتاريخ ${expired.on}` : "مش من المقبولين"}. ${todo}`;
+  // exactly when the call falls back (D192): `effectiveVersion` is the same rule the client uses, so this never says «والموقع بيستعمل …» for a value that is used as it is
+  const used = effectiveVersion(v).version;
+  const todo = source === "app" ? `محفوظ بالموقع: بدّله بواحد من المقبولين واحفظ، أو امسحه ليرجع الافتراضي (${DEFAULT_API_VERSION}).` : "جاي من إعدادات الخادم: غيّره أو شيله من هناك.";
+  return `المضبوط (${v}) ${expired ? `انتهى عند ميتا بتاريخ ${expired.on}` : "مش من المقبولين"}، والموقع بيستعمل ${used} بداله. ${todo}`;
 }
 
 /** The short line under the version field: what is accepted, and what an empty field means. */

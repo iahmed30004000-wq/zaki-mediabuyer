@@ -15,6 +15,7 @@ import { ConnectionsList } from "@/components/settings/connections-panel";
 import { SystemRow } from "@/components/settings/connections-panel-system";
 import { ACTION_WORD, ESSENTIAL, changedNames, OPTIONAL, applyFilter, countLinked, defaultFilter, groupSystems, lastChange, linkedLine, metaVersionNotice, rowAction, splitFields, systemState, type ListRow } from "@/core/connections-list";
 import { ROWS, SYSTEM_WORDS } from "@/core/connections";
+import { SUPPORTED_VERSIONS, effectiveVersion } from "@/core/meta-versions";
 import type { ConnectionsView, FieldView, RowView } from "@/server/connections";
 
 const row = (key: string, over: Partial<ListRow> = {}): ListRow => ({ key, kind: "external", linked: true, testable: true, status: null, ...over });
@@ -128,8 +129,8 @@ describe("the one save of a system", () => {
 describe("the Meta version that is outside what is accepted (D159)", () => {
   it("a saved v24.0 is shown as it is with one short warning: expired on its date, and what to do; the server's one says to change it there", () => {
     const saved = metaVersionNotice("v24.0", "app")!;
-    expect(saved).toContain("v24.0");
-    expect(saved).toContain("6/10/2026");
+    expect(saved).toContain("المضبوط (v24.0) انتهى عند ميتا بتاريخ 6/10/2026، والموقع بيستعمل v27.0 بداله");
+    expect(saved).toContain("محفوظ بالموقع");
     expect(saved).toContain("امسحه");
     expect(saved).toContain("v27.0");
     const server = metaVersionNotice("v24.0", "env")!;
@@ -144,7 +145,15 @@ describe("the Meta version that is outside what is accepted (D159)", () => {
     expect(metaVersionNotice("v24.0", "none")).toBeNull();
   });
   it("a version that was never expired but is not in the list says so in other words", () => {
-    expect(metaVersionNotice("v99.0", "app")).toContain("مش من المقبولين");
+    expect(metaVersionNotice("v99.0", "app")).toContain("المضبوط (v99.0) مش من المقبولين، والموقع بيستعمل v27.0 بداله");
+  });
+  it("«والموقع بيستعمل …» is said exactly when the call falls back: never for an accepted version, and the version named is the one the fallback really uses", () => {
+    for (const v of SUPPORTED_VERSIONS) for (const src of ["app", "env"] as const) expect(metaVersionNotice(v, src)).toBeNull();
+    for (const bad of ["v24.0", "abc", "27", "v99.0"]) {
+      const said = metaVersionNotice(bad, "app")!;
+      expect(said).toContain(`والموقع بيستعمل ${effectiveVersion(bad).version} بداله`);
+      expect(effectiveVersion(bad).bad).toBe(bad); // the client falls back for this value too
+    }
   });
 });
 
@@ -231,11 +240,10 @@ describe("one system opened", () => {
   });
   it("the saved v24.0 is not hidden: the row says it is outside what is accepted, in orange, and nothing was changed", () => {
     const out = html(meta, false);
-    expect(out).toContain("v24.0");
-    expect(out).toContain("انتهى عند ميتا بتاريخ 6/10/2026");
+    expect(out).toContain("المضبوط (v24.0) انتهى عند ميتا بتاريخ 6/10/2026، والموقع بيستعمل v27.0 بداله");
     expect(out).toContain("text-warn");
     expect(out).toContain("مربوط"); // the state is not made worse by it
-    expect(html({ ...meta, fields: meta.fields.map((f) => (f.name === "META_API_VERSION" ? { ...f, value: "v27.0" } : f)) }, false)).not.toContain("انتهى عند ميتا");
+    expect(html({ ...meta, fields: meta.fields.map((f) => (f.name === "META_API_VERSION" ? { ...f, value: "v27.0" } : f)) }, false)).not.toContain("والموقع بيستعمل");
   });
   it("a missing system says «اربط» and shows its boxes", () => {
     const oms = html(rowView("oms"), false);
