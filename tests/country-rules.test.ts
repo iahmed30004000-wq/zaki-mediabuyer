@@ -20,7 +20,7 @@ import { countsInBadge, placementOf, splitByTask, splitRulesByCountry, type Plac
 import { PushSentenceRulesInput } from "@/core/lego-push";
 import { SCOPE_SENTENCE, rulesForTask, scopeApplies, validateRule, type RuleLike } from "@/core/sentence-rules";
 import { GeneralRulesFold } from "@/components/settings/general-rules-fold";
-import { countInbox, loadInbox, loadInboxDone, loadInboxLater } from "@/server/inbox";
+import { countInbox, loadInbox, loadInboxDone, loadInboxForBadge, loadInboxLater, officeDecisions } from "@/server/inbox";
 import { RuleBody } from "@/server/sentence-rules";
 
 const caller = { id: "u1", role: "OWNER", demo: false } as never;
@@ -107,6 +107,27 @@ describe("the decisions list", () => {
     expect(countsInBadge(placementOf(["all"]), "SY")).toBe(true);
     expect(countsInBadge(placementOf([]), "SY")).toBe(true);
     expect(countsInBadge(null, "SY")).toBe(true);
+  });
+  it("the office (T11 · D190): its number and its decisions at the door read the same rule as the red number", async () => {
+    const sy = await officeDecisions(caller, "SY", 24);
+    expect(sy.count).toBe(await countInbox(caller, "SY"));
+    expect(sy.count).toBe(5);
+    expect(titles(sy.items)).toEqual(["قرار بلا مهمة", "قرار j-sy", "قرار j-all", "قرار j-none", "قرار j-two"].sort()); // not j-jo
+    expect(sy.items.length).toBe(sy.count);
+    const jo = await officeDecisions(caller, "JO", 24);
+    expect(jo.count).toBe(5);
+    expect(titles(jo.items)).not.toContain("قرار j-sy");
+    expect(titles(jo.items)).toContain("قرار j-jo");
+    expect((await officeDecisions(caller, "LB", 24)).count).toBe(4); // a country with nothing of its own: «عام» + no country + no task
+    const all = await officeDecisions(caller, "all", 24);
+    expect(all.count).toBe(6); // under «عام» it is the total, as before
+    expect(all.items.length).toBe(6);
+  });
+  it("the office's limit cuts the list, never the number", async () => {
+    const cut = await officeDecisions(caller, "SY", 2);
+    expect(cut.items.length).toBe(2);
+    expect(cut.count).toBe(5);
+    expect((await loadInboxForBadge(caller, "SY", { limit: 3 })).length).toBe(3);
   });
   it("the postponed ones follow the same country", async () => {
     expect(titles(await loadInboxLater(caller, { country: "JO" }))).toEqual(["قرار j-jo"]);
