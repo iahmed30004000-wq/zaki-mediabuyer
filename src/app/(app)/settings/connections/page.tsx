@@ -3,7 +3,7 @@ import { AnthropicLink } from "@/components/settings/anthropic-link";
 import { ClaudeCap } from "@/components/settings/claude-cap";
 import { ClaudeLink } from "@/components/settings/claude-link";
 import { MuseLink } from "@/components/settings/muse-link";
-import { ConnectionsPanel } from "@/components/settings/connections-panel";
+import { ConnectionsPanel, type SystemExtras } from "@/components/settings/connections-panel";
 import { CouriersPanel } from "@/components/settings/couriers-panel";
 import { ReachPanel } from "@/components/settings/reach-panel";
 import { RoutinePanel } from "@/components/settings/routine-panel";
@@ -20,56 +20,53 @@ export const metadata = { title: "الربط" };
 export const dynamic = "force-dynamic";
 
 /**
- * الإعدادات ← الربط (للمالك بس): «المفاتيح والروابط» (كل سطر: اكتب/ارفع المفتاح مرة وما بيرجع، أو توكن من «توكنات الأنظمة»، و«اختبر الربط») · جاهزية الربط ·
- * ربط Claude والاستوديو. «تجريبي / حقيقي» للكتابة على ميتا على بطاقة ميتا. A value saved here wins over the server's; delete it and the server's comes back (D62).
+ * الإعدادات ← الربط (للمالك بس): سطر واحد («9 من 19 مربوطين») وفلتر، وبعدها الأنظمة كل واحد بسطر مطوي: «أساسي» أول و«اختياري» مطوية تحته، والناقص أول بكل مجموعة. المفتاح بينكتب مرة وما بيرجع،
+ * وزر «احفظ» واحد لكل نظام. اللي كان بطاقة لحاله صار جوّا نظامه: منفّذ Claude والورك سبيس بـ«خيارات إضافية» عنده. والباقي (جاهزية الربط، ربط Claude والاستوديو وميوز، الوصلات، شركات الشحن) مطوي تحت «ربط متقدّم».
+ * A value saved here wins over the server's; delete it and the server's comes back (D62). How a value is saved, sealed and tested is unchanged.
  */
 export default async function ConnectionsPage() {
   await requirePage("owner_only");
+  const demo = isDemo(process.env);
   const readiness = await loadReadiness();
-  const linked = readiness.rows.filter((r) => r.linked && !r.broken).length;
+  // what used to be cards of their own, now inside their system's «خيارات إضافية»
+  const extras: SystemExtras = demo
+    ? {}
+    : {
+        routine: { label: "حالة التشغيل", node: <RoutinePanel /> },
+        workspace: { label: "الأشخاص والأعمدة", node: <WorkspaceSetup /> },
+      };
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-fg-muted">اكتب المفتاح هون مرة وحدة وما بيرجع يظهر. توكن كل نظام من أنظمتنا (الـOMS · الردود · Workspace) بتعمله من صفحة «توكنات الأنظمة» عنده، وبتلصقه هون. وإذا ما كتبت شي هون بيضل اللي بإعدادات الخادم شغّال.</p>
-      <FoldCard id="keys" open title="المفاتيح والروابط" summary="ميتا · جوجل درايف · الـOMS · الردود · Workspace · المحرّك · منفّذ Claude">
-        <ConnectionsPanel />
-      </FoldCard>
-      {isDemo(process.env) ? null : (
-        <FoldCard id="routine" title="منفّذ Claude" summary="الموقع هو الساعة: بيشغّل المهام بمواعيدها">
-          <RoutinePanel />
+    <div className="space-y-4">
+      <ConnectionsPanel extras={extras} />
+      <FoldCard id="advanced" title="ربط متقدّم" summary="جاهزية الربط، ربط Claude والاستوديو وميوز، وصلات الوكلاء، شركات الشحن">
+        <FoldCard id="readiness" title="جاهزية الربط" summary="آخر نداء حقيقي لكل رابط، وشو ناقص بالضبط">
+          <ReadinessPanel data={readiness} />
         </FoldCard>
-      )}
-      {isDemo(process.env) ? null : (
-        <FoldCard id="workspace" title="الورك سبيس: الأشخاص والأعمدة" summary="مهمة الشخص هي كرته: مين هو هونيك، وأي عمود لكل مرحلة">
-          <WorkspaceSetup />
+        <FoldCard id="claude" title="ربط Claude" summary="مفتاح المساعد، وتوكن الموصّل اللي بيستعمله Claude">
+          <div className="space-y-3">
+            <AnthropicLink />
+            <ClaudeLink mock={demo} />
+            {demo ? null : <ClaudeCap />}
+          </div>
         </FoldCard>
-      )}
-      {isDemo(process.env) ? null : (
-        <FoldCard id="couriers" title="شركات الشحن" summary="حالة الطرود من الشركة نفسها — قراءة بس">
-          <CouriersPanel />
+        {demo ? null : (
+          <FoldCard id="muse" title="ربط ميوز" summary="مفتاح لميوز، وكيف يسجّل أول كل مهمة وآخرها، وجرّب الاتصال">
+            <MuseLink examples={museExamples(appOrigin())} />
+          </FoldCard>
+        )}
+        {demo ? null : (
+          <FoldCard id="reach" title="وصلات الوكلاء" summary="كل وكيل ووين بيوصل (ok · limited · cut)">
+            <ReachPanel />
+          </FoldCard>
+        )}
+        <FoldCard id="studio" title="ربط الاستوديو" summary="توكن للاستوديو اللي بيطلب ويسلّم الفيديوهات">
+          <StudioLink />
         </FoldCard>
-      )}
-      <FoldCard id="readiness" title="جاهزية الربط" summary={`${linked} من ${readiness.rows.length} مربوطين`}>
-        <ReadinessPanel data={readiness} />
-      </FoldCard>
-      <FoldCard id="claude" title="ربط Claude" summary="مفتاح المساعد، وتوكن الموصّل اللي بيستعمله Claude">
-        <div className="grid gap-3 md:grid-cols-2">
-          <AnthropicLink />
-          <ClaudeLink mock={isDemo(process.env)} />
-          {isDemo(process.env) ? null : <ClaudeCap />}
-        </div>
-      </FoldCard>
-      {isDemo(process.env) ? null : (
-        <FoldCard id="muse" title="ربط ميوز" summary="مفتاح لميوز، وكيف يسجّل أول كل مهمة وآخرها، وجرّب الاتصال">
-          <MuseLink examples={museExamples(appOrigin())} />
-        </FoldCard>
-      )}
-      {isDemo(process.env) ? null : (
-        <FoldCard id="reach" title="وصلات الوكلاء" summary="كل وكيل ووين بيوصل (ok · limited · cut)">
-          <ReachPanel />
-        </FoldCard>
-      )}
-      <FoldCard id="studio" title="ربط الاستوديو" summary="توكن للاستوديو اللي بيطلب ويسلّم الفيديوهات">
-        <StudioLink />
+        {demo ? null : (
+          <FoldCard id="couriers" title="شركات الشحن" summary="حالة الطرود من الشركة نفسها — قراءة بس">
+            <CouriersPanel />
+          </FoldCard>
+        )}
       </FoldCard>
     </div>
   );
