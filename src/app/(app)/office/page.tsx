@@ -6,8 +6,8 @@ import { OfficeLive } from "./office-live";
 import { LiveRefresh } from "@/components/tasks/live";
 import { can } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
-import { listGoals } from "@/server/goals";
 import { selectedCountry } from "@/server/country";
+import { listGoals } from "@/server/goals";
 import { officeDecisions } from "@/server/inbox";
 import { loadOffice } from "@/server/office";
 import { loadWorldSnapshot } from "@/server/world-snapshot";
@@ -32,7 +32,7 @@ export default async function OfficePage() {
   const [office, door, goals] = await Promise.all([
     loadOffice(),
     me ? officeDecisions(me, country, DECISIONS_READ).catch(() => ({ items: [], count: 0 })) : Promise.resolve({ items: [], count: 0 }),
-    listGoals().catch(() => []),
+    listGoals({ country }).catch(() => []),
   ]);
   const owner = !!me && !me.demo && can(me.role, "owner_only");
   const world = await loadWorldSnapshot(new Date(), office).catch(() => null);

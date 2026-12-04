@@ -19,6 +19,7 @@ import { ACTOR_PRESETS } from "@/core/pieces";
 import { findConflicts } from "@/core/sentence-rules";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
+import { counterClashFor } from "./goals";
 
 export class LegoRefused extends Error {}
 
@@ -237,6 +238,12 @@ export async function pushGoals(input: PushGoalsInputT, actor: Actor): Promise<R
       }
     }
     const before = await db.goal.findUnique({ where: { key: g.key } });
+    // T11 · D181: a counter is one number for one country — another country's (or «عام») goal already counting this key refuses this one, with the sentence
+    const clash = await counterClashFor({ counts: g.counts, scope: g.scope ?? before?.scope ?? "all" }, g.key);
+    if (clash) {
+      items.push({ key: g.key, ok: false, error: clash });
+      continue;
+    }
     const want = {
       name: g.name,
       counts: g.counts,

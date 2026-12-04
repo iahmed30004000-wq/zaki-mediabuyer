@@ -19,7 +19,7 @@ import { metricLabel } from "@/lib/glossary";
 import { loadEditView, loadSettingsView } from "@/lib/settings-view";
 import { currentCaller, requirePage } from "@/server/auth";
 import { db } from "@/server/db";
-import { counterKeys, listGoals } from "@/server/goals";
+import { counterKeys, countUnplacedGoals, listGoals } from "@/server/goals";
 import { LegoRoot, mapGoals } from "@/lego";
 import { GoalStrip, LegoRulesScreen } from "@/lego/rules";
 import { listOrders } from "@/server/orders";
@@ -98,7 +98,12 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   const tasksHere = taskRows.filter((t) => showsIn(placementOf(t.countries), choice));
   // the goals (L8): a role without `work.view` sees none; money goals are left out by the loader for a role without `money.view`
   const seesGoals = !!me && can(me.role, "work.view");
-  const [goalList, counters] = await Promise.all([seesGoals ? listGoals({ includeOff: owner }).catch(() => []) : Promise.resolve([]), owner ? counterKeys().catch(() => []) : Promise.resolve([])]);
+  // T11 · D181: the goals follow the header's country too (a goal's scope says «عام» / a country, a product's goal takes its market); the counters offered are the ones no other country's goal counts
+  const [goalList, counters, unplacedGoals] = await Promise.all([
+    seesGoals ? listGoals({ includeOff: owner, country: choice }).catch(() => []) : Promise.resolve([]),
+    owner ? counterKeys({ country: choice }).catch(() => []) : Promise.resolve([]),
+    demo ? Promise.resolve(0) : countUnplacedGoals().catch(() => 0),
+  ]);
   const canEditGoals = owner && !demo;
   const goals = mapGoals({
     goals: goalList,
@@ -110,6 +115,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
             counts: [...SET_KEYS.map((k) => [k, metricLabel(k)] as [string, string]), ...counters.map((k) => [k, `عدّاد: ${k}`] as [string, string])],
             tasks: taskRows.map((t) => [t.key, t.name] as [string, string]),
             products: productRows.map((p) => [p.productCode, p.productCode] as [string, string]),
+            countries: (places?.countries ?? []).filter((c) => c.active).map((c) => [c.key, c.nameAr] as [string, string]),
           },
         }
       : {}),
@@ -120,7 +126,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
     <div className="space-y-6">
-      <CountryStrip count={split.unplaced.length} text={(n) => (n === 1 ? "قاعدة وحدة مربوطة بمهمة بدها تحديد بلد" : `${n} قاعدة مربوطة بمهام بدها تحديد بلد`) + "، وما بتطلع تحت أي بلد لحد ما تتحدّد المهمة"} />
+      <CountryStrip count={split.unplaced.length + unplacedGoals} text={(n) => `${n} قاعدة أو هدف مربوط بمهمة أو منتج بدها تحديد بلد، وما بيطلع تحت أي بلد لحد ما يتحدّد`} />
       <LegoRoot>
         <LegoRulesScreen
           key={choice}

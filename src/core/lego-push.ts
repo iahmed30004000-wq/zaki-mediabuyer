@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { SET_KEYS } from "./numbers";
+import { GOAL_SCOPE_RE, GOAL_SCOPE_SENTENCE } from "./country-scope";
 import { SCOPE_RE, SCOPE_SENTENCE } from "./sentence-rules";
 import { ACTOR_PRESETS, BREAK_ACTIONS, CAPABILITIES, REACH_STATES, REACH_WAYS, RULE_SHAPES } from "./pieces";
 import { PERMISSIONS } from "./workflow";
@@ -130,7 +131,7 @@ export const GoalIn = z
     unit: text(20).optional(),
     target: z.number().positive().max(1e12),
     period: z.enum(GOAL_PERIODS),
-    scope: z.string().trim().regex(/^(all|[a-z0-9-]{2,60})$/).optional(),
+    scope: z.string().trim().regex(GOAL_SCOPE_RE, GOAL_SCOPE_SENTENCE).optional().describe("all («عام») أو مفتاح منتج أو مهمة أو country:SY (أهداف بلد واحد)"),
     if_behind: z.enum(GOAL_IF_BEHIND).optional().describe("notify · plan · task"),
     if_behind_task: z.string().trim().regex(/^[a-z0-9-]{2,60}$/).nullable().optional().describe("مفتاح المهمة لما if_behind=task"),
     enabled: z.boolean().optional(),
