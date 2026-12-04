@@ -7,7 +7,7 @@
  */
 import { openAsBlob } from "node:fs";
 import { stat } from "node:fs/promises";
-import { DEFAULT_API_VERSION } from "../core/meta-versions";
+import { resolveApiVersion } from "./api-version";
 import type { WriteMode } from "./write";
 
 export interface UploadOptions {
@@ -34,7 +34,7 @@ async function post(o: UploadOptions, url: string, body: FormData): Promise<Reco
 
 export async function uploadVideo(o: UploadOptions, mode: WriteMode, accountId: string, file: string, title: string): Promise<UploadResult> {
   if (mode !== "live") return { videoId: null, status: "dry_run", attempts: 0 };
-  const base = `https://graph.facebook.com/${o.version ?? process.env.META_API_VERSION ?? DEFAULT_API_VERSION}`;
+  const base = `https://graph.facebook.com/${resolveApiVersion(o.version)}`;
   const url = `${base}/${accountId}/advideos`;
   const size = (await stat(file)).size;
   const blob = await openAsBlob(file);

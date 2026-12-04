@@ -66,3 +66,16 @@ export function versionWarning(version: string, list: readonly MetaVersion[] = M
   const r = checkVersionIn(version, list);
   return r.ok ? null : r.error;
 }
+
+/**
+ * The version a call to Meta really uses (D192) — pure. An empty value is the newest supported one (as D159 says). A value on the list is used as it is (trimmed, lower case). Anything else — an expired
+ * version (v24.0), a shape that is not a version («abc», «27»), a version the list does not know («v99.0») — falls back to the newest supported one and is named in `bad`, so the caller can say so ONCE.
+ * It never throws and never changes what is stored: the stored value and the saving rules (`checkVersionIn`) are untouched.
+ */
+export function effectiveVersion(raw: string | null | undefined, list: readonly MetaVersion[] = META_VERSIONS): { version: string; bad: string | null } {
+  const newest = list[0]!.version;
+  const v = (raw ?? "").trim();
+  if (!v) return { version: newest, bad: null };
+  const checked = checkVersionIn(v, list);
+  return checked.ok ? { version: checked.value, bad: null } : { version: newest, bad: v };
+}
