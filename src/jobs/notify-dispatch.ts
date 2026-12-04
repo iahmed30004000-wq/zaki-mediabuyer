@@ -38,7 +38,7 @@ import { db } from "@/server/db";
 import { telegramOf } from "@/server/directory";
 import { appOrigin } from "@/server/env";
 import { createNotification } from "@/server/notify";
-import { activeDevices, getPrefs, markDeviceInvalid, recipientsOf, type ActiveDevice } from "@/server/push-devices";
+import { activeDevices, clearDeviceFailure, failureSentence, getPrefs, markDeviceInvalid, recordDeviceFailure, recipientsOf, type ActiveDevice } from "@/server/push-devices";
 import { getSetting } from "@/server/settings";
 import type { Delivery } from "@/server/notify";
 
@@ -177,12 +177,16 @@ async function sendUnit(u: Unit, ctx: AudienceCtx, fcm: FcmConfig | null, origin
       if (r.ok) {
         ok = true;
         alive += 1;
+        await clearDeviceFailure(d.id);
       } else {
         out.errors.push(r.reason);
         if (r.invalid) {
           dead += 1;
-          await markDeviceInvalid(d.id, now);
-        } else alive += 1;
+          await markDeviceInvalid(d.id, now, failureSentence(r));
+        } else {
+          alive += 1;
+          await recordDeviceFailure(d.id, failureSentence(r), now);
+        }
       }
     }
     if (ok) out.channels.push("push");
@@ -345,6 +349,8 @@ export interface TestPushResult {
   sent: number;
   failed: number;
   reason: "setup_needed" | "no_device" | "refused" | null;
+  /** when a phone refused: the word and FCM's short sentence, so the screen says WHY (never the token) */
+  detail?: string;
 }
 
 /** «جرّب»: a test push to the person's OWN phones — no notice is written (the bell is not cluttered). The same road as any push, so a failure here is a failure there. */
@@ -357,15 +363,20 @@ export async function sendTestPush(userId: string, opts: { ring?: boolean } = {}
   const msg: PushMessage = { title: "جرّب الإشعار", body: ring ? "هيك بيرنّ القرار الأحمر: صوت وبيضل على الشاشة لحد ما تفتحه." : "إذا شفت هاد، الإشعارات شغّالة على جهازك.", href: "/settings/notifications", id: `test-${now.getTime()}`, kind: "test", ring, origin: deps.origin };
   let sent = 0;
   let failed = 0;
+  let detail: string | undefined;
   for (const dev of devices) {
     const r = await sendFcm(deps.fcm, dev, msg);
-    if (r.ok) sent += 1;
-    else {
+    if (r.ok) {
+      sent += 1;
+      await clearDeviceFailure(dev.id);
+    } else {
       failed += 1;
-      if (r.invalid) await markDeviceInvalid(dev.id, now);
+      detail ??= failureSentence(r);
+      if (r.invalid) await markDeviceInvalid(dev.id, now, failureSentence(r));
+      else await recordDeviceFailure(dev.id, failureSentence(r), now);
     }
   }
-  return { ok: sent > 0, sent, failed, reason: sent > 0 ? null : "refused" };
+  return { ok: sent > 0, sent, failed, reason: sent > 0 ? null : "refused", ...(sent === 0 && detail ? { detail } : {}) };
 }
 
 /** One notice, now (an agent's `notify`, a decision just asked for). What it answers is what is true: queued · held for the morning · only in the bell. */

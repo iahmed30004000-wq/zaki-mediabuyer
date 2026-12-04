@@ -27,6 +27,15 @@ const browserEnv: HistoryEnv = {
       /* no history */
     }
   },
+  release: () => {
+    try {
+      const { sh: _sh, ...rest } = (history.state ?? {}) as Record<string, unknown>;
+      void _sh;
+      history.replaceState(rest, "");
+    } catch {
+      /* no history */
+    }
+  },
   later: (fn) => void setTimeout(fn, 0),
 };
 const sheetHistory = createSheetHistory(browserEnv);
@@ -35,6 +44,19 @@ const sheetHistory = createSheetHistory(browserEnv);
 const openStack: symbol[] = [];
 
 /** The mockup's z-index (20 / 21) is below the site's bottom bar (z-30) and header (z-20), which sit in the page here, not inside `#app` as in the mockup: lifted over them (the toast too, in toast.tsx). */
+/** Did this click follow a link to another address of the site (a plain tap, same tab)? Then the page is about to change and the sheet must not pull the history back under it. */
+export function followsSiteLink(e: { target: unknown; defaultPrevented?: boolean; button?: number; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean }, origin: string): boolean {
+  if (e.defaultPrevented || (e.button ?? 0) !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
+  const t = e.target as { closest?: (s: string) => unknown } | null;
+  const a = t && typeof t.closest === "function" ? (t.closest("a[href]") as { href: string; target?: string; hasAttribute?: (n: string) => boolean } | null) : null;
+  if (!a || (a.target && a.target !== "_self") || (a.hasAttribute && a.hasAttribute("download"))) return false;
+  try {
+    return new URL(a.href, origin).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
 export const Z_SCRIM = 40;
 export const Z_SHEET = 41;
 
@@ -186,7 +208,7 @@ export function LegoSheet({ open, title, onClose, children }: { open: boolean; t
   return (
     <>
       <div id="scrim" style={{ zIndex: Z_SCRIM }} onClick={() => closeRef.current()} />
-      <section id="sheet" ref={ref} role="dialog" aria-modal="true" tabIndex={-1} {...(title ? { "aria-labelledby": titleId } : { "aria-label": "نافذة" })} style={{ outline: "none", zIndex: Z_SHEET }}>
+      <section id="sheet" ref={ref} onClickCapture={(e) => { if (followsSiteLink(e, window.location.origin)) sheetHistory.leave(); }} role="dialog" aria-modal="true" tabIndex={-1} {...(title ? { "aria-labelledby": titleId } : { "aria-label": "نافذة" })} style={{ outline: "none", zIndex: Z_SHEET }}>
         <div className="grab" aria-hidden="true" style={{ touchAction: "none" }} />
         <div className="sh-h" style={{ touchAction: "none" }}>
           <h2 id={titleId}>{title}</h2>

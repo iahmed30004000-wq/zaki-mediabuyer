@@ -21,6 +21,8 @@ export interface DeviceRow {
   platform: string | null;
   /** «قبل 5 دقايق» */
   seen: string;
+  /** why the last push to it failed (FCM's own short sentence); null while it works */
+  failure?: string | null;
 }
 
 export interface NotificationsPanelProps {
@@ -63,7 +65,10 @@ export function NotificationsPanel({ prefs: initial, devices, missing, canLink, 
   }, []);
 
   const setup = missing.length === 0;
-  const registeredHere = !!mine && devices.some((d) => d.id === mine);
+  const here = mine ? devices.find((d) => d.id === mine) : undefined;
+  // «شغّالة» is said only when the SERVER lists this phone (what the page got from it), never from what this browser remembers
+  const registeredHere = !!here;
+  const hereFailure = here?.failure ?? null;
 
   async function choose(kind: string, value: NotifyPref) {
     const before = prefs;
@@ -80,6 +85,12 @@ export function NotificationsPanel({ prefs: initial, devices, missing, canLink, 
     try {
       const r = await enablePush();
       if (!r.ok) return toast(r.sentence, "error");
+      // the server must say it has the phone before the page says «شغّالة»: ask it, never trust what the browser just did
+      const seen = await callJson<{ devices?: { id: string }[] }>("/api/push/devices", { cache: "no-store" });
+      if (!seen.ok || !seen.data?.devices?.some((d) => d.id === r.deviceId)) {
+        setMine(null);
+        return toast(seen.ok ? "الموقع ما أكّد حفظ الجهاز — جرّب كمان مرة" : `الموقع ما أكّد حفظ الجهاز: ${seen.error ?? "ما في جواب"}`, "error");
+      }
       setMine(r.deviceId);
       setState(currentPushState());
       toast("اشتغلت الإشعارات على هالجهاز ✓", "success");
@@ -92,10 +103,11 @@ export function NotificationsPanel({ prefs: initial, devices, missing, canLink, 
   async function test(ring: boolean) {
     setBusy(ring ? "ring" : "test");
     try {
-      const r = await callJson<{ ok: boolean; sent: number; failed: number; reason: string | null }>("/api/push/test", { method: "POST", body: { ring } });
+      const r = await callJson<{ ok: boolean; sent: number; failed: number; reason: string | null; detail?: string }>("/api/push/test", { method: "POST", body: { ring } });
       if (!r.ok || !r.data) return toast(r.error ?? "ما اشتغل", "error");
       if (r.data.ok) return toast(`انبعت لـ ${r.data.sent} جهاز — لازم يوصلك هلق`, "success");
-      toast(r.data.reason === "setup_needed" ? "لازم تربط Firebase أول" : r.data.reason === "no_device" ? "ما في جهاز مسجّل — فعّل الإشعارات على جوالك أول" : "Firebase ما قبل الإشعار — جرّب كمان مرة", "error");
+      toast(r.data.reason === "setup_needed" ? "لازم تربط Firebase أول" : r.data.reason === "no_device" ? "ما في جهاز مسجّل — فعّل الإشعارات على جوالك أول" : `Firebase ما قبل الإشعار${r.data.detail ? ` — ${r.data.detail}` : ""}`, "error");
+      router.refresh();
     } finally {
       setBusy(null);
     }
@@ -154,7 +166,8 @@ export function NotificationsPanel({ prefs: initial, devices, missing, canLink, 
         <div className="flex items-center gap-2">
           <Smartphone className="size-5 text-fg-muted" aria-hidden />
           <h2 className="text-base font-extrabold text-fg">هالجهاز</h2>
-          {registeredHere ? <Pill tone="ok">شغّالة</Pill> : null}
+          {registeredHere && !hereFailure ? <Pill tone="ok">شغّالة</Pill> : null}
+          {registeredHere && hereFailure ? <Pill tone="warn">مسجّل — آخر إشعار انرفض</Pill> : null}
         </div>
         {state === null ? (
           <p className="text-sm text-fg-muted">عم نفحص المتصفح…</p>
@@ -186,6 +199,7 @@ export function NotificationsPanel({ prefs: initial, devices, missing, canLink, 
             </Button>
           </div>
         )}
+        {hereFailure ? <p className="text-sm text-danger">السبب: <span dir="ltr">{hereFailure}</span></p> : null}
         {!setup && state !== "ios_install" ? <p className="text-sm text-fg-muted">الأزرار بتشتغل بعد ما تجهّز Firebase.</p> : null}
         {demo ? <p className="text-sm text-fg-muted">الموقع على الوضع التجريبي: الإشعارات بدها موقع حقيقي.</p> : null}
         <p className="text-sm text-fg-muted">إشعار المتصفح بيعمل صوت مرة وحدة وبيضل ظاهر. ما بيرنّ دقيقة متل المنبّه.</p>
@@ -223,6 +237,7 @@ export function NotificationsPanel({ prefs: initial, devices, missing, canLink, 
                     {d.id === mine ? <span className="ms-2 text-sm font-semibold text-ok">هالجهاز</span> : null}
                   </span>
                   <span className="block text-sm text-fg-muted">آخر ظهور: {d.seen}</span>
+                  {d.failure ? <span className="block text-sm text-danger">آخر إشعار ما وصل: <span dir="ltr">{d.failure}</span></span> : null}
                 </span>
                 <Button variant="secondary" size="sm" loading={busy === d.id} confirm="تشيله؟" onClick={() => remove(d)}>
                   شيله
