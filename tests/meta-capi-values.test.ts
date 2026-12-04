@@ -211,5 +211,15 @@ describe("«اختبر الربط» of the Meta card", () => {
     expect(r.message).toContain("إرسال الشراء: مطفي");
     expect(calls).toEqual([{ url: "https://graph.facebook.com/v25.0/me?fields=id,name", method: "GET" }]);
     expect(outbound).not.toHaveBeenCalled();
+    // an accepted version: nothing about a fallback
+    expect(r.message).not.toContain("والموقع بيستعمل");
+  });
+  it("a configured version outside the accepted list: the test still names it (it is what is configured), and says the site uses v27.0 instead (D192)", async () => {
+    process.env.META_SYSTEM_USER_TOKEN = "tok-123456789";
+    process.env.META_API_VERSION = "v24.0"; // as a server setting from before D159 (a save would refuse it)
+    const fetchImpl = (async () => new Response(JSON.stringify({ id: "1", name: "حساب" }))) as unknown as typeof fetch;
+    const r = await testRow("meta", "u-owner", fetchImpl).finally(() => delete process.env.META_API_VERSION);
+    expect(r.message).toContain("بإصدار v24.0");
+    expect(r.message).toContain("والموقع بيستعمل v27.0 بداله بالمزامنة");
   });
 });

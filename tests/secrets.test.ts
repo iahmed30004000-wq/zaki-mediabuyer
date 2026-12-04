@@ -179,11 +179,12 @@ describe("static: no code path hands a secret value to a browser or a log", () =
     expect(view).toMatch(/if \(!secret\) \{[\s\S]*?view\.value = v/);
   });
   it("the client component imports nothing at run time from the server (types only), so no key code can reach the browser bundle", () => {
-    const panel = srcOf("src/components/settings/connections-panel.tsx");
-    const imports = [...panel.matchAll(/^import (type )?.*from "@\/server\/[^"]+";$/gm)];
+    // the page is three files now (the list, one system, the small helpers) — none of them may reach a server module at run time
+    const parts = ["connections-panel", "connections-panel-system", "connections-panel-beat", "connections-panel-util"].map((n) => srcOf(`src/components/settings/${n}.${n.endsWith("util") ? "ts" : "tsx"}`));
+    const imports = parts.flatMap((p) => [...p.matchAll(/^import (type )?.*from "@\/server\/[^"]+";$/gm)]);
     expect(imports.length).toBeGreaterThan(0);
     for (const m of imports) expect(m[1], m[0]).toBe("type ");
-    expect(panel).not.toMatch(/node:crypto|process\.env/);
+    for (const p of parts) expect(p).not.toMatch(/node:crypto|process\.env/);
   });
   it("the connection code never logs", () => {
     for (const p of ["src/server/connections.ts", "src/server/secrets.ts", "src/server/connection-tests.ts", "src/core/connections.ts"]) {

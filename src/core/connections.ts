@@ -197,6 +197,99 @@ export const ROWS: readonly ConnRow[] = [
   { key: "assistant", title: "مفتاح الذكاء الاصطناعي (Claude)", kind: "info", fields: [], testable: false, note: "من «ربط مفتاح Claude» تحت." },
 ];
 
+/**
+ * THE SIMPLE PAGE'S WORDS (the «الربط» list): per system, its short Arabic name, ONE sentence of what it does, the fields that are only extras (folded under «خيارات إضافية»),
+ * and the short numbered steps for «كيف بجيبه؟». Words only — no behaviour: what is saved, where, and how it is checked is `ROWS` and `saveField`, untouched.
+ */
+export interface SystemWords {
+  name: string;
+  says: string;
+  /** the names of the fields that are not needed to make the link work */
+  extra: readonly string[];
+  steps: readonly string[];
+}
+
+export const SYSTEM_WORDS: Readonly<Record<string, SystemWords>> = {
+  meta: {
+    name: "ميتا",
+    says: "بيسحب الصرف والنتائج من حساباتك الإعلانية، وبينفّذ تغييرات الحملات بعد موافقتك.",
+    extra: ["META_API_VERSION", "META_DATASET_ID", "CAPI_TEST_EVENT_CODE"],
+    steps: ["افتح Business Settings عند ميتا ← System Users.", "اعمل توكن للمستخدم النظامي (بيظهر مرة وحدة، انسخه فوراً).", "الصقه بالخانة تحت واضغط «احفظ»، وبعدها «اختبر»."],
+  },
+  oms: {
+    name: "الـOMS",
+    says: "بيجيب الطلبات الحقيقية (المؤكد والمسلّم). عليها بنقرر.",
+    extra: ["OMS_EVENT_SECRET"],
+    steps: ["افتح الـOMS ← الإعدادات ← توكنات الأنظمة.", "اعمل توكن لنظام «الميديا باير» وانسخه.", "اكتب عنوان الـOMS والصق التوكن، واضغط «احفظ»."],
+  },
+  workspace: {
+    name: "Workspace",
+    says: "بيدفع مهام الفريق لكروتهم وبيرجّع «خلص» لما يخلصوها.",
+    extra: ["WORKSPACE_BOARD_ID"],
+    steps: ["افتح Workspace ← توكنات الأنظمة.", "اعمل توكن لنظام «الميديا باير» وانسخه.", "اكتب عنوان Workspace والصق التوكن، واضغط «احفظ»."],
+  },
+  telegram: {
+    name: "تيليجرام",
+    says: "بتوصلك التنبيهات وتقرير الصبح، وأمر «اوقف» بيرجع للموقع.",
+    extra: ["TELEGRAM_WEBHOOK_SECRET", "TELEGRAM_ALLOWED_CHAT_IDS"],
+    steps: ["افتح @BotFather واكتب /mybots، اختار البوت ← API Token وانسخه (بوت جديد: /newbot).", "ابعت أي رسالة للبوت، وبعدين ابعت رسالة لـ@userinfobot وهو بيرد برقمك.", "الصق المفتاح والرقم واضغط «احفظ»."],
+  },
+  drive: {
+    name: "جوجل درايف",
+    says: "بيستلم الفيديوهات وبيرتّب مكتبتك من مجلدات درايف.",
+    extra: ["DRIVE_PRODUCTION_FOLDER_ID", "DRIVE_STUDIO_FOLDER_ID", "DRIVE_REGISTER_FILE_ID", "STUDIO_URL_ALLOW"],
+    steps: ["نزّل ملف الـService Account (JSON) من جوجل وارفعه هون.", "شارك مجلداتك مع إيميل الحساب (بيظهر بعد ما ترفع الملف).", "الصق معرّف مجلد «المنتجات» من رابطه، واضغط «احفظ»."],
+  },
+  replies: {
+    name: "نظام الردود",
+    says: "بيعرف قديش قدرة الفريق عالرد، وبيوقف تكبير الرسائل لما الردود تتأخر.",
+    extra: ["REPLIES_ACCOUNT_ID"],
+    steps: ["افتح Chatwoot، اضغط صورتك ← Profile settings.", "انسخ الـAccess Token (لازم يكون المستخدم بكل الصناديق ومدير).", "اكتب عنوان نظام الردود والصق التوكن، واضغط «احفظ»."],
+  },
+  firebase: {
+    name: "إشعارات الجوال",
+    says: "بتوصلك الإشعارات عجوالك حتى لو الموقع مسكّر.",
+    extra: [],
+    steps: ["افتح مشروعك بـFirebase ← تطبيق ويب، وانسخ apiKey وprojectId وmessagingSenderId وappId.", "من Cloud Messaging ← Web Push certificates انسخ المفتاح العام.", "من Project settings ← Service accounts نزّل ملف JSON وارفعه هون."],
+  },
+  n8n: {
+    name: "n8n",
+    says: "بينفّذ خطوات المهام اللي بتحتاج أتمتة برّا الموقع.",
+    extra: ["N8N_API_KEY"],
+    steps: ["اكتب عنوان n8n (https، بلا مسار).", "اكتب نفس كلمة السر اللي حاططها بـn8n للتوقيع.", "اكتب اسم كل webhook مسموح بسطر، واضغط «احفظ»."],
+  },
+  routine: {
+    name: "منفّذ Claude",
+    says: "بيشغّل مهام Claude بمواعيدها.",
+    extra: ["CLAUDE_ROUTINE_DAILY_CAP"],
+    steps: ["افتح claude.ai/code/routines ← المنفّذ ← Trigger: API وانسخ العنوان.", "من نفس الصفحة اضغط Generate token وانسخه (بيظهر مرة وحدة).", "الصق العنوان والتوكن، واضغط «احفظ»."],
+  },
+  model_internal: {
+    name: "النموذج الداخلي",
+    says: "نموذج ذكاء شغّال عندك على جهازك، وما بيطلع منه شي لبرّا.",
+    extra: ["INTERNAL_MODEL_NAME", "INTERNAL_MODEL_KEY"],
+    steps: ["شغّل نموذجك على شبكتك (Ollama أو vLLM).", "اكتب عنوانه، بينتهي بـ v1.", "اضغط «احفظ»."],
+  },
+  model_external: {
+    name: "نموذج خارجي",
+    says: "نموذج ذكاء من شركة تانية للتحليل والكتابة، بلا أي بيانات زبائن.",
+    extra: ["EXTERNAL_MODEL_USD_PER_1K"],
+    steps: ["خذ العنوان واسم النموذج والمفتاح من الشركة اللي بتزوّدك.", "العنوان https وبينتهي بـ v1.", "الصقهم واضغط «احفظ»."],
+  },
+  web: {
+    name: "مواقع الويب",
+    says: "المواقع اللي الموقع مسموح يقرا منها بمهامه.",
+    extra: [],
+    steps: ["اكتب موقع بكل سطر، باسمه الكامل.", "https بس، وبلا نجمة وبلا أرقام.", "اضغط «احفظ»."],
+  },
+  hermes: {
+    name: "هيرمز",
+    says: "بيوصّل طلبات الفيديو لهيرمز.",
+    extra: ["TELEGRAM_HERMES_CHAT_ID"],
+    steps: ["اكتب عنوان هيرمز على سيرفرك (https).", "اكتب المفتاح اللي هيرمز بيطلبه.", "أو، بدل العنوان، اكتب رقم محادثة هيرمز بتيليجرام."],
+  },
+};
+
 /** Every name a person may write from the site. Anything else (the Meta write locks, MOCK_MODE, the master key itself) stays in Coolify. */
 export const FIELD_NAMES: readonly string[] = ROWS.flatMap((r) => r.fields.map((f) => f.name));
 export const fieldOf = (name: string): ConnField | undefined => ROWS.flatMap((r) => r.fields).find((f) => f.name === name);
