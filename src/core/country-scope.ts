@@ -81,6 +81,15 @@ export function splitRulesByCountry<T extends { scope: string }>(rules: readonly
   return splitByCountry(rules, (r) => placementOfScope(r.scope, taskPlaces.get(r.scope) ?? null), choice);
 }
 
+/**
+ * The red number beside «بانتظارك» (T11 · D185): what counts under the header's country — what has no task (a change to a campaign, a standing order), what is on a task with no country (never hidden), what is «عام» (counts under every country),
+ * and what is placed in that very country. What is placed in another country does not. Under «عام» in the header everything counts (it is the total: nothing is hidden).
+ */
+export function countsInBadge(p: Placement | null | undefined, choice: string): boolean {
+  if (!p || p.kind === "unset" || p.kind === "general" || choice === GENERAL) return true;
+  return p.key === choice;
+}
+
 /** The rows that show under the choice, and how many are waiting for a country (the strip on every filtered screen). */
 export function splitByCountry<T>(rows: readonly T[], placementOfRow: (r: T) => Placement, choice: string): { shown: T[]; unplaced: T[] } {
   const shown: T[] = [];
