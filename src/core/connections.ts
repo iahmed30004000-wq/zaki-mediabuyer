@@ -103,10 +103,10 @@ export const ROWS: readonly ConnRow[] = [
       { name: "N8N_BASE_URL", label: "عنوان n8n", kind: "origin", example: "https://n8n.example.com", hint: "عنوان موقع n8n بس، بلا مسار. https لازم." },
       { name: "N8N_WEBHOOK_SECRET", label: "كلمة سر التوقيع", kind: "secret", hint: "نفس الكلمة اللي حاططها بـn8n. الموقع بيوقّع فيها كل نداء، وn8n بيرفض أي نداء مش موقّع. بتنحفظ مشفّرة." },
       { name: "N8N_ALLOWED_PATHS", label: "الـ webhooks المسموحة", kind: "names", example: "daily-ops", hint: "اسم بكل سطر (اللي بعد /webhook/ بـn8n): حروف إنجليزي وأرقام وشرطات. الموقع ما بينادي أي اسم مش هون." },
-      { name: "N8N_API_KEY", label: "مفتاح قراءة حالة الفلوهات (اختياري)", kind: "secret", hint: "من n8n ← Settings ← n8n API. للقراءة بس." },
+      { name: "N8N_API_KEY", label: "مفتاح n8n (API)", kind: "secret", hint: "من n8n ← Settings ← n8n API ← Create an API key. بنستعمله لقراءة قائمة الفلوهات بس (ما بيكتب ولا بيشغّل شي). بينحفظ مشفّر." },
     ],
     testable: true,
-    note: "«اختبر الربط» بيسأل n8n إذا شغّال وبيفحص إعداداتك، وما بينادي ولا webhook ولا بيشغّل ولا فلو.",
+    note: "«اختبر الربط» بيسأل n8n إذا شغّال، وإذا كتبت مفتاح n8n بيقرا قائمة الفلوهات (قراءة بس) ليتأكد إنو المفتاح مقبول. ما بينادي ولا webhook ولا بيشغّل ولا فلو.",
   },
   {
     key: "web",
@@ -255,8 +255,8 @@ export const SYSTEM_WORDS: Readonly<Record<string, SystemWords>> = {
   n8n: {
     name: "n8n",
     says: "بينفّذ خطوات المهام اللي بتحتاج أتمتة برّا الموقع.",
-    extra: ["N8N_API_KEY"],
-    steps: ["اكتب عنوان n8n (https، بلا مسار).", "اكتب نفس كلمة السر اللي حاططها بـn8n للتوقيع.", "اكتب اسم كل webhook مسموح بسطر، واضغط «احفظ»."],
+    extra: [],
+    steps: ["اكتب عنوان n8n (https، بلا مسار).", "اكتب نفس كلمة السر اللي حاططها بـn8n للتوقيع.", "من n8n ← Settings ← n8n API اعمل مفتاح جديد والصقه (للقراءة بس).", "اكتب اسم كل webhook مسموح بسطر، واضغط «احفظ» ثم «اختبر»."],
   },
   routine: {
     name: "منفّذ Claude",

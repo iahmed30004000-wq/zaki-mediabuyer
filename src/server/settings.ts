@@ -85,6 +85,8 @@ export const DEFAULT_SETTINGS = {
   /** v5 · P9 — the limits for the flags beside a team member (src/core/ops.ts). Empty until the owner writes them: no limit = no flag */
   /** LEGO PARITY P5 · D115 — «وضع التجربة»: sample numbers and examples. OFF unless the owner switches it on; on a production server nothing else turns it on (src/server/demo.ts) */
   "demo.enabled": false as boolean,
+  /** D193 — «بريد المالك»: the address the site treats as the owner's (src/core/owner-email.ts). null = never saved: the server's OWNER_EMAIL counts, as before. Saving it never changes an account or its role */
+  "owner.email": null as string | null,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null },
 } as const;
 
