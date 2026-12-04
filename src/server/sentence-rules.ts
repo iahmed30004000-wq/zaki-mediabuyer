@@ -3,7 +3,7 @@
  * and the answer names the rule it contradicts. Nothing here touches the campaign numbers (`rules.ts`): these are the rules the agents are told, as sentences, through `get_rules`.
  */
 import { z } from "zod";
-import { SCOPE_RE, findConflicts, ruleForAgent, validateRule, type Conflict, type RuleLike } from "@/core/sentence-rules";
+import { SCOPE_RE, SCOPE_SENTENCE, findConflicts, ruleForAgent, validateRule, type Conflict, type RuleLike } from "@/core/sentence-rules";
 import { RULE_SHAPES, BREAK_ACTIONS } from "@/core/pieces";
 import { refusalForData } from "@/core/lego-push";
 import { audit, type Actor } from "./audit";
@@ -23,7 +23,7 @@ export const RuleBody = z
     kind: z.enum(RULE_SHAPES.map((r) => r.key) as [string, ...string[]]),
     segs: z.array(z.object({ slot: z.string().regex(/^[a-z][A-Za-z0-9_]{0,23}$/), value: z.string().trim().max(300) }).strict()).max(12),
     then: z.enum(BREAK_ACTIONS).nullable().optional(),
-    scope: z.string().trim().regex(SCOPE_RE).optional(),
+    scope: z.string().trim().regex(SCOPE_RE, SCOPE_SENTENCE).optional(),
     enabled: z.boolean().optional(),
   })
   .strict();

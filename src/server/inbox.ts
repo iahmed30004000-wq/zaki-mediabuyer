@@ -8,7 +8,9 @@ import { isDemo } from "@/core/readiness";
 import { trialSentence } from "@/core/reached-meta";
 import { can } from "@/core/roles";
 import { loadChanges, type ChangeView } from "@/lib/changes-view";
+import { countsInBadge, GENERAL, splitByTask, type Placement } from "@/core/country-scope";
 import type { Caller } from "./auth";
+import { jobPlacements } from "./country";
 import { db } from "./db";
 import { listApprovals, type ApprovalView } from "./approvals";
 import { listHandoffs } from "./handoffs";
@@ -36,7 +38,7 @@ async function orderItems(): Promise<InboxItem[]> {
 }
 
 /** Every open decision, in the order it should be read, for the areas this caller's role may look at (docs/rebuild/05-permissions.md §3). */
-export async function loadInbox(caller: Caller, opts: { limit?: number; domain?: InboxDomain } = {}): Promise<InboxItem[]> {
+export async function loadInbox(caller: Caller, opts: { limit?: number; domain?: InboxDomain; /** T11 · D180: only what belongs under this country: a request or an approval takes its country from its task; one with no task (a change to a campaign, a standing order) is not hidden */ country?: string | null; /** only the ones whose task has no country yet (the list that opens from the strip) */ unplaced?: boolean } = {}): Promise<InboxItem[]> {
   const [changes, approvals, handoffs, advice, orders] = await Promise.all([
     loadChanges(),
     demo() ? Promise.resolve([]) : listApprovals({ status: ["pending"] }),
@@ -51,20 +53,32 @@ export async function loadInbox(caller: Caller, opts: { limit?: number; domain?:
     ...advice,
     ...orders,
   ];
-  const mine = inboxFor(items, caller.role);
+  const mine = byCountry(inboxFor(items, caller.role), await countryOf(opts), opts);
   const sorted = sortInbox(opts.domain ? mine.filter((i) => i.domain === opts.domain) : mine);
   return opts.limit ? sorted.slice(0, opts.limit) : sorted;
 }
 
+type CountryOpts = { country?: string | null; unplaced?: boolean };
+const countryOf = async (o: CountryOpts) => (o.country || o.unplaced ? await jobPlacements() : null);
+
+/** T11 · D180: keeps what belongs under the country (a task's rows by their task), or — with `unplaced` — only what waits on a task without a country. */
+function byCountry<T extends { from?: { jobKey?: string } | null }>(items: T[], places: Map<string, Placement> | null, o: CountryOpts): T[] {
+  if (!places || (!o.country && !o.unplaced)) return items;
+  const { shown, unplaced } = splitByTask(items, (i) => i.from?.jobKey, places, o.country ?? "");
+  return o.unplaced ? unplaced : shown;
+}
+
 /** What the owner put off, and when it comes back. */
-export async function loadInboxLater(caller: Caller): Promise<InboxItem[]> {
+export async function loadInboxLater(caller: Caller, opts: CountryOpts = {}): Promise<InboxItem[]> {
   if (demo()) return [];
   const rows = await listApprovals({ status: ["postponed"] });
-  return inboxFor(rows.map((a) => fromApproval(approvalIn(a))), caller.role).sort((a, b) => (a.postponedUntil ?? "").localeCompare(b.postponedUntil ?? ""));
+  return byCountry(inboxFor(rows.map((a) => fromApproval(approvalIn(a))), caller.role), await countryOf(opts), opts).sort((a, b) => (a.postponedUntil ?? "").localeCompare(b.postponedUntil ?? ""));
 }
 
 export interface DoneItem {
   id: string;
+  /** the task it came from (an approval's), when it has one: its country is the task's */
+  jobKey?: string;
   title: string;
   /** what happened: «وافقت» · «رفضت» · «تنفّذ» · «انرجع» · «فشل» · «انتهى وقته» */
   outcome: string;
@@ -91,7 +105,7 @@ const OUTCOME: Record<string, { text: string; tone: DoneItem["tone"] }> = {
 };
 
 /** The last 30 days of decisions: the owner's answers and what the rules did by themselves. */
-export async function loadInboxDone(_caller: Caller, opts: { days?: number; autoOnly?: boolean } = {}): Promise<DoneItem[]> {
+export async function loadInboxDone(_caller: Caller, opts: { days?: number; autoOnly?: boolean } & CountryOpts = {}): Promise<DoneItem[]> {
   const since = new Date(Date.now() - (opts.days ?? 30) * 86_400_000);
   const [changes, approvals] = await Promise.all([
     loadChanges(),
@@ -108,9 +122,11 @@ export async function loadInboxDone(_caller: Caller, opts: { days?: number; auto
     });
   const fromApprovals: DoneItem[] = approvals.map((a) => {
     const o = OUTCOME[a.status] ?? { text: a.status, tone: "neutral" as const };
-    return { id: `approval:${a.id}`, title: a.title, outcome: o.text, tone: o.tone, by: a.decidedBy ?? "إنت", at: a.decidedAt ?? a.createdAt, auto: false, canRollback: false, href: `/inbox/${encodeURIComponent(`approval:${a.id}`)}` };
+    return { id: `approval:${a.id}`, ...(a.workflowKey ? { jobKey: a.workflowKey } : {}), title: a.title, outcome: o.text, tone: o.tone, by: a.decidedBy ?? "إنت", at: a.decidedAt ?? a.createdAt, auto: false, canRollback: false, href: `/inbox/${encodeURIComponent(`approval:${a.id}`)}` };
   });
-  const all = [...fromChanges, ...fromApprovals].sort((a, b) => b.at.localeCompare(a.at));
+  const places = await countryOf(opts);
+  const split = places ? splitByTask([...fromChanges, ...fromApprovals], (d) => d.jobKey, places, opts.country ?? "") : null;
+  const all = (split ? (opts.unplaced ? split.unplaced : split.shown) : [...fromChanges, ...fromApprovals]).sort((a, b) => b.at.localeCompare(a.at));
   return opts.autoOnly ? all.filter((d) => d.auto) : all;
 }
 
@@ -144,10 +160,25 @@ export async function getInboxItem(caller: Caller, id: string): Promise<InboxLoo
   return { state: "missing", item: null };
 }
 
-/** The red number beside «بانتظارك»: cheap (counts, no rows), the same conditions as `loadInbox`. */
-export async function countInbox(caller?: Caller | null): Promise<number> {
+/** What the red number counts under the header's country (T11 · D185, D190): the same rows the number counts, so the office's decisions and its count read one rule. `limit` cuts the list, never the count. */
+export async function loadInboxForBadge(caller: Caller, country: string, opts: { limit?: number } = {}): Promise<InboxItem[]> {
+  const places = await jobPlacements();
+  const rows = (await loadInbox(caller)).filter((i) => countsInBadge(i.from?.jobKey ? (places.get(i.from.jobKey) ?? ({ kind: "unset", why: "empty" } as const)) : null, country));
+  return opts.limit ? rows.slice(0, opts.limit) : rows;
+}
+
+/** The office's decisions at the door and their number (T11 · D190): one rule with the red number — under a country its own, what has no country, and «عام»; under «عام» all of them. */
+export async function officeDecisions(caller: Caller, country: string, limit: number): Promise<{ items: InboxItem[]; count: number }> {
+  const [items, count] = await Promise.all([country === GENERAL ? loadInbox(caller, { limit }) : loadInboxForBadge(caller, country, { limit }), countInbox(caller, country)]);
+  return { items, count };
+}
+
+/** The red number beside «بانتظارك»: cheap (counts, no rows), the same conditions as `loadInbox`; with a country it reads the rows to place each one. */
+export async function countInbox(caller?: Caller | null, country?: string | null): Promise<number> {
   try {
     if (caller && !can(caller.role, "inbox.view")) return 0;
+    // T11 · D185: under a country the number is that country's, plus everything that has no country (so nothing is hidden), plus what is «عام»; the exact rows are read, the same as the list
+    if (caller && country) return (await loadInboxForBadge(caller, country)).length;
     // a role that sees only some areas gets the exact count of what it sees (the cheap count below is for the ones that see all three)
     if (caller && !(can(caller.role, "ads.view") && can(caller.role, "ops.view") && can(caller.role, "work.view"))) return (await loadInbox(caller)).length;
     if (demo()) return (await loadChanges()).filter((c) => c.state === "pending_approval").length;

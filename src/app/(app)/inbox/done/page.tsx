@@ -4,6 +4,7 @@ import { Chip } from "@/components/ui/chip";
 import { Pill } from "@/components/ui/pill";
 import { RollbackButton } from "@/components/inbox/rollback-button";
 import { loadInboxDone } from "@/server/inbox";
+import { selectedCountry } from "@/server/country";
 import { currentCaller, requirePage } from "@/server/auth";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +23,7 @@ export default async function InboxDonePage({ searchParams: searchParamsP }: { s
   const searchParams = await searchParamsP;
   const caller = await currentCaller();
   const autoOnly = searchParams.auto === "1";
-  const all = caller ? await loadInboxDone(caller, { autoOnly }) : [];
+  const all = caller ? await loadInboxDone(caller, { autoOnly, country: await selectedCountry() }) : [];
   const page = Math.max(1, Number(searchParams.page) || 1);
   const rows = all.slice((page - 1) * PAGE, page * PAGE);
   const qs = (p: number) => `?${autoOnly ? "auto=1&" : ""}page=${p}`;

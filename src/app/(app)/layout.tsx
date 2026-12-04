@@ -31,8 +31,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const me = await currentCaller();
   // a person who is not signed in goes to the door
   if (!me) redirect("/login");
-  const [inbox, directory, accounts, countries] = await Promise.all([countWaiting(me), loadDirectory().catch(() => []), loadStopAccounts(), countryChoices()]);
   const country = await selectedCountry();
+  // T11 · D185: the red number follows the header's country (and always adds what has no country)
+  const [inbox, directory, accounts, countries] = await Promise.all([countWaiting(me, country), loadDirectory().catch(() => []), loadStopAccounts(), countryChoices()]);
   // a role sees only its own places (docs/rebuild/05-permissions.md §3): the bar hides the rest, and an address that is not theirs answers «هالصفحة مش من صلاحياتك»
   const path = (await headers()).get("x-pathname") ?? "/";
   if (me && path === "/office" && !hasHome(me.role)) redirect(ROLE_START[me.role]);

@@ -18,6 +18,8 @@ import { loadHomeTasks, loadResults } from "@/lib/tasks-view";
 import { currentCaller } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
 import { loadNeeds } from "@/server/needs";
+import { CountryStrip, waitingWords } from "@/components/tasks/country-strip";
+import { selectedCountry } from "@/server/country";
 
 /** The loading shape of a section: a title line and a block, so a slow section never moves the others. */
 export function SectionSkeleton({ rows = 2 }: { rows?: number }) {
@@ -41,11 +43,15 @@ const linkClass = "inline-flex min-h-11 items-center text-base font-semibold tex
  */
 export async function NeedsSection({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
-  const { decisions, stuck, urgent, warns, told, canControl } = await loadNeeds(me, plan);
+  // T11 · D180: the header's country filters what waits (a decision or a stopped run takes its country from its task); what waits on a task without a country is counted in the strip
+  const country = await selectedCountry();
+  const [{ decisions, stuck, urgent, warns, told, canControl }, waiting] = await Promise.all([loadNeeds(me, plan, { country }), loadNeeds(me, plan, { unplaced: true })]);
+  const unplaced = waiting.decisions.length + waiting.stuck.length;
   const needs = needsOf({ decisions, stuck, alerts: warns, urgent });
   const shownAlerts = needs.shown.flatMap((n) => (n.kind === "alert" ? [n.item] : []));
   return (
     <section className="space-y-3" data-tour="needs" aria-label="ناطرين قرارك">
+      <CountryStrip count={unplaced} text={waitingWords} href="/inbox?unplaced=1" />
       <SectionTitle {...(plan.decisions ? { href: "/inbox", linkLabel: "كل القرارات" } : {})}>
         ناطرين قرارك
         {needs.total > 0 ? <span className="ms-2 rounded-full bg-warn px-2.5 py-0.5 align-middle font-display text-base font-bold tabular-nums text-warn-fg">{needs.total}</span> : null}
@@ -137,7 +143,7 @@ export async function NumbersSection({ plan }: { plan: HomePlan }) {
 /** «الجاي اليوم» (section 5): the first four moments still to come, as the board of an airport, and the link to the whole day. Nothing to come: not drawn. */
 export async function UpcomingSection() {
   const me = await currentCaller();
-  const tasks = await loadHomeTasks(me ? await taskKeysFor(me) : []);
+  const tasks = await loadHomeTasks(me ? await taskKeysFor(me) : [], { country: await selectedCountry() });
   if (!tasks.upcoming.lines.length) return null;
   const rows = tasks.upcoming.lines.slice(0, 4).map((l) => ({ id: l.id, time: l.time, title: l.name, who: l.who, state: "next" as const, href: l.href }));
   return (
@@ -156,7 +162,7 @@ const when = (iso: string) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZ
 
 /** «آخر النتائج» (section 6): the last three results, each as ONE sentence with its word; «الكل» opens them all. Empty ones are not listed; with nothing to show it is not drawn. */
 export async function ResultsSection() {
-  const view = await loadResults({ limit: 12 });
+  const view = await loadResults({ limit: 12, country: await selectedCountry() });
   const rows = view.rows.slice(0, 3);
   if (!rows.length) return null;
   return (

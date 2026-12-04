@@ -28,6 +28,11 @@ import { getRules } from "@/server/rules";
 import { listSentenceRules } from "@/server/sentence-rules";
 import { loadPlaces } from "@/server/places";
 import { countryScopeJobs } from "@/core/places";
+import { GENERAL, placementOf, showsIn, splitRulesByCountry } from "@/core/country-scope";
+import { CountryStrip } from "@/components/tasks/country-strip";
+import { GeneralRulesFold } from "@/components/settings/general-rules-fold";
+import { renderRule } from "@/core/sentence-rules";
+import { selectedCountry } from "@/server/country";
 
 export const metadata = { title: "القواعد" };
 export const dynamic = "force-dynamic";
@@ -53,8 +58,9 @@ function RuleCard({ id, title, summary, children, open = false }: { id: string; 
  * and under them «أهدافنا» (the goals, with «كيف نوصل؟»). They are the site's own sentence rules and goals (src/server/sentence-rules.ts · goals.ts), nothing new.
  * The screen replaces `<SentenceRules>` (src/components/settings/sentence-rules.tsx, which stays for «الإعدادات»). Everything this page held before stays under «السقوف والأحكام والأوامر»: the caps and the budget split, the exchange rates, each account's level, the campaign rules and the standing orders.
  */
-export default async function RulesPage() {
+export default async function RulesPage({ searchParams: searchParamsP }: { searchParams: Promise<{ country?: string; market?: string }> }) {
   await requirePage("settings.view");
+  const choice = await selectedCountry(await searchParamsP);
   const [real, edit, me, rulesView, productRows, archive, active, currency] = await Promise.all([
     loadSettingsView(),
     loadEditView(),
@@ -85,7 +91,11 @@ export default async function RulesPage() {
   ]);
   // T10 · D174: a rule can be for a whole COUNTRY (its scope is `country:SY`): the picker lists the active countries, and a country rule that no task works under says so — a rule is never skipped without a word
   const places = demo ? null : await loadPlaces().catch(() => null);
-  const countryScopes = places ? countryScopeJobs(places.countries, sentences, taskRows) : [];
+  // T11 · D180: the header's country filters the rules (a rule takes its country from its scope: «عام» = `all`, `country:XX`, or its task's); a rule of a task that has no country waits with that task
+  const taskPlaces = new Map(taskRows.map((t) => [t.key, placementOf(t.countries)]));
+  const split = splitRulesByCountry(sentences, taskPlaces, choice);
+  const countryScopes = places ? countryScopeJobs(places.countries, sentences, taskRows).filter((c) => c.key === `country:${choice}`) : [];
+  const tasksHere = taskRows.filter((t) => showsIn(placementOf(t.countries), choice));
   // the goals (L8): a role without `work.view` sees none; money goals are left out by the loader for a role without `money.view`
   const seesGoals = !!me && can(me.role, "work.view");
   const [goalList, counters] = await Promise.all([seesGoals ? listGoals({ includeOff: owner }).catch(() => []) : Promise.resolve([]), owner ? counterKeys().catch(() => []) : Promise.resolve([])]);
@@ -104,14 +114,20 @@ export default async function RulesPage() {
         }
       : {}),
   });
+  // T11 · D186: under a country its own rules come first; the «عام» rules apply there too, so they sit below it, folded
+  const pctx = pieceContext(catalog, Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)])));
+  const generalHere = choice === GENERAL ? [] : sentences.filter((r) => r.scope === GENERAL).map((r) => ({ id: r.id, sentence: renderRule(r.kind, r.segs, pctx), then: r.then, enabled: r.enabled }));
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
     <div className="space-y-6">
+      <CountryStrip count={split.unplaced.length} text={(n) => (n === 1 ? "قاعدة وحدة مربوطة بمهمة بدها تحديد بلد" : `${n} قاعدة مربوطة بمهام بدها تحديد بلد`) + "، وما بتطلع تحت أي بلد لحد ما تتحدّد المهمة"} />
       <LegoRoot>
         <LegoRulesScreen
-          rules={sentences}
-          jobs={[...taskRows.map((t) => ({ key: t.key, name: t.name })), ...countryScopes]}
-          ctx={pieceContext(catalog, Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)])))}
+          key={choice}
+          rules={split.shown}
+          defaultScope={choice === GENERAL ? "all" : `country:${choice}`}
+          jobs={[...tasksHere.map((t) => ({ key: t.key, name: t.name })), ...countryScopes]}
+          ctx={pctx}
           actors={catalog.actors.map((a) => ({
             key: a.key,
             name: a.name,
@@ -122,6 +138,7 @@ export default async function RulesPage() {
           <GoalStrip goals={goals} />
         </LegoRulesScreen>
       </LegoRoot>
+      <GeneralRulesFold rules={generalHere} />
 
       <h2 className="font-display text-xl font-extrabold">السقوف والأحكام والأوامر</h2>
       <RuleCard id="money" title="السقوف وتوزيع الميزانية" summary="ولا دولار فوق السقف، ولا حملة جديدة بلا سقف معروف">
