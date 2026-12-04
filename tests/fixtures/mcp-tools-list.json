@@ -760,6 +760,12 @@
             "create_if_missing": {
               "type": "boolean",
               "description": "أنشئ الورك فلو إذا المفتاح جديد (حروف صغيرة وشرطات)"
+            },
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8,
+              "description": "T11: البلد اللي إنت شغّال عليه (SY · JO… أو all). التشغيل بينسجّل دايماً؛ الجواب بيقلك بلد المهمة وبيحذّرك لو غير"
             }
           },
           "required": [
@@ -1726,6 +1732,12 @@
               "minLength": 1,
               "maxLength": 60,
               "description": "مهمة وحدة بمفتاحها"
+            },
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8,
+              "description": "T11: رمز بلد واحد (SY · JO…) أو all = «عام». بدونه: كل شي متل قبل، ومعه بس اللي تحت هالبلد، واللي بلا بلد بيطلع بـ country_unset"
             }
           },
           "additionalProperties": false
@@ -2058,6 +2070,12 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 200
+            },
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8,
+              "description": "T11: رمز بلد واحد (SY · JO…) أو all = «عام». بدونه: كل شي متل قبل، ومعه بس اللي تحت هالبلد، واللي بلا بلد بيطلع بـ country_unset"
             }
           },
           "additionalProperties": false
@@ -2178,7 +2196,14 @@
         "description": "القواعد الحالية (الإصدار الأخير دايماً): الأرقام والنصوص الـ 14، و standing_orders = الأوامر السارية (تعليمات المالك المؤقتة اللي بتأثّر على مهام)، و sentences = قواعد المالك كجمل (ممنوع · لازم · وقّف · موافقتي · وقت · حد) مع «وإذا انكسرت» لكل وحدة: اشتغل عليها وإذا انكسرت وحدة اعمل اللي بتقوله. اقراها بأول كل تشغيل: الأمر اللي بيشدّد (restrict) بيغلب أي قاعدة. إذا في أرقام ناقصة (missing) قول للمالك بدل ما تخمّن — وما تنفّذ قاعدة رقمها ناقص.",
         "inputSchema": {
           "type": "object",
-          "properties": {},
+          "properties": {
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8,
+              "description": "T11: رمز بلد واحد (SY · JO…) أو all = «عام». بدونه: كل شي متل قبل، ومعه بس اللي تحت هالبلد، واللي بلا بلد بيطلع بـ country_unset"
+            }
+          },
           "additionalProperties": false
         },
         "annotations": {
@@ -2191,7 +2216,7 @@
       {
         "name": "list_tasks",
         "title": "المهام",
-        "description": "اقرا المهام: بالحالة (new · doing · waiting_approval · stalled · done)، المسؤول، اللوحة. المهام المؤرشفة ما بتطلع.",
+        "description": "اقرا المهام: بالحالة (new · doing · waiting_approval · stalled · done)، المسؤول، اللوحة. المهام المؤرشفة ما بتطلع. country (T11): بلد واحد أو all = عام: بس اللي تحته، واللي بلا بلد بـ country_unset.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2223,6 +2248,12 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 300
+            },
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8,
+              "description": "T11: رمز بلد واحد (SY · JO…) أو all = «عام». بدونه: كل شي متل قبل، ومعه بس اللي تحت هالبلد، واللي بلا بلد بيطلع بـ country_unset"
             }
           },
           "additionalProperties": false
@@ -2424,6 +2455,12 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 60
+            },
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8,
+              "description": "T11: رمز بلد واحد (SY · JO…) أو all = «عام». بدونه: كل شي متل قبل، ومعه بس اللي تحت هالبلد، واللي بلا بلد بيطلع بـ country_unset"
             }
           },
           "additionalProperties": false

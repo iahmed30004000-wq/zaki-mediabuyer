@@ -107,6 +107,7 @@ export const LogRunInput = z
     node: NodeUpdate.optional().describe("حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error}"),
     nodes: z.array(NodeUpdate).max(40).optional().describe("حالة عدّة خطوات مرة وحدة"),
     create_if_missing: z.boolean().optional().describe("أنشئ الورك فلو إذا المفتاح جديد (حروف صغيرة وشرطات)"),
+    country: z.string().trim().min(1).max(8).optional().describe("T11: البلد اللي إنت شغّال عليه (SY · JO… أو all). التشغيل بينسجّل دايماً؛ الجواب بيقلك بلد المهمة وبيحذّرك لو غير"),
   })
   .strict();
 export type LogRunInputT = z.infer<typeof LogRunInput>;
