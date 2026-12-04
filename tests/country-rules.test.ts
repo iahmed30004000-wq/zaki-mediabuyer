@@ -2,6 +2,8 @@
  * T11 · D180, PR 3: rules, decisions and requests follow the header's country. A rule takes its country from its scope (`all` = «عام», `country:XX`, or its task's); an approval or a request takes it from its task; one with no task is not hidden;
  * what waits on a task with no country is in its own list; a rule of two countries is refused with a sentence; and a rule of `all` is never skipped at run time whatever country is chosen.
  */
+import { createElement as el } from "react";
+import { renderToStaticMarkup as render } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import("./helpers/fake-db").makeFakeDb> }));
@@ -14,10 +16,11 @@ vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
 vi.mock("@/lib/changes-view", () => ({ loadChanges: async () => [] }));
 vi.mock("@/server/orders", () => ({ closeLapsed: async () => undefined }));
 
-import { placementOf, splitByTask, splitRulesByCountry, type Placement } from "@/core/country-scope";
+import { countsInBadge, placementOf, splitByTask, splitRulesByCountry, type Placement } from "@/core/country-scope";
 import { PushSentenceRulesInput } from "@/core/lego-push";
 import { SCOPE_SENTENCE, rulesForTask, scopeApplies, validateRule, type RuleLike } from "@/core/sentence-rules";
-import { loadInbox, loadInboxDone, loadInboxLater } from "@/server/inbox";
+import { GeneralRulesFold } from "@/components/settings/general-rules-fold";
+import { countInbox, loadInbox, loadInboxDone, loadInboxLater } from "@/server/inbox";
 import { RuleBody } from "@/server/sentence-rules";
 
 const caller = { id: "u1", role: "OWNER", demo: false } as never;
@@ -94,6 +97,17 @@ describe("the decisions list", () => {
   it("what waits on a task with no country (or two) is in its own list, not under a country", async () => {
     expect(titles(await loadInbox(caller, { unplaced: true }))).toEqual(["قرار j-none", "قرار j-two"].sort());
   });
+  it("the red number: the header's country, plus what has no country, plus «عام» under every country; nothing of another country", async () => {
+    // pending: j-sy, j-jo, j-all, j-none, j-two, and one with no task = 6
+    expect(await countInbox(caller, "SY")).toBe(5); // j-sy + j-all + j-none + j-two + no task (not j-jo)
+    expect(await countInbox(caller, "JO")).toBe(5); // j-jo + the same four
+    expect(await countInbox(caller, "LB")).toBe(4); // no JO and no SY items: general + unplaced + no task
+    expect(await countInbox(caller, "all")).toBe(6); // under «عام» everything counts: it is the total
+    expect(countsInBadge(placementOf(["JO"]), "SY")).toBe(false);
+    expect(countsInBadge(placementOf(["all"]), "SY")).toBe(true);
+    expect(countsInBadge(placementOf([]), "SY")).toBe(true);
+    expect(countsInBadge(null, "SY")).toBe(true);
+  });
   it("the postponed ones follow the same country", async () => {
     expect(titles(await loadInboxLater(caller, { country: "JO" }))).toEqual(["قرار j-jo"]);
     expect(titles(await loadInboxLater(caller, {}))).toEqual(["قرار j-jo", "قرار j-sy"].sort());
@@ -103,5 +117,25 @@ describe("the decisions list", () => {
     await h.db.approval.create({ data: { title: "خلص الأردن", kind: "decision", status: "approved", source: "mcp", workflowKey: "j-jo", options: [], createdAt: new Date(), decidedAt: new Date() } });
     expect((await loadInboxDone(caller, { country: "SY" })).map((d) => d.title)).toEqual(["خلص سوريا"]);
     expect((await loadInboxDone(caller, {})).length).toBe(2);
+  });
+});
+
+describe("the «عام» rules under a country (T11 · D186)", () => {
+  const lines = [{ id: "a", sentence: "ممنوع الصرف فوق السقف", then: "وقّف الحملة", enabled: true }, { id: "b", sentence: "لازم موافقتي على حملة جديدة", then: null, enabled: false }];
+  it("are folded below the country's own rules, with their count in the title, and say if one is off", () => {
+    const html = render(el(GeneralRulesFold, { rules: lines }));
+    expect(html).toContain("<details");
+    expect(html).not.toContain("<details open");
+    expect(html).toContain("قواعد عامة بتنطبق كمان (2)");
+    expect(html).toContain("ممنوع الصرف فوق السقف");
+    expect(html).toContain("وإذا انكسرت: وقّف الحملة");
+    expect(html).toContain("مطفية");
+  });
+  it("show nothing when there are none", () => {
+    expect(render(el(GeneralRulesFold, { rules: [] }))).toBe("");
+  });
+  it("the country's own list does not hold them (they are below, not mixed in): only the country's and its tasks' rules are shown", () => {
+    const rules = [{ scope: "all" }, { scope: "country:SY" }, { scope: "j-sy" }];
+    expect(splitRulesByCountry(rules, places, "SY").shown.map((r) => r.scope)).toEqual(["country:SY", "j-sy"]);
   });
 });

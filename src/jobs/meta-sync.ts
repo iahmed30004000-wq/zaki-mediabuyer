@@ -37,6 +37,8 @@ export async function syncStructure(client: MetaClient) {
       update: { name: String(a.name), currency: String(a.currency), timezone: String(a.timezone_name), status: String(a.account_status), spendCapMeta: money(a.spend_cap) },
     });
     const byMetaCampaign = new Map<string, string>();
+    // T11 · D188: a market the owner confirmed stays while the name still says none (a name that says one wins)
+    const confirmed = new Map((await db.campaign.findMany({ where: { accountId: account.id, marketConfirmed: { not: null } }, select: { metaId: true, marketConfirmed: true } })).map((r) => [r.metaId, r.marketConfirmed]));
     for (const c of await readCampaigns(client, metaId)) {
       const name = String(c.name);
       const parsed = parseCampaignName(name);
@@ -46,7 +48,7 @@ export async function syncStructure(client: MetaClient) {
         name,
         status: String(c.effective_status),
         objective: (c.objective as string) ?? null,
-        parsedMarket: parsed?.market ?? null,
+        parsedMarket: parsed?.market ?? confirmed.get(String(c.id)) ?? null,
         productCode: parsed?.productCode ?? legacy?.code ?? null,
         parsedObjective: parsed?.objective ?? null,
         stage: parsed?.stage ?? null,

@@ -9,6 +9,7 @@ import { DEFAULT_COUNTRIES } from "@/core/places";
 import { isDemo } from "@/core/readiness";
 import { db } from "./db";
 import { loadPlaces } from "./places";
+import { getSetting } from "./settings";
 
 /** The choices of the switcher: the active countries (the defaults while the table says nothing), then «عام». */
 export async function countryChoices(): Promise<CountryOption[]> {
@@ -49,13 +50,15 @@ export async function jobPlacements(): Promise<Map<string, Placement>> {
  */
 export async function productHomeMarkets(): Promise<Map<string, string | null>> {
   if (isDemo(process.env)) return new Map();
-  const [econ, campaigns, orders] = await Promise.all([
+  const [econ, campaigns, orders, confirmed] = await Promise.all([
     db.productEconomics.findMany({ select: { productCode: true, market: true } }),
     db.campaign.findMany({ select: { productCode: true, parsedMarket: true, account: { select: { market: true } } } }),
     db.attributedOrder.groupBy({ by: ["productCode", "market"], where: { isFake: false }, _count: { _all: true } }),
+    // T11 · D188: a market the owner confirmed for a product nobody could place
+    getSetting("country.product_markets").catch(() => ({}) as Record<string, string>),
   ]);
   const seen = [...campaigns.map((c) => ({ code: c.productCode, market: campaignMarket(c.parsedMarket, c.account?.market) })), ...orders.map((o) => ({ code: o.productCode, market: o.market }))];
-  const pm = productMarkets(seen, new Map(econ.map((e) => [e.productCode, e.market])));
-  const codes = new Set<string>([...econ.map((e) => e.productCode), ...seen.flatMap((s) => (s.code ? [s.code] : []))]);
+  const pm = productMarkets(seen, new Map<string, string | null | undefined>([...econ.map((e) => [e.productCode, e.market] as [string, string]), ...Object.entries(confirmed)]));
+  const codes = new Set<string>([...econ.map((e) => e.productCode), ...Object.keys(confirmed), ...seen.flatMap((s) => (s.code ? [s.code] : []))]);
   return new Map([...codes].map((code) => [code, pm.homeOf(code)]));
 }

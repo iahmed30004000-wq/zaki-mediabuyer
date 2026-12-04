@@ -233,6 +233,8 @@ model Campaign {
   status          String
   objective       String?
   parsedMarket    String?
+  /// T11 · D188 — the market the owner confirmed (a suggestion from the name or the account) when neither says one; the sync writes it back to parsedMarket while the name still says none
+  marketConfirmed String?
   productCode     String?
   parsedObjective String?
   stage           String?
