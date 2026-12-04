@@ -7,26 +7,40 @@ export interface SettingsPage {
   title: string;
   /** one line under the title in the list */
   line: string;
+  /** T11 · D184: this page is «عام» — for every country at once, not for the one chosen in the header (connections, team, the Telegram topics, countries and stores) */
+  general?: true;
 }
 
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
-  { href: "/settings/connections", title: "الربط", line: "جاهزية الربط، ربط Claude والاستوديو، الكتابة على ميتا" },
-  { href: "/settings/team", title: "الفريق والصلاحيات", line: "الناس وأدوارهم، دليل الفريق، توكنات الوكلاء، مين بيقدر شو" },
+  { href: "/settings/connections", title: "الربط", line: "جاهزية الربط، ربط Claude والاستوديو، الكتابة على ميتا", general: true },
+  { href: "/settings/team", title: "الفريق والصلاحيات", line: "الناس وأدوارهم، دليل الفريق، توكنات الوكلاء، مين بيقدر شو", general: true },
   { href: "/rules", title: "القواعد", line: "السقوف، أسعار الصرف، مستوى كل حساب، أحكام الحملات، الأوامر السارية" },
   { href: "/settings/products", title: "المنتجات", line: "الأسعار والتكاليف ونقطة التعادل، الصفحات، صفحات الهبوط" },
-  { href: "/settings/notifications", title: "الإشعارات", line: "شو بيرنّ على جوالك وشو بالجرس، أجهزتك، وصاحي ونايم" },
+  { href: "/settings/notifications", title: "الإشعارات", line: "شو بيرنّ على جوالك وشو بالجرس، أجهزتك، وصاحي ونايم، وتوبيكات تيليجرام", general: true },
   { href: "/settings/look", title: "المظهر", line: "فاتح أو داكن" },
   { href: "/settings/advanced", title: "متقدّم", line: "التخصيص، الأتمتة والجدولة، الإدخال اليدوي، السجل، الدليل" },
 ];
 
 export const ADVANCED_PAGES: readonly SettingsPage[] = [
   { href: "/settings/advanced/customize", title: "التخصيص", line: "لوحات مهام الفريق، حقول بطاقاتها، المحذوفات" },
-  { href: "/settings/advanced/places", title: "البلدان والمتاجر", line: "البلدان اللي بنشتغل فيها، متجر كل بلد، وصفحة كل متجر" },
+  { href: "/settings/advanced/places", title: "البلدان والمتاجر", line: "البلدان اللي بنشتغل فيها، متجر كل بلد، وصفحة كل متجر", general: true },
   { href: "/settings/advanced/automation", title: "الأتمتة والجدولة", line: "n8n، تنفيذ الخطوات من الموقع، الجدولة" },
   { href: "/settings/advanced/manual", title: "الإدخال اليدوي", line: "لصق الأرقام، الاستيراد، التصدير" },
   { href: "/settings/advanced/log", title: "السجل", line: "مين عمل شو ومتى: ناس، قواعد، وكلاء، النظام" },
   { href: "/settings/advanced/guide", title: "الدليل", line: "الأماكن، الأسئلة اللي بتتكرر، وكل رقم من وين" },
 ];
+
+/**
+ * T11 · D184: the settings home in two groups. «عام» is what is for every country together (connections, team, the Telegram topics under the notifications, countries and stores): the country in the header changes nothing there.
+ * The rest follows its own thing (the rules follow the country, the products their market, the look is yours). Countries and stores live under «متقدّم» and are also listed in the general group, so there is no new place and no third level.
+ */
+export function settingsGroups(pages: readonly SettingsPage[] = SETTINGS_PAGES, advanced: readonly SettingsPage[] = ADVANCED_PAGES): { general: SettingsPage[]; rest: SettingsPage[] } {
+  const general = [...pages.filter((p) => p.general), ...advanced.filter((p) => p.general)];
+  return { general, rest: pages.filter((p) => !p.general) };
+}
+
+/** Is this settings address one that is «عام»? (what the strip under the header says on it) */
+export const isGeneralSettings = (path: string): boolean => [...SETTINGS_PAGES, ...ADVANCED_PAGES].some((p) => p.general && p.href === path.replace(/\/$/, ""));
 
 /** The title of any settings address, for the line under the header. */
 export function settingsTitle(path: string): string | null {
