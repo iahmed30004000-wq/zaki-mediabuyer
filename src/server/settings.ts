@@ -26,6 +26,8 @@ export const DEFAULT_SETTINGS = {
   "creative.upload_accounts": {} as Record<string, string>,
   /** v6 · P11 — product codes the last OMS pull found saying two different things (src/core/markets.ts) */
   "oms.product_conflicts": [] as ProductConflict[],
+  /** T11 · D188 — the market the owner confirmed for a product whose market nobody knew (a suggestion he pressed confirm on): product code → country code. Read by the country screens (videos) only */
+  "country.product_markets": {} as Record<string, string>,
   "truth.confirm_window_h": 24,
   "budget.split": { scale: 0.7, test: 0.2, new: 0.1 },
   "rules.loser_spend_x": 2,
