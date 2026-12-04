@@ -7,6 +7,7 @@ import { mergedLines, type MergedLine } from "@/core/job-map";
 import { runDays } from "@/core/week";
 import { cache } from "react";
 import { ammanKey } from "@/core/dates";
+import { GENERAL, placementOf, showsIn, type Placement } from "@/core/country-scope";
 import { collapseDayItems, type CollapsedLine } from "@/core/day-collapse";
 import { isDemo, missingGroups, integrationOf } from "@/core/readiness";
 import { assigneeOfExecutor, stepOrder, GraphSchema, SEED_WORKFLOWS, type NodeStates, type WfGraph } from "@/core/workflow";
@@ -59,6 +60,8 @@ interface JobRow {
   scheduleChangedAt?: Date | null;
   /** one of the site's own recipes (it runs itself: a failed run is run again, not asked of an agent) */
   recipe?: string | null;
+  /** T11 · D179 */
+  countries?: string[] | null;
   graph: unknown;
 }
 
@@ -80,20 +83,29 @@ const asJob = (j: JobRow, links?: ReadonlyMap<string, { linked: boolean }>): Vie
   since: iso(j.scheduleChangedAt && j.createdAt && j.scheduleChangedAt > j.createdAt ? j.scheduleChangedAt : (j.createdAt ?? j.scheduleChangedAt ?? null)),
   ...(runDays(j.week) ? { weekdays: runDays(j.week) } : {}),
   ...(j.recipe ? { recipe: j.recipe } : {}),
+  countries: j.countries ?? [],
   mode: modeOf(j.mode),
   ...(j.assigneeKey && links?.get(j.assigneeKey)?.linked === false && !j.recipe ? { agentLinked: false } : {}),
   graph: GraphSchema.safeParse(j.graph).data ?? EMPTY,
 });
 
 /** The jobs that are not put away or merged (the demo: the seeded ones, with numbers and no run). */
-export async function readJobs(): Promise<{ jobs: ViewJob[]; ids: Map<string, string>; demo: boolean }> {
+export async function readJobs(opts: { country?: string | null } = {}): Promise<{ jobs: ViewJob[]; ids: Map<string, string>; demo: boolean }> {
   if (isDemo(process.env)) {
     const jobs = SEED_WORKFLOWS.map((s, i) => ({ key: s.key, number: i + 1, name: s.name, domain: "ads" as JobDomain, kind: "recurring", schedule: s.schedule, scheduleText: null, runsAt: null, endsAt: null, enabled: true, graceMin: 15, assigneeKey: assigneeOfExecutor(s.executor), finishedAt: null, graph: s.graph }));
     return { jobs, ids: new Map(jobs.map((j) => [j.key, j.key])), demo: true };
   }
   const rows = await db.workflow.findMany({ where: { archivedAt: null, mergedInto: null }, orderBy: [{ number: "asc" }, { name: "asc" }] });
   const links = await loadAgentLinks(rows.filter((r) => r.enabled && !r.recipe && r.wake !== "site_run" && r.assigneeKey).map((r) => r.assigneeKey!)).catch(() => new Map());
-  return { jobs: rows.map((r) => asJob(r, links)), ids: new Map(rows.map((r) => [r.id, r.key])), demo: false };
+  const read = { jobs: rows.map((r) => asJob(r, links)), ids: new Map(rows.map((r) => [r.id, r.key])), demo: false };
+  return opts.country ? inCountry(read, opts.country) : read;
+}
+
+/** T11 · D179: only the jobs that belong under the chosen country (a country shows its own; «عام» only what is written «عام»; what is not placed has its own list). Filters what is SHOWN, never what runs. */
+export function inCountry<T extends { jobs: ViewJob[]; ids: Map<string, string> }>(read: T, choice: string): T {
+  const jobs = read.jobs.filter((j) => showsIn(placementOf(j.countries), choice));
+  const keep = new Set(jobs.map((j) => j.key));
+  return { ...read, jobs, ids: new Map([...read.ids].filter(([, key]) => keep.has(key))) };
 }
 
 interface RunRow {
@@ -153,18 +165,19 @@ export async function runsWhere(where: object, take: number, jobs: { ids: Map<st
  * The lanes of «هلق»: the live runs, the ones that stopped in the last 24 hours, the missed slots of today's working day and the runs that finished in it — one query for
  * the runs, one for the open requests, one for the people's tasks. `taskKeys` is the scope of the person looking (`taskKeysFor`: null = everybody's).
  */
-export async function loadNow(opts: { now?: Date; taskKeys?: string[] | null } = {}): Promise<NowData & { demo: boolean }> {
+export async function loadNow(opts: { now?: Date; taskKeys?: string[] | null; /** T11 · D179: only what belongs under this country (or «عام») */ country?: string | null } = {}): Promise<NowData & { demo: boolean }> {
   const now = opts.now ?? new Date();
   const bounds = workdayBounds(now);
   const names = await directoryNames().catch(() => ({}) as Names);
-  const jobs = await readJobs();
+  const jobs = await readJobs({ country: opts.country ?? null });
   if (jobs.demo) return { ...buildNow({ jobs: jobs.jobs, runs: [], tasks: [], names, now }), demo: true };
   const since = new Date(Math.min(now.getTime() - 24 * HOUR, bounds.from.getTime()));
   const [runs, tasks] = await Promise.all([
     runsWhere({ OR: [{ status: { in: ["queued", "running", "waiting"] } }, { startedAt: { gte: since } }, { scheduledFor: { gte: since } }] }, 800, jobs),
     db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, dueAt: { not: null, lt: bounds.to }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 100 }),
   ]);
-  return { ...buildNow({ jobs: jobs.jobs, runs, tasks: tasks.map(asTask), names, now }), demo: false };
+  const mine = tasks.map(asTask).filter((t) => !opts.country || showsIn(placementOf(t.countries), opts.country));
+  return { ...buildNow({ jobs: jobs.jobs, runs, tasks: mine, names, now }), demo: false };
 }
 
 /**
@@ -194,7 +207,7 @@ const homeTasksOf = cache(async (scope: string): Promise<HomeTasks> => {
 /** What the home needs from the tasks place: the stopped runs and what comes today. Read ONCE per request however many sections ask (`cache`). */
 export const loadHomeTasks = (taskKeys: string[] | null): Promise<HomeTasks> => homeTasksOf(taskKeys === null ? "*" : taskKeys.join(","));
 
-const asTask = (t: { id: string; title: string; assignee: string | null; status: string; dueAt: Date | null; priority: string }): ViewTask => ({ id: t.id, title: t.title, assignee: t.assignee, status: t.status, dueAt: iso(t.dueAt), priority: t.priority });
+const asTask = (t: { id: string; title: string; assignee: string | null; status: string; dueAt: Date | null; priority: string; countries?: string[] | null }): ViewTask => ({ id: t.id, title: t.title, assignee: t.assignee, status: t.status, dueAt: iso(t.dueAt), priority: t.priority, countries: t.countries ?? [] });
 
 // ───────────────────────────── «جدول اليوم» ─────────────────────────────
 
@@ -208,11 +221,11 @@ export interface DayBoardView extends DayBoardData {
 }
 
 /** The board of a working day (06:00 → 06:00): every moment of every job with its one word, then what was done in the same hours, the same line said once. */
-export async function dayBoard(day: string, opts: { now?: Date; who?: string | null; domain?: JobDomain | null } = {}): Promise<DayBoardView> {
+export async function dayBoard(day: string, opts: { now?: Date; who?: string | null; domain?: JobDomain | null; /** T11 · D179 */ country?: string | null } = {}): Promise<DayBoardView> {
   const now = opts.now ?? new Date();
   const bounds = workdayOf(day);
   const names = await directoryNames().catch(() => ({}) as Names);
-  const jobs = await readJobs();
+  const jobs = await readJobs({ country: opts.country ?? null });
   const filter = { who: opts.who ?? null, domain: opts.domain ?? null };
   const who = whoOptions(jobs.jobs, [], names);
   const today = workdayBounds(now).key;
@@ -243,13 +256,12 @@ export interface AllView {
   merged: MergedLine[];
 }
 
-export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: string | null; taskKeys?: string[] | null; duplicates?: number; /** T10 · D174: only the jobs that work in this country (a person's task has no country, so it is left out) */ country?: string | null } = {}): Promise<AllView> {
+export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: string | null; taskKeys?: string[] | null; duplicates?: number; /** T11 · D179: only what belongs under this country (or «عام» = what is written `all`); what is not placed is in `loadUnplaced` */ country?: string | null } = {}): Promise<AllView> {
   const now = opts.now ?? new Date();
   const names = await directoryNames().catch(() => ({}) as Names);
   const read = await readJobs();
-  // T10 · D174: the country filter — the jobs that name this country; a person's task has none, so it is not listed under a country
-  const inCountry = opts.country && !read.demo ? new Set((await db.workflow.findMany({ where: { countries: { has: opts.country } }, select: { key: true } })).map((w) => w.key)) : null;
-  const jobs = inCountry ? { ...read, jobs: read.jobs.filter((j) => inCountry.has(j.key)) } : read;
+  const choice = opts.country && !read.demo ? opts.country : null;
+  const jobs = choice ? inCountry(read, choice) : read;
   const last = new Map<string, Pick<ViewRun, "status" | "nodeStates">>();
   const newestAt = new Map<string, number>();
   let tasks: ViewTask[] = [];
@@ -265,12 +277,40 @@ export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: s
         last.set(key, { status: r.status, nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} });
       }
     }
-    const rows = inCountry ? [] : await db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 300 });
-    tasks = rows.map(asTask);
+    const rows = await db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 300 });
+    tasks = rows.map(asTask).filter((t) => !choice || showsIn(placementOf(t.countries), choice));
   }
   const groups = buildAll({ jobs: jobs.jobs, last, tasks, names, now, filter: { kind: opts.kind ?? null, who: opts.who ?? null } });
-  const merged = jobs.demo ? [] : mergedLines(await db.workflow.findMany({ select: { key: true, number: true, name: true, mergedInto: true } }));
+  const mergedRows = jobs.demo ? [] : await db.workflow.findMany({ select: { key: true, number: true, name: true, mergedInto: true, countries: true } });
+  // the lines are worked out over ALL the rows (a job merged into one of another country still says where it went); the choice only picks which lines show
+  const shownKeys = choice ? new Set(mergedRows.filter((m) => showsIn(placementOf(m.countries), choice)).map((m) => m.key)) : null;
+  const merged = mergedLines(mergedRows).filter((m) => !shownKeys || shownKeys.has(m.key));
   return { demo: jobs.demo, groups, who: whoOptions(jobs.jobs, tasks, names), duplicates: opts.duplicates ?? 0, total: jobs.jobs.length + tasks.length, merged };
+}
+
+/** One thing that waits for a country: a job (its key) or a person's task (its id), and why («فاضية» / «مكتوب إلها أكتر من بلد»). Never placed by a guess. */
+export interface UnplacedRow {
+  type: "job" | "task";
+  key: string;
+  number: number | null;
+  name: string;
+  /** what is written now (codes), as it is */
+  countries: string[];
+  why: "empty" | "many";
+  who: string;
+}
+
+/** «بدها تحديد بلد»: every job and every open person's task whose countries are empty or name two or more. Read-only: the owner places them one by one or all at once. */
+export async function loadUnplaced(opts: { taskKeys?: string[] | null } = {}): Promise<UnplacedRow[]> {
+  const read = await readJobs();
+  if (read.demo) return [];
+  const names = await directoryNames().catch(() => ({}) as Names);
+  const out: UnplacedRow[] = [];
+  const consider = (p: Placement, row: Omit<UnplacedRow, "why">) => void (p.kind === "unset" ? out.push({ ...row, why: p.why }) : undefined);
+  for (const j of read.jobs) consider(placementOf(j.countries), { type: "job", key: j.key, number: j.number, name: j.name, countries: j.countries ?? [], who: j.assigneeKey ? (names[j.assigneeKey] ?? j.assigneeKey) : "—" });
+  const rows = await db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 300 });
+  for (const t of rows.map(asTask)) consider(placementOf(t.countries), { type: "task", key: t.id, number: null, name: t.title, countries: t.countries ?? [], who: t.assignee ? (names[t.assignee] ?? t.assignee) : "—" });
+  return out;
 }
 
 // ───────────────────────────── «النتائج» ─────────────────────────────
@@ -284,11 +324,12 @@ export interface ResultsView {
 }
 
 /** The results, newest first. A run that said nothing (an empty report) is not listed — it is counted in one line at the end; the same result twice in a row is one line with a count. */
-export async function loadResults(opts: { limit?: number; jobKey?: string; domain?: "ads" | "ops"; day?: string } = {}): Promise<ResultsView> {
+export async function loadResults(opts: { limit?: number; jobKey?: string; domain?: "ads" | "ops"; day?: string; /** T11 · D179: only the results of the jobs under this country; the periodic reports (morning · weekly · monthly) belong to no job, so they show under «عام» only */ country?: string | null } = {}): Promise<ResultsView> {
   if (isDemo(process.env)) return { demo: true, rows: [], hidden: 0, hiddenWhy: null };
-  const all = await loadReports({ limit: opts.limit ?? 60, base: "/tasks/results", ...(opts.jobKey ? { jobKey: opts.jobKey } : {}), ...(opts.domain ? { domain: opts.domain } : {}), ...(opts.day ? { day: opts.day } : {}) });
+  const keys = opts.country ? (await readJobs({ country: opts.country })).jobs.map((j) => j.key) : null;
+  const all = await loadReports({ limit: opts.limit ?? 60, base: "/tasks/results", ...(opts.jobKey ? { jobKey: opts.jobKey } : {}), ...(opts.domain ? { domain: opts.domain } : {}), ...(opts.day ? { day: opts.day } : {}), ...(keys ? { jobKeys: keys, periodic: opts.country === GENERAL } : {}) });
   const shown = all.filter((r) => !r.empty);
-  const emptyPeriodic = opts.jobKey || opts.domain || opts.day ? 0 : await db.report.count({ where: { kind: { in: ["morning", "weekly", "monthly"] }, empty: true } });
+  const emptyPeriodic = opts.jobKey || opts.domain || opts.day || (opts.country && opts.country !== GENERAL) ? 0 : await db.report.count({ where: { kind: { in: ["morning", "weekly", "monthly"] }, empty: true } });
   const hidden = all.length - shown.length + emptyPeriodic;
   // the same job saying the same thing twice in a row is ONE line with a count (the list is newest first)
   const rows: (ReportRow & { count: number })[] = [];

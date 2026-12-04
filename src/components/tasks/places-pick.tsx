@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { GENERAL, GENERAL_WORDS, placementOf } from "@/core/country-scope";
 import type { CountryRow, PageRow, StoreRow } from "@/core/places";
 import { callJson } from "@/lib/call";
 
@@ -25,17 +26,20 @@ const API = "/api/workflow/";
 export function PlacesPick({ jobKey, countries, storeKey, pageKeys, book }: PlacesPickProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const [cs, setCs] = useState(countries);
+  // T11 · D179: ONE country or «عام». A task written with two countries (or none) starts on «بدها تحديد بلد» and keeps what it says until the owner picks
+  const written = placementOf(countries);
+  const [country, setCountry] = useState(written.kind === "country" ? written.key : written.kind === "general" ? GENERAL : "");
   const [store, setStore] = useState(storeKey ?? "");
   const [pages, setPages] = useState(pageKeys);
   const [busy, setBusy] = useState(false);
   const toggle = (list: string[], k: string) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
-  const shown = book.countries.filter((c) => c.active || cs.includes(c.key));
-  const dirty = JSON.stringify([...cs].sort()) !== JSON.stringify([...countries].sort()) || store !== (storeKey ?? "") || JSON.stringify([...pages].sort()) !== JSON.stringify([...pageKeys].sort());
+  const shown = book.countries.filter((c) => c.active || c.key === country);
+  const countryDirty = country !== (written.kind === "country" ? written.key : written.kind === "general" ? GENERAL : "");
+  const dirty = countryDirty || store !== (storeKey ?? "") || JSON.stringify([...pages].sort()) !== JSON.stringify([...pageKeys].sort());
 
   async function save() {
     setBusy(true);
-    const r = await callJson(API + encodeURIComponent(jobKey), { method: "PATCH", body: { countries: cs, storeKey: store || null, pageKeys: pages } });
+    const r = await callJson(API + encodeURIComponent(jobKey), { method: "PATCH", body: { ...(countryDirty && country ? { countries: [country] } : {}), storeKey: store || null, pageKeys: pages } });
     setBusy(false);
     if (!r.ok) return toast(r.error ?? "صار خطأ", "error");
     toast("انحفظ", "success");
@@ -45,14 +49,17 @@ export function PlacesPick({ jobKey, countries, storeKey, pageKeys, book }: Plac
   return (
     <div className="space-y-3 rounded-card border border-border bg-surface-1 p-4">
       <h3 className="font-display text-base font-extrabold text-fg">وين بتشتغل</h3>
-      <fieldset className="space-y-1">
-        <legend className="text-base font-semibold text-fg">البلدان</legend>
-        <div className="flex flex-wrap gap-x-4">
+      <Field label="البلد">
+        <Select value={country} onChange={(e) => setCountry(e.target.value)}>
+          {written.kind === "unset" ? <option value="">{written.why === "many" ? "مكتوب إلها أكتر من بلد — اختار واحد" : "بدها تحديد بلد"}</option> : null}
           {shown.map((c) => (
-            <Checkbox key={c.key} label={c.nameAr} checked={cs.includes(c.key)} onChange={() => setCs(toggle(cs, c.key))} />
+            <option key={c.key} value={c.key}>
+              {c.nameAr}
+            </option>
           ))}
-        </div>
-      </fieldset>
+          <option value={GENERAL}>{GENERAL_WORDS}</option>
+        </Select>
+      </Field>
       <Field label="المتجر">
         <Select value={store} onChange={(e) => setStore(e.target.value)}>
           <option value="">بلا متجر</option>

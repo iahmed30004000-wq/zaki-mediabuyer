@@ -42,7 +42,7 @@ export function runReportIsEmpty(r: { summary: string | null; report: string | n
 }
 
 /** Newest first. `jobKey` keeps one job's runs; `day` (an Amman calendar key) keeps one day. A demo site has none. `base` is the address the rows link under (the new place or the old one). */
-export async function loadReports(opts: { limit?: number; jobKey?: string; domain?: "ads" | "ops"; day?: string; base?: string } = {}): Promise<ReportRow[]> {
+export async function loadReports(opts: { limit?: number; jobKey?: string; domain?: "ads" | "ops"; day?: string; base?: string; /** T11 · D179: only the runs of these jobs (a country's jobs) */ jobKeys?: readonly string[]; /** T11: false leaves out the periodic reports (they belong to no job, so no country) */ periodic?: boolean } = {}): Promise<ReportRow[]> {
   if (isDemo(process.env)) return [];
   const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
   const range = opts.day ? dayBounds(opts.day) : null;
@@ -51,14 +51,14 @@ export async function loadReports(opts: { limit?: number; jobKey?: string; domai
     db.workflowRun.findMany({
       where: {
         OR: [{ summary: { not: null } }, { report: { not: null } }],
-        ...(opts.jobKey || opts.domain ? { workflow: { ...(opts.jobKey ? { key: opts.jobKey } : {}), ...(opts.domain ? { domain: opts.domain } : {}) } } : {}),
+        ...(opts.jobKey || opts.domain || opts.jobKeys ? { workflow: { ...(opts.jobKey ? { key: opts.jobKey } : opts.jobKeys ? { key: { in: [...opts.jobKeys] } } : {}), ...(opts.domain ? { domain: opts.domain } : {}) } } : {}),
         ...(when ? { startedAt: when } : {}),
       },
       include: { workflow: { select: { key: true, name: true, number: true, domain: true } } },
       orderBy: { startedAt: "desc" },
       take: limit,
     }),
-    opts.jobKey || opts.domain ? Promise.resolve([]) : // U-07: only the reports for people (morning · weekly · monthly), and not an empty one — plan · attribution · analysis are the code's data, not something to read
+    opts.jobKey || opts.domain || opts.periodic === false ? Promise.resolve([]) : // U-07: only the reports for people (morning · weekly · monthly), and not an empty one — plan · attribution · analysis are the code's data, not something to read
     db.report.findMany({ where: { kind: { in: ["morning", "weekly", "monthly"] }, empty: false, ...(opts.day ? { forDate: new Date(`${opts.day}T00:00:00Z`) } : {}) }, orderBy: { forDate: "desc" }, take: limit }),
   ]);
   const rows: ReportRow[] = [

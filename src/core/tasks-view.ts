@@ -41,6 +41,8 @@ export interface ViewJob {
   agentLinked?: boolean;
   /** one of the site's own recipes: nobody in the queue could resume it, so a stopped run is run again */
   recipe?: string | null;
+  /** T11 · D179: the one country (or `all`) the job is for; empty = not placed yet. It filters what is SHOWN, never what runs. */
+  countries?: string[];
   graph: Pick<WfGraph, "nodes" | "edges">;
 }
 
@@ -70,6 +72,8 @@ export interface ViewTask {
   status: string;
   dueAt: string | null;
   priority: string;
+  /** T11 · D179: the one country (or `all`) the task is for; empty = not placed yet */
+  countries?: string[];
 }
 
 export type Names = Readonly<Record<string, string>>;

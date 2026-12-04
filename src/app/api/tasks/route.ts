@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
+import { selectedCountry } from "@/server/country";
 import { getValues } from "@/server/customize";
 import { taskKeysFor } from "@/server/directory";
 import { TaskCreateInput, TaskRefused, createTask, listTasks, quickAddTask } from "@/server/tasks";
@@ -31,11 +32,13 @@ export async function POST(req: Request) {
     // with no account to write for (sign-in switched off) nothing is saved
     if (caller.demo) return NextResponse.json({ ok: true, demo: true });
     try {
+      // T11 · D179: a task made on the site belongs to the country the person is looking at (the header's choice), so it never vanishes from the screen it was made on
+      const here = await selectedCountry();
       const quick = Quick.safeParse(body);
-      if (quick.success) return NextResponse.json({ ok: true, task: await quickAddTask(quick.data.text, actor, { board: quick.data.board }) }, { status: 201 });
+      if (quick.success) return NextResponse.json({ ok: true, task: await quickAddTask(quick.data.text, actor, { board: quick.data.board, country: here }) }, { status: 201 });
       const full = TaskCreateInput.safeParse(body);
       if (!full.success) throw new HttpError(400, "طلب غير مفهوم");
-      return NextResponse.json({ ok: true, task: await createTask(full.data, actor, "ui") }, { status: 201 });
+      return NextResponse.json({ ok: true, task: await createTask({ ...full.data, country: full.data.country ?? here }, actor, "ui") }, { status: 201 });
     } catch (e) {
       if (e instanceof TaskRefused) throw new HttpError(400, e.message);
       throw e;

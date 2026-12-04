@@ -5,6 +5,7 @@
  * Nothing here touches the campaign numbers or the translation of a market: `MARKETS` stays the default seed, and a country the owner adds is data, not code. No store id, name or key is written in the repo.
  */
 import { z } from "zod";
+import { GENERAL, GENERAL_WORDS, singleCountryRefusal } from "./country-scope";
 import { MARKET_CURRENCY, normalizeCurrency } from "./currency";
 import { MARKETS, MARKET_AR } from "./naming";
 
@@ -97,7 +98,7 @@ export function storeRefusal(s: Pick<StoreRow, "countryKey">, countries: readonl
 export const storeCurrency = (s: { currency?: string | null; countryKey: string }, countries: readonly CountryRow[]): string | null => s.currency || countries.find((c) => c.key === s.countryKey)?.currency || null;
 
 /** The name of a country as the owner knows it («سوريا»); a code the site does not know is written as it came. */
-export const countryName = (key: string, countries: readonly CountryRow[]): string => countries.find((c) => c.key === key)?.nameAr ?? key;
+export const countryName = (key: string, countries: readonly CountryRow[]): string => (key === GENERAL ? GENERAL_WORDS : (countries.find((c) => c.key === key)?.nameAr ?? key));
 
 /** «سوريا · متجر الاسم»: what a badge says. Nothing is written for a task that names neither (the badge is not shown). */
 export function placeWords(p: { countries?: readonly string[] | null; storeKey?: string | null }, book: { countries: readonly CountryRow[]; stores: readonly StoreRow[] }): string | null {
@@ -139,18 +140,22 @@ export interface PlacesCheck {
 export function checkPlaces(input: PlacesIn, book: PlacesBook): PlacesCheck {
   const issues: PlacesCheck["issues"] = [];
   const problem = (field: PlaceField, text: string, also?: PlaceField) => void issues.push({ field, text, ...(also ? { also } : {}) });
-  const countries = input.countries ? [...new Set(input.countries.map((c) => c.trim().toUpperCase()).filter(Boolean))] : undefined;
+  // T11 · D179: «عام» is written `all` (any case); a task or a rule belongs to ONE country or to «عام», never two
+  const countries = input.countries ? [...new Set(input.countries.map((c) => c.trim().toUpperCase()).filter(Boolean).map((c) => (c === "ALL" ? GENERAL : c)))] : undefined;
   const pageKeys = input.pageKeys ? [...new Set(input.pageKeys.map((p) => p.trim()).filter(Boolean))] : undefined;
   const storeKey = input.storeKey === undefined ? undefined : input.storeKey === null || input.storeKey.trim() === "" ? null : input.storeKey.trim().toLowerCase();
   if (countries && countries.length > MAX_PLACES_PER_TASK) problem("countries", `البلدان كتيرة (الحد ${MAX_PLACES_PER_TASK})`);
   if (pageKeys && pageKeys.length > MAX_PLACES_PER_TASK * 3) problem("pages", `الصفحات كتيرة (الحد ${MAX_PLACES_PER_TASK * 3})`);
+  const oneOnly = singleCountryRefusal(countries);
+  if (oneOnly) problem("countries", oneOnly);
   for (const c of countries ?? []) {
+    if (c === GENERAL) continue;
     if (!COUNTRY_KEY_RE.test(c)) problem("countries", `رمز البلد «${c}» لازم حرفين إنجليزي مثل JO`);
     else if (!book.countries.some((x) => x.key === c)) problem("countries", `ناقص: البلد «${c}» — ضيفه من الإعدادات ← متقدّم ← البلدان والمتاجر`);
   }
   const store = storeKey ? book.stores.find((s) => s.key === storeKey) : undefined;
   if (storeKey && !store) problem("store", `ناقص: المتجر «${storeKey}» — ضيفه من الإعدادات ← متقدّم ← البلدان والمتاجر`);
-  if (store && countries?.length && !countries.includes(store.countryKey)) problem("store", `المتجر «${store.name}» من بلد «${countryName(store.countryKey, book.countries)}» وهاد مش بين بلدان المهمة`, "countries");
+  if (store && countries?.length && !countries.includes(GENERAL) && !countries.includes(store.countryKey)) problem("store", `المتجر «${store.name}» من بلد «${countryName(store.countryKey, book.countries)}» وهاد مش بين بلدان المهمة`, "countries");
   for (const p of pageKeys ?? []) {
     const page = book.pages.find((x) => x.metaId === p);
     if (!page) problem("pages", `ناقص: الصفحة «${p}» مش موجودة — بتنضاف من ربط ميتا أو من الإعدادات ← المنتجات`);

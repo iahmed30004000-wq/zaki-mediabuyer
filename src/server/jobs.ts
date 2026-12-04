@@ -87,7 +87,7 @@ const JobIn = z
     /** T10 · D169 — the sheet of the task: its rules in full, its minutes, and the Telegram topic its results go to. `null` takes it off */
     rules: z.string().trim().min(1).max(MAX_JOB_RULES).nullable().optional().describe("قواعد المهمة وشروطها بنصها الكامل (≤8000)"),
     expected_min: StepMinSchema.nullable().optional().describe("المدة المتوقعة للمهمة كلها بالدقايق"),
-    countries: z.array(z.string().trim().min(2).max(8)).max(MAX_PLACES_PER_TASK).optional().describe("البلدان اللي المهمة إلها (رموز مثل SY JO من إعدادات البلدان والمتاجر)؛ [] بتشيلها"),
+    countries: z.array(z.string().trim().min(2).max(8)).max(MAX_PLACES_PER_TASK).optional().describe("بلد المهمة: بلد واحد بس (رمز مثل SY من إعدادات البلدان والمتاجر) أو [\"all\"] لـ«عام»؛ بلدين بينرفضوا؛ [] بتشيله وبترجع المهمة لـ«بدها تحديد بلد»"),
     store: z.string().trim().min(1).max(40).nullable().optional().describe("مفتاح المتجر (من إعدادات البلدان والمتاجر)؛ null بيشيله"),
     pages: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional().describe("رقم الصفحات من ميتا اللي المهمة بتستعملها (لازم تكون موجودة)؛ [] بتشيلها"),
     result_topic: z.string().trim().min(1).max(60).nullable().optional().describe("اسم التوبيك (من سجل إعدادات تيليجرام) اللي نتيجة المهمة بتروح له؛ اسم مش بالسجل بينرفض هو بس"),
