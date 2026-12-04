@@ -8,7 +8,7 @@ import { can } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
 import { selectedCountry } from "@/server/country";
 import { listGoals } from "@/server/goals";
-import { countInbox, loadInbox } from "@/server/inbox";
+import { officeDecisions } from "@/server/inbox";
 import { loadOffice } from "@/server/office";
 import { loadWorldSnapshot } from "@/server/world-snapshot";
 import { readEngineManifest } from "@/server/world-engine";
@@ -27,11 +27,12 @@ const DECISIONS_READ = 24;
 export default async function OfficePage() {
   await requirePage("work.view");
   const me = await currentCaller();
-  const [office, decisions, decisionCount, goals] = await Promise.all([
+  // T11 · D190: the office reads the same rule as the red number: the header's country, what has no country, and «عام» (under «عام» everything)
+  const country = await selectedCountry();
+  const [office, door, goals] = await Promise.all([
     loadOffice(),
-    me ? loadInbox(me, { limit: DECISIONS_READ }).catch(() => []) : Promise.resolve([]),
-    me ? countInbox(me).catch(() => 0) : Promise.resolve(0),
-    selectedCountry().then((country) => listGoals({ country })).catch(() => []),
+    me ? officeDecisions(me, country, DECISIONS_READ).catch(() => ({ items: [], count: 0 })) : Promise.resolve({ items: [], count: 0 }),
+    listGoals({ country }).catch(() => []),
   ]);
   const owner = !!me && !me.demo && can(me.role, "owner_only");
   const world = await loadWorldSnapshot(new Date(), office).catch(() => null);
@@ -40,7 +41,7 @@ export default async function OfficePage() {
   return (
     <LegoRoot>
       <LiveRefresh />
-      <OfficeLive initial={office} world={world} items={decisions} decisionCount={decisionCount} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} poster={poster} engine={world ? readEngineManifest() : null} />
+      <OfficeLive initial={office} world={world} items={door.items} decisionCount={door.count} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} poster={poster} engine={world ? readEngineManifest() : null} />
     </LegoRoot>
   );
 }
