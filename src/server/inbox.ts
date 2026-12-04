@@ -8,7 +8,7 @@ import { isDemo } from "@/core/readiness";
 import { trialSentence } from "@/core/reached-meta";
 import { can } from "@/core/roles";
 import { loadChanges, type ChangeView } from "@/lib/changes-view";
-import { splitByTask, type Placement } from "@/core/country-scope";
+import { countsInBadge, splitByTask, type Placement } from "@/core/country-scope";
 import type { Caller } from "./auth";
 import { jobPlacements } from "./country";
 import { db } from "./db";
@@ -160,10 +160,15 @@ export async function getInboxItem(caller: Caller, id: string): Promise<InboxLoo
   return { state: "missing", item: null };
 }
 
-/** The red number beside «بانتظارك»: cheap (counts, no rows), the same conditions as `loadInbox`. */
-export async function countInbox(caller?: Caller | null): Promise<number> {
+/** The red number beside «بانتظارك»: cheap (counts, no rows), the same conditions as `loadInbox`; with a country it reads the rows to place each one. */
+export async function countInbox(caller?: Caller | null, country?: string | null): Promise<number> {
   try {
     if (caller && !can(caller.role, "inbox.view")) return 0;
+    // T11 · D185: under a country the number is that country's, plus everything that has no country (so nothing is hidden), plus what is «عام»; the exact rows are read, the same as the list
+    if (caller && country) {
+      const places = await jobPlacements();
+      return (await loadInbox(caller)).filter((i) => countsInBadge(i.from?.jobKey ? (places.get(i.from.jobKey) ?? ({ kind: "unset", why: "empty" } as const)) : null, country)).length;
+    }
     // a role that sees only some areas gets the exact count of what it sees (the cheap count below is for the ones that see all three)
     if (caller && !(can(caller.role, "ads.view") && can(caller.role, "ops.view") && can(caller.role, "work.view"))) return (await loadInbox(caller)).length;
     if (demo()) return (await loadChanges()).filter((c) => c.state === "pending_approval").length;

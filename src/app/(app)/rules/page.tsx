@@ -30,6 +30,8 @@ import { loadPlaces } from "@/server/places";
 import { countryScopeJobs } from "@/core/places";
 import { GENERAL, placementOf, showsIn, splitRulesByCountry } from "@/core/country-scope";
 import { CountryStrip } from "@/components/tasks/country-strip";
+import { GeneralRulesFold } from "@/components/settings/general-rules-fold";
+import { renderRule } from "@/core/sentence-rules";
 import { selectedCountry } from "@/server/country";
 
 export const metadata = { title: "القواعد" };
@@ -118,6 +120,9 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
         }
       : {}),
   });
+  // T11 · D186: under a country its own rules come first; the «عام» rules apply there too, so they sit below it, folded
+  const pctx = pieceContext(catalog, Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)])));
+  const generalHere = choice === GENERAL ? [] : sentences.filter((r) => r.scope === GENERAL).map((r) => ({ id: r.id, sentence: renderRule(r.kind, r.segs, pctx), then: r.then, enabled: r.enabled }));
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
     <div className="space-y-6">
@@ -128,7 +133,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
           rules={split.shown}
           defaultScope={choice === GENERAL ? "all" : `country:${choice}`}
           jobs={[...tasksHere.map((t) => ({ key: t.key, name: t.name })), ...countryScopes]}
-          ctx={pieceContext(catalog, Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)])))}
+          ctx={pctx}
           actors={catalog.actors.map((a) => ({
             key: a.key,
             name: a.name,
@@ -139,6 +144,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
           <GoalStrip goals={goals} />
         </LegoRulesScreen>
       </LegoRoot>
+      <GeneralRulesFold rules={generalHere} />
 
       <h2 className="font-display text-xl font-extrabold">السقوف والأحكام والأوامر</h2>
       <RuleCard id="money" title="السقوف وتوزيع الميزانية" summary="ولا دولار فوق السقف، ولا حملة جديدة بلا سقف معروف">
