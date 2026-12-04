@@ -46,7 +46,7 @@ export default async function TasksAllPage({ searchParams: searchParamsP }: { se
   const live = !isDemo(process.env);
   const [pairs, neverRun] = owner && live ? await Promise.all([listDuplicates(), listNeverRun()]) : [[], []];
   const view = await loadAll({ kind, who, taskKeys: keys, duplicates: pairs.length, country });
-  const unplaced: UnplacedItem[] | null = sp.unplaced ? (await loadUnplaced({ taskKeys: keys })).map((u) => ({ type: u.type, key: u.key, number: u.number, name: u.name, written: u.countries.map((c) => countryName(c, places?.countries ?? [])).join(" + "), why: u.why, who: u.who })) : null;
+  const unplaced: UnplacedItem[] | null = sp.unplaced ? (await loadUnplaced({ taskKeys: keys })).map((u) => ({ type: u.type, key: u.key, number: u.number, name: u.name, written: u.countries.map((c) => countryName(c, places?.countries ?? [])).join(" + "), why: u.why, who: u.who, countries: u.countries })) : null;
   const href = (next: { kind?: AllKind | null; who?: string | null }) => {
     const k = next.kind === undefined ? kind : next.kind;
     const w = next.who === undefined ? who : next.who;

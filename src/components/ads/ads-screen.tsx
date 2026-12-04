@@ -1,7 +1,9 @@
 import { AdsView } from "@/components/ads/ads-view";
 import { SpendSourceLine } from "@/components/ads/spend-source-note";
 import { FxNotice } from "@/components/numbers/fx-notice";
-import { selectedMarket } from "@/server/country";
+import { countryChoices, selectedMarket } from "@/server/country";
+import { suggestForCampaigns } from "@/server/market-confirm";
+import { can } from "@/core/roles";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { NoMarketList, noMarketWords } from "@/components/ads/no-market-list";
 import { isMarket } from "@/core/markets";
@@ -65,7 +67,11 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
   };
 
   const here = tab === "tests" ? "/ads/tests" : "/dashboard?tab=ads";
-  if (searchParams.unplaced === "1") return <NoMarketList names={noMarket.map((r) => r.name)} back={here} />;
+  if (searchParams.unplaced === "1") {
+    // T11 · D188: each campaign with what the site suggests for it; the owner confirms (nothing is written before)
+    const [items, options] = await Promise.all([suggestForCampaigns(noMarket.map((r) => r.id)), countryChoices()]);
+    return <NoMarketList items={items} options={options} canConfirm={!!caller && !caller.demo && can(caller.role, "owner_only")} back={here} />;
+  }
   return (
     <div className="space-y-4">
       {market ? <CountryStrip count={noMarket.length} text={noMarketWords} href={`${here}${here.includes("?") ? "&" : "?"}unplaced=1`} /> : null}
