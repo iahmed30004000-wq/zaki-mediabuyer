@@ -7,6 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { executorOf } from "@/core/executors";
 import { z } from "zod";
+import { PROOF_RULE, missingProofIds } from "@/server/proof-rule";
 import { Prisma, type Workflow, type WorkflowRun } from "@prisma/client";
 import { nextRuns, isValidCron } from "@/core/cron";
 import { readWeek, runDays, weekdayOf, WeekSchema, type Week } from "@/core/week";
@@ -105,7 +106,7 @@ export const LogRunInput = z
     report: z.string().trim().max(6000).optional().describe("نص التقرير الكامل للتشغيل (لحد 6000 حرف) — بيظهر بصفحة التقرير"),
     metrics: z.record(z.string(), z.union([z.number().finite(), z.string().max(80)])).optional().describe("أرقام التشغيل {الاسم: القيمة} (حتى 30)"),
     artifacts: z.array(z.object({ label: z.string().trim().min(1).max(80), url: z.string().trim().max(300).regex(/^https:\/\//i, "الرابط لازم يبدأ بـ https://").optional(), text: z.string().trim().max(500).optional() }).strict()).max(10).optional(),
-    node: NodeUpdate.optional().describe("حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error, proof}"),
+    node: NodeUpdate.optional().describe("حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error, proof}. " + PROOF_RULE),
     nodes: z.array(NodeUpdate).max(40).optional().describe("حالة عدّة خطوات مرة وحدة"),
     create_if_missing: z.boolean().optional().describe("أنشئ الورك فلو إذا المفتاح جديد (حروف صغيرة وشرطات)"),
     run_id: z.string().trim().min(1).max(40).optional().describe("معرّف التشغيل عند الموقع (id، مش ref) — بيحلّ محلّ ref لتشغيل قديم ما بتعرف الـref تبعه"),
@@ -135,6 +136,8 @@ export interface LogRunResult {
   stop: boolean;
   /** when the owner last changed a standing order (the agent re-reads its orders when this is newer than what it knows) */
   orders_changed_at: string | null;
+  /** D214: the steps of this call reported done with neither a proof nor a note — the record is kept, the agent is asked to send them again with a proof */
+  missing_proof: string[];
 }
 
 /**
@@ -251,6 +254,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
     created: out.created,
     ...answerExtras(out.currentGraph, out.stop),
     orders_changed_at: out.ordersAt?.toISOString() ?? null,
+    missing_proof: missingProofIds(updates, (out.run.nodeStates as unknown as NodeStates) ?? {}),
   };
 }
 

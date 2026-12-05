@@ -572,7 +572,7 @@
       {
         "name": "log_run",
         "title": "سجّل تشغيل",
-        "description": "سجّل تشغيل مهمة (مفتاح الورك فلو). ref ثابت لكل تشغيل لازم (بلاه بينرفض). بأول البدء ابعت status=running مع ref وscheduled_for (موعد التشغيل)، وبعدين حدّث الخطوات (node/nodes: بأول كل خطوة running وبآخرها done أو failed مع error) وبالآخر ok أو failed مع summary سطر وحد وأرقام. تشغيل طويل: heartbeat=true كل 20 دقيقة. تشغيل خلص ما بينفتح من جديد. تشغيل قديم عالق (بانتظار حدا · انقطع · فاتت): ابعت close=true مع run_id (الـid من الموقع، بدل ref) فبيصير «انتخطّت» بلا ما تكمّل الخطوات. الجواب بيقلك: enabled=false (المالك طفّا المهمة) · disabled_steps (خطوات طفّاها المالك: تخطّاها) · stop=true (المالك لغى التشغيل) — وقتها وقّف.",
+        "description": "سجّل تشغيل مهمة (مفتاح الورك فلو). ref ثابت لكل تشغيل لازم (بلاه بينرفض). بأول البدء ابعت status=running مع ref وscheduled_for (موعد التشغيل)، وبعدين حدّث الخطوات (node/nodes: بأول كل خطوة running وبآخرها done مع proof أو failed مع error) وبالآخر ok أو failed مع summary سطر وحد وأرقام. تشغيل طويل: heartbeat=true كل 20 دقيقة. تشغيل خلص ما بينفتح من جديد. تشغيل قديم عالق (بانتظار حدا · انقطع · فاتت): ابعت close=true مع run_id (الـid من الموقع، بدل ref) فبيصير «انتخطّت» بلا ما تكمّل الخطوات. الجواب بيقلك: enabled=false (المالك طفّا المهمة) · disabled_steps (خطوات طفّاها المالك: تخطّاها) · stop=true (المالك لغى التشغيل) — وقتها وقّف. كل خطوة done لازم معها proof (رابط أو رقم أو عدد، ≤300 حرف، بلا بيانات زبون) — بلاها بتضل رمادي «ما وصل تأكيد». الجواب فيه missing_proof (الخطوات اللي إجت done بلا proof ولا note): ابعتها مرة تانية مع proof — التسجيل نفسه ما بينرفض.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -719,7 +719,7 @@
                 "status"
               ],
               "additionalProperties": false,
-              "description": "حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error, proof}"
+              "description": "حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error, proof}. كل خطوة done لازم معها proof (رابط أو رقم أو عدد، ≤300 حرف، بلا بيانات زبون) — بلاها بتضل رمادي «ما وصل تأكيد»."
             },
             "nodes": {
               "type": "array",

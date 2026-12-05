@@ -353,7 +353,7 @@ describe("pieces in push_jobs and get_jobs", () => {
     expect(piece.instruction).toContain("المطلوب: اقرا ورقة الحجوزات من الشيت");
     expect(piece.instruction).toContain("«الشيت»");
     expect(piece.instruction).toContain("اسم زبون");
-    expect(plain).toMatchObject({ id: "plain", piece: null, slots: null, sentence: "خطوة قديمة", instruction: "خطوة قديمة" });
+    expect(plain).toMatchObject({ id: "plain", piece: null, slots: null, sentence: "خطوة قديمة", instruction: "خطوة قديمة\nلما تخلص: log_run node done مع proof." });
   });
 });
 

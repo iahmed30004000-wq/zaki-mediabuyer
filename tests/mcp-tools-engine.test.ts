@@ -21,6 +21,8 @@ vi.mock("@/adapters/telegram", () => ({ sendTelegram: async () => undefined, tel
 vi.mock("@/server/settings", () => ({ getSetting: async (key: string) => (key === "owner.wake_kinds" ? [] : { mode: "awake", schedule: { enabled: false, awake: "10:00", asleep: "23:00" }, switch: "manual" }) }));
 
 import { SERVER_INSTRUCTIONS, TOOLS, type McpCtx } from "@/server/mcp/tools";
+import { PROOF_RULE, STEP_PROOF_LINE } from "@/server/proof-rule";
+import { LogRunInput } from "@/server/workflows";
 import { requestRun } from "@/server/handoffs";
 import { decideApproval } from "@/server/approvals";
 
@@ -91,6 +93,52 @@ describe("the engine's tools", () => {
       const r = await call("log_run", { job: "daily-check", ref: "r1", status: "missed" }, ctxOf("claude"));
       expect(r.isError).toBe(true);
       expect(table("workflowRun")).toHaveLength(0);
+    });
+  });
+
+  describe("D214 · the proof is required (the site tells every runner, whatever its own prompt says)", () => {
+    it("the server instructions, log_run's description and the node schema all say it, in the same words", () => {
+      expect(SERVER_INSTRUCTIONS).toContain(PROOF_RULE);
+      expect(SERVER_INSTRUCTIONS).toContain("missing_proof");
+      const tool = TOOLS.find((t) => t.name === "log_run")!;
+      expect(tool.description).toContain(PROOF_RULE);
+      expect(tool.description).toContain("missing_proof");
+      expect(JSON.stringify(LogRunInput.shape.node.description)).toContain("proof");
+      expect(LogRunInput.shape.node.description).toContain(PROOF_RULE);
+      expect(Object.keys((LogRunInput.shape.node.unwrap() as any).shape)).toEqual(["id", "status", "note", "error", "proof"]);
+    });
+
+    it("a step reported done with no proof and no note is recorded, and the answer names it and asks for it again (never a refusal)", async () => {
+      await call("log_run", { job: "daily-check", ref: "p1", status: "running" }, ctxOf("claude"));
+      const r = await call("log_run", { job: "daily-check", ref: "p1", node: { id: "read", status: "done" } }, ctxOf("claude"));
+      expect(r.isError).toBe(false);
+      expect(r.data.missing_proof).toEqual(["read"]);
+      expect(r.text).toContain("ابعت هالخطوات مرة تانية مع proof: read");
+      expect(r.data.run.nodeStates.read.status).toBe("done");
+    });
+
+    it("with a proof or a note nothing is missing; a proof sent before still counts when the step is reported again", async () => {
+      await call("log_run", { job: "daily-check", ref: "p2", status: "running" }, ctxOf("claude"));
+      const a = await call("log_run", { job: "daily-check", ref: "p2", nodes: [{ id: "read", status: "done", proof: "https://example.com/sheet/1" }, { id: "judge", status: "done", note: "تمّ" }] }, ctxOf("claude"));
+      expect(a.data.missing_proof).toEqual([]);
+      expect(a.text).not.toContain("ابعت هالخطوات");
+      const again = await call("log_run", { job: "daily-check", ref: "p2", node: { id: "read", status: "done" } }, ctxOf("claude"));
+      expect(again.data.missing_proof).toEqual([]);
+    });
+
+    it("a run that has just begun is reminded of the rule; a later update is not", async () => {
+      const first = await call("log_run", { job: "daily-check", ref: "p3", status: "running" }, ctxOf("claude"));
+      expect(first.text).toContain(PROOF_RULE);
+      expect(first.data.proof_rule).toBe(PROOF_RULE);
+      const next = await call("log_run", { job: "daily-check", ref: "p3", node: { id: "read", status: "running" } }, ctxOf("claude"));
+      expect(next.text).not.toContain(PROOF_RULE);
+    });
+
+    it("get_jobs: every step's instruction ends with «لما تخلص: log_run node done مع proof»", async () => {
+      const r = await call("get_jobs", { key: "daily-check" }, ctxOf("claude"));
+      const steps = r.data.jobs[0].steps as { instruction: string }[];
+      expect(steps.length).toBeGreaterThan(0);
+      for (const st of steps) expect(st.instruction.endsWith(STEP_PROOF_LINE)).toBe(true);
     });
   });
 
