@@ -59,7 +59,7 @@ describe("deltaWords — the difference in words", () => {
 
   it("every metric of the table has a tone rule, and the good direction is the owner's: a cost down, a count up", () => {
     for (const k of Object.keys(METRICS) as MetricKey[]) expect(deltaWords(k, 50, 100)).not.toBeNull();
-    expect(HOME_METRICS).toEqual(["realCost", "orders", "confirmRate", "spend"]);
+    expect(HOME_METRICS).toEqual(["orders", "confirmedOrders", "realCost", "costConfirmedOrder", "confirmRate", "spend"]);
   });
 });
 
@@ -84,7 +84,7 @@ describe("the value of a tile", () => {
 describe("one tile", () => {
   it("«صرنا» against «كنا»: the words, the colour and the source", () => {
     const t = wasNow("realCost", set({ costPerOrder: 2.96 }), set({ costPerOrder: 3.42 }), [], FACTS, WINDOW);
-    expect(t).toMatchObject({ key: "realCost", label: "تكلفة الطلب الحقيقي", now: 2.96, was: 3.42, words: "أرخص 13%", tone: "good", source: "real", missing: null, series: [] });
+    expect(t).toMatchObject({ key: "realCost", label: "تكلفة الطلب الجديد", now: 2.96, was: 3.42, words: "أرخص 13%", tone: "good", source: "real", missing: null, series: [] });
     expect(t.delta).toEqual({ abs: -0.46, pct: -13.5, points: null });
     const spend = wasNow("spend", set({ spend: 2814 }), set({ spend: 3017 }), [], FACTS, WINDOW);
     expect(spend).toMatchObject({ now: 402, was: 431, source: "meta", tone: "flat", words: "نزل 7%", digits: 0 });
@@ -106,9 +106,10 @@ describe("one tile", () => {
     expect(t).toMatchObject({ now: 10, was: null, words: null, delta: null, missing: null });
   });
 
-  it("the home has four tiles, in order", () => {
-    const tiles = homeTiles(set({ costPerOrder: 3, ordersIn: 70, confirmRate: 50, spend: 700 }), set({ costPerOrder: 3, ordersIn: 70, confirmRate: 50, spend: 700 }), FACTS, WINDOW);
-    expect(tiles.map((t) => t.key)).toEqual(["realCost", "orders", "confirmRate", "spend"]);
+  it("the home has six tiles, in order", () => {
+    const same = set({ costPerOrder: 3, ordersIn: 70, confirmedDay: 35, costPerConfirmedDay: 6, confirmRate: 50, spend: 700 });
+    const tiles = homeTiles(same, same, FACTS, WINDOW);
+    expect(tiles.map((t) => t.key)).toEqual(["orders", "confirmedOrders", "realCost", "costConfirmedOrder", "confirmRate", "spend"]);
     expect(tiles.every((t) => t.words === "متل ما هو")).toBe(true);
   });
 });

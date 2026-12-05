@@ -50,12 +50,12 @@ describe("the word follows the source", () => {
     expect(sourceAfter("real", { ...FACTS, omsLastPullAt: "2026-11-22T08:00:00.000Z" })).toBe("estimate");
   });
 
-  it("every tile of the home takes the mark: the OMS's three turn «تقدير», the spend stays «ميتا»", () => {
+  it("every tile of the home takes the mark: the OMS's five turn «تقدير», the spend stays «ميتا»", () => {
     const cur = set({ ordersIn: 70, spend: 700, costPerOrder: 10, confirmRate: 50 });
     const win = { days: 7, toDay: "2026-11-21" };
-    expect(homeTiles(cur, cur, FACTS, win).map((t) => [t.key, t.source])).toEqual([["realCost", "real"], ["orders", "real"], ["confirmRate", "real"], ["spend", "meta"]]);
+    expect(homeTiles(cur, cur, FACTS, win).map((t) => [t.key, t.source])).toEqual([["orders", "real"], ["confirmedOrders", "real"], ["realCost", "real"], ["costConfirmedOrder", "real"], ["confirmRate", "real"], ["spend", "meta"]]);
     const silent = { ...FACTS, omsLastPullAt: "2026-11-22T02:00:00.000Z" };
-    expect(homeTiles(cur, cur, silent, win).map((t) => [t.key, t.source])).toEqual([["realCost", "estimate"], ["orders", "estimate"], ["confirmRate", "estimate"], ["spend", "meta"]]);
+    expect(homeTiles(cur, cur, silent, win).map((t) => [t.key, t.source])).toEqual([["orders", "estimate"], ["confirmedOrders", "estimate"], ["realCost", "estimate"], ["costConfirmedOrder", "estimate"], ["confirmRate", "estimate"], ["spend", "meta"]]);
     expect(wasNow("costPerConfirmed", cur, cur, [], silent, win).source).toBe("estimate");
     expect(wasNow("deliveredRate", cur, cur, [], silent, win).source).toBe("estimate");
   });

@@ -148,13 +148,17 @@ describe("«وين كنا وكيف صرنا»", () => {
     return { demo: false, range: { key: "custom", from: "2026-11-15", to: "2026-11-21", days: 7 }, prev: { from: "2026-11-08", to: "2026-11-14" }, tiles, facts: f, readiness: numbersReadiness(f), allMissing: tiles.every((t) => t.now === null) };
   };
 
-  it("four tiles: the number now, «كنا», the difference IN WORDS, the source and «مبدئي» on the rate", async () => {
-    state.compare = compare(set({ costPerOrder: 2.96, ordersIn: 987, confirmRate: 57, spend: 2814 }), set({ costPerOrder: 3.42, ordersIn: 826, confirmRate: 50, spend: 3017 }));
+  it("six tiles: the number now, «كنا», the difference IN WORDS, the source and «مبدئي» on the rate", async () => {
+    state.compare = compare(set({ costPerOrder: 2.96, ordersIn: 987, confirmedDay: 490, costPerConfirmedDay: 5.96, confirmRate: 57, spend: 2814 }), set({ costPerOrder: 3.42, ordersIn: 826, confirmedDay: 410, costPerConfirmedDay: 7.36, confirmRate: 50, spend: 3017 }));
     const out = render(await NumbersSection({ plan: homePlan("OWNER") }));
-    expect(count(out, /كنا </g)).toBe(4);
-    for (const words of ["أرخص 13%", "أكتر 19%", "أحسن 7 نقاط", "نزل 7%"]) expect(out, words).toContain(words);
-    expect(out).toContain("تكلفة الطلب الحقيقي");
-    expect(out).toContain("طلبات حقيقية باليوم");
+    expect(count(out, /كنا </g)).toBe(6);
+    for (const words of ["أرخص 13%", "أكتر 19%", "أحسن 7 نقاط", "نزل 7%", "أرخص 19%"]) expect(out, words).toContain(words);
+    expect(out).toContain("تكلفة الطلب الجديد");
+    expect(out).toContain("طلبات جديدة باليوم");
+    expect(out).toContain("طلبات مؤكدة باليوم");
+    expect(out).toContain("تكلفة الطلب المؤكد");
+    expect(out).not.toContain("الحقيقي");
+    expect(out).not.toContain("حقيقية باليوم");
     expect(out).toContain("الصرف باليوم");
     expect(out).toContain("402$"); // the day's average, written whole
     expect(out).toContain("مبدئي"); // the confirm rate of yesterday can still move

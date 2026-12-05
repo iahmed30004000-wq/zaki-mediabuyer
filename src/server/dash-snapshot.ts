@@ -20,6 +20,11 @@ import type { Caller } from "./auth";
  * It is served only while it is fresh (5 minutes), only on the Amman day it was made on, and not after this process wrote something the numbers stand on (a setting, a product's economics, a day Claude pushed: `forget("numbers:")`) — in
  * any of those cases the screen reads as it always did. Nothing here decides a number: it keeps what `loadCompare` and the alert rules already computed.
  */
+/** what the numbers section of the home draws: the six tiles, the card for when none has a number, and what is missing */
+export type HomeCompare = Pick<CompareData, "tiles" | "allMissing" | "readiness">;
+export const homeKey = (market: string | null | undefined): string => market || "all";
+export const homeOf = (c: CompareData): HomeCompare => ({ tiles: c.tiles, allMissing: c.allMissing, readiness: c.readiness });
+
 export const DASH_SNAPSHOT_KEY = "dash.snapshot";
 export const DASH_SNAPSHOT_MAX_AGE_MS = 5 * 60_000;
 /** the worker makes a new one when the kept one is older than this (it ticks every minute) */
@@ -30,7 +35,8 @@ export interface DashSnapshot {
   at: string;
   /** the Amman day it stands on */
   day: string;
-  compare: CompareData | null;
+  /** D217: the home's tiles per market («all» = عام, or a market code: SY · JO…) — what `NumbersSection` draws, nothing more */
+  home: Record<string, HomeCompare>;
   /** the computed alerts (not the stored ones) */
   alerts: TodayAlert[];
   /** what waits for the OWNER (decisions, runs that stopped, alerts, shut accounts), per country choice and «بلا بلد» — see `needsKey` */
@@ -117,8 +123,9 @@ export const loadHomeAlerts = cache(async (): Promise<TodayAlert[]> => {
   return (await forViewer({ alerts: [...snap.alerts, ...(await storedAlerts(now))] })).alerts;
 });
 
-/** The home's four numbers: the kept summary, else read now. */
-export async function loadHomeCompare(now = new Date()): Promise<CompareData> {
+/** The home's tiles for the chosen market (null = عام): the kept summary, else read now. */
+export async function loadHomeCompare(market: string | null = null, now = new Date()): Promise<HomeCompare> {
   const snap = await readDashSnapshot(now);
-  return snap?.compare ?? loadCompare({ now });
+  const kept = snap?.home?.[homeKey(market)];
+  return kept ?? homeOf(await loadCompare({ now, ...(market ? { market } : {}) }));
 }

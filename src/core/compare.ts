@@ -15,7 +15,7 @@ import type { NumbersSet, SetKey } from "./numbers";
 import { omsFresh, omsPullAgeHours, type SourceFacts, neverPulled } from "./numbers-readiness";
 import { productVerdict, type Verdict } from "./verdict";
 
-export const METRIC_KEYS = ["realCost", "orders", "confirmRate", "spend", "costPerConfirmed", "deliveredRate"] as const;
+export const METRIC_KEYS = ["realCost", "orders", "confirmedOrders", "costConfirmedOrder", "confirmRate", "spend", "costPerConfirmed", "deliveredRate"] as const;
 export type MetricKey = (typeof METRIC_KEYS)[number];
 export type MetricUnit = "usd" | "count" | "pct";
 export type Tone = "good" | "bad" | "flat";
@@ -29,7 +29,7 @@ interface MetricDef {
   kind: Kind;
   /** the number in the `NumbersSet` the window computed */
   set: SetKey;
-  /** a per-day figure: the window's total over its days («طلبات حقيقية باليوم») */
+  /** a per-day figure: the window's total over its days («طلبات جديدة باليوم») */
   perDay: boolean;
   /** the entry in the glossary — the «ليش؟» */
   term: TermKey;
@@ -42,16 +42,19 @@ interface MetricDef {
  * products (it is never a window of its own), so the two windows hold the same figure until the products' own screens read it per product.
  */
 export const METRICS: Record<MetricKey, MetricDef> = {
-  realCost: { label: "تكلفة الطلب الحقيقي", unit: "usd", kind: "cost", set: "costPerOrder", perDay: false, term: "costPerOrder", source: "real" },
-  orders: { label: "طلبات حقيقية باليوم", unit: "count", kind: "count", set: "ordersIn", perDay: true, term: "realOrders", source: "real" },
+  realCost: { label: "تكلفة الطلب الجديد", unit: "usd", kind: "cost", set: "costPerOrder", perDay: false, term: "costPerOrder", source: "real" },
+  // D217: the confirmed ones, by the day the OMS confirmed them (`confirmedDay`), and what one of them cost
+  confirmedOrders: { label: "طلبات مؤكدة باليوم", unit: "count", kind: "count", set: "confirmedDay", perDay: true, term: "confirmedOrdersDay", source: "real" },
+  costConfirmedOrder: { label: "تكلفة الطلب المؤكد", unit: "usd", kind: "cost", set: "costPerConfirmedDay", perDay: false, term: "costPerConfirmedDay", source: "real" },
+  orders: { label: "طلبات جديدة باليوم", unit: "count", kind: "count", set: "ordersIn", perDay: true, term: "realOrders", source: "real" },
   confirmRate: { label: "نسبة التأكيد", unit: "pct", kind: "rate", set: "confirmRate", perDay: false, term: "confirmRateDay", source: "real" },
   spend: { label: "الصرف باليوم", unit: "usd", kind: "spend", set: "spend", perDay: true, term: "spend", source: "meta" },
-  costPerConfirmed: { label: "تكلفة المؤكد", unit: "usd", kind: "cost", set: "costPerConfirmed", perDay: false, term: "costPerConfirmed", source: "real" },
+  costPerConfirmed: { label: "تكلفة المؤكد (من طلبات الفترة)", unit: "usd", kind: "cost", set: "costPerConfirmed", perDay: false, term: "costPerConfirmed", source: "real" },
   deliveredRate: { label: "نسبة التسليم", unit: "pct", kind: "rate", set: "deliveryRate30", perDay: false, term: "deliveryRate30", source: "real" },
 };
 
 /** The numbers that stand on Meta's spend: when the days of «كنا» are missing part of it, «كنا» of these is «ناقص» (a ratio against half a spend is a made-up percent). */
-const SPEND_BASED: readonly MetricKey[] = ["realCost", "spend", "costPerConfirmed"];
+const SPEND_BASED: readonly MetricKey[] = ["realCost", "spend", "costPerConfirmed", "costConfirmedOrder"];
 
 /** «ناقص: صرف ميتا مش كامل لأيام 21/11، 22/11» — the sentence that stands where «كنا» would be, when its days are incomplete. */
 export function wasGapText(days: readonly string[]): string {
@@ -59,8 +62,8 @@ export function wasGapText(days: readonly string[]): string {
   return `ناقص: صرف ميتا مش كامل ${days.length === 1 ? "ليوم" : "لأيام"} ${shown}${days.length > 6 ? ` و${days.length - 6} غيرها` : ""}`;
 }
 
-/** The four tiles of the home, in order. */
-export const HOME_METRICS: readonly MetricKey[] = ["realCost", "orders", "confirmRate", "spend"];
+/** The six tiles of the home, in order: the new orders and the confirmed ones, what each cost, the confirmation rate and the spend. */
+export const HOME_METRICS: readonly MetricKey[] = ["orders", "confirmedOrders", "realCost", "costConfirmedOrder", "confirmRate", "spend"];
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -145,7 +148,7 @@ export function matureThrough(now: Date, windowHours = DEFAULT_CONFIRM_WINDOW_H)
 export function digitsOf(key: MetricKey, now: number | null, was: number | null): number | undefined {
   const big = (limit: number) => (now === null || Math.abs(now) >= limit) && (was === null || Math.abs(was) >= limit);
   if (key === "spend") return big(100) ? 0 : 2;
-  if (key === "orders") return big(10) ? 0 : 1;
+  if (key === "orders" || key === "confirmedOrders") return big(10) ? 0 : 1;
   return undefined;
 }
 
@@ -165,6 +168,10 @@ export function missingReason(key: MetricKey, set: Pick<NumbersSet, SetKey>, fac
       return ordersMissing ? noOrders : null;
     case "realCost":
       return spendMissing ? noSpend : ordersMissing ? noOrders : set.costPerOrder === null ? gapText ?? "ما في طلبات بالفترة" : null;
+    case "confirmedOrders":
+      return set.confirmedDay !== null ? null : ordersMissing ? noOrders : "المؤكد مش معروف لنظام الطلبات";
+    case "costConfirmedOrder":
+      return spendMissing ? noSpend : set.confirmedDay === null ? (ordersMissing ? noOrders : "المؤكد مش معروف") : set.costPerConfirmedDay === null ? gapText ?? "ما في طلبات مؤكدة بالفترة" : null;
     case "confirmRate":
       return set.confirmRate !== null ? null : ordersMissing ? noOrders : "المرفوض مش معروف لنظام الطلبات";
     case "costPerConfirmed":

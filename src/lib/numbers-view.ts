@@ -152,8 +152,8 @@ async function heavyRows(from: string, to: string) {
   const span = { gte: new Date(keyMs(from) - 3 * 3_600_000), lt: new Date(keyMs(to) + 21 * 3_600_000) };
   const [spendRows, orderRows] = await Promise.all([
     readSpendRows(gte, lte),
-    // ONE read of the orders: the ones that came in during the span, the ones shipped during it (whenever they came in), and the ones still out with the courier
-    db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true, confirmedAt: true } }),
+    // ONE read of the orders: the ones that came in during the span, the ones shipped or confirmed during it (whenever they came in), and the ones still out with the courier
+    db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { confirmedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true, confirmedAt: true } }),
   ]);
   return { spendRows, orderRows };
 }
@@ -269,6 +269,16 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
     omsDay.set(k, cur);
   }
 
+  // D217: the orders the OMS confirmed ON each day (by the day of the confirmation, whenever the order came in) and that are still confirmed or went on; an order with no confirmation time — and a pushed («mcp») one, whose time is made up — counts on the day it came in
+  const confirmDay = new Map<string, number>();
+  for (const o of orderRows) {
+    if (!CONFIRMED.has(o.status)) continue;
+    const day = ammanKey(o.method === "mcp" || !o.confirmedAt ? o.createdAtOms : o.confirmedAt);
+    if (day < spanFrom || day > to) continue;
+    const k = `${markets.keyOf(o.productCode, o.market)}|${day}`;
+    confirmDay.set(k, (confirmDay.get(k) ?? 0) + 1);
+  }
+
   // ── the OMS's shipping: orders shipped per day, and how the ones still out stand now ──
   /** `line|day` → orders that left on that day */
   const shipDay = new Map<string, number>();
@@ -330,7 +340,7 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
   }
 
   const econ = new Map(econRows.map((e) => [e.productCode, e]));
-  const keys = new Set<string>([...[...pd.keys(), ...archive.keys(), ...omsDay.keys(), ...shipDay.keys()].map((k) => k.split("|")[0]!), ...(to >= today ? outNow.keys() : [])]);
+  const keys = new Set<string>([...[...pd.keys(), ...archive.keys(), ...omsDay.keys(), ...confirmDay.keys(), ...shipDay.keys()].map((k) => k.split("|")[0]!), ...(to >= today ? outNow.keys() : [])]);
 
   /** The currencies with no rate among one line's spend, delivered orders and product prices in a window. */
   const missingIn = (key: string, w: { from: string; to: string }) =>
@@ -358,6 +368,8 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
       out.ordersIn = add(out.ordersIn, ordersIn);
       out.uniqueCustomers = add(out.uniqueCustomers, row?.uniqueCustomers ?? null);
       out.confirmed = add(out.confirmed, row?.confirmed ?? oms?.confirmed ?? null);
+      // D217: only the OMS's own — a day it has orders on and none confirmed is zero, a day it knows nothing of is not known
+      out.confirmedDay = add(out.confirmedDay, confirmDay.get(`${code}|${d}`) ?? (oms ? 0 : null));
       out.rejected = add(out.rejected, row?.rejected ?? oms?.rejected ?? null);
       out.cancelled = add(out.cancelled, row?.cancelled ?? oms?.cancelled ?? null);
       out.shippedOrders = add(out.shippedOrders, row?.shippedOrders ?? shipDay.get(`${code}|${d}`) ?? null);

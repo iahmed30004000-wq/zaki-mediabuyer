@@ -19,7 +19,7 @@ import { taskKeysFor } from "@/server/directory";
 import { dashMemo } from "@/server/dash-memo";
 import { loadNeeds } from "@/server/needs";
 import { CountryStrip, waitingWords } from "@/components/tasks/country-strip";
-import { selectedCountry } from "@/server/country";
+import { selectedCountry, selectedMarket } from "@/server/country";
 import { cn } from "@/lib/utils";
 
 /** The loading shape of a section: a title line and a block, so a slow section never moves the others. */
@@ -146,7 +146,9 @@ function QuietAccounts({ accounts }: { accounts: { name: string; word: string }[
  */
 export async function NumbersSection({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
-  const c = await dashMemo("compare", me, "", () => loadHomeCompare());
+  // D217: the tiles follow the country chosen in the header (عام = all markets)
+  const market = await selectedMarket();
+  const c = await dashMemo("compare", me, market ?? "all", () => loadHomeCompare(market));
   const rows = c.readiness.map((r) => ({ ...r, action: r.action && me && canOpenPath(me.role, r.action.href) ? r.action : null }));
   return (
     <section className="space-y-3" data-tour="numbers" aria-label="وين كنا وكيف صرنا">
@@ -156,7 +158,7 @@ export async function NumbersSection({ plan }: { plan: HomePlan }) {
       {c.allMissing ? (
         <ReadinessCard rows={rows} fold />
       ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           {c.tiles.map((t) => (
             <TileView key={t.key} t={t} compact />
           ))}

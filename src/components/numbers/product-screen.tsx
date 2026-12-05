@@ -78,7 +78,7 @@ export async function ProductScreen({ code, search }: { code: string; search: { 
           {p.breakeven !== null ? `نقطة التعادل ${p.breakeven}$${data.target !== null ? ` · هدفك ${data.target}$` : ""}` : "ناقص نقطة التعادل — اكتبها بالمنتجات، وبيطلع خطها على الرسم والحكم بيتلوّن."}
         </p>
         <TrendPanel
-          metrics={[{ key: "realCost", short: "التكلفة", title: "تكلفة الطلب الحقيقي", unit: "$", values: line, empty: "ما في أيام كفاية بأرقام لرسم الخط — بيطلع لما يتجمّع يومين أو أكتر", breakEven: p.breakeven, target: data.target }]}
+          metrics={[{ key: "realCost", short: "التكلفة", title: "تكلفة الطلب الجديد", unit: "$", values: line, empty: "ما في أيام كفاية بأرقام لرسم الخط — بيطلع لما يتجمّع يومين أو أكتر", breakEven: p.breakeven, target: data.target }]}
           marks={[]}
           rest={[]}
           today={ammanKey(now)}
