@@ -68,6 +68,15 @@ export function shouldAlertRestricted(a: { downgrade: boolean; spentLast30Days: 
 }
 
 /**
+ * D199: an alert the job raised BEFORE D196 (or by an old row) for an account that is shut and spent nothing in 30 days is not shown as an alert: the dashboard folds those accounts into one grey line
+ * «حسابات معطّلة (N)». The alert's text starts with the account's name («كيوان 2: …»), which is the only link the stored row has.
+ */
+export function isQuietAccountAlert(a: { kind?: string | undefined; text: string }, quiet: readonly { name: string }[]): boolean {
+  if (a.kind !== "account_restricted") return false;
+  return quiet.some((q) => a.text.startsWith(`${q.name}:`));
+}
+
+/**
  * The appeal draft for one rejected ad: what Meta said, what our own dictionary finds in the text, and a polite
  * request for a second review — or, when our dictionary agrees with Meta, the advice to edit instead of appealing.
  */

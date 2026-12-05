@@ -21,7 +21,7 @@ export const UNIT = { usd: "$", count: "", pct: "%" } as const;
 export const SOURCE = { real: "truth", meta: "meta", estimate: "estimate" } as const;
 
 /** The tile of a number, drawn from the computed `WasNow`: the words and the colour came from the code, this only places them. */
-export function TileView({ t }: { t: Tile }) {
+export function TileView({ t, compact = false }: { t: Tile; compact?: boolean }) {
   return (
     <WasNow
       label={t.label}
@@ -35,6 +35,7 @@ export function TileView({ t }: { t: Tile }) {
       missing={t.missing}
       provisional={t.provisional}
       digits={t.digits}
+      compact={compact}
     />
   );
 }

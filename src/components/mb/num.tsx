@@ -36,6 +36,7 @@ export function Num({
   source,
   label,
   big = false,
+  mid = false,
   tone,
   digits,
   className,
@@ -46,6 +47,8 @@ export function Num({
   source?: Source;
   label?: string;
   big?: boolean;
+  /** D199: a figure between the two (the small tiles of the first screen, where «100.0%» at the big size wrapped on a 360px phone) */
+  mid?: boolean;
   tone?: "ok" | "warn" | "danger";
   /** decimals for a `$` figure (default 2): the average of a day is read as «402$», not «402.00$» */
   digits?: number;
@@ -73,7 +76,7 @@ export function Num({
   const toneClass = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "danger" ? "text-danger" : "text-fg";
   const body = (
     <>
-      <span dir="ltr" className={cn("font-display tabular-nums font-semibold", big ? "text-3xl font-extrabold" : "text-base", toneClass)}>
+      <span dir="ltr" className={cn("font-display tabular-nums font-semibold", big ? "text-3xl font-extrabold" : mid ? "text-xl font-extrabold" : "text-base", toneClass)}>
         {show(value, unit, digits)}
       </span>
       {src ? <SourceBadge source={src} /> : null}
