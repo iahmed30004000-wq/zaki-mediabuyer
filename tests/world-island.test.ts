@@ -9,7 +9,7 @@ import runInContext from "node:vm";
 import type { WorldSnapshot } from "@/core/world";
 import { noEvents } from "@/core/world";
 import { FONT_SAMPLE, FONT_WEIGHTS } from "@/components/ui/world/font";
-import { BOOT_JSON_ID, ISLAND_ID, WORLD_GL_ATTRS, adoptable, bootstrapScript, fadePoster, hintHtml, islandHtml, jsonForScript, newRegistry, posterHtml, type WorldRegistry } from "@/components/ui/world/island";
+import { BOOT_JSON_ID, ISLAND_ID, WORLD_GL_ATTRS, WORLD_START_LATEST_MS, adoptable, bootstrapScript, fadePoster, hintHtml, islandHtml, jsonForScript, newRegistry, posterHtml, type WorldRegistry } from "@/components/ui/world/island";
 import { POSTER_FADE_MS, POSTER_SRC } from "@/components/ui/world/poster";
 import { WorldHint, WorldPoster } from "@/components/ui/world/world-poster";
 
@@ -180,7 +180,7 @@ describe("the bootstrap script", () => {
   });
 
   /** Runs the script against a fake page; `import(` is swapped for a stand-in because a vm context cannot import. */
-  function run(engine: () => Promise<unknown>, withElements = true, glOk = true) {
+  function run(engine: () => Promise<unknown>, withElements = true, glOk = true, sched: { observer?: boolean; files?: string[] } | null = null) {
     const loads: string[] = [];
     const el = { id: ISLAND_ID };
     const json = { textContent: JSON.stringify({ systems: [{ key: "s1" }] }) };
@@ -194,9 +194,26 @@ describe("the bootstrap script", () => {
       documentElement: {},
       fonts: { load: (spec: string, sample: string) => { loads.push(`${spec}|${sample}`); return Promise.reject(new Error("a face that cannot be loaded")); } },
     };
-    const ctx = { document: doc, window: win, getComputedStyle: () => ({ getPropertyValue: () => "'Changa', x" }), console: { error: (...a: unknown[]) => errors.push(a) }, __imp: vi.fn(engine), Promise };
-    runInContext.runInNewContext(src.replace("import(", "__imp("), ctx);
-    return { el, loads, errors, win, ctx, made, gl };
+    // a window that can wait for a paint: its timers and frames are held until the test lets them go (`frames`, `timers`), the paint observer hears what `paint()` says
+    const frames: (() => void)[] = [];
+    const timers: { ms: number; fn: () => void }[] = [];
+    let heard: ((l: { getEntries: () => { name: string }[] }) => void) | null = null;
+    const links: { rel?: string; href?: string }[] = [];
+    if (sched) {
+      win.requestAnimationFrame = (f: () => void) => frames.push(f);
+      win.setTimeout = (fn: () => void, ms: number) => timers.push({ ms, fn });
+      (doc as Record<string, unknown>).head = { appendChild: (l: { rel?: string; href?: string }) => links.push(l) };
+      doc.createElement = ((tag?: string) => (tag === "link" ? {} : { getContext: (type: string, attrs: unknown) => (made.push({ type, attrs }), glOk ? gl : null) })) as typeof doc.createElement;
+    }
+    const observer = sched?.observer === false ? undefined : function PO(this: { disconnect: () => void; observe: () => void }, f: typeof heard) { heard = f; this.disconnect = () => { heard = null; }; this.observe = () => undefined; };
+    const ctx = { document: doc, window: win, getComputedStyle: () => ({ getPropertyValue: () => "'Changa', x" }), console: { error: (...a: unknown[]) => errors.push(a) }, __imp: vi.fn(engine), Promise, PerformanceObserver: observer };
+    runInContext.runInNewContext((sched?.files ? bootstrapScript(ENGINE.entry, sched.files) : src).replace("import(", "__imp("), ctx);
+    /** the page painted (the browser's «first-contentful-paint»), then one frame, then the turn after it */
+    const paint = (name = "first-contentful-paint"): void => {
+      heard?.({ getEntries: () => [{ name }] });
+      frames.splice(0).forEach((f) => f());
+    };
+    return { el, loads, errors, win, ctx, made, gl, frames, timers, links, paint };
   }
   const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -260,6 +277,68 @@ describe("the bootstrap script", () => {
     await reg.ready;
     expect(reg.state).toBe("failed");
   });
+  describe("D208: it waits for the page's first paint", () => {
+    const FILES = [ENGINE.entry, "/world/engine/chunk-X.js"];
+    const ok = () => ({ startWorld: vi.fn(async (_e: unknown, _s: unknown, reg: WorldRegistry) => { reg.state = "ready"; }) });
+    it("makes the registry at once (the page finds it and waits on it) but loads nothing, asks for no font, makes no context until the page has painted", () => {
+      const { win, ctx, loads, made, links } = run(async () => ok(), true, true, { files: FILES });
+      const reg = win.__mbWorld as WorldRegistry;
+      expect(reg.state).toBe("starting");
+      expect(ctx.__imp).not.toHaveBeenCalled();
+      expect(loads).toHaveLength(0);
+      expect(made).toHaveLength(0);
+      expect(links).toHaveLength(0);
+    });
+    it("a paint that is not the first contentful one starts nothing; the first contentful paint starts it after one frame and a turn", async () => {
+      const { win, ctx, paint, frames, timers } = run(async () => ok(), true, true, { files: FILES });
+      paint("first-paint");
+      expect(frames).toHaveLength(0);
+      expect(ctx.__imp).not.toHaveBeenCalled();
+      paint();
+      // the frame ran; the turn after it is a timer of 0 ms (the other one is the latest-start guard)
+      const turn = timers.find((t) => t.ms === 0)!;
+      expect(ctx.__imp).not.toHaveBeenCalled();
+      turn.fn();
+      expect(ctx.__imp).toHaveBeenCalledWith(ENGINE.entry);
+      await (win.__mbWorld as WorldRegistry).ready;
+      expect((win.__mbWorld as WorldRegistry).state).toBe("ready");
+    });
+    it("then it asks for all the engine's files at once (one modulepreload each), the lettering's three faces and the WebGL context", () => {
+      const { paint, timers, links, loads, made } = run(async () => ok(), true, true, { files: FILES });
+      paint();
+      timers.find((t) => t.ms === 0)!.fn();
+      expect(links.map((l) => [l.rel, l.href])).toEqual(FILES.map((f) => ["modulepreload", f]));
+      expect(loads).toHaveLength(FONT_WEIGHTS.length);
+      expect(made).toEqual([{ type: "webgl2", attrs: WORLD_GL_ATTRS }]);
+    });
+    it("a page that never reports a paint (a hidden tab) still starts it, once, after the latest-start guard", () => {
+      const { ctx, timers } = run(async () => ok(), true, true, { files: FILES });
+      const guard = timers.find((t) => t.ms === WORLD_START_LATEST_MS)!;
+      expect(guard).toBeTruthy();
+      guard.fn();
+      expect(ctx.__imp).toHaveBeenCalledTimes(1);
+      // the paint arriving later does not start a second one
+      guard.fn();
+      expect(ctx.__imp).toHaveBeenCalledTimes(1);
+    });
+    it("a browser with no paint observer waits for a frame and a turn instead", () => {
+      const { ctx, frames, timers } = run(async () => ok(), true, true, { files: FILES, observer: false });
+      expect(ctx.__imp).not.toHaveBeenCalled();
+      frames.splice(0).forEach((f) => f());
+      timers.find((t) => t.ms === 0)!.fn();
+      expect(ctx.__imp).toHaveBeenCalledTimes(1);
+    });
+    it("no WebGL is still found out only after the paint, and says flat then", async () => {
+      const { win, ctx, paint, timers } = run(async () => ({}), true, false, { files: FILES });
+      const reg = win.__mbWorld as WorldRegistry;
+      expect(reg.state).toBe("starting");
+      paint();
+      timers.find((t) => t.ms === 0)!.fn();
+      expect(reg.state).toBe("flat");
+      expect(ctx.__imp).not.toHaveBeenCalled();
+      await expect(reg.ready).resolves.toBeUndefined();
+    });
+  });
   it("does nothing, and sets nothing, when the island or the data is not in the page", () => {
     const { win, ctx } = run(async () => ({}), false);
     expect(win.__mbWorld).toBeUndefined();
@@ -282,6 +361,9 @@ describe("what the server writes for the map (World3D rendered on the server)", 
     expect(html).toContain(POSTER_SRC.dark);
     expect(html).toContain(`id="${BOOT_JSON_ID}"`);
     expect(html).toContain(`import(${JSON.stringify(ENGINE.entry)})`);
+    // the files the engine needs are named in the script (it asks for them after the first paint), not in the page's head
+    expect(html).toContain(JSON.stringify([ENGINE.entry, ...ENGINE.preload]));
+    expect(html).not.toMatch(/<link[^>]*modulepreload/);
     expect(html).not.toContain("قرّب");
   });
   it("without the engine's files (a development server) it is the box with the picture and the hint, no script: the page builds the world after it is alive", async () => {
