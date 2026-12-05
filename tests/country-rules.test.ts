@@ -24,7 +24,7 @@ import { countInbox, loadInbox, loadInboxDone, loadInboxForBadge, loadInboxLater
 import { RuleBody } from "@/server/sentence-rules";
 
 const caller = { id: "u1", role: "OWNER", demo: false } as never;
-const places = new Map<string, Placement>([["j-sy", placementOf(["SY"])], ["j-jo", placementOf(["JO"])], ["j-all", placementOf(["all"])], ["j-none", placementOf([])], ["j-two", placementOf(["SY", "JO"])]]);
+const places = new Map<string, Placement>([["j-sy", placementOf(["SY"])], ["j-jo", placementOf(["JO"])], ["j-all", placementOf(["all"])], ["j-none", placementOf([])], ["j-two", placementOf(["SY", "all"])]]);
 
 describe("a rule's country", () => {
   const rules = [{ scope: "all" }, { scope: "country:SY" }, { scope: "country:JO" }, { scope: "j-sy" }, { scope: "j-none" }, { scope: "j-two" }, { scope: "gone" }];
@@ -79,7 +79,7 @@ describe("the decisions list", () => {
     await wf("j-jo", ["JO"], 2);
     await wf("j-all", ["all"], 3);
     await wf("j-none", [], 4);
-    await wf("j-two", ["SY", "JO"], 5);
+    await wf("j-two", ["SY", "all"], 5);
     let n = 0;
     const ask = (workflowKey: string | null, status = "pending") => h.db.approval.create({ data: { title: `قرار ${workflowKey ?? "بلا مهمة"}`, kind: "decision", status, source: "mcp", workflowKey, options: [{ key: "yes", label: "وافق" }], createdAt: new Date(Date.now() - ++n * 1000) } });
     for (const k of ["j-sy", "j-jo", "j-all", "j-none", "j-two"]) await ask(k);

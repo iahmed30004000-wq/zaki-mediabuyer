@@ -11,6 +11,7 @@ import { PROOF_RULE, missingProofIds } from "@/server/proof-rule";
 import { neverSentIds } from "./log-rule";
 import { PROOF_KIND, syncProofRequest } from "./proof-request";
 import { Prisma, type Workflow, type WorkflowRun } from "@prisma/client";
+import { SheetTargetsSchema, normalizeTargets, sheetTargetsOf, sheetTargetsRefusal, type SheetTarget } from "@/core/sheet-target";
 import { isActiveJob, missingWords, sheetGuardOn, sheetMissing, sheetVerdict, type SheetFacts } from "@/core/sheet-guard";
 import { nextRuns, isValidCron } from "@/core/cron";
 import { readWeek, runDays, weekdayOf, WeekSchema, type Week } from "@/core/week";
@@ -328,6 +329,8 @@ export interface WorkflowCard {
   countries: string[];
   storeKey: string | null;
   pageKeys: string[];
+  /** D222 — the file + tab of the sheet its result goes to, one entry per country */
+  sheetTargets: SheetTarget[];
 }
 
 const LIVE_HOURS = 6;
@@ -410,6 +413,7 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       countries: w.countries ?? [],
       storeKey: w.storeKey ?? null,
       pageKeys: w.pageKeys ?? [],
+      sheetTargets: sheetTargetsOf(w.sheetTargets),
     };
   });
 }
@@ -451,6 +455,8 @@ export const WorkflowPatch = z
     countries: z.array(z.string().trim().min(1).max(8)).max(MAX_PLACES_PER_TASK).optional(),
     storeKey: z.string().trim().min(1).max(40).nullable().optional(),
     pageKeys: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional(),
+    /** D222 — «ملف ونتيجة الشيت»: the file and tab the result goes to, one entry for each country of the task; an empty list takes them off */
+    sheetTargets: SheetTargetsSchema.optional(),
     /** «الأيام»; null takes them off and the task runs as its schedule says */
     week: WeekSchema.nullable().optional(),
     graph: GraphSchema.optional(),
@@ -532,6 +538,12 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     if (mine.length) throw new RunRefused(mine[0]!.text);
     patch = { ...patch, ...(patch.countries !== undefined ? { countries: checked.countries ?? [] } : {}), ...(patch.storeKey !== undefined ? { storeKey: checked.storeKey ?? null } : {}), ...(patch.pageKeys !== undefined ? { pageKeys: checked.pageKeys ?? [] } : {}) };
   }
+  // D222: the sheet entries fit the countries of the task (an entry for a country it does not work in, or the same one twice, is refused)
+  if (patch.sheetTargets !== undefined && patch.sheetTargets.length) {
+    const cur = patch.countries === undefined ? await db.workflow.findUnique({ where: { key }, select: { countries: true } }) : null;
+    const bad = sheetTargetsRefusal(patch.countries ?? cur?.countries ?? [], patch.sheetTargets);
+    if (bad) throw new RunRefused(bad);
+  }
   const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, patch.rules ?? undefined, ...(patch.graph ? graphTexts(patch.graph) : []), ...(patch.week ? weekTexts(patch.week) : []));
   if (refusal) throw new RunRefused(refusal);
   if (patch.graph) {
@@ -566,8 +578,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
         const wasActive = isActiveJob({ enabled: before.enabled, finishedAt: before.finishedAt, archivedAt: before.archivedAt, recipe: before.recipe });
         const willBeActive = isActiveJob({ enabled: patch.enabled ?? before.enabled, finishedAt: patch.runsAt !== undefined ? null : before.finishedAt, archivedAt: patch.archived === undefined ? before.archivedAt : patch.archived ? new Date() : null, recipe: before.recipe });
         const pick = <T,>(sent: T | undefined, had: T): T => (sent !== undefined ? sent : had);
-        const beforeFacts: SheetFacts = { description: before.description, rules: before.rules, resultTopic: before.resultTopic, expectedMin: before.expectedMin, graph: prev.success ? prev.data : null };
-        const afterFacts: SheetFacts = { description: pick(patch.description, before.description), rules: pick(patch.rules, before.rules), resultTopic: pick(patch.resultTopic, before.resultTopic), expectedMin: pick(patch.expectedMin, before.expectedMin), graph: patch.graph ?? beforeFacts.graph };
+        const beforeFacts: SheetFacts = { description: before.description, rules: before.rules, resultTopic: before.resultTopic, expectedMin: before.expectedMin, countries: before.countries, sheetTargets: before.sheetTargets, graph: prev.success ? prev.data : null };
+        const afterFacts: SheetFacts = { description: pick(patch.description, before.description), rules: pick(patch.rules, before.rules), resultTopic: pick(patch.resultTopic, before.resultTopic), expectedMin: pick(patch.expectedMin, before.expectedMin), countries: pick(patch.countries, before.countries), sheetTargets: pick(patch.sheetTargets, before.sheetTargets), graph: patch.graph ?? beforeFacts.graph };
         const verdict = sheetVerdict(beforeFacts, wasActive, afterFacts, willBeActive);
         if (sheetGuardOn() && !verdict.ok) throw new RunRefused(`ورقة المهمة ناقصة، فما بتنحفظ وهي شغّالة — ${missingWords(verdict.worse)}`);
       }
@@ -615,6 +627,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.countries !== undefined ? { countries: patch.countries } : {}),
           ...(patch.storeKey !== undefined ? { storeKey: patch.storeKey } : {}),
           ...(patch.pageKeys !== undefined ? { pageKeys: patch.pageKeys } : {}),
+          ...(patch.sheetTargets !== undefined ? { sheetTargets: patch.sheetTargets.length ? json(normalizeTargets(patch.sheetTargets)) : Prisma.DbNull } : {}),
           // a change of days is a change of time: nothing before it reads «فاتت»
           ...(patch.week !== undefined ? { week: patch.week === null ? Prisma.DbNull : json(patch.week), ...(JSON.stringify(runDays(patch.week)) !== JSON.stringify(runDays(before.week)) ? { scheduleChangedAt: now } : {}) } : {}),
           ...(newVersion ? { graph: json(patch.graph), version: { increment: 1 } } : sheetOnly ? { graph: json(patch.graph) } : {}),

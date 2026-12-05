@@ -4,17 +4,18 @@
  * deleted), and a step that comes back is switched on again. Nothing here reads a database.
  */
 import { SHEET_FIELDS, carrySheet, type ResultKind } from "./job-sheet";
+import { normalizeTargets, sheetTargetsOf, type SheetTarget } from "./sheet-target";
 import { isPieceKey, pieceToNode, type Doer, type Slots } from "./pieces";
 import type { Executor, WfEdge, WfGraph, WfNode } from "./workflow";
 
 /** The fields of a job the owner can edit by hand — the names of the columns, as `ownerEdited` keeps them. */
-export const OWNER_FIELDS = ["name", "description", "schedule", "scheduleText", "kind", "runsAt", "endsAt", "note", "number", "domain", "rules", "expectedMin", "resultTopic", "countries", "storeKey", "pageKeys"] as const;
+export const OWNER_FIELDS = ["name", "description", "schedule", "scheduleText", "kind", "runsAt", "endsAt", "note", "number", "domain", "rules", "expectedMin", "resultTopic", "countries", "storeKey", "pageKeys", "sheetTargets"] as const;
 export type OwnerField = (typeof OWNER_FIELDS)[number];
 
 /** What the owner's own save of a job (the settings sheet, the schedule) marks as «his»: only what really changed. */
 export function ownerEditedFields(
-  patch: { name?: string; description?: string | null; schedule?: string | null; rules?: string | null; expectedMin?: number | null; resultTopic?: string | null; countries?: string[]; storeKey?: string | null; pageKeys?: string[] },
-  before: { name: string; description: string | null; schedule: string | null; rules?: string | null; expectedMin?: number | null; resultTopic?: string | null; countries?: string[]; storeKey?: string | null; pageKeys?: string[] },
+  patch: { name?: string; description?: string | null; schedule?: string | null; rules?: string | null; expectedMin?: number | null; resultTopic?: string | null; countries?: string[]; storeKey?: string | null; pageKeys?: string[]; sheetTargets?: readonly SheetTarget[] },
+  before: { name: string; description: string | null; schedule: string | null; rules?: string | null; expectedMin?: number | null; resultTopic?: string | null; countries?: string[]; storeKey?: string | null; pageKeys?: string[]; sheetTargets?: unknown },
 ): OwnerField[] {
   const out: OwnerField[] = [];
   if (patch.name !== undefined && patch.name !== before.name) out.push("name");
@@ -30,6 +31,8 @@ export function ownerEditedFields(
   if (patch.countries !== undefined && set(patch.countries) !== set(before.countries)) out.push("countries");
   if (patch.storeKey !== undefined && patch.storeKey !== (before.storeKey ?? null)) out.push("storeKey");
   if (patch.pageKeys !== undefined && set(patch.pageKeys) !== set(before.pageKeys)) out.push("pageKeys");
+  // D222: the file + tab of the sheet is his too once he changes it
+  if (patch.sheetTargets !== undefined && JSON.stringify(normalizeTargets(patch.sheetTargets)) !== JSON.stringify(normalizeTargets(sheetTargetsOf(before.sheetTargets)))) out.push("sheetTargets");
   return out;
 }
 

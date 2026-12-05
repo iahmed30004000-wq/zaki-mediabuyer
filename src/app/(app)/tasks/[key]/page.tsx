@@ -1,3 +1,6 @@
+import { SheetTargets } from "@/components/tasks/sheet-targets";
+import { writesToSheet } from "@/core/sheet-guard";
+import { targetCountriesOf } from "@/core/sheet-target";
 import { notFound, redirect } from "next/navigation";
 import { LiveRefresh } from "@/components/tasks/live";
 import { JobModeBar } from "@/components/tasks/job-mode-bar";
@@ -138,6 +141,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
             place={place}
             edit={owner && !demo ? { jobKey: job.key, version: card.version, graph: card.graph, rules: card.rules, expectedMin: card.expectedMin, people: sheetPeople.people, topics: book ? topicRows(book).map((t) => t.name) : [] } : null}
           />
+          {!card.recipe ? <SheetTargets jobKey={job.key} need={targetCountriesOf(card.countries)} targets={card.sheetTargets} asked={writesToSheet(card.graph)} canEdit={owner && !demo} /> : null}
           {canControl && !card.recipe ? (
             <div className="flex flex-wrap items-end gap-4">
               {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}

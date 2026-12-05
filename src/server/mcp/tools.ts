@@ -80,7 +80,8 @@ async function runCountry(job: string, asked: string | undefined): Promise<{ say
   const want = askedCountry(asked);
   const given = want.ok ? want.choice : null;
   if (p.kind === "unset") return { say: `⚠️ المهمة بدها تحديد بلد (${p.why === "many" ? "مكتوب إلها أكتر من بلد" : "ما انكتب إلها بلد"}) — المالك بيحدّده من «بدها تحديد بلد».`, data: { task, unset: true, ...(asked ? { asked: given } : {}) } };
-  if (!want.ok || (given && given !== task)) return { say: !want.ok ? `⚠️ country مش مفهوم — التشغيل انسجّل، والمهمة تحت «${task}».` : `⚠️ سجّلت التشغيل تحت «${given}» والمهمة تحت «${task}» — راجع إنك شغّال على البلد الصح.`, data: { task, unset: false, asked: given, mismatch: true } };
+  const same = given === null || (p.kind === "countries" ? p.keys.includes(given) : given === task);
+  if (!want.ok || !same) return { say: !want.ok ? `⚠️ country مش مفهوم — التشغيل انسجّل، والمهمة تحت «${task}».` : `⚠️ سجّلت التشغيل تحت «${given}» والمهمة تحت «${task}» — راجع إنك شغّال على البلد الصح.`, data: { task, unset: false, asked: given, mismatch: true } };
   return { say: "", data: { task, unset: false, ...(given ? { asked: given } : {}) } };
 }
 
@@ -307,8 +308,10 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         result_topic: c.resultTopic ? { key: c.resultTopic, name: topicBook ? topicName(topicBook, c.resultTopic) : c.resultTopic } : null,
         // T10 · D174: وين المهمة بتشتغل: بلدانها (رموز)، متجرها، وصفحاتها (رقم ميتا + اسمها) — فاضي/null = ما انكتب
         countries: c.countries,
-        // T11 · D183: بلد المهمة (رمز واحد أو all = عام)؛ null = بدها تحديد بلد (ما انكتب أو أكتر من واحد)
+        // T11 · D183: بلد المهمة (رمز واحد أو all = عام)؛ null = بدها تحديد بلد (ما انكتب أو «عام» مخلوط ببلد)
         country: placementWord(placementOf(c.countries)),
+        // D222: ملف ونتيجة الشيت — وين بتكتب نتيجتها: لكل بلد {country, file: SY|JO|general, tab}
+        sheet_targets: c.sheetTargets,
         store: c.storeKey ? { key: c.storeKey, name: places?.stores.find((x) => x.key === c.storeKey)?.name ?? c.storeKey } : null,
         pages: c.pageKeys.map((k) => ({ key: k, name: places?.pages.find((x) => x.metaId === k)?.name ?? k })),
         // «الأيام»: today's part of a task that differs by day (and whether it runs today at all)
@@ -704,7 +707,7 @@ export const SERVER_INSTRUCTIONS = [
   "طلبات الفيديوهات (هوكات · سيناريو · تيست · فيديو تعبان): get_video_requests ← claim_video_request ← complete_video_request (مع new_videos لما يطلع فيديو جاهز).",
   "خريطة مهامك: الموقع هو الساعة والسجل — اقرا جدولتك بـ get_jobs (فيها wake: self بتصحى لحالك، site الموقع بيطلبها منك بالطابور فاقرا get_handoffs كل 10 دقايق)، وابعت push_jobs (replace=true) بعد أي تغيير بجدولتك؛ الجواب بيقلك أي مهمة طفّاها المالك. اقرا enabled بجواب log_run كمان. بأول كل تشغيل ابعت scheduled_for (موعده) ليتربط بموعده — وإلا الموقع بيكتب «فاتت» لو ما وصل تسجيل خلال المهلة.",
   "ليغو (المكتب والقطع): مهامك بتجي خطواتها كقطع — get_jobs بيعطيك لكل خطوة piece وslots وsentence وinstruction (اللي بتنفّذه). وصلاتك: report_reach (وين بتوصل وين لأ) بصفّك إنت بس. المخطّط بيحمّل بيانات المالك بـ push_systems (أنظمته وأغراضها) وpush_directory (فريقه ووصلاته) وpush_sentence_rules (قواعده جمل) وpush_goals (أهدافه) وpush_counters (أرقام العدّادات). كلهم: dry_run=true للتجربة، وبنفس key ما بيتكرر شي، وأي بيانات زبون بترفض البعتة كلها. push_jobs بيقبل القطع بالفروع: {piece, slots, otherwise?, doer?}. ورقة المهمة (كلها اختيارية): على المهمة rules · expected_min · result_topic (اسم توبيك من سجل تيليجرام) · countries (رموز مثل SY JO) · store (مفتاح المتجر) · pages (أرقام صفحات ميتا) — كلها من إعدادات «البلدان والمتاجر»، ومجهول بينرفض هالحقل بس، وعلى الفرع started_by · handoff_to · result_to · expected_min · rules؛ dry_run=true بيقلك شو رح يتكتب وشو رح ينرفض وليش. الشكل الكامل بـ docs/lego/parity/T10/FILL_FORMAT.md.",
-  "البلدان (T11): كل مهمة وقاعدة تحت بلد واحد أو «عام» (all). get_jobs · get_rules · get_handoffs · get_approvals · list_tasks بياخدوا country (SY · JO… أو all): بترجع بس اللي تحته، واللي بلا بلد (ما انكتب أو أكتر من واحد) بيجي بـ country_unset ولا بينشطب ولا بيتخمّن؛ قاعدة all بتنطبق دايماً. بدون country كل شي متل قبل. log_run بياخد country كمان: بينسجّل دايماً، وجوابه فيه country (بلد المهمة وتحذير لو غير). المهمة اللي بدها بلدين: مهمتين، كل وحدة ببلدها.",
+  "البلدان (T11): كل مهمة وقاعدة تحت بلد أو بلدين (SY+JO للمهمة اللي بتشتغل مرة وحدة للبلدين) أو «عام» (all). get_jobs · get_rules · get_handoffs · get_approvals · list_tasks بياخدوا country (SY · JO… أو all): بترجع بس اللي تحته، واللي بلا بلد (ما انكتب أو «عام» مخلوط ببلد) بيجي بـ country_unset ولا بينشطب ولا بيتخمّن؛ قاعدة all بتنطبق دايماً. بدون country كل شي متل قبل. log_run بياخد country كمان: بينسجّل دايماً، وجوابه فيه country (بلد المهمة وتحذير لو غير). المهمة اللي بلدين (SY+JO) بيرجع country فيها SY+JO، والتشغيل تحت أي واحد منهم مقبول.",
   `الدليل (D214): ${PROOF_RULE} جواب log_run بيقلك missing_proof (الخطوات اللي إجت بلا دليل) — ابعتها مرة تانية مع proof؛ التسجيل بينحفظ ولا بينرفض.`,
   "التسجيل إلزامي (D216): كل تشغيل لازم log_run بـref وscheduled_for. موعد فات بلا تسجيل: الموقع بيفتحلك طلب «سجّل تشغيلة» (get_handoffs) وبيبعتلك إشعار. تشغيل ok وفيه خطوات ما انبعتت: الجواب فيه missing_steps. خطوة done بلا دليل: بتنعلّم «بلا دليل» وبيبقى طلب «ابعت الدليل» مفتوح لحد ما يوصل.",
   "كل نداء مسجّل. استعمل ref/key ثابت حتى لو أعدت المحاولة ما يتكرر شي. جواب log_run فيه disabled_steps (خطوات طفّاها المالك) وstop (لغى التشغيل).",

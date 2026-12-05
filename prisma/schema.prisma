@@ -1138,6 +1138,8 @@ model Workflow {
   countries         String[] @default([])
   storeKey          String?
   pageKeys          String[] @default([])
+  /// D222 — the file + tab of the Google sheet the result goes to, one entry per country: [{country, file, tab}]; null = not written
+  sheetTargets      Json?
   runs         WorkflowRun[]
   versions     WorkflowVersion[]
 }

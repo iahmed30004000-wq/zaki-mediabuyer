@@ -1,9 +1,9 @@
 /**
  * THE ONE-TIME TASKS OF THE WORKER, AS THE OWNER READS THEM (D200, D202) — pure. The worker runs two things «once, ever» under a fixed slot: the stored days that added another currency (`v1`) and the 62-day rebuild — link, pull Meta, work the truth out, in that order (`v2`). Whether each ran, failed or is still going is a row of `JobRun`; this shapes those rows for `/api/health` (owner only), so nobody has to open the worker's log to know.
  */
-export const ONE_TIME_JOBS = ["truth.currency", "history.rebuild"] as const;
+export const ONE_TIME_JOBS = ["truth.currency", "history.rebuild", "tasks.countries"] as const;
 /** the fixed slot each runs under: `history.rebuild` is «v2» (D202 — the three D198 tasks it replaces, `products.relink` · `meta.backfill` · `truth.last62`, stay in the history as «v1» rows) */
-export const ONE_TIME_SLOT: Record<(typeof ONE_TIME_JOBS)[number], string> = { "truth.currency": "v1", "history.rebuild": "v2" };
+export const ONE_TIME_SLOT: Record<(typeof ONE_TIME_JOBS)[number], string> = { "truth.currency": "v1", "history.rebuild": "v2", "tasks.countries": "v1" };
 export type OneTimeJob = (typeof ONE_TIME_JOBS)[number];
 
 export interface OneTimeRow {
