@@ -6,7 +6,7 @@
  * ADOPTS the host that is already running (`window.__mbWorld`) instead of building a second one; if the bootstrap did not run, failed, or built for another set of rooms, the page builds its own as before.
  *
  *  · `islandHtml`        — the markup inside the island (the picture and the hint; with `boot` also the JSON and the script, on the server only: a script put in by React in the browser must not run twice)
- *  · `bootstrapScript`   — the inline module script: ask for the face of the lettering, load the engine by its content-hashed address, hand it the island and the snapshot
+ *  · `bootstrapScript`   — the inline module script: wait for the page's first paint (D208), then ask for the engine's files and the face of the lettering, load the engine by its content-hashed address, hand it the island and the snapshot
  *  · `fadePoster`        — the picture's cross-fade, done on the DOM (`nextPosterPhase` from `poster.ts` says what comes next)
  *  · `adoptable`         — whether the page may take over a running host (pure, tested)
  */
@@ -97,22 +97,36 @@ export function hintHtml(): string {
   return `<p class="${WORLD_HINT_CLASS}">${WORLD_HINT_TEXT}</p>`;
 }
 
+/** The longest the engine waits for the page's first paint before it starts anyway (ms): a hidden tab or a browser with no paint report never says «painted». */
+export const WORLD_START_LATEST_MS = 3000;
+
 /**
- * The inline module script. It runs as soon as the HTML parser reaches it (`async` keeps it from waiting for the end of the page): it asks the browser for the lettering's face (the signs and name tags measure text when they are built),
- * makes the registry, loads the engine by its address (the browser already has it on the way: the same address is in the `Link` header and in a `modulepreload` link) and hands it the island and the snapshot. Any failure is written
- * on the registry; the page then builds the world itself, the way it did before this existed.
+ * The inline module script. It runs as soon as the HTML parser reaches it (`async` keeps it from waiting for the end of the page), but it only makes the registry (cheap: the page's `World3D` finds it and waits on it) and then WAITS for the
+ * page's first paint (D208): until the picture and the counters are on the screen the line and the processor belong to the page itself, not to a 3D engine nobody can see yet. After the first paint (`first-contentful-paint`, then one frame and a
+ * turn; at the latest `WORLD_START_LATEST_MS`) it asks the browser for the engine's files together (`modulepreload`: the entry and what it needs, one round trip, not a chain), asks for the lettering's face (the signs and name tags measure text when they
+ * are built), makes the WebGL context and loads the engine by its content-hashed address and hands it the island and the snapshot. Any failure is written on the registry; the page then builds the world itself, the way it did before this existed.
+ * Where the browser has no way to wait for a paint (a test window), it starts at once.
  */
-export function bootstrapScript(engineUrl: string): string {
+export function bootstrapScript(engineUrl: string, files: readonly string[] = []): string {
   const sample = JSON.stringify(FONT_SAMPLE);
   const weights = JSON.stringify(FONT_WEIGHTS);
   return (
     `(function(){var d=document,w=window,el=d.getElementById(${JSON.stringify(ISLAND_ID)}),j=d.getElementById(${JSON.stringify(BOOT_JSON_ID)});if(!el||!j)return;` +
-    `try{var v=getComputedStyle(d.documentElement).getPropertyValue("--font-changa").trim()||'"Changa"';${weights}.forEach(function(x){d.fonts.load(x+" 40px "+v,${sample}).catch(function(){})})}catch(e){}` +
     `var r={state:"starting",node:el,key:null,host:null,cb:{},abandoned:false,destroy:null,resume:null,canvas:null,gl:null,done:null};r.ready=new Promise(function(f){r.done=f});w.__mbWorld=r;` +
-    // the WebGL context is made now, on a canvas of its own, while the engine's files are still on the way: the context is made by the GPU process and takes about 60 ms, which would otherwise be on the first frame's own time. No WebGL: the flat map, and the engine is not even started.
+    `var go=function(){` +
+    // the engine's files all at once, at normal priority (the page's own scripts were asked for first)
+    `try{${JSON.stringify(files)}.forEach(function(h){var l=d.createElement("link");l.rel="modulepreload";l.href=h;d.head.appendChild(l)})}catch(e){}` +
+    `try{var v=getComputedStyle(d.documentElement).getPropertyValue("--font-changa").trim()||'"Changa"';${weights}.forEach(function(x){d.fonts.load(x+" 40px "+v,${sample}).catch(function(){})})}catch(e){}` +
+    // the WebGL context is made on a canvas of its own, while the engine's files are still on the way: the context is made by the GPU process and takes about 60 ms, which would otherwise be on the first frame's own time. No WebGL: the flat map, and the engine is not even started.
     `var c=d.createElement("canvas"),g=null;try{g=c.getContext("webgl2",${JSON.stringify(WORLD_GL_ATTRS)})}catch(e){}` +
     `if(!g){r.state="flat";r.done();return}r.canvas=c;r.gl=g;` +
-    `import(${JSON.stringify(engineUrl)}).then(function(m){return m.startWorld(el,JSON.parse(j.textContent),r,{hold:true})}).catch(function(e){console.error("world engine failed:",e&&e.message||e);if(r.state==="starting"){r.state="failed";try{g.getExtension("WEBGL_lose_context").loseContext()}catch(x){}}}).then(function(){r.done()})})();`
+    `import(${JSON.stringify(engineUrl)}).then(function(m){return m.startWorld(el,JSON.parse(j.textContent),r,{hold:true})}).catch(function(e){console.error("world engine failed:",e&&e.message||e);if(r.state==="starting"){r.state="failed";try{g.getExtension("WEBGL_lose_context").loseContext()}catch(x){}}}).then(function(){r.done()})};` +
+    `var on=false,start=function(){if(on)return;on=true;go()};` +
+    `if(!w.requestAnimationFrame||!w.setTimeout){start();return}` +
+    `w.setTimeout(start,${WORLD_START_LATEST_MS});` +
+    `var later=function(){w.requestAnimationFrame(function(){w.setTimeout(start,0)})};` +
+    `try{var po=new PerformanceObserver(function(l){if(l.getEntries().some(function(e){return e.name==="first-contentful-paint"})){po.disconnect();later()}});po.observe({type:"paint",buffered:true})}catch(e){later()}` +
+    `})();`
   );
 }
 
@@ -124,7 +138,7 @@ export function islandHtml(opts: { variant: PosterVariant | null; boot?: { engin
   const parts = [opts.variant ? posterHtml(opts.variant) : "", hintHtml()];
   if (opts.boot) {
     parts.push(`<script type="application/json" id="${BOOT_JSON_ID}">${jsonForScript(opts.boot.snapshot)}</script>`);
-    parts.push(`<script type="module" async>${bootstrapScript(opts.boot.engine.entry)}</script>`);
+    parts.push(`<script type="module" async>${bootstrapScript(opts.boot.engine.entry, [opts.boot.engine.entry, ...opts.boot.engine.preload])}</script>`);
   }
   return parts.join("");
 }

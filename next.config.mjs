@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 
 /** @type {import('next').NextConfig} */
 /**
@@ -76,43 +74,18 @@ export const SECURITY_HEADERS = [
  * a browser whose theme cookie (`mb_theme`) says dark, the light one for every other. The same files as `POSTER_SRC` (src/components/ui/world/poster.ts; a test holds that they agree).
  */
 /**
- * T3a: the standalone 3D engine's files (scripts/world-engine-build.mjs writes them and `public/world/engine/manifest.json` before `next build`). The answer's header asks for them too, at high priority, with the very first bytes — before the page's own
- * scripts are even known — so the engine is on its way while the document is still arriving. Same rule as `parseEngineManifest` (src/components/ui/world/engine-manifest.ts: a test holds that the two agree): only addresses under `/world/engine/`.
- * A build without the manifest (a development server) simply has no engine entries in the header.
+ * The two rules of `/office` (the poster by theme cookie). D208: the engine's files are NOT in the header any more (T3a put them here at high priority, with the first bytes): on a phone they fought the page's own scripts and the picture for the line
+ * and the processor before the first paint. The inline bootstrap in the island asks for them after the page's first paint (src/components/ui/world/island.ts `bootstrapScript`).
  */
-export function engineLinks(manifestText) {
-  if (!manifestText) return "";
-  try {
-    const m = JSON.parse(manifestText);
-    const ok = (a) => typeof a === "string" && /^\/world\/engine\/[A-Za-z0-9._-]+\.js$/.test(a);
-    const pre = Array.isArray(m.preload) ? m.preload : [];
-    if (!ok(m.entry) || !pre.every(ok)) return "";
-    return [m.entry, ...pre.filter((p) => p !== m.entry)].map((href) => `<${href}>; rel=modulepreload; fetchpriority=high`).join(", ");
-  } catch {
-    return "";
-  }
-}
-
-function readEngineManifestText() {
-  // a development server runs the source: an engine file left over from an earlier build would be a stale copy of it
-  if (process.env.NODE_ENV !== "production") return null;
-  try {
-    return readFileSync(path.join(process.cwd(), "public", "world", "engine", "manifest.json"), "utf8");
-  } catch {
-    return null;
-  }
-}
-
-/** The two rules of `/office` (the poster by theme cookie) with the engine's links after the poster's. */
-export function officePreloadRules(engineValue) {
-  const poster = (file) => `</world/${file}>; rel=preload; as=image; fetchpriority=high${engineValue ? `, ${engineValue}` : ""}`;
+export function officePreloadRules() {
+  const poster = (file) => `</world/${file}>; rel=preload; as=image; fetchpriority=high`;
   return [
     { source: "/office", has: [{ type: "cookie", key: "mb_theme", value: "zaki-dark" }], headers: [{ key: "Link", value: poster("poster-dark.webp") }] },
     { source: "/office", missing: [{ type: "cookie", key: "mb_theme", value: "zaki-dark" }], headers: [{ key: "Link", value: poster("poster-light.webp") }] },
   ];
 }
 
-export const POSTER_PRELOAD_RULES = officePreloadRules(engineLinks(readEngineManifestText()));
+export const POSTER_PRELOAD_RULES = officePreloadRules();
 
 const nextConfig = {
   reactStrictMode: true,

@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import { useOffice } from "@/components/tasks/office";
 import type { PosterVariant } from "@/components/ui/world/poster";
 import { useWorld } from "@/components/ui/world/use-world";
-import { EnginePreload } from "@/components/ui/world/engine-preload";
 import { warmWorld } from "@/components/ui/world/warm";
 import { PosterVariantContext } from "@/components/ui/world/world-poster";
 import { World3D } from "@/components/ui/world/world-3d";
@@ -34,7 +33,6 @@ export function OfficeLive({ initial, world, items, decisionCount, goals, canEdi
   const liveWorld = useWorld(world ?? emptyWorld(initial.at), !!world);
   return (
     <PosterVariantContext.Provider value={poster}>
-      {world && engine ? <EnginePreload engine={engine} /> : null}
       {world && !engine ? <EngineHint /> : null}
       <LegoOfficeScreen
         view={view}
