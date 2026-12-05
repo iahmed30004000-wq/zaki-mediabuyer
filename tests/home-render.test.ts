@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   me: { id: "u1", role: "OWNER", demo: false } as { id: string; role: string; demo: boolean } | null,
+  quiet: [] as { name: string; word: string }[],
   inbox: [] as unknown[],
   alerts: [] as unknown[],
   tasks: { demo: false, stuck: { cards: [] as unknown[], total: 0 }, upcoming: { total: 0, lines: [] as unknown[] } },
@@ -21,6 +22,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }) }));
 vi.mock("@/server/auth", () => ({ currentCaller: async () => state.me }));
 vi.mock("@/server/directory", () => ({ taskKeysFor: async () => null }));
+vi.mock("@/server/account-activity", () => ({ quietShutAccounts: async () => state.quiet }));
 vi.mock("@/server/inbox", () => ({ loadInbox: async () => state.inbox }));
 vi.mock("@/lib/today-view", () => ({ loadToday: async () => ({ alerts: state.alerts }) }));
 vi.mock("@/lib/tasks-view", () => ({ loadHomeTasks: async () => state.tasks, loadResults: async () => state.results }));
@@ -28,7 +30,7 @@ vi.mock("@/lib/compare-view", () => ({ loadCompare: async () => state.compare })
 vi.mock("@/components/tasks/live", () => ({ useLive: () => ({ data: state.live }) }));
 vi.mock("@/components/tasks/office", () => ({ useOffice: () => ({ data: state.office }) }));
 
-import { NeedsSection, NumbersSection, ResultsSection, UpcomingSection } from "@/components/home/home-sections";
+import { NumbersSection, ResultsSection, TopStatus, UpcomingSection } from "@/components/home/home-sections";
 import { RunningNow, WhoWorks } from "@/components/home/live-sections";
 import { homeTiles } from "@/core/compare";
 import { buildOffice } from "@/core/office";
@@ -51,53 +53,76 @@ beforeEach(() => {
   state.me = { id: "u1", role: "OWNER", demo: false };
   state.inbox = [];
   state.alerts = [];
+  state.quiet = [];
   state.tasks = { demo: false, stuck: { cards: [], total: 0 }, upcoming: { total: 0, lines: [] } };
   state.results = { demo: false, rows: [], hidden: 0, hiddenWhy: null };
   state.live = undefined;
   state.office = undefined;
 });
 
-describe("«بدّها منك»", () => {
-  it("nothing waits: ONE line that says so, no number and no card", async () => {
-    const out = render(await NeedsSection({ plan: homePlan("OWNER") }));
-    expect(out).toContain("ما في شي بدّه منك ✓");
-    expect(out).not.toContain("bg-warn px-2.5"); // the count badge
-    expect(out).toContain("كل القرارات"); // the way into the inbox is always there
+describe("the status bar and «ناطرين قرارك» (D199)", () => {
+  it("nothing wrong: ONE line that says so, no bar to open and no card; the decisions line still leads to the inbox", async () => {
+    const out = render(await TopStatus({ plan: homePlan("OWNER") }));
+    expect(out).toContain("ما في شي بدّه انتباه ✓");
+    expect(out).not.toContain("<details");
+    expect(out).toContain('href="/inbox"');
+    expect(out).toContain("ما في قرار ✓");
   });
 
-  it("decisions come first and three are shown; the number is everything that waits and the rest is behind the links", async () => {
+  it("the bar says how many things need attention (the stopped runs and the alerts that ask) and opens on them; the decisions are counted on their own line, not in the bar", async () => {
     state.inbox = [1, 2, 3, 4].map((n) => fromApproval(ask(`a${n}`, `قرار رقم ${n}`)));
     state.tasks.stuck = { cards: stuckCards(), total: 1 };
     state.alerts = [{ key: "k", tone: "danger", text: "الاختبارات أخدت 31% من الصرف", href: "/ads" }];
-    const out = render(await NeedsSection({ plan: homePlan("OWNER") }));
-    expect(out).toContain(">6<"); // 4 decisions + 1 stopped run + 1 alert
-    expect(count(out, /قرار رقم \d/g)).toBeGreaterThanOrEqual(3);
-    expect(out).toContain("قرار رقم 1");
-    expect(out).toContain("قرار رقم 3");
-    expect(out).not.toContain("قرار رقم 4");
-    expect(out).toContain("كل القرارات (4)");
-    expect(out).toContain("كل اللي واقف (1)");
-    expect(out).not.toContain("بالجرس"); // the bell is not claimed: nothing writes alerts to it yet
-    expect(out).toContain("الاختبارات أخدت"); // a red alert is never cut off by the first three
-    expect(out).not.toContain("تنبيهات المخزون"); // the stopped run was beyond them
+    const out = render(await TopStatus({ plan: homePlan("OWNER") }));
+    expect(out).toContain("2 شغلات بدها انتباه"); // 1 stopped run + 1 alert
+    expect(out).toContain("<details");
+    expect(out).toContain("تنبيهات المخزون"); // the stopped run's card is inside the bar
+    expect(out).toContain("الاختبارات أخدت"); // a red alert is never cut off
+    expect(out).toMatch(/ناطرين قرارك[^]*>4</); // the decisions: one line with their number
+    expect(out).not.toContain("قرار رقم 1"); // the cards are the inbox's, not spread on the dashboard
+    expect(out).toContain("كل القرارات");
   });
 
-  it("orange alerts past the first three are listed behind «كل التنبيهات (n)», not hidden; an informational one is a quiet «للعلم» line", async () => {
-    state.inbox = [1, 2, 3].map((n) => fromApproval(ask(`a${n}`, `قرار رقم ${n}`)));
+  it("one thing is «شغلة وحدة»; a red one colours the bar red, an orange one orange; an informational alert is a quiet «للعلم» line and is not counted", async () => {
     state.alerts = [
       { key: "w", tone: "warn", text: "مخزون TIN01: بيكفي 4 يوم", href: "/ads?product=TIN01" },
       { key: "i", tone: "info", text: "معلومة بس", href: "/ads" },
     ];
-    const out = render(await NeedsSection({ plan: homePlan("OWNER") }));
-    expect(out).toContain("كل التنبيهات (1)");
-    expect(out).toContain("مخزون TIN01"); // inside the expander, still on the page
-    expect(out).toContain("للعلم: معلومة بس");
-    expect(out).toContain(">4<"); // the informational one is not counted: 3 decisions + 1 orange alert
+    const warn = render(await TopStatus({ plan: homePlan("OWNER") }));
+    expect(warn).toContain("شغلة وحدة بدها انتباه");
+    expect(warn).toContain("border-warn/40");
+    expect(warn).toContain('href="/ads?product=TIN01"');
+    expect(warn).toContain("للعلم: معلومة بس");
+    state.alerts = [{ key: "d", tone: "danger", text: "حملة فوق التعادل", href: "/ads" }];
+    expect(render(await TopStatus({ plan: homePlan("OWNER") }))).toContain("border-danger/40");
   });
 
-  it("a stopped run is the same card as in «هلق»: its number, its word, its rope and the buttons of its state", async () => {
+  it("a shut account that spent nothing is NOT in the count: it is one grey folded line «حسابات معطّلة (2)»", async () => {
+    state.quiet = [
+      { name: "كيوان 2", word: "معطّل" },
+      { name: "richy 5", word: "دفعة متأخرة" },
+    ];
+    state.alerts = [
+      { key: "s1", tone: "danger", kind: "account_restricted", text: "كيوان 2: حالة الحساب عند ميتا: معطّل — نزّلت المستوى لصفر", href: "/ads/health#safety" },
+      { key: "s2", tone: "danger", kind: "account_restricted", text: "richy 5: مشكلة بالدفع", href: "/ads/health#safety" },
+    ];
+    const out = render(await TopStatus({ plan: homePlan("OWNER") }));
+    expect(out).toContain("ما في شي بدّه انتباه ✓");
+    expect(out).toContain("حسابات معطّلة (2)");
+    expect(out).toContain("كيوان 2 — معطّل");
+    expect(out).not.toContain("نزّلت المستوى لصفر");
+    expect(out).not.toContain("border-danger");
+    // an account that DID spend keeps its red alert
+    state.quiet = [{ name: "richy 5", word: "دفعة متأخرة" }];
+    const spent = render(await TopStatus({ plan: homePlan("OWNER") }));
+    expect(spent).toContain("شغلة وحدة بدها انتباه");
+    expect(spent).toContain("كيوان 2: حالة الحساب");
+    expect(spent).toContain("حسابات معطّلة (1)");
+  });
+
+  it("a stopped run inside the bar is the same card as in «هلق»: its number, its word, its rope and the buttons of its state", async () => {
     state.tasks.stuck = { cards: stuckCards(), total: 1 };
-    const out = render(await NeedsSection({ plan: homePlan("OWNER") }));
+    const out = render(await TopStatus({ plan: homePlan("OWNER") }));
     expect(out).toContain("تنبيهات المخزون");
     expect(out).toContain("وقفت");
     expect(out).toContain("أعد المحاولة من هون");
@@ -105,23 +130,11 @@ describe("«بدّها منك»", () => {
     expect(out).toContain('role="img"'); // the light strip
   });
 
-  it("an alert that only informs is a quiet line, not a card and not counted; one that asks something is a card, and opens the place that fixes it", async () => {
-    state.alerts = [
-      { key: "i", tone: "info", text: "معلومة بس", href: "/ads" },
-      { key: "w", tone: "warn", text: "مخزون TIN01: بيكفي 4 يوم", href: "/ads?product=TIN01" },
-    ];
-    const out = render(await NeedsSection({ plan: homePlan("OWNER") }));
-    expect(out).toContain("مخزون TIN01");
-    expect(out).toContain('href="/ads?product=TIN01"');
-    expect(out).toContain("للعلم: معلومة بس");
-    expect(out).toContain(">1<"); // only the orange one is counted
-  });
-
-  it("a role with no inbox gets no link to it, and one that may not control a run gets no button that changes it", async () => {
+  it("a role with no inbox gets no decisions line, and one that may not control a run gets no button that changes it", async () => {
     state.me = { id: "u3", role: "ANALYST", demo: false };
     state.tasks.stuck = { cards: stuckCards(), total: 1 };
-    const out = render(await NeedsSection({ plan: homePlan("ANALYST") }));
-    expect(out).not.toContain("كل القرارات");
+    const out = render(await TopStatus({ plan: homePlan("ANALYST") }));
+    expect(out).not.toContain("ناطرين قرارك");
     expect(out).not.toContain("أعد المحاولة");
     expect(out).toContain("شوف التشغيل");
   });
@@ -186,14 +199,14 @@ describe("«وين كنا وكيف صرنا»", () => {
 describe("«الجاي اليوم» and «آخر النتائج»", () => {
   const line = (n: number) => ({ id: `u${n}`, time: `2${n}:00`, jobKey: `j${n}`, number: n, name: `مهمة ${n}`, who: "Claude الرئيسي", line: null, href: `/tasks/j${n}` });
 
-  it("the first four moments to come, with the word «جاية», and the link to the whole day with how many there are", async () => {
+  it("the first THREE moments to come (D199), with the word «جاية», and the link to the whole day with how many there are", async () => {
     state.tasks.upcoming = { total: 6, lines: [1, 2, 3, 4, 5, 6].map(line) };
     const out = render(await UpcomingSection());
-    expect(count(out, /جاية/g)).toBe(4);
-    expect(out).toContain("مهمة 4");
-    expect(out).not.toContain("مهمة 5");
+    expect(count(out, /جاية/g)).toBe(3);
+    expect(out).toContain("مهمة 3");
+    expect(out).not.toContain("مهمة 4");
     expect(out).toContain('href="/tasks/day"');
-    expect(out).toContain("جدول اليوم (6)");
+    expect(out).toContain("كل جدول اليوم (6)");
   });
 
   it("nothing to come: the section is not drawn", async () => {

@@ -1,39 +1,30 @@
 import { Suspense } from "react";
-import { GoalsSection } from "@/components/goals/goals-section";
 import { MorningCard } from "@/components/home/morning-card";
-import { NeedsSection, NumbersSection, ResultsSection, SectionSkeleton, UpcomingSection } from "@/components/home/home-sections";
+import { NumbersSection, SectionSkeleton, TopStatus, UpcomingSection } from "@/components/home/home-sections";
 import type { HomePlan } from "@/core/home";
 import type { MorningCard as Morning } from "@/lib/today-view";
 
 /**
- * The top of «لوحة التحكم» (LEGO PARITY · P4): the sections the old home page had, in its order — ناطرين قرارك · الأهداف · وين كنا وكيف صرنا · الجاي اليوم · آخر النتائج. (The «صباح الخير» card
- * comes first, and only the first time he opens the site after «نايم».) Every section loads behind its own skeleton, so a slow one never holds the others, and a role is given only the sections whose
- * screens it may open (`homePlan`). «كل الأرقام» is not drawn here: the numbers are the tab right under these sections. The running now and who is working are the office's (/office).
+ * The first screen of «لوحة التحكم» (D199), and nothing else: «صباح الخير» (only the first time he opens the site after «نايم») · ONE status bar with what needs attention · ONE line «ناطرين قرارك» ·
+ * four small numbers (2 × 2) · the next three moments. Everything else is a folded section the page draws under it (`Fold`), not read until it is opened. Every section loads behind its own skeleton, so a
+ * slow one never holds the others, and a role is given only the sections whose screens it may open (`homePlan`).
  */
 export function DashboardTop({ plan, morning }: { plan: HomePlan; morning: Morning | null }) {
   return (
-    <div className="space-y-6" data-tour="dash-top">
+    <div className="min-w-0 space-y-4" data-tour="dash-top">
       {morning ? <MorningCard m={morning} /> : null}
       <Suspense fallback={<SectionSkeleton rows={2} />}>
-        <NeedsSection plan={plan} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <GoalsSection where="home" />
+        <TopStatus plan={plan} />
       </Suspense>
       {plan.numbers ? (
-        <Suspense fallback={<SectionSkeleton rows={1} />}>
+        <Suspense fallback={<SectionSkeleton rows={2} />}>
           <NumbersSection plan={{ ...plan, numbersHref: null }} />
         </Suspense>
       ) : null}
       {plan.tasks ? (
-        <div className="grid items-start gap-6 lg:grid-cols-2 lg:[&>*:only-child]:col-span-2">
-          <Suspense fallback={null}>
-            <UpcomingSection />
-          </Suspense>
-          <Suspense fallback={null}>
-            <ResultsSection />
-          </Suspense>
-        </div>
+        <Suspense fallback={null}>
+          <UpcomingSection />
+        </Suspense>
       ) : null}
     </div>
   );
