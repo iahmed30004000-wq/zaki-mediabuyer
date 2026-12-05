@@ -15,7 +15,7 @@ import { callJson } from "@/lib/call";
 export interface TopicsPanelProps {
   book: TopicBook;
   /** the last thing told to each topic (a topic key → how it went and when, ISO) */
-  last: Record<string, { status: string; at: string }>;
+  last: Record<string, { status: string; at: string; error?: string }>;
   /** the page's clock (ISO), so the «قبل كم» is the same on the server and the screen */
   nowIso: string;
   demo: boolean;
@@ -135,6 +135,7 @@ export function TelegramTopicsPanel({ book, last, nowIso, demo }: TopicsPanelPro
                       {t.gap === null ? <Pill tone="ok">جاهز</Pill> : <Pill tone="warn">{`ناقص: ${t.gap}`}</Pill>}
                       {w && l ? <span>{`${w.text} ${agoWords((now - Date.parse(l.at)) / 60_000)}`}</span> : null}
                     </p>
+                    {l?.error && l.status !== "sent" && l.status !== "missing" ? <p className="text-sm text-danger">السبب: {l.error}</p> : null}
                   </div>
                   <Field label="رقم التوبيك" className="w-full sm:w-40">
                     <Input dir="ltr" inputMode="numeric" autoComplete="off" value={d.threads[t.key] ?? ""} disabled={demo} onChange={(e) => set({ threads: { ...d.threads, [t.key]: e.target.value } })} />

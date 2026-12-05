@@ -65,6 +65,8 @@ export type FcmResult =
       status: number;
       /** one word, never the answer's text */
       reason: string;
+      /** FCM's own sentence, shortened and with anything that looks like a token cut out: what the owner reads next to the phone (never the key, never the token) */
+      detail?: string;
     };
 
 /** The Firebase connection as the environment holds it, or null while any part is missing (the site then says «لازم تربط Firebase»). */
@@ -191,6 +193,23 @@ function errorWord(body: unknown): { word: string; text: string } {
   return { word: typeof code === "string" ? code : typeof e?.status === "string" ? e.status : "", text: typeof e?.message === "string" ? e.message.toLowerCase() : "" };
 }
 
+/** FCM's message kept short for the screen: long token-like runs are cut out, so a message that echoes a token never leaves the server. */
+export function safeDetail(text: string, secrets: readonly string[] = []): string {
+  let out = text;
+  // the device's own token (a short Installation ID is not caught by the long-run rule below) and anything else the caller names
+  for (const s of secrets) if (s.length >= 6) out = out.split(s).join("…").split(s.toLowerCase()).join("…");
+  return out.replace(/[A-Za-z0-9_\-:.]{40,}/g, "…").replace(/\s+/g, " ").trim().slice(0, 160);
+}
+
+/**
+ * Is a 400 the device's fault (its token/Installation ID is malformed, foreign or gone)? Only when FCM says so about the TARGET. A 400 that complains about our own message — an unknown field, a bad
+ * payload («Invalid JSON payload received. Unknown name "fid"») — mentions the same words and used to end the device on its first push, so a phone registered and then vanished from «أجهزتك».
+ */
+export function badTarget(text: string): boolean {
+  if (/invalid json payload|unknown name|cannot find field|unexpected|payload/.test(text)) return false;
+  return /(registration token|installation id|\bfid\b|\btoken\b).*(not (a )?valid|invalid|malformed|expired)|(not (a )?valid|invalid|malformed).*(registration token|installation id|\bfid\b|\btoken\b)/.test(text);
+}
+
 /** Sends one push. Never throws: what happened is the answer. */
 export async function sendFcm(c: FcmConfig, device: FcmDevice, m: PushMessage): Promise<FcmResult> {
   let access: string;
@@ -210,18 +229,19 @@ export async function sendFcm(c: FcmConfig, device: FcmDevice, m: PushMessage): 
   if (res.ok) return { ok: true };
   const { word, text } = errorWord(await res.json().catch(() => null));
   const s = res.status;
-  if (s === 404 || word === "UNREGISTERED") return { ok: false, invalid: true, retry: false, status: s, reason: "unregistered" };
-  if (s === 403 && (word === "SENDER_ID_MISMATCH" || text.includes("sender id"))) return { ok: false, invalid: true, retry: false, status: s, reason: "sender_mismatch" };
+  const detail = safeDetail(text, [device.token, access]);
+  if (s === 404 || word === "UNREGISTERED") return { ok: false, invalid: true, retry: false, status: s, reason: "unregistered", detail };
+  if (s === 403 && (word === "SENDER_ID_MISMATCH" || text.includes("sender id"))) return { ok: false, invalid: true, retry: false, status: s, reason: "sender_mismatch", detail };
   if (s === 400) {
-    // a malformed or foreign token ends the device; any other 400 is our own message — not the device's fault
-    const aboutDevice = /registration token|installation id|\bfid\b|\btoken\b/.test(text);
-    return { ok: false, invalid: aboutDevice, retry: false, status: s, reason: aboutDevice ? "bad_token" : "bad_request" };
+    // a malformed or foreign token ends the device; any other 400 is our own message — not the device's fault (the phone stays, with the reason next to it)
+    const aboutDevice = badTarget(text);
+    return { ok: false, invalid: aboutDevice, retry: false, status: s, reason: aboutDevice ? "bad_token" : "bad_request", detail };
   }
   if (s === 401) {
     cached = null;
-    return { ok: false, invalid: false, retry: true, status: s, reason: "auth_expired" };
+    return { ok: false, invalid: false, retry: true, status: s, reason: "auth_expired", detail };
   }
-  if (s === 429) return { ok: false, invalid: false, retry: true, status: s, reason: "quota" };
-  if (s >= 500) return { ok: false, invalid: false, retry: true, status: s, reason: "unavailable" };
-  return { ok: false, invalid: false, retry: false, status: s, reason: word ? word.toLowerCase() : "refused" };
+  if (s === 429) return { ok: false, invalid: false, retry: true, status: s, reason: "quota", detail };
+  if (s >= 500) return { ok: false, invalid: false, retry: true, status: s, reason: "unavailable", detail };
+  return { ok: false, invalid: false, retry: false, status: s, reason: word ? word.toLowerCase() : "refused", detail };
 }

@@ -80,10 +80,10 @@ describe("one word for a run", () => {
 
 describe("the buttons of a state", () => {
   it("one primary at most; a stopped run offers retry and skip, a missed slot offers run-now and dismiss, a decision opens the run", () => {
-    expect(actionsFor("fail").map((a) => a.key)).toEqual(["retry", "skip", "open"]);
-    expect(actionsFor("lost").map((a) => a.key)).toEqual(["retry", "skip", "open"]);
-    expect(actionsFor("stuck").map((a) => a.key)).toEqual(["retry", "skip", "open"]);
-    expect(actionsFor("approval").map((a) => a.key)).toEqual(["open"]);
+    expect(actionsFor("fail").map((a) => a.key)).toEqual(["retry", "skip", "close", "open"]);
+    expect(actionsFor("lost").map((a) => a.key)).toEqual(["retry", "skip", "close", "open"]);
+    expect(actionsFor("stuck").map((a) => a.key)).toEqual(["retry", "skip", "close", "open"]);
+    expect(actionsFor("approval").map((a) => a.key)).toEqual(["open", "close"]);
     expect(actionsFor("queued").map((a) => a.key)).toEqual(["open", "cancel"]);
     expect(actionsFor("missed").map((a) => a.key)).toEqual(["run_now", "dismiss"]);
     expect(actionsFor("done")).toEqual([]);

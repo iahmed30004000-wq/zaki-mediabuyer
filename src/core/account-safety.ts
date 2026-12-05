@@ -52,6 +52,21 @@ export function judgeAccount(a: AccountFactsSafety): SafetyVerdict {
   return { verdict, downgrade: verdict === "restricted", freezeCreate, notes };
 }
 
+/** An ad account counts as «shut for good» when Meta says it is not active; this is the same test `judgeAccount` uses. */
+export const accountActive = (status: number): boolean => status === 1 || status === 201;
+
+/** How far back «it spent» looks (D196). */
+export const SPEND_LOOKBACK_DAYS = 30;
+
+/**
+ * Whether an account that Meta restricted deserves an ALERT (D196). An account that was shut long ago and spent nothing in the last 30 days is not news: it stays restricted (level 0, written in
+ * `AccountHealth`) and the connections page says so in a line, but nothing rings. The alert stays for an account that works (spent) and is shut, or whose status changed (restricted → another status).
+ */
+export function shouldAlertRestricted(a: { downgrade: boolean; spentLast30Days: boolean; previous: { verdict: string; status: string } | null; status: string }): boolean {
+  if (!a.downgrade || !a.spentLast30Days) return false;
+  return !a.previous || a.previous.verdict !== "restricted" || a.previous.status !== a.status;
+}
+
 /**
  * The appeal draft for one rejected ad: what Meta said, what our own dictionary finds in the text, and a polite
  * request for a second review — or, when our dictionary agrees with Meta, the advice to edit instead of appealing.

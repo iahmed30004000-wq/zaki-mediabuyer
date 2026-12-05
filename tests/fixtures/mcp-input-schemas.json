@@ -720,6 +720,16 @@
         "type": "boolean",
         "description": "أنشئ الورك فلو إذا المفتاح جديد (حروف صغيرة وشرطات)"
       },
+      "run_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "description": "معرّف التشغيل عند الموقع (id، مش ref) — بيحلّ محلّ ref لتشغيل قديم ما بتعرف الـref تبعه"
+      },
+      "close": {
+        "const": true,
+        "description": "true مع run_id (أو ref): سكّر التشغيل — بيصير «انتخطّت» بلا ما تكمّل الخطوات اللي بعده، والطلبات المفتوحة إله بتنسكّر. لتشغيل قديم عالق"
+      },
       "country": {
         "type": "string",
         "minLength": 1,

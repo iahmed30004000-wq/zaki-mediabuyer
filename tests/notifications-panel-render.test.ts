@@ -74,6 +74,13 @@ describe("the page itself", () => {
     expect(html()).toContain("ما في جهاز مسجّل لسا");
   });
 
+  it("a phone FCM refused shows the reason next to it, and a phone that works shows none", () => {
+    const bad = html({ devices: [{ id: "d1", label: "أندرويد · Chrome", platform: "android", seen: "قبل 5 دقايق", failure: "الجهاز مش معروف (404): Requested entity was not found" }] });
+    expect(bad).toContain("آخر إشعار ما وصل");
+    expect(bad).toContain("Requested entity was not found");
+    expect(html({ devices: [{ id: "d1", label: "أندرويد · Chrome", platform: "android", seen: "قبل 5 دقايق" }] })).not.toContain("آخر إشعار ما وصل");
+  });
+
   it("the buttons are off while Firebase is not set up and on the demo site (the demo says why)", () => {
     expect(html({ demo: true })).toContain("الموقع على الوضع التجريبي");
   });

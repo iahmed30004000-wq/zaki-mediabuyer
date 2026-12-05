@@ -203,6 +203,24 @@ export interface TableFilter {
 export const filterRows = (rows: readonly TableRow[], f: TableFilter): TableRow[] =>
   rows.filter((r) => (!f.job || r.jobKey === f.job) && (!f.who || r.whoKey === f.who) && (!f.state || (f.state === "problems" ? PROBLEMS.has(r.state) : r.state === f.state)));
 
+/**
+ * D197: the short table of the dashboard — every problem (broke · missed · waiting), what is running, the next few runs to come, and the last few that ended; the rest is one tap away
+ * («كل الجدول»). The rows keep the order they came in; the switched-off tasks are left out. `hidden` is how many timed rows are not drawn.
+ */
+export function digestRows(rows: readonly TableRow[], opts: { coming?: number; recent?: number; problems?: number } = {}): { rows: TableRow[]; hidden: number } {
+  const coming = opts.coming ?? 5;
+  const recent = opts.recent ?? 10;
+  const cap = opts.problems ?? 20;
+  const timed = rows.filter((r) => r.state !== "off");
+  const keep = new Set<string>();
+  for (const r of timed.filter((x) => PROBLEMS.has(x.state)).slice(-cap)) keep.add(r.id);
+  for (const r of timed) if (r.state === "run") keep.add(r.id);
+  for (const r of timed.filter((x) => x.state === "next").slice(0, coming)) keep.add(r.id);
+  for (const r of timed.filter((x) => x.state === "done" || x.state === "skipped").slice(-recent)) keep.add(r.id);
+  const out = timed.filter((r) => keep.has(r.id));
+  return { rows: out, hidden: timed.length - out.length };
+}
+
 export function countRows(rows: readonly TableRow[]): Record<TableState, number> {
   const out = Object.fromEntries(TABLE_STATES.map((s) => [s, 0])) as Record<TableState, number>;
   for (const r of rows) out[r.state]++;

@@ -4,6 +4,7 @@ import { DashboardTabs, type DashboardTab } from "@/components/dashboard/dashboa
 import { NumbersTab, type NumbersSearch } from "@/components/dashboard/numbers-tab";
 import type { AdsSearch } from "@/components/ads/ads-screen";
 import { RunTable } from "@/components/tasks/run-table";
+import { digestRows } from "@/core/run-table";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Tabs } from "@/components/ui/tabs";
 import { homePlan } from "@/core/home";
@@ -33,21 +34,24 @@ export default async function DashboardPage({ searchParams: searchParamsP }: { s
   const tab: DashboardTab = search.tab === "ads" ? (mayAds ? "ads" : "numbers") : mayNumbers ? "numbers" : "ads";
   const items = [...(mayNumbers ? [{ key: "numbers" as const, label: "الأرقام" }] : []), ...(mayAds ? [{ key: "ads" as const, label: "الإعلانات" }] : [])];
   const deeper = (tab === "numbers" ? NUMBERS_TABS : ADS_TABS).filter((t) => canOpenPath(role, t.href.split("?")[0]!));
-  const morning = await loadMorning();
-  const runs = can(role, "work.view") ? await loadRunTable(search, role) : null;
+  // D194: the two reads do not wait for each other (they used to run one after the other)
+  const [morning, runs] = await Promise.all([loadMorning(), can(role, "work.view") ? loadRunTable(search, role) : Promise.resolve(null)]);
   // the table's chips change only the table: the tab and the market below stay
   const keep: Record<string, string> = {};
   for (const [k, v] of Object.entries(search)) if (typeof v === "string" && !k.startsWith("t")) keep[k] = v;
   if (typeof search.tab === "string") keep.tab = search.tab;
+  // D197: with no chip picked, the dashboard shows the short table (problems · coming · the last 10); a picked chip shows its full table
+  const picked = Object.keys(search).some((k) => k.startsWith("t") && k !== "tab" && typeof search[k as keyof Search] === "string");
+  const short = runs && !picked ? digestRows(runs.rows) : null;
   return (
     <div className="space-y-6">
       <DashboardTop plan={homePlan(role)} morning={morning} />
       {runs ? (
         <section id="runs" className="scroll-mt-20 space-y-3">
-          <SectionTitle href="/tasks/day?view=table" linkLabel="كل الفلاتر">
+          <SectionTitle href="/tasks/day?view=table" linkLabel="كل الجدول">
             جدول المهام
           </SectionTitle>
-          <RunTable view={runs} path="/dashboard" keep={keep} variant="dashboard" />
+          <RunTable view={short ? { ...runs, rows: short.rows } : runs} path="/dashboard" keep={keep} variant="dashboard" hidden={short?.hidden ?? 0} />
         </section>
       ) : null}
       <div className="space-y-4">

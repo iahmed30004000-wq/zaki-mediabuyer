@@ -110,6 +110,8 @@ export interface PushJobResult {
   created?: boolean;
   /** the owner's switch: false = he switched it off, do not run it */
   enabled?: boolean;
+  /** the job is closed («خلصت»): `finished: true` of the push, or a `replace` that left it out */
+  finished?: boolean;
   number?: number | null;
   /** the owner's decision on it (keep / cancel / merge), if he made one */
   decision?: string | null;
@@ -277,6 +279,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       // the fields whose value really changes (a created job writes them all)
       const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
       const wrote = Object.entries(fields).filter(([k, v]) => !existing || !same(v, (existing as unknown as Record<string, unknown>)[k])).map(([k]) => k);
+      // D194: closing or reopening a job is a write too — it shows in `wrote` (as «finished») and the answer says where the job stands, so «finished: true» is never silent
+      if (j.finished !== undefined && (j.finished ? !existing?.finishedAt : !!existing?.finishedAt)) wrote.push("finished");
 
       // the drawing the job ends with, worked out BEFORE any write: the sheet's people are checked against the team (a refusal leaves the job as it was)
       const keepSheet = sheetMarkedSteps(mine);
@@ -316,7 +320,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         });
         names.push({ key: row.key, name: row.name });
         await audit(actor, "workflow.push_jobs", { type: "workflow", id: row.id }, { after: { key: row.key, created: true, number: row.number } });
-        results.push({ key: row.key, ok: true, created: true, enabled: row.enabled, number: row.number, decision: row.decision, branches: branches.map((b) => ({ id: b.id, enabled: b.enabled !== false })), wrote, ...sheetReport });
+        results.push({ key: row.key, ok: true, created: true, enabled: row.enabled, finished: row.finishedAt !== null, number: row.number, decision: row.decision, branches: branches.map((b) => ({ id: b.id, enabled: b.enabled !== false })), wrote, ...sheetReport });
         continue;
       }
 
@@ -340,6 +344,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         ok: true,
         created: false,
         enabled: row.enabled,
+        finished: row.finishedAt !== null,
         number: row.number,
         decision: row.decision,
         branches: j.branches ? states.filter((s) => branches.some((b) => b.id === s.id)) : states,

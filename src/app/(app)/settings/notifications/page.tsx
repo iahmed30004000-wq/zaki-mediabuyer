@@ -45,7 +45,7 @@ export default async function NotificationsPage() {
     <div className="space-y-4">
       <NotificationsPanel
         prefs={prefs}
-        devices={devices.map((d) => ({ id: d.id, label: d.label, platform: d.platform, seen: d.lastSeenAt ? agoWords((now.getTime() - new Date(d.lastSeenAt).getTime()) / 60_000) : "لسا" }))}
+        devices={devices.map((d) => ({ id: d.id, label: d.label, platform: d.platform, seen: d.lastSeenAt ? agoWords((now.getTime() - new Date(d.lastSeenAt).getTime()) / 60_000) : "لسا", failure: d.lastError }))}
         missing={demo ? firebaseMissing({}) : firebaseMissing()}
         canLink={can(me.role, "owner_only")}
         waiting={status.waiting}

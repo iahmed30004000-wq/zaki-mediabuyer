@@ -91,6 +91,16 @@ async function lastProbe(i: Integration): Promise<LastCall> {
       const best = [h && { at: h.createdAt, what: "n8n طلب تشغيل" }, a && { at: a.createdAt, what: "الموقع نفّذ خطوات" }].filter((x): x is { at: Date; what: string } => !!x).sort((x, y) => y.at.getTime() - x.at.getTime())[0];
       return best ? { at: best.at.toISOString(), ok: true, what: best.what } : NONE;
     }
+    case "n8nApi": {
+      // D193: «اشتغل» only after the owner pressed «اختبر» and n8n accepted the key on a real read of the workflow list — the newest test that tried the key counts
+      const tests = await db.auditLog.findMany({ where: { action: "connection.test", targetId: "n8n" }, orderBy: { createdAt: "desc" }, take: 10, select: { createdAt: true, after: true } });
+      for (const t of tests) {
+        const a = (t.after ?? {}) as { apiOk?: unknown; message?: unknown };
+        if (typeof a.apiOk !== "boolean") continue;
+        return { at: t.createdAt.toISOString(), ok: a.apiOk, what: a.apiOk ? "n8n قبل المفتاح" : short(typeof a.message === "string" ? a.message : null) };
+      }
+      return NONE;
+    }
     case "hermes": {
       const r = await db.videoRequest.findFirst({ where: { via: { in: ["api", "telegram"] } }, orderBy: { createdAt: "desc" }, select: { createdAt: true, via: true } });
       return r ? { at: r.createdAt.toISOString(), ok: true, what: r.via === "api" ? "طلب انبعت بالـ API" : "طلب انبعت بتيليجرام" } : NONE;

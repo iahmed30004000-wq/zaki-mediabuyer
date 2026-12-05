@@ -5,6 +5,7 @@ import { db } from "@/server/db";
 import { audit } from "@/server/audit";
 import { errorResponse, HttpError, startSession, verifyPassword } from "@/server/auth";
 import { hashInvite } from "@/server/team";
+import { ownerEmailForSignIn } from "@/server/owner-email";
 import { loginLimiter } from "@/core/auth-guards";
 
 const Body = z.object({ email: z.string().email(), password: z.string().min(8), name: z.string().min(1).optional(), invite: z.string().trim().min(10).max(40).optional() });
@@ -27,12 +28,12 @@ export async function POST(req: Request) {
     if (limiter.blocked(ip, email)) throw new HttpError(429, "محاولات كتير. استنى ربع ساعة.");
 
     if ((await db.user.count()) === 0) {
-      // On a public server the first sign-in must not be a race: when OWNER_EMAIL is set, only that address can
-      // become the owner.
-      const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
+      // On a public server the first sign-in must not be a race: when an owner address is set, only that address can
+      // become the owner. The site's saved «بريد المالك» wins over the server's OWNER_EMAIL (D193); empty = the server's, as before.
+      const ownerEmail = await ownerEmailForSignIn();
       // in production the owner address must be set (OWNER_EMAIL)
-      if (!ownerEmail && process.env.NODE_ENV === "production") throw new HttpError(403, "حساب المالك بيتعمل بعد ما يتحدد إيميل المالك بإعدادات السيرفر");
-      if (ownerEmail && email !== ownerEmail) throw new HttpError(403, "حساب المالك بيتعمل بس بإيميل المالك المحدّد بإعدادات السيرفر");
+      if (!ownerEmail && process.env.NODE_ENV === "production") throw new HttpError(403, "حساب المالك بيتعمل بعد ما يتحدد إيميل المالك (من إعدادات الموقع أو السيرفر)");
+      if (ownerEmail && email !== ownerEmail) throw new HttpError(403, "حساب المالك بيتعمل بس بإيميل المالك المحدّد (بإعدادات الموقع أو السيرفر)");
       const owner = await db.user.create({ data: { email, name: parsed.data.name ?? "المالك", role: "OWNER", passwordHash: await bcrypt.hash(parsed.data.password, 12) } });
       await audit({ type: "user", id: owner.id }, "user.first_owner", { type: "user", id: owner.id });
       await startSession(owner);

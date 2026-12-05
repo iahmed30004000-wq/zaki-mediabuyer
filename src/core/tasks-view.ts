@@ -110,13 +110,15 @@ export function sentenceOf(job: Pick<ViewJob, "graph" | "assigneeKey">, run: Vie
 
 // ───────────────────────────── the buttons of a card ─────────────────────────────
 
-export type CardActionKey = "retry" | "skip" | "cancel" | "run_now" | "dismiss" | "open";
+export type CardActionKey = "retry" | "skip" | "cancel" | "close" | "run_now" | "dismiss" | "open";
 export interface CardAction {
   key: CardActionKey;
   label: string;
   variant: "primary" | "secondary" | "ghost";
 }
 
+/** «سكّر التشغيل»: the run ends as «انتخطّت» without the steps after it — for an old run nobody will finish. */
+const CLOSE: CardAction = { key: "close", label: "سكّر التشغيل", variant: "ghost" };
 const OPEN = (label: string, variant: CardAction["variant"] = "ghost"): CardAction => ({ key: "open", label, variant });
 
 /**
@@ -130,14 +132,15 @@ export function actionsFor(state: WordState, opts: { recipe?: boolean } = {}): C
     case "fail":
     case "lost":
       // a recipe is the site's own: there is no agent to resume it from a step, and its steps are fixed — the way out is to run it again
-      if (opts.recipe) return [{ key: "run_now", label: "شغّلها كمان مرة", variant: "primary" }, OPEN("شوف التشغيل")];
+      if (opts.recipe) return [{ key: "run_now", label: "شغّلها كمان مرة", variant: "primary" }, CLOSE, OPEN("شوف التشغيل")];
       return [
         { key: "retry", label: "أعد المحاولة من هون", variant: "primary" },
         { key: "skip", label: "تخطّى هالخطوة", variant: "secondary" },
+        CLOSE,
         OPEN("شوف التشغيل"),
       ];
     case "approval":
-      return [OPEN("شوف القرار", "primary")];
+      return [OPEN("شوف القرار", "primary"), CLOSE];
     case "queued":
       return [OPEN("شوف التشغيل", "primary"), { key: "cancel", label: "ألغِ التشغيل", variant: "ghost" }];
     case "missed":

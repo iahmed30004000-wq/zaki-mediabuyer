@@ -48,6 +48,8 @@ export interface OfficeRun {
   status: string;
   startedAt: Date;
   nodeStates: NodeStates;
+  /** the Actor.key that logged it (the one who is doing the run): when he is a desk of the office, the run is HIS, whoever the job is assigned to */
+  doneBy?: string | null;
 }
 export interface OfficeApproval {
   id: string;
@@ -124,6 +126,8 @@ export interface DeskView {
   /** one line in plain words */
   line: string;
   work: DeskWork | null;
+  /** a decision of his that waits for the owner: a badge on the desk — it never covers the work he is on (state stays «working») */
+  pending: DeskWork | null;
   /** he cannot reach at least one system (the red plug) */
   cut: boolean;
   cutFrom: DeskCut[];
@@ -240,27 +244,30 @@ export function buildOffice(input: OfficeInput): OfficeView {
   // what each actor is doing, from the runs that are going (the first one found is the one shown, the others only count)
   const working = new Map<string, DeskWork>();
   const waiting = new Map<string, DeskWork>();
+  const actorKeys = new Set(input.actors.map((a) => a.key));
   for (const run of input.runs) {
     const job = jobById.get(run.workflowId);
     if (!job) continue;
     const byId = new Map(job.graph.nodes.map((n) => [n.id, n]));
+    // the run is the doer's own (`doneBy`, when he is a desk here); a step that names someone else stays that someone's, else the job's carrier
+    const doer = run.doneBy && actorKeys.has(run.doneBy) ? run.doneBy : null;
+    const whoOf = (n: WfNode | null): string => n?.assignee ?? doer ?? job.assigneeKey ?? "claude";
     let marked = false;
     for (const [id, st] of Object.entries(run.nodeStates ?? {})) {
       const n = byId.get(id);
       if (!n) continue;
       if (st.status === "approval" || (st.status === "running" && n.type === "approval")) {
-        const who = actorOfNode(n, job);
+        const who = whoOf(n);
         if (!waiting.has(who)) waiting.set(who, workOf(job, n));
-        marked = true;
       } else if (st.status === "running") {
-        const who = actorOfNode(n, job);
+        const who = whoOf(n);
         if (!working.has(who)) working.set(who, workOf(job, n));
         marked = true;
       }
     }
-    // a run that is going with no step marked is the job's own carrier at work (the site saw the run, not which step)
+    // a run that is going with no step marked is its doer at work (the site saw the run, not which step) — also when a decision of his waits: the work is still going
     if (!marked && run.status === "running") {
-      const who = job.assigneeKey ?? "claude";
+      const who = whoOf(null);
       if (!working.has(who)) working.set(who, workOf(job, null));
     }
   }
@@ -302,18 +309,19 @@ export function buildOffice(input: OfficeInput): OfficeView {
     const awake = a.kind === "agent" && seenMin !== null && seenMin <= AWAKE_WITHIN_MIN;
     const silent = a.kind === "agent" && !awake;
     const queueNote = base.queued > 0 ? ` — عنده ${base.queued} بالانتظار` : "";
-    if (!a.active) return { ...base, kind, state: "off", line: "موقوف", work: null, inactive: true, silent: false };
+    if (!a.active) return { ...base, kind, state: "off", line: "موقوف", work: null, pending: null, inactive: true, silent: false };
     // the piece he is on is on a system he reported cut: it cannot reach it
     const mark = (w: DeskWork | undefined): DeskWork | undefined => (w && w.system ? { ...w, blocked: cutFrom.find((c) => c.system === w.system) ?? null } : w);
-    const wait = mark(waiting.get(a.key));
-    if (wait) return { ...base, kind, state: "waiting", line: "ناطر موافقتك", work: wait, inactive: false, silent };
+    const wait = mark(waiting.get(a.key)) ?? null;
+    // the work he is on comes first: a decision that waits for the owner is a badge over it (`pending`), never a cover
     const work = mark(working.get(a.key));
-    if (work) return { ...base, kind, state: "working", line: presentLine(work.sentence), work, inactive: false, silent: false };
-    if (cutFrom.length) return { ...base, kind, state: "cut", line: `مقطوع عن ${cutFrom.map((c) => c.name).join(" و")}`, work: null, inactive: false, silent };
-    if (a.kind === "person") return { ...base, kind, state: "ready", line: base.tasks > 0 ? `عنده ${base.tasks === 1 ? "مهمة وحدة" : `${base.tasks} مهام`}${queueNote}` : `ما عنده شي هلق${queueNote}`, work: null, inactive: false, silent: false };
-    if (awake) return { ...base, kind, state: "ready", line: `جاهز${queueNote}`, work: null, inactive: false, silent: false };
+    if (work) return { ...base, kind, state: "working", line: presentLine(work.sentence), work, pending: wait, inactive: false, silent: false };
+    if (wait) return { ...base, kind, state: "waiting", line: "ناطر موافقتك", work: wait, pending: wait, inactive: false, silent };
+    if (cutFrom.length) return { ...base, kind, state: "cut", line: `مقطوع عن ${cutFrom.map((c) => c.name).join(" و")}`, work: null, pending: null, inactive: false, silent };
+    if (a.kind === "person") return { ...base, kind, state: "ready", line: base.tasks > 0 ? `عنده ${base.tasks === 1 ? "مهمة وحدة" : `${base.tasks} مهام`}${queueNote}` : `ما عنده شي هلق${queueNote}`, work: null, pending: null, inactive: false, silent: false };
+    if (awake) return { ...base, kind, state: "ready", line: `جاهز${queueNote}`, work: null, pending: null, inactive: false, silent: false };
     const since = seenMin === null ? null : agoWords(seenMin).replace(/^قبل\s*/, "");
-    return { ...base, kind, state: "ready", line: since ? `ساكت من ${since}${queueNote}` : `ما ظهر لسا${queueNote}`, work: null, inactive: false, silent: true };
+    return { ...base, kind, state: "ready", line: since ? `ساكت من ${since}${queueNote}` : `ما ظهر لسا${queueNote}`, work: null, pending: null, inactive: false, silent: true };
   });
 
   const big = desks.length > BIG_OFFICE;
@@ -335,7 +343,7 @@ export function buildOffice(input: OfficeInput): OfficeView {
   return {
     at: input.now.toISOString(),
     rooms,
-    counters: { working: desks.filter((d) => d.state === "working").length, waiting: desks.filter((d) => d.state === "waiting").length, cut: desks.filter((d) => d.cut).length },
+    counters: { working: desks.filter((d) => d.state === "working").length, waiting: desks.filter((d) => d.pending !== null).length, cut: desks.filter((d) => d.cut).length },
     deciding: input.approvals.length,
     total: desks.length,
     big,

@@ -3,6 +3,7 @@ import { z, type ZodType } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { setSetting, type SettingKey } from "@/server/settings";
 import { MARKETS } from "@/core/naming";
+import { cleanOwnerEmail } from "@/core/owner-email";
 import { isDemo } from "@/core/readiness";
 import { rememberDemoSwitch } from "@/server/demo";
 
@@ -23,6 +24,12 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
   "creative.upload_accounts": z.partialRecord(z.enum(MARKETS), z.string().regex(/^act_[A-Za-z0-9_]{1,60}$/)),
   "agents.daily_caps": z.record(z.string().regex(/^[MH]\d{2}$/), z.number().min(0).max(50)),
   "agents.monthly_cap": z.number().min(0).max(1000),
+  /** D193 «بريد المالك»: an e-mail address, or null to go back to the server's value. Only the setting is written — no account and no role is touched */
+  "owner.email": z.union([z.null(), z.string().max(254).transform((v, ctx) => {
+    const clean = cleanOwnerEmail(v);
+    if (!clean) ctx.addIssue({ code: "custom", message: "اكتب إيميل صحيح مثل name@example.com" });
+    return clean as string;
+  })]),
   /** «وضع التجربة» — one switch, default off (src/server/demo.ts) */
   "demo.enabled": z.boolean(),
 };

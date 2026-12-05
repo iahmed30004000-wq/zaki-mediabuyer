@@ -578,7 +578,7 @@ export function TaskPage(p: TaskPageProps) {
                     {a.label}
                   </Link>
                 ) : p.canControl && a.key !== "run_now" ? (
-                  <button key={a.key} type="button" className={`mini${a.variant === "primary" ? " ok" : ""}`} onClick={async () => { const r = await runAction(p.jobKey, p.live!.id, a.key as "retry" | "skip" | "cancel" | "dismiss"); toast(r.message); if (r.refresh) router.refresh(); }}>
+                  <button key={a.key} type="button" className={`mini${a.variant === "primary" ? " ok" : ""}`} onClick={async () => { const r = await runAction(p.jobKey, p.live!.id, a.key as "retry" | "skip" | "cancel" | "close" | "dismiss"); toast(r.message); if (r.refresh) router.refresh(); }}>
                     {a.label}
                   </button>
                 ) : null,

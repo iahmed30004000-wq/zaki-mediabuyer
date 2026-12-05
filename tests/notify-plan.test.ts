@@ -246,6 +246,11 @@ describe("can this browser be pushed to", () => {
     expect(platformOf(facts().userAgent)).toBe("android");
     expect(platformOf(IPHONE)).toBe("ios");
     expect(platformOf("Mozilla/5.0 (Windows NT 10.0) Chrome/120")).toBe("desktop");
+    // a phone that asks for the «desktop site» (a Linux user agent) is still an Android phone by its client hints
+    const LINUX_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+    expect(platformOf(LINUX_UA)).toBe("desktop");
+    expect(platformOf(LINUX_UA, { platform: "Android", mobile: true })).toBe("android");
+    expect(deviceLabel(LINUX_UA, { platform: "Android", mobile: true })).toContain("أندرويد");
     expect(isIos("Mozilla/5.0 (X11; Linux x86_64)")).toBe(false);
   });
 });

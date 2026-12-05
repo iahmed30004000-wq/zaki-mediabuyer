@@ -15,6 +15,7 @@ const DONE: Record<Exclude<CardActionKey, "open" | "run_now">, string> = {
   retry: "رجعت للدور — بتكمّل من الخطوة اللي وقفت",
   skip: "انتخطت الخطوة — بتكمّل من اللي بعدها",
   cancel: "ألغيت التشغيل",
+  close: "سكّرت التشغيل",
   dismiss: "تجاهلتها",
 };
 
@@ -67,7 +68,7 @@ export function RunButtons({ jobKey, runId, actions, canControl, className }: { 
             {a.label}
           </ButtonLink>
         ) : (
-          <Button key={a.key} variant={a.variant} size="sm" loading={busy === a.key} disabled={!!busy && busy !== a.key} {...(a.key === "cancel" ? { confirm: "متأكد؟" } : {})} onClick={() => void press(a.key as Exclude<CardActionKey, "open">)}>
+          <Button key={a.key} variant={a.variant} size="sm" loading={busy === a.key} disabled={!!busy && busy !== a.key} {...(a.key === "cancel" || a.key === "close" ? { confirm: "متأكد؟" } : {})} onClick={() => void press(a.key as Exclude<CardActionKey, "open">)}>
             {a.label}
           </Button>
         ),

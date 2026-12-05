@@ -101,7 +101,16 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
     // [from, to) as the slots read it: (from − 1 ms, to − 1 ms]
     const slots = jobSlots(slotJob, new Date(bounds.from.getTime() - 1), new Date(bounds.to.getTime() - 1));
     const mine = inDay.filter((r) => r.jobKey === job.key && r.trigger !== "manual");
-    const slotOf = (r: LineRun) => slotOfRun(slotJob, r)?.getTime() ?? null;
+    // D197: the slot a run answers does not depend on the slot being laid out — worked out once per run, not once per (slot × run)
+    const answered = new Map<string, number | null>();
+    const slotOf = (r: LineRun) => {
+      let t = answered.get(r.id);
+      if (t === undefined) {
+        t = slotOfRun(slotJob, r)?.getTime() ?? null;
+        answered.set(r.id, t);
+      }
+      return t;
+    };
     for (const slot of slots) {
       const t = slot.getTime();
       if (!slotWasExpected(t, job.since)) continue;

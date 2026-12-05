@@ -35,7 +35,8 @@ export async function loadSourceFacts(opts: { now?: Date; products?: readonly { 
     db.jobRun.findMany({ where: { job: "oms.sync" }, orderBy: { startedAt: "desc" }, take: 48, select: { status: true, startedAt: true, finishedAt: true, stats: true, error: true } }),
     db.jobRun.findFirst({ where: { job: "drive.library", status: "ok" }, orderBy: { startedAt: "desc" }, select: { stats: true } }),
     db.stockSnapshot.findFirst({ where: { at: { gte: new Date(now.getTime() - 24 * 3_600_000) } }, select: { id: true } }),
-    db.jobRun.findFirst({ where: { job: "meta.sync", status: "ok" }, orderBy: { startedAt: "desc" }, select: { finishedAt: true, startedAt: true } }),
+    // D194: a run that SKIPPED (no token yet) is saved «ok» but pulled nothing — it is not a sync (the same rule as `lastSuccess`)
+    db.jobRun.findMany({ where: { job: "meta.sync", status: "ok" }, orderBy: { startedAt: "desc" }, take: 20, select: { finishedAt: true, startedAt: true, stats: true } }).then((rows) => rows.find((r) => !(r.stats && typeof r.stats === "object" && !Array.isArray(r.stats) && "skipped" in (r.stats as Record<string, unknown>))) ?? null),
     db.productEconomics.count(),
   ]);
   const problem = omsLastProblem(oms);

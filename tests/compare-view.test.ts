@@ -19,7 +19,8 @@ vi.mock("@/server/db", () => ({
   db: {
     insightDaily: { findFirst: vi.fn(async () => h.rows.insight) },
     productDay: { findFirst: vi.fn(async () => h.rows.pushed) },
-    jobRun: { findMany: vi.fn(async () => h.rows.oms), findFirst: vi.fn(async () => h.rows.drive) },
+    // the shared stand-in: the meta.sync read (D194: several rows, the first one that did not skip) and the oms.sync read are both findMany; drive.library is findFirst
+    jobRun: { findMany: vi.fn(async (q: { where: { job: string } }) => (q.where.job === "meta.sync" ? (h.rows.drive ? [h.rows.drive] : []) : h.rows.oms)), findFirst: vi.fn(async () => h.rows.drive) },
     stockSnapshot: { findFirst: vi.fn(async () => h.rows.stock) },
     productEconomics: { count: vi.fn(async () => 3) },
   },
@@ -193,6 +194,12 @@ describe("P6 — the period, the line of each tile, the products, the road of an
     const silent = await loadCompare({ now: NOW });
     expect(silent.tiles.map((t) => t.source)).toEqual(["estimate", "estimate", "estimate", "meta"]);
     expect(silent.freshness.line).toContain("الطلبات تقدير");
+  });
+
+  it("D194: a meta.sync that SKIPPED (no token yet) is not a sync: «آخر سحب» never counts it", async () => {
+    h.numbers.mockResolvedValue(answer(set({ ordersIn: 70 }), set({ ordersIn: 70 })));
+    h.rows.drive = { finishedAt: new Date("2026-11-22T08:30:00.000Z"), startedAt: new Date("2026-11-22T08:29:00.000Z"), stats: { skipped: "no Meta token yet" } };
+    expect((await loadCompare({ now: NOW })).facts.metaLastSyncAt).toBeNull();
   });
 
   it("the age of Meta's last good sync is read for the line (one more single-row read)", async () => {

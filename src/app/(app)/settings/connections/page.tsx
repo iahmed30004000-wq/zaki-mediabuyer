@@ -7,6 +7,7 @@ import { ConnectionsPanel, type SystemExtras } from "@/components/settings/conne
 import { CouriersPanel } from "@/components/settings/couriers-panel";
 import { ReachPanel } from "@/components/settings/reach-panel";
 import { RoutinePanel } from "@/components/settings/routine-panel";
+import { QuietAccounts } from "@/components/settings/quiet-accounts";
 import { StudioLink } from "@/components/settings/studio-link";
 import { CommandLink } from "@/components/settings/command-link";
 import { WorkspaceSetup } from "@/components/settings/workspace-setup";
@@ -33,6 +34,7 @@ export default async function ConnectionsPage() {
   const extras: SystemExtras = demo
     ? {}
     : {
+        meta: { label: "حسابات معطّلة من زمان", node: <QuietAccounts /> },
         routine: { label: "حالة التشغيل", node: <RoutinePanel /> },
         workspace: { label: "الأشخاص والأعمدة", node: <WorkspaceSetup /> },
       };

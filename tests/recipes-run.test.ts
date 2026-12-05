@@ -236,10 +236,10 @@ describe("a recipe run that stopped", () => {
   });
 
   it("the buttons of a stopped recipe run: «شغّلها كمان مرة», not the retry and skip of an agent's run", () => {
-    expect(actionsFor("fail", { recipe: true }).map((a) => a.key)).toEqual(["run_now", "open"]);
+    expect(actionsFor("fail", { recipe: true }).map((a) => a.key)).toEqual(["run_now", "close", "open"]);
     expect(actionsFor("lost", { recipe: true })[0]).toMatchObject({ key: "run_now", label: "شغّلها كمان مرة", variant: "primary" });
-    expect(actionsFor("fail").map((a) => a.key)).toEqual(["retry", "skip", "open"]);
-    expect(actionsFor("stuck").map((a) => a.key)).toEqual(["retry", "skip", "open"]);
+    expect(actionsFor("fail").map((a) => a.key)).toEqual(["retry", "skip", "close", "open"]);
+    expect(actionsFor("stuck").map((a) => a.key)).toEqual(["retry", "skip", "close", "open"]);
   });
 });
 

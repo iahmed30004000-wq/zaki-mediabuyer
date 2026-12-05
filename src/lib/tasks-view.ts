@@ -170,18 +170,39 @@ export async function runsWhere(where: object, take: number, jobs: { ids: Map<st
  * the runs, one for the open requests, one for the people's tasks. `taskKeys` is the scope of the person looking (`taskKeysFor`: null = everybody's).
  */
 export async function loadNow(opts: { now?: Date; taskKeys?: string[] | null; /** T11 · D179: only what belongs under this country (or «عام») */ country?: string | null; /** T11 · D180: only the jobs that have no country yet */ unplaced?: boolean } = {}): Promise<NowData & { demo: boolean }> {
-  const now = opts.now ?? new Date();
+  return nowOf(await readNowRows(opts.now ?? new Date(), opts.taskKeys ?? null), { country: opts.country ?? null, unplaced: opts.unplaced ?? false });
+}
+
+/** What «هلق» reads, whatever country is chosen: every job, the runs of the last day and of today's working day, the people's tasks. The country is a filter of what is SHOWN (`nowOf`), never of what is read. */
+interface NowRows {
+  now: Date;
+  names: Names;
+  jobs: Awaited<ReturnType<typeof readJobs>>;
+  runs: ViewRun[];
+  tasks: ViewTask[];
+}
+
+async function readNowRows(now: Date, taskKeys: string[] | null): Promise<NowRows> {
   const bounds = workdayBounds(now);
   const names = await directoryNames().catch(() => ({}) as Names);
-  const jobs = await readJobs({ country: opts.country ?? null, unplaced: opts.unplaced ?? false });
-  if (jobs.demo) return { ...buildNow({ jobs: jobs.jobs, runs: [], tasks: [], names, now }), demo: true };
+  const jobs = await readJobs();
+  if (jobs.demo) return { now, names, jobs, runs: [], tasks: [] };
   const since = new Date(Math.min(now.getTime() - 24 * HOUR, bounds.from.getTime()));
   const [runs, tasks] = await Promise.all([
     runsWhere({ OR: [{ status: { in: ["queued", "running", "waiting"] } }, { startedAt: { gte: since } }, { scheduledFor: { gte: since } }] }, 800, jobs),
-    db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, dueAt: { not: null, lt: bounds.to }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 100 }),
+    db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, dueAt: { not: null, lt: bounds.to }, ...(taskKeys ? { assignee: { in: taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 100 }),
   ]);
-  const mine = tasks.map(asTask).filter((t) => (opts.unplaced ? needsCountry(placementOf(t.countries)) : !opts.country || showsIn(placementOf(t.countries), opts.country)));
-  return { ...buildNow({ jobs: jobs.jobs, runs, tasks: mine, names, now }), demo: false };
+  return { now, names, jobs, runs, tasks: tasks.map(asTask) };
+}
+
+/** D197: the same rows seen under one country (or only what has none): filtered in memory, so «ناطرين قرارك» and the «بدها تحديد بلد» line do not read the database twice. */
+function nowOf(rows: NowRows, opts: { country: string | null; unplaced: boolean }): NowData & { demo: boolean } {
+  const { now, names } = rows;
+  const jobs = rows.jobs.demo ? rows.jobs : opts.unplaced ? inScope(rows.jobs, needsCountry) : opts.country ? inCountry(rows.jobs, opts.country) : rows.jobs;
+  if (jobs.demo) return { ...buildNow({ jobs: jobs.jobs, runs: [], tasks: [], names, now }), demo: true };
+  const keys = new Set(jobs.jobs.map((j) => j.key));
+  const mine = rows.tasks.filter((t) => (opts.unplaced ? needsCountry(placementOf(t.countries)) : !opts.country || showsIn(placementOf(t.countries), opts.country)));
+  return { ...buildNow({ jobs: jobs.jobs, runs: rows.runs.filter((r) => keys.has(r.jobKey)), tasks: mine, names, now }), demo: false };
 }
 
 /**
@@ -202,8 +223,11 @@ export interface HomeTasks {
   upcoming: { total: number; lines: NowLine[] };
 }
 
+/** D197: the rows are read ONCE per request for a scope of people; «ناطرين قرارك» (a country) and the «بدها تحديد بلد» line (no country) each filter them in memory */
+const homeRowsOf = cache((scope: string): Promise<NowRows> => readNowRows(new Date(), scope === "*" ? null : scope === "" ? [] : scope.split(",")));
+
 const homeTasksOf = cache(async (scope: string, country: string, unplaced: boolean): Promise<HomeTasks> => {
-  const data = await loadNow({ taskKeys: scope === "*" ? null : scope === "" ? [] : scope.split(","), ...(country ? { country } : {}), unplaced });
+  const data = nowOf(await homeRowsOf(scope), { country: country || null, unplaced });
   const lane = data.lanes.find((l) => l.key === "upcoming");
   return { demo: data.demo, stuck: stuckOf(data), upcoming: { total: lane?.total ?? 0, lines: lane?.lines ?? [] } };
 });

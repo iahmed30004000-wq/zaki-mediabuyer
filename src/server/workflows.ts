@@ -107,6 +107,8 @@ export const LogRunInput = z
     node: NodeUpdate.optional().describe("حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error}"),
     nodes: z.array(NodeUpdate).max(40).optional().describe("حالة عدّة خطوات مرة وحدة"),
     create_if_missing: z.boolean().optional().describe("أنشئ الورك فلو إذا المفتاح جديد (حروف صغيرة وشرطات)"),
+    run_id: z.string().trim().min(1).max(40).optional().describe("معرّف التشغيل عند الموقع (id، مش ref) — بيحلّ محلّ ref لتشغيل قديم ما بتعرف الـref تبعه"),
+    close: z.literal(true).optional().describe("true مع run_id (أو ref): سكّر التشغيل — بيصير «انتخطّت» بلا ما تكمّل الخطوات اللي بعده، والطلبات المفتوحة إله بتنسكّر. لتشغيل قديم عالق"),
     country: z.string().trim().min(1).max(8).optional().describe("T11: البلد اللي إنت شغّال عليه (SY · JO… أو all). التشغيل بينسجّل دايماً؛ الجواب بيقلك بلد المهمة وبيحذّرك لو غير"),
   })
   .strict();

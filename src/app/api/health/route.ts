@@ -9,6 +9,8 @@ import { workspaceConfigFrom } from "@/core/workspace-door";
 import { isDemo } from "@/core/readiness";
 import { WORKER_TICK_KEY, publicHealth, tickTime, workerState } from "@/core/health";
 import { loadSourceFacts } from "@/lib/source-facts";
+import { runtimeProblems } from "@/core/runtime-watch";
+import { lastRuntimeSample } from "@/server/runtime-watch";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +58,11 @@ export async function GET() {
       workspace: workspaceConfigFrom(process.env) !== null,
       stepRunner: has("N8N_BASE_URL") && has("N8N_WEBHOOK_SECRET") && (has("N8N_ALLOWED_PATHS") || has("STEP_HTTP_ALLOW")),
     },
+    // D194: the process's own reading (event loop · memory · database), every 30 s; null before the first one
+    runtime: (() => {
+      const s = lastRuntimeSample();
+      return s ? { ...s, problems: runtimeProblems(s) } : null;
+    })(),
     at: new Date().toISOString(),
   };
   return NextResponse.json(body, { status });

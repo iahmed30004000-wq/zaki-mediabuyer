@@ -3,7 +3,8 @@
  * data goes out, the bot's key from «الربط», and a send that says only a status when it fails (the key is part of Telegram's address and never appears in a message or a log).
  * A topic that is not set is never guessed: the answer is the sentence «ناقص: توبيك «…» — ضيفه من الإعدادات ← تيليجرام», and a bell notice (once per topic) tells the owner where to write it.
  */
-import { sendTelegram } from "@/adapters/telegram";
+import { sendTelegram, TelegramError } from "@/adapters/telegram";
+import { explainTelegram } from "@/core/telegram-errors";
 import { missingConnection } from "@/core/connected";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { checkBook, mergeBook, normalizeBook, parseTopicsText, resolveTopic, topicName, type PastePatch, type TopicBook } from "@/core/telegram-topics";
@@ -27,7 +28,11 @@ export interface TopicDeps {
 
 export type TopicSend = { ok: true; topic: string } | { ok: false; error: string; /** the topic is not set: nothing was sent, and nobody should retry */ missing: boolean; retryable: boolean };
 
-const statusWord = (e: unknown): string => (e instanceof Error && /answered (\d+)/.test(e.message) ? `تيليجرام ردّ ${e.message.match(/answered (\d+)/)![1]}` : "تيليجرام ما ردّ");
+/** Why Telegram did not take it, in words (the cause, then its own sentence and status): never the key. */
+const statusWord = (e: unknown): string => {
+  if (e instanceof TelegramError) return explainTelegram({ status: e.status, description: e.description, retryAfter: e.retryAfter });
+  return e instanceof Error && /answered (\d+)/.test(e.message) ? explainTelegram({ status: Number(e.message.match(/answered (\d+)/)![1]) }) : "تيليجرام ما ردّ";
+};
 
 /**
  * Sends `text` to the topic named by `ref` (its key, or the name it carries). Never throws. Nothing leaves when: the topic is not set (the «ناقص» sentence), the bot has no key (the key sentence), or the text
@@ -101,10 +106,11 @@ export interface TopicStatusRow {
   last: { status: string; at: string } | null;
 }
 
-export async function lastDeliveries(): Promise<Record<string, { status: string; at: string }>> {
+export async function lastDeliveries(): Promise<Record<string, { status: string; at: string; error?: string }>> {
   const rows = await db.topicDelivery.findMany({ orderBy: { createdAt: "desc" }, take: 300 });
-  const out: Record<string, { status: string; at: string }> = {};
-  for (const r of rows) if (!out[r.topic]) out[r.topic] = { status: r.status, at: (r.sentAt ?? r.createdAt).toISOString() };
+  const out: Record<string, { status: string; at: string; error?: string }> = {};
+  // the reason travels with a message that did not go (a sent one has none)
+  for (const r of rows) if (!out[r.topic]) out[r.topic] = { status: r.status, at: (r.sentAt ?? r.createdAt).toISOString(), ...(r.lastError && r.status !== "sent" ? { error: r.lastError } : {}) };
   return out;
 }
 

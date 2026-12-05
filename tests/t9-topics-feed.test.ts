@@ -218,7 +218,7 @@ describe("once, only what is fresh, never customer data", () => {
     const f = await sendToTopic("المشاكل", "نص عادي", { book: filled(), token: "tg-secret-token-xyz", fetch: down.fetch });
     expect(f).toMatchObject({ ok: false, retryable: true, missing: false });
     expect(JSON.stringify(f)).not.toContain("tg-secret-token-xyz");
-    expect(f.ok ? "" : f.error).toBe("تيليجرام ردّ 500");
+    expect(f.ok ? "" : f.error).toBe("تيليجرام نفسه وقتها معلّق (500)");
   });
 });
 
@@ -228,7 +228,7 @@ describe("a failure is kept and tried again on the ladder", () => {
     let status = 500;
     const tg = pretend(() => status);
     await run(undefined, tg, NOW);
-    expect(delivery(`n:${n.id}`)).toMatchObject({ status: "failed", attempts: 1, lastError: "تيليجرام ردّ 500" });
+    expect(delivery(`n:${n.id}`)).toMatchObject({ status: "failed", attempts: 1, lastError: "تيليجرام نفسه وقتها معلّق (500)" });
     // not before its time
     await run(undefined, tg, min(0.5));
     expect(delivery(`n:${n.id}`)!.attempts).toBe(1);

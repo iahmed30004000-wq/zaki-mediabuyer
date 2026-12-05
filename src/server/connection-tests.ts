@@ -23,6 +23,8 @@ import { loadBook } from "./topics";
 export interface TestResult {
   ok: boolean;
   message: string;
+  /** n8n only (D193): the read of the workflow list with the API key was accepted. Kept beside the result so the readiness row «n8n (فحص الحالة)» can say «مربوط» only after a real call */
+  apiOk?: boolean;
 }
 
 const T = 15_000;
@@ -211,11 +213,14 @@ const TESTS: Record<string, Tester> = {
     return { ok: true, message: `تمام — «${model}» ردّ خلال ${Date.now() - t0} ملّي ثانية. نماذج السيرفر: ${some}` };
   },
 
-  // ONE GET to n8n's own health address: nothing under /webhook/ is ever called, nothing is signed, no secret leaves. The rest is said from what is saved.
+  // Two reads, nothing written: n8n's own health address, then — when the API key is saved — ONE list of the workflows (`GET /api/v1/workflows?limit=1`, the key in the `X-N8N-API-KEY` header, the way n8n's public API takes it).
+  // Nothing under /webhook/ is ever called, nothing is signed, the webhook secret never leaves, and the key is never written to a message or a log.
   async n8n(fetchImpl) {
     const c = siteConfigFrom(process.env);
+    const key = process.env.N8N_API_KEY?.trim() || null;
     if (!c.n8nBase) return { ok: false, message: "اكتب عنوان n8n أول (https)" };
-    if (!c.n8nSecret) return { ok: false, message: "اكتب كلمة سر التوقيع أول — بلاها ما بيصير نداء" };
+    // `siteConfigFrom` only ever gives an https origin (no user, no path): the same address rule the saved value passes, so a server value is held to it too
+    if (!c.n8nSecret && !key) return { ok: false, message: "اكتب كلمة سر التوقيع أو مفتاح n8n (API) أول — بلاهم ما بيصير نداء" };
     const saved = `روابط n8n المسموحة: ${c.n8nPaths.length ? c.n8nPaths.length : "ولا واحد (ما رح ينفّذ شي)"}`;
     let res: Response;
     try {
@@ -225,7 +230,22 @@ const TESTS: Record<string, Tester> = {
     }
     if (res.status >= 300 && res.status < 400) return { ok: false, message: "n8n رد بتحويل — اتأكد إنو العنوان هو عنوان n8n نفسه" };
     if (!res.ok) return { ok: false, message: statusWords(res.status, "n8n") };
-    return { ok: true, message: `تمام — n8n شغّال وبيردّ. ${saved}. ما اننادى ولا رابط تنفيذ` };
+    const up = "n8n شغّال وبيردّ";
+    if (!key) return { ok: true, message: `تمام — ${up}. ${saved}. ما اننادى ولا رابط تنفيذ. (اكتب مفتاح n8n (API) لو بدك الفحص يقرا قائمة الفلوهات)` };
+    let api: Response;
+    try {
+      api = await fetchImpl(`${c.n8nBase}/api/v1/workflows?limit=1`, { method: "GET", headers: { "X-N8N-API-KEY": key, accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(T) });
+    } catch {
+      return { ok: false, apiOk: false, message: unreachable("n8n") };
+    }
+    if (api.status >= 300 && api.status < 400) return { ok: false, apiOk: false, message: "n8n رد بتحويل — اتأكد إنو العنوان هو عنوان n8n نفسه" };
+    if (api.status === 401 || api.status === 403) return { ok: false, apiOk: false, message: "n8n رفض المفتاح (غلط أو انلغى أو بلا صلاحية قراءة) — اعمل مفتاح جديد من n8n ← Settings ← n8n API" };
+    if (api.status === 404) return { ok: false, apiOk: false, message: "n8n شغّال بس الـ API مش مفتوح عنده — فعّلها من n8n ← Settings ← n8n API" };
+    if (!api.ok) return { ok: false, apiOk: false, message: statusWords(api.status, "n8n") };
+    const body = (await api.json().catch(() => null)) as { data?: unknown } | null;
+    if (!Array.isArray(body?.data)) return { ok: false, apiOk: false, message: "n8n ردّ بشكل مش متوقّع — اتأكد إنو العنوان هو عنوان n8n نفسه" };
+    const hook = c.n8nSecret ? saved : "كلمة سر التوقيع لسا ناقصة، فتنفيذ الخطوات ما بيشتغل";
+    return { ok: true, apiOk: true, message: `تمام — ${up} والمفتاح مقبول (قراءة بس). ${hook}. ما اننادى ولا رابط تنفيذ` };
   },
   model_internal: (fetchImpl) => modelListTest("INTERNAL", fetchImpl),
   model_external: (fetchImpl) => modelListTest("EXTERNAL", fetchImpl),
@@ -337,6 +357,6 @@ export async function testRow(key: string, userId: string, fetchImpl: typeof fet
   const t = TESTS[key];
   const r: TestResult = t ? await t(fetchImpl).catch(() => ({ ok: false, message: "صار خطأ بالفحص — جرّب كمان مرة" })) : { ok: false, message: "ما في فحص قراءة لهالرابط" };
   // the sentence is kept beside the result (it never holds a value or a body): the row reads «مفصول» with it (A2)
-  await audit({ type: "user", id: userId }, "connection.test", { type: "connection", id: key }, { after: { ok: r.ok, message: r.message } });
+  await audit({ type: "user", id: userId }, "connection.test", { type: "connection", id: key }, { after: { ok: r.ok, message: r.message, ...(r.apiOk === undefined ? {} : { apiOk: r.apiOk }) } });
   return r;
 }
