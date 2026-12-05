@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /**
  * LEGO PARITY · the mockup's icon sprite, as a string (D113). The mockup draws every icon as `<svg class="i"><use href="#i-NAME"/></svg>` out of ONE inline sprite of Phosphor paths
  * (docs/lego/world-pack/mockup/index.html: the `<svg width="0" height="0" …><defs><symbol id="i-…">` block). `extractSprite(html)` cuts that block out byte for byte;
@@ -5,6 +7,10 @@
  */
 export const LEGO_SPRITE_SOURCE = "docs/lego/world-pack/mockup/index.html";
 export const LEGO_SPRITE_FILE = "src/lego/sprite.tsx";
+/** D206: the sprite is a FILE the pages point to (`<use href="/icons/lego-sprite.svg?v=…#i-name">`), not 49 KB written into every page twice (once as HTML, once in the React payload). */
+export const LEGO_SPRITE_PUBLIC = "public/icons/lego-sprite.svg";
+export const LEGO_SPRITE_URL_FILE = "src/lego/sprite-url.ts";
+export const LEGO_SPRITE_PATH = "/icons/lego-sprite.svg";
 
 /** The first inline `<svg width="0" height="0" …>…</svg>` that holds `<symbol id="i-…">` (the sprite). */
 export function extractSprite(html: string): string {
@@ -22,18 +28,41 @@ export function spriteNames(svg: string): string[] {
   return [...svg.matchAll(/<symbol id="i-([a-z0-9-]+)"/g)].map((m) => m[1]!);
 }
 
+/** What the file holds: the same block, with the namespace a stand-alone SVG needs. */
+export function renderSpriteFile(svg: string): string {
+  return svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ') + "\n";
+}
+
+/** A short fingerprint of the file: the address changes when the icons do, so the browser may keep the old one for a year. */
+export function spriteVersion(svg: string): string {
+  return createHash("sha1").update(renderSpriteFile(svg)).digest("hex").slice(0, 8);
+}
+
+/** The tiny module the icon component imports (the sprite's address and nothing else — the 49 KB string must never reach the browser's JavaScript). */
+export function renderSpriteUrlModule(svg: string): string {
+  return `/**
+ * GENERATED — do not edit (scripts/lego-sprite.ts · npx tsx scripts/build-lego-sprite.mjs). The address of the icon sprite file; \`v\` is its fingerprint.
+ */
+export const SPRITE_URL = ${JSON.stringify(`${LEGO_SPRITE_PATH}?v=${spriteVersion(svg)}`)};
+`;
+}
+
 export function renderSpriteModule(svg: string): string {
   return `/**
  * GENERATED — do not edit. The mockup's inline icon sprite (Phosphor paths) from ${LEGO_SPRITE_SOURCE}, byte for byte (scripts/lego-sprite.ts · npx tsx scripts/build-lego-sprite.mjs).
- * \`<Sprite/>\` renders it ONCE inside <LegoRoot>; every icon is \`<Icon n="receipt"/>\` = \`<svg class="i"><use href="#i-receipt"/></svg>\` exactly like the mockup's \`I('receipt')\`.
+ * The same block is the file public/icons/lego-sprite.svg (D206); every icon is \`<Icon n="receipt"/>\` = \`<svg class="i"><use href="/icons/lego-sprite.svg?v=…#i-receipt"/></svg>\`.
  */
+import { preload } from "react-dom";
+import { SPRITE_URL } from "./sprite-url";
+
 export const SPRITE_SVG = ${JSON.stringify(svg)};
 
 export const ICON_NAMES: readonly string[] = ${JSON.stringify(spriteNames(svg))};
 
-/** The sprite, once per page (inside the lego root). It is 0×0 and hidden from readers; the \`<use>\` references resolve against the page. */
+/** D206: the sprite is not written into the page any more (it was there twice, ~100 KB of every answer). The page only asks the browser to fetch the file early; each \`<use>\` points to it. */
 export function Sprite() {
-  return <span style={{ display: "contents" }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: SPRITE_SVG }} />;
+  preload(SPRITE_URL, { as: "image" });
+  return null;
 }
 `;
 }

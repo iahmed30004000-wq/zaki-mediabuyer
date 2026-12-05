@@ -17,7 +17,6 @@ import { LegoRoot } from "@/lego/root";
 import { LegoShell, type ShellData } from "@/lego/shell";
 import { Frame } from "@/lego/tasks/frame";
 import { figureH } from "@/lego/office/art";
-import { ICON_NAMES } from "@/lego/sprite";
 import { ROLE_PLACES, capabilitiesOf } from "@/core/roles";
 import type { Actor } from "@/lego/types";
 
@@ -119,8 +118,9 @@ const dupes = (html: string) => {
 describe("one id, one element — the shell and a screen on the same page", () => {
   const screen = h(LegoRoot, { children: h(Frame, { top: h("h1", null, "x"), children: h("div", { className: "pg" }, "x") }) });
   const html = page(screen);
-  it("the sprite is drawn once (every symbol once), and the screen's root draws none", () => {
-    expect((html.match(/<symbol /g) ?? []).length).toBe(ICON_NAMES.length);
+  it("D206: the sprite is not written into the page (no symbol); the browser is asked for its file once", () => {
+    expect(html).not.toContain("<symbol");
+    expect((html.match(/rel="preload"[^>]*lego-sprite\.svg/g) ?? []).length).toBe(1);
     expect(dupes(html)).toEqual([]);
   });
   it("one #toast, one #top (the header), one #nav", () => {
@@ -129,9 +129,10 @@ describe("one id, one element — the shell and a screen on the same page", () =
   it("the tasks frame's top bar is a class (the shell's header owns #top)", () => {
     expect(render(h(Frame, { top: h("i"), children: null }))).toContain('<header class="tk-top">');
   });
-  it("a root that stands alone (outside the shell) brings its own sprite and toast, once", () => {
+  it("a root that stands alone (outside the shell) asks for the sprite file and brings its own toast, once", () => {
     const alone = render(h(LegoRoot, { alone: true, children: h("i", null) }));
-    expect((alone.match(/<symbol /g) ?? []).length).toBe(ICON_NAMES.length);
+    expect(alone).not.toContain("<symbol");
+    expect((alone.match(/lego-sprite\.svg/g) ?? []).length).toBe(1);
     expect(ids(alone).filter((i) => i === "toast")).toHaveLength(1);
     expect(dupes(alone)).toEqual([]);
   });

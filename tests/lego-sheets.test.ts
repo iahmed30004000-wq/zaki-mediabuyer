@@ -1,6 +1,7 @@
 /**
  * LEGO · L18 — Google Sheets as pieces the site runs itself: «اقرا … من الشيت» and «سجّل … على الشيت» with the service account the owner linked; without the connection the piece says «ناقصها ربط» and goes to its fallback.
  */
+import { SPRITE_URL } from "@/lego/sprite-url";
 import { generateKeyPairSync } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appendRows, parseRef, readRows, SheetsError } from "@/adapters/sheets";
@@ -143,7 +144,7 @@ describe("the pieces", () => {
 const APP_JS = readFileSync("docs/lego/world-pack/mockup/src/app.js", "utf8");
 const LEGO_CSS = readFileSync("src/lego/lego.css", "utf8");
 /** the mockup's `I(n)`, as markup */
-const I = (n: string) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const I = (n: string) => `<svg class="i" aria-hidden="true"><use href="${SPRITE_URL}#i-${n}"/></svg>`;
 /** React writes `<use …></use>`; the mockup `<use …/>` — the same markup */
 const norm = (html: string) => html.replace(/<use href="([^"]+)"><\/use>/g, '<use href="$1"/>');
 
@@ -266,7 +267,7 @@ describe("parity P3-4 · the sheet, the pick sheet and the toast markup", () => 
     expect(out).toMatch(/<section id="sheet"[^>]*role="dialog"[^>]*aria-modal="true"/);
     expect(out).toContain('<div class="grab" aria-hidden="true"');
     expect(out).toMatch(/<div class="sh-h"[^>]*><h2[^>]*>خيارات المهمة<\/h2><button type="button" class="ib" aria-label="سكّر">/);
-    expect(out).toContain('<use href="#i-x"></use>');
+    expect(out).toContain(`<use href="${SPRITE_URL}#i-x"></use>`);
     expect(out).toMatch(/<div class="sh-b"[^>]*><p>جسم<\/p><\/div><\/section>/);
   });
   it("LegoPickSheet is the mockup's pickSheet: note, .opts > .opt (.on + check, .dis, .red, .oi / small), «أو اكتب غيرها»", () => {

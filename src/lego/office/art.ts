@@ -5,6 +5,7 @@
  * Differences from the mockup, all on purpose: nothing random (the blink delay comes from the name, so the server and the browser draw the same thing), the owner is the actor with `boss` (not the key `ahmad`),
  * and the clock reads the time of Amman, given by the caller.
  */
+import { SPRITE_URL } from "../sprite-url";
 import type { Actor, DeskStKey } from "../types";
 import { HP } from "./humaaans";
 
@@ -207,7 +208,7 @@ export function stationSVG(key: string, a: Actor, st: StationState): { className
     const inner =
       s === "work"
         ? st.icon
-          ? `<use href="#i-${esc(st.icon)}" x="${bx + 14}" y="${by + 10}" width="30" height="30" fill="#1C2033"/><g class="dots"><circle cx="${bx + 60}" cy="${by + 25}" r="5"/><circle cx="${bx + 76}" cy="${by + 25}" r="5"/><circle cx="${bx + 92}" cy="${by + 25}" r="5"/></g>`
+          ? `<use href="${SPRITE_URL}#i-${esc(st.icon)}" x="${bx + 14}" y="${by + 10}" width="30" height="30" fill="#1C2033"/><g class="dots"><circle cx="${bx + 60}" cy="${by + 25}" r="5"/><circle cx="${bx + 76}" cy="${by + 25}" r="5"/><circle cx="${bx + 92}" cy="${by + 25}" r="5"/></g>`
           : ""
         : s === "wait"
           ? `<g class="hg" style="transform-origin:${bx + 29}px ${by + 25}px"><path d="M${bx + 16} ${by + 10}h26M${bx + 16} ${by + 40}h26M${bx + 19} ${by + 10}q0 13 10 15q-10 2-10 15M${bx + 39} ${by + 10}q0 13-10 15q10 2 10 15" stroke="#7A5200" stroke-width="4.5" fill="none" stroke-linecap="round"/></g>`
@@ -223,7 +224,7 @@ export function stationSVG(key: string, a: Actor, st: StationState): { className
 export function queueSVG(key: string, a: Actor): { viewBox: string; inner: string } {
   return {
     viewBox: "0 -40 380 520",
-    inner: `<ellipse cx="170" cy="472" rx="110" ry="10" class="gnd"/><g class="walker">${figureH(key, a, "wait", "stand")}</g><g class="qcard"><rect x="230" y="-30" width="120" height="70" rx="16" fill="#FFC533"/><use href="#i-hand-palm" x="266" y="-17" width="46" height="46" fill="#2A1F00"/></g>`,
+    inner: `<ellipse cx="170" cy="472" rx="110" ry="10" class="gnd"/><g class="walker">${figureH(key, a, "wait", "stand")}</g><g class="qcard"><rect x="230" y="-30" width="120" height="70" rx="16" fill="#FFC533"/><use href="${SPRITE_URL}#i-hand-palm" x="266" y="-17" width="46" height="46" fill="#2A1F00"/></g>`,
   };
 }
 
