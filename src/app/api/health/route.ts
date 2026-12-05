@@ -11,8 +11,9 @@ import { WORKER_TICK_KEY, publicHealth, tickTime, workerState } from "@/core/hea
 import { loadSourceFacts } from "@/lib/source-facts";
 import { runtimeProblems } from "@/core/runtime-watch";
 import { lastRuntimeSample } from "@/server/runtime-watch";
-import { loadOneTime } from "@/server/one-time";
-import { loadSpendCheck } from "@/server/spend-check";
+import { readHealthFacts } from "@/server/health-facts";
+import { recentTimings } from "@/server/timing";
+import { timingSummary } from "@/core/server-timing";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,7 @@ export async function GET() {
   const me = await currentCaller().catch(() => null);
   if (!me || !can(me.role, "owner_only")) return NextResponse.json(publicHealth(facts), { status });
 
+  const stored = await readHealthFacts();
   const has = (k: string) => Boolean(process.env[k]?.trim());
   const body = {
     ...publicHealth(facts),
@@ -66,9 +68,13 @@ export async function GET() {
       return s ? { ...s, problems: runtimeProblems(s) } : null;
     })(),
     // D200: the worker's one-time tasks (did they run, fail or wait) and the campaigns the last pull could not link to a product
-    oneTime: await loadOneTime().catch(() => null),
     // D202: the daily spend the site holds against Meta's own total of the day (last 14 days), and the days each account was really pulled for
-    spendCheck: await loadSpendCheck().catch(() => null),
+    // D205: both are made by the worker (every minute · the spend check every five) and only read here; `facts.at` says when
+    oneTime: stored?.oneTime ?? null,
+    spendCheck: stored?.spendCheck ?? null,
+    facts: stored?.at ?? null,
+    // D205: the last 60 requests this process answered, newest first (db · layout · page · total · done, in ms) and a per-screen summary — the same numbers as the Server-Timing header of each answer
+    timings: { recent: recentTimings().slice(0, 30), byRoute: timingSummary(recentTimings()) },
     at: new Date().toISOString(),
   };
   return NextResponse.json(body, { status });

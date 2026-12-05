@@ -97,6 +97,7 @@ import { dispatchRoutine } from "../src/server/routine";
 import { runEngine } from "../src/server/engine";
 import { applyJobChains } from "../src/server/job-chains";
 import { dispatchPush } from "../src/server/executors";
+import { refreshHealthFacts } from "../src/server/health-facts";
 
 const DAY = 86_400_000;
 
@@ -116,6 +117,8 @@ let rebuilding = false;
 export async function tick(now = new Date()) {
   // a row left «running» by a process that died (a deploy restarts the worker at any hour) is closed, so its job can be tried again
   await sweepInterrupted(now).catch(() => undefined);
+  // D205: what /api/health shows about the one-time tasks and the spend check is made here, not by every request
+  await refreshHealthFacts(now);
   const t = amman(now);
   const yesterday = iso(new Date(utcDay(t.date).getTime() - DAY));
   const halfHour = `${t.date}T${String(t.hour).padStart(2, "0")}:${t.minute < 30 ? "00" : "30"}`;

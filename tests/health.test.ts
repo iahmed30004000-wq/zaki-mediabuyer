@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WORKER_STALE_SEC, publicHealth, tickTime, workerState } from "@/core/health";
 
 let tickValue: unknown = null;
+let storedFacts: unknown = null;
 let dbUp = true;
 let caller: { id: string; role: string; demo: boolean } | null = null;
 
@@ -15,7 +16,12 @@ vi.mock("@/server/db", () => ({
       if (!dbUp) throw new Error("down");
       return [{ "?column?": 1 }];
     },
-    setting: { findUnique: async () => (tickValue === null ? null : { value: tickValue }) },
+    setting: {
+      findUnique: async ({ where }: { where: { key: string } }) => {
+        const v = where.key === "health.facts" ? storedFacts : tickValue;
+        return v === null ? null : { value: v };
+      },
+    },
   },
 }));
 vi.mock("@/server/auth", () => ({ currentCaller: async () => caller }));
@@ -27,13 +33,13 @@ vi.mock("@/lib/source-facts", () => ({
     return facts;
   },
 }));
-vi.mock("@/server/one-time", () => ({ loadOneTime: async () => ({ tasks: [{ job: "meta.backfill", status: "ok" }], productLinks: null }) }));
 vi.mock("@/server/assistant/config", () => ({ assistantConfigured: async () => false, externalModelsOff: () => false }));
 
 import { GET } from "@/app/api/health/route";
 
 beforeEach(() => {
   tickValue = null;
+  storedFacts = null;
   dbUp = true;
   caller = null;
 });
@@ -108,13 +114,26 @@ describe("GET /api/health", () => {
     expect((await (await GET()).json()).links).toBeUndefined();
   });
 
-  it("D200: the one-time tasks of the worker are the owner's to read, no one else's", async () => {
+  it("D200 · D205: the one-time tasks and the spend check are what the WORKER stored, read here (never computed per request); the owner's only", async () => {
     tickValue = { at: new Date().toISOString() };
+    storedFacts = { at: "2026-11-22T12:00:00.000Z", spendAt: "2026-11-22T12:00:00.000Z", oneTime: { tasks: [{ job: "meta.backfill", status: "ok" }], productLinks: null }, spendCheck: { from: "2026-11-08", days: [], coverage: {} } };
     caller = { id: "u1", role: "OWNER", demo: false };
     expect((await (await GET()).json()).oneTime.tasks[0]).toMatchObject({ job: "meta.backfill", status: "ok" });
     caller = { id: "u2", role: "MEMBER", demo: false };
     expect((await (await GET()).json()).oneTime).toBeUndefined();
     caller = null;
     expect((await (await GET()).json()).oneTime).toBeUndefined();
+  });
+
+  it("D205: before the worker has stored anything the fields are null (never an error), and the owner sees the timings", async () => {
+    tickValue = { at: new Date().toISOString() };
+    caller = { id: "u1", role: "OWNER", demo: false };
+    const body = await (await GET()).json();
+    expect(body.oneTime).toBeNull();
+    expect(body.spendCheck).toBeNull();
+    expect(body.facts).toBeNull();
+    expect(body.timings).toMatchObject({ recent: expect.any(Array), byRoute: expect.any(Array) });
+    storedFacts = { at: "2026-11-22T12:00:00.000Z", spendAt: null, oneTime: null, spendCheck: null };
+    expect((await (await GET()).json()).facts).toBe("2026-11-22T12:00:00.000Z");
   });
 });
