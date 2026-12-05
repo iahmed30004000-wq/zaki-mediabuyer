@@ -12,13 +12,14 @@ import { callJson } from "@/lib/call";
  * «أسباب الرفض» (D218): why an order was refused → which of the four sources it points at. This table is the owner's rule, not a constant of the code: the starting values are only where it begins. Saved as a new version of the setting
  * (it can be taken back), and every number that splits the refused orders reads it at once.
  */
-export function RejectionRulesEditor({ rules, readOnly }: { rules: RejectionRules; readOnly: boolean }) {
+export function RejectionRulesEditor({ rules, readOnly, seen = [] }: { rules: RejectionRules; readOnly: boolean; seen?: string[] }) {
   const router = useRouter();
   const { toast } = useToast();
   const [table, setTable] = useState<RejectionRules>(rules);
   const [busy, setBusy] = useState(false);
-  // the codes of the starting list, then any other code the owner's table or the OMS brought
-  const codes = [...REASON_ORDER, ...Object.keys(table).filter((c) => !REASON_ORDER.includes(c))];
+  // the codes of the starting list, then any other code the owner's table brought, then the ones the OMS really sent that the table does not know yet (they sit in «غير محدد» until the owner picks)
+  const known = [...REASON_ORDER, ...Object.keys(table).filter((c) => !REASON_ORDER.includes(c))];
+  const codes = [...known, ...seen.filter((c) => !known.includes(c))];
   const changed = JSON.stringify(table) !== JSON.stringify(rules);
 
   const save = async (value: RejectionRules) => {

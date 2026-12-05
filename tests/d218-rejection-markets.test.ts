@@ -102,7 +102,7 @@ describe("the codes and the four sources", () => {
   it("the starting table puts each of the OMS's eleven reasons where the owner said, and the after-shipping ones with the shipping", () => {
     const by = (src: string) => Object.entries(DEFAULT_REJECTION_RULES).filter(([, v]) => v === src).map(([k]) => k).sort();
     expect(by("ad")).toEqual(["DUPLICATE_ORDER", "FAKE_ORDER", "WRONG_NUMBER"]);
-    expect(by("offer")).toEqual(["CUSTOMER_CHANGED_MIND", "CUSTOMER_DOES_NOT_WANT_PRODUCT", "NO_ANSWER", "PRICE_TOO_HIGH", "WINBACK_NO_ANSWER"]);
+    expect(by("offer")).toEqual(["CUSTOMER_CHANGED_MIND", "CUSTOMER_DOES_NOT_WANT_PRODUCT", "FOUND_CHEAPER_ELSEWHERE", "MODERATOR_DATA_ERROR", "NO_ANSWER", "NO_ANSWER_3_ATTEMPTS", "NO_ANSWER_5_ATTEMPTS", "PRICE_TOO_HIGH", "WINBACK_NO_ANSWER"]);
     expect(by("shipping")).toEqual(["FAILED_DELIVERY", "OUT_OF_SERVICE_AREA", "OUT_OF_STOCK", "RETURNED"]);
     expect(by("unspecified")).toContain("OTHER");
     expect(REJECTION_SOURCES).toEqual(["ad", "offer", "shipping", "unspecified"]);
