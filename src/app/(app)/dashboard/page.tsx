@@ -24,6 +24,7 @@ import type { RunTableQuery } from "@/lib/run-table";
 import { loadMorning } from "@/lib/today-view";
 import { ADS_TABS, NUMBERS_TABS } from "@/lib/nav";
 import { currentCaller, requirePage } from "@/server/auth";
+import { dashMemo } from "@/server/dash-memo";
 
 export const metadata = { title: "لوحة التحكم" };
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export default async function DashboardPage({
     ...(mayAds ? (["ads"] as const) : []),
   ];
   const open = openFolds(search, allowed);
-  const morning = await loadMorning();
+  const morning = await dashMemo("morning", me, "", () => loadMorning());
   const fold = (id: FoldId, hint?: string) => ({
     id,
     title: FOLD_TITLE[id],

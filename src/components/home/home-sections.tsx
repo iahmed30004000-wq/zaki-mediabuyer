@@ -16,6 +16,7 @@ import { loadCompare } from "@/lib/compare-view";
 import { loadHomeTasks, loadResults } from "@/lib/tasks-view";
 import { currentCaller } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
+import { dashMemo } from "@/server/dash-memo";
 import { loadNeeds } from "@/server/needs";
 import { CountryStrip, waitingWords } from "@/components/tasks/country-strip";
 import { selectedCountry } from "@/server/country";
@@ -145,7 +146,7 @@ function QuietAccounts({ accounts }: { accounts: { name: string; word: string }[
  */
 export async function NumbersSection({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
-  const c = await loadCompare();
+  const c = await dashMemo("compare", me, "", () => loadCompare());
   const rows = c.readiness.map((r) => ({ ...r, action: r.action && me && canOpenPath(me.role, r.action.href) ? r.action : null }));
   return (
     <section className="space-y-3" data-tour="numbers" aria-label="وين كنا وكيف صرنا">
@@ -168,7 +169,8 @@ export async function NumbersSection({ plan }: { plan: HomePlan }) {
 /** «الجاي اليوم» (section 5): the first three moments still to come, as the board of an airport, and the link to the whole day. Nothing to come: not drawn. */
 export async function UpcomingSection() {
   const me = await currentCaller();
-  const tasks = await loadHomeTasks(me ? await taskKeysFor(me) : [], { country: await selectedCountry() });
+  const country = await selectedCountry();
+  const tasks = await dashMemo("upcoming", me, country ?? "", async () => loadHomeTasks(me ? await taskKeysFor(me) : [], { country }));
   if (!tasks.upcoming.lines.length) return null;
   const rows = tasks.upcoming.lines.slice(0, 3).map((l) => ({ id: l.id, time: l.time, title: l.name, who: l.who, state: "next" as const, href: l.href }));
   return (
