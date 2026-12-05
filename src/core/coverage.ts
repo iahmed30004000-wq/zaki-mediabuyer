@@ -35,6 +35,18 @@ export function uncoveredDays(cov: Coverage, required: readonly string[], from: 
   return eachDay(from, to).filter((d) => required.some((a) => !covers(cov[a], d)));
 }
 
+/** The runs of days in `from..to` that `have` does not cover, oldest first (D204: what a pull still has to ask Meta for). With nothing behind it: the whole stretch. */
+export function gapsOf(have: readonly Range[], from: string, to: string): Range[] {
+  const out: Range[] = [];
+  for (const d of eachDay(from, to)) {
+    if (covers(have, d)) continue;
+    const last = out[out.length - 1];
+    if (last && addDays(last.to, 1) === d) last.to = d;
+    else out.push({ from: d, to: d });
+  }
+  return out;
+}
+
 /** A Setting value that is not a coverage book (nothing saved, or damaged) reads as an empty one. */
 export function readCoverage(v: unknown): Coverage {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};

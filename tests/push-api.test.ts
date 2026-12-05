@@ -214,7 +214,18 @@ describe("the config", () => {
     const text = await (await config()).text();
     expect(text).not.toContain("THE-SECRET-KEY-MATERIAL");
     expect(text).not.toContain("svc@p");
-    expect(JSON.parse(text)).toEqual({ configured: true, missing: [], web: { apiKey: "api-key-public", projectId: "my-project", messagingSenderId: "123456", appId: "1:123456:web:abc", vapidKey: "vapid-public-key" } });
+    expect(JSON.parse(text)).toEqual({ configured: true, missing: [], web: { apiKey: "api-key-public", projectId: "my-project", messagingSenderId: "123456", appId: "1:123456:web:abc", vapidKey: "vapid-public-key" }, problem: null });
+  });
+
+  it("D203 · a service account of ANOTHER project than the web values is named, so the owner fixes the paste", async () => {
+    process.env.FIREBASE_API_KEY = "k";
+    process.env.FIREBASE_PROJECT_ID = "my-project";
+    process.env.FIREBASE_MESSAGING_SENDER_ID = "1";
+    process.env.FIREBASE_APP_ID = "a";
+    process.env.FIREBASE_VAPID_KEY = "v";
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({ client_email: "svc@other.iam.gserviceaccount.com", private_key: "K", project_id: "other-project" });
+    // the server sends through FIREBASE_PROJECT_ID when it is set, so the file's own project is what is compared
+    expect(JSON.parse(await (await config()).text()).problem).toContain("other-project");
   });
 
   it("the demo site says so", async () => {

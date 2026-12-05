@@ -111,6 +111,9 @@ const utcDay = (s: string) => new Date(`${s}T00:00:00Z`);
 
 let engineBusy = false;
 
+/** D204: the one-time rebuild runs beside the loop, one at a time */
+let rebuilding = false;
+
 export async function tick(now = new Date()) {
   // a row left «running» by a process that died (a deploy restarts the worker at any hour) is closed, so its job can be tried again
   await sweepInterrupted(now).catch(() => undefined);
@@ -167,7 +170,15 @@ export async function tick(now = new Date()) {
   await runOnce("truth.currency", "v1", () => rebuildTruth(now), { retries: 3 });
   // once, ever (D202): the last 62 days, in ORDER inside one task — the campaigns are linked, Meta is pulled again (each account, a week at a time, checked against Meta's own daily total), and only then the 62 days of truth are worked out.
   // It replaces the three separate once-only tasks of D198 (their rows stay as history): a deploy could start the last one while the second still ran in the old container. An account that could not be pulled makes the task fail, and it is tried again.
-  await runOnce("history.rebuild", "v2", () => rebuildHistory(now), { retries: 3 });
+  // D204: it is NOT waited for — pulling the biggest account can take an hour, and everything after this line (the truth every hour, the rules, the phone notices every minute) must not stand still for it. One at a time in this process; a failed attempt is tried again by the next minute, from the days it did not reach.
+  if (!rebuilding) {
+    rebuilding = true;
+    void runOnce("history.rebuild", "v2", () => rebuildHistory(now), { retries: 5 })
+      .catch((e) => console.error("history.rebuild:", e instanceof Error ? e.message : e))
+      .finally(() => {
+        rebuilding = false;
+      });
+  }
   if (t.minute >= 10) await runOnce("truth.compute", `${t.date}T${t.hour}`, () => computeTruthDays(utcDay(yesterday), utcDay(t.date), now));
   if (t.minute >= 15) await runOnce("rules", `${t.date}T${t.hour}`, () => runRules(now));
   // A8: every two hours 11:00–21:00, each parcel «shipped» for a day with no change is read once at its courier

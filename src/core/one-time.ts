@@ -35,9 +35,9 @@ export function briefStats(stats: unknown): Record<string, unknown> | null {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(stats as Record<string, unknown>)) {
     if (typeof v === "number" || typeof v === "boolean" || v === null) out[k] = v;
-    else if (typeof v === "string") out[k] = v.slice(0, 160);
+    else if (typeof v === "string") out[k] = v.slice(0, k === "error" ? 400 : 160);
     // D202: the per-account spend of the rebuild (ad rows · Meta's own total · the residual) stays a list: it is the answer to «هل الموقع بيساوي ميتا»
-    else if (Array.isArray(v) && k === "spend") out[k] = v.slice(0, 30).map((x) => briefStats(x));
+    else if (Array.isArray(v) && (k === "spend" || k === "failed")) out[k] = v.slice(0, 30).map((x) => briefStats(x));
     else if (Array.isArray(v)) out[`${k}Count`] = v.length;
     else if (typeof v === "object") out[k] = briefStats(v);
   }

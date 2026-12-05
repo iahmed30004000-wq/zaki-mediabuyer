@@ -114,7 +114,7 @@ export function toInsightRow(r: RawInsight, attributionSetting: string) {
 export type InsightRow = ReturnType<typeof toInsightRow>;
 
 /** Daily ad-level insights of one account for a date range, with the window explicit. */
-export function readInsights(client: MetaClient, accountId: string, since: string, until: string, window = "7d_click", retries?: number) {
+export function readInsights(client: MetaClient, accountId: string, since: string, until: string, window = "7d_click", retries?: number, limit?: number) {
   return client.all<RawInsight>(
     `${accountId}/insights`,
     {
@@ -123,6 +123,8 @@ export function readInsights(client: MetaClient, accountId: string, since: strin
       time_range: { since, until },
       time_increment: 1,
       action_attribution_windows: ATTRIBUTION_WINDOWS[window] ?? [window],
+      // D204: a smaller page when Meta says the answer is too big (`all` asks for 200 by default)
+      ...(limit ? { limit } : {}),
     },
     retries,
   );
