@@ -79,7 +79,7 @@ describe("the quality gate: the answer is the dashboard's number", () => {
     expect(r.tools).toMatchObject([{ name: "get_numbers", ok: true }]);
     // «الأرقام اللي جاوبت منها»: the code's own line, first because the answer says it, linking to the screen
     expect(r.facts[0]).toMatchObject({ value: expected, raw: tin.current.costPerOrder, cited: true });
-    expect(r.facts[0]!.label).toContain("تكلفة الطلب الحقيقي");
+    expect(r.facts[0]!.label).toContain("تكلفة الطلب الجديد");
     expect(r.facts[0]!.label).toContain("قطرة طنين الأذن");
     expect(r.sources).toEqual([{ id: "numbers:d=yesterday", label: `الأرقام · ${dash.label}`, href: "/?tab=numbers&d=yesterday" }]);
   });

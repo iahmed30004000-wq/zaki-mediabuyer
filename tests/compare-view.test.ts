@@ -59,12 +59,14 @@ describe("the window", () => {
 });
 
 describe("the tiles", () => {
-  it("four, with the day's averages for the orders and the spend, and the words of the difference", async () => {
-    h.numbers.mockResolvedValue(answer(set({ ordersIn: 70, spend: 2814, costPerOrder: 2.96, confirmRate: 57 }), set({ ordersIn: 56, spend: 3017, costPerOrder: 3.42, confirmRate: 50 })));
+  it("six, with the day's averages for the orders and the spend, and the words of the difference", async () => {
+    h.numbers.mockResolvedValue(answer(set({ ordersIn: 70, confirmedDay: 35, spend: 2814, costPerOrder: 2.96, costPerConfirmedDay: 5.92, confirmRate: 57 }), set({ ordersIn: 56, confirmedDay: 28, spend: 3017, costPerOrder: 3.42, costPerConfirmedDay: 6.84, confirmRate: 50 })));
     const c = await loadCompare({ now: NOW });
     expect(c.tiles.map((t) => [t.key, t.now, t.was, t.words])).toEqual([
-      ["realCost", 2.96, 3.42, "أرخص 13%"],
       ["orders", 10, 8, "أكتر 25%"],
+      ["confirmedOrders", 5, 4, "أكتر 25%"],
+      ["realCost", 2.96, 3.42, "أرخص 13%"],
+      ["costConfirmedOrder", 5.92, 6.84, "أرخص 13%"],
       ["confirmRate", 57, 50, "أحسن 7 نقاط"],
       ["spend", 402, 431, "نزل 7%"],
     ]);
@@ -72,14 +74,14 @@ describe("the tiles", () => {
     expect(c.tiles.find((t) => t.key === "confirmRate")!.provisional).toBe(true);
   });
 
-  it("nothing in: all four missing, each with its reason — and the readiness card is what the home draws", async () => {
+  it("nothing in: all six missing, each with its reason — and the readiness card is what the home draws", async () => {
     h.token = false;
     h.oms = false;
     h.rows = { insight: null, pushed: null, oms: [], drive: null, stock: null };
     h.numbers.mockResolvedValue(answer(set(), set()));
     const c = await loadCompare({ now: NOW });
     expect(c.allMissing).toBe(true);
-    expect(c.tiles.map((t) => t.missing)).toEqual(["ميتا مش مربوطة", "نظام الطلبات مش مربوط", "نظام الطلبات مش مربوط", "ميتا مش مربوطة"]);
+    expect(c.tiles.map((t) => t.missing)).toEqual(["نظام الطلبات مش مربوط", "نظام الطلبات مش مربوط", "ميتا مش مربوطة", "ميتا مش مربوطة", "نظام الطلبات مش مربوط", "ميتا مش مربوطة"]);
     expect(c.readiness.filter((r) => !r.ok).map((r) => r.key)).toEqual(["spend", "orders", "breakeven", "stock"]);
   });
 
@@ -146,13 +148,13 @@ describe("P6 — the period, the line of each tile, the products, the road of an
     expect(h.numbers).toHaveBeenCalledTimes(1);
   });
 
-  it("the thirty days of the four tiles are read ONCE for all of them and each tile carries its own line", async () => {
+  it("the thirty days of the six tiles are read ONCE for all of them and each tile carries its own line", async () => {
     const line = Array.from({ length: 30 }, (_, i) => i);
-    h.series.mockResolvedValue({ realCost: line, orders: line, confirmRate: line, spend: line });
+    h.series.mockResolvedValue({ orders: line, confirmedOrders: line, realCost: line, costConfirmedOrder: line, confirmRate: line, spend: line });
     h.numbers.mockResolvedValue(answer(set({ ordersIn: 70, costPerOrder: 3, confirmRate: 50, spend: 700 }), set({ ordersIn: 70, costPerOrder: 3, confirmRate: 50, spend: 700 })));
     const c = await loadCompare({ now: NOW });
     expect(h.series).toHaveBeenCalledTimes(1);
-    expect(h.series.mock.calls[0]![0]).toEqual(["realCost", "orders", "confirmRate", "spend"]);
+    expect(h.series.mock.calls[0]![0]).toEqual(["orders", "confirmedOrders", "realCost", "costConfirmedOrder", "confirmRate", "spend"]);
     expect(c.tiles.every((t) => t.series.length === 30)).toBe(true);
     expect(c.series.realCost).toHaveLength(30);
   });
@@ -188,11 +190,11 @@ describe("P6 — the period, the line of each tile, the products, the road of an
   it("the mark of the source follows the OMS: it answered an hour ago → «حقيقي»; silent for hours → every tile from it is «تقدير», the spend stays Meta's, and the line says so", async () => {
     h.numbers.mockResolvedValue(answer(set({ ordersIn: 70, spend: 700, costPerOrder: 10, confirmRate: 50 }), set({ ordersIn: 70, spend: 700, costPerOrder: 10, confirmRate: 50 })));
     const fresh = await loadCompare({ now: NOW });
-    expect(fresh.tiles.map((t) => t.source)).toEqual(["real", "real", "real", "meta"]);
+    expect(fresh.tiles.map((t) => t.source)).toEqual(["real", "real", "real", "real", "real", "meta"]);
     expect(fresh.freshness.oms.kind).toBe("real");
     h.rows.oms = [{ status: "ok", startedAt: new Date("2026-11-22T01:00:00.000Z"), finishedAt: new Date("2026-11-22T01:02:00.000Z"), stats: { orders: 40 } }];
     const silent = await loadCompare({ now: NOW });
-    expect(silent.tiles.map((t) => t.source)).toEqual(["estimate", "estimate", "estimate", "meta"]);
+    expect(silent.tiles.map((t) => t.source)).toEqual(["estimate", "estimate", "estimate", "estimate", "estimate", "meta"]);
     expect(silent.freshness.line).toContain("الطلبات تقدير");
   });
 

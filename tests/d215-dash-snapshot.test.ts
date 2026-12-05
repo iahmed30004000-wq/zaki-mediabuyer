@@ -62,7 +62,7 @@ describe("D215 · the dashboard's summary made by the worker", () => {
     expect(read("src/components/home/home-sections.tsx")).toContain("loadHomeCompare(");
     expect(read("src/server/needs.ts")).toContain("readStoredNeeds(");
     const refresh = read("src/server/dash-refresh.ts");
-    for (const part of ["badges", "upcoming", "needs", "compare", "alerts"]) expect(refresh).toContain(part);
+    for (const part of ["badges", "upcoming", "needs", "home", "alerts"]) expect(refresh).toContain(part);
     expect(read("worker/index.ts")).toContain("refreshDashSnapshot(");
   });
 });

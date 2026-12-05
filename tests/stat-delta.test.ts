@@ -49,8 +49,8 @@ describe("statDelta", () => {
     expect(statDelta({ unit: "", good: "up" }, Number.NaN, 5)).toBeNull();
   });
 
-  it("every one of the 31 numbers has a definition that gives a difference or says nothing — none throws", () => {
-    expect(STATS).toHaveLength(31);
+  it("every one of the 33 numbers has a definition that gives a difference or says nothing — none throws", () => {
+    expect(STATS).toHaveLength(33);
     for (const s of STATS) expect(() => statDelta(s, 12, 10), s.key).not.toThrow();
     // a spot check across the list: the shares are the ones in %, and every share word is points
     for (const s of STATS.filter((x) => x.unit === "%")) expect(statDelta(s, 60, 50)?.words, s.key).toMatch(/نقاط$/);

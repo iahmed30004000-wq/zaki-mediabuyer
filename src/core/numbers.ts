@@ -35,6 +35,8 @@ export interface Raw {
   ordersIn: number | null;
   uniqueCustomers: number | null;
   confirmed: number | null;
+  /** D217: the orders the OMS confirmed ON these days (by the day of the confirmation, not the day the order came in) and that are still confirmed — only ever the OMS's own, never a pushed day */
+  confirmedDay: number | null;
   rejected: number | null;
   cancelled: number | null;
   shippedOrders: number | null;
@@ -62,11 +64,11 @@ export interface Raw {
   stockUnits: number | null;
 }
 
-export const FLOW_KEYS = ["metaSpend", "impressions", "linkClicks", "pixelPurchases", "ordersIn", "uniqueCustomers", "confirmed", "rejected", "cancelled", "shippedOrders", "shippedPieces", "delivered", "returned", "revenueShipped", "expectedRevenuePushed", "aovRevenue", "aovOrders"] as const;
+export const FLOW_KEYS = ["metaSpend", "impressions", "linkClicks", "pixelPurchases", "ordersIn", "uniqueCustomers", "confirmed", "confirmedDay", "rejected", "cancelled", "shippedOrders", "shippedPieces", "delivered", "returned", "revenueShipped", "expectedRevenuePushed", "aovRevenue", "aovOrders"] as const;
 export const STATE_KEYS = ["waiting", "outForDelivery", "stuck", "stockUnits"] as const;
 
 export const emptyRaw = (): Raw => ({
-  metaSpend: null, impressions: null, linkClicks: null, pixelPurchases: null, ordersIn: null, uniqueCustomers: null, confirmed: null, rejected: null, cancelled: null,
+  metaSpend: null, impressions: null, linkClicks: null, pixelPurchases: null, ordersIn: null, uniqueCustomers: null, confirmed: null, confirmedDay: null, rejected: null, cancelled: null,
   shippedOrders: null, shippedPieces: null, delivered: null, returned: null, revenueShipped: null, expectedRevenuePushed: null, aovRevenue: null, aovOrders: null,
   rejectReasons: [], offers: [], waiting: null, outForDelivery: null, stuck: null, stockUnits: null,
 });
@@ -133,8 +135,8 @@ export interface Ctx {
 export const SET_KEYS = [
   "spend", "pixelPurchases", "costPerPixel", "cpm", "ctr",
   "ordersIn", "uniqueCustomers", "duplicates", "gapPct",
-  "costPerOrder", "costPerConfirmed", "costPerDelivered",
-  "confirmed", "rejected", "cancelled", "waiting", "confirmRate",
+  "costPerOrder", "costPerConfirmed", "costPerConfirmedDay", "costPerDelivered",
+  "confirmed", "confirmedDay", "rejected", "cancelled", "waiting", "confirmRate",
   "upsellRate", "aov",
   "shippedOrders", "shippedPieces", "outForDelivery", "delivered", "returned", "stuck",
   "deliveryRate30", "expectedRevenue", "expectedShipping", "expectedProfit",
@@ -185,8 +187,11 @@ export function computeSet(raw: Raw, ctx: Ctx): NumbersSet {
     gapPct: rnd(div(raw.pixelPurchases === null || raw.ordersIn === null ? null : (raw.pixelPurchases - raw.ordersIn) * 100, raw.ordersIn), r1),
     costPerOrder: gapped ? null : rnd(div(eff, raw.ordersIn), r2),
     costPerConfirmed: gapped ? null : rnd(div(eff, raw.confirmed), r2),
+    // D217: the spend with the card fee over the orders the OMS confirmed in the window (by the day of the confirmation)
+    costPerConfirmedDay: gapped ? null : rnd(div(eff, raw.confirmedDay), r2),
     costPerDelivered: gapped ? null : rnd(div(eff, raw.delivered), r2),
     confirmed: raw.confirmed,
+    confirmedDay: raw.confirmedDay,
     rejected: raw.rejected,
     cancelled: raw.cancelled,
     waiting: raw.waiting,
@@ -276,12 +281,14 @@ export const STATS: StatDef[] = [
   { key: "costPerPixel", group: "ads", label: "تكلفة Purchase", unit: "$", term: "cpaPixel", good: "down" },
   { key: "cpm", group: "ads", label: "CPM", unit: "$", term: "cpm", good: "down" },
   { key: "ctr", group: "ads", label: "CTR", unit: "%", term: "ctr", good: "up" },
-  { key: "ordersIn", group: "site", label: "الطلبات الحقيقية", unit: "", term: "realOrders", good: "up" },
+  { key: "ordersIn", group: "site", label: "الطلبات الجديدة", unit: "", term: "realOrders", good: "up" },
+  { key: "confirmedDay", group: "site", label: "الطلبات المؤكدة (بيوم التأكيد)", unit: "", term: "confirmedOrdersDay", good: "up" },
   { key: "uniqueCustomers", group: "site", label: "عملاء فريدين", unit: "", term: "uniqueCustomers", good: "up" },
   { key: "duplicates", group: "site", label: "تكرار انحذف", unit: "", term: "duplicates", good: "none" },
   { key: "gapPct", group: "site", label: "فرق البكسل/الحقيقي", unit: "%", term: "gap", good: "none" },
-  { key: "costPerOrder", group: "cost", label: "تكلفة الطلب الحقيقي", unit: "$", term: "costPerOrder", good: "down" },
-  { key: "costPerConfirmed", group: "cost", label: "تكلفة المؤكد", unit: "$", term: "costPerConfirmed", good: "down" },
+  { key: "costPerOrder", group: "cost", label: "تكلفة الطلب الجديد", unit: "$", term: "costPerOrder", good: "down" },
+  { key: "costPerConfirmedDay", group: "cost", label: "تكلفة الطلب المؤكد", unit: "$", term: "costPerConfirmedDay", good: "down" },
+  { key: "costPerConfirmed", group: "cost", label: "تكلفة المؤكد (من طلبات الفترة)", unit: "$", term: "costPerConfirmed", good: "down" },
   { key: "costPerDelivered", group: "cost", label: "تكلفة المُسلَّم", unit: "$", term: "costPerDelivered", good: "down" },
   { key: "confirmed", group: "confirm", label: "مؤكد", unit: "", term: "confirmedN", good: "up" },
   { key: "rejected", group: "confirm", label: "مرفوض", unit: "", term: "rejectedN", good: "down" },

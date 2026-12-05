@@ -65,8 +65,8 @@ export function TodaySoFar({ spend, orders, cost, facts }: { spend: number | nul
 }
 
 const METRICS: { key: MetricKey; short: string; title: string; unit: "$" | "%" | "" }[] = [
-  { key: "realCost", short: "التكلفة", title: "تكلفة الطلب الحقيقي", unit: "$" },
-  { key: "orders", short: "الطلبات", title: "طلبات حقيقية باليوم", unit: "" },
+  { key: "realCost", short: "التكلفة", title: "تكلفة الطلب الجديد", unit: "$" },
+  { key: "orders", short: "الطلبات", title: "طلبات جديدة باليوم", unit: "" },
   { key: "confirmRate", short: "التأكيد", title: "نسبة التأكيد", unit: "%" },
   { key: "spend", short: "الصرف", title: "الصرف باليوم", unit: "$" },
 ];

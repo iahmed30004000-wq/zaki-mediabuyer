@@ -24,13 +24,13 @@ const FACTS: SourceFacts = { now: NOW, metaLinked: true, metaLastSyncAt: "2026-1
 const SILENT: SourceFacts = { ...FACTS, omsLastPullAt: "2026-11-22T02:00:00.000Z" };
 const set = (over: Partial<NumbersSet> = {}): NumbersSet => ({ ...Object.fromEntries(SET_KEYS.map((k) => [k, null])), ...over }) as NumbersSet;
 const WINDOW = { days: 7, toDay: "2026-11-21" };
-const cur = set({ costPerOrder: 2.96, ordersIn: 987, confirmRate: 57, spend: 2814 });
-const prev = set({ costPerOrder: 3.42, ordersIn: 826, confirmRate: 50, spend: 3017 });
+const cur = set({ costPerOrder: 2.96, ordersIn: 987, confirmedDay: 490, costPerConfirmedDay: 5.96, confirmRate: 57, spend: 2814 });
+const prev = set({ costPerOrder: 3.42, ordersIn: 826, confirmedDay: 410, costPerConfirmedDay: 7.36, confirmRate: 50, spend: 3017 });
 const line = Array.from({ length: 30 }, (_, i) => 3 + Math.sin(i / 3));
 
 describe("a tile with its line", () => {
   it("the line is drawn when the day by day values are there, and the words, the source badge and «كنا» with it", () => {
-    const [t] = homeTiles(cur, prev, FACTS, WINDOW, { realCost: line });
+    const t = homeTiles(cur, prev, FACTS, WINDOW, { realCost: line }).find((x) => x.key === "realCost");
     const out = render(h(TileView, { t: t! }));
     expect(out).toContain("<svg");
     expect(out).toContain("أرخص 13%");
@@ -39,7 +39,7 @@ describe("a tile with its line", () => {
   });
 
   it("no line when the values could not be read — the tile is still complete", () => {
-    const [t] = homeTiles(cur, prev, FACTS, WINDOW);
+    const t = homeTiles(cur, prev, FACTS, WINDOW).find((x) => x.key === "realCost");
     const out = render(h(TileView, { t: t! }));
     expect(out).not.toContain("<svg");
     expect(out).toContain("أرخص 13%");
@@ -47,7 +47,7 @@ describe("a tile with its line", () => {
 
   it("the OMS silent: the figures from it say «تقدير» and the spend still says «ميتا»", () => {
     const out = render(h("div", null, ...homeTiles(cur, prev, SILENT, WINDOW).map((t) => h(TileView, { key: t.key, t }))));
-    expect(out.match(/تقدير/g)?.length).toBe(3);
+    expect(out.match(/تقدير/g)?.length).toBe(5);
     expect(out).toContain("ميتا");
   });
 });
