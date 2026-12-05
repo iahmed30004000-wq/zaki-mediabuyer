@@ -70,7 +70,7 @@ function doerKey(n: WfNode, ctx: ReturnType<typeof doerCtxOf>, jobAssignee: stri
   const named = n.assignee ? { key: n.assignee, kind: (n.executor === "person" ? "person" : n.assignee === SITE_KEY ? "site" : "agent") as "person" | "site" | "agent" } : null;
   const piece = n.piece && isPieceKey(n.piece) ? n.piece : null;
   if (!piece) return named?.key ?? jobAssignee;
-  const pick = bestActor({ key: piece, slots: n.slots }, ctx, named);
+  const pick = bestActor({ key: piece, slots: n.slots }, { ...ctx, jobAssignee }, named);
   const d = pick.doer ?? named;
   return d ? (d.key === "owner" ? OWNER_KEY : d.key) : null;
 }

@@ -31,7 +31,7 @@ export interface DoerView {
 export function doerOf(s: DraftStep, ctx: DoerCtx, reach: PieceCatalog["reach"], jobAssignee: string | null): DoerView {
   const def = s.piece && isPieceKey(s.piece) ? pieceDef(s.piece) : undefined;
   if (!def) return { key: s.doer?.key ?? jobAssignee, auto: !s.doer, cutFrom: null, none: !(s.doer?.key ?? jobAssignee) };
-  const pick = bestActor({ key: def.key, slots: s.slots }, ctx, s.doer ?? null);
+  const pick = bestActor({ key: def.key, slots: s.slots }, { ...ctx, jobAssignee }, s.doer ?? null);
   const d = pick.doer;
   if (!d) return { key: null, auto: true, cutFrom: pick.skipped.find((k) => k.reason === "cut")?.system ?? null, none: true };
   return { key: d.key === "owner" ? OWNER_KEY : d.key, auto: !s.doer, cutFrom: cutFor(d, { slots: s.slots }, reach), none: false };
