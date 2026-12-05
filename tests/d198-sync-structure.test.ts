@@ -97,7 +97,8 @@ describe("syncMeta with a token", () => {
     const r = (await syncMeta({ since: "2026-12-03", until: "2026-12-03", fetch: fetchStub, truth: async () => Promise.reject(new Error("boom")) })) as { truth?: unknown; rows: number };
     expect(r.rows).toBe(1);
     expect(r.truth).toEqual({ error: "boom" });
-    expect(h.db.insightDaily.rows).toHaveLength(1);
+    // D202: the account's own total of the day is kept beside the ad rows (as evidence); the ad rows are what the numbers add up
+    expect(h.db.insightDaily.rows.filter((r: any) => r.level === "ad")).toHaveLength(1);
   });
 
   it("no day written → nothing to work out", async () => {
@@ -136,7 +137,8 @@ describe("an ad the structure never listed", () => {
     await syncStructure(meta());
     await syncInsights(meta({ insights: [insight()] }), "2026-12-03", "2026-12-03");
     expect(h.db.ad.rows.map((a: any) => a.metaId)).toEqual(["ad1"]);
-    expect(h.db.insightDaily.rows).toHaveLength(1);
+    // D202: the account's own total of the day is kept beside the ad rows (as evidence); the ad rows are what the numbers add up
+    expect(h.db.insightDaily.rows.filter((r: any) => r.level === "ad")).toHaveLength(1);
   });
 });
 

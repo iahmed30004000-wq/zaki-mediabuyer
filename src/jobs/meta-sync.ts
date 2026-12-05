@@ -4,13 +4,16 @@
  * same day again replaces it and never duplicates. Names are parsed on the way in; a campaign whose name cannot be
  * read is kept with namingOk=false («بدها تسمية») and its product found through the aliases when possible.
  */
+import type { Prisma } from "@prisma/client";
 import { db } from "@/server/db";
 import { decryptSecrets } from "@/server/crypto";
 import { getSetting } from "@/server/settings";
 import { parseAdName, parseAdSetName, parseCampaignName, productFromLegacyName, productFromNames, type ProductAlias } from "@/core/naming";
 import { productFromFamily, type CatalogProduct } from "@/core/product-family";
-import { MetaClient } from "@/meta/client";
-import { readAccount, readAccounts, readAdSets, readAds, readCampaigns, readInsights, toInsightRow, type RawInsight } from "@/meta/read";
+import { MetaApiError, MetaClient, UsageTooHigh } from "@/meta/client";
+import { readAccount, readAccountDays, readAccounts, readAdSets, readAds, readCampaigns, readInsights, toInsightRow, type RawInsight } from "@/meta/read";
+import { addRange, readCoverage, type Range } from "@/core/coverage";
+import { addDays, eachDay } from "@/core/dates";
 import { computeTruthDays, TRUTH_REBUILD_DAYS } from "@/jobs/truth";
 import { countriesOfTargeting, marketOfAccount } from "@/core/account-market";
 
@@ -143,42 +146,177 @@ async function placeAccount(accountId: string, current: string | null, geo: read
   if (found.market) await db.adAccount.update({ where: { id: accountId }, data: { market: found.market } });
 }
 
+/** The days an account's pull is cut into: a read of two months of ads in one call is more than Meta answers for a big account (it says «reduce the amount of data»), so it is asked a week at a time. */
+const CHUNK_DAYS = 7;
+const RETRIES = 2;
+const PAUSE_MS = 300;
+
+/** Meta says the answer is too big or took too long — the same days asked in smaller pieces may work. */
+function tooMuch(e: unknown): boolean {
+  if (e instanceof MetaApiError) return e.meta.code === 1 || e.status >= 500 || /reduce the amount of data/i.test(e.meta.message ?? "");
+  return e instanceof Error && /timeout|aborted|timed out/i.test(`${e.name} ${e.message}`);
+}
+
+function windowsOf(since: string, until: string, size: number): { from: string; to: string }[] {
+  const out: { from: string; to: string }[] = [];
+  for (let from = since; from <= until; from = addDays(from, size)) out.push({ from, to: addDays(from, size - 1) < until ? addDays(from, size - 1) : until });
+  return out;
+}
+
 /** Daily ad insights for [since, until] of every account (yesterday + the last 7 days at 3:00 is meta.final). */
-export async function syncInsights(client: MetaClient, since: string, until: string) {
+export async function syncInsights(client: MetaClient, since: string, until: string, opts: { pause?: (ms: number) => Promise<void> } = {}) {
   const window = await getSetting("attribution.window");
   let rows = 0;
   const failed: AccountFailure[] = [];
   /** D198: every day this pull wrote a row for — the truth of those days is worked out right after, not at some later hour's window */
   const dates = new Set<string>();
+  /** D202: per account, the days that were really pulled, and how its ad rows compare with Meta's own total of each day */
+  const pulled: Record<string, Range[]> = {};
+  const reconcile: AccountReconcile[] = [];
   for (const account of await db.adAccount.findMany({ orderBy: { metaId: "asc" } })) {
     try {
-      const done = await syncAccountInsights(client, account, since, until, window);
+      const done = await syncAccountInsights(client, account, since, until, window, opts.pause ?? ((ms) => new Promise((r) => setTimeout(r, ms))));
       rows += done.rows;
       for (const d of done.dates) dates.add(d);
+      pulled[account.metaId] = done.ranges;
+      reconcile.push(done.reconcile);
+      if (done.failedRanges.length) failed.push({ account: account.metaId, step: "insights", error: `ما انسحبت أيام ${done.failedRanges.map((r) => (r.from === r.to ? r.from : `${r.from}…${r.to}`)).join("، ")}: ${done.firstError}`.slice(0, 200) });
     } catch (e) {
       failed.push(failureOf(account.metaId, "insights", e));
     }
   }
-  return { rows, failed, dates: [...dates].sort() };
+  await rememberCoverage(pulled).catch(() => undefined);
+  return { rows, failed, dates: [...dates].sort(), reconcile };
 }
 
-async function syncAccountInsights(client: MetaClient, account: { id?: string; metaId: string; currency: string }, since: string, until: string, window: string): Promise<{ rows: number; dates: string[] }> {
+/** D202: the pulled days of every account are kept (the numbers say «ناقص» for a day an account was never pulled for). Never stops a pull. */
+async function rememberCoverage(pulled: Record<string, Range[]>): Promise<void> {
+  if (!Object.values(pulled).some((r) => r.length)) return;
+  const keepFrom = addDays(new Date().toISOString().slice(0, 10), -120);
+  // a plain read-and-write of the one row (no version, no audit line: it moves with every pull) — only the worker writes it
+  const row = await db.setting.findUnique({ where: { key: "meta.coverage" } });
+  let book = readCoverage(row?.value);
+  for (const [act, ranges] of Object.entries(pulled)) for (const r of ranges) book = addRange(book, act, r.from, r.to, keepFrom);
+  const value = book as unknown as Prisma.InputJsonValue;
+  await db.setting.upsert({ where: { key: "meta.coverage" }, create: { key: "meta.coverage", value }, update: { value } });
+}
+
+export interface AccountReconcile {
+  account: string;
+  /** days compared · the sum of the ad rows · Meta's own total · what no ad row explained */
+  days: number;
+  adRows: number;
+  meta: number;
+  residual: number;
+  currency: string;
+  /** set when Meta's own total could not be read: the pull itself still stands */
+  error?: string;
+}
+
+type PullAccount = { id?: string; metaId: string; currency: string };
+
+async function syncAccountInsights(client: MetaClient, account: PullAccount, since: string, until: string, window: string, pause: (ms: number) => Promise<void>) {
   let rows = 0;
   const dates = new Set<string>();
-  const raws = (await readInsights(client, account.metaId, since, until, window)).filter((r) => r.ad_id);
-  // D198: an ad that spent money but that the structure read never gave us is written from the insight's own names, so its spend has a place (and a product, through the names) and is not left out of the product's total
-  await ensureStructureOf(account.metaId, raws);
-  for (const raw of raws) {
-    const r = toInsightRow(raw, window);
-    const { level, objectId, date, ...numbers } = r;
-    // Meta answers in the account's own currency: it is written on the row, and converted where it is added up (v6 · P11)
-    const values = { ...numbers, currency: account.currency };
-    const key = { level, objectId, date: new Date(`${date}T00:00:00Z`) };
-    await db.insightDaily.upsert({ where: { level_objectId_date: key }, create: { ...key, ...values }, update: values });
-    rows++;
-    dates.add(date);
+  const ranges: Range[] = [];
+  const failedRanges: Range[] = [];
+  let firstError = "";
+  /** the spend of each day as the ad rows of THIS pull add up */
+  const adSum = new Map<string, number>();
+  const queue = windowsOf(since, until, CHUNK_DAYS);
+  let waits = 0;
+  while (queue.length) {
+    const w = queue.shift()!;
+    let raws: RawInsight[];
+    try {
+      raws = (await readInsights(client, account.metaId, w.from, w.to, window, RETRIES)).filter((r) => r.ad_id);
+    } catch (e) {
+      if (e instanceof UsageTooHigh && waits < 5) {
+        // Meta's own usage is near its limit: wait it out (a minute, up to five times), then ask for the same days again
+        waits++;
+        await pause(60_000);
+        queue.unshift(w);
+        continue;
+      }
+      if (w.from < w.to && tooMuch(e)) {
+        const mid = addDays(w.from, Math.floor((new Date(`${w.to}T00:00:00Z`).getTime() - new Date(`${w.from}T00:00:00Z`).getTime()) / 86_400_000 / 2));
+        queue.unshift({ from: w.from, to: mid }, { from: addDays(mid, 1), to: w.to });
+        continue;
+      }
+      failedRanges.push(w);
+      firstError ||= (e instanceof Error ? e.message : String(e)).slice(0, 120);
+      continue;
+    }
+    // D198: an ad that spent money but that the structure read never gave us is written from the insight's own names, so its spend has a place (and a product, through the names) and is not left out of the product's total
+    await ensureStructureOf(account.metaId, raws);
+    for (const raw of raws) {
+      const r = toInsightRow(raw, window);
+      const { level, objectId, date, ...numbers } = r;
+      // Meta answers in the account's own currency: it is written on the row, and converted where it is added up (v6 · P11)
+      const values = { ...numbers, currency: account.currency };
+      const key = { level, objectId, date: new Date(`${date}T00:00:00Z`) };
+      await db.insightDaily.upsert({ where: { level_objectId_date: key }, create: { ...key, ...values }, update: values });
+      rows++;
+      dates.add(date);
+      adSum.set(date, (adSum.get(date) ?? 0) + Number(r.spend));
+    }
+    ranges.push(w);
+    await pause(PAUSE_MS);
   }
-  return { rows, dates: [...dates] };
+  const reconcile = await reconcileAccount(client, account, ranges, adSum, window, dates);
+  return { rows, dates: [...dates], ranges, failedRanges, firstError, reconcile };
+}
+
+const zeroRow = (window: string) => ({ impressions: 0, reach: 0, frequency: "0", linkClicks: 0, outboundClicks: 0, lpv: 0, purchases: 0, conversations: 0, video3s: 0, thruplays: 0, p25: 0, p50: 0, p75: 0, p95: 0, p100: 0, attributionSetting: window });
+
+/**
+ * D202: Meta's own total of each pulled day (`level=account`) against the sum of the ad rows. The total is kept as an `account` row (the evidence; nothing reads it as spend), and what the ad rows do not explain — an ad Meta did not
+ * list, a deleted one — is kept as ONE ad row `residual:<account>` for that day, so the day adds up to what Meta says and the part nobody could place shows as «صرف بلا منتج», never as a smaller day.
+ * A day the ad rows explain fully (to the cent and a half) has no such row. A failed read of the totals leaves the pull as it is and says so.
+ */
+async function reconcileAccount(client: MetaClient, account: PullAccount, ranges: readonly Range[], adSum: Map<string, number>, window: string, dates: Set<string>): Promise<AccountReconcile> {
+  const out: AccountReconcile = { account: account.metaId, days: 0, adRows: 0, meta: 0, residual: 0, currency: account.currency };
+  if (!ranges.length) return out;
+  const from = ranges.map((r) => r.from).sort()[0]!;
+  const to = ranges.map((r) => r.to).sort().at(-1)!;
+  let totals: { date_start: string; spend?: string }[];
+  try {
+    totals = await readAccountDays(client, account.metaId, from, to, RETRIES);
+  } catch (e) {
+    out.error = (e instanceof Error ? e.message : String(e)).slice(0, 120);
+    return out;
+  }
+  const metaByDay = new Map(totals.map((t) => [t.date_start, Number(t.spend ?? 0) || 0]));
+  const residualId = `residual:${account.metaId}`;
+  for (const r of ranges) {
+    for (const day of eachDay(r.from, r.to)) {
+      const meta = metaByDay.get(day) ?? 0;
+      const ads = adSum.get(day) ?? 0;
+      const gap = Math.round((meta - ads) * 100) / 100;
+      const date = new Date(`${day}T00:00:00Z`);
+      if (metaByDay.has(day)) {
+        const key = { level: "account", objectId: account.metaId, date };
+        const values = { spend: String(meta), currency: account.currency, ...zeroRow(window) };
+        await db.insightDaily.upsert({ where: { level_objectId_date: key }, create: { ...key, ...values }, update: values });
+      }
+      const resKey = { level: "ad", objectId: residualId, date };
+      if (gap >= 0.015) {
+        const values = { spend: String(gap), currency: account.currency, ...zeroRow(window) };
+        await db.insightDaily.upsert({ where: { level_objectId_date: resKey }, create: { ...resKey, ...values }, update: values });
+        dates.add(day);
+        out.residual += gap;
+      } else {
+        await db.insightDaily.deleteMany({ where: resKey });
+      }
+      out.days++;
+      out.adRows += ads;
+      out.meta += meta;
+    }
+  }
+  out.adRows = Math.round(out.adRows * 100) / 100;
+  out.meta = Math.round(out.meta * 100) / 100;
+  out.residual = Math.round(out.residual * 100) / 100;
+  return out;
 }
 
 /**
@@ -269,7 +407,7 @@ export interface UnlinkedCampaign {
   why: string;
 }
 
-export async function syncMeta(opts: { since: string; until: string; fetch?: typeof fetch; /** a stand-in for the truth of the days (tests) */ truth?: (from: Date, to: Date) => Promise<{ truthRows: number }> }) {
+export async function syncMeta(opts: { since: string; until: string; fetch?: typeof fetch; /** a stand-in for the waits between pulls (tests) */ pause?: (ms: number) => Promise<void>; /** a stand-in for the truth of the days (tests) */ truth?: (from: Date, to: Date) => Promise<{ truthRows: number }> }) {
   const token = await metaToken();
   if (!token) return { skipped: "no Meta token yet (P0.4)" };
   const client = new MetaClient({
@@ -278,7 +416,7 @@ export async function syncMeta(opts: { since: string; until: string; fetch?: typ
     onUsage: (pct) => void db.apiUsage.create({ data: { scope: "meta", callCount: Math.round(pct), cpuTime: 0, totalTime: 0 } }).catch(() => {}),
   });
   const structure = await syncStructure(client);
-  const insights = await syncInsights(client, opts.since, opts.until);
+  const insights = await syncInsights(client, opts.since, opts.until, { pause: opts.pause });
   const relinked = await relinkProducts().catch(() => ({ linked: 0, viaFamily: 0, unresolved: [] as UnlinkedCampaign[] }));
   // D198: the days this pull wrote are worked out at once — before, a day pulled late (the final pull of the week, a backfill) stayed at the truth of the hour it was first computed (spend 0) until some later window happened to cover it
   let truth: { truthRows: number; days: number } | { error: string } | undefined;

@@ -110,25 +110,30 @@ describe("relinkProducts with the family", () => {
 describe("the one-time tasks as the owner reads them", () => {
   const at = (s: string) => new Date(s);
   it("one row per task in the worker's order; a task with no row is waiting", () => {
-    const rows = oneTimeRows([{ job: "meta.backfill", slot: "v1", status: "ok", attempt: 1, startedAt: at("2026-12-05T01:00:00Z"), finishedAt: at("2026-12-05T01:20:00Z"), error: null, stats: { rows: 900, accounts: ["a", "b"] } }]);
+    const rows = oneTimeRows([{ job: "history.rebuild", slot: "v2", status: "ok", attempt: 1, startedAt: at("2026-12-05T01:00:00Z"), finishedAt: at("2026-12-05T01:20:00Z"), error: null, stats: { rows: 900, accounts: ["a", "b"] } }]);
     expect(rows.map((r) => r.job)).toEqual([...ONE_TIME_JOBS]);
-    expect(rows.find((r) => r.job === "meta.backfill")).toMatchObject({ status: "ok", attempt: 1, stats: { rows: 900, accountsCount: 2 } });
-    expect(rows.find((r) => r.job === "truth.last62")).toMatchObject({ status: "waiting", startedAt: null });
+    expect(rows.find((r) => r.job === "history.rebuild")).toMatchObject({ status: "ok", attempt: 1, stats: { rows: 900, accountsCount: 2 } });
+    expect(rows.find((r) => r.job === "truth.currency")).toMatchObject({ status: "waiting", startedAt: null });
   });
   it("a failed one keeps its short error; an unknown status reads as failed", () => {
     const rows = oneTimeRows([
-      { job: "products.relink", slot: "v1", status: "failed", attempt: 3, startedAt: at("2026-12-05T01:00:00Z"), finishedAt: at("2026-12-05T01:01:00Z"), error: "x".repeat(500), stats: null },
+      { job: "history.rebuild", slot: "v2", status: "failed", attempt: 3, startedAt: at("2026-12-05T01:00:00Z"), finishedAt: at("2026-12-05T01:01:00Z"), error: "x".repeat(500), stats: null },
       { job: "truth.currency", slot: "v1", status: "weird", attempt: 1, startedAt: at("2026-12-05T01:00:00Z"), finishedAt: null, error: null, stats: null },
     ]);
-    expect(rows.find((r) => r.job === "products.relink")?.error).toHaveLength(300);
+    expect(rows.find((r) => r.job === "history.rebuild")?.error).toHaveLength(300);
     expect(rows.find((r) => r.job === "truth.currency")?.status).toBe("failed");
   });
   it("only the fixed slot counts", () => {
-    const rows = oneTimeRows([{ job: "meta.backfill", slot: "2026-12-05", status: "ok", attempt: 1, startedAt: at("2026-12-05T01:00:00Z"), finishedAt: null, error: null, stats: null }]);
-    expect(rows.find((r) => r.job === "meta.backfill")?.status).toBe("waiting");
+    // the D198 rows (`meta.backfill` · `truth.last62`, slot v1) and a run of another slot are history, not the one-time task
+    const rows = oneTimeRows([
+      { job: "history.rebuild", slot: "v1", status: "ok", attempt: 1, startedAt: at("2026-12-05T01:00:00Z"), finishedAt: null, error: null, stats: null },
+      { job: "meta.backfill", slot: "v1", status: "ok", attempt: 1, startedAt: at("2026-12-05T01:00:00Z"), finishedAt: null, error: null, stats: null },
+    ]);
+    expect(rows.find((r) => r.job === "history.rebuild")?.status).toBe("waiting");
   });
   it("stats: numbers stay, lists become a count, nested ones are reduced the same way", () => {
     expect(briefStats({ a: 1, b: "x", c: [1, 2, 3], d: { e: [1], f: 2 }, g: null })).toEqual({ a: 1, b: "x", cCount: 3, d: { eCount: 1, f: 2 }, g: null });
+    expect(briefStats({ spend: [{ account: "act_1", adRows: 10, meta: 12, list: [1] }] })).toEqual({ spend: [{ account: "act_1", adRows: 10, meta: 12, listCount: 1 }] });
     expect(briefStats(null)).toBeNull();
     expect(briefStats([1])).toBeNull();
   });

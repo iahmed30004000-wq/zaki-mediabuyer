@@ -10,7 +10,7 @@ import { ProductName } from "@/components/ui/product-name";
 import { SectionTitle } from "@/components/ui/section-title";
 import { useToast } from "@/components/ui/toast";
 import { WasNow } from "@/components/ui/was-now";
-import { statDelta, statMissing } from "@/core/compare";
+import { statDelta, statMissing, wasGapText } from "@/core/compare";
 import { productHref } from "@/core/markets";
 import { badgeAfter } from "@/core/freshness";
 import { GROUPS, STATS, costTone, type GroupKey, type NumbersSet, type ProductNumbers, type StatDef } from "@/core/numbers";
@@ -34,7 +34,9 @@ const digitsOf = (def: StatDef): number | undefined => (def.unit === "يوم" ? 
  */
 export function StatTile({ def, set, prev, facts, tone }: { def: StatDef; set: NumbersSet; prev: NumbersSet; facts: SourceFacts; tone?: "ok" | "warn" | "danger" | undefined }) {
   const now = set[def.key];
-  const was = prev[def.key];
+  // D202: «كنا» of a spend or a cost that stands on days with incomplete Meta spend is «ناقص», with no difference
+  const wasMissing = facts.prevSpendGap?.length && (def.key === "spend" || def.key === "costPerPixel" || def.group === "cost") ? wasGapText(facts.prevSpendGap) : null;
+  const was = wasMissing ? null : prev[def.key];
   const d = statDelta(def, now, was);
   const unit = def.unit === "يوم" ? "" : def.unit;
   const term = def.term as TermKey;
@@ -48,6 +50,7 @@ export function StatTile({ def, set, prev, facts, tone }: { def: StatDef; set: N
       source={badgeAfter(GLOSSARY[term]?.source, facts)}
       delta={d}
       missing={now === null ? statMissing(def.group, set, facts) : null}
+      wasMissing={wasMissing}
       digits={digitsOf(def)}
       tone={tone}
     />
