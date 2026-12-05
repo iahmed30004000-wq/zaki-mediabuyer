@@ -44,6 +44,7 @@ import { WORKER_ERROR_KEY, WORKER_TICK_KEY, workerErrorSay } from "../src/core/h
 import { startOverlay } from "../src/server/connections";
 import { metaToken, syncMeta } from "../src/jobs/meta-sync";
 import { rebuildHistory } from "../src/jobs/history-rebuild";
+import { placeTasksByNumber } from "../src/jobs/task-countries";
 import { computeTruthDays, omsOptions, rebuildTruth, syncOms } from "../src/jobs/truth";
 import { buildMorningReport } from "../src/jobs/morning-report";
 import { lastOmsSync, linkSlot, versionSlot, omsBackoff, omsPullSince } from "../src/jobs/oms-health";
@@ -171,6 +172,8 @@ export async function tick(now = new Date()) {
   }
   // once, ever (v6 · P11): the stored days that added another currency as dollars are worked out again
   await runOnce("truth.currency", "v1", () => rebuildTruth(now), { retries: 3 });
+  // once, ever (D222): each task under its country by its number (the owner's classification of 6/12); only a task with no country is written
+  await runOnce("tasks.countries", "v1", () => placeTasksByNumber(), { retries: 3 });
   // once, ever (D202): the last 62 days, in ORDER inside one task — the campaigns are linked, Meta is pulled again (each account, a week at a time, checked against Meta's own daily total), and only then the 62 days of truth are worked out.
   // It replaces the three separate once-only tasks of D198 (their rows stay as history): a deploy could start the last one while the second still ran in the old container. An account that could not be pulled makes the task fail, and it is tried again.
   // D204: it is NOT waited for — pulling the biggest account can take an hour, and everything after this line (the truth every hour, the rules, the phone notices every minute) must not stand still for it. One at a time in this process; a failed attempt is tried again by the next minute, from the days it did not reach.

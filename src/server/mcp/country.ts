@@ -15,8 +15,8 @@ export function askedCountry(raw: string | null | undefined): { ok: true; choice
   return choice ? { ok: true, choice } : { ok: false, text: `country: «${raw.trim()}» مش بلد — اكتب رمز بلد واحد (SY · JO…) أو all للعام` };
 }
 
-/** The word a placement is sent as: the country code, `all`, or null when it needs a country. */
-export const placementWord = (p: Placement): string | null => (p.kind === "country" ? p.key : p.kind === "general" ? GENERAL : null);
+/** The word a placement is sent as: the country code, `SY+JO` for a task of two countries (D222), `all`, or null when it needs a country. */
+export const placementWord = (p: Placement): string | null => (p.kind === "country" ? p.key : p.kind === "countries" ? p.keys.join("+") : p.kind === "general" ? GENERAL : null);
 
 export interface UnsetRow {
   key: string;

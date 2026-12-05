@@ -1,5 +1,5 @@
 /**
- * ONE COUNTRY AT A TIME (T11 · D178) — pure. «كل بلد بدي أنفصل فيه لحاله عشان ما تختلط علي»: the site shows one country (or «عام») at a time. A task, a rule or a goal belongs to ONE country, or to «عام» (all), or it is not placed yet
+ * ONE COUNTRY AT A TIME (T11 · D178; D222 lets a task name two) — pure. «كل بلد بدي أنفصل فيه لحاله عشان ما تختلط علي»: the site shows one country (or «عام») at a time. A task, a rule or a goal belongs to ONE country, or to «عام» (all), or it is not placed yet
  * and waits in the list «بدها تحديد بلد» — it is never shown under a country by a guess, and never silently dropped.
  *
  *   placement   country X · general («عام», written `all`) · unset (nothing written, or two countries — an old task that says both is left as it is, not split)
@@ -28,14 +28,22 @@ export function normalizeChoice(v: string | null | undefined): string | null {
   return CODE.test(u) ? u : null;
 }
 
-export type Placement = { kind: "country"; key: string } | { kind: "general" } | { kind: "unset"; why: "empty" | "many" };
+export type Placement = { kind: "country"; key: string } | { kind: "countries"; keys: string[] } | { kind: "general" } | { kind: "unset"; why: "empty" | "many" };
 
-/** Where a task (its `countries` list) belongs: one country, «عام», or nowhere yet (nothing written, or two or more — never guessed, never split). */
+/**
+ * Where a task (its `countries` list) belongs: one country, «عام», several named countries (D222: «سوريا + الأردن» — the owner's decision for the tasks that run once for both: ads, shipping, the video bank), or nowhere yet
+ * (nothing written, or «عام» mixed with a country — never guessed, never split). The keys of `countries` are sorted so the same two countries are always the same placement.
+ */
 export function placementOf(countries: readonly string[] | null | undefined): Placement {
   const list = [...new Set((countries ?? []).map(normalizeChoice).filter((c): c is string => c !== null))];
   if (!list.length) return { kind: "unset", why: "empty" };
-  if (list.length > 1) return { kind: "unset", why: "many" };
+  if (list.length > 1) return list.includes(GENERAL) ? { kind: "unset", why: "many" } : { kind: "countries", keys: list.sort() };
   return list[0] === GENERAL ? { kind: "general" } : { kind: "country", key: list[0]! };
+}
+
+/** The real countries a placement works in: one for a country, each for «سوريا + الأردن», none for «عام» (every country, none in particular) or not placed. */
+export function countriesOfPlacement(p: Placement): string[] {
+  return p.kind === "country" ? [p.key] : p.kind === "countries" ? p.keys : [];
 }
 
 /**
@@ -51,7 +59,8 @@ export function placementOfScope(scope: string, task?: Placement | null): Placem
 /** Does something placed here show under the chosen country? A country shows only its own, «عام» only what is written «عام»; what is not placed shows under none (it has its own list). */
 export function showsIn(p: Placement, choice: string): boolean {
   if (p.kind === "unset") return false;
-  return p.kind === "general" ? choice === GENERAL : choice === p.key;
+  if (p.kind === "general") return choice === GENERAL;
+  return p.kind === "countries" ? p.keys.includes(choice) : choice === p.key;
 }
 
 export const needsCountry = (p: Placement): boolean => p.kind === "unset";
@@ -114,7 +123,8 @@ export function placementOfGoal(scope: string, ctx: { tasks?: ReadonlyMap<string
   return market && market !== GENERAL ? { kind: "country", key: market } : { kind: "unset", why: "empty" };
 }
 
-const samePlace = (a: Placement, b: Placement): boolean => a.kind === b.kind && (a.kind !== "country" || (b.kind === "country" && a.key === b.key));
+const samePlace = (a: Placement, b: Placement): boolean =>
+  a.kind === b.kind && (a.kind === "country" ? b.kind === "country" && a.key === b.key : a.kind === "countries" ? b.kind === "countries" && a.keys.join() === b.keys.join() : true);
 
 /**
  * A counter is ONE number a day for ONE key: two goals of different countries (or a country and «عام») cannot count the same key, or their countries would mix. Returns the sentence that refuses it, or null. A goal that is not placed
@@ -132,7 +142,7 @@ export function counterClash(mine: Placement, others: readonly { counts: string;
  */
 export function countsInBadge(p: Placement | null | undefined, choice: string): boolean {
   if (!p || p.kind === "unset" || p.kind === "general" || choice === GENERAL) return true;
-  return p.key === choice;
+  return p.kind === "countries" ? p.keys.includes(choice) : p.key === choice;
 }
 
 /** The rows that show under the choice, and how many are waiting for a country (the strip on every filtered screen). */
@@ -147,11 +157,14 @@ export function splitByCountry<T>(rows: readonly T[], placementOfRow: (r: T) => 
   return { shown, unplaced };
 }
 
-/** The sentence that refuses two countries on one task / rule / goal; null when it is one country, «عام», or nothing yet (an empty list is allowed: the thing waits in «بدها تحديد بلد»). */
+/**
+ * The sentence that refuses «عام» written together with a country on one task (D222 — it replaces D179's «one country only»: a task may name two countries, «سوريا + الأردن», but «عام» is already every country, so it never mixes).
+ * Null when it is one country, «عام», several countries, or nothing yet (an empty list is allowed: the thing waits in «بدها تحديد بلد»).
+ */
 export function singleCountryRefusal(countries: readonly string[] | null | undefined): string | null {
   const list = [...new Set((countries ?? []).map((c) => normalizeChoice(c) ?? c.trim()).filter(Boolean))];
-  if (list.length <= 1) return null;
-  return "بلد واحد بس لكل مهمة: اختار بلد واحد أو «عام». المهمة اللي بدها تشتغل ببلدين بتنعمل مهمتين، كل وحدة ببلدها";
+  if (list.length <= 1 || !list.includes(GENERAL)) return null;
+  return "«عام» بيعني كل البلدان — ما بينكتب مع بلد. اختار «عام» لحاله، أو بلد/بلدين (مثلاً سوريا + الأردن)";
 }
 
 export interface CountryOption {

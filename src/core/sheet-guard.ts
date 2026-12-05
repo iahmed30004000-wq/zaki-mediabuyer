@@ -1,12 +1,13 @@
 /**
  * THE GUARD OF THE SHEET (D221) — pure. An ACTIVE task (switched on, not finished, not put away) is saved only with its sheet written: what it is (the description), its rules — with the line «المتصفح:» that says which browser
- * works it —, where its result goes (a Telegram topic), how long it should take, and at least one step that runs. Anything missing is said in the owner's words, one item each. The same function answers the screen (the badge
+ * works it —, where its result goes (a Telegram topic), how long it should take, at least one step that runs, and — when a step puts its result in a sheet — the file and tab of that sheet (D222). Anything missing is said in the owner's words, one item each. The same function answers the screen (the badge
  * «ورقة ناقصة»), the site's own save and `push_jobs` (`gaps`), so they never disagree. D209's guard (`task-gaps.ts`) is about the STEPS of a task; this one is about its SHEET. Nothing here reads a database or changes a task.
  */
 import { sumExpectedMin } from "./job-sheet";
+import { sheetTargetGap } from "./sheet-target";
 import type { WfGraph } from "./workflow";
 
-export type SheetItem = "description" | "rules" | "browser" | "topic" | "minutes" | "steps";
+export type SheetItem = "description" | "rules" | "browser" | "topic" | "minutes" | "steps" | "sheet";
 
 export interface SheetMissing {
   item: SheetItem;
@@ -20,7 +21,13 @@ export interface SheetFacts {
   resultTopic?: string | null;
   expectedMin?: number | null;
   graph?: Pick<WfGraph, "nodes"> | null;
+  /** D222: the countries of the task and the file+tab of the sheet its result goes to (one entry for each country) */
+  countries?: readonly string[] | null;
+  sheetTargets?: unknown;
 }
+
+/** D222: does a step of the task put its result in a sheet (an enabled step whose result goes to «شيت»)? Only then the sheet's file and tab are asked for. */
+export const writesToSheet = (g: Pick<WfGraph, "nodes"> | null | undefined): boolean => !!g && g.nodes.some((n) => !n.disabled && n.resultTo?.kind === "sheet");
 
 /** the line of the rules that names the browser: «المتصفح: كروم — حساب الميديا باير» (some words must follow the colon) */
 export const BROWSER_LINE = /^\s*المتصفح\s*[:：]\s*\S/m;
@@ -38,6 +45,11 @@ export function sheetMissing(f: SheetFacts): SheetMissing[] {
   const steps = f.graph ? f.graph.nodes.filter((n) => n.type !== "trigger" && !n.disabled).length : 0;
   if (!own && !(f.graph && (sumExpectedMin(f.graph as WfGraph).sum ?? 0) > 0)) out.push({ item: "minutes", text: "المدة المتوقعة" });
   if (steps === 0) out.push({ item: "steps", text: "ولا خطوة" });
+  // D222: a task whose result is written in a sheet says WHICH file and tab — for each of its countries
+  if (writesToSheet(f.graph)) {
+    const gap = sheetTargetGap(f.countries, f.sheetTargets);
+    if (gap) out.push({ item: "sheet", text: gap });
+  }
   return out;
 }
 

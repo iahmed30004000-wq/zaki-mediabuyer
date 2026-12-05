@@ -15,6 +15,7 @@ import { missingTopicSentence, nameKey, topicRows } from "@/core/telegram-topics
 import { mergeBranches, stepNode, withoutOwnerEdited, type BranchIn, type SheetIn } from "@/core/push-jobs";
 import { executorOfAssignee } from "@/core/job-draft";
 import { gapCtxOf, gapSteps, taskGaps } from "@/core/task-gaps";
+import { SheetTargetsSchema, normalizeTargets, sheetTargetsOf, sheetTargetsRefusal } from "@/core/sheet-target";
 import { isActiveJob, missingWords, sheetGuardOn, sheetVerdict, type SheetFacts } from "@/core/sheet-guard";
 import { cutLabel, isPieceKey, pieceContext, renderSentence, validatePiece, type PieceContext } from "@/core/pieces";
 import { GraphSchema, type WfGraph, type WfNode } from "@/core/workflow";
@@ -90,9 +91,10 @@ const JobIn = z
     /** T10 · D169 — the sheet of the task: its rules in full, its minutes, and the Telegram topic its results go to. `null` takes it off */
     rules: z.string().trim().min(1).max(MAX_JOB_RULES).nullable().optional().describe("قواعد المهمة وشروطها بنصها الكامل (≤8000)"),
     expected_min: StepMinSchema.nullable().optional().describe("المدة المتوقعة للمهمة كلها بالدقايق"),
-    countries: z.array(z.string().trim().min(2).max(8)).max(MAX_PLACES_PER_TASK).optional().describe("بلد المهمة: بلد واحد بس (رمز مثل SY من إعدادات البلدان والمتاجر) أو [\"all\"] لـ«عام»؛ بلدين بينرفضوا؛ [] بتشيله وبترجع المهمة لـ«بدها تحديد بلد»"),
+    countries: z.array(z.string().trim().min(2).max(8)).max(MAX_PLACES_PER_TASK).optional().describe("بلد المهمة: بلد (رمز مثل SY من إعدادات البلدان والمتاجر) أو بلدين [\"SY\",\"JO\"] للمهمة اللي بتشتغل مرة وحدة للبلدين أو [\"all\"] لـ«عام»؛ «عام» مع بلد بينرفض؛ [] بتشيله وبترجع المهمة لـ«بدها تحديد بلد»"),
     store: z.string().trim().min(1).max(40).nullable().optional().describe("مفتاح المتجر (من إعدادات البلدان والمتاجر)؛ null بيشيله"),
     pages: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional().describe("رقم الصفحات من ميتا اللي المهمة بتستعملها (لازم تكون موجودة)؛ [] بتشيلها"),
+    sheet_targets: SheetTargetsSchema.optional().describe("ملف ونتيجة الشيت (D222): وين المهمة بتكتب نتيجتها بالشيتات — لكل بلد من بلدان المهمة مدخل {country: SY|JO|all, file: SY|JO|general, tab: اسم التاب}؛ المهمة اللي خطوة منها نتيجتها «شيت» لازم تكمّله؛ [] بيشيله. الموقع ما بيكتب على الشيتات (ميوز بتكتب)"),
     result_topic: z.string().trim().min(1).max(60).nullable().optional().describe("اسم التوبيك (من سجل إعدادات تيليجرام) اللي نتيجة المهمة بتروح له؛ اسم مش بالسجل بينرفض هو بس"),
   })
   .strict();
@@ -257,6 +259,13 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         if (j.store !== undefined) refused.has("store") ? say("store", "store") : (storeKey = checked.storeKey ?? null);
         if (j.pages !== undefined) refused.has("pages") ? say("pages", "pages") : (pageKeys = checked.pageKeys ?? []);
       }
+      // D222: the file + tab of the sheet — the entries fit the countries the task ends with (this field only is refused when they do not)
+      let sheetTargets: ReturnType<typeof normalizeTargets> | undefined;
+      if (j.sheet_targets !== undefined) {
+        const bad = j.sheet_targets.length ? sheetTargetsRefusal(countries ?? existing?.countries ?? [], j.sheet_targets) : null;
+        if (bad) rejected.push({ field: "sheet_targets", error: bad });
+        else sheetTargets = normalizeTargets(j.sheet_targets);
+      }
       const wanted = {
         name: j.name,
         domain: j.domain,
@@ -279,6 +288,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         ...(countries !== undefined ? { countries } : {}),
         ...(storeKey !== undefined ? { storeKey } : {}),
         ...(pageKeys !== undefined ? { pageKeys } : {}),
+        ...(sheetTargets !== undefined ? { sheetTargets: json(sheetTargets) } : {}),
       };
       const { data: fields, kept } = withoutOwnerEdited(wanted, mine);
       // finished: true closes it (once); finished: false opens it again; saying nothing leaves it as it is
@@ -308,8 +318,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       // D209 · أ/د: the guard of what is missing — the same function the task page uses. The push still lands (the agent keeps writing); the answer says what is not ready, step by step
       const stepGaps = finalGraph && branches.length ? taskGaps(finalGraph, gapCtxOf(finalGraph.nodes.some((n) => n.piece) ? await loadCatalog() : { systems: [], actors: [], reach: [] }, existing?.assigneeKey ?? carrier)) : [];
       // D221: the guard of the SHEET — description, rules (with «المتصفح:»), result topic, minutes, a step. A NEW task that lacks any is not written (the answer says what); an old one is written all the same and says what it still lacks
-      const factOf = (k: "description" | "rules" | "resultTopic" | "expectedMin") => ((k in fields ? (fields as Record<string, unknown>)[k] : (existing as unknown as Record<string, unknown> | null)?.[k]) ?? null) as never;
-      const afterFacts: SheetFacts = { description: factOf("description"), rules: factOf("rules"), resultTopic: factOf("resultTopic"), expectedMin: factOf("expectedMin"), graph: finalGraph };
+      const factOf = (k: "description" | "rules" | "resultTopic" | "expectedMin" | "countries" | "sheetTargets") => ((k in fields ? (fields as Record<string, unknown>)[k] : (existing as unknown as Record<string, unknown> | null)?.[k]) ?? null) as never;
+      const afterFacts: SheetFacts = { description: factOf("description"), rules: factOf("rules"), resultTopic: factOf("resultTopic"), expectedMin: factOf("expectedMin"), countries: factOf("countries"), sheetTargets: factOf("sheetTargets"), graph: finalGraph };
       const closing = j.finished === true || (j.finished === undefined && !!existing?.finishedAt);
       const willBeActive = !closing && (existing ? isActiveJob({ enabled: existing.enabled, recipe: existing.recipe }) : true);
       const verdict = sheetVerdict(null, false, afterFacts, willBeActive && sheetGuardOn());

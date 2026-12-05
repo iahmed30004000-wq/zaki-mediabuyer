@@ -68,6 +68,8 @@ interface JobRow {
   rules?: string | null;
   resultTopic?: string | null;
   expectedMin?: number | null;
+  /** D222: the file + tab of the sheet the result goes to */
+  sheetTargets?: unknown;
   graph: unknown;
 }
 
@@ -75,7 +77,7 @@ const EMPTY: WfGraph = { nodes: [], edges: [] };
 const missingOfRow = (j: JobRow): string | null => {
   if (j.description === undefined && j.rules === undefined) return null;
   if (!isActiveJob({ enabled: j.enabled, finishedAt: j.finishedAt, archivedAt: null, recipe: j.recipe })) return null;
-  return missingWords(sheetMissing({ description: j.description, rules: j.rules, resultTopic: j.resultTopic, expectedMin: j.expectedMin, graph: GraphSchema.safeParse(j.graph).data ?? null }));
+  return missingWords(sheetMissing({ description: j.description, rules: j.rules, resultTopic: j.resultTopic, expectedMin: j.expectedMin, countries: j.countries, sheetTargets: j.sheetTargets, graph: GraphSchema.safeParse(j.graph).data ?? null }));
 };
 
 const asJob = (j: JobRow, links?: ReadonlyMap<string, { linked: boolean }>): ViewJob => ({

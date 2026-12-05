@@ -33,7 +33,7 @@ const call = async (name: string, args: unknown) => {
 const owner = { type: "user" as const, id: "u1" };
 const keys = (rows: { key?: string; workflowKey?: string | null; job?: string | null }[]) => rows.map((r) => r.key ?? r.workflowKey ?? r.job).sort();
 
-const JOBS: [string, string[]][] = [["j-sy", ["SY"]], ["j-jo", ["JO"]], ["j-all", ["all"]], ["j-none", []], ["j-two", ["SY", "JO"]]];
+const JOBS: [string, string[]][] = [["j-sy", ["SY"]], ["j-jo", ["JO"]], ["j-all", ["all"]], ["j-none", []], ["j-two", ["SY", "all"]]];
 
 describe("the MCP tools and the country", () => {
   beforeEach(async () => {
@@ -45,7 +45,7 @@ describe("the MCP tools and the country", () => {
     for (const [scope, key] of [["all", "r-all"], ["country:SY", "r-sy"], ["country:JO", "r-jo"], ["j-jo", "r-task-jo"], ["j-none", "r-task-none"]] as const) {
       await h.db.sentenceRule.create({ data: { key, kind: "ban", segs: [], scope, enabled: true } });
     }
-    for (const [title, countries] of [["t-sy", ["SY"]], ["t-all", ["all"]], ["t-none", []], ["t-two", ["SY", "JO"]]] as const) await h.db.task.create({ data: { title, countries: [...countries] } });
+    for (const [title, countries] of [["t-sy", ["SY"]], ["t-all", ["all"]], ["t-none", []], ["t-two", ["SY", "all"]]] as const) await h.db.task.create({ data: { title, countries: [...countries] } });
   });
 
   it("get_jobs: without a country it is every job (plus where each is); with one, only that country's; the unplaced are listed apart", async () => {
@@ -106,7 +106,7 @@ describe("the MCP tools and the country", () => {
     expect((await call("list_tasks", {})).data.tasks).toHaveLength(4);
     // the old tasks were not changed by looking
     const rows = (h.db.task as unknown as { rows: any[] }).rows;
-    expect(rows.find((t) => t.title === "t-two").countries).toEqual(["SY", "JO"]);
+    expect(rows.find((t) => t.title === "t-two").countries).toEqual(["SY", "all"]);
     expect(rows.find((t) => t.title === "t-none").countries).toEqual([]);
   });
 

@@ -14,7 +14,7 @@ vi.mock("@/server/db", async () => {
   return { db: h.db };
 });
 
-import { GENERAL, chooseCountry, countryLabel, countryOptions, marketOfChoice, needsCountry, normalizeChoice, placementOf, placementOfScope, showsIn, singleCountryRefusal, splitByCountry, withCountry } from "@/core/country-scope";
+import { GENERAL, chooseCountry, countriesOfPlacement, countsInBadge, countryLabel, countryOptions, marketOfChoice, needsCountry, normalizeChoice, placementOf, placementOfScope, showsIn, singleCountryRefusal, splitByCountry, withCountry } from "@/core/country-scope";
 import { DEFAULT_COUNTRIES } from "@/core/places";
 import { scopeApplies } from "@/core/sentence-rules";
 import { selectedCountry, selectedMarket } from "@/server/country";
@@ -28,8 +28,11 @@ describe("where a thing belongs", () => {
     expect(placementOf(["all"])).toEqual({ kind: "general" });
     expect(placementOf([])).toEqual({ kind: "unset", why: "empty" });
     expect(placementOf(undefined)).toEqual({ kind: "unset", why: "empty" });
-    // an old task that says two countries (or «عام» and one) is left as it is: it waits for the owner to decide
-    expect(placementOf(["SY", "JO"])).toEqual({ kind: "unset", why: "many" });
+    // D222: two countries are a placement of their own («سوريا + الأردن», sorted); «عام» mixed with a country is left as it is: it waits for the owner to decide
+    expect(placementOf(["SY", "JO"])).toEqual({ kind: "countries", keys: ["JO", "SY"] });
+    expect(placementOf(["jo", "SY", "sy"])).toEqual({ kind: "countries", keys: ["JO", "SY"] });
+    expect(countriesOfPlacement(placementOf(["SY", "JO"]))).toEqual(["JO", "SY"]);
+    expect(countriesOfPlacement(placementOf(["all"]))).toEqual([]);
     expect(placementOf(["all", "SY"])).toEqual({ kind: "unset", why: "many" });
     expect(placementOf(["SY", "SY"])).toEqual({ kind: "country", key: "SY" });
     expect(needsCountry(placementOf([]))).toBe(true);
@@ -46,19 +49,23 @@ describe("where a thing belongs", () => {
     const none = placementOf([]);
     expect([showsIn(sy, "SY"), showsIn(sy, "JO"), showsIn(sy, "all")]).toEqual([true, false, false]);
     expect([showsIn(gen, "all"), showsIn(gen, "SY")]).toEqual([true, false]);
-    expect([showsIn(none, "SY"), showsIn(none, "all"), showsIn(placementOf(["SY", "JO"]), "SY")]).toEqual([false, false, false]);
+    expect([showsIn(none, "SY"), showsIn(none, "all"), showsIn(placementOf(["all", "SY"]), "SY")]).toEqual([false, false, false]);
+    // D222: a task of two countries shows under each of them, never under «عام»
+    const both = placementOf(["SY", "JO"]);
+    expect([showsIn(both, "SY"), showsIn(both, "JO"), showsIn(both, "LB"), showsIn(both, "all")]).toEqual([true, true, false, false]);
+    expect([countsInBadge(both, "SY"), countsInBadge(both, "LB"), countsInBadge(both, "all")]).toEqual([true, false, true]);
   });
   it("splits rows into what shows and what waits for a country", () => {
-    const rows = [{ k: "a", c: ["SY"] }, { k: "b", c: ["JO"] }, { k: "c", c: ["all"] }, { k: "d", c: [] }, { k: "e", c: ["SY", "JO"] }];
+    const rows = [{ k: "a", c: ["SY"] }, { k: "b", c: ["JO"] }, { k: "c", c: ["all"] }, { k: "d", c: [] }, { k: "e", c: ["all", "SY"] }, { k: "f", c: ["SY", "JO"] }];
     const r = splitByCountry(rows, (x) => placementOf(x.c), "SY");
-    expect(r.shown.map((x) => x.k)).toEqual(["a"]);
+    expect(r.shown.map((x) => x.k)).toEqual(["a", "f"]);
     expect(r.unplaced.map((x) => x.k)).toEqual(["d", "e"]);
     expect(splitByCountry(rows, (x) => placementOf(x.c), GENERAL).shown.map((x) => x.k)).toEqual(["c"]);
   });
-  it("two countries on one thing are refused with a clear sentence; one, «عام» or none are not", () => {
-    expect(singleCountryRefusal(["SY", "JO"])).toContain("بلد واحد");
-    expect(singleCountryRefusal(["all", "SY"])).toContain("بلد واحد");
-    for (const ok of [[], ["SY"], ["all"], ["sy", "SY"], undefined]) expect(singleCountryRefusal(ok as string[] | undefined)).toBeNull();
+  it("«عام» with a country is refused with a clear sentence; one, two countries, «عام» or none are not (D222)", () => {
+    expect(singleCountryRefusal(["all", "SY"])).toContain("«عام»");
+    expect(singleCountryRefusal(["ALL", "JO", "SY"])).toContain("«عام»");
+    for (const ok of [[], ["SY"], ["all"], ["sy", "SY"], ["SY", "JO"], undefined]) expect(singleCountryRefusal(ok as string[] | undefined)).toBeNull();
   });
 });
 

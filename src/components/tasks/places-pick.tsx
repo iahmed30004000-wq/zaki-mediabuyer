@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { GENERAL, GENERAL_WORDS, placementOf } from "@/core/country-scope";
+import { GENERAL, GENERAL_WORDS, countriesOfPlacement, placementOf } from "@/core/country-scope";
 import type { CountryRow, PageRow, StoreRow } from "@/core/places";
 import { callJson } from "@/lib/call";
 
@@ -26,20 +26,22 @@ const API = "/api/workflow/";
 export function PlacesPick({ jobKey, countries, storeKey, pageKeys, book }: PlacesPickProps) {
   const router = useRouter();
   const { toast } = useToast();
-  // T11 · D179: ONE country or «عام». A task written with two countries (or none) starts on «بدها تحديد بلد» and keeps what it says until the owner picks
+  // T11 · D179 / D222: ONE country, two countries («سوريا + الأردن»: the value `SY+JO`) or «عام». A task with «عام» mixed with a country (or none) starts on «بدها تحديد بلد» and keeps what it says until the owner picks
   const written = placementOf(countries);
-  const [country, setCountry] = useState(written.kind === "country" ? written.key : written.kind === "general" ? GENERAL : "");
+  const writtenValue = written.kind === "general" ? GENERAL : countriesOfPlacement(written).join("+");
+  const [country, setCountry] = useState(writtenValue);
   const [store, setStore] = useState(storeKey ?? "");
   const [pages, setPages] = useState(pageKeys);
   const [busy, setBusy] = useState(false);
   const toggle = (list: string[], k: string) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
-  const shown = book.countries.filter((c) => c.active || c.key === country);
-  const countryDirty = country !== (written.kind === "country" ? written.key : written.kind === "general" ? GENERAL : "");
+  const shown = book.countries.filter((c) => c.active || country.split("+").includes(c.key));
+  const bothValue = written.kind === "countries" ? writtenValue : shown.some((c) => c.key === "SY") && shown.some((c) => c.key === "JO") ? "JO+SY" : null;
+  const countryDirty = country !== writtenValue;
   const dirty = countryDirty || store !== (storeKey ?? "") || JSON.stringify([...pages].sort()) !== JSON.stringify([...pageKeys].sort());
 
   async function save() {
     setBusy(true);
-    const r = await callJson(API + encodeURIComponent(jobKey), { method: "PATCH", body: { ...(countryDirty && country ? { countries: [country] } : {}), storeKey: store || null, pageKeys: pages } });
+    const r = await callJson(API + encodeURIComponent(jobKey), { method: "PATCH", body: { ...(countryDirty && country ? { countries: country.split("+") } : {}), storeKey: store || null, pageKeys: pages } });
     setBusy(false);
     if (!r.ok) return toast(r.error ?? "صار خطأ", "error");
     toast("انحفظ", "success");
@@ -57,6 +59,7 @@ export function PlacesPick({ jobKey, countries, storeKey, pageKeys, book }: Plac
               {c.nameAr}
             </option>
           ))}
+          {bothValue ? <option value={bothValue}>{bothValue.split("+").map((k) => book.countries.find((c) => c.key === k)?.nameAr ?? k).join(" + ")}</option> : null}
           <option value={GENERAL}>{GENERAL_WORDS}</option>
         </Select>
       </Field>
@@ -64,7 +67,7 @@ export function PlacesPick({ jobKey, countries, storeKey, pageKeys, book }: Plac
         <Select value={store} onChange={(e) => setStore(e.target.value)}>
           <option value="">بلا متجر</option>
           {/* T11 · D182: the stores of the chosen country (every store while the country is «عام» or not chosen yet); the saved one stays in the list */}
-          {book.stores.filter((s) => !country || country === GENERAL || s.countryKey === country || s.key === store).map((s) => (
+          {book.stores.filter((s) => !country || country === GENERAL || country.split("+").includes(s.countryKey) || s.key === store).map((s) => (
             <option key={s.key} value={s.key}>
               {s.name}
             </option>

@@ -996,7 +996,7 @@
                 "maxLength": 8
               },
               "maxItems": 12,
-              "description": "بلد المهمة: بلد واحد بس (رمز مثل SY من إعدادات البلدان والمتاجر) أو [\"all\"] لـ«عام»؛ بلدين بينرفضوا؛ [] بتشيله وبترجع المهمة لـ«بدها تحديد بلد»"
+              "description": "بلد المهمة: بلد (رمز مثل SY من إعدادات البلدان والمتاجر) أو بلدين [\"SY\",\"JO\"] للمهمة اللي بتشتغل مرة وحدة للبلدين أو [\"all\"] لـ«عام»؛ «عام» مع بلد بينرفض؛ [] بتشيله وبترجع المهمة لـ«بدها تحديد بلد»"
             },
             "store": {
               "type": "string",
@@ -1013,6 +1013,39 @@
               },
               "maxItems": 36,
               "description": "رقم الصفحات من ميتا اللي المهمة بتستعملها (لازم تكون موجودة)؛ [] بتشيلها"
+            },
+            "sheet_targets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "country": {
+                    "type": "string",
+                    "pattern": "^([A-Za-z]{2}|all)$"
+                  },
+                  "file": {
+                    "type": "string",
+                    "enum": [
+                      "SY",
+                      "JO",
+                      "general"
+                    ]
+                  },
+                  "tab": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "country",
+                  "file",
+                  "tab"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 12,
+              "description": "ملف ونتيجة الشيت (D222): وين المهمة بتكتب نتيجتها بالشيتات — لكل بلد من بلدان المهمة مدخل {country: SY|JO|all, file: SY|JO|general, tab: اسم التاب}؛ المهمة اللي خطوة منها نتيجتها «شيت» لازم تكمّله؛ [] بيشيله. الموقع ما بيكتب على الشيتات (ميوز بتكتب)"
             },
             "result_topic": {
               "type": "string",

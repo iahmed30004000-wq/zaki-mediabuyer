@@ -17,7 +17,7 @@ vi.mock("@/server/directory", () => ({ directoryNames: async () => ({ abdullah: 
 vi.mock("@/server/agent-link", () => ({ loadAgentLinks: async () => new Map() }));
 
 import { checkPlaces, DEFAULT_COUNTRIES, type PlacesBook } from "@/core/places";
-import { singleCountryRefusal } from "@/core/country-scope";
+import { placementOf, singleCountryRefusal } from "@/core/country-scope";
 import { loadAll, loadUnplaced, readJobs } from "@/lib/tasks-view";
 import { assignCountry, countUnplaced } from "@/server/country-assign";
 import { PushJobsInput, upsertJobs } from "@/server/jobs";
@@ -42,7 +42,7 @@ async function seed() {
   await mk("t-jo", 2, ["JO"]);
   await mk("t-all", 3, ["all"]);
   await mk("t-none", 4, []);
-  await mk("t-two", 5, ["SY", "JO"]);
+  await mk("t-two", 5, ["SY", "all"]);
 }
 
 beforeEach(async () => {
@@ -55,13 +55,13 @@ describe("one country per task: every write road refuses two", () => {
     expect(checkPlaces({ countries: ["sy"] }, BOOK).problems).toEqual([]);
     expect(checkPlaces({ countries: ["ALL"] }, BOOK)).toMatchObject({ problems: [], countries: ["all"] });
     expect(checkPlaces({ countries: [] }, BOOK).problems).toEqual([]);
-    const two = checkPlaces({ countries: ["SY", "JO"] }, BOOK);
-    expect(two.issues[0]).toMatchObject({ field: "countries", text: singleCountryRefusal(["SY", "JO"]) });
-    expect(checkPlaces({ countries: ["all", "SY"] }, BOOK).problems[0]).toContain("بلد واحد");
+    const two = checkPlaces({ countries: ["SY", "all"] }, BOOK);
+    expect(two.issues[0]).toMatchObject({ field: "countries", text: singleCountryRefusal(["SY", "all"]) });
+    expect(checkPlaces({ countries: ["all", "SY"] }, BOOK).problems[0]).toContain("«عام»");
   });
   it("the owner's PATCH refuses two, takes «عام», and an old two-country task is not touched when something else is saved", async () => {
     await seed();
-    await expect(updateWorkflow("t-sy", WorkflowPatch.parse({ countries: ["SY", "JO"] }), owner)).rejects.toThrow(RunRefused);
+    await expect(updateWorkflow("t-sy", WorkflowPatch.parse({ countries: ["SY", "all"] }), owner)).rejects.toThrow(RunRefused);
     expect(wf("t-sy").countries).toEqual(["SY"]);
     const graph = JSON.stringify(wf("t-sy").graph);
     await updateWorkflow("t-sy", WorkflowPatch.parse({ countries: ["all"] }), owner);
@@ -70,14 +70,14 @@ describe("one country per task: every write road refuses two", () => {
     expect(JSON.stringify(wf("t-sy").graph)).toBe(graph);
     // an old task that says two: saving its name (or its store) does not split it, fill it or refuse it
     await updateWorkflow("t-two", WorkflowPatch.parse({ name: "اسم جديد" }), owner);
-    expect(wf("t-two")).toMatchObject({ name: "اسم جديد", countries: ["SY", "JO"] });
+    expect(wf("t-two")).toMatchObject({ name: "اسم جديد", countries: ["SY", "all"] });
   });
   it("push_jobs refuses the countries field of a job that says two, keeps the rest, and leaves an old one as it is", async () => {
     await seed();
-    const r = await push([J("new-two", { description: "وصف", countries: ["SY", "JO"] }), J("t-two", { description: "وصف تاني" }), J("new-all", { countries: ["all"] })]);
-    expect(r.jobs[0]).toMatchObject({ ok: true, rejected: [{ field: "countries", error: expect.stringContaining("بلد واحد") }] });
+    const r = await push([J("new-two", { description: "وصف", countries: ["SY", "all"] }), J("t-two", { description: "وصف تاني" }), J("new-all", { countries: ["all"] })]);
+    expect(r.jobs[0]).toMatchObject({ ok: true, rejected: [{ field: "countries", error: expect.stringContaining("«عام»") }] });
     expect(wf("new-two")).toMatchObject({ description: "وصف", countries: [] });
-    expect(wf("t-two")).toMatchObject({ description: "وصف تاني", countries: ["SY", "JO"] });
+    expect(wf("t-two")).toMatchObject({ description: "وصف تاني", countries: ["SY", "all"] });
     expect(r.jobs[2]!.rejected).toBeUndefined();
     expect(wf("new-all").countries).toEqual(["all"]);
   });
@@ -113,9 +113,9 @@ describe("the lists: a country's own, «عام» only what is written «عام»
     await h.db.task.create({ data: { title: "شغلة بلا بلد", status: "new", priority: "normal", board: "main", source: "ui", countries: [] } });
     const list = await loadUnplaced();
     expect(list.map((u) => [u.key === "t-none" || u.key === "t-two" ? u.key : u.type, u.why]).sort()).toEqual([["t-none", "empty"], ["t-two", "many"], ["task", "empty"]]);
-    expect(list.find((u) => u.key === "t-two")!.countries).toEqual(["SY", "JO"]);
+    expect(list.find((u) => u.key === "t-two")!.countries).toEqual(["SY", "all"]);
     expect(await countUnplaced()).toBe(3);
-    expect(wf("t-two").countries).toEqual(["SY", "JO"]);
+    expect(wf("t-two").countries).toEqual(["SY", "all"]);
     expect(wf("t-none").countries).toEqual([]);
   });
   it("the team's board: a country's own tasks only", async () => {
@@ -158,5 +158,20 @@ describe("the owner places what waits", () => {
     expect(r.done).toBe(1);
     expect(r.failed[0]).toMatchObject({ key: "t-none", error: expect.stringContaining("مش بين بلدان المهمة") });
     expect(wf("t-none").countries).toEqual([]);
+  });
+});
+
+describe("D222: a task may name two countries («سوريا + الأردن»)", () => {
+  it("the check, the owner's PATCH and push_jobs take SY+JO; the task shows under each country and not under «عام»", async () => {
+    await seed();
+    expect(checkPlaces({ countries: ["SY", "JO"] }, BOOK)).toMatchObject({ problems: [], countries: ["SY", "JO"] });
+    await updateWorkflow("t-sy", WorkflowPatch.parse({ countries: ["SY", "JO"] }), owner);
+    expect(wf("t-sy").countries).toEqual(["SY", "JO"]);
+    const r = await push([J("new-both", { description: "وصف", countries: ["jo", "sy"] })]);
+    expect(r.jobs[0]!.rejected).toBeUndefined();
+    expect(wf("new-both").countries).toEqual(["JO", "SY"]);
+    expect(placementOf(wf("new-both").countries)).toEqual({ kind: "countries", keys: ["JO", "SY"] });
+    // «عام» with a country is still refused, and it is not counted as «بدها تحديد بلد» when it is two countries
+    expect(checkPlaces({ countries: ["all", "SY", "JO"] }, BOOK).problems[0]).toContain("«عام»");
   });
 });
