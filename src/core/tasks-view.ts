@@ -41,6 +41,8 @@ export interface ViewJob {
   agentLinked?: boolean;
   /** one of the site's own recipes: nobody in the queue could resume it, so a stopped run is run again */
   recipe?: string | null;
+  /** D221: what the sheet of this ACTIVE task still lacks («ناقص: الوصف، القواعد…»); absent = complete (a task that is off, finished or a recipe is not asked) */
+  sheetMissing?: string;
   /** T11 · D179: the one country (or `all`) the job is for; empty = not placed yet. It filters what is SHOWN, never what runs. */
   countries?: string[];
   graph: Pick<WfGraph, "nodes" | "edges">;

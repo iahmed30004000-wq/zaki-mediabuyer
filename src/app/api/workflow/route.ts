@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     const parsed = WorkflowCreate.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new HttpError(400, "طلب غير مفهوم: " + parsed.error.issues.slice(0, 2).map((i) => i.message).join(" · "));
     try {
-      const workflow = await createWorkflow(parsed.data, { type: "user", id: caller.id });
+      const workflow = await createWorkflow(parsed.data, { type: "user", id: caller.id }, { guard: true });
       return NextResponse.json({ ok: true, workflow }, { status: 201 });
     } catch (e) {
       if (e instanceof RunRefused) throw new HttpError(400, e.message);

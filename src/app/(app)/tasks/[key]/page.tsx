@@ -114,6 +114,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
           catalog={catalog}
           event={eventOfNode(card.graph.nodes.find((n) => n.type === "trigger"))}
           jobDoer={job.assigneeKey}
+          sheetMissing={view?.sheetMissing ?? null}
           notLine={lineRead.ok ? null : lineRead.reason}
           nodeRun={nodeRun}
           sheet={stepSheetInfo(card.graph, sheetPeople.names, book, actual)}

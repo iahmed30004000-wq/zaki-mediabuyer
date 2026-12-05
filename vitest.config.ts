@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // D221: the tests written before the sheet guard push bare jobs on purpose; the guard's own test switches it back on
+    setupFiles: ["./tests/setup-sheet-guard.ts"],
   },
   resolve: {
     alias: {

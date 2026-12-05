@@ -11,6 +11,7 @@ import { PROOF_RULE, missingProofIds } from "@/server/proof-rule";
 import { neverSentIds } from "./log-rule";
 import { PROOF_KIND, syncProofRequest } from "./proof-request";
 import { Prisma, type Workflow, type WorkflowRun } from "@prisma/client";
+import { isActiveJob, missingWords, sheetGuardOn, sheetMissing, sheetVerdict, type SheetFacts } from "@/core/sheet-guard";
 import { nextRuns, isValidCron } from "@/core/cron";
 import { readWeek, runDays, weekdayOf, WeekSchema, type Week } from "@/core/week";
 import { SEED_JOB_META } from "@/core/jobs";
@@ -560,6 +561,16 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
         if (bad) throw new RunRefused(bad);
       }
       const prev = GraphSchema.safeParse(before.graph);
+      // D221: an ACTIVE task keeps its sheet — a save that takes a written thing away from it, or switches it on without one, is refused and says what is missing; an old task that already lacked something can still be edited (that is how it gets completed)
+      {
+        const wasActive = isActiveJob({ enabled: before.enabled, finishedAt: before.finishedAt, archivedAt: before.archivedAt, recipe: before.recipe });
+        const willBeActive = isActiveJob({ enabled: patch.enabled ?? before.enabled, finishedAt: patch.runsAt !== undefined ? null : before.finishedAt, archivedAt: patch.archived === undefined ? before.archivedAt : patch.archived ? new Date() : null, recipe: before.recipe });
+        const pick = <T,>(sent: T | undefined, had: T): T => (sent !== undefined ? sent : had);
+        const beforeFacts: SheetFacts = { description: before.description, rules: before.rules, resultTopic: before.resultTopic, expectedMin: before.expectedMin, graph: prev.success ? prev.data : null };
+        const afterFacts: SheetFacts = { description: pick(patch.description, before.description), rules: pick(patch.rules, before.rules), resultTopic: pick(patch.resultTopic, before.resultTopic), expectedMin: pick(patch.expectedMin, before.expectedMin), graph: patch.graph ?? beforeFacts.graph };
+        const verdict = sheetVerdict(beforeFacts, wasActive, afterFacts, willBeActive);
+        if (sheetGuardOn() && !verdict.ok) throw new RunRefused(`ورقة المهمة ناقصة، فما بتنحفظ وهي شغّالة — ${missingWords(verdict.worse)}`);
+      }
       const diff = patch.graph && prev.success ? graphDiff(prev.data, patch.graph) : null;
       const newVersion = !!patch.graph && (!diff || isChanged(diff));
       // T10: a change only to the task sheet (notes of the steps) is written in place: the version stays, so a passed «جرّب» still counts
@@ -665,12 +676,14 @@ export const WorkflowCreate = z
 export type WorkflowCreateT = z.infer<typeof WorkflowCreate>;
 
 /** A new workflow from a template (or a copy of another), laid out, with its first version. Claude can log runs against its key at once. */
-export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Promise<WorkflowCard> {
+export async function createWorkflow(input: WorkflowCreateT, actor: Actor, opts: { guard?: boolean } = {}): Promise<WorkflowCard> {
   const refusal = refuseIfPrivate(input.name, input.description);
   if (refusal) throw new RunRefused(refusal);
   let graph: WfGraph;
   let executor = "claude_mcp";
   let copiedAssignee: string | null = null;
+  /** D221: a copy carries the sheet of its source (rules, result topic, minutes, description), so a copy of a complete task is complete */
+  let copiedSheet: { description: string | null; rules: string | null; resultTopic: string | null; expectedMin: number | null } = { description: null, rules: null, resultTopic: null, expectedMin: null };
   let permission = "green";
   let note: string;
   if (input.graph) {
@@ -687,6 +700,7 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Prom
     graph = GraphSchema.parse(src.graph);
     executor = src.executor;
     copiedAssignee = src.assigneeKey;
+    copiedSheet = { description: src.description, rules: src.rules, resultTopic: src.resultTopic, expectedMin: src.expectedMin };
     permission = src.permission;
     note = `نسخة من «${src.name}»`;
   } else {
@@ -700,6 +714,11 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Prom
   const assigneeKey = executor === "agent" ? copiedAssignee : assigneeOfExecutor(executor);
   const unfit = agentDoerRefusal({ executor, assigneeKey, graph }, executor === "agent" || graph.nodes.some((n) => n.executor === "agent") ? await db.actor.findMany({ select: { key: true, kind: true, active: true } }) : []);
   if (unfit) throw new RunRefused(unfit);
+  // D221: made from the site, an active task needs its sheet; a draft (switched off) does not
+  if (opts.guard && sheetGuardOn() && input.enabled !== false) {
+    const missing = sheetMissing({ description: input.description ?? copiedSheet.description, rules: copiedSheet.rules, resultTopic: copiedSheet.resultTopic, expectedMin: copiedSheet.expectedMin, graph });
+    if (missing.length) throw new RunRefused(`ما انحفظت شغّالة — ورقتها ${missingWords(missing)}. احفظها مسودة (مطفية) وكمّلها، أو عبّي الورقة أول`);
+  }
   let key = "";
   for (let i = 0; i < 10; i++) {
     key = `wf-${randomBytes(4).toString("hex").slice(0, 6)}`;
@@ -707,7 +726,7 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor): Prom
   }
   // the site gives the number: the next free one, taken under the numbering lock so two jobs made together never share it
   const row = await withNumberLock(async (tx) =>
-    tx.workflow.create({ data: { key, name: input.name, description: input.description ?? null, executor, assigneeKey, dataSource: "mcp", permission, graph: json(graph), number: await nextJobNumber(tx), ...(input.enabled === undefined ? {} : { enabled: input.enabled }) } }),
+    tx.workflow.create({ data: { key, name: input.name, description: input.description ?? copiedSheet.description, rules: copiedSheet.rules, resultTopic: copiedSheet.resultTopic, expectedMin: copiedSheet.expectedMin, executor, assigneeKey, dataSource: "mcp", permission, graph: json(graph), number: await nextJobNumber(tx), ...(input.enabled === undefined ? {} : { enabled: input.enabled }) } }),
   );
   await db.workflowVersion.create({ data: { workflowId: row.id, version: 1, graph: json(graph), note, createdBy: actor.id ?? actor.type } });
   await audit(actor, "workflow.create", { type: "workflow", id: row.id }, { after: { key, name: input.name, from: input.copy_of ?? input.template ?? "blank" } });

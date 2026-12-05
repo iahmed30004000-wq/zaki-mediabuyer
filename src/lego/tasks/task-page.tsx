@@ -62,6 +62,8 @@ export interface TaskPageProps {
   catalog: PieceCatalog;
   event: EventSpec | null;
   jobDoer: string | null;
+  /** D221: what the sheet of this active task still lacks («ناقص: …»), or null */
+  sheetMissing?: string | null;
   /** why the drawing is not a plain line (read only), or null */
   notLine: string | null;
   /** what each piece of the run that is going says (by node id) */
@@ -426,6 +428,7 @@ export function TaskPage(p: TaskPageProps) {
         <span>{task.n}</span>
       </button>
       <span className={`pill ${gaps.length ? "s-wait" : "s-ok"}`}>{readyWords(gaps)}</span>
+      {p.sheetMissing ? <span className="pill s-wait" title={p.sheetMissing}>ورقة ناقصة</span> : null}
       <button type="button" className="ib" aria-label="خيارات المهمة" onClick={() => setSheet("menu")}>
         <Icon n="dots-three" />
       </button>

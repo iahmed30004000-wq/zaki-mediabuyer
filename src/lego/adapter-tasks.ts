@@ -129,6 +129,7 @@ export function mapTasks(input: TasksAdapterInput): TasksMapped {
       recipe: !!job.recipe,
       // D209 · أ: a recipe is the site's own fixed steps; any other task is ready only when no step has a gap
       gaps: job.recipe ? 0 : gapSteps(taskGaps(job.graph, { doers: ctx, jobAssignee: job.assigneeKey, names: (k) => input.names[k] ?? k })),
+      sheetMissing: job.sheetMissing ?? null,
       doer,
     };
   }
