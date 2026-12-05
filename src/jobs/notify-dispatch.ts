@@ -40,6 +40,7 @@ import { appOrigin } from "@/server/env";
 import { createNotification } from "@/server/notify";
 import { activeDevices, clearDeviceFailure, failureSentence, getPrefs, markDeviceInvalid, recordDeviceFailure, recipientsOf, type ActiveDevice } from "@/server/push-devices";
 import { getSetting } from "@/server/settings";
+import { isDeadDevice } from "@/core/push-advice";
 import type { Delivery } from "@/server/notify";
 
 /** The reason kept on a row that is waiting for the morning. */
@@ -349,6 +350,10 @@ export interface TestPushResult {
   sent: number;
   failed: number;
   reason: "setup_needed" | "no_device" | "refused" | null;
+  /** D203: how many phones FCM says it no longer knows (their registration is dead): the page re-registers this phone once */
+  dead?: number;
+  /** D203: the word FCM answered with (`unregistered` · `sender_mismatch` …) — the page turns it into the sentence and the thing to do */
+  why?: string;
   /** when a phone refused: the word and FCM's short sentence, so the screen says WHY (never the token) */
   detail?: string;
 }
@@ -364,6 +369,8 @@ export async function sendTestPush(userId: string, opts: { ring?: boolean } = {}
   let sent = 0;
   let failed = 0;
   let detail: string | undefined;
+  let dead = 0;
+  let why: string | undefined;
   for (const dev of devices) {
     const r = await sendFcm(deps.fcm, dev, msg);
     if (r.ok) {
@@ -371,12 +378,14 @@ export async function sendTestPush(userId: string, opts: { ring?: boolean } = {}
       await clearDeviceFailure(dev.id);
     } else {
       failed += 1;
+      why ??= r.reason;
+      if (isDeadDevice(r.reason)) dead += 1;
       detail ??= failureSentence(r);
       if (r.invalid) await markDeviceInvalid(dev.id, now, failureSentence(r));
       else await recordDeviceFailure(dev.id, failureSentence(r), now);
     }
   }
-  return { ok: sent > 0, sent, failed, reason: sent > 0 ? null : "refused", ...(sent === 0 && detail ? { detail } : {}) };
+  return { ok: sent > 0, sent, failed, reason: sent > 0 ? null : "refused", ...(sent === 0 && detail ? { detail } : {}), ...(sent === 0 && why ? { why } : {}), ...(sent === 0 && dead ? { dead } : {}) };
 }
 
 /** One notice, now (an agent's `notify`, a decision just asked for). What it answers is what is true: queued · held for the morning · only in the bell. */

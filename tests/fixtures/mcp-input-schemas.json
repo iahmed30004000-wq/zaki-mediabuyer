@@ -666,6 +666,11 @@
             "type": "string",
             "maxLength": 300,
             "description": "ليش فشلت الخطوة (سطر، بلا بيانات زبائن)"
+          },
+          "proof": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "الدليل إنو الخطوة صارت فعلاً: رابط أو رقم أو جملة قصيرة (بلا بيانات زبائن). خطوة done بلا proof ولا note بتبقى رمادي «ما وصل تأكيد»"
           }
         },
         "required": [
@@ -673,7 +678,7 @@
           "status"
         ],
         "additionalProperties": false,
-        "description": "حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error}"
+        "description": "حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error, proof}. كل خطوة done لازم معها proof (رابط أو رقم أو عدد، ≤300 حرف، بلا بيانات زبون) — بلاها بتضل رمادي «ما وصل تأكيد»."
       },
       "nodes": {
         "type": "array",
@@ -705,6 +710,11 @@
               "type": "string",
               "maxLength": 300,
               "description": "ليش فشلت الخطوة (سطر، بلا بيانات زبائن)"
+            },
+            "proof": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "الدليل إنو الخطوة صارت فعلاً: رابط أو رقم أو جملة قصيرة (بلا بيانات زبائن). خطوة done بلا proof ولا note بتبقى رمادي «ما وصل تأكيد»"
             }
           },
           "required": [

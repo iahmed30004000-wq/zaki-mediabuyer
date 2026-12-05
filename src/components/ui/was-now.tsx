@@ -20,9 +20,11 @@ export function WasNow({
   delta,
   series,
   missing,
+  wasMissing,
   provisional = false,
   digits,
   tone,
+  compact = false,
   className,
 }: {
   label: string;
@@ -36,31 +38,39 @@ export function WasNow({
   series?: readonly (number | null | undefined)[];
   /** why the number is missing, in a sentence («ميتا مش مربوطة») */
   missing?: string | null;
+  /** D202: «كنا» is incomplete (Meta's spend of those days is not all in): the sentence stands where «كنا» would be, and there is no difference */
+  wasMissing?: string | null;
   /** the last day has orders that can still be confirmed: the number can still move («مبدئي») */
   provisional?: boolean;
   /** decimals of a `$` figure (default 2) */
   digits?: number;
   /** the colour of the figure itself against the owner's target and break-even (the cost of a real order): green · amber · red. The `Delta` has its own. */
   tone?: "ok" | "warn" | "danger";
+  /** D199: the small tile of the first screen: tighter, and no little line (the line is in the number's own details) */
+  compact?: boolean;
   className?: string;
 }) {
   const absent = now === null || now === undefined || Number.isNaN(now);
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-surface-1 p-4", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-surface-1", compact ? "p-3" : "p-4", className)}>
       <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-fg-muted">
         {label}
         {provisional && !absent ? <span className="rounded-full bg-surface-2 px-2 text-sm font-semibold text-fg-muted">مبدئي</span> : null}
       </span>
-      <Num value={now} unit={unit} term={term} source={source} label={label} big digits={digits} tone={tone} />
+      <Num value={now} unit={unit} term={term} source={source} label={label} big={!compact} mid={compact} digits={digits} tone={tone} />
       {absent ? (
         missing ? <span className="text-sm text-fg-muted">{missing}</span> : null
       ) : (
         <>
-          <span className="text-sm text-fg-muted">
-            كنا <span dir="ltr" className="font-display tabular-nums">{digits === undefined ? fmt(was, unit) : fmtExact(was, unit, digits)}</span>
-          </span>
-          {delta ? <Delta words={delta.words} tone={delta.tone} /> : null}
-          {series ? <Sparkline values={series} className="mt-1" /> : null}
+          {wasMissing ? (
+            <span className="text-sm text-fg-muted">كنا — ({wasMissing})</span>
+          ) : (
+            <span className="text-sm text-fg-muted">
+              كنا <span dir="ltr" className="font-display tabular-nums">{digits === undefined ? fmt(was, unit) : fmtExact(was, unit, digits)}</span>
+            </span>
+          )}
+          {delta && !wasMissing ? <Delta words={delta.words} tone={delta.tone} /> : null}
+          {series && !compact ? <Sparkline values={series} className="mt-1" /> : null}
         </>
       )}
     </div>

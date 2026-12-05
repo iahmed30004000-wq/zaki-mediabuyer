@@ -47,7 +47,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
         <PeriodSwitcher period={c.period} from={c.range.from} to={c.range.to} yesterday={addDays(ammanKey(now), -1)} />
         <RangeLine line={c.freshness.line} range={c.range} prev={c.prev} />
       </div>
-      <FxNotice codes={c.missingRates ?? []} unplaced={c.unplacedPushed ?? []} />
+      <FxNotice codes={c.missingRates ?? []} unplaced={c.unplacedPushed ?? []} noProduct={c.noProduct ?? []} spendGap={c.spendGapDays ?? []} />
 
       <section className="space-y-3" data-tour="kpis" aria-label="وين كنا وكيف صرنا">
         {c.allMissing ? (

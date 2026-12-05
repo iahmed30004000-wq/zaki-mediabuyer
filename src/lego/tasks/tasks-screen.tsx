@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Icon } from "../icon";
@@ -110,6 +110,7 @@ function TaskCard({ t, x, data, canControl, owner }: { t: Task; x: CardExtra; da
       <Mini ps={t.p} T={data.T} cur={cur} o={{ just: on ? fx.just : [], zap: on ? x.zap : null }} />
       <div className="tc-f">
         <span className={pill.cls}>{pill.text}</span>
+        {x.gaps ? <span className="pill s-wait">ناقص {x.gaps}</span> : null}
         {canControl && on && lv.s !== "run" && lv.s !== "wait" ? (
           <button type="button" className="mini" disabled={busy} onClick={go}>
             <Icon n="play" />
@@ -134,7 +135,7 @@ function remembered(): ViewId | null {
   }
 }
 
-export function TasksScreen({ data, canControl, owner, canCreate, newTask, initialView = DEFAULT_VIEW, frozenClock = false }: { data: TasksMapped; canControl: boolean; owner: boolean; canCreate: boolean; newTask: NewTaskData; initialView?: ViewId; frozenClock?: boolean }) {
+export function TasksScreen({ data, canControl, owner, canCreate, newTask, initialView = DEFAULT_VIEW, frozenClock = false, banner }: { data: TasksMapped; canControl: boolean; owner: boolean; canCreate: boolean; newTask: NewTaskData; initialView?: ViewId; frozenClock?: boolean; /** D212: the strip «بدها تحديد بلد» (the shared one), drawn under the title and the create button */ banner?: ReactNode }) {
   const [sheet, setSheet] = useState(false);
   const sheetSeen = useOpenedOnce(sheet);
   const [view, setView] = useState<ViewId>(initialView);
@@ -183,6 +184,7 @@ export function TasksScreen({ data, canControl, owner, canCreate, newTask, initi
           مهمة جديدة
         </button>
       ) : null}
+      {banner}
       {empty ? null : <ViewBar view={view} onView={pick} q={q} onQ={setQ} />}
       {empty ? (
         <div className="cards">

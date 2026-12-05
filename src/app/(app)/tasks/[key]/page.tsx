@@ -9,9 +9,10 @@ import { loadBook } from "@/server/topics";
 import { OrdersSection } from "@/components/work/orders-section";
 import { TaskSheet } from "@/components/tasks/task-sheet";
 import { loadActual, loadSheetPeople } from "@/server/job-sheet";
+import { stepSheetInfo } from "@/core/job-sheet";
 import { FactsTable } from "@/components/ui/facts-table";
 import { ammanKey } from "@/core/dates";
-import { isLiveRun, stepLamp } from "@/core/run-state";
+import { isLiveRun, isUnconfirmed, stepLamp } from "@/core/run-state";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
 import { renderRule, scopeApplies } from "@/core/sentence-rules";
@@ -24,12 +25,13 @@ import { LegoRoot } from "@/lego";
 import { mapTasks } from "@/lego/adapter";
 import { nodesOf } from "@/lego/adapter-tasks";
 import { pickRun } from "@/lego/tasks/live";
-import { TaskPage } from "@/lego/tasks/task-page";
+import { TaskPage, TaskRuns } from "@/lego/tasks/task-page";
 import type { NodeRun } from "@/lego/tasks/builder-model";
 import { graphToSteps } from "@/core/job-draft";
 import { loadWorkflowCards } from "@/lib/workflow-view";
 import { loadJobPage } from "@/lib/tasks-view";
 import { WeekStrip } from "@/components/tasks/week-strip";
+import { topicOf } from "@/core/week";
 import { readWeek } from "@/core/week";
 import { currentCaller, requirePage } from "@/server/auth";
 import { db } from "@/server/db";
@@ -76,7 +78,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   if (view && run && isLiveRun(run.status)) {
     for (const n of nodesOf(view)) {
       const st = run.nodeStates?.[n.id];
-      nodeRun[n.id] = { lamp: stepLamp(st), note: st?.note ?? null, error: st?.error ?? null };
+      nodeRun[n.id] = { lamp: stepLamp(st), note: st?.note ?? null, error: st?.error ?? null, proof: st?.proof ?? null, ...(isUnconfirmed(st) ? { unconfirmed: true } : {}) };
     }
   }
   const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, resultTopic: true, week: true, mode: true, version: true, tryAt: true, tryOk: true, tryVersion: true, tryReport: true } });
@@ -96,7 +98,6 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
-      {timing && !card.recipe ? <JobModeBar jobKey={job.key} mode={modeOf(timing.mode)} enabled={job.enabled} version={timing.version} tryAt={timing.tryAt?.toISOString() ?? null} tryOk={timing.tryOk} tryVersion={timing.tryVersion} tryReport={timing.tryReport} canControl={canControl} /> : null}
       <LegoRoot>
         <TaskPage
           data={data}
@@ -114,35 +115,62 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
           event={eventOfNode(card.graph.nodes.find((n) => n.type === "trigger"))}
           jobDoer={job.assigneeKey}
           notLine={lineRead.ok ? null : lineRead.reason}
-          runs={page.runs.map((r) => ({ id: r.id, state: r.state, startedAt: r.startedAt, duration: r.duration, line: r.line, href: r.href }))}
-          live={page.live ? { id: page.live.id, state: page.live.state, sentence: page.live.sentence, actions: page.live.actions } : null}
           nodeRun={nodeRun}
+          sheet={stepSheetInfo(card.graph, sheetPeople.names, book, actual)}
+          meta={{ assignee: job.assigneeName ?? null, place: place?.words ?? null, last: page.runs[0] ? { state: page.runs[0].state, at: page.runs[0].startedAt } : null }}
           rules={rules}
           today={ammanKey(now)}
           nowIso={now.toISOString()}
         />
       </LegoRoot>
-      <TaskSheet
-        graph={card.graph}
-        rules={card.rules}
-        expectedMin={card.expectedMin}
-        actual={actual}
-        names={sheetPeople.names}
-        book={book}
-        place={place}
-        edit={owner && !demo ? { jobKey: job.key, version: card.version, graph: card.graph, rules: card.rules, expectedMin: card.expectedMin, people: sheetPeople.people, topics: book ? topicRows(book).map((t) => t.name) : [] } : null}
-      />
-      {/* the old settings (who thinks, a one-off try, the days) come AFTER the builder: the pieces are the page, the title bar with «رجوع» is its top */}
-      {canControl && !card.recipe ? (
-        <div className="flex flex-wrap items-end gap-4">
-          {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
-          {owner && timing ? <ResultTopicPick jobKey={job.key} value={timing.resultTopic} topics={topics} /> : null}
+      {/* D210 · و: the head of the page is the name and the line under it; the mode and «شغّل هلق» come right after the steps */}
+      {timing && !card.recipe ? <JobModeBar jobKey={job.key} mode={modeOf(timing.mode)} enabled={job.enabled} version={timing.version} tryAt={timing.tryAt?.toISOString() ?? null} tryOk={timing.tryOk} tryVersion={timing.tryVersion} tryReport={timing.tryReport} canControl={canControl} /> : null}
+      {/* D210 · و: «وين وكيف» — where the task works and how: its countries, store and pages, its rules, who thinks for it and where the result goes. Folded: the steps are the page */}
+      <details className="rounded-2xl border border-border bg-surface-1 px-4 py-3" data-tour="sheet">
+        <summary className="min-h-11 cursor-pointer text-base font-bold text-fg">وين وكيف</summary>
+        <div className="mt-3 space-y-4">
+          <TaskSheet
+            graph={card.graph}
+            rules={card.rules}
+            expectedMin={card.expectedMin}
+            actual={actual}
+            place={place}
+            edit={owner && !demo ? { jobKey: job.key, version: card.version, graph: card.graph, rules: card.rules, expectedMin: card.expectedMin, people: sheetPeople.people, topics: book ? topicRows(book).map((t) => t.name) : [] } : null}
+          />
+          {canControl && !card.recipe ? (
+            <div className="flex flex-wrap items-end gap-4">
+              {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
+              {owner && timing ? <ResultTopicPick jobKey={job.key} value={timing.resultTopic} topics={topics} /> : null}
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </details>
+      <LegoRoot>
+        <TaskRuns jobKey={job.key} runs={page.runs.map((r) => ({ id: r.id, state: r.state, startedAt: r.startedAt, duration: r.duration, line: r.line, href: r.href }))} live={page.live ? { id: page.live.id, state: page.live.state, sentence: page.live.sentence, actions: page.live.actions } : null} canControl={canControl} ps={data.tasks[0]!.p} T={data.T} />
+      </LegoRoot>
+      {/* D212: «الأيام» and «أوامر سارية» are folded like «آخر التشغيلات»: the title and one small word of what is inside, the whole thing opens in place */}
       {days && (owner || days.week) ? (
-        <WeekStrip jobKey={job.key} week={days.week} today={ammanKey(now)} canEdit={owner} steps={stepOrder(card.graph).filter((n) => n.type !== "trigger" && !n.disabled).map((n) => n.label)} />
+        <details className="group rounded-2xl border border-border bg-surface-1 px-4 py-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-base font-bold text-fg">
+            الأيام
+            <span className="text-base font-normal text-fg-muted">{topicOf(days.week, ammanKey(now)) ? `موضوع اليوم: ${topicOf(days.week, ammanKey(now))}` : days.week ? "مخصّصة" : "كل الأيام"}</span>
+          </summary>
+          <div className="mt-3">
+            <WeekStrip bare jobKey={job.key} week={days.week} today={ammanKey(now)} canEdit={owner} steps={stepOrder(card.graph).filter((n) => n.type !== "trigger" && !n.disabled).map((n) => n.label)} />
+          </div>
+        </details>
       ) : null}
-      {orders.length || owner || canControl ? <OrdersSection orders={orders} scope={{ domain: job.domain, jobKeys: [job.key] }} canCreate={canControl} canEnd={owner} /> : null}
+      {orders.length || owner || canControl ? (
+        <details className="group rounded-2xl border border-border bg-surface-1 px-4 py-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-base font-bold text-fg">
+            أوامر سارية
+            <span className="text-base font-normal text-fg-muted">{orders.length ? `${orders.length}` : "ما في"}</span>
+          </summary>
+          <div className="mt-3">
+            <OrdersSection bare orders={orders} scope={{ domain: job.domain, jobKeys: [job.key] }} canCreate={canControl} canEnd={owner} />
+          </div>
+        </details>
+      ) : null}
       <details className="rounded-2xl border border-border bg-surface-1 px-4 py-3">
         <summary className="min-h-11 cursor-pointer text-base font-bold text-fg">تفاصيل المهمة</summary>
         <div className="mt-3 space-y-4">

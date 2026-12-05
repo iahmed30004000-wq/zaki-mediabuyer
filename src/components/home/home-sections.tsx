@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
-import { InboxCard } from "@/components/inbox/inbox-card";
+import { AlertTriangle, CheckCircle2, ChevronDown, OctagonAlert } from "lucide-react";
 import { AlertStrip } from "@/components/home/alert-strip";
 import { TileView } from "@/components/numbers/summary";
 import { RunCard } from "@/components/tasks/run-card";
@@ -10,16 +9,18 @@ import { ReadinessCard } from "@/components/ui/readiness-card";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StateWord } from "@/components/ui/state-word";
-import { needsOf, type HomePlan } from "@/core/home";
+import type { HomePlan } from "@/core/home";
 import { canOpenPath } from "@/core/roles";
 import { runWordState } from "@/core/state-word";
-import { loadCompare } from "@/lib/compare-view";
+import { loadHomeCompare, readStoredUpcoming } from "@/server/dash-snapshot";
 import { loadHomeTasks, loadResults } from "@/lib/tasks-view";
 import { currentCaller } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
+import { dashMemo } from "@/server/dash-memo";
 import { loadNeeds } from "@/server/needs";
 import { CountryStrip, waitingWords } from "@/components/tasks/country-strip";
 import { selectedCountry } from "@/server/country";
+import { cn } from "@/lib/utils";
 
 /** The loading shape of a section: a title line and a block, so a slow section never moves the others. */
 export function SectionSkeleton({ rows = 2 }: { rows?: number }) {
@@ -33,84 +34,109 @@ export function SectionSkeleton({ rows = 2 }: { rows?: number }) {
   );
 }
 
-const linkClass = "inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline";
-
 /**
- * «ناطرين قرارك» (section 1; it was «بدّها منك» — the mockup's word): everything that waits for him in ONE list — the decisions first, then the runs that stopped or were missed, then the alerts that ask something of him —
- * the first three shown, the rest counted behind «كل القرارات» and «كل اللي واقف». A red alert is never cut off by the three; the orange ones past the three are behind «كل التنبيهات (n)»;
- * the informational ones are a quiet «للعلم» line (the bell is not claimed until P7 writes alerts to it). With nothing waiting it says so in one line (never an empty block). The number beside the title is
- * everything that waits, shown or not. A decision is the same card as the inbox's, a run the same card as «هلق»: pressing is the same press.
+ * THE FIRST TWO LINES OF «لوحة التحكم» (D199). ONE status bar — «N شغلات بدها انتباه» — that opens on what is wrong: the runs that stopped or were missed, then the alerts that ask something of him (red first, nothing cut off), then the
+ * informational ones as «للعلم». A shut ad account that spent nothing is not one of them: it is one grey folded line, «حسابات معطّلة (N)». With nothing wrong the bar says so in one line. Under it ONE line
+ * «ناطرين قرارك N» that goes to the decisions (the cards are the inbox's, the same press). Everything is read once (`loadNeeds`), so the count and the inbox never disagree.
  */
-export async function NeedsSection({ plan }: { plan: HomePlan }) {
+export async function TopStatus({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
   // T11 · D180: the header's country filters what waits (a decision or a stopped run takes its country from its task); what waits on a task without a country is counted in the strip
   const country = await selectedCountry();
-  const [{ decisions, stuck, urgent, warns, told, canControl }, waiting] = await Promise.all([loadNeeds(me, plan, { country }), loadNeeds(me, plan, { unplaced: true })]);
+  const [{ decisions, stuck, urgent, warns, told, quiet, canControl }, waiting] = await Promise.all([loadNeeds(me, plan, { country }), loadNeeds(me, plan, { unplaced: true })]);
   const unplaced = waiting.decisions.length + waiting.stuck.length;
-  const needs = needsOf({ decisions, stuck, alerts: warns, urgent });
-  const shownAlerts = needs.shown.flatMap((n) => (n.kind === "alert" ? [n.item] : []));
+  const alerts = [...urgent, ...warns];
+  const attention = stuck.length + alerts.length;
+  const red = urgent.length > 0;
   return (
-    <section className="space-y-3" data-tour="needs" aria-label="ناطرين قرارك">
-      <CountryStrip count={unplaced} text={waitingWords} href="/inbox?unplaced=1" />
-      <SectionTitle {...(plan.decisions ? { href: "/inbox", linkLabel: "كل القرارات" } : {})}>
-        ناطرين قرارك
-        {needs.total > 0 ? <span className="ms-2 rounded-full bg-warn px-2.5 py-0.5 align-middle font-display text-base font-bold tabular-nums text-warn-fg">{needs.total}</span> : null}
-      </SectionTitle>
-      {needs.total === 0 ? (
-        <p className="flex items-center gap-2 rounded-card border border-border bg-surface-1 p-4 text-base text-fg-muted">
-          <CheckCircle2 className="size-5 text-ok" aria-hidden /> ما في شي بدّه منك ✓
-        </p>
-      ) : (
-        <div className="space-y-3">
-          {/* the cards one under the other on a phone, two side by side on a computer (D117) */}
-          {needs.shown.some((n) => n.kind !== "alert") ? (
-            <div className="grid gap-3 lg:grid-cols-2 lg:[&>*:only-child]:col-span-2">
-              {needs.shown.map((n) =>
-                n.kind === "decision" ? (
-                  <InboxCard key={n.item.id} item={n.item} compact />
-                ) : n.kind === "stuck" ? (
-                  <RunCard key={n.item.id} card={n.item} canControl={canControl} />
-                ) : null,
-              )}
+    <section className="min-w-0 space-y-3" data-tour="needs" aria-label="شو بدّه انتباهك">
+      {/* D212: ONE status strip — what needs attention (or «ما في شي بدّه انتباه») and, in the same card, the line «بدها تحديد بلد» when something waits for a country */}
+      <div className={cn("min-w-0 overflow-hidden rounded-card border bg-surface-1", red ? "border-danger/40" : attention > 0 ? "border-warn/40" : "border-border")}>
+        {attention > 0 ? (
+          <details className="group min-w-0">
+            <summary className={cn("flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-base font-bold", red ? "text-danger" : "text-warn")}>
+              <span className="inline-flex min-w-0 items-center gap-2">
+                {red ? <OctagonAlert className="size-5 shrink-0" aria-hidden /> : <AlertTriangle className="size-5 shrink-0" aria-hidden />}
+                <span>{attention === 1 ? "شغلة وحدة بدها انتباه" : `${attention} شغلات بدها انتباه`}</span>
+              </span>
+              <ChevronDown className="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="min-w-0 space-y-3 border-t border-border p-3">
+              {stuck.length ? (
+                <div className="grid gap-3 lg:grid-cols-2 lg:[&>*:only-child]:col-span-2">
+                  {stuck.map((card) => (
+                    <RunCard key={card.id} card={card} canControl={canControl} />
+                  ))}
+                </div>
+              ) : null}
+              {alerts.length ? <AlertStrip alerts={alerts} /> : null}
             </div>
-          ) : null}
-          {shownAlerts.length ? <AlertStrip alerts={shownAlerts} /> : null}
-          {needs.left.decisions > 0 || needs.left.stuck > 0 ? (
-            <p className="flex flex-wrap items-center gap-x-4 text-base text-fg-muted">
-              {needs.left.decisions > 0 ? (
-                <Link href="/inbox" className={linkClass}>
-                  كل القرارات ({needs.counts.decisions})
-                </Link>
-              ) : null}
-              {needs.left.stuck > 0 ? (
-                <Link href="/tasks" className={linkClass}>
-                  كل اللي واقف ({needs.counts.stuck})
-                </Link>
-              ) : null}
-            </p>
-          ) : null}
-          {needs.leftAlerts.length > 0 ? (
-            <details className="rounded-card border border-border bg-surface-1 p-3">
-              <summary className="min-h-11 cursor-pointer text-base font-semibold text-info">كل التنبيهات ({needs.counts.alerts})</summary>
-              <div className="pt-2">
-                <AlertStrip alerts={needs.leftAlerts} />
-              </div>
-            </details>
-          ) : null}
-        </div>
-      )}
-      {told.length > 0 ? (
-        <ul className="m-0 list-none space-y-1 p-0 text-sm text-fg-muted" aria-label="للعلم">
-          {told.map((a) => (
-            <li key={a.key}>
-              <Link href={a.href} className="hover:underline">
-                للعلم: {a.text}
-              </Link>
+          </details>
+        ) : (
+          <p className="flex min-h-12 items-center gap-2 px-4 py-2 text-base text-fg-muted">
+            <CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden /> ما في شي بدّه انتباه ✓
+          </p>
+        )}
+        {unplaced > 0 ? (
+          <div className="border-t border-border">
+            <CountryStrip bare count={unplaced} text={waitingWords} href="/inbox?unplaced=1" />
+          </div>
+        ) : null}
+      </div>
+      {plan.decisions ? <DecisionsLine count={decisions.length} /> : null}
+      {told.length > 0 ? <Told alerts={told} /> : null}
+      {quiet.length > 0 ? <QuietAccounts accounts={quiet} /> : null}
+    </section>
+  );
+}
+
+/** «ناطرين قرارك N»: one line to the decisions. The cards are the inbox's. */
+function DecisionsLine({ count }: { count: number }) {
+  return (
+    <Link href="/inbox" className="flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-card border border-border bg-surface-1 px-4 py-2 hover:bg-surface-2" aria-label="ناطرين قرارك">
+      <span className="inline-flex min-w-0 items-center gap-2 text-base font-bold text-fg">
+        ناطرين قرارك
+        {count > 0 ? <span className="rounded-full bg-warn px-2.5 py-0.5 font-display text-base font-bold tabular-nums text-warn-fg">{count}</span> : <span className="text-base font-normal text-fg-muted">ما في قرار ✓</span>}
+      </span>
+      <span className="shrink-0 text-base font-semibold text-info">{count > 0 ? "كل القرارات" : "بانتظارك"}</span>
+    </Link>
+  );
+}
+
+/** the informational alerts: a quiet line each, never counted */
+function Told({ alerts }: { alerts: { key: string; href: string; text: string }[] }) {
+  return (
+    <ul className="m-0 min-w-0 list-none space-y-1 p-0 text-sm text-fg-muted" aria-label="للعلم">
+      {alerts.map((a) => (
+        <li key={a.key} className="min-w-0">
+          <Link href={a.href} className="hover:underline">
+            للعلم: {a.text}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** «حسابات معطّلة (N)»: the shut accounts that spent nothing in 30 days — one grey folded line, never an alert (D196). */
+function QuietAccounts({ accounts }: { accounts: { name: string; word: string }[] }) {
+  return (
+    <details className="group min-w-0 rounded-card border border-border bg-surface-1">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-base text-fg-muted">
+        <span>حسابات معطّلة ({accounts.length})</span>
+        <ChevronDown className="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="min-w-0 space-y-1 border-t border-border p-3 text-base text-fg-muted">
+        <ul className="m-0 list-none space-y-1 p-0">
+          {accounts.map((a) => (
+            <li key={a.name} className="min-w-0">
+              {a.name} — {a.word}
             </li>
           ))}
         </ul>
-      ) : null}
-    </section>
+        <p className="text-sm">ما صرفت ولا دولار بآخر 30 يوم، فما بتنعدّ مشكلة.</p>
+      </div>
+    </details>
   );
 }
 
@@ -120,7 +146,7 @@ export async function NeedsSection({ plan }: { plan: HomePlan }) {
  */
 export async function NumbersSection({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
-  const c = await loadCompare();
+  const c = await dashMemo("compare", me, "", () => loadHomeCompare());
   const rows = c.readiness.map((r) => ({ ...r, action: r.action && me && canOpenPath(me.role, r.action.href) ? r.action : null }));
   return (
     <section className="space-y-3" data-tour="numbers" aria-label="وين كنا وكيف صرنا">
@@ -128,11 +154,11 @@ export async function NumbersSection({ plan }: { plan: HomePlan }) {
         وين كنا وكيف صرنا
       </SectionTitle>
       {c.allMissing ? (
-        <ReadinessCard rows={rows} />
+        <ReadinessCard rows={rows} fold />
       ) : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {c.tiles.map((t) => (
-            <TileView key={t.key} t={t} />
+            <TileView key={t.key} t={t} compact />
           ))}
         </div>
       )}
@@ -140,15 +166,19 @@ export async function NumbersSection({ plan }: { plan: HomePlan }) {
   );
 }
 
-/** «الجاي اليوم» (section 5): the first four moments still to come, as the board of an airport, and the link to the whole day. Nothing to come: not drawn. */
+/** «الجاي اليوم» (section 5): the first three moments still to come, as the board of an airport, and the link to the whole day. Nothing to come: not drawn. */
 export async function UpcomingSection() {
   const me = await currentCaller();
-  const tasks = await loadHomeTasks(me ? await taskKeysFor(me) : [], { country: await selectedCountry() });
+  const country = await selectedCountry();
+  // D215: the owner's «الجاي اليوم» is what the worker kept a minute ago, while nothing of his own was written since
+  const kept = me && me.role === "OWNER" && !me.demo ? await readStoredUpcoming(country ?? "") : null;
+  const upcoming = kept ?? (await dashMemo("upcoming", me, country ?? "", async () => loadHomeTasks(me ? await taskKeysFor(me) : [], { country }))).upcoming;
+  const tasks = { upcoming };
   if (!tasks.upcoming.lines.length) return null;
-  const rows = tasks.upcoming.lines.slice(0, 4).map((l) => ({ id: l.id, time: l.time, title: l.name, who: l.who, state: "next" as const, href: l.href }));
+  const rows = tasks.upcoming.lines.slice(0, 3).map((l) => ({ id: l.id, time: l.time, title: l.name, who: l.who, state: "next" as const, href: l.href }));
   return (
     <section className="space-y-3" aria-label="الجاي اليوم">
-      <SectionTitle href="/tasks/day" linkLabel={tasks.upcoming.total > rows.length ? `جدول اليوم (${tasks.upcoming.total})` : "جدول اليوم"}>
+      <SectionTitle href="/tasks/day" linkLabel={tasks.upcoming.total > rows.length ? `كل جدول اليوم (${tasks.upcoming.total})` : "كل جدول اليوم"}>
         الجاي اليوم
       </SectionTitle>
       <div className="rounded-card border border-border bg-surface-1 px-4">

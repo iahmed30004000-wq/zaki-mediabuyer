@@ -174,7 +174,7 @@ describe("mapTasks", () => {
 describe("the live state of a card is the REAL run", () => {
   const j = job("live", ["read", "calc", "act", "post"]);
   const ids = j.graph.nodes.filter((n) => n.type !== "trigger").map((n) => n.id);
-  const st = (...x: ("done" | "running" | "failed" | "approval" | "handoff" | "waiting")[]): NodeStates => Object.fromEntries(ids.map((id, i) => [id, { status: x[i] ?? "waiting", at: "2026-11-30T09:55:00.000Z" }]));
+  const st = (...x: ("done" | "running" | "failed" | "approval" | "handoff" | "waiting")[]): NodeStates => Object.fromEntries(ids.map((id, i) => [id, { status: x[i] ?? "waiting", at: "2026-11-30T09:55:00.000Z", ...(x[i] === "done" ? { proof: "12 طلب" } : {}) }]));
 
   it("running → `run` at the running step, the lamps follow the nodes", () => {
     const m = mapTasks(input([j], [run(j, { states: st("done", "running") })]));

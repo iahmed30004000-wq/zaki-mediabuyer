@@ -12,8 +12,9 @@ import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { KIND_TABLE, defaultPref, type NotifyPref } from "@/core/notify-plan";
 import { IOS_STEPS, type PushState } from "@/core/push-env";
+import { pushAdvice } from "@/core/push-advice";
 import { callJson } from "@/lib/call";
-import { currentPushState, disablePush, enablePush, preloadPushConfig, thisDeviceId } from "@/lib/push-client";
+import { currentPushState, disablePush, enablePush, healPush, preloadPushConfig, thisDeviceId } from "@/lib/push-client";
 
 export interface DeviceRow {
   id: string;
@@ -30,6 +31,8 @@ export interface NotificationsPanelProps {
   devices: DeviceRow[];
   /** the names of the Firebase values still missing (empty = set up) */
   missing: string[];
+  /** D203: the Firebase project of the web values is not the service account's (null = the same, or not known) */
+  problem?: string | null;
   /** he may open «الربط» */
   canLink: boolean;
   /** notices saved in the bell that never left it */
@@ -49,7 +52,7 @@ const PREF_OPTIONS = [
  * «الإشعارات» (docs/rebuild-v6/05-notify.md §4): what he chooses to ring, silent, or only in the bell — per kind; this phone's switch; his phones with «شيله»; and a test.
  * With Firebase not set up the page says so in plain words (what is missing, where to paste it) and what still works: the bell, and Telegram when it is linked.
  */
-export function NotificationsPanel({ prefs: initial, devices, missing, canLink, waiting, held, gaveUp, demo }: NotificationsPanelProps) {
+export function NotificationsPanel({ prefs: initial, devices, missing, problem = null, canLink, waiting, held, gaveUp, demo }: NotificationsPanelProps) {
   const { toast } = useToast();
   const router = useRouter();
   const [prefs, setPrefs] = useState(initial);
@@ -100,13 +103,31 @@ export function NotificationsPanel({ prefs: initial, devices, missing, canLink, 
     }
   }
 
-  async function test(ring: boolean) {
+  async function test(ring: boolean, healed = false) {
     setBusy(ring ? "ring" : "test");
+    const started = Date.now();
     try {
-      const r = await callJson<{ ok: boolean; sent: number; failed: number; reason: string | null; detail?: string }>("/api/push/test", { method: "POST", body: { ring } });
+      const r = await callJson<{ ok: boolean; sent: number; failed: number; reason: string | null; detail?: string; dead?: number; why?: string }>("/api/push/test", { method: "POST", body: { ring } });
       if (!r.ok || !r.data) return toast(r.error ?? "ما اشتغل", "error");
-      if (r.data.ok) return toast(`انبعت لـ ${r.data.sent} جهاز — لازم يوصلك هلق`, "success");
-      toast(r.data.reason === "setup_needed" ? "لازم تربط Firebase أول" : r.data.reason === "no_device" ? "ما في جهاز مسجّل — فعّل الإشعارات على جوالك أول" : `Firebase ما قبل الإشعار${r.data.detail ? ` — ${r.data.detail}` : ""}`, "error");
+      if (r.data.ok) return toast(healed ? `رجّعنا تسجيل الجهاز وانبعت لـ ${r.data.sent} جهاز — لازم يوصلك هلق ✓` : `انبعت لـ ${r.data.sent} جهاز — لازم يوصلك هلق`, "success");
+      if (r.data.reason === "setup_needed") return toast("لازم تربط Firebase أول", "error");
+      if (r.data.reason === "no_device") return toast("ما في جهاز مسجّل — فعّل الإشعارات على جوالك أول", "error");
+      // D203: Firebase no longer knows this phone's registration — it is made again from scratch ONCE by itself, then the test is repeated; only if that fails does the person read what is left to try
+      if (r.data.dead && !healed && currentPushState() === "ready" && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        toast("Firebase ما عاد بيعرف هالجهاز — عم نرجّع تسجيله…", "info");
+        const h = await healPush();
+        if (h.ok) {
+          setMine(h.deviceId);
+          // the test button rests a few seconds between presses
+          await new Promise((res) => setTimeout(res, Math.max(0, 5_300 - (Date.now() - started))));
+          router.refresh();
+          return void (await test(ring, true));
+        }
+        toast(`${h.sentence} — ${pushAdvice(r.data.why)}`, "error");
+        router.refresh();
+        return;
+      }
+      toast(`${pushAdvice(r.data.why)}${r.data.detail ? ` (${r.data.detail})` : ""}`, "error");
       router.refresh();
     } finally {
       setBusy(null);
@@ -148,6 +169,13 @@ export function NotificationsPanel({ prefs: initial, devices, missing, canLink, 
           ) : (
             <p className="text-sm text-fg-muted">المالك بيلصقهم من «الإعدادات ← الربط».</p>
           )}
+        </Panel>
+      ) : null}
+
+      {problem ? (
+        <Panel className="space-y-1 border-danger/40">
+          <p className="text-base font-extrabold text-danger">القيم مش من نفس المشروع</p>
+          <p className="text-base text-fg">{problem}</p>
         </Panel>
       ) : null}
 

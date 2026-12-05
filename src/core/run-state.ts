@@ -18,12 +18,22 @@ export const isTerminalRun = (status: string): boolean => (TERMINAL_RUN_STATUSES
 /** A run that is still going on (or still hoped for): queued · running · waiting. */
 export const isLiveRun = (status: string): boolean => status === "queued" || status === "running" || status === "waiting";
 
+/** D209 · ج: the words under a step that was reported done without anything to show for it, or that the site only guessed. */
+export const NOT_CONFIRMED = "ما وصل تأكيد";
+
+/** A step is CONFIRMED when the agent said it is done AND gave something to show: a proof (a link, a number) or at least a note. Done by the site's own guess (`inferred`), or done with nothing, is not. */
+export const isConfirmed = (s: NodeState | undefined): boolean => s?.status === "done" && s.inferred !== true && !!(s.proof?.trim() || s.note?.trim());
+
+/** Done, but with nothing to show for it (or only guessed from the run's status): drawn grey with «ما وصل تأكيد», never green. */
+export const isUnconfirmed = (s: NodeState | undefined): boolean => s?.status === "done" && !isConfirmed(s);
+
 export function stepLamp(s: NodeState | undefined): Lamp {
   switch (s?.status) {
     case "running":
       return "run";
     case "done":
-      return "done";
+      // D209 · ج: green only with a proof or a note; otherwise grey (the words say why)
+      return isConfirmed(s) ? "done" : "off";
     case "failed":
       return "fail";
     case "handoff":

@@ -107,6 +107,7 @@ export function fixtureTasks(states: Record<string, CardState> = {}): TasksMappe
       at: null,
       on: t.on,
       recipe: false,
+      gaps: 0,
     };
   });
   return { tasks, A: FIXTURE_ACTORS, L: LK, S, T, FAM, SUG, extra };

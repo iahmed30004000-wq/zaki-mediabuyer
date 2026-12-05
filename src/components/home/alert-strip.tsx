@@ -20,14 +20,14 @@ export function AlertStrip({ alerts }: { alerts: TodayAlert[] }) {
     );
   }
   return (
-    <ul className="flex flex-col gap-2" aria-label="تنبيهات">
+    <ul className="m-0 flex min-w-0 list-none flex-col gap-2 p-0" aria-label="تنبيهات">
       {alerts.map((a) => {
         const { cls, Icon } = TONE[a.tone];
         return (
-          <li key={a.key}>
-            <Link href={a.href} className={cn("flex items-start gap-2 rounded-lg border px-3 py-2 text-sm hover:brightness-95 max-md:min-h-[44px]", cls)}>
+          <li key={a.key} className="min-w-0">
+            <Link href={a.href} className={cn("flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2 text-sm hover:brightness-95 max-md:min-h-[44px]", cls)}>
               <Icon className="mt-0.5 size-4 shrink-0" />
-              <span className="text-fg">{a.text}</span>
+              <span className="min-w-0 text-fg [overflow-wrap:anywhere]">{a.text}</span>
             </Link>
           </li>
         );

@@ -60,6 +60,7 @@ describe("one failing ad account", () => {
     const r = await syncInsights(meta(), "2026-12-03", "2026-12-04");
     expect(r.rows).toBe(1);
     expect(r.failed.map((f) => f.account)).toEqual(["act_bad"]);
-    expect(h.db.insightDaily.rows).toHaveLength(1);
+    // D202: the account's own total of the day is kept beside the ad rows (as evidence); the ad rows are what the numbers add up
+    expect(h.db.insightDaily.rows.filter((r: any) => r.level === "ad")).toHaveLength(1);
   });
 });

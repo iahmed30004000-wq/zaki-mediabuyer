@@ -13,8 +13,10 @@ export const STRIP_FOLD_OVER = 12;
 export interface StripStep {
   id: string;
   lamp: Lamp;
-  /** the site guessed this state: green, but no halo */
+  /** the site guessed this state (the agent only told how the run ended) */
   inferred?: boolean;
+  /** D209 · ج: the step was reported done with nothing to show for it, or only guessed: its lamp is grey (`off`) and its words say «ما وصل تأكيد» */
+  unconfirmed?: boolean;
   /** the step's title, for the vertical rope (`RunSteps`) and the accessible text */
   label?: string;
 }
@@ -77,10 +79,12 @@ const LAMP_WORD: Record<Lamp, string> = { off: "لسا", run: "شغّالة", do
  * The accessible text of a strip when the caller has not got the run's own sentence: «5 خطوات: 3 خلصت، وخطوة شغّالة». The strip normally carries the
  * run sentence (`runSentence`), and this is only the fallback.
  */
-export function stripSummary(steps: readonly Pick<StripStep, "lamp">[]): string {
+export function stripSummary(steps: readonly Pick<StripStep, "lamp" | "unconfirmed">[]): string {
   if (!steps.length) return "ما في خطوات";
   const count = (l: Lamp) => steps.filter((s) => s.lamp === l).length;
   const parts = (["done", "run", "wait", "fail", "missed"] as const).filter((l) => count(l) > 0).map((l) => `${count(l)} ${LAMP_WORD[l]}`);
+  const unsure = steps.filter((s) => s.unconfirmed).length;
+  if (unsure) parts.push(`${unsure} ما وصل تأكيد`);
   return `${steps.length} خطوات${parts.length ? `: ${parts.join("، ")}` : ""}`;
 }
 

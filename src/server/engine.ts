@@ -232,7 +232,7 @@ export async function runEngine(now = new Date(), deps: { llm?: Llm; tools?: Too
       return fail(engineError(e instanceof AssistantError ? e.code : null), step.id);
     }
     results.push(`${i + 1}) ${step.title}\n${answer}`);
-    if (step.id) await write({ node: { id: step.id, status: "done" }, heartbeat: true });
+    if (step.id) await write({ node: { id: step.id, status: "done", proof: "الموقع نفّذها وسجّل جوابها" }, heartbeat: true });
     else await write({ heartbeat: true });
   }
 

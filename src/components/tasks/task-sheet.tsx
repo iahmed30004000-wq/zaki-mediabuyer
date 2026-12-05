@@ -1,15 +1,12 @@
 import { Num } from "@/components/mb/num";
-import { DataTable, type Column } from "@/components/ui/data-table";
 import { FactsTable } from "@/components/ui/facts-table";
 import { Pill } from "@/components/ui/pill";
 import { SectionTitle } from "@/components/ui/section-title";
-import { resultWords, sheetGaps, sheetSteps, sumExpectedMin, whoWords, type SheetStep } from "@/core/job-sheet";
+import { sheetSteps, sumExpectedMin } from "@/core/job-sheet";
 import type { SheetActual } from "@/core/job-sheet-actual";
-import type { TopicBook } from "@/core/telegram-topics";
 import type { WfGraph } from "@/core/workflow";
 import type { TermKey } from "@/lib/glossary";
 import { PlacesPick, type PlacesPickProps } from "./places-pick";
-import { SheetDiagram } from "./sheet-diagram";
 import { SheetEdit, type SheetEditProps } from "./sheet-edit";
 
 /** A number of minutes with its source badge and its «ليش؟»; nothing written is «—» (never zero). */
@@ -24,15 +21,13 @@ function Mins({ value, term }: { value: number | null | undefined; term: TermKey
 }
 
 /**
- * ورقة المهمة: خطوة خطوة، مين بيبلّشها ولمين بتسلّم ووين بتكتب نتيجتها وكم بتاخد؛ وقواعد المهمة بنصها الكامل؛ والرسمة. اللي ما انكتب بيظهر «—»، والمدة المتوقعة مكتوبة بإيد (الموقع بيجمعها بس)، والفعلي من سجل التشغيل.
+ * ورقة المهمة (D210: جوّا «وين وكيف»): البلد والمتجر والصفحات والمدة وقواعد المهمة بنصها الكامل. ورقة كل خطوة (مين بيبلّشها ولمين بتسلّم ووين بتكتب نتيجتها وكم بتاخد) بتنفتح مكانها تحت الخطوة بصفحة المهمة، والرسمة هي نفسها قطع الخطوات. اللي ما انكتب بيظهر «—»، والمدة المتوقعة مكتوبة بإيد (الموقع بيجمعها بس)، والفعلي من سجل التشغيل.
  */
 export function TaskSheet({
   graph,
   rules,
   expectedMin,
   actual,
-  names,
-  book,
   edit,
   place,
 }: {
@@ -40,9 +35,6 @@ export function TaskSheet({
   rules: string | null;
   expectedMin: number | null;
   actual: SheetActual;
-  names: Record<string, string>;
-  /** the Telegram register (so a topic nobody wrote says «ناقص»); null: no register, nothing is said about topics */
-  book: TopicBook | null;
   /** the owner's editor (null for anybody else) */
   edit: SheetEditProps | null;
   /** T10 · D174: where the task works, in words (the country and the store, the pages), and the owner's picker */
@@ -50,41 +42,11 @@ export function TaskSheet({
 }) {
   const steps = sheetSteps(graph);
   const total = sumExpectedMin(graph);
-  const gaps = sheetGaps(graph, book);
-  const gapOf = new Map(gaps.map((g) => [g.step, g.text]));
   const withRules = steps.filter((s) => s.rules);
-  const columns: Column<SheetStep>[] = [
-    {
-      key: "step",
-      header: "الخطوة",
-      cell: (s) => (
-        <span className="inline-flex flex-wrap items-center gap-x-2">
-          <span>
-            <span className="tabular-nums">{s.n}</span> · {s.title}
-          </span>
-          {s.off ? <Pill>مطفية</Pill> : null}
-        </span>
-      ),
-    },
-    { key: "by", header: "مين بيبلّشها", cell: (s) => whoWords(s.startedBy, names) },
-    { key: "to", header: "لمين بتسلّم", cell: (s) => whoWords(s.handoffTo, names) },
-    {
-      key: "result",
-      header: "وين بتكتب النتيجة",
-      cell: (s) => (
-        <span className="block">
-          {resultWords(s.resultTo)}
-          {gapOf.get(s.id) ? <span className="block text-sm font-semibold text-warn">{gapOf.get(s.id)}</span> : null}
-        </span>
-      ),
-    },
-    { key: "exp", header: "المدة المتوقعة", cell: (s) => <Mins value={s.type === "trigger" ? null : s.expectedMin} term="sheetExpected" /> },
-    { key: "act", header: "الفعلي", cell: (s) => <Mins value={s.type === "trigger" ? null : actual.steps[s.id]?.min} term="sheetActualStep" /> },
-  ];
   const empty = steps.every((s) => !s.startedBy && !s.handoffTo && !s.resultTo && s.expectedMin === null);
 
   return (
-    <section data-tour="sheet" aria-label="ورقة المهمة" className="space-y-4">
+    <section aria-label="ورقة المهمة" className="space-y-4">
       <div className="flex items-end justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <SectionTitle hint="خطوة خطوة: مين بيبلّش، لمين بتسلّم، ووين بتكتب النتيجة، وكم بتاخد.">ورقة المهمة</SectionTitle>
@@ -93,8 +55,7 @@ export function TaskSheet({
         {edit ? <SheetEdit {...edit} /> : null}
       </div>
 
-      <DataTable columns={columns} rows={steps} rowKey={(s) => s.id} label="ورقة المهمة خطوة خطوة" />
-      {empty ? <p className="text-base leading-7 text-fg-muted">الورقة لسا فاضية: Claude بيعبّيها من مهامه، أو المالك من «عدّل الورقة».</p> : null}
+      {empty ? <p className="text-base leading-7 text-fg-muted">الورقة لسا فاضية (افتح أي خطوة فوق بتشوفها): Claude بيعبّيها من مهامه، أو المالك من «عدّل الورقة».</p> : null}
 
       <FactsTable
         showEmpty
@@ -142,10 +103,6 @@ export function TaskSheet({
 
       {place?.pick ? <PlacesPick {...place.pick} /> : null}
 
-      <div className="space-y-2">
-        <h3 className="font-display text-base font-extrabold text-fg">الرسمة</h3>
-        <SheetDiagram graph={graph} />
-      </div>
     </section>
   );
 }

@@ -45,7 +45,7 @@ async function fill(jobs: number, runsPer: number) {
     const wf = await h.db.workflow.create({ data: jobRow(`j${i}`, ["a", "b", "c"], { number: i + 1, name: `مهمة ${i}`, assigneeKey: i % 2 ? "hermes" : "claude" }) });
     for (let r = 0; r < runsPer; r++) {
       await h.db.workflowRun.create({
-        data: { workflowId: wf.id, ref: `r${r}`, status: ["running", "waiting", "queued", "ok", "failed"][r % 5], startedAt: min(-30 + r), heartbeatAt: min(-1), doneBy: i % 2 ? "hermes" : "claude", nodeStates: { a: { status: "done", at: min(-20).toISOString() }, b: { status: "running", at: min(-10).toISOString(), startedAt: min(-10).toISOString() } }, graphVersion: 1 },
+        data: { workflowId: wf.id, ref: `r${r}`, status: ["running", "waiting", "queued", "ok", "failed"][r % 5], startedAt: min(-30 + r), heartbeatAt: min(-1), doneBy: i % 2 ? "hermes" : "claude", nodeStates: { a: { status: "done", at: min(-20).toISOString(), proof: "12 طلب" }, b: { status: "running", at: min(-10).toISOString(), startedAt: min(-10).toISOString() } }, graphVersion: 1 },
       });
     }
     await h.db.handoff.create({ data: { workflowKey: `j${i}`, kind: "manual_run", title: "x", assignee: i % 2 ? "hermes" : "claude", createdAt: min(-5 - i) } });
@@ -100,7 +100,7 @@ describe("the live answer", () => {
     expect(run.steps).toHaveLength(3);
     expect(run.steps[0]).toMatchObject({ id: "a", n: 1, no: "1.1", lamp: "done" });
     expect(run.steps[1]).toMatchObject({ id: "b", n: 2, no: "1.2", lamp: "run" });
-    expect(Object.keys(run.steps[1]!).sort()).toEqual(["endedAt", "error", "id", "inferred", "label", "lamp", "n", "no", "note", "startedAt"]);
+    expect(Object.keys(run.steps[1]!).sort()).toEqual(["endedAt", "error", "id", "inferred", "label", "lamp", "n", "no", "note", "startedAt", "unconfirmed"]);
     expect(run.sentence).toContain("الخطوة 2 من 3");
   });
 

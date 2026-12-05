@@ -14,6 +14,8 @@ import {
   statusOnComplete,
   stepAfter,
   stepLamp,
+  isConfirmed,
+  isUnconfirmed,
   stepsAreInferred,
   type JobSteps,
   type RunView,
@@ -51,7 +53,14 @@ describe("the lamps", () => {
     expect(stepLamp(st("waiting"))).toBe("off");
     expect(stepLamp(st("skipped"))).toBe("off");
     expect(stepLamp(st("running"))).toBe("run");
-    expect(stepLamp(st("done"))).toBe("done");
+    expect(stepLamp(st("done", { proof: "12 طلب" }))).toBe("done");
+    expect(stepLamp(st("done", { note: "خلصت" }))).toBe("done");
+    // D209 · ج: done with nothing to show, or only guessed by the site, is grey — never green
+    expect(stepLamp(st("done"))).toBe("off");
+    expect(stepLamp(st("done", { inferred: true, proof: "x" }))).toBe("off");
+    expect(isConfirmed(st("done", { proof: "x" }))).toBe(true);
+    expect(isUnconfirmed(st("done"))).toBe(true);
+    expect(isUnconfirmed(st("running"))).toBe(false);
     expect(stepLamp(st("failed"))).toBe("fail");
     expect(stepLamp(st("handoff"))).toBe("wait");
     expect(stepLamp(st("approval"))).toBe("wait");

@@ -45,6 +45,7 @@ import { COUNTRY_ARG_HINT, askedCountry, placementWord, splitByJob, splitOwn, sp
 import { placementOf } from "@/core/country-scope";
 import { LegoRefused, pushCounters, pushDirectory, pushGoals, pushSentenceRules, pushSystems, reportReach, reportText as legoReportText } from "../lego-push";
 import { closeRun } from "../run-actions";
+import { PROOF_RULE, RUN_PROOF_REMINDER, STEP_PROOF_LINE, missingProofSentence } from "@/server/proof-rule";
 import { HandoffComplete, HandoffCreate, HandoffRefused, claimHandoff, completeHandoff, createHandoff, listHandoffs } from "../handoffs";
 
 export interface McpCtx {
@@ -141,7 +142,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     name: "log_run",
     title: "سجّل تشغيل",
     description:
-      "سجّل تشغيل مهمة (مفتاح الورك فلو). ref ثابت لكل تشغيل لازم (بلاه بينرفض). بأول البدء ابعت status=running مع ref وscheduled_for (موعد التشغيل)، وبعدين حدّث الخطوات (node/nodes: بأول كل خطوة running وبآخرها done أو failed مع error) وبالآخر ok أو failed مع summary سطر وحد وأرقام. تشغيل طويل: heartbeat=true كل 20 دقيقة. تشغيل خلص ما بينفتح من جديد. تشغيل قديم عالق (بانتظار حدا · انقطع · فاتت): ابعت close=true مع run_id (الـid من الموقع، بدل ref) فبيصير «انتخطّت» بلا ما تكمّل الخطوات. الجواب بيقلك: enabled=false (المالك طفّا المهمة) · disabled_steps (خطوات طفّاها المالك: تخطّاها) · stop=true (المالك لغى التشغيل) — وقتها وقّف.",
+      "سجّل تشغيل مهمة (مفتاح الورك فلو). ref ثابت لكل تشغيل لازم (بلاه بينرفض). بأول البدء ابعت status=running مع ref وscheduled_for (موعد التشغيل)، وبعدين حدّث الخطوات (node/nodes: بأول كل خطوة running وبآخرها done مع proof أو failed مع error) وبالآخر ok أو failed مع summary سطر وحد وأرقام. تشغيل طويل: heartbeat=true كل 20 دقيقة. تشغيل خلص ما بينفتح من جديد. تشغيل قديم عالق (بانتظار حدا · انقطع · فاتت): ابعت close=true مع run_id (الـid من الموقع، بدل ref) فبيصير «انتخطّت» بلا ما تكمّل الخطوات. الجواب بيقلك: enabled=false (المالك طفّا المهمة) · disabled_steps (خطوات طفّاها المالك: تخطّاها) · stop=true (المالك لغى التشغيل) — وقتها وقّف. " + PROOF_RULE + " الجواب فيه missing_proof (الخطوات اللي إجت done بلا proof ولا note): ابعتها مرة تانية مع proof — التسجيل نفسه ما بينرفض.",
     input: LogRunInput,
     readOnly: false,
     run: async (a, ctx) => {
@@ -174,7 +175,9 @@ export const TOOLS: ToolDef<McpCtx>[] = [
           (r.workflow.enabled ? "" : " ⚠️ المالك طفّا هالورك فلو (enabled=false) — لا تكمّل.") +
           (r.stop ? " ⛔ المالك لغى هالتشغيل (stop=true) — وقّف." : "") +
           (r.disabled_steps.length ? ` الخطوات المطفية: ${r.disabled_steps.join("، ")} — تخطّاها.` : "");
-        return ok(`${r.created ? "سُجّل" : "تحدّث"} تشغيل «${r.workflow.name}» — ${r.run.status}.${note}${country.say ? ` ${country.say}` : ""}`, { run: r.run, workflow: r.workflow, disabled_steps: r.disabled_steps, stop: r.stop, orders_changed_at: r.orders_changed_at, country: country.data });
+        // D214: a step reported done with no proof (and no note) is recorded, grey; the agent is asked to send it again with a proof. A run that has just begun is reminded of the rule.
+        const proof = r.missing_proof.length ? ` ${missingProofSentence(r.missing_proof)}` : r.created && r.run.status === "running" ? ` ${RUN_PROOF_REMINDER}` : "";
+        return ok(`${r.created ? "سُجّل" : "تحدّث"} تشغيل «${r.workflow.name}» — ${r.run.status}.${note}${proof}${country.say ? ` ${country.say}` : ""}`, { run: r.run, workflow: r.workflow, disabled_steps: r.disabled_steps, stop: r.stop, orders_changed_at: r.orders_changed_at, missing_proof: r.missing_proof, ...(r.missing_proof.length || (r.created && r.run.status === "running") ? { proof_rule: PROOF_RULE } : {}), country: country.data });
       } catch (e) {
         if (e instanceof UnknownJob) return fail(`المفتاح مش معروف. المفاتيح: ${e.known.join("، ")}. أو ابعت create_if_missing=true لورك فلو جديد.`);
         if (e instanceof RunRefused) return fail(e.message);
@@ -332,7 +335,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
               expected_min: n.expectedMin ?? null,
               rules: n.rules ?? null,
               sentence: piece ? renderSentence(input, pctx) : n.label,
-              instruction: piece ? instructionFor(input, pctx) : (n.prompt?.trim() || n.label),
+              instruction: `${piece ? instructionFor(input, pctx) : (n.prompt?.trim() || n.label)}\n${STEP_PROOF_LINE}`,
               // LEGO · L13: this piece's system is one the caller reported cut from — it will not be able to take it
               ...(cutSystems.has(systemOf(n.slots) ?? "") && piece ? { blocked: `إنت مقطوع عن «${systemOf(n.slots)}» — ما بتقدر تاخدها، بتروح للبديل` } : {}),
             };
@@ -696,6 +699,7 @@ export const SERVER_INSTRUCTIONS = [
   "خريطة مهامك: الموقع هو الساعة والسجل — اقرا جدولتك بـ get_jobs (فيها wake: self بتصحى لحالك، site الموقع بيطلبها منك بالطابور فاقرا get_handoffs كل 10 دقايق)، وابعت push_jobs (replace=true) بعد أي تغيير بجدولتك؛ الجواب بيقلك أي مهمة طفّاها المالك. اقرا enabled بجواب log_run كمان. بأول كل تشغيل ابعت scheduled_for (موعده) ليتربط بموعده — وإلا الموقع بيكتب «فاتت» لو ما وصل تسجيل خلال المهلة.",
   "ليغو (المكتب والقطع): مهامك بتجي خطواتها كقطع — get_jobs بيعطيك لكل خطوة piece وslots وsentence وinstruction (اللي بتنفّذه). وصلاتك: report_reach (وين بتوصل وين لأ) بصفّك إنت بس. المخطّط بيحمّل بيانات المالك بـ push_systems (أنظمته وأغراضها) وpush_directory (فريقه ووصلاته) وpush_sentence_rules (قواعده جمل) وpush_goals (أهدافه) وpush_counters (أرقام العدّادات). كلهم: dry_run=true للتجربة، وبنفس key ما بيتكرر شي، وأي بيانات زبون بترفض البعتة كلها. push_jobs بيقبل القطع بالفروع: {piece, slots, otherwise?, doer?}. ورقة المهمة (كلها اختيارية): على المهمة rules · expected_min · result_topic (اسم توبيك من سجل تيليجرام) · countries (رموز مثل SY JO) · store (مفتاح المتجر) · pages (أرقام صفحات ميتا) — كلها من إعدادات «البلدان والمتاجر»، ومجهول بينرفض هالحقل بس، وعلى الفرع started_by · handoff_to · result_to · expected_min · rules؛ dry_run=true بيقلك شو رح يتكتب وشو رح ينرفض وليش. الشكل الكامل بـ docs/lego/parity/T10/FILL_FORMAT.md.",
   "البلدان (T11): كل مهمة وقاعدة تحت بلد واحد أو «عام» (all). get_jobs · get_rules · get_handoffs · get_approvals · list_tasks بياخدوا country (SY · JO… أو all): بترجع بس اللي تحته، واللي بلا بلد (ما انكتب أو أكتر من واحد) بيجي بـ country_unset ولا بينشطب ولا بيتخمّن؛ قاعدة all بتنطبق دايماً. بدون country كل شي متل قبل. log_run بياخد country كمان: بينسجّل دايماً، وجوابه فيه country (بلد المهمة وتحذير لو غير). المهمة اللي بدها بلدين: مهمتين، كل وحدة ببلدها.",
+  `الدليل (D214): ${PROOF_RULE} جواب log_run بيقلك missing_proof (الخطوات اللي إجت بلا دليل) — ابعتها مرة تانية مع proof؛ التسجيل بينحفظ ولا بينرفض.`,
   "كل نداء مسجّل. استعمل ref/key ثابت حتى لو أعدت المحاولة ما يتكرر شي. جواب log_run فيه disabled_steps (خطوات طفّاها المالك) وstop (لغى التشغيل).",
 ].join("\n");
 

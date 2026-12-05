@@ -2,6 +2,7 @@
  * LEGO PARITY · P3-5 — the site's shell is the mockup's: the bottom bar (`#nav` + `.nv`, the «＋» in the middle), the header (`#top` + `.tic` + `.ib`), the desktop side bar (the same bar upright) and
  * the panels they open, all from the mockup's classes and tokens. Rendered on the server (no browser): the router, the toast and the bell's request are stand-ins.
  */
+import { SPRITE_URL } from "@/lego/sprite-url";
 import { readFileSync } from "node:fs";
 import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
@@ -54,7 +55,7 @@ describe("the bottom bar (mockup navH + #nav)", () => {
 
   it("uses the mockup's icons: armchair · stack · shield-check (and chart-bar for the dashboard, plus for the «＋»)", () => {
     const out = shell()(h(LegoBottomNav));
-    for (const i of ["armchair", "stack", "shield-check", "chart-bar", "plus"]) expect(out, i).toContain(`href="#i-${i}"`);
+    for (const i of ["armchair", "stack", "shield-check", "chart-bar", "plus"]) expect(out, i).toContain(`href="${SPRITE_URL}#i-${i}"`);
   });
 
   it("the number of what waits for the owner sits on the office — in the mockup's waiting colour, never as a red alarm; nothing for 0", () => {
@@ -123,7 +124,8 @@ describe("the whole shell", () => {
   it("keeps the bars inside ONE `.lego` root (display:contents) and the page OUTSIDE it, so a page of the site's own keeps its own spacing", () => {
     const o = out();
     expect(count(o, /class="lego baloo-var shl-chrome"/g)).toBe(1);
-    expect(count(o, /<svg width="0" height="0"/g)).toBe(1);
+    expect(count(o, /<svg width="0" height="0"/g)).toBe(0); // D206: the sprite is a file now
+    expect(count(o, /lego-sprite\.svg/g)).toBeGreaterThanOrEqual(1);
     const chromeEnd = o.indexOf('<div class="shl-col">');
     expect(chromeEnd).toBeGreaterThan(0);
     expect(o.indexOf('id="page"')).toBeGreaterThan(chromeEnd);

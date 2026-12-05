@@ -63,6 +63,8 @@ export function ParityScreens({ screen }: { screen: string }) {
           name={BUILDER_NAME}
           enabled
           version={1}
+          sheet={{}}
+          meta={{ assignee: null, place: null, last: null }}
           executor="agent"
           graph={builderGraph()}
           demo={false}
@@ -73,8 +75,6 @@ export function ParityScreens({ screen }: { screen: string }) {
           event={null}
           jobDoer="claude"
           notLine={null}
-          runs={[]}
-          live={null}
           nodeRun={{}}
           rules={builderRules()}
           today="2026-11-10"

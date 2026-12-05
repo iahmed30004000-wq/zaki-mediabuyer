@@ -21,6 +21,17 @@ interface Field {
   hint?: string;
 }
 
+/** the 14 sentences of `describeRules`, each under the group of numbers it talks about («شوف النص» inside the fold) */
+const TEXT_OF: Record<string, number[]> = {
+  "الأساسيات": [0, 1, 2, 3, 5, 13],
+  "الإعلان الواحد": [4],
+  "التكبير والرجوع": [6, 7],
+  "المخزون": [8],
+  "المرتجع": [8],
+  "الفيديوهات والهوكات": [9, 11],
+  "الميزانيات واختبار المنتج الجديد": [10, 12],
+};
+
 const GROUPS: { title: string; open?: boolean; fields: Field[] }[] = [
   {
     title: "الأساسيات",
@@ -161,6 +172,7 @@ export function RulesEditor({ initial, version, products, demo }: { initial: Cam
   const [amount, setAmount] = useState("");
   const missing = useMemo(() => missingRules(rules), [rules]);
   const sentences = useMemo(() => describeRules(rules), [rules]);
+  const [seen, setSeen] = useState<Record<string, boolean>>({});
 
   const edit = (path: string, v: unknown) => {
     setRules((r) => setIn(r, path, v));
@@ -250,6 +262,18 @@ export function RulesEditor({ initial, version, products, demo }: { initial: Cam
                   </label>
                 );
               })}
+              <div className="md:col-span-2">
+                <Button variant="ghost" size="sm" aria-expanded={!!seen[g.title]} onClick={() => setSeen((m) => ({ ...m, [g.title]: !m[g.title] }))}>
+                  {seen[g.title] ? "خبّي النص" : "شوف النص"}
+                </Button>
+                {seen[g.title] ? (
+                  <ul className="mt-2 list-disc space-y-2 ps-5 text-base leading-7 text-fg" aria-label={`${g.title} بكلامها`}>
+                    {(TEXT_OF[g.title] ?? []).map((i) => (
+                      <li key={i}>{sentences[i]}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
               {g.title === "المخزون" ? (
                 <label className="flex items-center justify-between gap-3 text-sm text-fg md:col-span-2">
                   <span>التنبيه لمين (مفاتيح مفصولة بفاصلة)</span>
@@ -267,17 +291,6 @@ export function RulesEditor({ initial, version, products, demo }: { initial: Cam
         </Button>
         <span className="text-sm text-fg-muted">{demo ? "تجريبي: ما بينحفظ" : version ? `النسخة الحالية ${version}` : "لسا ما انحفظت نسخة"}{dirty ? " · فيه تعديل ما انحفظ" : ""}</span>
       </div>
-
-      <Panel>
-        <details>
-          <summary className="flex min-h-10 cursor-pointer items-center text-sm font-semibold text-fg max-md:min-h-[44px]">القواعد الـ 14 بكلامها (هيك بيقراها Claude)</summary>
-          <ol className="mt-3 list-decimal space-y-2 ps-5 text-sm leading-6 text-fg">
-            {sentences.map((s, i) => (
-              <li key={i}>{s}</li>
-            ))}
-          </ol>
-        </details>
-      </Panel>
     </div>
   );
 }

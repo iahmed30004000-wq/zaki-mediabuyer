@@ -24,6 +24,7 @@ import { omsLinked } from "./env";
 import { objectCurrencies } from "./money";
 import { createNotification } from "./notify";
 import { getSetting } from "./settings";
+import { forget } from "./memo";
 import { adSetOwnedByMeta, campaignOwnedByMeta, withoutProtected } from "@/core/ownership";
 
 const DAY = 86_400_000;
@@ -161,6 +162,7 @@ async function upsertProductDay(productCode: string, date: string, p: ProductDay
   const data = { ...p, rejectReasons: p.rejectReasons as Prisma.InputJsonValue | undefined, offerBreakdown: p.offerBreakdown as Prisma.InputJsonValue | undefined, source };
   const key = { productCode, date: new Date(`${date}T00:00:00Z`) };
   await db.productDay.upsert({ where: { productCode_date: key }, create: { ...key, ...data }, update: data });
+  forget("numbers:"); // D201: the numbers kept for a minute stand on this day
 }
 
 /** Upserts Campaign / AdSet / Ad (or the account) from a row. True when it touched the structure. */
@@ -337,6 +339,7 @@ export async function applyStock(raw: unknown[], opts: { actor: Actor; source: "
     await db.stockSnapshot.create({ data: { productCode: p.data.product, units: p.data.units ?? null, daysCover: p.data.days_cover, source: opts.source, at } });
     // the product's own row keeps the whole days of cover the rules read (a product that is not there is never created)
     await db.productEconomics.updateMany({ where: { productCode: p.data.product }, data: { stockDays: Math.round(p.data.days_cover) } });
+    forget("numbers:");
     applied++;
     const urgency = stockUrgency(p.data.days_cover, rules.stock);
     if (urgency) {

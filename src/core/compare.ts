@@ -50,6 +50,15 @@ export const METRICS: Record<MetricKey, MetricDef> = {
   deliveredRate: { label: "نسبة التسليم", unit: "pct", kind: "rate", set: "deliveryRate30", perDay: false, term: "deliveryRate30", source: "real" },
 };
 
+/** The numbers that stand on Meta's spend: when the days of «كنا» are missing part of it, «كنا» of these is «ناقص» (a ratio against half a spend is a made-up percent). */
+const SPEND_BASED: readonly MetricKey[] = ["realCost", "spend", "costPerConfirmed"];
+
+/** «ناقص: صرف ميتا مش كامل لأيام 21/11، 22/11» — the sentence that stands where «كنا» would be, when its days are incomplete. */
+export function wasGapText(days: readonly string[]): string {
+  const shown = days.slice(0, 6).map((d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`).join("، ");
+  return `ناقص: صرف ميتا مش كامل ${days.length === 1 ? "ليوم" : "لأيام"} ${shown}${days.length > 6 ? ` و${days.length - 6} غيرها` : ""}`;
+}
+
 /** The four tiles of the home, in order. */
 export const HOME_METRICS: readonly MetricKey[] = ["realCost", "orders", "confirmRate", "spend"];
 
@@ -95,6 +104,8 @@ export interface WasNow {
   unit: MetricUnit;
   now: number | null;
   was: number | null;
+  /** D202: why «كنا» is missing when its days have incomplete Meta spend («ناقص: …»); null otherwise */
+  wasMissing: string | null;
   /** null when either side is missing */
   delta: { abs: number; pct: number | null; points: number | null } | null;
   /** green · red · grey — from the good direction of this number, not from the sign */
@@ -145,13 +156,15 @@ export function missingReason(key: MetricKey, set: Pick<NumbersSet, SetKey>, fac
   // v6 · P11: a spend in a currency with no rate is the first reason a money figure is a dash
   const noSpend = facts.fxMissing?.length ? missingRateText(facts.fxMissing) : facts.metaLinked ? "ما في صرف مسجّل للفترة" : "ميتا مش مربوطة";
   const noOrders = !facts.omsLinked ? "نظام الطلبات مش مربوط" : !omsFresh(facts) ? (omsPullAgeHours(facts) === null ? neverPulled(facts) : facts.omsProblem ? `نظام الطلبات ما انسحب من فترة: ${facts.omsProblem}` : "نظام الطلبات ما انسحب من فترة") : "ما في طلبات بالفترة";
+  // D198: the spend is there but a day of orders has none of it — the cost per order would be small and wrong, so it says «ناقص» and which days
+  const gapText = facts.spendGap?.length ? `ناقص: صرف ميتا مش واصل ${facts.spendGap.length === 1 ? "ليوم" : "لأيام"} ${facts.spendGap.map((d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`).join("، ")}` : null;
   switch (key) {
     case "spend":
       return spendMissing ? noSpend : null;
     case "orders":
       return ordersMissing ? noOrders : null;
     case "realCost":
-      return spendMissing ? noSpend : ordersMissing ? noOrders : set.costPerOrder === null ? "ما في طلبات بالفترة" : null;
+      return spendMissing ? noSpend : ordersMissing ? noOrders : set.costPerOrder === null ? gapText ?? "ما في طلبات بالفترة" : null;
     case "confirmRate":
       return set.confirmRate !== null ? null : ordersMissing ? noOrders : "المرفوض مش معروف لنظام الطلبات";
     case "costPerConfirmed":
@@ -168,7 +181,9 @@ export function missingReason(key: MetricKey, set: Pick<NumbersSet, SetKey>, fac
 export function wasNow(key: MetricKey, cur: Pick<NumbersSet, SetKey>, prev: Pick<NumbersSet, SetKey>, series: (number | null)[], facts: SourceFacts, window: { days: number; toDay: string }): WasNow {
   const def = METRICS[key];
   const now = valueOf(key, cur, window.days);
-  const was = valueOf(key, prev, window.days);
+  // D202: «كنا» that stands on days with incomplete spend is «ناقص» — no figure, no percent
+  const wasMissing = SPEND_BASED.includes(key) && facts.prevSpendGap?.length ? wasGapText(facts.prevSpendGap) : null;
+  const was = wasMissing ? null : valueOf(key, prev, window.days);
   const d = deltaWords(key, now, was);
   const delta = now === null || was === null ? null : { abs: Math.round((now - was) * 100) / 100, pct: def.kind === "rate" || was === 0 ? null : r1(((now - was) / Math.abs(was)) * 100), points: def.kind === "rate" ? r1(now - was) : null };
   const confirms = key === "confirmRate" || key === "costPerConfirmed";
@@ -178,6 +193,7 @@ export function wasNow(key: MetricKey, cur: Pick<NumbersSet, SetKey>, prev: Pick
     unit: def.unit,
     now,
     was,
+    wasMissing,
     delta,
     tone: d?.tone ?? "flat",
     words: d?.words ?? null,
@@ -354,6 +370,7 @@ export function statMissing(group: string, set: Pick<NumbersSet, SetKey>, facts:
     const spend = missingReason("spend", set, facts);
     if (spend) return spend;
   }
+  if (group === "cost" && facts.spendGap?.length) return missingReason("realCost", set, facts) ?? "ما في رقم للفترة";
   if (group !== "ads" && group !== "stock") {
     const orders = missingReason("orders", set, facts);
     if (orders) return orders;

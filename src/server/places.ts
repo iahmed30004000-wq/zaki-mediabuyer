@@ -2,6 +2,7 @@
  * COUNTRIES, STORES AND THEIR PAGES, the server half (T10 · D173; the rules are src/core/places.ts). The owner adds a country, a store of it and links a page to the store from «الإعدادات ← متقدّم ← البلدان والمتاجر».
  * A country is never deleted (it is switched off), and a store is never deleted while a page or a task points at it (it is switched off). Every write is audited. No id of a store is in the repo: it is written here.
  */
+import { cache } from "react";
 import { CountryInput, CountryPatch, StoreInput, StorePatch, mergeCountries, storeCurrency, storeRefusal, type CountryRow, type PlacesBook, type StoreRow } from "@/core/places";
 import { audit, type Actor } from "./audit";
 import { HttpError } from "./auth";
@@ -17,7 +18,16 @@ export interface PlacesView extends PlacesBook {
 }
 
 /** Everything the screen and the tasks check against: the countries (with the defaults under them), the stores and the pages. */
-export async function loadPlaces(): Promise<PlacesView> {
+/**
+ * D201: read once per request (the header, the country and the page each read the three tables: 3–4 times on every page). A write made here, or by `/api/pages`, moves `epoch` (part of the key), so a read after a
+ * write in the same request is a new read.
+ */
+let epoch = 0;
+export const placesChanged = () => void epoch++;
+const readOnce = cache((_epoch: number) => placesOfRequest());
+export const loadPlaces = (): Promise<PlacesView> => readOnce(epoch);
+
+async function placesOfRequest(): Promise<PlacesView> {
   const [countries, stores, pages] = await Promise.all([
     db.country.findMany({ orderBy: { sortOrder: "asc" } }).catch(() => []),
     db.store.findMany({ orderBy: { createdAt: "asc" } }).catch(() => []),
@@ -41,6 +51,7 @@ export async function addCountry(body: unknown, actor: Actor): Promise<CountryRo
   if (have.some((c) => c.key === parsed.data.key)) throw new HttpError(409, `البلد ${parsed.data.key} موجود — عدّله بدل ما تضيفه`);
   const order = have.reduce((n, c) => Math.max(n, c.sortOrder), -1) + 1;
   const row = await db.country.create({ data: { key: parsed.data.key, nameAr: parsed.data.nameAr, currency: parsed.data.currency, active: parsed.data.active ?? true, sortOrder: order } });
+  placesChanged();
   await audit(actor, "country.add", { type: "country", id: row.key }, { after: { key: row.key, active: row.active } });
   return toCountry(row);
 }
@@ -58,6 +69,7 @@ export async function patchCountry(key: string, body: unknown, actor: Actor): Pr
     create: { key: k, nameAr: next.nameAr, currency: next.currency, active: next.active, sortOrder: next.sortOrder },
     update: parsed.data,
   });
+  placesChanged();
   await audit(actor, "country.update", { type: "country", id: k }, { before: { active: current.active, currency: current.currency }, after: { active: row.active, currency: row.currency } });
   return toCountry(row);
 }
@@ -72,6 +84,7 @@ export async function addStore(body: unknown, actor: Actor): Promise<StoreRow> {
   const currency = storeCurrency(parsed.data, book.countries);
   if (!currency) throw new HttpError(400, "العملة ناقصة");
   const row = await db.store.create({ data: { key: parsed.data.key, name: parsed.data.name, countryKey: parsed.data.countryKey, currency, omsStoreId: parsed.data.omsStoreId?.trim() || null, active: parsed.data.active ?? true } });
+  placesChanged();
   await audit(actor, "store.add", { type: "store", id: row.key }, { after: { key: row.key, country: row.countryKey } });
   return toStore(row);
 }
@@ -88,6 +101,7 @@ export async function patchStore(key: string, body: unknown, actor: Actor): Prom
   }
   const data = { ...parsed.data, ...(parsed.data.omsStoreId !== undefined ? { omsStoreId: parsed.data.omsStoreId?.trim() || null } : {}) };
   const row = await db.store.update({ where: { key }, data });
+  placesChanged();
   await audit(actor, "store.update", { type: "store", id: key }, { before: { active: current.active, country: current.countryKey }, after: { active: row.active, country: row.countryKey } });
   return toStore(row);
 }
@@ -101,5 +115,6 @@ export async function linkPage(metaId: string, storeKey: string | null, actor: A
     if (!store) throw new HttpError(400, `المتجر «${storeKey}» مش مضاف`);
   }
   await db.page.update({ where: { metaId }, data: { storeKey } });
+  placesChanged();
   await audit(actor, "page.store", { type: "page", id: metaId }, { before: { storeKey: (page as { storeKey?: string | null }).storeKey ?? null }, after: { storeKey } });
 }

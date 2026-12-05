@@ -4,11 +4,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ENGINE_DIR, engineLinkValue, parseEngineManifest } from "@/components/ui/world/engine-manifest";
+import { ENGINE_DIR, parseEngineManifest } from "@/components/ui/world/engine-manifest";
 import { POSTER_SRC } from "@/components/ui/world/poster";
 
 type Rule = { source: string; has?: unknown[]; missing?: unknown[]; headers: { key: string; value: string }[] };
-const loadConfig = async () => (await import(/* @vite-ignore */ new URL("../next.config.mjs", import.meta.url).href)) as { engineLinks: (t: string | null) => string; officePreloadRules: (v: string) => Rule[]; default: { headers: () => Promise<Rule[]> } };
+const loadConfig = async () => (await import(/* @vite-ignore */ new URL("../next.config.mjs", import.meta.url).href)) as { officePreloadRules: () => Rule[]; default: { headers: () => Promise<Rule[]> } };
 
 const GOOD = JSON.stringify({ entry: "/world/engine/engine-ABC123.js", preload: ["/world/engine/chunk-DEF456.js"] });
 
@@ -28,26 +28,20 @@ describe("parseEngineManifest", () => {
   });
 });
 
-describe("the Link header", () => {
-  it("asks for the entry and what it needs, as high-priority module preloads", () => {
-    const v = engineLinkValue(parseEngineManifest(GOOD));
-    expect(v).toBe("</world/engine/engine-ABC123.js>; rel=modulepreload; fetchpriority=high, </world/engine/chunk-DEF456.js>; rel=modulepreload; fetchpriority=high");
-    expect(engineLinkValue(null)).toBe("");
+describe("the Link header (D208: the poster only — the engine waits for the first paint)", () => {
+  it("the office's two rules (dark cookie, any other) carry the picture and nothing of the engine", async () => {
+    const { officePreloadRules } = await loadConfig();
+    const rules = officePreloadRules();
+    expect(rules).toHaveLength(2);
+    expect(rules[0]!.headers[0]!.value).toBe(`<${POSTER_SRC.dark}>; rel=preload; as=image; fetchpriority=high`);
+    expect(rules[1]!.headers[0]!.value).toBe(`<${POSTER_SRC.light}>; rel=preload; as=image; fetchpriority=high`);
+    for (const r of rules) expect(r.headers[0]!.value).not.toContain("modulepreload");
   });
-  it("next.config.mjs (plain JS) writes the same value as the TypeScript side, and nothing for what the TypeScript side refuses", async () => {
-    const { engineLinks } = await loadConfig();
-    expect(engineLinks(GOOD)).toBe(engineLinkValue(parseEngineManifest(GOOD)));
-    for (const bad of [null, "", "{", "{}", JSON.stringify({ entry: "/world/engine/../x.js" }), JSON.stringify({ entry: "/world/engine/e.js", preload: ["/x.js"] })]) expect(engineLinks(bad)).toBe("");
-  });
-  it("the office's two rules (dark cookie, any other) carry the picture first and the engine after it; with no engine they are the picture alone", async () => {
-    const { officePreloadRules, engineLinks } = await loadConfig();
-    const withEngine = officePreloadRules(engineLinks(GOOD));
-    expect(withEngine).toHaveLength(2);
-    expect(withEngine[0]!.headers[0]!.value).toBe(`<${POSTER_SRC.dark}>; rel=preload; as=image; fetchpriority=high, ${engineLinkValue(parseEngineManifest(GOOD))}`);
-    expect(withEngine[1]!.headers[0]!.value).toBe(`<${POSTER_SRC.light}>; rel=preload; as=image; fetchpriority=high, ${engineLinkValue(parseEngineManifest(GOOD))}`);
-    const plain = officePreloadRules("");
-    expect(plain[0]!.headers[0]!.value).toBe(`<${POSTER_SRC.dark}>; rel=preload; as=image; fetchpriority=high`);
-    expect(plain[1]!.headers[0]!.value).toBe(`<${POSTER_SRC.light}>; rel=preload; as=image; fetchpriority=high`);
+  it("the config's real headers for /office never name an engine file", async () => {
+    const { default: cfg } = await loadConfig();
+    const office = (await cfg.headers()).filter((r) => r.source === "/office");
+    expect(office).toHaveLength(2);
+    for (const r of office) expect(JSON.stringify(r.headers)).not.toContain("/world/engine/");
   });
 });
 

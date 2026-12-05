@@ -1,63 +1,122 @@
 import { AdsTab } from "@/components/dashboard/ads-tab";
 import { DashboardTop } from "@/components/dashboard/dashboard-top";
-import { DashboardTabs, type DashboardTab } from "@/components/dashboard/dashboard-tabs";
-import { NumbersTab, type NumbersSearch } from "@/components/dashboard/numbers-tab";
+import { Fold } from "@/components/dashboard/fold";
+import { ScrollTo } from "@/components/dashboard/scroll-to";
+import {
+  NumbersTab,
+  type NumbersSearch,
+} from "@/components/dashboard/numbers-tab";
+import { RunsSection } from "@/components/dashboard/runs-section";
+import { GoalsSection } from "@/components/goals/goals-section";
+import { ResultsSection } from "@/components/home/home-sections";
 import type { AdsSearch } from "@/components/ads/ads-screen";
-import { RunTable } from "@/components/tasks/run-table";
-import { digestRows } from "@/core/run-table";
-import { SectionTitle } from "@/components/ui/section-title";
 import { Tabs } from "@/components/ui/tabs";
+import {
+  FOLD_TITLE,
+  foldHref,
+  openFolds,
+  type DashSearch,
+  type FoldId,
+} from "@/core/dash-folds";
 import { homePlan } from "@/core/home";
 import { can, canOpenPath } from "@/core/roles";
-import { loadRunTable, type RunTableQuery } from "@/lib/run-table";
+import type { RunTableQuery } from "@/lib/run-table";
 import { loadMorning } from "@/lib/today-view";
 import { ADS_TABS, NUMBERS_TABS } from "@/lib/nav";
 import { currentCaller, requirePage } from "@/server/auth";
+import { dashMemo } from "@/server/dash-memo";
 
 export const metadata = { title: "لوحة التحكم" };
 export const dynamic = "force-dynamic";
 
-type Search = NumbersSearch & AdsSearch & RunTableQuery & { tab?: string };
+type Search = NumbersSearch &
+  AdsSearch &
+  RunTableQuery & { tab?: string; open?: string } & DashSearch;
 
 /**
- * لوحة التحكم (LEGO PARITY · P2/P4): on top, the sections of the old home page (`DashboardTop`: ناطرين قرارك · الأهداف · وين كنا وكيف صرنا · الجاي اليوم · آخر النتائج); under them the inner tabs «الأرقام» ·
- * «الإعلانات» (`?tab=numbers|ads`, the numbers by default) hold the numbers summary and the campaigns table exactly as they were. The deeper tabs of each (products · confirmation and shipping · stock — videos · tests) keep their own addresses and are the second row of links.
+ * لوحة التحكم (D199): the FIRST screen is short — the status bar, «ناطرين قرارك», four small numbers, the next three moments (`DashboardTop`) — and everything else is folded and NOT read until it is opened: the
+ * goals, the last results, the tasks' table, «الأرقام بالتفصيل والمنتجات» and «الإعلانات والحملات». A fold is `?open=…` (src/core/dash-folds.ts), so the page works with no script, the back button and a shared link
+ * keep what was open, and the old addresses still open what they opened (`?tab=ads`, a period, a chip of the table). Nothing was taken off the page: it moved into a fold.
  */
-export default async function DashboardPage({ searchParams: searchParamsP }: { searchParams: Promise<Search> }) {
+export default async function DashboardPage({
+  searchParams: searchParamsP,
+}: {
+  searchParams: Promise<Search>;
+}) {
   await requirePage(["ads.view", "ops.view"]);
   const me = await currentCaller();
   const role = me?.role ?? "VIEWER";
   const search = await searchParamsP;
-  // each tab is for the role that may open that screen (the numbers: ads or operations; the ads: the ads' place)
+  const plan = homePlan(role);
   const mayNumbers = canOpenPath(role, "/numbers");
   const mayAds = canOpenPath(role, "/ads");
-  const tab: DashboardTab = search.tab === "ads" ? (mayAds ? "ads" : "numbers") : mayNumbers ? "numbers" : "ads";
-  const items = [...(mayNumbers ? [{ key: "numbers" as const, label: "الأرقام" }] : []), ...(mayAds ? [{ key: "ads" as const, label: "الإعلانات" }] : [])];
-  const deeper = (tab === "numbers" ? NUMBERS_TABS : ADS_TABS).filter((t) => canOpenPath(role, t.href.split("?")[0]!));
-  // D194: the two reads do not wait for each other (they used to run one after the other)
-  const [morning, runs] = await Promise.all([loadMorning(), can(role, "work.view") ? loadRunTable(search, role) : Promise.resolve(null)]);
-  // the table's chips change only the table: the tab and the market below stay
-  const keep: Record<string, string> = {};
-  for (const [k, v] of Object.entries(search)) if (typeof v === "string" && !k.startsWith("t")) keep[k] = v;
-  if (typeof search.tab === "string") keep.tab = search.tab;
-  // D197: with no chip picked, the dashboard shows the short table (problems · coming · the last 10); a picked chip shows its full table
-  const picked = Object.keys(search).some((k) => k.startsWith("t") && k !== "tab" && typeof search[k as keyof Search] === "string");
-  const short = runs && !picked ? digestRows(runs.rows) : null;
+  const mayRuns = can(role, "work.view");
+  // each fold is for the role that may open that screen
+  const allowed: FoldId[] = [
+    ...(can(role, "work.view") ? (["goals"] as const) : []),
+    ...(plan.tasks ? (["results"] as const) : []),
+    ...(mayRuns ? (["runs"] as const) : []),
+    ...(mayNumbers ? (["numbers"] as const) : []),
+    ...(mayAds ? (["ads"] as const) : []),
+  ];
+  const open = openFolds(search, allowed);
+  const morning = await dashMemo("morning", me, "", () => loadMorning());
+  const fold = (id: FoldId, hint?: string) => ({
+    id,
+    title: FOLD_TITLE[id],
+    open: open.has(id),
+    href: foldHref(search, id),
+    ...(hint ? { hint } : {}),
+  });
+  const deeper = (tab: "numbers" | "ads") =>
+    (tab === "numbers" ? NUMBERS_TABS : ADS_TABS).filter((t) =>
+      canOpenPath(role, t.href.split("?")[0]!),
+    );
+  const numbersLinks = deeper("numbers");
+  const adsLinks = deeper("ads");
+  // the older addresses of the two screens (`?tab=ads`, `?tab=numbers`) bring that screen to the top
+  const focus: FoldId | null =
+    search.tab === "ads" && open.has("ads")
+      ? "ads"
+      : search.tab === "numbers" && open.has("numbers")
+        ? "numbers"
+        : null;
   return (
-    <div className="space-y-6">
-      <DashboardTop plan={homePlan(role)} morning={morning} />
-      {runs ? (
-        <section id="runs" className="scroll-mt-20 space-y-3">
-          <SectionTitle href="/tasks/day?view=table" linkLabel="كل الجدول">
-            جدول المهام
-          </SectionTitle>
-          <RunTable view={short ? { ...runs, rows: short.rows } : runs} path="/dashboard" keep={keep} variant="dashboard" hidden={short?.hidden ?? 0} />
-        </section>
-      ) : null}
-      <div className="space-y-4">
-        <DashboardTabs active={tab} items={items} />
-        {deeper.length > 1 ? <Tabs items={deeper} label={tab === "numbers" ? "الأرقام" : "الإعلانات"} keep={["market"]} /> : null}
-        {tab === "numbers" ? <NumbersTab search={search} /> : <AdsTab searchParams={search} />}
+    <div className="min-w-0 space-y-4">
+      {focus ? <ScrollTo id={focus} /> : null}
+      <DashboardTop plan={plan} morning={morning} />
+      <div className="min-w-0 space-y-3" data-tour="dash-folds">
+        {allowed.includes("goals") ? (
+          <Fold {...fold("goals")}>
+            <GoalsSection where="home" />
+          </Fold>
+        ) : null}
+        {allowed.includes("results") ? (
+          <Fold {...fold("results")}>
+            <ResultsSection />
+          </Fold>
+        ) : null}
+        {allowed.includes("runs") ? (
+          <Fold {...fold("runs")}>
+            <RunsSection search={search} role={role} />
+          </Fold>
+        ) : null}
+        {allowed.includes("numbers") ? (
+          <Fold {...fold("numbers")}>
+            {numbersLinks.length > 1 ? (
+              <Tabs items={numbersLinks} label="الأرقام" keep={["market"]} />
+            ) : null}
+            <NumbersTab search={search} />
+          </Fold>
+        ) : null}
+        {allowed.includes("ads") ? (
+          <Fold {...fold("ads")}>
+            {adsLinks.length > 1 ? (
+              <Tabs items={adsLinks} label="الإعلانات" keep={["market"]} />
+            ) : null}
+            <AdsTab searchParams={search} />
+          </Fold>
+        ) : null}
       </div>
     </div>
   );

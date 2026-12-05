@@ -1,6 +1,6 @@
 /**
- * LEGO PARITY · P4 — «لوحة التحكم»: the sections of the old home on top, in the old order (ناطرين قرارك · الأهداف · وين كنا وكيف صرنا · الجاي اليوم · آخر النتائج), then the inner tabs «الأرقام» ·
- * «الإعلانات» holding the numbers screen and the ads screen unchanged. The async sections are stood in by markers: this holds the order, what a role is given, and the wiring of the page.
+ * «لوحة التحكم» (LEGO PARITY · P4, rebuilt in D199): the FIRST screen is the status bar, «ناطرين قرارك», four small numbers and the next three moments, in that order; the rest is folded and not read until opened.
+ * The async sections are stood in by markers: this holds the order, what a role is given, and the wiring of the page (nothing taken off it — everything moved into a fold).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -9,13 +9,12 @@ import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/home/home-sections", () => ({
-  NeedsSection: () => h("i", null, "S-needs"),
+  TopStatus: () => h("i", null, "S-status"),
   NumbersSection: ({ plan }: { plan: { numbersHref: string | null } }) => h("i", null, `S-numbers:${plan.numbersHref}`),
   UpcomingSection: () => h("i", null, "S-upcoming"),
   ResultsSection: () => h("i", null, "S-results"),
   SectionSkeleton: () => h("i", null, "S-skel"),
 }));
-vi.mock("@/components/goals/goals-section", () => ({ GoalsSection: ({ where }: { where: string }) => h("i", null, `S-goals:${where}`) }));
 vi.mock("@/components/home/morning-card", () => ({ MorningCard: () => h("i", null, "S-morning") }));
 
 import { DashboardTop } from "@/components/dashboard/dashboard-top";
@@ -25,45 +24,58 @@ const top = (role: Parameters<typeof homePlan>[0], morning: unknown = null) => r
 const root = path.resolve(__dirname, "..");
 const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
 
-describe("the top of the dashboard", () => {
-  it("draws the five sections in the order of the old home", () => {
+describe("the first screen of the dashboard", () => {
+  it("draws the status bar (with the decisions line), the four numbers, then the next moments — and nothing else", () => {
     const html = top("OWNER");
-    const at = ["S-needs", "S-goals:home", "S-numbers:", "S-upcoming", "S-results"].map((s) => html.indexOf(s));
+    const at = ["S-status", "S-numbers:", "S-upcoming"].map((s) => html.indexOf(s));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(html).not.toContain("S-results");
+    expect(html).not.toContain("S-goals");
   });
 
-  it("does not draw «كل الأرقام» (the numbers are the tab right under it) and has the morning card first, only when there is one", () => {
+  it("does not draw «كل الأرقام» (the folded numbers are right under it) and has the morning card first, only when there is one", () => {
     expect(top("OWNER")).toContain("S-numbers:null");
     expect(top("OWNER")).not.toContain("S-morning");
     const html = top("OWNER", { to: "x" });
-    expect(html.indexOf("S-morning")).toBeLessThan(html.indexOf("S-needs"));
+    expect(html.indexOf("S-morning")).toBeLessThan(html.indexOf("S-status"));
   });
 
-  it("gives a role only the sections whose screens it may open (no tasks: no «الجاي اليوم» and no results)", () => {
+  it("gives a role only the sections whose screens it may open (no tasks: no «الجاي اليوم»)", () => {
     const html = top("VIEWER");
-    expect(html).toContain("S-needs");
+    expect(html).toContain("S-status");
     expect(html).toContain("S-numbers:");
     expect(html).not.toContain("S-upcoming");
-    expect(html).not.toContain("S-results");
   });
 });
 
 describe("the page", () => {
-  it("puts the top first and the inner tabs under it, with the numbers screen and the ads screen as they were", () => {
-    const src = read("src/app/(app)/dashboard/page.tsx");
-    expect(src.indexOf("<DashboardTop")).toBeLessThan(src.indexOf("<DashboardTabs"));
-    expect(src).toContain("<NumbersTab");
-    expect(src).toContain("<AdsTab");
-    // the numbers tab is the default
-    expect(src).toMatch(/search\.tab === "ads" \? \(mayAds \? "ads" : "numbers"\) : mayNumbers \? "numbers" : "ads"/);
+  const src = read("src/app/(app)/dashboard/page.tsx");
+
+  it("puts the first screen first and every other section in a fold under it, with the numbers screen and the ads screen as they were", () => {
+    const at = ["<DashboardTop", "<GoalsSection", "<ResultsSection", "<RunsSection", "<NumbersTab", "<AdsTab"].map((s) => src.indexOf(s));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(src.match(/<Fold /g)).toHaveLength(5);
   });
 
-  it("the goals are drawn once (on top), not again inside the numbers tab", () => {
+  it("no inner tab bar any more (no tab inside a tab): the two screens are folds", () => {
+    expect(src).not.toContain("DashboardTabs");
+  });
+
+  it("the goals are drawn once, not again inside the numbers fold", () => {
     expect(read("src/components/dashboard/numbers-tab.tsx")).not.toContain("GoalsSection");
   });
 
-  it("the first section is called «ناطرين قرارك» (the mockup's word)", () => {
-    expect(read("src/components/home/home-sections.tsx")).toContain('aria-label="ناطرين قرارك"');
+  it("a shut fold is never rendered: its content is only inside `open &&`", () => {
+    const fold = read("src/components/dashboard/fold.tsx");
+    expect(fold).toMatch(/\{open \? \(/);
+    expect(fold.indexOf("{children}")).toBeGreaterThan(fold.indexOf("{open ? ("));
+  });
+
+  it("the status bar is the first section, called by its own words", () => {
+    const sections = read("src/components/home/home-sections.tsx");
+    expect(sections).toContain('aria-label="شو بدّه انتباهك"');
+    expect(sections).toContain('aria-label="ناطرين قرارك"');
   });
 });

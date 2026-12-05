@@ -5,8 +5,9 @@
  *   1. the owner's own pieces (an approval) are his;
  *   2. a piece that names somebody («سلّم لـ سارة») is that one's;
  *   3. THE SITE FIRST when it can (the mechanical pieces — remove repeats, count, compare … — and a system whose adapter it has);
- *   4. then the AGENTS in the order of their desks (the owner reorders them in the office): the first one that is switched on, that thinks when the piece thinks, and that is not cut off from the piece's system;
- *   5. nobody fits: `none` — and the screen says so on the piece and on the desk.
+ *   4. D209: the job's own assignee — a step nobody was chosen for is carried out by whoever the task is for (not by the first desk, and not by the site, which only does what it really runs). He stands even when he reported «cut» from the system: the screen then says so in red (`cutFor`), it does not move the step to somebody else behind his back;
+ *   5. then the AGENTS in the order of their desks (the owner reorders them in the office): the first one that is switched on, that thinks when the piece thinks, and that is not cut off from the piece's system — only when the job has no assignee that can do it;
+ *   6. nobody fits: `none` — and the screen says so on the piece and on the desk.
  * A piece the doer cannot carry out (a failure, a timeout, a cut link) goes to Claude through the handoff queue, and when Claude was the doer, to the owner (`fallbackAssignee`).
  */
 import { isClaude } from "./handoff";
@@ -30,6 +31,8 @@ export interface DoerCtx {
   reach: readonly DoerReach[];
   /** the systems the site itself can run, and with which capabilities (an adapter exists and is connected) — L10 fills it */
   siteSystems?: Readonly<Record<string, readonly string[]>>;
+  /** D209: the job's own assignee — the default doer of a step nobody was chosen for (unless the site really runs it) */
+  jobAssignee?: string | null;
 }
 
 /** Who can do each piece, by its nature (A.1 · A.4). */
@@ -43,7 +46,7 @@ export const NATURE: Readonly<Record<string, Nature>> = {
   post: "reach", rows: "reach", save: "reach", upload: "reach", publish: "reach", card: "reach", act: "reach", actif: "reach", notify: "site",
 };
 
-export type Why = "owner" | "named" | "site" | "desk" | "none";
+export type Why = "owner" | "named" | "site" | "job" | "desk" | "none";
 export interface Skipped {
   key: string;
   reason: "inactive" | "not_thinking" | "cut" | "person";
@@ -92,6 +95,9 @@ export function bestActor(piece: { key: string; slots?: Slots }, ctx: DoerCtx, c
   const sys = nature === "think" ? undefined : systemOf(piece.slots);
   const skipped: Skipped[] = [];
   const thinking = nature === "think" || nature === "thinkreach";
+  // D209: the task's own assignee carries a step nobody was chosen for; cut or not, he stands (the screen warns, the desks are not asked)
+  const mine = ctx.jobAssignee ? ctx.actors.find((a) => a.key === ctx.jobAssignee && a.active) : undefined;
+  if (mine && (mine.kind === "person" || !thinking || mine.thinks)) return { doer: { key: mine.key, kind: mine.kind }, why: "job", skipped: [] };
   for (const a of [...ctx.actors].sort(byDesk)) {
     if (a.kind !== "agent" || a.key === "site") continue;
     if (!a.active) {

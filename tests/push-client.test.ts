@@ -38,7 +38,7 @@ vi.mock("@firebase/messaging", () => {
   };
 });
 
-import { currentPushState, disablePush, enablePush, forgetPushConfig, preloadPushConfig, refreshPush, setBadge, thisDeviceId } from "@/lib/push-client";
+import { currentPushState, disablePush, enablePush, forgetPushConfig, healPush, preloadPushConfig, refreshPush, setBadge, thisDeviceId } from "@/lib/push-client";
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1";
@@ -263,6 +263,31 @@ describe("«شيله»", () => {
     expect(fb.unregistered).toBe(1);
     expect(calls.find((c) => c.method === "DELETE")).toMatchObject({ url: "/api/push/devices", body: { token: fb.fid } });
     expect(thisDeviceId()).toBeNull();
+  });
+});
+
+describe("D203 · Firebase no longer knows the phone", () => {
+  it("heals from scratch: Firebase forgets the registration and the old push subscription is dropped BEFORE it registers again, with no prompt", async () => {
+    const sw = world(ANDROID);
+    permission = "granted";
+    const dropped: string[] = [];
+    (navigator as any).serviceWorker.ready = Promise.resolve({ pushManager: { getSubscription: async () => ({ unsubscribe: async () => void dropped.push("sub") }) } });
+    sw.registered.push("/sw.js");
+    expect(await healPush()).toEqual({ ok: true, deviceId: "dev-1" });
+    expect(asked).toBe(0);
+    expect(fb.unregistered).toBe(1);
+    expect(dropped).toEqual(["sub"]);
+    expect(fb.registered).toHaveLength(1);
+    // a plain registration (no `refreshOf`): it brings back a row the server revoked after FCM said «UNREGISTERED»
+    const sent = calls.find((c) => c.url === "/api/push/devices" && c.method === "POST");
+    expect(sent?.body.refreshOf).toBeUndefined();
+    expect(thisDeviceId()).toBe("dev-1");
+  });
+  it("without the permission it does not ask: «denied»", async () => {
+    world(ANDROID);
+    permission = "default";
+    expect(await healPush()).toMatchObject({ ok: false, reason: "denied" });
+    expect(asked).toBe(0);
   });
 });
 

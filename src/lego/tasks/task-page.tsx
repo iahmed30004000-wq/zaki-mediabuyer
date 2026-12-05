@@ -8,6 +8,7 @@ import type { CardAction } from "@/core/tasks-view";
 import { STATE_WORDS, type WordState } from "@/core/state-word";
 import type { DoerCtx } from "@/core/doer";
 import { FREE_PIECE, defaultSlots, doerRuleOf, isPieceKey, pieceContext, pieceDef, PIECES, suggestNext, type PieceDef, type SlotSpec } from "@/core/pieces";
+import { gapCtxOf, readyWords, stepGapLine, taskGaps } from "@/core/task-gaps";
 import { MAX_STEPS, VERB_AR, VERB_HINT, draftGraph, duplicateStep, graphToSteps, insertStep, moveStep, nodeToStep, pieceStep, removeStep, setElse, setPiece, setStepOff, setStepText, settleLayout, validateSteps, type DraftStep } from "@/core/job-draft";
 import type { EventSpec } from "@/core/triggers";
 import { stepOrder, type Executor, type WfGraph } from "@/core/workflow";
@@ -34,6 +35,7 @@ import { daysText, startPatch, trigText } from "./trig";
 import { FORD } from "./catalog";
 import { capsOf, doerOf, kindOfStep, resFromDraft, resFromDry, runLines, sentenceOf, tryBanner, tryOk, type NodeRun, type ResMap, type ResLine } from "./builder-model";
 import type { JobRunLineData } from "./task-types";
+import type { StepSheetInfo } from "@/core/job-sheet";
 import type { TasksMapped } from "./types";
 
 /**
@@ -62,13 +64,15 @@ export interface TaskPageProps {
   jobDoer: string | null;
   /** why the drawing is not a plain line (read only), or null */
   notLine: string | null;
-  runs: JobRunLineData[];
-  live: { id: string; state: WordState; sentence: string; actions: CardAction[] } | null;
   /** what each piece of the run that is going says (by node id) */
   nodeRun: Record<string, NodeRun>;
   rules: RuleLine[];
   today: string;
   nowIso: string;
+  /** D210 · و: the sheet of each step by node id (who starts it, to whom it hands, where the result goes, how long) — opened in place under the step */
+  sheet: Record<string, StepSheetInfo>;
+  /** D210 · و: the line under the name: who runs it, where it works, and its last run */
+  meta: { assignee: string | null; place: string | null; last: { state: WordState; at: string } | null };
 }
 
 const dayWords = (iso: string) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", weekday: "short", day: "numeric", month: "short" }).format(new Date(iso));
@@ -147,6 +151,8 @@ export function TaskPage(p: TaskPageProps) {
     }
   }, [steps, base, p.graph, p.executor]);
   const dirty = editable && isChanged(graphDiff(p.graph, next));
+  // D209 · أ + د: what is missing, from the drawing as it is NOW (an edit that is not saved yet counts): an empty word, nobody to carry a step out, a doer cut off from its system. A recipe is the site's own fixed steps.
+  const gaps = useMemo(() => (p.recipe ? [] : taskGaps(next, gapCtxOf(catalog, p.jobDoer, METRIC_LABELS))), [next, catalog, p.jobDoer, p.recipe]);
 
   if (!task || !x || !trig) return <Frame>{null}</Frame>;
 
@@ -249,8 +255,10 @@ export function TaskPage(p: TaskPageProps) {
   const live = x.state === "run" || x.state === "approval" || x.state === "stuck" || x.state === "queued";
   const claudeTook = x.claudeHandoff;
 
+  // D209 · أ: the word that is still empty is red (and the line under the step says which: «ناقص: …»)
+  const emptyAt = (i: number, key: string, otherwise: boolean): boolean => gaps.some((g) => g.n === i + 1 && g.kind === "slot" && g.slots?.includes(otherwise ? "otherwise" : key));
   const chipEl = (i: number, spec: SlotSpec, value: string | null, display: string, otherwise = false) => (
-    <button key={`${i}:${spec.key}`} type="button" className={`chip${popped === `${i}:${spec.key}` ? " pop" : ""}`} aria-label={`${spec.label}: ${display}`} onClick={() => openSlot(i, spec, otherwise ? (steps[i]?.otherwise ?? null) : value, otherwise)}>
+    <button key={`${i}:${spec.key}`} type="button" className={`chip${popped === `${i}:${spec.key}` ? " pop" : ""}${emptyAt(i, spec.key, otherwise) ? " empty" : ""}`} aria-label={`${spec.label}: ${display}`} onClick={() => openSlot(i, spec, otherwise ? (steps[i]?.otherwise ?? null) : value, otherwise)}>
       {display}
     </button>
   );
@@ -306,13 +314,14 @@ export function TaskPage(p: TaskPageProps) {
     const a: Actor | undefined = d?.key ? A[d.key] : undefined;
     const nr = s.nodeId ? p.nodeRun[s.nodeId] : undefined;
     const running = !R && live && nr?.lamp === "run";
-    const res: ResLine[] = R ? (R.res[i] ?? []) : live ? runLines(nr, claudeTook) : [];
-    const bad = !!d && (d.none || !!d.cutFrom);
+    const gapLine = !R ? stepGapLine(gaps, gaps.find((g) => g.n === i + 1)?.id ?? "") : null;
+    const res: ResLine[] = [...(R ? (R.res[i] ?? []) : live ? runLines(nr, claudeTook) : []), ...(gapLine ? [{ tone: "warn" as const, text: gapLine }] : [])];
+    const bad = (!!d && (d.none || !!d.cutFrom)) || gaps.some((g) => g.n === i + 1 && g.kind !== "slot");
     const cls = ["pc", `f-${t.f}`, "hasfig", isSel ? "sel" : "", s.off ? "off" : "", fresh === i ? "snap" : "", running ? "now" : ""].filter(Boolean).join(" ");
     const mood: Mood = bad ? "bad" : nr?.lamp === "run" ? "work" : nr?.lamp === "wait" ? "wait" : "";
     const ownerKey = d?.key === OWNER_KEY;
     return (
-      <div key={`${s.nodeId ?? "n"}-${i}`} ref={(el) => void (els.current[i] = el)} className={cls} data-p={i} onClick={() => !R && editable && setSel(sel === i ? null : i)}>
+      <div key={`${s.nodeId ?? "n"}-${i}`} ref={(el) => void (els.current[i] = el)} className={cls} data-p={i} onClick={() => !R && setSel(sel === i ? null : i)}>
         <span className="pc-ic">
           <AxIcon n={R && !R.busy ? (R.res[i]?.some((l) => l.tone === "warn") ? "warning" : t.ic) : t.ic} on={!!running} />
         </span>
@@ -328,7 +337,8 @@ export function TaskPage(p: TaskPageProps) {
               ))}
             </div>
           ) : null}
-          {isSel ? (
+          {isSel ? <StepSheet info={s.nodeId ? p.sheet[s.nodeId] : undefined} doer={a?.n ?? null} proof={nr?.proof ?? null} unconfirmed={!!nr?.unconfirmed} /> : null}
+          {isSel && editable ? (
             <div className="pc-act" onClick={(e) => e.stopPropagation()}>
               {!ownerKey && a ? (
                 <button type="button" onClick={() => setWhoAt(i)}>
@@ -415,6 +425,7 @@ export function TaskPage(p: TaskPageProps) {
         </span>
         <span>{task.n}</span>
       </button>
+      <span className={`pill ${gaps.length ? "s-wait" : "s-ok"}`}>{readyWords(gaps)}</span>
       <button type="button" className="ib" aria-label="خيارات المهمة" onClick={() => setSheet("menu")}>
         <Icon n="dots-three" />
       </button>
@@ -502,11 +513,13 @@ export function TaskPage(p: TaskPageProps) {
     : [];
   const whoCut = (key: string, kind: "site" | "agent" | "person") => (kind === "agent" && whoStep?.slots?.sys && catalog.reach.some((r) => r.actorKey === key && r.system === whoStep.slots!.sys && r.state === "cut") ? whoStep.slots!.sys! : null);
   const rulesN = p.rules.length;
-  const sepRuns = p.runs.length ? p.runs : [];
 
   return (
     <Frame top={top} dock={dock}>
       <div className="pg bld">
+        <p className="tk-meta" aria-label="عن المهمة">
+          {[x.trigText, p.meta.assignee, p.meta.place, p.meta.last ? `آخر تشغيل: ${STATE_WORDS[p.meta.last.state].word} ${dayWords(p.meta.last.at)}` : "ما اشتغلت لسا"].filter(Boolean).join(" · ")}
+        </p>
         {hint && !R && editable ? (
           <div className="hint">
             <span>
@@ -566,52 +579,6 @@ export function TaskPage(p: TaskPageProps) {
             {rulesN} قاعدة بتنطبق على هالمهمة
           </button>
         ) : null}
-
-        <div className="sep">آخر التشغيلات</div>
-        {p.live ? (
-          <div className="note">
-            <b>{STATE_WORDS[p.live.state].word}</b> — {p.live.sentence}
-            <div className="askrow">
-              {p.live.actions.map((a) =>
-                a.key === "open" ? (
-                  <Link key={a.key} href={`/tasks/${encodeURIComponent(p.jobKey)}/runs/${encodeURIComponent(p.live!.id)}`} className="mini">
-                    {a.label}
-                  </Link>
-                ) : p.canControl && a.key !== "run_now" ? (
-                  <button key={a.key} type="button" className={`mini${a.variant === "primary" ? " ok" : ""}`} onClick={async () => { const r = await runAction(p.jobKey, p.live!.id, a.key as "retry" | "skip" | "cancel" | "close" | "dismiss"); toast(r.message); if (r.refresh) router.refresh(); }}>
-                    {a.label}
-                  </button>
-                ) : null,
-              )}
-            </div>
-          </div>
-        ) : null}
-        {sepRuns.length ? (
-          <div className="opts tk-runs">
-            {sepRuns.map((r) => (
-              <Link key={r.id} href={r.href} className="opt">
-                <span className="oi">
-                  <Icon n={r.state === "done" ? "check-circle" : r.state === "run" ? "play-circle" : r.state === "fail" || r.state === "lost" || r.state === "stuck" ? "warning" : "clock"} />
-                </span>
-                <span>
-                  {STATE_WORDS[r.state].word}
-                  <small>
-                    {dayWords(r.startedAt)} · {timeOf(r.startedAt)}
-                    {r.duration ? ` · ${r.duration}` : ""}
-                  </small>
-                  {r.line ? <small>{r.line}</small> : null}
-                  <Mini ps={task.p} T={T} />
-                </span>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="note">ما اشتغلت لسا. أول ما تشتغل بتظهر تشغيلاتها هون.</p>
-        )}
-        <Link href={`/tasks/results?job=${encodeURIComponent(p.jobKey)}`} className="lnk">
-          <Icon n="receipt" />
-          كل التشغيلات والنتائج
-        </Link>
       </div>
 
       <SlotSheet target={slot} def={def} slots={slot ? (steps[slot.at]?.slots ?? {}) : {}} catalog={catalog} A={A} onClose={() => setSlot(null)} onSet={applySlot} alt={slotAlt} extraOptions={slot?.spec.key === "else" ? [{ value: "end", label: "النهاية (بتخلص المهمة)" }, ...steps.map((_, j) => ({ value: String(j), label: `الخطوة ${j + 1}` })).filter((_, j) => j > (slot?.at ?? 0) + 1)] : undefined} />
@@ -669,5 +636,92 @@ export function TaskPage(p: TaskPageProps) {
         }}
       />
     </Frame>
+  );
+}
+
+/** D210 · و: one step on its own sheet, opened in place under its sentence — who carries it out, who starts it, to whom it hands, where the result is written, how long (expected · real), the proof of the run that is going. «—» for what nobody wrote. */
+function StepSheet({ info, doer, proof, unconfirmed }: { info: StepSheetInfo | undefined; doer: string | null; proof: string | null; unconfirmed: boolean }) {
+  const mins = (v: number | null) => (v === null ? "—" : `${Number.isInteger(v) ? v : v.toFixed(1)} دقيقة`);
+  const rows: [string, string][] = [
+    ["مين بينفّذها", doer ?? "—"],
+    ["مين بيبلّشها", info?.by ?? "—"],
+    ["لمين بتسلّم", info?.to ?? "—"],
+    ["وين بتكتب النتيجة", info?.result ?? "—"],
+    ["المدة المتوقعة", mins(info?.expectedMin ?? null)],
+    ["الفعلي", mins(info?.actualMin ?? null)],
+    ["الدليل", unconfirmed ? "ما وصل تأكيد" : proof?.trim() || "—"],
+  ];
+  return (
+    <div className="pc-sheet" onClick={(e) => e.stopPropagation()}>
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {info?.gap ? <p className="warnr">{info.gap}</p> : null}
+    </div>
+  );
+}
+
+/** D210 · و: «آخر التشغيلات» — folded (a fold is closed when nothing is going on, open while a run needs the owner); the run that is going with its buttons, the last runs each a link to its page, and the link to all of them. */
+export function TaskRuns({ jobKey, runs, live, canControl, ps, T }: { jobKey: string; runs: JobRunLineData[]; live: { id: string; state: WordState; sentence: string; actions: CardAction[] } | null; canControl: boolean; ps: TasksMapped["tasks"][number]["p"]; T: TasksMapped["T"] }) {
+  const router = useRouter();
+  const toast = useLegoToast();
+  return (
+    <div className="pg bld tk-runs-pg">
+      <details className="tk-fold" open={!!live}>
+        <summary>
+          آخر التشغيلات
+          <small>{live ? STATE_WORDS[live.state].word : runs.length ? `${runs.length} تشغيلات` : "ما اشتغلت لسا"}</small>
+        </summary>
+        {live ? (
+          <div className="note">
+            <b>{STATE_WORDS[live.state].word}</b> — {live.sentence}
+            <div className="askrow">
+              {live.actions.map((a) =>
+                a.key === "open" ? (
+                  <Link key={a.key} href={`/tasks/${encodeURIComponent(jobKey)}/runs/${encodeURIComponent(live.id)}`} className="mini">
+                    {a.label}
+                  </Link>
+                ) : canControl && a.key !== "run_now" ? (
+                  <button key={a.key} type="button" className={`mini${a.variant === "primary" ? " ok" : ""}`} onClick={async () => { const r = await runAction(jobKey, live.id, a.key as "retry" | "skip" | "cancel" | "close" | "dismiss"); toast(r.message); if (r.refresh) router.refresh(); }}>
+                    {a.label}
+                  </button>
+                ) : null,
+              )}
+            </div>
+          </div>
+        ) : null}
+        {runs.length ? (
+          <div className="opts tk-runs">
+            {runs.map((r) => (
+              <Link key={r.id} href={r.href} className="opt">
+                <span className="oi">
+                  <Icon n={r.state === "done" ? "check-circle" : r.state === "run" ? "play-circle" : r.state === "fail" || r.state === "lost" || r.state === "stuck" ? "warning" : "clock"} />
+                </span>
+                <span>
+                  {STATE_WORDS[r.state].word}
+                  <small>
+                    {dayWords(r.startedAt)} · {timeOf(r.startedAt)}
+                    {r.duration ? ` · ${r.duration}` : ""}
+                  </small>
+                  {r.line ? <small>{r.line}</small> : null}
+                  <Mini ps={ps} T={T} />
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="note">ما اشتغلت لسا. أول ما تشتغل بتظهر تشغيلاتها هون.</p>
+        )}
+        <Link href={`/tasks/results?job=${encodeURIComponent(jobKey)}`} className="lnk">
+          <Icon n="receipt" />
+          كل التشغيلات والنتائج
+        </Link>
+      </details>
+    </div>
   );
 }

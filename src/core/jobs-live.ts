@@ -4,7 +4,7 @@
  * thing everywhere.
  */
 import { actorOwnsAssignee } from "./handoff";
-import { runLamp, runSentence, runSteps, stepLamp, type Lamp } from "./run-state";
+import { runLamp, runSentence, runSteps, stepLamp, isUnconfirmed, type Lamp } from "./run-state";
 import type { NodeStates, WfGraph } from "./workflow";
 
 /** An agent that spoke within this many minutes is «صاحي»; later it is «ساكت». */
@@ -62,6 +62,8 @@ export interface LiveStep {
   endedAt: string | null;
   error: string | null;
   inferred: boolean;
+  /** D209 · ج: done with nothing to show for it (or only guessed): grey, «ما وصل تأكيد» */
+  unconfirmed?: boolean;
 }
 export interface LiveRunOut {
   id: string;
@@ -125,7 +127,7 @@ export function buildLive(input: { actors: LiveActor[]; jobs: LiveJob[]; runs: L
       sentence,
       steps: runSteps(graph).map((n, i) => {
         const s = states[n.id];
-        return { id: n.id, n: i + 1, no: job.number === null ? null : `${job.number}.${i + 1}`, label: n.label, lamp: stepLamp(s), note: s?.note ?? null, startedAt: s?.startedAt ?? null, endedAt: s?.endedAt ?? null, error: s?.error ?? null, inferred: s?.inferred === true };
+        return { id: n.id, n: i + 1, no: job.number === null ? null : `${job.number}.${i + 1}`, label: n.label, lamp: stepLamp(s), note: s?.note ?? null, startedAt: s?.startedAt ?? null, endedAt: s?.endedAt ?? null, error: s?.error ?? null, inferred: s?.inferred === true, unconfirmed: isUnconfirmed(s) };
       }),
     });
   }

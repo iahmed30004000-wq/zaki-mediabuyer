@@ -201,3 +201,27 @@ export function sheetChangedSteps(prev: WfGraph, next: WfGraph): string[] {
 /** The mark in `Workflow.ownerEdited` that says «the owner edited this step's sheet by hand»: a push of the agent's map does not write over it. */
 export const sheetMark = (stepId: string): string => `sheet:${stepId}`;
 export const sheetMarkedSteps = (ownerEdited: readonly string[]): Set<string> => new Set(ownerEdited.filter((m) => m.startsWith("sheet:")).map((m) => m.slice(6)));
+
+/** D210 · و: what one step says on its own sheet when it is opened in place — all in words, from the same fields the sheet table showed (so nothing the table said is lost when the table goes). */
+export interface StepSheetInfo {
+  /** who starts it · to whom it hands · where its result is written (words, «—» when nobody wrote it) */
+  by: string;
+  to: string;
+  result: string;
+  /** the missing-topic sentence when the result names a topic the register does not know */
+  gap: string | null;
+  /** the expected minutes written by hand (null: nobody wrote) and the real average from the run log (null: no run yet) */
+  expectedMin: number | null;
+  actualMin: number | null;
+}
+
+/** The sheet of every step by its node id (the start has none). Pure: the names, the register and the actuals come in as data. */
+export function stepSheetInfo(graph: WfGraph, names: Readonly<Record<string, string>>, book: TopicBook | null, actual: { steps: Readonly<Record<string, { min: number } | undefined>> }): Record<string, StepSheetInfo> {
+  const gapOf = new Map(sheetGaps(graph, book).map((g) => [g.step, g.text]));
+  const out: Record<string, StepSheetInfo> = {};
+  for (const s of sheetSteps(graph)) {
+    if (s.type === "trigger") continue;
+    out[s.id] = { by: whoWords(s.startedBy, names), to: whoWords(s.handoffTo, names), result: resultWords(s.resultTo), gap: gapOf.get(s.id) ?? null, expectedMin: s.expectedMin, actualMin: actual.steps[s.id]?.min ?? null };
+  }
+  return out;
+}

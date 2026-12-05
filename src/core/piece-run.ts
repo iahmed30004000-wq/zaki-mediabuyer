@@ -74,7 +74,7 @@ export function planPiece(node: Pick<WfNode, "type" | "piece" | "slots" | "execu
   if (!node.piece || !isPieceKey(node.piece)) return null;
   const def = pieceDef(node.piece)!;
   const chosen: Doer | null = node.executor === "agent" && node.assignee ? { key: node.assignee, kind: "agent" } : node.executor === "person" && node.assignee ? { key: node.assignee, kind: "person" } : node.executor === "system" && node.assignee === "site" ? { key: "site", kind: "site" } : null;
-  const pick = chosen ? { doer: chosen } : opts.doers ? bestActor({ key: node.piece, slots: node.slots }, opts.doers, null) : { doer: null as Doer | null };
+  const pick = chosen ? { doer: chosen } : opts.doers ? bestActor({ key: node.piece, slots: node.slots }, { ...opts.doers, jobAssignee: opts.jobAssignee ?? null }, null) : { doer: null as Doer | null };
   const doer = pick.doer;
   const jobDoer = queueAssignee(opts.jobAssignee);
   if (!doer) return { mode: "handoff", assignee: jobDoer, doer: null, reason: "ما لقينا مين بينفّذها — بتروح للمسؤول عن المهمة" };

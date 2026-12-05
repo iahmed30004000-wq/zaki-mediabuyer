@@ -7,6 +7,7 @@
  * yesterday's as the UTC clock would say), and a spend row to its own date (InsightDaily keeps the plain date). Spend is the best level there is for that day: the account's own
  * total if it was pushed, else the ads, else the ad sets, else the campaigns — so a partial push still adds up.
  */
+import { memo } from "@/server/memo";
 import { cache } from "react";
 import { mergeMissing, missingRateText } from "@/core/currency";
 import { campaignMarket, marketName, splitKey } from "@/core/markets";
@@ -14,7 +15,7 @@ import { ammanKey, keyMs } from "@/core/dates";
 import { dayBounds } from "@/core/day";
 import { lastNight } from "@/core/mode";
 import { readRules, type CampaignRules } from "@/core/rules-v2";
-import { averageDays, buildAlerts, costPerOrder, isTestStage, testShare, type DayNumbers, type TodayAlert } from "@/core/today";
+import { averageDays, buildAlerts, costPerOrder, isMessageCampaign, isTestStage, messageOrdersNotice, testShare, type DayNumbers, type TodayAlert } from "@/core/today";
 import { nameOf, productLabels } from "@/core/product-name";
 import { targetsOf } from "@/lib/mock/data";
 import { toProduct } from "@/lib/source";
@@ -77,6 +78,17 @@ const DEMO: TodayView = {
   name: null,
 };
 
+/** What the jobs raised on their own (the real alerts table): read on every request, never kept — the owner's «قريت» must show at once. */
+export async function storedAlerts(now: Date): Promise<TodayAlert[]> {
+  const stored = await db.alert.findMany({ where: { readAt: null, tone: { in: ["danger", "warn"] }, createdAt: { gte: new Date(now.getTime() - DAY) } }, orderBy: { createdAt: "desc" }, take: 5 });
+  return stored.map((a) => ({ key: `stored:${a.id}`, tone: a.tone === "danger" ? ("danger" as const) : ("warn" as const), text: a.text, href: a.href ?? "/ads", kind: a.kind }));
+}
+
+/** D215: the alerts the CODE computes from the spend, the orders, the stock and the rules (what the worker keeps in the daily summary) — without the stored ones. */
+export async function computedAlerts(now = new Date()): Promise<TodayAlert[]> {
+  return (await loadTodayRaw(now)).alerts.filter((a) => !a.key.startsWith("stored:"));
+}
+
 async function loadTodayRaw(now = new Date()): Promise<TodayView> {
   if (isDemo(process.env)) return DEMO;
 
@@ -89,13 +101,18 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
   const ordersFrom = dayBounds(ammanKey(new Date(start))).from;
   const ordersTo = dayBounds(ammanKey(now)).to;
 
-  const [spendRows, orderRows, econRows, campaigns, adsets, ads, aliasRows, money, markets] = await Promise.all([
-    db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte: new Date(start), lte: new Date(d0) } }, _sum: { spend: true } }),
-    db.attributedOrder.findMany({ where: { createdAtOms: { gte: ordersFrom, lt: ordersTo }, isFake: false }, select: { createdAtOms: true, productCode: true, campaignId: true, market: true } }),
+  // D207: the big reads (a week of spend, its orders, the whole ad tree) are kept 30 s between pages (src/server/memo.ts: «numbers:» is dropped by any local save); this function only reads them
+  const [[spendRows, orderRows, campaigns, adsets, ads], econRows, aliasRows, money, markets] = await Promise.all([
+    memo(`numbers:today:${d0}:${ordersFrom.getTime()}`, 30_000, () =>
+      Promise.all([
+        db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte: new Date(start), lte: new Date(d0) } }, _sum: { spend: true } }),
+        db.attributedOrder.findMany({ where: { createdAtOms: { gte: ordersFrom, lt: ordersTo }, isFake: false }, select: { createdAtOms: true, productCode: true, campaignId: true, market: true } }),
+        db.campaign.findMany({ select: { metaId: true, name: true, stage: true, productCode: true, parsedMarket: true, parsedObjective: true, account: { select: { market: true } } } }),
+        db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
+        db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),
+      ]),
+    ),
     db.productEconomics.findMany(),
-    db.campaign.findMany({ select: { metaId: true, name: true, stage: true, productCode: true, parsedMarket: true, account: { select: { market: true } } } }),
-    db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
-    db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),
     db.productAlias.findMany({ select: { productCode: true, alias: true } }),
     spendConverter(),
     loadProductMarkets(),
@@ -184,7 +201,10 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
   }
   const attributed = ordersOfCampaign.size > 0; // without any order tied to a campaign, «no orders» would be a guess
   const zeroLine = rules.ad.spendZeroSales;
-  const zeroOrders = attributed && zeroLine !== null ? [...spendOfCampaign].filter(([id, spend]) => !holed.has(id) && spend * (1 + fx) >= zeroLine && !ordersOfCampaign.get(id)).map(([id, spend]) => ({ name: campaign.get(id)?.name ?? id, spend: spend * (1 + fx) })) : [];
+  // D199: a message campaign's orders are not tied to it by the OMS (they come from the replies system's analytics), so «no order» says nothing about it: it is counted apart and never alerts
+  const spentNoOrder = attributed && zeroLine !== null ? [...spendOfCampaign].filter(([id, spend]) => !holed.has(id) && spend * (1 + fx) >= zeroLine && !ordersOfCampaign.get(id)) : [];
+  const zeroOrders = spentNoOrder.filter(([id]) => !isMessageCampaign(campaign.get(id))).map(([id, spend]) => ({ name: campaign.get(id)?.name ?? id, spend: spend * (1 + fx) }));
+  const messageSpend = [...spendOfCampaign].filter(([id]) => !holed.has(id) && isMessageCampaign(campaign.get(id)) && (spendOfCampaign.get(id) ?? 0) > 0);
 
   const snaps = await db.stockSnapshot.findMany({ orderBy: { at: "desc" }, take: 300 });
   const newest = new Map<string, number>();
@@ -203,11 +223,12 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
     stock: [...newest].map(([code, days]) => ({ code, days })),
     rules,
   });
+  const noMessageOrders = messageOrdersNotice(messageSpend.length);
+  if (noMessageOrders) alerts.push(noMessageOrders);
   const noRate = fxOf(rows);
   if (noRate.length) alerts.unshift({ key: "fx", tone: "warn", text: `${missingRateText(noRate)} — الصرف بهالعملة ما انحسب، والأرقام اللي بتعتمد عليه «—»`, href: "/settings/rules#currency" });
   // what the jobs raised on their own (the real alerts table — it used to be shown nowhere)
-  const stored = await db.alert.findMany({ where: { readAt: null, tone: { in: ["danger", "warn"] }, createdAt: { gte: new Date(now.getTime() - DAY) } }, orderBy: { createdAt: "desc" }, take: 5 });
-  for (const a of stored) alerts.push({ key: `stored:${a.id}`, tone: a.tone === "danger" ? "danger" : "warn", text: a.text, href: a.href ?? "/ads" });
+  alerts.push(...(await storedAlerts(now)));
 
   const [approvals, stalledRuns, stalledTasks, tasks, mode] = await Promise.all([
     listApprovals({ status: ["pending", "postponed"] }, now),

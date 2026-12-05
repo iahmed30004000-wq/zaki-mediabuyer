@@ -15,6 +15,7 @@ import { computeTruth } from "@/core/economics";
 import { BASE_CURRENCY, normalizeCurrency, rateTable, sumUsd, toUsd, type RateTable } from "@/core/currency";
 import { campaignMarket, catalogueConflicts, isMarket, orderConflicts, splitKey, type ProductConflict } from "@/core/markets";
 import { encodeGap } from "@/core/truth-money";
+import { productFromNames } from "@/core/naming";
 import { loadProductMarkets, loadRates, objectCurrencies, spendConverter } from "@/server/money";
 import { setSetting } from "@/server/settings";
 import { courierFields, readCatalogue, readOrders, safeAttributedOrder, type OmsOptions, type OmsOrder, type OmsProduct } from "@/adapters/oms";
@@ -198,6 +199,15 @@ export async function rebuildTruth(now = new Date()) {
   return { days: days.length, truthRows };
 }
 
+/** D198: how far back the one-time rebuild of the truth reaches (the days the numbers' screens still read) */
+export const TRUTH_REBUILD_DAYS = 62;
+
+/** The truth of the last `days` days up to today, worked out again from what is stored now — for days whose spend came in after their truth was computed. */
+export async function rebuildLastDays(now = new Date(), days = TRUTH_REBUILD_DAYS) {
+  const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+  return computeTruthDays(new Date(today.getTime() - days * DAY), today, now);
+}
+
 /** Keeps the list of codes that say two different things, and raises one alert the first time each is seen. Returns how many of THIS pull's codes have one. */
 async function recordConflicts(clashes: ProductConflict[], codes: string[]): Promise<number> {
   if (!codes.length) return 0;
@@ -225,7 +235,10 @@ export async function computeTruthDays(from: Date, to: Date, now = new Date()) {
   const overhead = new Decimal(String(await getSetting("economics.overhead_factor")));
   const products = new Map((await db.productEconomics.findMany()).map((p) => [p.productCode, p]));
   const ads = await db.ad.findMany({ include: { adSet: { include: { campaign: { include: { account: true } } } } } });
-  const productOfAd = new Map(ads.map((a) => [a.metaId, a.adSet.campaign.productCode]));
+  // D198: a campaign with no product of its own takes it from the names under it (its ad set's, its ad's) through the aliases — the same rule the sync writes down, so a day recomputed before the sync's link still places the spend
+  const aliasRows = await db.productAlias.findMany();
+  const aliasList = [...products.values()].map((p) => ({ code: p.productCode, name: p.name, aliases: aliasRows.filter((r) => r.productCode === p.productCode).map((r) => r.alias) }));
+  const productOfAd = new Map(ads.map((a) => [a.metaId, a.adSet.campaign.productCode ?? productFromNames([a.adSet.campaign.name, a.adSet.name, a.name], aliasList)?.code ?? null]));
   const marketOfAd = new Map(ads.map((a) => [a.metaId, campaignMarket(a.adSet.campaign.parsedMarket, a.adSet.campaign.account?.market)]));
   const money = await spendConverter();
   const markets = await loadProductMarkets();

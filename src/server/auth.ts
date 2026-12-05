@@ -2,6 +2,8 @@
  * Who is calling, and may they? Every API route that changes something calls `requireCapability`, and every change
  * it makes goes through `audit()` (spec 13.7).
  */
+import { markPage } from "./timing";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
@@ -25,7 +27,10 @@ export class HttpError extends Error {
   }
 }
 
-export async function currentCaller(): Promise<Caller | null> {
+/** D201: who is calling is worked out once per request (the layout, the page and its parts each asked: 3–6 reads of `User` and the session on every page). A sign-in or sign-out is a request of its own. */
+export const currentCaller = cache(callerOfRequest);
+
+async function callerOfRequest(): Promise<Caller | null> {
   await primeDemo(); // every page and route asks who is calling first: the owner's «وضع التجربة» switch is read here (production only)
   if (!authRequired()) return { id: "demo-owner", role: "OWNER", demo: true };
   const s = await readSession((await cookies()).get(SESSION_COOKIE)?.value);
@@ -48,6 +53,7 @@ export async function requireCapability(capability: Capability): Promise<Caller>
  * or by the table of places (`canOpenPath`, which the middleware's x-pathname header feeds) — → the page it starts on. `requirePage()` with no capability only needs a person signed in.
  */
 export async function requirePage(capability?: Capability | readonly Capability[]): Promise<Caller> {
+  markPage(); // D205: the page's part of the Server-Timing header starts here
   const me = await currentCaller();
   if (!me) redirect("/login");
   const any = capability === undefined ? [] : Array.isArray(capability) ? capability : [capability as Capability];
