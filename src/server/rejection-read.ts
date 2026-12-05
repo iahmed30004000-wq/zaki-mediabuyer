@@ -5,6 +5,7 @@
 import { addDays, ammanKey } from "@/core/dates";
 import { REASON_AR, REJECTION_SOURCES, SOURCE_AR, rulesFrom, type RejectionSource } from "@/core/rejection";
 import { loadNumbers } from "@/lib/numbers-view";
+import { db } from "./db";
 import { getSetting } from "./settings";
 
 export interface RejectionView {
@@ -28,4 +29,14 @@ export async function loadRejectionView(now = new Date()): Promise<RejectionView
     total: split(numbers.totals.current),
     per_product: numbers.products.filter((p) => REJECTION_SOURCES.some((s) => (split(p.current)[s] ?? 0) > 0)).map((p) => ({ code: p.code, name: p.name, market: p.market ?? null, refused: split(p.current) })),
   };
+}
+
+/** D220: the reason codes the OMS really sent in the last two months (refusal and return), so a code the table does not know can be seen and classified by the owner. Codes only. */
+export async function seenReasonCodes(now = new Date()): Promise<string[]> {
+  const since = new Date(now.getTime() - 62 * 86_400_000);
+  const [a, b] = await Promise.all([
+    db.attributedOrder.groupBy({ by: ["rejectionReason"], where: { rejectionReason: { not: null }, createdAtOms: { gte: since } } }),
+    db.attributedOrder.groupBy({ by: ["returnReason"], where: { returnReason: { not: null }, createdAtOms: { gte: since } } }),
+  ]);
+  return [...new Set([...a.map((r) => r.rejectionReason), ...b.map((r) => r.returnReason)].filter((c): c is string => !!c))].sort();
 }

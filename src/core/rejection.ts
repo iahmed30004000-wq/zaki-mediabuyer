@@ -34,6 +34,11 @@ export const DEFAULT_REJECTION_RULES: Record<string, RejectionSource> = {
   PRICE_TOO_HIGH: "offer",
   NO_ANSWER: "offer",
   WINBACK_NO_ANSWER: "offer",
+  // D220: reasons the OMS really holds that the first list did not know
+  FOUND_CHEAPER_ELSEWHERE: "offer",
+  NO_ANSWER_3_ATTEMPTS: "offer",
+  NO_ANSWER_5_ATTEMPTS: "offer",
+  MODERATOR_DATA_ERROR: "offer",
   OUT_OF_SERVICE_AREA: "shipping",
   OUT_OF_STOCK: "shipping",
   FAILED_DELIVERY: "shipping",
@@ -41,6 +46,11 @@ export const DEFAULT_REJECTION_RULES: Record<string, RejectionSource> = {
   CANCELLED: "unspecified",
   OTHER: "unspecified",
   UNKNOWN: "unspecified",
+  // the OMS's return reasons: listed so the owner can classify them (they start in «غير محدد», as any code the table does not know)
+  CUSTOMER_REFUSED: "unspecified",
+  DAMAGED_PRODUCT: "unspecified",
+  WRONG_PRODUCT: "unspecified",
+  CUSTOMER_REQUEST: "unspecified",
 };
 
 /** the words of each code (a code the site has no words for is shown as the owner's table spells it) */
@@ -60,6 +70,14 @@ export const REASON_AR: Record<string, string> = {
   CANCELLED: "ملغي",
   OTHER: "سبب آخر",
   UNKNOWN: "بلا سبب مسجّل",
+  FOUND_CHEAPER_ELSEWHERE: "لقى أرخص بمكان تاني",
+  NO_ANSWER_3_ATTEMPTS: "ما ردّ بعد 3 محاولات",
+  NO_ANSWER_5_ATTEMPTS: "ما ردّ بعد 5 محاولات",
+  MODERATOR_DATA_ERROR: "غلط ببيانات الطلب من الموظف",
+  CUSTOMER_REFUSED: "الزبون رفض الاستلام",
+  DAMAGED_PRODUCT: "المنتج تالف",
+  WRONG_PRODUCT: "منتج غلط",
+  CUSTOMER_REQUEST: "بطلب الزبون",
 };
 
 /** the order of the codes on the settings screen */
@@ -67,11 +85,14 @@ export const REASON_ORDER = Object.keys(DEFAULT_REJECTION_RULES);
 
 export const reasonWords = (code: string): string => REASON_AR[code] ?? code;
 
-/** A code the way the OMS spells it: upper-case letters and underscores, 2–40 characters. Anything else (free text, a sentence, a number) is NOT a code and is never kept. */
-export const REASON_CODE_RE = /^[A-Z][A-Z_]{1,39}$/;
+/**
+ * A code the way the OMS spells it (its own pattern is `^[A-Z][A-Z0-9_]{0,63}$`: the list is NOT closed — `NO_ANSWER_3_ATTEMPTS` has a digit): upper-case letters, digits and underscores, starting with a letter, 2–64 characters.
+ * A run of five digits or more is a number, not a code, so it is never kept.
+ */
+export const REASON_CODE_RE = /^(?!.*[0-9]{5})[A-Z][A-Z0-9_]{1,63}$/;
 
-/** What may be read as a code before it is upper-cased: letters and underscores only — a space or a digit means it is a sentence or a number, never a code. */
-const CODE_SHAPE = /^[A-Za-z][A-Za-z_]{1,39}$/;
+/** What may be read as a code before it is upper-cased: letters, digits and underscores, starting with a letter — a space means it is a sentence, and a number starts with a digit. */
+const CODE_SHAPE = /^[A-Za-z][A-Za-z0-9_]{1,63}$/;
 
 /** What the pull keeps of a reason: the code, normalised, or null. Never a free text. */
 export function cleanReasonCode(v: unknown): string | null {

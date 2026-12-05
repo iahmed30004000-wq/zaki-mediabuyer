@@ -36,6 +36,7 @@ import { CountryStrip } from "@/components/tasks/country-strip";
 import { GeneralRulesFold } from "@/components/settings/general-rules-fold";
 import { renderRule } from "@/core/sentence-rules";
 import { selectedCountry } from "@/server/country";
+import { seenReasonCodes } from "@/server/rejection-read";
 
 export const metadata = { title: "القواعد" };
 export const dynamic = "force-dynamic";
@@ -186,7 +187,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
       </RuleCard>
 
       <RuleCard id="rejection" title="أسباب الرفض" summary="كل سبب رفض بيروح لمصدره: الإعلان · العرض والتأكيد · الشحن · غير محدد">
-        <RejectionRulesEditor rules={demo ? rulesFrom(null) : rulesFrom(await getSetting("rejection.rules"))} readOnly={demo || !owner} />
+        <RejectionRulesEditor rules={demo ? rulesFrom(null) : rulesFrom(await getSetting("rejection.rules"))} readOnly={demo || !owner} seen={demo ? [] : await seenReasonCodes().catch(() => [])} />
       </RuleCard>
 
       <RuleCard id="orders" title="الأوامر السارية" summary={`${active.filter((o) => o.status === "active").length} فعّال · ${ended.length} بالأرشيف`}>
