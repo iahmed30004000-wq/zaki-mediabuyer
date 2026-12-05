@@ -34,6 +34,8 @@ export interface CardExtra {
   on: boolean;
   /** the job is made of a recipe (the site's own; its steps are fixed) */
   recipe: boolean;
+  /** D209 · أ: how many steps of the task have something missing (an empty word, nobody to carry it out, a doer cut off from its system) — 0: the task is ready; the badge «ناقص N» */
+  gaps: number;
   /** the doer who carries most of the pieces out (the first of them on a tie): the lane the task stands in on the «حسب المسؤول» view; null = no piece has a doer */
   doer?: string | null;
 }

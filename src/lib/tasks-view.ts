@@ -11,7 +11,7 @@ import { GENERAL, needsCountry, placementOf, showsIn, type Placement } from "@/c
 import { collapseDayItems, type CollapsedLine } from "@/core/day-collapse";
 import { isDemo, missingGroups, integrationOf } from "@/core/readiness";
 import { assigneeOfExecutor, stepOrder, GraphSchema, SEED_WORKFLOWS, type NodeStates, type WfGraph } from "@/core/workflow";
-import { stepsAreInferred, isLiveRun } from "@/core/run-state";
+import { stepsAreInferred, isLiveRun, isUnconfirmed, stepLamp } from "@/core/run-state";
 import {
   buildAll, buildDayBoard, buildNow, stuckOf, stateOfRun, stepTimeWords, durationWords, runHref, sentenceOf, stripOf, whoOptions, actionsFor,
   type AllGroup, type DayBoardData, type NowData, type NowLine, type StuckData, type ViewJob, type ViewRun, type ViewTask, type Names, type AllKind, type CardAction,
@@ -376,6 +376,8 @@ export interface RunStepView extends StripStep {
   n: number;
   title: string;
   note: string | null;
+  /** D209 · ج: what the agent gave to show the step really happened (a link, a number, a sentence) */
+  proof: string | null;
   time: string | null;
   error: string | null;
   /** the step is in the states of the run but not in the steps of the job any more */
@@ -460,6 +462,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
       n: i + 1,
       title: n.label,
       note: s?.note ?? null,
+      proof: s?.proof ?? null,
       time: stepTimeWords(s?.startedAt, s?.endedAt),
       error: s?.error ?? null,
       removed: false,
@@ -472,7 +475,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
   for (const [id, s] of Object.entries(states)) {
     if (known.has(id) || !s) continue;
     extra++;
-    steps.push({ id, n: extra, title: "خطوة انشالت من المهمة", lamp: s.status === "done" ? "done" : s.status === "failed" ? "fail" : s.status === "running" ? "run" : "off", ...(s.inferred ? { inferred: true } : {}), note: s.note ?? null, time: stepTimeWords(s.startedAt, s.endedAt), error: s.error ?? null, removed: true, approvalId: null, needsHelp: false });
+    steps.push({ id, n: extra, title: "خطوة انشالت من المهمة", lamp: stepLamp(s), ...(s.inferred ? { inferred: true } : {}), ...(isUnconfirmed(s) ? { unconfirmed: true } : {}), note: s.note ?? null, proof: s.proof ?? null, time: stepTimeWords(s.startedAt, s.endedAt), error: s.error ?? null, removed: true, approvalId: null, needsHelp: false });
   }
   const metrics = run.metrics && typeof run.metrics === "object" && !Array.isArray(run.metrics) ? (run.metrics as Record<string, unknown>) : null;
   const artifacts = Array.isArray(run.artifacts) ? (run.artifacts as { label?: string; url?: string; text?: string }[]).filter((a) => a?.label).map((a) => ({ label: String(a.label), ...(a.url ? { url: a.url } : {}), ...(a.text ? { text: a.text } : {}) })) : [];

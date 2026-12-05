@@ -93,6 +93,8 @@ export interface NodeState {
   endedAt?: string;
   /** v6: why it failed (≤ 300 characters; the server passes it through the customer-data filter) */
   error?: string;
+  /** D209 · ج: the proof the agent gives that the step really happened — a link, a number or a short sentence (≤ 300; through the customer-data filter). A step is green only with a proof or a note */
+  proof?: string;
   /** v6: which try this is (a retry from the owner's button, or the agent running the step again, makes it 2, 3…) */
   attempt?: number;
   /** v6: the site guessed this from the status of the run — the agent did not send it */
@@ -123,7 +125,7 @@ const ENDED: readonly NodeStatus[] = ["done", "failed", "skipped"];
  * `startedAt` (a step that goes on, or waits and goes on, keeps it); done · failed · skipped write `endedAt` and keep `startedAt`; running a
  * step that had ended is a new try (`attempt` + 1, the old end and error are gone).
  */
-export function mergeNodeStates(prev: NodeStates, updates: { id: string; status: NodeStatus; note?: string; error?: string }[], at: string, known?: Set<string>): NodeStates {
+export function mergeNodeStates(prev: NodeStates, updates: { id: string; status: NodeStatus; note?: string; error?: string; proof?: string }[], at: string, known?: Set<string>): NodeStates {
   const next: NodeStates = { ...prev };
   for (const u of updates) {
     if (known && !known.has(u.id)) continue;
@@ -138,6 +140,8 @@ export function mergeNodeStates(prev: NodeStates, updates: { id: string; status:
       ...(startedAt ? { startedAt } : {}),
       ...(ENDED.includes(u.status) ? { endedAt: at } : {}),
       ...(u.error ? { error: u.error.slice(0, 300) } : {}),
+      // the proof stays when the step is reported again without one (a later «done» line does not wipe it)
+      ...((u.proof ?? (u.status === "done" ? was?.proof : undefined)) ? { proof: (u.proof ?? was!.proof!).slice(0, 300) } : {}),
       ...(attempt ? { attempt } : {}),
     };
   }

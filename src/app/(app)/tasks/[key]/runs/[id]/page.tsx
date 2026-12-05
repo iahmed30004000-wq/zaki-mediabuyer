@@ -48,6 +48,8 @@ export default async function TaskRunPage({ params: paramsP }: { params: Promise
       icon,
       lamp: s.lamp,
       ...(s.inferred ? { inferred: true } : {}),
+      ...(s.unconfirmed ? { unconfirmed: true } : {}),
+      proof: s.proof,
       n: s.n,
       title: s.title,
       note: s.note,

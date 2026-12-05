@@ -13,6 +13,8 @@ import { findNameClash } from "@/core/job-map";
 import { HandoffToSchema, MAX_JOB_RULES, MAX_STEP_RULES, ResultToSchema, StartedBySchema, StepMinSchema, sheetGaps, sheetMarkedSteps, sheetRefusal } from "@/core/job-sheet";
 import { missingTopicSentence, nameKey, topicRows } from "@/core/telegram-topics";
 import { mergeBranches, stepNode, withoutOwnerEdited, type BranchIn, type SheetIn } from "@/core/push-jobs";
+import { executorOfAssignee } from "@/core/job-draft";
+import { gapCtxOf, gapSteps, taskGaps } from "@/core/task-gaps";
 import { cutLabel, isPieceKey, pieceContext, renderSentence, validatePiece, type PieceContext } from "@/core/pieces";
 import { GraphSchema, type WfGraph, type WfNode } from "@/core/workflow";
 import { ensureLayout } from "@/core/workflow-edit";
@@ -129,8 +131,10 @@ export interface PushJobResult {
   wrote?: string[];
   /** a field of the job that was refused, and why (the rest of the job still landed) */
   rejected?: { field: string; error: string }[];
-  /** what the sheet cannot say yet («ناقص: توبيك …») — the push wrote it all the same */
+  /** what the sheet cannot say yet («ناقص: توبيك …») and (D209) what a step lacks — an empty word, nobody to carry it out, a doer cut off from its system («الخطوة 2: ناقص: الصفحة») — the push wrote it all the same */
   gaps?: string[];
+  /** D209: how many steps have a gap — the task is not ready until this is 0 (absent: none) */
+  not_ready?: number;
   /** the steps: new ones, back ones, and the sheet fields written per step; `sheet_kept_yours` are steps whose sheet the owner edited by hand (not written) */
   steps?: { added: string[]; revived: string[]; gone: string[]; sheet: { id: string; wrote: string[] }[]; sheet_kept_yours: string[] };
 }
@@ -146,9 +150,9 @@ const SHEET_KEYS = ["startedBy", "handoffTo", "resultTo", "expectedMin", "rules"
 const texts = (j: JobInT) => [j.name, j.schedule_text, j.runs_from, j.origin, j.description, j.note, j.advice_text, ...(j.touches ?? []), ...(j.talks_to ?? []), ...(j.branches ?? []).flatMap((b) => [b.label, b.desc, b.otherwise, ...Object.values(b.slots ?? {}), b.rules, b.result_to?.name, b.result_to?.ref]), j.rules, ...(j.countries ?? []), j.store, ...(j.pages ?? [])];
 
 /** A new job's drawing: the trigger, then its branches in a straight line. */
-function drawing(j: { schedule_text?: string; branches?: BranchIn[] }): WfGraph {
+function drawing(j: { schedule_text?: string; branches?: BranchIn[] }, executor?: WfNode["executor"]): WfGraph {
   const trigger: WfNode = { id: "start", type: "trigger", label: j.schedule_text ?? "بداية", executor: "system", permission: "green" };
-  const steps: WfNode[] = (j.branches ?? []).map((b) => stepNode(b));
+  const steps: WfNode[] = (j.branches ?? []).map((b) => stepNode(b, executor));
   const nodes = [trigger, ...steps];
   return ensureLayout({ nodes, edges: nodes.slice(1).map((n, i) => ({ from: nodes[i]!.id, to: n.id })) });
 }
@@ -286,8 +290,10 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       const keepSheet = sheetMarkedSteps(mine);
       const baseParsed = existing ? GraphSchema.safeParse(existing.graph) : null;
       const baseGraph = baseParsed?.success ? (baseParsed.data as WfGraph) : null;
-      const merged = existing && baseGraph && branches.length ? mergeBranches(baseGraph, branches, { keepSheet }) : null;
-      const newGraph = existing ? null : drawing({ schedule_text: j.schedule_text, branches });
+      // D209 · ب: a step the agent lists without saying who carries it out is carried out by whoever the TASK is for (it was always «Claude» here)
+      const stepExecutor = executorOfAssignee(existing?.assigneeKey ?? carrier, "agent");
+      const merged = existing && baseGraph && branches.length ? mergeBranches(baseGraph, branches, { keepSheet, executor: stepExecutor }) : null;
+      const newGraph = existing ? null : drawing({ schedule_text: j.schedule_text, branches }, stepExecutor);
       const finalGraph = existing ? (merged?.graph ?? baseGraph) : newGraph;
       const touched = new Set(branches.map((b) => b.id));
       if (finalGraph && branches.some((b) => b.sheet)) {
@@ -295,7 +301,10 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         const bad = sheetRefusal({ nodes: finalGraph.nodes.filter((n) => touched.has(n.id)), edges: [] }, knownActors);
         if (bad) throw new RunRefused(bad);
       }
-      const gaps = finalGraph && (finalGraph.nodes.some((n) => n.resultTo?.kind === "telegram_topic")) ? sheetGaps(finalGraph, await loadBook()).map((g) => g.text) : [];
+      const sheetGapTexts = finalGraph && (finalGraph.nodes.some((n) => n.resultTo?.kind === "telegram_topic")) ? sheetGaps(finalGraph, await loadBook()).map((g) => g.text) : [];
+      // D209 · أ/د: the guard of what is missing — the same function the task page uses. The push still lands (the agent keeps writing); the answer says what is not ready, step by step
+      const stepGaps = finalGraph && branches.length ? taskGaps(finalGraph, gapCtxOf(finalGraph.nodes.some((n) => n.piece) ? await loadCatalog() : { systems: [], actors: [], reach: [] }, existing?.assigneeKey ?? carrier)) : [];
+      const gaps = [...sheetGapTexts, ...stepGaps.map((g) => `الخطوة ${g.n}: ${g.text}`)];
       const stepsReport = {
         added: merged?.added ?? (newGraph ? branches.map((b) => b.id) : []),
         revived: merged?.revived ?? [],
@@ -303,7 +312,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         sheet: merged?.sheet ?? (newGraph ? newGraph.nodes.filter((n) => touched.has(n.id)).map((n) => ({ id: n.id, wrote: SHEET_KEYS.filter((k) => n[k] !== undefined) as string[] })).filter((x) => x.wrote.length) : []),
         sheet_kept_yours: merged?.sheetKept ?? [],
       };
-      const sheetReport = { ...(rejected.length ? { rejected } : {}), ...(gaps.length ? { gaps } : {}), ...(branches.length ? { steps: stepsReport } : {}) };
+      const sheetReport = { ...(rejected.length ? { rejected } : {}), ...(gaps.length ? { gaps } : {}), ...(stepGaps.length ? { not_ready: gapSteps(stepGaps) } : {}), ...(branches.length ? { steps: stepsReport } : {}) };
 
       if (input.dry_run) {
         results.push({ key, ok: true, dry_run: true, created: !existing, enabled: existing?.enabled ?? true, wrote, ...redirected, ...(kept.length ? { kept_yours: kept } : {}), ...sheetReport });

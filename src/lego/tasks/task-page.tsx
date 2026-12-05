@@ -8,6 +8,7 @@ import type { CardAction } from "@/core/tasks-view";
 import { STATE_WORDS, type WordState } from "@/core/state-word";
 import type { DoerCtx } from "@/core/doer";
 import { FREE_PIECE, defaultSlots, doerRuleOf, isPieceKey, pieceContext, pieceDef, PIECES, suggestNext, type PieceDef, type SlotSpec } from "@/core/pieces";
+import { gapCtxOf, readyWords, stepGapLine, taskGaps } from "@/core/task-gaps";
 import { MAX_STEPS, VERB_AR, VERB_HINT, draftGraph, duplicateStep, graphToSteps, insertStep, moveStep, nodeToStep, pieceStep, removeStep, setElse, setPiece, setStepOff, setStepText, settleLayout, validateSteps, type DraftStep } from "@/core/job-draft";
 import type { EventSpec } from "@/core/triggers";
 import { stepOrder, type Executor, type WfGraph } from "@/core/workflow";
@@ -147,6 +148,8 @@ export function TaskPage(p: TaskPageProps) {
     }
   }, [steps, base, p.graph, p.executor]);
   const dirty = editable && isChanged(graphDiff(p.graph, next));
+  // D209 · أ + د: what is missing, from the drawing as it is NOW (an edit that is not saved yet counts): an empty word, nobody to carry a step out, a doer cut off from its system. A recipe is the site's own fixed steps.
+  const gaps = useMemo(() => (p.recipe ? [] : taskGaps(next, gapCtxOf(catalog, p.jobDoer, METRIC_LABELS))), [next, catalog, p.jobDoer, p.recipe]);
 
   if (!task || !x || !trig) return <Frame>{null}</Frame>;
 
@@ -249,8 +252,10 @@ export function TaskPage(p: TaskPageProps) {
   const live = x.state === "run" || x.state === "approval" || x.state === "stuck" || x.state === "queued";
   const claudeTook = x.claudeHandoff;
 
+  // D209 · أ: the word that is still empty is red (and the line under the step says which: «ناقص: …»)
+  const emptyAt = (i: number, key: string, otherwise: boolean): boolean => gaps.some((g) => g.n === i + 1 && g.kind === "slot" && g.slots?.includes(otherwise ? "otherwise" : key));
   const chipEl = (i: number, spec: SlotSpec, value: string | null, display: string, otherwise = false) => (
-    <button key={`${i}:${spec.key}`} type="button" className={`chip${popped === `${i}:${spec.key}` ? " pop" : ""}`} aria-label={`${spec.label}: ${display}`} onClick={() => openSlot(i, spec, otherwise ? (steps[i]?.otherwise ?? null) : value, otherwise)}>
+    <button key={`${i}:${spec.key}`} type="button" className={`chip${popped === `${i}:${spec.key}` ? " pop" : ""}${emptyAt(i, spec.key, otherwise) ? " empty" : ""}`} aria-label={`${spec.label}: ${display}`} onClick={() => openSlot(i, spec, otherwise ? (steps[i]?.otherwise ?? null) : value, otherwise)}>
       {display}
     </button>
   );
@@ -306,8 +311,9 @@ export function TaskPage(p: TaskPageProps) {
     const a: Actor | undefined = d?.key ? A[d.key] : undefined;
     const nr = s.nodeId ? p.nodeRun[s.nodeId] : undefined;
     const running = !R && live && nr?.lamp === "run";
-    const res: ResLine[] = R ? (R.res[i] ?? []) : live ? runLines(nr, claudeTook) : [];
-    const bad = !!d && (d.none || !!d.cutFrom);
+    const gapLine = !R ? stepGapLine(gaps, gaps.find((g) => g.n === i + 1)?.id ?? "") : null;
+    const res: ResLine[] = [...(R ? (R.res[i] ?? []) : live ? runLines(nr, claudeTook) : []), ...(gapLine ? [{ tone: "warn" as const, text: gapLine }] : [])];
+    const bad = (!!d && (d.none || !!d.cutFrom)) || gaps.some((g) => g.n === i + 1 && g.kind !== "slot");
     const cls = ["pc", `f-${t.f}`, "hasfig", isSel ? "sel" : "", s.off ? "off" : "", fresh === i ? "snap" : "", running ? "now" : ""].filter(Boolean).join(" ");
     const mood: Mood = bad ? "bad" : nr?.lamp === "run" ? "work" : nr?.lamp === "wait" ? "wait" : "";
     const ownerKey = d?.key === OWNER_KEY;
@@ -415,6 +421,7 @@ export function TaskPage(p: TaskPageProps) {
         </span>
         <span>{task.n}</span>
       </button>
+      <span className={`pill ${gaps.length ? "s-wait" : "s-ok"}`}>{readyWords(gaps)}</span>
       <button type="button" className="ib" aria-label="خيارات المهمة" onClick={() => setSheet("menu")}>
         <Icon n="dots-three" />
       </button>

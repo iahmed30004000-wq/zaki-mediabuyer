@@ -5,7 +5,7 @@
  */
 import { SHEET_FIELDS, carrySheet, type ResultKind } from "./job-sheet";
 import { isPieceKey, pieceToNode, type Doer, type Slots } from "./pieces";
-import type { WfEdge, WfGraph, WfNode } from "./workflow";
+import type { Executor, WfEdge, WfGraph, WfNode } from "./workflow";
 
 /** The fields of a job the owner can edit by hand — the names of the columns, as `ownerEdited` keeps them. */
 export const OWNER_FIELDS = ["name", "description", "schedule", "scheduleText", "kind", "runsAt", "endsAt", "note", "number", "domain", "rules", "expectedMin", "resultTopic", "countries", "storeKey", "pageKeys"] as const;
@@ -91,17 +91,18 @@ export function withSheetIn(node: WfNode, sheet: SheetIn | undefined): { node: W
 }
 
 /** A step the agent carries out itself — the ones its own list speaks for (a person's step, an n8n call, a gate are not its to drop). */
-const agentStep = (n: WfNode): boolean => n.type === "step" && (n.executor === undefined || n.executor.startsWith("claude"));
+const agentStep = (n: WfNode): boolean => n.type === "step" && (n.executor === undefined || n.executor.startsWith("claude") || n.executor === "hermes" || n.executor === "muse");
 
 /** The node a branch is: a piece of the catalog (its words, its doer, its kind), or the plain step the map always had. */
-export const stepNode = (b: BranchIn): WfNode => withSheetIn(plainStepNode(b), b.sheet).node;
+export const stepNode = (b: BranchIn, executor: Executor = "claude_mcp"): WfNode => withSheetIn(plainStepNode(b, executor), b.sheet).node;
 
-const plainStepNode = (b: BranchIn): WfNode => {
+/** D209 · ب: `executor` is the task's own carrier — a step nobody was chosen for is carried out by whoever the task is for (it was always «Claude» here, even for Muse's tasks). */
+const plainStepNode = (b: BranchIn, executor: Executor): WfNode => {
   if (b.piece && isPieceKey(b.piece)) {
     const node = pieceToNode({ key: b.piece, slots: b.slots, otherwise: b.otherwise }, { id: b.id, ...(b.doer ? { doer: b.doer } : {}) });
-    return { ...(node.type === "step" ? { dataSource: "mcp" as const } : {}), ...node, label: b.label, ...(node.executor ? {} : { executor: "claude_mcp" as const }), ...(b.desc ? { desc: b.desc } : {}), ...(b.enabled === false ? { disabled: true } : {}) };
+    return { ...(node.type === "step" ? { dataSource: "mcp" as const } : {}), ...node, label: b.label, ...(node.executor ? {} : { executor }), ...(b.desc ? { desc: b.desc } : {}), ...(b.enabled === false ? { disabled: true } : {}) };
   }
-  return { id: b.id, type: "step", label: b.label, ...(b.desc ? { desc: b.desc } : {}), executor: "claude_mcp", dataSource: "mcp", permission: "green", ...(b.enabled === false ? { disabled: true } : {}) };
+  return { id: b.id, type: "step", label: b.label, ...(b.desc ? { desc: b.desc } : {}), executor, dataSource: "mcp", permission: "green", ...(b.enabled === false ? { disabled: true } : {}) };
 };
 
 export interface BranchMerge {
@@ -122,7 +123,7 @@ export interface BranchMerge {
  * switched off back on; a step the agent's list no longer names (and that it carries out) is switched off and marked; one that comes back is switched on
  * again. A list that is empty says nothing about the steps (it is not «I do nothing»).
  */
-export function mergeBranches(graph: WfGraph, branches: readonly BranchIn[], opts: { /** steps whose sheet the owner edited by hand: a push does not write it */ keepSheet?: ReadonlySet<string> } = {}): BranchMerge {
+export function mergeBranches(graph: WfGraph, branches: readonly BranchIn[], opts: { /** steps whose sheet the owner edited by hand: a push does not write it */ keepSheet?: ReadonlySet<string>; /** the task's own carrier: the executor of a new step nobody was chosen for */ executor?: Executor } = {}): BranchMerge {
   const nodes: WfNode[] = graph.nodes.map((n) => ({ ...n }));
   const edges: WfEdge[] = [...graph.edges];
   const added: string[] = [];
@@ -139,7 +140,7 @@ export function mergeBranches(graph: WfGraph, branches: readonly BranchIn[], opt
       let n = nodes[at]!;
       // a piece: the node is made again from the piece (its place on the board, its switch and its note stay)
       if (b.piece && isPieceKey(b.piece)) {
-        const made = stepNode({ ...b, enabled: undefined });
+        const made = stepNode({ ...b, enabled: undefined }, opts.executor);
         const next: WfNode = carrySheet(n, { ...made, ...(n.x !== undefined ? { x: n.x } : {}), ...(n.y !== undefined ? { y: n.y } : {}), ...(n.disabled ? { disabled: true } : {}), ...(n.desc ? { desc: n.desc } : {}) });
         if (JSON.stringify(next) !== JSON.stringify(n)) {
           nodes[at] = next;
@@ -174,7 +175,7 @@ export function mergeBranches(graph: WfGraph, branches: readonly BranchIn[], opt
       }
     } else {
       const last = nodes[nodes.length - 1];
-      const made = stepNode(b);
+      const made = stepNode(b, opts.executor);
       nodes.push(made);
       if (last) edges.push({ from: last.id, to: b.id });
       added.push(b.id);

@@ -26,6 +26,7 @@ import { bestActor, type DoerActor } from "@/core/doer";
 import { SITE_KEY } from "@/core/job-draft";
 import type { OfficeReach } from "@/core/office";
 import { isPieceKey } from "@/core/pieces";
+import { gapSteps, taskGaps } from "@/core/task-gaps";
 import { isLiveRun } from "@/core/run-state";
 import { buildDayBoard, jobHref, type NowData, type Names, type ViewJob, type ViewRun } from "@/core/tasks-view";
 import { workdayBounds } from "@/core/timeline";
@@ -70,7 +71,7 @@ function doerKey(n: WfNode, ctx: ReturnType<typeof doerCtxOf>, jobAssignee: stri
   const named = n.assignee ? { key: n.assignee, kind: (n.executor === "person" ? "person" : n.assignee === SITE_KEY ? "site" : "agent") as "person" | "site" | "agent" } : null;
   const piece = n.piece && isPieceKey(n.piece) ? n.piece : null;
   if (!piece) return named?.key ?? jobAssignee;
-  const pick = bestActor({ key: piece, slots: n.slots }, ctx, named);
+  const pick = bestActor({ key: piece, slots: n.slots }, { ...ctx, jobAssignee }, named);
   const d = pick.doer ?? named;
   return d ? (d.key === "owner" ? OWNER_KEY : d.key) : null;
 }
@@ -126,6 +127,8 @@ export function mapTasks(input: TasksAdapterInput): TasksMapped {
       at: run ? (run.finishedAt ?? run.startedAt) : null,
       on: job.enabled,
       recipe: !!job.recipe,
+      // D209 · أ: a recipe is the site's own fixed steps; any other task is ready only when no step has a gap
+      gaps: job.recipe ? 0 : gapSteps(taskGaps(job.graph, { doers: ctx, jobAssignee: job.assigneeKey, names: (k) => input.names[k] ?? k })),
       doer,
     };
   }
