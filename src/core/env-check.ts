@@ -2,6 +2,8 @@
  * The variables the site cannot do its job without, in production (v6 P0-1, N-10). Pure: it only says which are missing or too weak,
  * by NAME (never a value). The answer goes to the readiness panel and to an alert — it never stops the site from starting.
  */
+import { cleanOwnerEmail } from "./owner-email";
+
 export type Env = Record<string, string | undefined>;
 
 export interface EnvProblem {
@@ -21,8 +23,12 @@ const RULES: { name: string; ok: (v: string) => boolean; why: string }[] = [
   { name: "STORAGE_DIR", ok: (v) => v.length > 0, why: "مجلد التخزين (النسخ الاحتياطية والملفات) — بلاه بتنكتب جوّا الحاوية وبتضيع مع كل نشر" },
 ];
 
-/** What is missing or weak. In development (not production) nothing is demanded, so it returns an empty list. */
-export function envProblems(env: Env, production: boolean): EnvProblem[] {
+/**
+ * What is missing or weak. In development (not production) nothing is demanded, so it returns an empty list.
+ * D198: `saved` are the values the owner saved from the site, which count the same as the server's: «بريد المالك» saved from «الفريق والصلاحيات» (a clean address) answers OWNER_EMAIL, so a site whose owner wrote it there
+ * is not said to be missing it.
+ */
+export function envProblems(env: Env, production: boolean, saved: { ownerEmail?: string | null } = {}): EnvProblem[] {
   if (!production) return [];
-  return RULES.filter((r) => !r.ok(val(env, r.name))).map((r) => ({ name: r.name, why: r.why }));
+  return RULES.filter((r) => !(r.name === "OWNER_EMAIL" && cleanOwnerEmail(saved.ownerEmail) !== null) && !r.ok(val(env, r.name))).map((r) => ({ name: r.name, why: r.why }));
 }

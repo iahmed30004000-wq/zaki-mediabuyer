@@ -114,6 +114,21 @@ export function productFromLegacyName(name: string, products: readonly ProductAl
   return best ? { code: best.code, via: best.via } : null;
 }
 
+/**
+ * D198: the product of a campaign from every name that belongs to it — the first name that holds an alias wins (so the campaign's own name, then its ad sets', then its ads'; the longest alias inside one name).
+ * `null` when none does.
+ */
+export function productFromNames(names: readonly (string | null | undefined)[], products: readonly ProductAlias[]): { code: string; via: string } | null {
+  for (const n of names) {
+    if (!n) continue;
+    const parsed = parseCampaignName(n);
+    if (parsed) return { code: parsed.productCode, via: "name" };
+    const found = productFromLegacyName(n, products);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** Seed aliases (16.1) — the real codes come from the OMS. */
 export const SEED_PRODUCTS: ProductAlias[] = [
   { code: "TRF01", name: "ماء الكمأة", aliases: ["كمأة", "كمأ", "الكمأة", "ماء كمأه", "KamaaEye"] },

@@ -8,6 +8,7 @@ import { N8N_CREATOR } from "@/core/n8n-starters";
 import { metaToken } from "@/jobs/meta-sync";
 import { assistantConfigured, externalModelsOff } from "@/server/assistant/config";
 import { db } from "@/server/db";
+import { getSetting } from "@/server/settings";
 import { refreshWriteMode } from "@/server/write-mode";
 import { envProblems, type EnvProblem } from "@/core/env-check";
 import { jobReason, ROW_JOBS, withoutCoolify, type ConnStatus } from "@/core/connection-status";
@@ -149,5 +150,5 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
   }
   const line =
     gate.mode === "live" ? "حقيقية — كل قرار بيوصل لميتا" : gate.error ? gate.error : "تجريبية — كل قرار بيتسجّل شو كان رح ينبعت وما بينبعت. بتتفتح لما تضغط «حقيقي» بالربط ← ميتا وتأكّد إنك جرّبت على الحساب التجريبي.";
-  return { demo: isDemo(env), rows, env: envProblems(env, process.env.NODE_ENV === "production"), metaWrite: { mode: gate.mode, line } };
+  return { demo: isDemo(env), rows, env: envProblems(env, process.env.NODE_ENV === "production", { ownerEmail: await getSetting("owner.email").then((v) => (typeof v === "string" ? v : null)).catch(() => null) }), metaWrite: { mode: gate.mode, line } };
 }

@@ -42,7 +42,7 @@ export async function GET() {
     mock: isDemo(process.env),
     database,
     encryption: encryptionKeyConfigured(),
-    env: { missing: envProblems().map((p) => p.name) },
+    env: { missing: (await envProblems()).map((p) => p.name) },
     // P6 (docs/rebuild-v6/04-numbers.md §6): what the numbers stand on; null when it could not be read — the health answer never fails because of it
     numbers: await loadSourceFacts().catch(() => null),
     links: {

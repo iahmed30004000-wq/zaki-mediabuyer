@@ -30,6 +30,8 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
     if (!clean) ctx.addIssue({ code: "custom", message: "اكتب إيميل صحيح مثل name@example.com" });
     return clean as string;
   })]),
+  /** D198: extra ad accounts to pull (act_…) */
+  "meta.extra_accounts": z.array(z.string().regex(/^act_[0-9]{5,20}$/)).max(20),
   /** «وضع التجربة» — one switch, default off (src/server/demo.ts) */
   "demo.enabled": z.boolean(),
 };

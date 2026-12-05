@@ -55,7 +55,7 @@ export async function gatherAlertFacts(now = new Date()): Promise<AlertFacts> {
   const repliesStats = (lastReplies?.stats ?? null) as { ok?: boolean; sentence?: string | null } | null;
   return {
     backupAgeHours: backupAt ? (now.getTime() - backupAt.getTime()) / 3_600_000 : null,
-    envProblems: envProblems().map((p) => p.name),
+    envProblems: (await envProblems()).map((p) => p.name),
     repliesProblem: repliesStats && repliesStats.ok === false ? repliesStats.sentence ?? null : null,
     hour: ammanHour(now),
     adsets: adsets.filter((s) => s.ads.length).map((s) => ({ id: s.metaId, name: s.name, dailyBudget: Number(s.dailyBudget), impressionsToday: s.ads.reduce((n, a) => n + (imp.get(a.metaId) ?? 0), 0), ...unitOf(money.objects.get(s.metaId)) })),

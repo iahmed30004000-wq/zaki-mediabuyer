@@ -145,13 +145,15 @@ export function missingReason(key: MetricKey, set: Pick<NumbersSet, SetKey>, fac
   // v6 · P11: a spend in a currency with no rate is the first reason a money figure is a dash
   const noSpend = facts.fxMissing?.length ? missingRateText(facts.fxMissing) : facts.metaLinked ? "ما في صرف مسجّل للفترة" : "ميتا مش مربوطة";
   const noOrders = !facts.omsLinked ? "نظام الطلبات مش مربوط" : !omsFresh(facts) ? (omsPullAgeHours(facts) === null ? neverPulled(facts) : facts.omsProblem ? `نظام الطلبات ما انسحب من فترة: ${facts.omsProblem}` : "نظام الطلبات ما انسحب من فترة") : "ما في طلبات بالفترة";
+  // D198: the spend is there but a day of orders has none of it — the cost per order would be small and wrong, so it says «ناقص» and which days
+  const gapText = facts.spendGap?.length ? `ناقص: صرف ميتا مش واصل ${facts.spendGap.length === 1 ? "ليوم" : "لأيام"} ${facts.spendGap.map((d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`).join("، ")}` : null;
   switch (key) {
     case "spend":
       return spendMissing ? noSpend : null;
     case "orders":
       return ordersMissing ? noOrders : null;
     case "realCost":
-      return spendMissing ? noSpend : ordersMissing ? noOrders : set.costPerOrder === null ? "ما في طلبات بالفترة" : null;
+      return spendMissing ? noSpend : ordersMissing ? noOrders : set.costPerOrder === null ? gapText ?? "ما في طلبات بالفترة" : null;
     case "confirmRate":
       return set.confirmRate !== null ? null : ordersMissing ? noOrders : "المرفوض مش معروف لنظام الطلبات";
     case "costPerConfirmed":
@@ -354,6 +356,7 @@ export function statMissing(group: string, set: Pick<NumbersSet, SetKey>, facts:
     const spend = missingReason("spend", set, facts);
     if (spend) return spend;
   }
+  if (group === "cost" && facts.spendGap?.length) return missingReason("realCost", set, facts) ?? "ما في رقم للفترة";
   if (group !== "ads" && group !== "stock") {
     const orders = missingReason("orders", set, facts);
     if (orders) return orders;

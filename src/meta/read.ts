@@ -1,18 +1,22 @@
 /**
  * What Phase 1 reads from Meta (spec 9.1 «الاستدعاءات» and «حقول Insights»), and how a raw insights row becomes an
- * InsightDaily row. Field names checked against facebook-nodejs-business-sdk v24.0 (objects/ads-insights.js).
+ * InsightDaily row. Field names checked against facebook-nodejs-business-sdk v24.0 (objects/ads-insights.js) — D198 adds ad_name · adset_name · campaign_name, listed there as AdsInsights.Fields.
  */
 import type { MetaClient } from "./client";
 
 export const ACCOUNT_FIELDS = "id,name,currency,timezone_name,account_status,spend_cap,disable_reason";
 export const CAMPAIGN_FIELDS = "id,name,effective_status,objective,daily_budget,lifetime_budget,bid_strategy,spend_cap";
-export const ADSET_FIELDS = "id,name,campaign_id,effective_status,optimization_goal,daily_budget,learning_stage_info";
+// D198: `targeting` (geo_locations.countries) places an ad account in a market — the same AdSet field the launch checks read back (src/core/verify.ts)
+export const ADSET_FIELDS = "id,name,campaign_id,effective_status,optimization_goal,daily_budget,learning_stage_info,targeting";
 export const AD_FIELDS = "id,name,adset_id,effective_status,ad_review_feedback";
 
 export const INSIGHT_FIELDS = [
   "ad_id",
+  "ad_name",
   "adset_id",
+  "adset_name",
   "campaign_id",
+  "campaign_name",
   "date_start",
   "spend",
   "impressions",
@@ -53,8 +57,11 @@ export const VIDEO3S_TYPES = ["video_view"];
 
 export interface RawInsight {
   ad_id?: string;
+  ad_name?: string;
   adset_id?: string;
+  adset_name?: string;
   campaign_id?: string;
+  campaign_name?: string;
   date_start: string;
   spend?: string;
   impressions?: string;
@@ -118,6 +125,8 @@ export function readInsights(client: MetaClient, accountId: string, since: strin
 }
 
 export const readAccounts = (c: MetaClient) => c.all<Record<string, unknown>>("me/adaccounts", { fields: ACCOUNT_FIELDS });
+/** One ad account by its id — for an account the token reaches but `me/adaccounts` does not list. */
+export const readAccount = (c: MetaClient, act: string) => c.get<Record<string, unknown>>(act, { fields: ACCOUNT_FIELDS });
 export const readCampaigns = (c: MetaClient, act: string) => c.all<Record<string, unknown>>(`${act}/campaigns`, { fields: CAMPAIGN_FIELDS });
 export const readAdSets = (c: MetaClient, act: string) => c.all<Record<string, unknown>>(`${act}/adsets`, { fields: ADSET_FIELDS });
 export const readAds = (c: MetaClient, act: string) => c.all<Record<string, unknown>>(`${act}/ads`, { fields: AD_FIELDS });
