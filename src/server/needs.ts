@@ -12,12 +12,18 @@ import { loadToday } from "@/lib/today-view";
 import type { Caller } from "./auth";
 import { quietShutAccounts, type QuietAccount } from "./account-activity";
 import { taskKeysFor } from "./directory";
+import { dashMemo } from "./dash-memo";
 import { loadInbox } from "./inbox";
 
 /** D199: the shut accounts that spent nothing in 30 days, read once per request (the page asks twice: for the country and for «بلا بلد») */
 const quietOfRequest = cache(async (): Promise<QuietAccount[]> => quietShutAccounts().catch(() => []));
 
-export async function loadNeeds(me: Caller | null, plan: HomePlan, opts: { /** T11 · D180: what belongs under this country (a decision or a stopped run takes its country from its task) */ country?: string | null; /** only what waits on a task without a country */ unplaced?: boolean } = {}) {
+/** D213: kept 4 s per person and option set (dropped at once by any write this process makes) — the dashboard and «بانتظارك» both read it. */
+export function loadNeeds(me: Caller | null, plan: HomePlan, opts: { /** T11 · D180: what belongs under this country (a decision or a stopped run takes its country from its task) */ country?: string | null; /** only what waits on a task without a country */ unplaced?: boolean } = {}) {
+  return dashMemo("needs", me, `${opts.country ?? ""}:${opts.unplaced ? 1 : 0}`, () => readNeeds(me, plan, opts));
+}
+
+async function readNeeds(me: Caller | null, plan: HomePlan, opts: { country?: string | null; unplaced?: boolean }) {
   const keys = me && plan.tasks ? await taskKeysFor(me) : [];
   const [decisions, tasks, today, quiet] = await Promise.all([me && plan.decisions ? loadInbox(me, opts) : Promise.resolve([]), plan.tasks ? loadHomeTasks(keys, opts) : Promise.resolve(null), loadToday(), quietOfRequest()]);
   // D199: an alert for a shut account that spent nothing is not an alert — it is the grey line «حسابات معطّلة (N)»

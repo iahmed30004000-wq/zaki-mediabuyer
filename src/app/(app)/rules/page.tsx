@@ -5,7 +5,7 @@ import { LevelStars } from "@/components/mb/level-stars";
 import { Panel } from "@/components/mb/section";
 import { CapsEditor, CurrencyEditor } from "@/components/settings/editors";
 import { LevelPicker } from "@/components/settings/level-picker";
-import { RulesEditor } from "@/components/settings/rules-editor";
+import { RulesEditorGate } from "@/components/settings/rules-editor-gate";
 import { OrdersSection } from "@/components/work/orders-section";
 import { Pill } from "@/components/ui/pill";
 import { missingRateText } from "@/core/currency";
@@ -179,7 +179,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
       </RuleCard>
 
       <RuleCard id="campaign-rules" title="أحكام الحملات" summary={`النسخة ${rulesView.version} · بتتحفظ بنسخ وClaude بيقراها بكل تشغيل`}>
-        <RulesEditor initial={rulesView.rules} version={rulesView.version} products={productRows.map((p) => p.productCode)} demo={demo} />
+        <RulesEditorGate initial={rulesView.rules} version={rulesView.version} products={productRows.map((p) => p.productCode)} demo={demo} />
       </RuleCard>
 
       <RuleCard id="orders" title="الأوامر السارية" summary={`${active.filter((o) => o.status === "active").length} فعّال · ${ended.length} بالأرشيف`}>
