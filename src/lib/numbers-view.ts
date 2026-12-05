@@ -15,6 +15,7 @@
  * the owner's rates before it is added; spend with no rate leaves the line's spend unknown and names the currency. A pushed day carries no market: for a
  * product in two markets it is placed only when nothing else tells that day, and then on the «unknown market» line — never added on top of one market.
  */
+import { cache } from "react";
 import { mergeMissing, normalizeCurrency, rowCurrency, toUsd } from "@/core/currency";
 import { campaignMarket, isMarketCode, marketName, productMarkets, splitKey } from "@/core/markets";
 import { addDays, baselineWindow, eachDay, keyMs, ammanKey, parseRange, previousRange, rangeLabel, type Range } from "@/core/dates";
@@ -93,6 +94,40 @@ interface PD {
  * windows or days asked of it. `rawOf` sums a product over a window; `ctxOf` is the product's context as it stood on a day (its delivery rate over the 30 days before it, its pieces a day).
  * The arithmetic is src/core/numbers.ts: nothing here computes a number, it only gathers and sums.
  */
+/**
+ * D197: what the numbers read that does not depend on the days asked for — the economics, the campaigns, the ad sets, the ads, the stock lines, the aliases and the markets the orders were seen in. Read ONCE per request: the
+ * home asks for the numbers seven times (the tab, the compare, the series, the goals…) and each one used to read all of it again.
+ */
+const staticRows = cache(async () => {
+  const [econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket] = await Promise.all([
+    db.productEconomics.findMany(),
+    db.campaign.findMany({ select: { metaId: true, productCode: true, parsedMarket: true, account: { select: { market: true, currency: true } } } }),
+    db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
+    db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),
+    db.stockSnapshot.findMany({ orderBy: { at: "desc" }, take: 400 }),
+    db.productAlias.findMany({ select: { productCode: true, alias: true } }),
+    db.attributedOrder.groupBy({ by: ["productCode", "market"], where: { isFake: false }, _count: { _all: true } }),
+  ]);
+  return { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket };
+});
+
+/** The days a read covers at least: two months back from today, so every window the home asks for (today · the week · the series of 30 days with the 30 before it · a goal's month) is inside ONE read. */
+const WIDE_DAYS = 62;
+
+/** The rows of the days (the Claude-pushed days, the spend, the orders) for a window, read once per request and per window; `gather` cuts each caller's own span out of it in memory. */
+const spanRows = cache(async (from: string, to: string) => {
+  const gte = new Date(keyMs(from));
+  const lte = new Date(keyMs(to));
+  const span = { gte: new Date(keyMs(from) - 3 * 3_600_000), lt: new Date(keyMs(to) + 21 * 3_600_000) };
+  const [pdRows, spendRows, orderRows] = await Promise.all([
+    db.productDay.findMany({ where: { date: { gte, lte } } }),
+    db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte, lte } }, _sum: { spend: true, impressions: true, linkClicks: true, purchases: true } }),
+    // ONE read of the orders: the ones that came in during the span, the ones shipped during it (whenever they came in), and the ones still out with the courier
+    db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true } }),
+  ]);
+  return { pdRows, spendRows, orderRows };
+});
+
 async function gather(spanFrom: string, to: string, now: Date) {
   const rules = readRules(await getSetting("campaign.rules"));
   const fx = Number(await getSetting("economics.fx_fee"));
@@ -102,19 +137,15 @@ async function gather(spanFrom: string, to: string, now: Date) {
   const rates = await loadRates();
   /** the span in Amman days, as the instants of the orders */
   const span = { gte: new Date(keyMs(spanFrom) - 3 * 3_600_000), lt: new Date(keyMs(to) + 21 * 3_600_000) };
-  const [pdRows, spendRows, orderRows, econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket] = await Promise.all([
-    db.productDay.findMany({ where: { date: { gte, lte } } }),
-    db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte, lte } }, _sum: { spend: true, impressions: true, linkClicks: true, purchases: true } }),
-    // ONE read of the orders: the ones that came in during the span, the ones shipped during it (whenever they came in), and the ones still out with the courier
-    db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true } }),
-    db.productEconomics.findMany(),
-    db.campaign.findMany({ select: { metaId: true, productCode: true, parsedMarket: true, account: { select: { market: true, currency: true } } } }),
-    db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
-    db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),
-    db.stockSnapshot.findMany({ orderBy: { at: "desc" }, take: 400 }),
-    db.productAlias.findMany({ select: { productCode: true, alias: true } }),
-    db.attributedOrder.groupBy({ by: ["productCode", "market"], where: { isFake: false }, _count: { _all: true } }),
-  ]);
+  const today = ammanKey(now);
+  const wideFrom = addDays(today, -WIDE_DAYS);
+  const [wide, fixed] = await Promise.all([spanRows(spanFrom < wideFrom ? spanFrom : wideFrom, to > today ? to : today), staticRows()]);
+  const inDays = (d: Date) => d >= gte && d <= lte;
+  const inSpan = (d: Date | null) => d !== null && d >= span.gte && d < span.lt;
+  const pdRows = wide.pdRows.filter((r) => inDays(r.date));
+  const spendRows = wide.spendRows.filter((r) => inDays(r.date));
+  const orderRows = wide.orderRows.filter((o) => inSpan(o.createdAtOms) || inSpan(o.shippedAt) || o.status === "shipped");
+  const { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket } = fixed;
   // v6 · P11: the markets each product was seen in — all its campaigns and all its orders, the same answer the truth and the ads get
   const markets = productMarkets(
     [...campaigns.map((c) => ({ code: c.productCode ?? NO_PRODUCT, market: campaignMarket(c.parsedMarket, c.account?.market) })), ...everyMarket.map((o) => ({ code: o.productCode, market: o.market }))],
@@ -193,7 +224,6 @@ async function gather(spanFrom: string, to: string, now: Date) {
       outNow.set(line, cur);
     }
   }
-  const today = ammanKey(now);
   /** `line|day` of the order → delivered with no ship date */
   const noShipDate = new Map<string, number>();
   for (const o of cameIn) {

@@ -101,10 +101,10 @@ describe("loadSeriesMany — one read for the whole stretch", () => {
     expect(h.db.attributedOrder.findMany).toHaveBeenCalledTimes(1);
     expect(h.db.productEconomics.findMany).toHaveBeenCalledTimes(1);
     expect(h.db.stockSnapshot.findMany).toHaveBeenCalledTimes(1);
-    // the stretch: 30 days ending yesterday, and the 29 before the first for its delivery rate
+    // the stretch: 30 days ending yesterday, and the 29 before the first for its delivery rate — D197: the one read per request covers the widest stretch any screen asks (62 days), the rest is cut from it in memory
     const gte = (h.db.productDay.findMany.mock.calls[0]![0] as { where: { date: { gte: Date; lte: Date } } }).where.date;
-    expect(gte.gte.toISOString().slice(0, 10)).toBe("2026-09-24");
-    expect(gte.lte.toISOString().slice(0, 10)).toBe("2026-11-21");
+    expect(gte.gte.toISOString().slice(0, 10) <= "2026-09-24").toBe(true);
+    expect(gte.lte.toISOString().slice(0, 10) >= "2026-11-21").toBe(true);
   });
 
   it("30 values per metric, the oldest first, ending yesterday; a day nobody pushed for is a gap; the figures are the day's own (computed by the code from the sums)", async () => {

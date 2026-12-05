@@ -24,6 +24,7 @@ export function DataTable<Row>({
   label,
   empty,
   className,
+  tableOnly = false,
 }: {
   columns: readonly Column<Row>[];
   rows: readonly Row[];
@@ -33,6 +34,8 @@ export function DataTable<Row>({
   /** Shown instead of the table when there are no rows (an `EmptyState`). */
   empty?: ReactNode;
   className?: string;
+  /** D197: draw the table and not the phone cards under it (a screen that picks one of the two by its own width keeps the other out of the page) */
+  tableOnly?: boolean;
 }) {
   if (!rows.length && empty) return <>{empty}</>;
   const mobile = columns.filter((c) => !c.hideOnMobile);
@@ -62,18 +65,20 @@ export function DataTable<Row>({
           </tbody>
         </table>
       </div>
-      <ul aria-label={label} className="space-y-3 md:hidden">
-        {rows.map((row) => (
-          <li key={rowKey(row)} className="space-y-1.5 rounded-xl border border-border bg-surface-1 p-4">
-            {mobile.map((c, i) => (
-              <div key={c.key} className={cn("flex items-baseline justify-between gap-3 text-base", i === 0 && "font-extrabold")}>
-                {i === 0 ? null : <span className="shrink-0 text-sm text-fg-muted">{c.header}</span>}
-                <span className={cn("min-w-0", c.numeric && "tabular-nums [direction:ltr]")}>{c.cell(row)}</span>
-              </div>
-            ))}
-          </li>
-        ))}
-      </ul>
+      {tableOnly ? null : (
+        <ul aria-label={label} className="space-y-3 md:hidden">
+          {rows.map((row) => (
+            <li key={rowKey(row)} className="space-y-1.5 rounded-xl border border-border bg-surface-1 p-4">
+              {mobile.map((c, i) => (
+                <div key={c.key} className={cn("flex items-baseline justify-between gap-3 text-base", i === 0 && "font-extrabold")}>
+                  {i === 0 ? null : <span className="shrink-0 text-sm text-fg-muted">{c.header}</span>}
+                  <span className={cn("min-w-0", c.numeric && "tabular-nums [direction:ltr]")}>{c.cell(row)}</span>
+                </div>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -82,8 +82,10 @@ export function isValidCron(expr: string): boolean {
 }
 
 /** Amman's offset from UTC at an instant, in minutes. */
+// D197: one formatter for the whole process (building one is ~40 µs, and this ran for every minute of every day a schedule walked)
+const OFFSET_FORMAT = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 function offsetMinutes(at: number): number {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(OFFSET_FORMAT.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
   const local = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) === 24 ? 0 : Number(p.hour), Number(p.minute), Number(p.second));
   return Math.round((local - Math.floor(at / 1000) * 1000) / 60_000);
 }
@@ -120,12 +122,18 @@ export function nextRuns(expr: string, from: Date, count = 1, horizonDays = 14):
     const dowOk = c.dow ? c.dow.includes(dow) : true;
     const dayOk = c.dom && c.dow ? domOk || dowOk : domOk && dowOk;
     if (!dayOk) continue;
+    // D197: Amman's offset is the same all day (the zone database says so at both ends of the day) — it is asked once a day, not for every minute; a day that does change it asks for every minute as before
+    const dayWall = Date.UTC(day.getUTCFullYear(), month - 1, dom);
+    const first = offsetMinutes(dayWall);
+    const steady = first === offsetMinutes(dayWall + 86_399_000);
     for (const h of c.hour) {
       for (const m of c.minute) {
+        if (out.length >= count) break;
         const wall = Date.UTC(day.getUTCFullYear(), month - 1, dom, h, m);
-        const utc = wall - offsetMinutes(wall) * 60_000;
-        if (utc > start && out.length < count) out.push(new Date(utc));
+        const utc = wall - (steady ? first : offsetMinutes(wall)) * 60_000;
+        if (utc > start) out.push(new Date(utc));
       }
+      if (out.length >= count) break;
     }
   }
   return out.sort((a, b) => a.getTime() - b.getTime()).slice(0, count);

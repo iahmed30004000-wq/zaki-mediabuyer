@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { livePollMs, liveSignature, type LiveOut } from "@/core/jobs-live";
+import { livePollMs, liveSignature, refreshStep, type LiveOut } from "@/core/jobs-live";
 import { callJson } from "@/lib/call";
 
 export const LIVE_KEY = ["jobs-live"] as const;
@@ -37,11 +37,35 @@ export function LiveRefresh({ jobKey, runId }: { jobKey?: string; runId?: string
   const router = useRouter();
   const live = useLive();
   const sig = liveSignature(live.data, { ...(jobKey ? { jobKey } : {}), ...(runId ? { runId } : {}) });
-  const last = useRef<string | null>(null);
+  const seen = useRef<string | null>(null);
+  const lastAt = useRef(0);
+  // D197: a hidden tab is not redrawn; the tab showing again asks once more
+  const [shown, setShown] = useState(0);
   useEffect(() => {
-    if (sig === null) return;
-    if (last.current !== null && last.current !== sig) router.refresh();
-    last.current = sig;
-  }, [sig, router]);
+    const on = () => {
+      if (document.visibilityState === "visible") setShown((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+  useEffect(() => {
+    const step = refreshStep({ seen: seen.current, sig, lastAt: lastAt.current, now: Date.now(), hidden: document.visibilityState === "hidden" });
+    seen.current = step.seen;
+    if (step.act === "refresh") {
+      lastAt.current = Date.now();
+      router.refresh();
+      return;
+    }
+    if (step.act === "later") {
+      // one redraw when the gap has passed, for the latest answer (the timer is dropped if a newer answer comes first)
+      const t = setTimeout(() => {
+        if (document.visibilityState === "hidden") return;
+        seen.current = sig;
+        lastAt.current = Date.now();
+        router.refresh();
+      }, step.waitMs);
+      return () => clearTimeout(t);
+    }
+  }, [sig, router, shown]);
   return null;
 }

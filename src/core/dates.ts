@@ -6,8 +6,10 @@
 export const TZ = "Asia/Amman";
 
 /** The Amman calendar date of an instant. (UTC+3 all year since 2022; the zone database knows the rest.) */
+// D197: ONE formatter for the whole process — building an `Intl.DateTimeFormat` costs ~40 µs and the slot rules used to build one for every minute of every day they walked
+const KEY_FORMAT = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 export function ammanKey(d: Date): string {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(KEY_FORMAT.formatToParts(d).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
 }
 
@@ -70,8 +72,9 @@ export function rangeLabel(r: Range): string {
 }
 
 /** Amman's offset from UTC at an instant, in minutes (read from the zone database, so a change of the rule does not need a change here). */
+const OFFSET_FORMAT = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 function ammanOffsetMin(at: number): number {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(OFFSET_FORMAT.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
   const local = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) === 24 ? 0 : Number(p.hour), Number(p.minute), Number(p.second));
   return Math.round((local - Math.floor(at / 1000) * 1000) / 60_000);
 }

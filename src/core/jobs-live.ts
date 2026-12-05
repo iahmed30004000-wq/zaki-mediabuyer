@@ -161,3 +161,36 @@ export function liveSignature(out: LiveOut | undefined, filter: { jobKey?: strin
   const queue = out.queue.filter((q) => !filter.jobKey || q.jobKey === filter.jobKey);
   return [...runs.map((r) => `${r.id}:${r.status}:${r.heartbeatAt ?? ""}:${r.steps.map((s) => s.lamp[0]).join("")}`).sort(), ...queue.map((q) => `q:${q.id}`).sort()].join("|");
 }
+
+/** D197: a screen is redrawn from the server at most once in this long — a busy run changes its signature every few seconds, and every redraw is a whole page of reads. */
+export const REFRESH_GAP_MS = 30_000;
+
+export interface RefreshInput {
+  /** the signature the screen on show was drawn for (null before the first answer) */
+  seen: string | null;
+  /** the signature of the latest live answer */
+  sig: string | null;
+  /** when the screen was last redrawn (ms; 0 = never) */
+  lastAt: number;
+  now: number;
+  /** the tab is hidden: nobody is looking, so nothing is redrawn until it shows again */
+  hidden: boolean;
+}
+export interface RefreshStep {
+  act: "none" | "refresh" | "later";
+  /** the signature to remember afterwards */
+  seen: string | null;
+  /** with `later`: how long until a redraw is allowed */
+  waitMs?: number;
+}
+
+/** What `LiveRefresh` does with a new live answer. Pure: the first answer is only remembered, a hidden tab waits, a redraw too soon after the last one waits for the gap to pass. */
+export function refreshStep(i: RefreshInput): RefreshStep {
+  if (i.sig === null) return { act: "none", seen: i.seen };
+  if (i.seen === null) return { act: "none", seen: i.sig };
+  if (i.seen === i.sig) return { act: "none", seen: i.seen };
+  if (i.hidden) return { act: "none", seen: i.seen };
+  const wait = REFRESH_GAP_MS - (i.now - i.lastAt);
+  if (wait > 0) return { act: "later", seen: i.seen, waitMs: wait };
+  return { act: "refresh", seen: i.sig };
+}
