@@ -27,6 +27,7 @@ vi.mock("@/lib/source-facts", () => ({
     return facts;
   },
 }));
+vi.mock("@/server/one-time", () => ({ loadOneTime: async () => ({ tasks: [{ job: "meta.backfill", status: "ok" }], productLinks: null }) }));
 vi.mock("@/server/assistant/config", () => ({ assistantConfigured: async () => false, externalModelsOff: () => false }));
 
 import { GET } from "@/app/api/health/route";
@@ -105,5 +106,15 @@ describe("GET /api/health", () => {
     expect(owner.worker).toMatchObject({ ok: true });
     caller = { id: "u2", role: "MEMBER", demo: false };
     expect((await (await GET()).json()).links).toBeUndefined();
+  });
+
+  it("D200: the one-time tasks of the worker are the owner's to read, no one else's", async () => {
+    tickValue = { at: new Date().toISOString() };
+    caller = { id: "u1", role: "OWNER", demo: false };
+    expect((await (await GET()).json()).oneTime.tasks[0]).toMatchObject({ job: "meta.backfill", status: "ok" });
+    caller = { id: "u2", role: "MEMBER", demo: false };
+    expect((await (await GET()).json()).oneTime).toBeUndefined();
+    caller = null;
+    expect((await (await GET()).json()).oneTime).toBeUndefined();
   });
 });

@@ -148,7 +148,7 @@ describe("relinkProducts", () => {
     const set = await h.db.adSet.create({ data: { metaId: "s9", campaignId: open.id, name: "مجموعة", status: "ACTIVE" } });
     await h.db.ad.create({ data: { metaId: "a9", adSetId: set.id, name: "إعلان طنين", status: "ACTIVE" } });
     const owned = await h.db.campaign.create({ data: { metaId: "c8", accountId: acc.id, name: "حملة طنين", status: "ACTIVE", productCode: "TRF01", productVia: "name" } });
-    expect(await relinkProducts()).toEqual({ linked: 1 });
+    expect(await relinkProducts()).toEqual({ linked: 1, viaFamily: 0, unresolved: [] });
     expect(h.db.campaign.rows.find((c: any) => c.id === open.id)).toMatchObject({ productCode: "TIN01", productVia: "alias" });
     expect(h.db.campaign.rows.find((c: any) => c.id === owned.id)).toMatchObject({ productCode: "TRF01" });
   });

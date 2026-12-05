@@ -11,6 +11,7 @@ import { WORKER_TICK_KEY, publicHealth, tickTime, workerState } from "@/core/hea
 import { loadSourceFacts } from "@/lib/source-facts";
 import { runtimeProblems } from "@/core/runtime-watch";
 import { lastRuntimeSample } from "@/server/runtime-watch";
+import { loadOneTime } from "@/server/one-time";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +64,8 @@ export async function GET() {
       const s = lastRuntimeSample();
       return s ? { ...s, problems: runtimeProblems(s) } : null;
     })(),
+    // D200: the worker's one-time tasks (did they run, fail or wait) and the campaigns the last pull could not link to a product
+    oneTime: await loadOneTime().catch(() => null),
     at: new Date().toISOString(),
   };
   return NextResponse.json(body, { status });
