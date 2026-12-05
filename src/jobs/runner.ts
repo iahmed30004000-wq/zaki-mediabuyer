@@ -12,6 +12,13 @@ import { STALE_RUNNING_MS, slotAction } from "@/core/job-slot";
 
 export type JobResult = Record<string, unknown> | void;
 
+/** A job that fails but has something worth keeping about how far it got (D204): the run row keeps `stats` next to the error. */
+export class JobFailure extends Error {
+  constructor(message: string, public stats: Record<string, unknown>) {
+    super(message);
+  }
+}
+
 let draining = false;
 /** After SIGTERM no new job starts; the one running finishes (or the process is cut, and its row is closed later as interrupted). */
 export function stopStarting() {
@@ -36,11 +43,12 @@ export async function runOnce(job: string, slot: string, fn: () => Promise<JobRe
   }
   try {
     const stats = await fn();
-    await db.jobRun.update({ where: { id: runId }, data: { status: "ok", finishedAt: new Date(), stats: (stats ?? {}) as Prisma.InputJsonValue } });
+    await db.jobRun.update({ where: { id: runId }, data: { status: "ok", finishedAt: new Date(), error: null, stats: (stats ?? {}) as Prisma.InputJsonValue } });
     return { ok: true, stats };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
-    await db.jobRun.update({ where: { id: runId }, data: { status: "failed", finishedAt: new Date(), error: error.slice(0, 2000) } });
+    const kept = e instanceof JobFailure ? { stats: e.stats as Prisma.InputJsonValue } : {};
+    await db.jobRun.update({ where: { id: runId }, data: { status: "failed", finishedAt: new Date(), error: error.slice(0, 2000), ...kept } });
     return { ok: false, error };
   }
 }
@@ -55,7 +63,8 @@ async function claimRetry(job: string, slot: string, retries: number): Promise<s
   if (!act.retry) return null;
   const won = await db.jobRun.updateMany({
     where: { id: row.id, status: "failed", attempt: row.attempt },
-    data: { status: "running", attempt: row.attempt + 1, startedAt: now, finishedAt: null, error: null },
+    // D204: the error of the attempt that failed STAYS while the next one runs (it was wiped here, so `/api/health` showed «running» with no word about why the last two attempts failed); a run that ends ok clears it
+    data: { status: "running", attempt: row.attempt + 1, startedAt: now, finishedAt: null },
   });
   return won.count === 1 ? row.id : null;
 }
