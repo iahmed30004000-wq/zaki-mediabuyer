@@ -17,7 +17,7 @@
  */
 import { cache } from "react";
 import { mergeMissing, normalizeCurrency, rowCurrency, toUsd } from "@/core/currency";
-import { isLinked } from "@/core/market-link";
+import { isLinked, linksFrom, spendRowMarket } from "@/core/market-link";
 import { refusalOf, reasonWords, rulesFrom } from "@/core/rejection";
 import { loadPlaces } from "@/server/places";
 import { campaignMarket, isMarketCode, marketName, productMarkets, splitKey } from "@/core/markets";
@@ -121,16 +121,19 @@ interface PD {
  * home asks for the numbers seven times (the tab, the compare, the series, the goals…) and each one used to read all of it again.
  */
 const staticRows = cache(async () => {
-  const [econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket] = await Promise.all([
+  const [econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket, savedLinks] = await Promise.all([
     db.productEconomics.findMany(),
-    db.campaign.findMany({ select: { metaId: true, name: true, productCode: true, parsedMarket: true, account: { select: { market: true, currency: true } } } }),
+    db.campaign.findMany({ select: { metaId: true, name: true, productCode: true, parsedMarket: true, account: { select: { metaId: true, market: true, currency: true } } } }),
     db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
     db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),
     db.stockSnapshot.findMany({ orderBy: { at: "desc" }, take: 400 }),
     db.productAlias.findMany({ select: { productCode: true, alias: true } }),
     db.attributedOrder.groupBy({ by: ["productCode", "market"], where: { isFake: false }, _count: { _all: true } }),
+    getSetting("country.links").then(linksFrom),
   ]);
-  return { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket };
+  // D219: the country of an ad account (the owner's link first, then the market written on it) — for the spend that names an account and no campaign (`residual:<account>`)
+  const accountMarkets = new Map(campaigns.flatMap((c) => (c.account ? [[c.account.metaId, savedLinks.accounts[c.account.metaId] ?? c.account.market ?? null] as const] : [])));
+  return { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket, accountMarkets };
 });
 
 /** The days a read covers at least: two months back from today, so every window the home asks for (today · the week · the series of 30 days with the 30 before it · a goal's month) is inside ONE read. */
@@ -204,7 +207,7 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
   const pdRows = wide.pdRows.filter((r) => inDays(r.date));
   const spendRows = wide.spendRows.filter((r) => inDays(r.date));
   const orderRows = wide.orderRows.filter((o) => inSpan(o.createdAtOms) || inSpan(o.shippedAt) || o.status === "shipped");
-  const { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket } = fixed;
+  const { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket, accountMarkets } = fixed;
   // v6 · P11: the markets each product was seen in — all its campaigns and all its orders, the same answer the truth and the ads get
   const markets = productMarkets(
     [...campaigns.map((c) => ({ code: c.productCode ?? NO_PRODUCT, market: campaignMarket(c.parsedMarket, c.account?.market) })), ...everyMarket.map((o) => ({ code: o.productCode, market: o.market }))],
@@ -240,7 +243,9 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
       // D194: spend whose campaign has no product (a name nobody could read, an ad the structure sync never saw) is NOT dropped — it is the line «صرف بلا منتج», so the totals and the cost of an order stand on everything the accounts spent
       const code = info?.code ?? NO_PRODUCT;
       placed.add(`${code}|${day}`);
-      const k = `${markets.keyOf(code, info?.market)}|${day}`;
+      // D219: the part of an account's day no ad explains has no campaign, but it has an account — the country of the account (its link, else its market) is its country; an ad the structure never saw stays «غير مربوط»
+      const market = spendRowMarket(info, r.objectId, accountMarkets);
+      const k = `${markets.keyOf(code, market)}|${day}`;
       const cur = archive.get(k) ?? { spend: null, impressions: null, clicks: null, purchases: null };
       const dollars = r._sum.spend === null ? null : toUsd(String(r._sum.spend), rowCurrency(r, info?.currency), rates);
       if (!info?.code && dollars?.usd) {
