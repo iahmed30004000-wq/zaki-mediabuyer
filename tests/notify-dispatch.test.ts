@@ -459,7 +459,7 @@ describe("«جرّب» — a test to the person's own phones", () => {
   it("a phone Firebase refused is not «sent»: it says so, and the dead phone is dropped", async () => {
     const f = firebase(() => ({ status: 404, word: "NOT_FOUND" }));
     device("u-owner", "phone-A-installation-id");
-    expect(await sendTestPush("u-owner", {}, NOW, { fcm: f.cfg, telegram: null, origin: ORIGIN })).toMatchObject({ ok: false, sent: 0, failed: 1, reason: "refused", detail: expect.stringContaining("unregistered (404)") });
+    expect(await sendTestPush("u-owner", {}, NOW, { fcm: f.cfg, telegram: null, origin: ORIGIN })).toMatchObject({ ok: false, sent: 0, failed: 1, reason: "refused", why: "unregistered", dead: 1, detail: expect.stringContaining("unregistered (404)") });
     expect(rows("pushDevice")[0]!.revokedAt).toEqual(NOW);
     // the reason stays on the row, and never the token
     expect(String(rows("pushDevice")[0]!.lastError)).toContain("unregistered");

@@ -6,6 +6,7 @@ import { driveFromEnv, forgetDriveToken, getFile } from "@/adapters/drive";
 import { checkOrdersDoor, readCatalogue } from "@/adapters/oms";
 import { omsErrorSentence } from "@/core/oms-error";
 import { checkFcmAccess, fcmFromEnv, firebaseMissing } from "@/adapters/fcm";
+import { projectProblem } from "@/core/push-advice";
 import { readWaiting, repliesFromEnv } from "@/adapters/replies";
 import { missingText } from "@/core/readiness";
 import { pickModel } from "@/core/engine";
@@ -163,6 +164,9 @@ const TESTS: Record<string, Tester> = {
     if (missing.length) return { ok: false, message: `إشعارات الجوال مش مجهّزة — ناقص: ${missing.join(" · ")}. الصقهم هون.` };
     const c = fcmFromEnv();
     if (!c) return { ok: false, message: "ملف الـService Account مش صحيح أو ما فيه رقم المشروع" };
+    // D203: the phone registers with the project of the web values; the server sends through the service account's: a difference is «not found» for every push
+    const different = projectProblem(process.env, c.account.project_id);
+    if (different) return { ok: false, message: different };
     const r = await checkFcmAccess({ ...c, fetch: fetchImpl });
     if (r.ok) return { ok: true, message: "تمام — جوجل قبلت ملف الـService Account. ما انبعت إشعار لحدا (جرّب من «الإعدادات ← الإشعارات»)" };
     if (r.reason === "bad_key") return { ok: false, message: "المفتاح الخاص بالملف مش صحيح — نزّل ملف جديد من Service accounts" };
