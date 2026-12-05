@@ -95,3 +95,41 @@ describe("the gaps of a task (أ)", () => {
     expect(readyWords(gaps)).toBe("ناقص 2");
   });
 });
+
+describe("the systems list (ه) — whatsapp · telegram · workspace · youtube are in the catalog, in a room of the office and have an icon", () => {
+  it("every starter system is placed in one section of the street and has an icon of the sprite", async () => {
+    const { STARTER_SYSTEMS } = await import("@/core/pieces");
+    const { SECTIONS } = await import("@/core/world-map");
+    const { SYS_ICON } = await import("@/lego/tasks/icons");
+    const placed = new Set(SECTIONS.flatMap((s) => s.keys));
+    for (const k of ["whatsapp", "telegram", "workspace", "youtube"]) {
+      expect(STARTER_SYSTEMS.some((s) => s.key === k), `catalog ${k}`).toBe(true);
+      expect(placed.has(k), `room ${k}`).toBe(true);
+      expect(SYS_ICON[k], `icon ${k}`).toBeTruthy();
+    }
+    for (const s of STARTER_SYSTEMS) expect(placed.has(s.key), `${s.key} has a room`).toBe(true);
+  });
+});
+
+describe("the proof of a step (ج)", () => {
+  it("a node done with a proof keeps it (cut at 300), and a later «done» line without one does not wipe it", async () => {
+    const { mergeNodeStates } = await import("@/core/workflow");
+    const a = mergeNodeStates({}, [{ id: "s1", status: "done", proof: "x".repeat(400) }], "2026-12-05T10:00:00.000Z");
+    expect(a.s1!.proof).toHaveLength(300);
+    const b = mergeNodeStates(a, [{ id: "s1", status: "done" }], "2026-12-05T10:01:00.000Z");
+    expect(b.s1!.proof).toHaveLength(300);
+    const c = mergeNodeStates({}, [{ id: "s2", status: "done" }], "2026-12-05T10:00:00.000Z");
+    expect(c.s2!.proof).toBeUndefined();
+  });
+  it("green only with a proof or a note; what the site guessed or what came with nothing is grey «ما وصل تأكيد»", async () => {
+    const { isConfirmed, isUnconfirmed, stepLamp, NOT_CONFIRMED } = await import("@/core/run-state");
+    const at = "2026-12-05T10:00:00.000Z";
+    expect(isConfirmed({ status: "done", at, proof: "https://x/1" })).toBe(true);
+    expect(isConfirmed({ status: "done", at, note: "قريت 12" })).toBe(true);
+    expect(isUnconfirmed({ status: "done", at })).toBe(true);
+    expect(isUnconfirmed({ status: "done", at, inferred: true, proof: "x" })).toBe(true);
+    expect(isUnconfirmed({ status: "failed", at })).toBe(false);
+    expect(stepLamp({ status: "done", at })).toBe("off");
+    expect(NOT_CONFIRMED).toBe("ما وصل تأكيد");
+  });
+});
