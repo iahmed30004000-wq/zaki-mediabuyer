@@ -6,7 +6,7 @@ import { bestActor, cutFor, type DoerCtx } from "@/core/doer";
 import type { DraftStep } from "@/core/job-draft";
 import { FREE_PIECE, capabilitiesOf, isPieceKey, pieceDef, sentenceSegments, validatePiece, type Line, type PieceContext } from "@/core/pieces";
 import type { DryStep } from "@/core/piece-run";
-import type { Lamp } from "@/core/run-state";
+import { NOT_CONFIRMED, type Lamp } from "@/core/run-state";
 import type { PieceCatalog } from "@/server/lego";
 import { OWNER_KEY } from "./actors";
 import { freeKindOf } from "./catalog";
@@ -110,6 +110,10 @@ export const tryBanner = (ok: boolean): string => (ok ? "خلصت التجربة
 
 export interface NodeRun {
   lamp: Lamp;
+  /** D209 · ج: reported done with nothing to show for it (or only guessed): the piece says «ما وصل تأكيد», never «تمّت» */
+  unconfirmed?: boolean;
+  /** what the agent gave to show it happened */
+  proof?: string | null;
   note?: string | null;
   error?: string | null;
 }
@@ -117,7 +121,8 @@ export interface NodeRun {
 /** What a run that is going adds to a piece (mockup: `.now` on the current piece and its `.res` lines), from the node states the site stored. Nothing for a piece the run has not reached. */
 export function runLines(n: NodeRun | undefined, claudeTook: boolean): ResLine[] {
   if (!n) return [];
-  if (n.lamp === "done") return [{ tone: "ok", text: n.note?.trim() || "تمّت" }];
+  if (n.unconfirmed) return [{ tone: "warn", text: NOT_CONFIRMED }];
+  if (n.lamp === "done") return [{ tone: "ok", text: n.note?.trim() || "تمّت" }, ...(n.proof?.trim() ? [{ tone: "ok" as const, text: `الدليل: ${n.proof.trim()}` }] : [])];
   if (n.lamp === "fail") {
     const out: ResLine[] = [{ tone: "warn", text: `وقفت${n.error?.trim() ? `: ${n.error.trim()}` : ""}` }];
     if (claudeTook) out.push({ tone: "ok", text: "Claude استلمها وبيكمّلها بدالها" });

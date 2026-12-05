@@ -31,7 +31,7 @@ export function RunningNow() {
               <b className="min-w-0 flex-1 text-base font-extrabold leading-6 text-fg">{r.jobName}</b>
               <StateWord state="run" />
             </span>
-            {r.steps.length ? <LightStrip steps={r.steps.map((s) => ({ id: s.id, label: s.label, lamp: s.lamp, ...(s.inferred ? { inferred: true } : {}) }))} label={r.sentence} /> : null}
+            {r.steps.length ? <LightStrip steps={r.steps.map((s) => ({ id: s.id, label: s.label, lamp: s.lamp, ...(s.inferred ? { inferred: true } : {}), ...(s.unconfirmed ? { unconfirmed: true } : {}) }))} label={r.sentence} /> : null}
             <span className="block text-base text-fg">{r.sentence}</span>
           </Link>
         ))}

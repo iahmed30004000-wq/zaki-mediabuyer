@@ -41,12 +41,16 @@ describe("one word for a run", () => {
 
   it("the rope is the run's own states in the order the steps run — never invented; a step the agent did not report is off", () => {
     const j = job("j");
-    const strip = stripOf(j, run("r", "j", "running", { nodeStates: { a: { status: "done", at: "x" }, b: { status: "running", at: "x" } } }));
+    const strip = stripOf(j, run("r", "j", "running", { nodeStates: { a: { status: "done", at: "x", proof: "12 طلب" }, b: { status: "running", at: "x" } } }));
     expect(strip.map((s) => s.lamp)).toEqual(["done", "run", "off"]);
+    // D209 · ج: the same step reported done with nothing to show is grey, and the strip says it was not confirmed
+    const bare = stripOf(j, run("r", "j", "running", { nodeStates: { a: { status: "done", at: "x" } } }));
+    expect(bare[0]).toMatchObject({ lamp: "off", unconfirmed: true });
     expect(strip.map((s) => s.id)).toEqual(["a", "b", "c"]);
-    // a step the site inferred carries the mark (the strip draws it green without a halo)
+    // a step the site inferred carries the mark
     const inferred = stripOf(j, run("r", "j", "ok", { nodeStates: { a: { status: "done", at: "x", inferred: true } } }));
-    expect(inferred[0]).toMatchObject({ lamp: "done", inferred: true });
+    // D209 · ج: a guess is not a confirmation — grey, with the mark and the words «ما وصل تأكيد»
+    expect(inferred[0]).toMatchObject({ lamp: "off", inferred: true, unconfirmed: true });
     expect(stripOf(j, null).map((s) => s.lamp)).toEqual(["off", "off", "off"]);
   });
 

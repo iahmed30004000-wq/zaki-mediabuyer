@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { stretchAfter, type StripStep } from "@/core/light-strip";
+import { NOT_CONFIRMED } from "@/core/run-state";
 import { cn } from "@/lib/utils";
 import { Lamp } from "./lamp";
 import { Diodes } from "./light-strip";
@@ -20,6 +21,8 @@ export interface RunStepRow extends StripStep {
   time?: string | null;
   /** why it stopped, in a sentence — never a code */
   error?: string | null;
+  /** D209 · ج: what the agent gave to show the step really happened (a link, a number, a short sentence) */
+  proof?: string | null;
   /** extra content under the lines (a button that fixes it) */
   action?: ReactNode;
 }
@@ -83,6 +86,8 @@ export function RunSteps({ steps, label, className }: { steps: readonly RunStepR
                 {s.time ? <span className="font-display text-sm tabular-nums text-fg-muted">{s.time}</span> : null}
               </div>
               {s.note ? <p className="text-sm text-fg-muted">{s.note}</p> : null}
+              {s.proof ? <p className="text-sm text-fg-muted">الدليل: {s.proof}</p> : null}
+              {s.unconfirmed ? <p className="text-sm font-semibold text-fg-muted">{NOT_CONFIRMED}</p> : null}
               {s.error ? <p className="text-sm font-semibold text-danger">{s.error}</p> : null}
               {s.action ? <div className="mt-2">{s.action}</div> : null}
             </div>

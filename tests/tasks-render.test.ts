@@ -29,7 +29,7 @@ const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 const lamps = (s: string) => count(s, /<span[^>]*rounded-full[^>]*size-3\.5/g);
 
 describe("a run card", () => {
-  const states = { a: { status: "done" as const, at: at("16:01") }, b: { status: "done" as const, at: at("16:02") }, c: { status: "failed" as const, at: at("16:03"), error: "ما قدرنا نقرا المخزون" } };
+  const states = { a: { status: "done" as const, at: at("16:01"), proof: "12 طلب" }, b: { status: "done" as const, at: at("16:02"), note: "خلصت" }, c: { status: "failed" as const, at: at("16:03"), error: "ما قدرنا نقرا المخزون" } };
 
   it("the rope has one lamp per step as stored; its text is the sentence; the word, the name and the buttons of the state are there", () => {
     const d = buildNow({ jobs: [job("stock", { name: "تنبيهات المخزون", number: 14 })], runs: [run("r1", "stock", "failed", { startedAt: at("16:00"), finishedAt: at("16:04"), nodeStates: states })], tasks: [], names, now: NOW });

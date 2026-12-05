@@ -12,6 +12,7 @@ export interface NodeUpdateIn {
   status: NodeStatus;
   note?: string;
   error?: string;
+  proof?: string;
 }
 
 export interface ExistingRun {

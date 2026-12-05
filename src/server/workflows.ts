@@ -86,6 +86,7 @@ const NodeUpdate = z
     status: z.enum(NODE_STATUSES),
     note: z.string().trim().max(200).optional(),
     error: z.string().trim().max(300).optional().describe("ليش فشلت الخطوة (سطر، بلا بيانات زبائن)"),
+    proof: z.string().trim().max(300).optional().describe("الدليل إنو الخطوة صارت فعلاً: رابط أو رقم أو جملة قصيرة (بلا بيانات زبائن). خطوة done بلا proof ولا note بتبقى رمادي «ما وصل تأكيد»"),
   })
   .strict();
 const iso = z.string().trim().min(8).max(40);
@@ -104,7 +105,7 @@ export const LogRunInput = z
     report: z.string().trim().max(6000).optional().describe("نص التقرير الكامل للتشغيل (لحد 6000 حرف) — بيظهر بصفحة التقرير"),
     metrics: z.record(z.string(), z.union([z.number().finite(), z.string().max(80)])).optional().describe("أرقام التشغيل {الاسم: القيمة} (حتى 30)"),
     artifacts: z.array(z.object({ label: z.string().trim().min(1).max(80), url: z.string().trim().max(300).regex(/^https:\/\//i, "الرابط لازم يبدأ بـ https://").optional(), text: z.string().trim().max(500).optional() }).strict()).max(10).optional(),
-    node: NodeUpdate.optional().describe("حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error}"),
+    node: NodeUpdate.optional().describe("حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error, proof}"),
     nodes: z.array(NodeUpdate).max(40).optional().describe("حالة عدّة خطوات مرة وحدة"),
     create_if_missing: z.boolean().optional().describe("أنشئ الورك فلو إذا المفتاح جديد (حروف صغيرة وشرطات)"),
     run_id: z.string().trim().min(1).max(40).optional().describe("معرّف التشغيل عند الموقع (id، مش ref) — بيحلّ محلّ ref لتشغيل قديم ما بتعرف الـref تبعه"),
@@ -147,7 +148,7 @@ export type LogRunCall = Omit<LogRunInputT, "status"> & { status?: RunStatus };
 export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "worker" | "ui" | "n8n", now = new Date(), opts: { actorKey?: string | null; site?: boolean; endReason?: string } = {}): Promise<LogRunResult> {
   if (!input.ref) throw new RunRefused("ref: لازم ref ثابت لكل تشغيل (نفس الـ ref بيحدّث نفس التشغيل). ابعته بأول نداء، وكرّره بكل تحديث.");
   const updates = [...(input.nodes ?? []), ...(input.node ? [input.node] : [])];
-  const refusal = refuseIfPrivate(input.summary, input.report, ...Object.values(input.metrics ?? {}).map(String), ...(input.artifacts ?? []).flatMap((a) => [a.label, a.url, a.text]), ...updates.flatMap((u) => [u.note, u.error]));
+  const refusal = refuseIfPrivate(input.summary, input.report, ...Object.values(input.metrics ?? {}).map(String), ...(input.artifacts ?? []).flatMap((a) => [a.label, a.url, a.text]), ...updates.flatMap((u) => [u.note, u.error, u.proof]));
   if (refusal) throw new RunRefused(refusal);
   if (input.metrics && Object.keys(input.metrics).length > 30) throw new RunRefused("metrics: حتى 30 رقم");
   for (const a of input.artifacts ?? []) if (a.url && !isHttpsUrl(a.url)) throw new RunRefused("artifacts: الرابط لازم https:// صريح (بلا اسم مستخدم)");
