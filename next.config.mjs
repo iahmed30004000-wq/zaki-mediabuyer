@@ -131,6 +131,8 @@ const nextConfig = {
       { source: "/world/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // D194: pictures and fonts the pages use keep for a day in the browser and a week while it checks again (the manifest an hour): the phone's second visit asks for none of them. Built files (`/_next/static`) are immutable by Next itself.
       { source: "/icons/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
+      // D206: the icon sprite is addressed with its fingerprint (`?v=…`), so the browser keeps it for a year; it comes AFTER the general rule so its own wins (a later rule of the same header overrides an earlier one)
+      { source: "/icons/lego-sprite.svg", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
       { source: "/fonts/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
       { source: "/manifest.webmanifest", headers: [{ key: "Cache-Control", value: "public, max-age=3600" }] },

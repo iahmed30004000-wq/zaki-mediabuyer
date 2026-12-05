@@ -1,6 +1,7 @@
 /**
  * LEGO · L5 — the office as the site sees it: a desk says only what was seen (a run's node state, an approval, a request somebody took, a call at the door, a reach an agent reported). Never a guess.
  */
+import { SPRITE_URL } from "@/lego/sprite-url";
 import { readFileSync } from "node:fs";
 import { createElement as el } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -314,7 +315,7 @@ describe("the drawing", () => {
     expect(w.className).toBe("stn s-work");
     expect(w.viewBox).toBe("0 -70 490 480");
     expect(w.inner).toContain("#2FD27E");
-    expect(w.inner).toContain('href="#i-calculator"');
+    expect(w.inner).toContain(`href="${SPRITE_URL}#i-calculator"`);
     expect(stationSVG("claude", a, { s: "wait", icon: null }).inner).toContain('class="hg"');
     expect(stationSVG("claude", a, { s: "bad", icon: null }).inner).toContain("#E0383B");
     expect(stationSVG("claude", { ...a, off: "موقوف" }, { s: "off", icon: null }).inner).not.toContain('class="bub"');

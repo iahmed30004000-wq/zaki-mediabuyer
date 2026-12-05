@@ -2,7 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import { LEGO_SPRITE_FILE, LEGO_SPRITE_SOURCE, extractSprite, renderSpriteModule, spriteNames } from "../scripts/lego-sprite";
+import { LEGO_SPRITE_FILE, LEGO_SPRITE_PUBLIC, LEGO_SPRITE_SOURCE, LEGO_SPRITE_URL_FILE, extractSprite, renderSpriteFile, renderSpriteModule, renderSpriteUrlModule, spriteNames } from "../scripts/lego-sprite";
+import { SPRITE_URL } from "@/lego/sprite-url";
 import { ICON_NAMES, SPRITE_SVG, Sprite } from "@/lego/sprite";
 import { Icon } from "@/lego/icon";
 
@@ -24,12 +25,20 @@ describe("the icon sprite", () => {
     expect(new Set(ICON_NAMES).size).toBe(ICON_NAMES.length);
     expect(ICON_NAMES.length).toBeGreaterThan(100);
   });
-  it("<Sprite/> renders the sprite once", () => {
-    const out = renderToStaticMarkup(h(Sprite));
-    expect(out.match(/<symbol /g)?.length).toBe(ICON_NAMES.length);
+  it("D206: the sprite is a file (public/icons/lego-sprite.svg) and its address carries the file's fingerprint — all three generated files are current", () => {
+    expect(readFileSync(LEGO_SPRITE_PUBLIC, "utf8")).toBe(renderSpriteFile(sprite));
+    expect(readFileSync(LEGO_SPRITE_URL_FILE, "utf8")).toBe(renderSpriteUrlModule(sprite));
+    expect(SPRITE_URL).toMatch(/^\/icons\/lego-sprite\.svg\?v=[0-9a-f]{8}$/);
+    expect(readFileSync(LEGO_SPRITE_PUBLIC, "utf8")).toContain('xmlns="http://www.w3.org/2000/svg"');
+    expect((readFileSync(LEGO_SPRITE_PUBLIC, "utf8").match(/<symbol /g) ?? []).length).toBe(ICON_NAMES.length);
   });
-  it("<Icon n/> is the mockup's I(n)", () => {
-    expect(renderToStaticMarkup(h(Icon, { n: "receipt" }))).toBe('<svg class="i" aria-hidden="true"><use href="#i-receipt"></use></svg>');
+  it("<Sprite/> writes nothing into the page (the 49 KB used to be in every answer twice)", () => {
+    const out = renderToStaticMarkup(h(Sprite));
+    expect(out).not.toContain("<symbol");
+    expect(out).toContain(SPRITE_URL);
+  });
+  it("<Icon n/> is the mockup's I(n), pointing at the sprite file", () => {
+    expect(renderToStaticMarkup(h(Icon, { n: "receipt" }))).toBe(`<svg class="i" aria-hidden="true"><use href="${SPRITE_URL}#i-receipt"></use></svg>`);
   });
   it("every icon name the mockup uses exists in the sprite", () => {
     const used = new Set<string>();
