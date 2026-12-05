@@ -72,6 +72,8 @@ export async function GET() {
     // D205: both are made by the worker (every minute · the spend check every five) and only read here; `facts.at` says when
     oneTime: stored?.oneTime ?? null,
     spendCheck: stored?.spendCheck ?? null,
+    // D212: steps done green (a proof or a note came with them) against grey (done with nothing to show), last 24 h, per task — read only, made by the worker
+    proof: stored?.proof ?? null,
     facts: stored?.at ?? null,
     // D205: the last 60 requests this process answered, newest first (db · layout · page · total · done, in ms) and a per-screen summary — the same numbers as the Server-Timing header of each answer
     timings: { recent: recentTimings().slice(0, 30), byRoute: timingSummary(recentTimings()) },

@@ -19,9 +19,9 @@ import { metricLabel } from "@/lib/glossary";
 import { loadEditView, loadSettingsView } from "@/lib/settings-view";
 import { currentCaller, requirePage } from "@/server/auth";
 import { db } from "@/server/db";
-import { counterKeys, countUnplacedGoals, listGoals } from "@/server/goals";
-import { LegoRoot, mapGoals } from "@/lego";
-import { GoalStrip, LegoRulesScreen } from "@/lego/rules";
+import { countUnplacedGoals, listGoals } from "@/server/goals";
+import { LegoRoot } from "@/lego";
+import { LegoRulesScreen } from "@/lego/rules";
 import { listOrders } from "@/server/orders";
 import { loadPieceCatalog } from "@/server/lego";
 import { getRules } from "@/server/rules";
@@ -96,37 +96,20 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   const split = splitRulesByCountry(sentences, taskPlaces, choice);
   const countryScopes = places ? countryScopeJobs(places.countries, sentences, taskRows).filter((c) => c.key === `country:${choice}`) : [];
   const tasksHere = taskRows.filter((t) => showsIn(placementOf(t.countries), choice));
-  // the goals (L8): a role without `work.view` sees none; money goals are left out by the loader for a role without `money.view`
+  // the goals (L8) are not drawn here any more (D212): one link to their section in «لوحة التحكم», with their count. A role without `work.view` sees none; money goals are left out by the loader for a role without `money.view`.
   const seesGoals = !!me && can(me.role, "work.view");
-  // T11 · D181: the goals follow the header's country too (a goal's scope says «عام» / a country, a product's goal takes its market); the counters offered are the ones no other country's goal counts
-  const [goalList, counters, unplacedGoals] = await Promise.all([
+  // T11 · D181: the goals follow the header's country too
+  const [goalList, unplacedGoals] = await Promise.all([
     seesGoals ? listGoals({ includeOff: owner, country: choice }).catch(() => []) : Promise.resolve([]),
-    owner ? counterKeys({ country: choice }).catch(() => []) : Promise.resolve([]),
     demo ? Promise.resolve(0) : countUnplacedGoals().catch(() => 0),
   ]);
-  const canEditGoals = owner && !demo;
-  const goals = mapGoals({
-    goals: goalList,
-    now: new Date(),
-    canEdit: canEditGoals,
-    ...(canEditGoals
-      ? {
-          edit: {
-            counts: [...SET_KEYS.map((k) => [k, metricLabel(k)] as [string, string]), ...counters.map((k) => [k, `عدّاد: ${k}`] as [string, string])],
-            tasks: taskRows.map((t) => [t.key, t.name] as [string, string]),
-            products: productRows.map((p) => [p.productCode, p.productCode] as [string, string]),
-            countries: (places?.countries ?? []).filter((c) => c.active).map((c) => [c.key, c.nameAr] as [string, string]),
-          },
-        }
-      : {}),
-  });
   // T11 · D186: under a country its own rules come first; the «عام» rules apply there too, so they sit below it, folded
   const pctx = pieceContext(catalog, Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)])));
   const generalHere = choice === GENERAL ? [] : sentences.filter((r) => r.scope === GENERAL).map((r) => ({ id: r.id, sentence: renderRule(r.kind, r.segs, pctx), then: r.then, enabled: r.enabled }));
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
     <div className="space-y-6">
-      <CountryStrip count={split.unplaced.length + unplacedGoals} text={(n) => `${n} قاعدة أو هدف مربوط بمهمة أو منتج بدها تحديد بلد، وما بيطلع تحت أي بلد لحد ما يتحدّد`} />
+      <CountryStrip count={split.unplaced.length + unplacedGoals} text={(n) => `${n} قاعدة أو هدف بدها تحديد بلد`} />
       <LegoRoot>
         <LegoRulesScreen
           key={choice}
@@ -141,9 +124,17 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
           }))}
           canEdit={owner && !demo}
         >
-          <GoalStrip goals={goals} />
         </LegoRulesScreen>
       </LegoRoot>
+      {seesGoals ? (
+        <Link href="/dashboard?open=goals#goals" className="flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-card border border-border bg-surface-1 px-4 py-2 hover:bg-surface-2" aria-label="أهدافنا">
+          <span className="min-w-0 text-base font-bold text-fg">
+            أهدافنا
+            <span className="ms-2 text-base font-normal text-fg-muted">{goalList.length ? `${goalList.length} ${goalList.length === 1 ? "هدف" : "أهداف"}` : "ما في أهداف لسا"}</span>
+          </span>
+          <span className="shrink-0 text-base font-semibold text-info">افتحها بلوحة التحكم</span>
+        </Link>
+      ) : null}
       <GeneralRulesFold rules={generalHere} />
 
       <h2 className="font-display text-xl font-extrabold">السقوف والأحكام والأوامر</h2>

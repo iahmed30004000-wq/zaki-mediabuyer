@@ -49,36 +49,42 @@ export async function TopStatus({ plan }: { plan: HomePlan }) {
   const red = urgent.length > 0;
   return (
     <section className="min-w-0 space-y-3" data-tour="needs" aria-label="شو بدّه انتباهك">
-      <CountryStrip count={unplaced} text={waitingWords} href="/inbox?unplaced=1" />
-      {attention > 0 ? (
-        <details className={cn("group min-w-0 rounded-card border bg-surface-1", red ? "border-danger/40" : "border-warn/40")}>
-          <summary className={cn("flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-base font-bold", red ? "text-danger" : "text-warn")}>
-            <span className="inline-flex min-w-0 items-center gap-2">
-              {red ? <OctagonAlert className="size-5 shrink-0" aria-hidden /> : <AlertTriangle className="size-5 shrink-0" aria-hidden />}
-              <span>{attention === 1 ? "شغلة وحدة بدها انتباه" : `${attention} شغلات بدها انتباه`}</span>
-            </span>
-            <ChevronDown className="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
-          </summary>
-          <div className="min-w-0 space-y-3 border-t border-border p-3">
-            {stuck.length ? (
-              <div className="grid gap-3 lg:grid-cols-2 lg:[&>*:only-child]:col-span-2">
-                {stuck.map((card) => (
-                  <RunCard key={card.id} card={card} canControl={canControl} />
-                ))}
-              </div>
-            ) : null}
-            {alerts.length ? <AlertStrip alerts={alerts} /> : null}
-            {told.length > 0 ? <Told alerts={told} /> : null}
+      {/* D212: ONE status strip — what needs attention (or «ما في شي بدّه انتباه») and, in the same card, the line «بدها تحديد بلد» when something waits for a country */}
+      <div className={cn("min-w-0 overflow-hidden rounded-card border bg-surface-1", red ? "border-danger/40" : attention > 0 ? "border-warn/40" : "border-border")}>
+        {attention > 0 ? (
+          <details className="group min-w-0">
+            <summary className={cn("flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-base font-bold", red ? "text-danger" : "text-warn")}>
+              <span className="inline-flex min-w-0 items-center gap-2">
+                {red ? <OctagonAlert className="size-5 shrink-0" aria-hidden /> : <AlertTriangle className="size-5 shrink-0" aria-hidden />}
+                <span>{attention === 1 ? "شغلة وحدة بدها انتباه" : `${attention} شغلات بدها انتباه`}</span>
+              </span>
+              <ChevronDown className="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="min-w-0 space-y-3 border-t border-border p-3">
+              {stuck.length ? (
+                <div className="grid gap-3 lg:grid-cols-2 lg:[&>*:only-child]:col-span-2">
+                  {stuck.map((card) => (
+                    <RunCard key={card.id} card={card} canControl={canControl} />
+                  ))}
+                </div>
+              ) : null}
+              {alerts.length ? <AlertStrip alerts={alerts} /> : null}
+            </div>
+          </details>
+        ) : (
+          <p className="flex min-h-12 items-center gap-2 px-4 py-2 text-base text-fg-muted">
+            <CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden /> ما في شي بدّه انتباه ✓
+          </p>
+        )}
+        {unplaced > 0 ? (
+          <div className="border-t border-border">
+            <CountryStrip bare count={unplaced} text={waitingWords} href="/inbox?unplaced=1" />
           </div>
-        </details>
-      ) : (
-        <p className="flex min-h-12 items-center gap-2 rounded-card border border-border bg-surface-1 px-4 py-2 text-base text-fg-muted">
-          <CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden /> ما في شي بدّه انتباه ✓
-        </p>
-      )}
-      {attention === 0 && told.length > 0 ? <Told alerts={told} /> : null}
-      {quiet.length > 0 ? <QuietAccounts accounts={quiet} /> : null}
+        ) : null}
+      </div>
       {plan.decisions ? <DecisionsLine count={decisions.length} /> : null}
+      {told.length > 0 ? <Told alerts={told} /> : null}
+      {quiet.length > 0 ? <QuietAccounts accounts={quiet} /> : null}
     </section>
   );
 }
@@ -147,7 +153,7 @@ export async function NumbersSection({ plan }: { plan: HomePlan }) {
         وين كنا وكيف صرنا
       </SectionTitle>
       {c.allMissing ? (
-        <ReadinessCard rows={rows} />
+        <ReadinessCard rows={rows} fold />
       ) : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {c.tiles.map((t) => (

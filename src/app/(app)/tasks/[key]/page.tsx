@@ -31,6 +31,7 @@ import { graphToSteps } from "@/core/job-draft";
 import { loadWorkflowCards } from "@/lib/workflow-view";
 import { loadJobPage } from "@/lib/tasks-view";
 import { WeekStrip } from "@/components/tasks/week-strip";
+import { topicOf } from "@/core/week";
 import { readWeek } from "@/core/week";
 import { currentCaller, requirePage } from "@/server/auth";
 import { db } from "@/server/db";
@@ -147,10 +148,29 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       <LegoRoot>
         <TaskRuns jobKey={job.key} runs={page.runs.map((r) => ({ id: r.id, state: r.state, startedAt: r.startedAt, duration: r.duration, line: r.line, href: r.href }))} live={page.live ? { id: page.live.id, state: page.live.state, sentence: page.live.sentence, actions: page.live.actions } : null} canControl={canControl} ps={data.tasks[0]!.p} T={data.T} />
       </LegoRoot>
+      {/* D212: «الأيام» and «أوامر سارية» are folded like «آخر التشغيلات»: the title and one small word of what is inside, the whole thing opens in place */}
       {days && (owner || days.week) ? (
-        <WeekStrip jobKey={job.key} week={days.week} today={ammanKey(now)} canEdit={owner} steps={stepOrder(card.graph).filter((n) => n.type !== "trigger" && !n.disabled).map((n) => n.label)} />
+        <details className="group rounded-2xl border border-border bg-surface-1 px-4 py-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-base font-bold text-fg">
+            الأيام
+            <span className="text-base font-normal text-fg-muted">{topicOf(days.week, ammanKey(now)) ? `موضوع اليوم: ${topicOf(days.week, ammanKey(now))}` : days.week ? "مخصّصة" : "كل الأيام"}</span>
+          </summary>
+          <div className="mt-3">
+            <WeekStrip bare jobKey={job.key} week={days.week} today={ammanKey(now)} canEdit={owner} steps={stepOrder(card.graph).filter((n) => n.type !== "trigger" && !n.disabled).map((n) => n.label)} />
+          </div>
+        </details>
       ) : null}
-      {orders.length || owner || canControl ? <OrdersSection orders={orders} scope={{ domain: job.domain, jobKeys: [job.key] }} canCreate={canControl} canEnd={owner} /> : null}
+      {orders.length || owner || canControl ? (
+        <details className="group rounded-2xl border border-border bg-surface-1 px-4 py-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-base font-bold text-fg">
+            أوامر سارية
+            <span className="text-base font-normal text-fg-muted">{orders.length ? `${orders.length}` : "ما في"}</span>
+          </summary>
+          <div className="mt-3">
+            <OrdersSection bare orders={orders} scope={{ domain: job.domain, jobKeys: [job.key] }} canCreate={canControl} canEnd={owner} />
+          </div>
+        </details>
+      ) : null}
       <details className="rounded-2xl border border-border bg-surface-1 px-4 py-3">
         <summary className="min-h-11 cursor-pointer text-base font-bold text-fg">تفاصيل المهمة</summary>
         <div className="mt-3 space-y-4">

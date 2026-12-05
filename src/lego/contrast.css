@@ -23,3 +23,21 @@ html.dark .lego .shl-bdg.shl-bdg,html[data-theme="dark"] .lego .shl-bdg.shl-bdg{
 .lego .chain.snapd>.pc.off:not(:last-child)::after{background:color-mix(in srgb,var(--f) 24%,var(--paper));box-shadow:0 4px 0 color-mix(in srgb,var(--fd) 32%,var(--paper))}
 /* D209 · أ: a word of a step that is still empty is red — the chip stays white (like every chip), the ring is the red of «خطر»; the text is the dark red (#B3181B on white = 7:1, the mockup's red is 4:1) */
 .lego .chip.empty{color:#B3181B;box-shadow:0 0 0 2px var(--bad),0 2px 0 rgba(0,0,0,.14)}
+
+/* D212 — the office's agents and team: folded, ONE line per person; the card opens in its place */
+.lego .o2-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;cursor:pointer;list-style:none}
+.lego .o2-fold>summary::-webkit-details-marker{display:none}
+.lego .o2-fold>summary h2{margin:0}
+.lego .o2-fold>summary small{color:var(--ink2);font-size:14.5px;font-weight:700}
+.lego .o2-fold[open]>summary{margin-bottom:8px}
+.lego .o2-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lego .o2-row{background:var(--paper);border-radius:14px;box-shadow:0 2px 0 var(--lip);min-width:0}
+.lego .o2-row>summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;cursor:pointer;list-style:none;min-width:0}
+.lego .o2-row>summary::-webkit-details-marker{display:none}
+.lego .o2-row>summary b{font-size:16px;font-weight:800;color:var(--ink);flex:none}
+.lego .o2-row>summary span{font-size:14.5px;color:var(--ink2);min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lego .o2-row>summary .dot{width:10px;height:10px;border-radius:50%;background:var(--ink2);flex:none}
+.lego .o2-row.s-work>summary .dot{background:var(--ok)}
+.lego .o2-row.s-wait>summary .dot{background:var(--warn)}
+.lego .o2-row.s-bad>summary .dot{background:var(--bad)}
+.lego .o2-card{padding:0 8px 10px;max-width:260px;margin-inline:auto}
