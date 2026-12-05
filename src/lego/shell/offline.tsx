@@ -1,5 +1,6 @@
 "use client";
 
+import { SPRITE_URL } from "../sprite-url";
 import { useEffect, useState } from "react";
 
 /** True while the browser says it is offline (the real state: the browser's own online / offline events). */
@@ -24,7 +25,7 @@ export function OfflineNote() {
   return (
     <p role="status" className="shl-off">
       <svg className="i" aria-hidden="true" style={{ width: "1.2em", height: "1.2em", fill: "currentColor" }}>
-        <use href="#i-warning" />
+        <use href={`${SPRITE_URL}#i-warning`} />
       </svg>
       ما في نت هلأ — اللي فتحته قبل بيضل ظاهر، والموافقات والإيقاف بدهم نت.
     </p>
