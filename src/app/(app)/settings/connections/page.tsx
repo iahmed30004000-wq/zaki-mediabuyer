@@ -9,6 +9,7 @@ import { ReachPanel } from "@/components/settings/reach-panel";
 import { RoutinePanel } from "@/components/settings/routine-panel";
 import { QuietAccounts } from "@/components/settings/quiet-accounts";
 import { StudioLink } from "@/components/settings/studio-link";
+import { CommandLink } from "@/components/settings/command-link";
 import { WorkspaceSetup } from "@/components/settings/workspace-setup";
 import { ReadinessPanel } from "@/components/setup/readiness-panel";
 import { isDemo } from "@/core/readiness";
@@ -64,6 +65,11 @@ export default async function ConnectionsPage() {
         <FoldCard id="studio" title="ربط الاستوديو" summary="توكن للاستوديو اللي بيطلب ويسلّم الفيديوهات">
           <StudioLink />
         </FoldCard>
+        {demo ? null : (
+          <FoldCard id="command" title="ربط مركز القيادة" summary="توكن للقراءة بس: ملخّص يومي بلا مفاتيح ولا بيانات زبائن">
+            <CommandLink />
+          </FoldCard>
+        )}
         {demo ? null : (
           <FoldCard id="couriers" title="شركات الشحن" summary="حالة الطرود من الشركة نفسها — قراءة بس">
             <CouriersPanel />
