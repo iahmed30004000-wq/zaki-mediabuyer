@@ -5,7 +5,8 @@ import { FoldCard } from "@/components/settings/fold-card";
 import { TelegramTopicsPanel } from "@/components/settings/telegram-topics-panel";
 import { topicRows } from "@/core/telegram-topics";
 import { lastDeliveries, loadBook } from "@/server/topics";
-import { firebaseMissing } from "@/adapters/fcm";
+import { fcmFromEnv, firebaseMissing } from "@/adapters/fcm";
+import { projectProblem } from "@/core/push-advice";
 import { agoWords } from "@/core/bell";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
@@ -47,6 +48,7 @@ export default async function NotificationsPage() {
         prefs={prefs}
         devices={devices.map((d) => ({ id: d.id, label: d.label, platform: d.platform, seen: d.lastSeenAt ? agoWords((now.getTime() - new Date(d.lastSeenAt).getTime()) / 60_000) : "لسا", failure: d.lastError }))}
         missing={demo ? firebaseMissing({}) : firebaseMissing()}
+        problem={demo ? null : projectProblem(process.env, fcmFromEnv()?.account.project_id)}
         canLink={can(me.role, "owner_only")}
         waiting={status.waiting}
         held={status.held}

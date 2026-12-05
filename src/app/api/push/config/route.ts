@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { firebaseMissing, webConfigFromEnv } from "@/adapters/fcm";
+import { fcmFromEnv, firebaseMissing, webConfigFromEnv } from "@/adapters/fcm";
+import { projectProblem } from "@/core/push-advice";
 import { isDemo } from "@/core/readiness";
 import { errorResponse, requireSignedIn } from "@/server/auth";
 
@@ -16,7 +17,9 @@ export async function GET() {
     if (isDemo(process.env)) return NextResponse.json({ configured: false, demo: true, missing: [], web: null });
     const missing = firebaseMissing();
     const web = missing.length ? null : webConfigFromEnv();
-    return NextResponse.json({ configured: !!web, missing, web });
+    // D203: the project the phone registers with must be the one the server sends through (a difference makes every push «not found»)
+    const problem = web ? projectProblem(process.env, fcmFromEnv()?.account.project_id) : null;
+    return NextResponse.json({ configured: !!web, missing, web, problem });
   } catch (e) {
     return errorResponse(e);
   }
