@@ -7,6 +7,7 @@
  * yesterday's as the UTC clock would say), and a spend row to its own date (InsightDaily keeps the plain date). Spend is the best level there is for that day: the account's own
  * total if it was pushed, else the ads, else the ad sets, else the campaigns — so a partial push still adds up.
  */
+import { cache } from "react";
 import { mergeMissing, missingRateText } from "@/core/currency";
 import { campaignMarket, marketName, splitKey } from "@/core/markets";
 import { ammanKey, keyMs } from "@/core/dates";
@@ -274,7 +275,9 @@ async function loadMorningRaw(now = new Date()): Promise<MorningCard | null> {
 }
 
 /** loadToday for a screen: without `money.view` no profit, margin, product cost or break-even leaves the server (docs/rebuild/05-permissions.md §3). */
-export const loadToday = async (...a: Parameters<typeof loadTodayRaw>) => forViewer(await loadTodayRaw(...a));
+/** D197: the home asked for this twice in one request («ناطرين قرارك» and the «بدها تحديد بلد» line), each time reading the orders, the campaigns, the ads and the spend; a call with no arguments is read once per request */
+const todayOfRequest = cache(async () => forViewer(await loadTodayRaw()));
+export const loadToday = async (...a: Parameters<typeof loadTodayRaw>) => (a.length ? forViewer(await loadTodayRaw(...a)) : todayOfRequest());
 
 /** loadMorning for a screen: without `money.view` no profit, margin, product cost or break-even leaves the server (docs/rebuild/05-permissions.md §3). */
 export const loadMorning = async (...a: Parameters<typeof loadMorningRaw>) => forViewer(await loadMorningRaw(...a));

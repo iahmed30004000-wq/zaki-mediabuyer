@@ -506,6 +506,8 @@ model JobRun {
 
   @@unique([job, slot])
   @@index([job, startedAt])
+  /// D197: «the last run of a job that ended» (the schedule's watcher and the dashboard) reads by job and status, newest finish first
+  @@index([job, status, finishedAt])
 }
 
 model Alert {
