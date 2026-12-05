@@ -117,3 +117,12 @@ export function unlinkedLine(u: { spend: number; orders: number } | null | undef
   const parts = [u.spend > 0 ? `${Math.round(u.spend * 100) / 100}$` : null, u.orders > 0 ? `${u.orders} طلب` : null].filter(Boolean);
   return `غير مربوط: ${parts.join(" / ")}`;
 }
+
+/**
+ * D219: the country of one row of Meta's spend. A row with a campaign is the campaign's; the part of an account's day that no ad explains (`residual:<account>`) has no campaign but has an account, so it is the account's
+ * (the owner's link, else the market written on it); an ad the structure never saw names nothing — null, «غير مربوط», never a guess.
+ */
+export function spendRowMarket(campaign: { market: string | null } | undefined, objectId: string, accountMarkets: ReadonlyMap<string, string | null>): string | null {
+  if (campaign) return campaign.market;
+  return objectId.startsWith("residual:") ? accountMarkets.get(objectId.slice("residual:".length)) ?? null : null;
+}
