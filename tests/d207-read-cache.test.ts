@@ -2,7 +2,7 @@
  * D207 · the read cache: one question asked once per page, a few small tables kept for seconds between pages, and every write throws it all away.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { copyOf, cachedRead, noteWrite, resetReadCache, HEAVY_MS, LIVE_MS, STEADY_MS } from "@/server/read-cache";
+import { copyOf, cachedRead, noteWrite, resetReadCache, LIVE_MS, STEADY_MS } from "@/server/read-cache";
 import { newStore, snapshot, withTiming } from "@/server/timing";
 import { serverTimingLine } from "@/core/server-timing";
 
@@ -109,17 +109,10 @@ describe("what is never cached", () => {
 });
 
 describe("between pages", () => {
-  it("a heavy table (months of spend) is kept 30 s", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-05T10:00:00Z"));
+  it("the big tables (months of spend and orders) are never kept between pages: copying them for every caller would cost more than the trip", async () => {
     const run = vi.fn(async () => 1);
-    const ask = () => page(() => cachedRead("InsightDaily", "groupBy", { by: ["objectId"] }, run));
-    await ask();
-    vi.setSystemTime(Date.now() + HEAVY_MS - 100);
-    await ask();
-    expect(run).toHaveBeenCalledTimes(1);
-    vi.setSystemTime(Date.now() + 200);
-    await ask();
+    await page(() => cachedRead("InsightDaily", "groupBy", { by: ["objectId"] }, run));
+    await page(() => cachedRead("InsightDaily", "groupBy", { by: ["objectId"] }, run));
     expect(run).toHaveBeenCalledTimes(2);
   });
   it("a steady table is kept 15 s, a live one 4 s, any other not at all", async () => {
