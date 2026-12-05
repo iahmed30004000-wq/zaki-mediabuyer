@@ -100,7 +100,7 @@ describe("the live answer", () => {
     expect(run.steps).toHaveLength(3);
     expect(run.steps[0]).toMatchObject({ id: "a", n: 1, no: "1.1", lamp: "done" });
     expect(run.steps[1]).toMatchObject({ id: "b", n: 2, no: "1.2", lamp: "run" });
-    expect(Object.keys(run.steps[1]!).sort()).toEqual(["endedAt", "error", "id", "inferred", "label", "lamp", "n", "no", "note", "startedAt", "unconfirmed"]);
+    expect(Object.keys(run.steps[1]!).sort()).toEqual(["endedAt", "error", "id", "inferred", "label", "lamp", "n", "no", "noProof", "note", "startedAt", "unconfirmed"]);
     expect(run.sentence).toContain("الخطوة 2 من 3");
   });
 

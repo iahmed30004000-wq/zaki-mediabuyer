@@ -8,9 +8,9 @@
 import { stepOrder } from "./workflow-pure";
 import type { WfGraph, WfNode } from "./workflow";
 
-export const HANDOFF_KINDS = ["manual_run", "node_failed", "missing_connection", "timeout", "needs_input", "resume"] as const;
+export const HANDOFF_KINDS = ["manual_run", "node_failed", "missing_connection", "timeout", "needs_input", "resume", "needs_proof"] as const;
 export type HandoffKind = (typeof HANDOFF_KINDS)[number];
-/** What an agent may open itself: «resume» is the site's (after the owner's decision or his retry button). */
+/** What an agent may open itself: «resume» and «needs_proof» are the site's (after the owner's decision or his retry button; a step reported done with nothing to show). */
 export const AGENT_HANDOFF_KINDS = ["manual_run", "node_failed", "missing_connection", "timeout", "needs_input"] as const;
 
 export const KIND_AR: Record<HandoffKind, string> = {
@@ -20,6 +20,7 @@ export const KIND_AR: Record<HandoffKind, string> = {
   timeout: "انتهت مهلتها",
   needs_input: "بدها معلومة",
   resume: "كمّل من هون",
+  needs_proof: "بدها دليل",
 };
 
 export const HANDOFF_STATUSES = ["open", "claimed", "done", "cancelled"] as const;

@@ -4,6 +4,7 @@
  * clock but the `now` it is given, so every rule can be tested by hand.
  *
  *   fire             wake = site / site_run and the slot came: ask for the run (a run `queued` + a request for the one who carries it out)
+ *   ask_log          D216 · a doer on its own clock (Muse) left the slot unlogged past the task's expected minutes (30 by default): a request to log it, once per slot
  *   miss             the slot is older than graceMin and nothing answered it: a run `missed`
  *   lose             a run `running` whose last word is older than maxRunMin: `lost` (one from before the floor is closed quietly — see below)
  *   stuck            waiting more than 30 minutes, or queued past graceMin: a notification, once per run
@@ -27,8 +28,17 @@ export const WATCH_LOOKBACK_H = 6;
 /** A run waiting on somebody for longer than this is «stuck» (a notification, once). */
 export const STUCK_WAITING_MIN = 30;
 
+/** D216 · a task whose doer works on its own clock is asked to log a slot nobody logged this long after the slot (the task's own expected minutes, else this). */
+export const LOG_ASK_DEFAULT_MIN = 30;
+/** the doers that are asked: Muse wakes itself and used to leave a slot unlogged until the site wrote «فاتت» */
+export const LOG_ASKED = ["muse"] as const;
+export const asksForLog = (j: { assigneeKey?: string | null; wake: string }): boolean => j.wake === "self" && (LOG_ASKED as readonly string[]).includes(j.assigneeKey ?? "");
+export const logAskAfterMin = (j: { expectedMin?: number | null }): number => (j.expectedMin && j.expectedMin > 0 ? j.expectedMin : LOG_ASK_DEFAULT_MIN);
+
 export type WatchAction =
   | { type: "fire"; jobKey: string; slot: string }
+  /** D216: the slot's time + the expected minutes passed and nothing was logged: a request to log it is opened for the doer, once per slot (its run is queued under the slot's ref) */
+  | { type: "ask_log"; jobKey: string; slot: string }
   | { type: "miss"; jobKey: string; slot: string }
   | { type: "lose"; runId: string; /** a run from before the floor: closed with no notice (nothing is told about the past) and dated at its last word */ quiet?: true }
   | { type: "reopen_handoff"; id: string }
@@ -59,6 +69,8 @@ export interface WatchJob extends SlotJob {
   draft?: boolean;
   /** false: its agent has no token or was never heard from — nothing is expected of its slots, and the agent is told about once */
   agentLinked?: boolean;
+  /** the minutes the whole task is expected to take (the sheet's own): the doer is asked to log once the slot is this old */
+  expectedMin?: number | null;
 }
 
 export interface WatchRun {
@@ -82,6 +94,8 @@ export interface WatchHandoff {
   status: string;
   expiresAt: Date | null;
   leaseUntil: Date | null;
+  /** D216: a request for a proof outlives its run (it is closed when the proof arrives, not when the run ends) */
+  kind?: string;
 }
 
 export interface WatchApproval {
@@ -150,9 +164,16 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
       const at = slotOfRun(job, r)?.getTime();
       if (at !== undefined) answered.add(at);
     }
+    const asks = asksForLog(job);
+    const askAfter = logAskAfterMin(job) * MIN;
     for (const slot of slots) {
       if (answered.has(slot.getTime())) continue;
       const late = t - slot.getTime();
+      // D216: the doer is asked first (its request holds the slot with a queued run); the site writes «فاتت» only when nobody takes the request
+      if (asks) {
+        if (late > askAfter) out.push({ type: "ask_log", jobKey: job.key, slot: slot.toISOString() });
+        continue;
+      }
       if (job.wake !== "self" && late <= grace) out.push({ type: "fire", jobKey: job.key, slot: slot.toISOString() });
       else if (late > grace) out.push({ type: "miss", jobKey: job.key, slot: slot.toISOString() });
     }
@@ -185,7 +206,8 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
       const minutes = Math.floor((t - run.updatedAt.getTime()) / MIN);
       if (minutes > STUCK_WAITING_MIN) out.push({ type: run.waitsOnOwner ? "owner_wait" : "stuck", runId: run.id, minutes });
     } else if (run.status === "queued") {
-      const since = (run.scheduledFor ?? run.startedAt).getTime();
+      // D216: a request that asks the doer to log a slot already late is waited for from the moment it was asked, not from the slot
+      const since = (asksForLog(job) ? run.startedAt : (run.scheduledFor ?? run.startedAt)).getTime();
       const minutes = Math.floor((t - since) / MIN);
       // a scheduled request that is about to end is «missed» in this very pass, not «stuck»
       if (t - since > job.graceMin * MIN && !expiring.has(`${run.jobKey}\u0000${run.ref}`)) out.push({ type: "stuck", runId: run.id, minutes });
@@ -196,7 +218,9 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
   for (const h of [...s.handoffs].sort((a, b) => a.id.localeCompare(b.id))) {
     if (h.status !== "open" && h.status !== "claimed") continue;
     const run = h.runRef ? runAt.get(`${h.workflowKey}\u0000${h.runRef}`) : undefined;
-    if (run && isEnded(run.status)) out.push({ type: "close_handoff", id: h.id });
+    if (run && isEnded(run.status)) {
+      if (h.kind !== "needs_proof") out.push({ type: "close_handoff", id: h.id });
+    }
     else if (h.status === "open" && h.expiresAt && h.expiresAt.getTime() <= t) out.push({ type: "expire_handoff", id: h.id });
     else if (h.status === "claimed" && h.leaseUntil && h.leaseUntil.getTime() <= t) out.push({ type: "reopen_handoff", id: h.id });
   }

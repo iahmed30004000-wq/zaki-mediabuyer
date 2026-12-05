@@ -12,7 +12,7 @@ import { loadActual, loadSheetPeople } from "@/server/job-sheet";
 import { stepSheetInfo } from "@/core/job-sheet";
 import { FactsTable } from "@/components/ui/facts-table";
 import { ammanKey } from "@/core/dates";
-import { isLiveRun, isUnconfirmed, stepLamp } from "@/core/run-state";
+import { isLiveRun, isUnconfirmed, isNoProof, stepLamp } from "@/core/run-state";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
 import { renderRule, scopeApplies } from "@/core/sentence-rules";
@@ -78,7 +78,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   if (view && run && isLiveRun(run.status)) {
     for (const n of nodesOf(view)) {
       const st = run.nodeStates?.[n.id];
-      nodeRun[n.id] = { lamp: stepLamp(st), note: st?.note ?? null, error: st?.error ?? null, proof: st?.proof ?? null, ...(isUnconfirmed(st) ? { unconfirmed: true } : {}) };
+      nodeRun[n.id] = { lamp: stepLamp(st), note: st?.note ?? null, error: st?.error ?? null, proof: st?.proof ?? null, ...(isUnconfirmed(st) ? { unconfirmed: true } : {}), ...(isNoProof(st) ? { noProof: true } : {}) };
     }
   }
   const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, resultTopic: true, week: true, mode: true, version: true, tryAt: true, tryOk: true, tryVersion: true, tryReport: true } });

@@ -211,7 +211,7 @@ export async function endExpired(now = new Date(), key?: string): Promise<number
  * after it was asked (a scheduled one: its slot + graceMin) if nobody takes it. Asking again while one is open returns the open one, with how
  * long it has been waiting. A stuck step shows the run as «waiting» with the step marked «handoff».
  */
-export async function createHandoff(input: HandoffCreateT, actor: Actor, now = new Date(), opts: { card?: string; scheduledFor?: Date | null; trigger?: "schedule" | "manual" | "event" } = {}): Promise<{ handoff: HandoffView; created: boolean; since?: string }> {
+export async function createHandoff(input: HandoffCreateT, actor: Actor, now = new Date(), opts: { card?: string; scheduledFor?: Date | null; trigger?: "schedule" | "manual" | "event"; /** D216: the request is for a slot that is already late: its time to be taken counts from here, not from the slot */ expiresFrom?: Date | null } = {}): Promise<{ handoff: HandoffView; created: boolean; since?: string }> {
   const refusal = refuseIfPrivate(input.title, input.need, input.last_error, input.prompt, ...Object.values(input.inputs ?? {}).map(String));
   if (refusal) throw new HandoffRefused(refusal);
   const wf = await loadJob(input.workflow);
@@ -266,7 +266,7 @@ export async function createHandoff(input: HandoffCreateT, actor: Actor, now = n
       ...(opts.scheduledFor ? { scheduledFor: opts.scheduledFor } : {}),
       // A16: Muse reads its requests every half hour, so it has at least that long to take one
       // a task that must start on time has its own window (D130)
-      ...(queued ? { expiresAt: expiryFor({ scheduledFor: opts.scheduledFor, graceMin: !wf.flexible && wf.lateMin ? wf.lateMin : assignee === "muse" ? Math.max(wf.graceMin, MUSE_CLAIM_MIN) : wf.graceMin, now }) } : {}),
+      ...(queued ? { expiresAt: expiryFor({ scheduledFor: opts.expiresFrom ?? opts.scheduledFor, graceMin: !wf.flexible && wf.lateMin ? wf.lateMin : assignee === "muse" ? Math.max(wf.graceMin, MUSE_CLAIM_MIN) : wf.graceMin, now }) } : {}),
     },
   });
   const waitingOn = `بانتظار ${assigneeLabel(assignee)}`;
