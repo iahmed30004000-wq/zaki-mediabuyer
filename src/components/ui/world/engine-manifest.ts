@@ -23,9 +23,3 @@ export function parseEngineManifest(text: string | null | undefined): EngineRef 
     return null;
   }
 }
-
-/** The value of the `Link` header entries for the engine (`rel=modulepreload`, high priority), joined with the commas a header uses between links. Empty for no engine. */
-export function engineLinkValue(engine: EngineRef | null): string {
-  if (!engine) return "";
-  return [engine.entry, ...engine.preload].map((href) => `<${href}>; rel=modulepreload; fetchpriority=high`).join(", ");
-}
