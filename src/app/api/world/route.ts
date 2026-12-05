@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { WorldAnswer } from "@/core/world";
 import { errorResponse, requireCapability } from "@/server/auth";
-import { loadOffice } from "@/server/office";
+import { loadOfficeWithRows } from "@/server/office";
 import { loadWorldSnapshot } from "@/server/world-snapshot";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +11,8 @@ export async function GET() {
   try {
     await requireCapability("work.view");
     const now = new Date();
-    const office = await loadOffice(now);
-    const body: WorldAnswer = { ok: true, world: await loadWorldSnapshot(now, office), office };
+    const { view: office, rows } = await loadOfficeWithRows(now);
+    const body: WorldAnswer = { ok: true, world: await loadWorldSnapshot(now, office, rows), office };
     return NextResponse.json(body, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     return errorResponse(e);

@@ -34,7 +34,9 @@ describe("the screens moved", () => {
     const office = read("office/page.tsx");
     // P3-1: the office is the mockup's screen (src/lego/office) fed by the same loaders: the office, the world, the owner's decisions
     expect(office).toContain("<OfficeLive");
-    expect(office).toContain("officeDecisions("); // the decisions and their number, by the red number's rule (T11 · D190)
+    // the decisions and their number, by the red number's rule (T11 · D190) — D211: read with the rest of the office by its kept bundle
+    expect(office).toContain("loadOfficeBundle(");
+    expect(readFileSync(path.join(process.cwd(), "src/server/office-bundle.ts"), "utf8")).toContain("officeDecisions(");
     expect(office).toMatch(/await requirePage\("work.view"\)/);
     const tasks = read("tasks/page.tsx");
     expect(tasks).not.toContain("<Office");
