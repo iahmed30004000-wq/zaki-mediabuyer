@@ -133,10 +133,11 @@ describe("the one-time rebuild", () => {
     const product = s.truth.filter((t) => t.level === "product").map((t) => [t.date.toISOString().slice(0, 10), t.spendWithFee]);
     expect(product).toEqual([["2026-11-28", "50"], ["2026-11-30", "50"], ["2026-12-02", "50"]]);
   });
-  it("is a fixed slot: «v1» is its name, so the runner does it once", async () => {
+  it("is a fixed slot: D202 made the three one-time tasks ONE ordered task («v2»), and the old ones (v1) are not run again", async () => {
     const worker = await import("node:fs").then((fs) => fs.readFileSync("worker/index.ts", "utf8"));
-    expect(worker).toContain('runOnce("truth.last62", "v1"');
-    expect(worker).toContain('runOnce("meta.backfill", "v1"');
+    expect(worker).toContain('runOnce("history.rebuild", "v2"');
+    expect(worker).not.toContain('runOnce("truth.last62"');
+    expect(worker).not.toContain('runOnce("meta.backfill"');
   });
 });
 

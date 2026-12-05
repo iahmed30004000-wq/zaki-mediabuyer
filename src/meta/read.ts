@@ -114,14 +114,30 @@ export function toInsightRow(r: RawInsight, attributionSetting: string) {
 export type InsightRow = ReturnType<typeof toInsightRow>;
 
 /** Daily ad-level insights of one account for a date range, with the window explicit. */
-export function readInsights(client: MetaClient, accountId: string, since: string, until: string, window = "7d_click") {
-  return client.all<RawInsight>(`${accountId}/insights`, {
-    level: "ad",
-    fields: INSIGHT_FIELDS,
-    time_range: { since, until },
-    time_increment: 1,
-    action_attribution_windows: ATTRIBUTION_WINDOWS[window] ?? [window],
-  });
+export function readInsights(client: MetaClient, accountId: string, since: string, until: string, window = "7d_click", retries?: number) {
+  return client.all<RawInsight>(
+    `${accountId}/insights`,
+    {
+      level: "ad",
+      fields: INSIGHT_FIELDS,
+      time_range: { since, until },
+      time_increment: 1,
+      action_attribution_windows: ATTRIBUTION_WINDOWS[window] ?? [window],
+    },
+    retries,
+  );
+}
+
+/**
+ * D202: what the account spent each day as Meta itself adds it up (`level=account`, one row a day, every ad that ever spent in it — deleted and archived ones too). The ad-level rows of a day must add up to this; what they do not is said
+ * and kept. Same endpoint, same `time_range` / `time_increment` as the ad-level read above; `level` takes `account` in the Insights API's documented list (ad · adset · campaign · account).
+ */
+export function readAccountDays(client: MetaClient, accountId: string, since: string, until: string, retries?: number) {
+  return client.all<{ date_start: string; spend?: string }>(
+    `${accountId}/insights`,
+    { level: "account", fields: "date_start,spend", time_range: { since, until }, time_increment: 1 },
+    retries,
+  );
 }
 
 export const readAccounts = (c: MetaClient) => c.all<Record<string, unknown>>("me/adaccounts", { fields: ACCOUNT_FIELDS });

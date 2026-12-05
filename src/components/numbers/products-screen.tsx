@@ -23,7 +23,7 @@ export async function ProductsScreen({ search }: { search: { p?: string; from?: 
   const market = await selectedMarket(search);
   const [data, me] = await Promise.all([loadNumbers({ d: "custom", from: w.from, to: w.to, market }, now), currentCaller()]);
   const read = await loadSourceFacts({ now, products: data.products });
-  const facts = { ...read, ...(data.missingRates.length ? { fxMissing: data.missingRates } : {}), ...(data.spendGapDays?.length ? { spendGap: data.spendGapDays } : {}) };
+  const facts = { ...read, ...(data.missingRates.length ? { fxMissing: data.missingRates } : {}), ...(data.spendGapDays?.length ? { spendGap: data.spendGapDays } : {}), ...(data.prevSpendGapDays?.length ? { prevSpendGap: data.prevSpendGapDays } : {}) };
   // «ألصق أرقام» is the owner's, on real data: it starts from yesterday (the closed day)
   const pasteDay = me && !me.demo && !isDemo(process.env) && can(me.role, "owner_only") ? addDays(ammanKey(now), -1) : undefined;
   return (

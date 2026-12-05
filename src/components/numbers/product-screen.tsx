@@ -42,7 +42,7 @@ export async function ProductScreen({ code, search }: { code: string; search: { 
   const p = lines.find((x) => (x.key ?? x.code) === code) ?? lines[0];
   if (!p) notFound();
   const [read, orders, line] = await Promise.all([loadSourceFacts({ now, products: data.products }), listOrders({ product: code }).catch(() => []), loadSeries("realCost", 30, p.key ?? p.code, now, market).catch(() => [])]);
-  const facts = { ...read, ...(data.missingRates.length ? { fxMissing: data.missingRates } : {}), ...(data.spendGapDays?.length ? { spendGap: data.spendGapDays } : {}) };
+  const facts = { ...read, ...(data.missingRates.length ? { fxMissing: data.missingRates } : {}), ...(data.spendGapDays?.length ? { spendGap: data.spendGapDays } : {}), ...(data.prevSpendGapDays?.length ? { prevSpendGap: data.prevSpendGapDays } : {}) };
   const bp = board?.products.find((x) => x.code === code);
   const q = withMarket(periodQuery(w), market);
   const verdict = productVerdict(p.current.costPerOrder, data.target, p.breakeven);

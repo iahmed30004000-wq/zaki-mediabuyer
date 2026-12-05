@@ -20,6 +20,7 @@ export function WasNow({
   delta,
   series,
   missing,
+  wasMissing,
   provisional = false,
   digits,
   tone,
@@ -37,6 +38,8 @@ export function WasNow({
   series?: readonly (number | null | undefined)[];
   /** why the number is missing, in a sentence («ميتا مش مربوطة») */
   missing?: string | null;
+  /** D202: «كنا» is incomplete (Meta's spend of those days is not all in): the sentence stands where «كنا» would be, and there is no difference */
+  wasMissing?: string | null;
   /** the last day has orders that can still be confirmed: the number can still move («مبدئي») */
   provisional?: boolean;
   /** decimals of a `$` figure (default 2) */
@@ -59,10 +62,14 @@ export function WasNow({
         missing ? <span className="text-sm text-fg-muted">{missing}</span> : null
       ) : (
         <>
-          <span className="text-sm text-fg-muted">
-            كنا <span dir="ltr" className="font-display tabular-nums">{digits === undefined ? fmt(was, unit) : fmtExact(was, unit, digits)}</span>
-          </span>
-          {delta ? <Delta words={delta.words} tone={delta.tone} /> : null}
+          {wasMissing ? (
+            <span className="text-sm text-fg-muted">كنا — ({wasMissing})</span>
+          ) : (
+            <span className="text-sm text-fg-muted">
+              كنا <span dir="ltr" className="font-display tabular-nums">{digits === undefined ? fmt(was, unit) : fmtExact(was, unit, digits)}</span>
+            </span>
+          )}
+          {delta && !wasMissing ? <Delta words={delta.words} tone={delta.tone} /> : null}
           {series && !compact ? <Sparkline values={series} className="mt-1" /> : null}
         </>
       )}

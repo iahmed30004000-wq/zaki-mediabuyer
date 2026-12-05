@@ -89,6 +89,8 @@ export const DEFAULT_SETTINGS = {
   "owner.email": null as string | null,
   /** D198 — ad accounts to pull beside the ones `me/adaccounts` lists (act_…): an account the token reaches but Meta does not list for it. Empty until the owner adds one */
   "meta.extra_accounts": [] as string[],
+  /** D202 — per ad account, the days of Meta's spend that were really pulled (ranges `{from,to}`): a day not in every account's ranges is «ناقص» in the numbers, never a small spend (src/core/coverage.ts) */
+  "meta.coverage": {} as Record<string, { from: string; to: string }[]>,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null },
 } as const;
 

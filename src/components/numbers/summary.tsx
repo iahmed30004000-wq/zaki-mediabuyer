@@ -33,6 +33,7 @@ export function TileView({ t, compact = false }: { t: Tile; compact?: boolean })
       delta={t.words ? { words: t.words, tone: t.tone } : null}
       series={t.series}
       missing={t.missing}
+      wasMissing={t.wasMissing}
       provisional={t.provisional}
       digits={t.digits}
       compact={compact}

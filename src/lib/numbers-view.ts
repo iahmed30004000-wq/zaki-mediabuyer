@@ -24,6 +24,9 @@ import { matureThrough, METRIC_KEYS, seriesOf, valueOf, type MetricKey } from "@
 import { nameOf, productLabels } from "@/core/product-name";
 import { breakevenOf, readRules, type CampaignRules } from "@/core/rules-v2";
 import { db } from "@/server/db";
+import { accountsWithSpend } from "@/server/account-activity";
+import { accountActive } from "@/core/account-safety";
+import { readCoverage, uncoveredDays } from "@/core/coverage";
 import { getSetting } from "@/server/settings";
 import { forViewer } from "@/server/redact";
 import { loadRates } from "@/server/money";
@@ -61,6 +64,8 @@ export interface NumbersData {
   noProduct?: NoProductSpend[];
   /** D198: days of this window with orders from the OMS and no Meta spend at all — the cost of an order is «ناقص» for it, not a small number */
   spendGapDays?: string[];
+  /** D202: the days of the window BEFORE it («كنا») that are not complete — its spend is not a number to compare with */
+  prevSpendGapDays?: string[];
 }
 
 export interface NoProductSpend {
@@ -138,6 +143,18 @@ const spanRows = cache(async (from: string, to: string) => {
   return { pdRows, spendRows, orderRows };
 });
 
+/**
+ * D202: which days of a window are not complete — the ad accounts that matter (Meta says they are active, or they spent in the last 30 days) against the days each was really pulled for (`meta.coverage`, written by the pulls). Null while nothing
+ * was ever recorded (a site that has not pulled since this was added keeps reading as it did): the first pull after it records the days it reached, and the rest are «ناقص» until the rebuild reaches them.
+ */
+async function coverageGapOf(today: string, now: Date): Promise<((w: { from: string; to: string }) => string[]) | null> {
+  const [raw, accounts, spent] = await Promise.all([getSetting("meta.coverage"), db.adAccount.findMany({ select: { id: true, metaId: true, status: true } }), accountsWithSpend(now)]);
+  const book = readCoverage(raw);
+  if (!Object.keys(book).length) return null;
+  const required = accounts.filter((a) => accountActive(Number(a.status)) || spent.has(a.id)).map((a) => a.metaId);
+  return (w) => uncoveredDays(book, required, w.from, w.to < today ? w.to : today);
+}
+
 async function gather(spanFrom: string, to: string, now: Date) {
   const rules = readRules(await getSetting("campaign.rules"));
   const fx = Number(await getSetting("economics.fx_fee"));
@@ -190,7 +207,8 @@ async function gather(spanFrom: string, to: string, now: Date) {
       const dollars = r._sum.spend === null ? null : toUsd(String(r._sum.spend), rowCurrency(r, info?.currency), rates);
       if (!info?.code && dollars?.usd) {
         const names = unlinked.get(day) ?? new Map<string, number>();
-        const label = info?.name ?? `إعلان ما انقرا اسمه (${r.objectId})`;
+        // D202: the part of an account's day that Meta counts and no ad row explains is kept as `residual:<account>` — it has its own words
+        const label = info?.name ?? (r.objectId.startsWith("residual:") ? "صرف على الحساب ما تفصّل بإعلان" : `إعلان ما انقرا اسمه (${r.objectId})`);
         names.set(label, (names.get(label) ?? 0) + dollars.usd.toNumber());
         unlinked.set(day, names);
       }
@@ -248,7 +266,12 @@ async function gather(spanFrom: string, to: string, now: Date) {
   const metaDays = new Set<string>([...spendRows.map((r) => dayOf(r.date)), ...pdRows.filter((r) => r.spend !== null).map((r) => dayOf(r.date))]);
   const orderDays = new Map<string, number>();
   for (const o of cameIn) orderDays.set(ammanKey(o.createdAtOms), (orderDays.get(ammanKey(o.createdAtOms)) ?? 0) + 1);
-  const spendGapIn = (w: { from: string; to: string }): string[] => (metaDays.size ? eachDay(w.from, w.to).filter((d) => !metaDays.has(d) && (orderDays.get(d) ?? 0) > 0) : []);
+  // D202: a day that at least one account that matters was never pulled for is «ناقص» — whether or not the other accounts had spend that day (before, such a stretch read as a small spend: «+1608%»)
+  const missing = await coverageGapOf(today, now).catch(() => null);
+  const spendGapIn = (w: { from: string; to: string }): string[] => {
+    const noSpend = metaDays.size ? eachDay(w.from, w.to).filter((d) => !metaDays.has(d) && (orderDays.get(d) ?? 0) > 0) : [];
+    return missing ? [...new Set([...noSpend, ...missing(w)])].sort() : noSpend;
+  };
   /** `line|day` of the order → delivered with no ship date */
   const noShipDate = new Map<string, number>();
   for (const o of cameIn) {
@@ -448,6 +471,7 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
     deliveredNoShipDate: parts.reduce((n, p) => n + deliveredNoShipDate(p.code, range), 0),
     noProduct: noProductIn(range),
     spendGapDays: spendGapIn(range),
+    prevSpendGapDays: spendGapIn(prevW),
   };
 }
 
