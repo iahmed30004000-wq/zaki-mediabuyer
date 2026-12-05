@@ -5,16 +5,19 @@ import { currentStore } from "./timing";
  * the same few small tables read by different parts of the screen. Two layers, both only for a PAGE request (a GET that is not an `/api/` route — a save, the worker and a script never use them):
  *   1. inside the request: the same question (model · operation · arguments) is asked once; the others get a copy of its answer.
  *   2. between requests, for a few tables, for a few seconds: «steady» ones (settings, countries, stores, pages, accounts, the team's directory, goals, products' economics, jobs…) 15 s; «live» ones
- *      (approvals, change sets, job runs, hand-offs…) 4 s.
+ *      (approvals, change sets, job runs, hand-offs…) 4 s; the «heavy» ones (months of spend and orders, the ad tree: the dashboard's 300 ms) 30 s.
  * ANY write this process makes (any table, a `…Many` that changed at least one row, a raw `execute`) throws every cached answer away at once — so what the owner just saved is what the next page shows; only a change made by
  * ANOTHER process (the worker) waits for the seconds above. Each caller gets its own COPY (dates, lists and plain objects are copied; a Decimal is immutable and shared), so one part of a page changing its rows cannot change another's.
  * `READ_CACHE=off` switches it off. Nothing here knows a meaning: it never decides what a row says.
  */
 const READS = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy"]);
 const STEADY = new Set(["Setting", "Country", "Store", "Page", "AdAccount", "Actor", "ActorReach", "SystemRow", "SystemObject", "SlotValue", "SentenceRule", "ProductEconomics", "ProductAlias", "Goal", "StandingOrder", "Workflow", "MetaConnection", "ConnectionSetting", "AccountHealth"]);
-const LIVE = new Set(["Approval", "ChangeSet", "JobRun", "Handoff", "WorkflowRun", "AgentRun", "Task"]);
+const LIVE = new Set(["Approval", "ChangeSet", "JobRun", "Handoff", "WorkflowRun", "AgentRun", "Task", "Alert"]);
+// the big ones: months of spend and orders, the whole ad tree. The worker rewrites them every half hour; an order or an import that comes through THIS process clears them at once (any write does)
+const HEAVY = new Set(["InsightDaily", "AttributedOrder", "ProductDay", "StockSnapshot", "Campaign", "AdSet", "Ad"]);
 export const STEADY_MS = 15_000;
 export const LIVE_MS = 4_000;
+export const HEAVY_MS = 30_000;
 const MAX_SHARED = 400;
 
 type Entry = { at: number; epoch: number; value: Promise<unknown> };
@@ -41,7 +44,7 @@ function keyOf(model: string, op: string, args: unknown): string | null {
   }
 }
 
-const ttlOf = (model: string): number => (STEADY.has(model) ? STEADY_MS : LIVE.has(model) ? LIVE_MS : 0);
+const ttlOf = (model: string): number => (STEADY.has(model) ? STEADY_MS : LIVE.has(model) ? LIVE_MS : HEAVY.has(model) ? HEAVY_MS : 0);
 
 /** Runs a read through the layers. `run` really asks the database. */
 export function cachedRead<T>(model: string | undefined, op: string, args: unknown, run: () => Promise<T>): Promise<T> {
