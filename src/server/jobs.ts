@@ -15,6 +15,7 @@ import { missingTopicSentence, nameKey, topicRows } from "@/core/telegram-topics
 import { mergeBranches, stepNode, withoutOwnerEdited, type BranchIn, type SheetIn } from "@/core/push-jobs";
 import { executorOfAssignee } from "@/core/job-draft";
 import { gapCtxOf, gapSteps, taskGaps } from "@/core/task-gaps";
+import { isActiveJob, missingWords, sheetGuardOn, sheetVerdict, type SheetFacts } from "@/core/sheet-guard";
 import { cutLabel, isPieceKey, pieceContext, renderSentence, validatePiece, type PieceContext } from "@/core/pieces";
 import { GraphSchema, type WfGraph, type WfNode } from "@/core/workflow";
 import { ensureLayout } from "@/core/workflow-edit";
@@ -133,6 +134,8 @@ export interface PushJobResult {
   rejected?: { field: string; error: string }[];
   /** what the sheet cannot say yet («ناقص: توبيك …») and (D209) what a step lacks — an empty word, nobody to carry it out, a doer cut off from its system («الخطوة 2: ناقص: الصفحة») — the push wrote it all the same */
   gaps?: string[];
+  /** D221: a NEW task whose sheet is incomplete is not written (`ok: false`, `gaps` say what is missing) */
+  not_written?: true;
   /** D209: how many steps have a gap — the task is not ready until this is 0 (absent: none) */
   not_ready?: number;
   /** the steps: new ones, back ones, and the sheet fields written per step; `sheet_kept_yours` are steps whose sheet the owner edited by hand (not written) */
@@ -304,7 +307,18 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       const sheetGapTexts = finalGraph && (finalGraph.nodes.some((n) => n.resultTo?.kind === "telegram_topic")) ? sheetGaps(finalGraph, await loadBook()).map((g) => g.text) : [];
       // D209 · أ/د: the guard of what is missing — the same function the task page uses. The push still lands (the agent keeps writing); the answer says what is not ready, step by step
       const stepGaps = finalGraph && branches.length ? taskGaps(finalGraph, gapCtxOf(finalGraph.nodes.some((n) => n.piece) ? await loadCatalog() : { systems: [], actors: [], reach: [] }, existing?.assigneeKey ?? carrier)) : [];
-      const gaps = [...sheetGapTexts, ...stepGaps.map((g) => `الخطوة ${g.n}: ${g.text}`)];
+      // D221: the guard of the SHEET — description, rules (with «المتصفح:»), result topic, minutes, a step. A NEW task that lacks any is not written (the answer says what); an old one is written all the same and says what it still lacks
+      const factOf = (k: "description" | "rules" | "resultTopic" | "expectedMin") => ((k in fields ? (fields as Record<string, unknown>)[k] : (existing as unknown as Record<string, unknown> | null)?.[k]) ?? null) as never;
+      const afterFacts: SheetFacts = { description: factOf("description"), rules: factOf("rules"), resultTopic: factOf("resultTopic"), expectedMin: factOf("expectedMin"), graph: finalGraph };
+      const closing = j.finished === true || (j.finished === undefined && !!existing?.finishedAt);
+      const willBeActive = !closing && (existing ? isActiveJob({ enabled: existing.enabled, recipe: existing.recipe }) : true);
+      const verdict = sheetVerdict(null, false, afterFacts, willBeActive && sheetGuardOn());
+      const sheetWords = missingWords(verdict.missing);
+      const gaps = [...sheetGapTexts, ...(sheetWords ? [`ورقة المهمة — ${sheetWords}`] : []), ...stepGaps.map((g) => `الخطوة ${g.n}: ${g.text}`)];
+      if (!existing && !verdict.ok) {
+        results.push({ key, ok: false, error: `المهمة الجديدة ما انكتبت — ${sheetWords}. كمّل الورقة وابعتها كمان مرة`, gaps, not_written: true, ...(input.dry_run ? { dry_run: true as const } : {}) });
+        continue;
+      }
       const stepsReport = {
         added: merged?.added ?? (newGraph ? branches.map((b) => b.id) : []),
         revived: merged?.revived ?? [],

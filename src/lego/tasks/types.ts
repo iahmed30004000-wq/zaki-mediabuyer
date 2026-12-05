@@ -36,6 +36,8 @@ export interface CardExtra {
   recipe: boolean;
   /** D209 · أ: how many steps of the task have something missing (an empty word, nobody to carry it out, a doer cut off from its system) — 0: the task is ready; the badge «ناقص N» */
   gaps: number;
+  /** D221: what the SHEET of this active task still lacks («ناقص: الوصف، القواعد…»), or null when it is complete: the badge «ورقة ناقصة» */
+  sheetMissing: string | null;
   /** the doer who carries most of the pieces out (the first of them on a tie): the lane the task stands in on the «حسب المسؤول» view; null = no piece has a doer */
   doer?: string | null;
 }

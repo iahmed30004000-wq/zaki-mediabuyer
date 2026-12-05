@@ -28,6 +28,7 @@ import { directoryNames } from "@/server/directory";
 import { loadReports, type ReportRow } from "@/server/reports";
 import { loadAgentLinks } from "@/server/agent-link";
 import { modeOf } from "@/core/job-mode";
+import { isActiveJob, missingWords, sheetMissing } from "@/core/sheet-guard";
 import { loadDay } from "./day-view";
 import { loadJobs, type JobView } from "./jobs-view";
 
@@ -62,10 +63,21 @@ interface JobRow {
   recipe?: string | null;
   /** T11 · D179 */
   countries?: string[] | null;
+  /** D221: the sheet's fields (absent in a row that does not carry them: the task is then not asked) */
+  description?: string | null;
+  rules?: string | null;
+  resultTopic?: string | null;
+  expectedMin?: number | null;
   graph: unknown;
 }
 
 const EMPTY: WfGraph = { nodes: [], edges: [] };
+const missingOfRow = (j: JobRow): string | null => {
+  if (j.description === undefined && j.rules === undefined) return null;
+  if (!isActiveJob({ enabled: j.enabled, finishedAt: j.finishedAt, archivedAt: null, recipe: j.recipe })) return null;
+  return missingWords(sheetMissing({ description: j.description, rules: j.rules, resultTopic: j.resultTopic, expectedMin: j.expectedMin, graph: GraphSchema.safeParse(j.graph).data ?? null }));
+};
+
 const asJob = (j: JobRow, links?: ReadonlyMap<string, { linked: boolean }>): ViewJob => ({
   key: j.key,
   number: j.number,
@@ -83,6 +95,8 @@ const asJob = (j: JobRow, links?: ReadonlyMap<string, { linked: boolean }>): Vie
   since: iso(j.scheduleChangedAt && j.createdAt && j.scheduleChangedAt > j.createdAt ? j.scheduleChangedAt : (j.createdAt ?? j.scheduleChangedAt ?? null)),
   ...(runDays(j.week) ? { weekdays: runDays(j.week) } : {}),
   ...(j.recipe ? { recipe: j.recipe } : {}),
+  // D221: what the sheet of an ACTIVE task still lacks («ورقة ناقصة»); absent = complete (or not active)
+  ...(missingOfRow(j) ? { sheetMissing: missingOfRow(j)! } : {}),
   countries: j.countries ?? [],
   mode: modeOf(j.mode),
   ...(j.assigneeKey && links?.get(j.assigneeKey)?.linked === false && !j.recipe ? { agentLinked: false } : {}),
