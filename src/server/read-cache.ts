@@ -83,13 +83,18 @@ export function cachedRead<T>(model: string | undefined, op: string, args: unkno
 }
 
 /** A write finished: every cached answer goes (a `…Many` that changed nothing — the expiry sweep every page runs — does not count as a write). */
-export function noteWrite(op: string, result: unknown): void {
+export function noteWrite(op: string, result: unknown, model?: string): void {
   if (READS.has(op) || op.startsWith("$queryRaw")) return;
   if (op.endsWith("Many") && (result as { count?: number } | null)?.count === 0) return;
+  if (model) wroteAt.set(model, Date.now());
   state.epoch += 1;
   state.shared.clear();
   currentStore()?.reads?.clear();
 }
+
+/** D215: when this process last wrote each model — a stored summary made before the last write to a model it stands on is not served. */
+const wroteAt = new Map<string, number>();
+export const lastWriteOf = (models: readonly string[]): number => Math.max(0, ...models.map((m) => wroteAt.get(m) ?? 0));
 
 /** How many writes this process has made: a memory that must not outlive a write keys itself with it (D211). */
 export const writeEpoch = (): number => state.epoch;

@@ -12,7 +12,7 @@ import { StateWord } from "@/components/ui/state-word";
 import type { HomePlan } from "@/core/home";
 import { canOpenPath } from "@/core/roles";
 import { runWordState } from "@/core/state-word";
-import { loadCompare } from "@/lib/compare-view";
+import { loadHomeCompare, readStoredUpcoming } from "@/server/dash-snapshot";
 import { loadHomeTasks, loadResults } from "@/lib/tasks-view";
 import { currentCaller } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
@@ -146,7 +146,7 @@ function QuietAccounts({ accounts }: { accounts: { name: string; word: string }[
  */
 export async function NumbersSection({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
-  const c = await dashMemo("compare", me, "", () => loadCompare());
+  const c = await dashMemo("compare", me, "", () => loadHomeCompare());
   const rows = c.readiness.map((r) => ({ ...r, action: r.action && me && canOpenPath(me.role, r.action.href) ? r.action : null }));
   return (
     <section className="space-y-3" data-tour="numbers" aria-label="وين كنا وكيف صرنا">
@@ -170,7 +170,10 @@ export async function NumbersSection({ plan }: { plan: HomePlan }) {
 export async function UpcomingSection() {
   const me = await currentCaller();
   const country = await selectedCountry();
-  const tasks = await dashMemo("upcoming", me, country ?? "", async () => loadHomeTasks(me ? await taskKeysFor(me) : [], { country }));
+  // D215: the owner's «الجاي اليوم» is what the worker kept a minute ago, while nothing of his own was written since
+  const kept = me && me.role === "OWNER" && !me.demo ? await readStoredUpcoming(country ?? "") : null;
+  const upcoming = kept ?? (await dashMemo("upcoming", me, country ?? "", async () => loadHomeTasks(me ? await taskKeysFor(me) : [], { country }))).upcoming;
+  const tasks = { upcoming };
   if (!tasks.upcoming.lines.length) return null;
   const rows = tasks.upcoming.lines.slice(0, 3).map((l) => ({ id: l.id, time: l.time, title: l.name, who: l.who, state: "next" as const, href: l.href }));
   return (

@@ -12,7 +12,7 @@ import { MissionProvider } from "@/components/mb/mission";
 import { LegoShell } from "@/lego/shell";
 import { ROLE_AR, ROLE_PLACES, ROLE_START, canOpenPath, can, capabilitiesOf, hasHome } from "@/core/roles";
 import { isDemo } from "@/core/readiness";
-import { countWaiting } from "@/lib/inbox-count";
+import { countWaitingHome } from "@/server/dash-snapshot";
 import { currentCaller } from "@/server/auth";
 import { loadDirectory } from "@/server/directory";
 import { CountrySwitcher } from "@/components/shell/country-switcher";
@@ -41,7 +41,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   if (!me) redirect("/login");
   const country = await started.country;
   // T11 · D185: the red number follows the header's country (and always adds what has no country)
-  const [inbox, directory, accounts, countries] = await Promise.all([countWaiting(me, country), started.directory, started.accounts, started.countries]);
+  const [inbox, directory, accounts, countries] = await Promise.all([countWaitingHome(me, country), started.directory, started.accounts, started.countries]);
   // a role sees only its own places (docs/rebuild/05-permissions.md §3): the bar hides the rest, and an address that is not theirs answers «هالصفحة مش من صلاحياتك»
   const path = (await headers()).get("x-pathname") ?? "/";
   if (me && path === "/office" && !hasHome(me.role)) redirect(ROLE_START[me.role]);

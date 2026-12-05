@@ -98,6 +98,7 @@ import { runEngine } from "../src/server/engine";
 import { applyJobChains } from "../src/server/job-chains";
 import { dispatchPush } from "../src/server/executors";
 import { refreshHealthFacts } from "../src/server/health-facts";
+import { refreshDashSnapshot } from "../src/server/dash-refresh";
 
 const DAY = 86_400_000;
 
@@ -119,6 +120,8 @@ export async function tick(now = new Date()) {
   await sweepInterrupted(now).catch(() => undefined);
   // D205: what /api/health shows about the one-time tasks and the spend check is made here, not by every request
   await refreshHealthFacts(now);
+  // D215: the dashboard's four numbers and computed alerts are made here once a minute, and only read by the first screen
+  await refreshDashSnapshot(now);
   const t = amman(now);
   const yesterday = iso(new Date(utcDay(t.date).getTime() - DAY));
   const halfHour = `${t.date}T${String(t.hour).padStart(2, "0")}:${t.minute < 30 ? "00" : "30"}`;
