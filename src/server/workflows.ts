@@ -8,6 +8,8 @@ import { randomBytes } from "node:crypto";
 import { executorOf } from "@/core/executors";
 import { z } from "zod";
 import { PROOF_RULE, missingProofIds } from "@/server/proof-rule";
+import { neverSentIds } from "./log-rule";
+import { PROOF_KIND, syncProofRequest } from "./proof-request";
 import { Prisma, type Workflow, type WorkflowRun } from "@prisma/client";
 import { nextRuns, isValidCron } from "@/core/cron";
 import { readWeek, runDays, weekdayOf, WeekSchema, type Week } from "@/core/week";
@@ -138,6 +140,8 @@ export interface LogRunResult {
   orders_changed_at: string | null;
   /** D214: the steps of this call reported done with neither a proof nor a note — the record is kept, the agent is asked to send them again with a proof */
   missing_proof: string[];
+  /** D216: the run ended `ok` and these steps of `get_jobs` were never sent (the site only guessed them done) — empty for any other status */
+  missing_steps: string[];
 }
 
 /**
@@ -229,7 +233,8 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
 
       if (plan.closeRequests) {
         // the run ended: a request for it that is still open has nothing left to ask
-        await tx.handoff.updateMany({ where: { workflowKey: wf.key, runRef: ref, status: { in: ["open", "claimed"] } }, data: { status: "done", doneBy: "auto", doneAt: now, resultNote: "انتهى التشغيل" } });
+        // D216: the request for a missing proof outlives the run — it closes when the proof arrives
+        await tx.handoff.updateMany({ where: { workflowKey: wf.key, runRef: ref, status: { in: ["open", "claimed"] }, kind: { not: PROOF_KIND } }, data: { status: "done", doneBy: "auto", doneAt: now, resultNote: "انتهى التشغيل" } });
       } else if (!isTerminalRun(run.status)) {
         // the one who took it has spoken: its lease starts again
         await tx.handoff.updateMany({ where: { workflowKey: wf.key, runRef: ref, status: "claimed" }, data: { leaseUntil: leaseUntil(now, wf.maxRunMin) } });
@@ -248,13 +253,17 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
     const bad = Object.values((out.run.nodeStates as unknown as NodeStates) ?? {}).find((n) => n.status === "failed" && n.error)?.error;
     await emit({ kind: failed ? "run.failed" : "run.done", runId: out.run.id, jobKey: out.wf.key, jobName: out.wf.name, scheduledFor: out.run.scheduledFor, detail: failed ? (bad ?? out.run.summary) : out.run.summary, who: null }, out.wf.notifyOn);
   }
+  // D216: a run an agent ended `ok` that still owes a proof (or steps never sent) keeps ONE request open for the doer; the record itself was written as it came
+  const states = (out.run.nodeStates as unknown as NodeStates) ?? {};
+  if ((source === "mcp" || source === "n8n") && !opts.site) await syncProofRequest(out.run, out.wf, out.currentGraph, opts.actorKey ?? null, actor, now).catch((e) => console.error("proof request failed:", e instanceof Error ? e.message : e));
   return {
     run: runView(out.run),
     workflow: { key: out.wf.key, name: out.wf.name, enabled: out.wf.enabled },
     created: out.created,
     ...answerExtras(out.currentGraph, out.stop),
     orders_changed_at: out.ordersAt?.toISOString() ?? null,
-    missing_proof: missingProofIds(updates, (out.run.nodeStates as unknown as NodeStates) ?? {}),
+    missing_proof: missingProofIds(updates, states),
+    missing_steps: out.run.status === "ok" ? neverSentIds(out.currentGraph, states) : [],
   };
 }
 

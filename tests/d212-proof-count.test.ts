@@ -10,7 +10,7 @@ describe("D212 · the proof counter", () => {
       { task: "b", nodeStates: { s1: { status: "running", at } } },
     ];
     const c = countProof(runs);
-    expect(c).toEqual({ windowHours: 24, green: 2, grey: 2, tasks: [{ task: "a", green: 2, grey: 2 }] });
+    expect(c).toEqual({ windowHours: 24, green: 2, grey: 2, missed: 0, tasks: [{ task: "a", green: 2, grey: 2, missed: 0 }] });
   });
   it("junk node states are ignored, never thrown at", () => {
     expect(countProof([{ task: "a", nodeStates: null }, { task: "a", nodeStates: { x: null } }]).tasks).toEqual([]);

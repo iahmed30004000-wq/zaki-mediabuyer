@@ -24,6 +24,12 @@ export const NOT_CONFIRMED = "ما وصل تأكيد";
 /** A step is CONFIRMED when the agent said it is done AND gave something to show: a proof (a link, a number) or at least a note. Done by the site's own guess (`inferred`), or done with nothing, is not. */
 export const isConfirmed = (s: NodeState | undefined): boolean => s?.status === "done" && s.inferred !== true && !!(s.proof?.trim() || s.note?.trim());
 
+/** D216 · the agent said done and showed nothing: the step is marked «بلا دليل» (orange words, not the grey of a guess) and the site asks for the proof. */
+export const NO_PROOF = "بلا دليل";
+
+/** Done by the agent's own word (not the site's guess) and with nothing to show for it. */
+export const isNoProof = (s: NodeState | undefined): boolean => s?.status === "done" && s.inferred !== true && !isConfirmed(s);
+
 /** Done, but with nothing to show for it (or only guessed from the run's status): drawn grey with «ما وصل تأكيد», never green. */
 export const isUnconfirmed = (s: NodeState | undefined): boolean => s?.status === "done" && !isConfirmed(s);
 

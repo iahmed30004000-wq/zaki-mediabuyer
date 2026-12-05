@@ -92,7 +92,9 @@ describe("the rules of the queue — pure", () => {
     expect(HANDOFF_KINDS).toContain("resume");
     expect(KIND_AR.resume).toBeTruthy();
     expect(AGENT_HANDOFF_KINDS).not.toContain("resume");
-    expect(AGENT_HANDOFF_KINDS).toHaveLength(HANDOFF_KINDS.length - 1);
+    // «resume» and «needs_proof» (D216) are the site's own
+    expect(AGENT_HANDOFF_KINDS).not.toContain("needs_proof");
+    expect(AGENT_HANDOFF_KINDS).toHaveLength(HANDOFF_KINDS.length - 2);
   });
 });
 

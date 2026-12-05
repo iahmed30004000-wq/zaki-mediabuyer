@@ -49,6 +49,7 @@ export default async function TaskRunPage({ params: paramsP }: { params: Promise
       lamp: s.lamp,
       ...(s.inferred ? { inferred: true } : {}),
       ...(s.unconfirmed ? { unconfirmed: true } : {}),
+      ...(s.noProof ? { noProof: true } : {}),
       proof: s.proof,
       n: s.n,
       title: s.title,

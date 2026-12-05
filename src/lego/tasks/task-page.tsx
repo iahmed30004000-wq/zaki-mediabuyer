@@ -337,7 +337,7 @@ export function TaskPage(p: TaskPageProps) {
               ))}
             </div>
           ) : null}
-          {isSel ? <StepSheet info={s.nodeId ? p.sheet[s.nodeId] : undefined} doer={a?.n ?? null} proof={nr?.proof ?? null} unconfirmed={!!nr?.unconfirmed} /> : null}
+          {isSel ? <StepSheet info={s.nodeId ? p.sheet[s.nodeId] : undefined} doer={a?.n ?? null} proof={nr?.proof ?? null} unconfirmed={!!nr?.unconfirmed} noProof={!!nr?.noProof} /> : null}
           {isSel && editable ? (
             <div className="pc-act" onClick={(e) => e.stopPropagation()}>
               {!ownerKey && a ? (
@@ -640,7 +640,7 @@ export function TaskPage(p: TaskPageProps) {
 }
 
 /** D210 · و: one step on its own sheet, opened in place under its sentence — who carries it out, who starts it, to whom it hands, where the result is written, how long (expected · real), the proof of the run that is going. «—» for what nobody wrote. */
-function StepSheet({ info, doer, proof, unconfirmed }: { info: StepSheetInfo | undefined; doer: string | null; proof: string | null; unconfirmed: boolean }) {
+function StepSheet({ info, doer, proof, unconfirmed, noProof }: { info: StepSheetInfo | undefined; doer: string | null; proof: string | null; unconfirmed: boolean; noProof: boolean }) {
   const mins = (v: number | null) => (v === null ? "—" : `${Number.isInteger(v) ? v : v.toFixed(1)} دقيقة`);
   const rows: [string, string][] = [
     ["مين بينفّذها", doer ?? "—"],
@@ -649,7 +649,7 @@ function StepSheet({ info, doer, proof, unconfirmed }: { info: StepSheetInfo | u
     ["وين بتكتب النتيجة", info?.result ?? "—"],
     ["المدة المتوقعة", mins(info?.expectedMin ?? null)],
     ["الفعلي", mins(info?.actualMin ?? null)],
-    ["الدليل", unconfirmed ? "ما وصل تأكيد" : proof?.trim() || "—"],
+    ["الدليل", noProof ? "بلا دليل" : unconfirmed ? "ما وصل تأكيد" : proof?.trim() || "—"],
   ];
   return (
     <div className="pc-sheet" onClick={(e) => e.stopPropagation()}>

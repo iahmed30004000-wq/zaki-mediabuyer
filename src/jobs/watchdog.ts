@@ -28,6 +28,7 @@ import { isDraftGraph, unlinkedNotice } from "@/core/alert-digest";
 import { effectiveWake, modeOf } from "@/core/job-mode";
 import { loadAgentLinks } from "@/server/agent-link";
 import { createNotification } from "@/server/notify";
+import { logAskTitle } from "@/server/log-rule";
 
 export { watchPlan };
 
@@ -83,9 +84,9 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   return {
     since,
     toldUnlinked: toldRows.map((r) => (r.key ?? "").slice("agent.unlinked:".length)),
-    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: w.maxRunMin, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true })),
+    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: w.maxRunMin, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin })),
     runs,
-    handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil })),
+    handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil, kind: h.kind })),
     approvals: approvals.map((a) => ({ id: a.id, status: a.status, expiresAt: a.expiresAt, postponedUntil: a.postponedUntil })),
   };
 }
@@ -166,6 +167,20 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           const h = await createHandoff({ workflow: wf.key, kind: "manual_run", title: `شغّل «${wf.name}» — موعدها ${hhmm(slot)}`.slice(0, 160), run_ref: ref, assignee: queueAssignee(wf.assigneeKey) }, ACTOR, now, { scheduledFor: slot, trigger: "schedule" });
           await audit(ACTOR, "workflow.scheduled", { type: "workflow", id: wf.key }, { after: { slot: a.slot, how: "agent", handoff: h.handoff.id } });
           done("fire");
+          break;
+        }
+        case "ask_log": {
+          // D216: nobody logged this slot by the time it was expected: the doer is asked, once per slot (the request holds a queued run under the slot's ref, so a second pass finds it and does nothing)
+          const wf = await db.workflow.findUnique({ where: { key: a.jobKey } });
+          if (!wf || !wf.enabled || wf.archivedAt || !wf.assigneeKey) { skip(); continue; }
+          const slot = new Date(a.slot);
+          const ref = slotRef(slot);
+          if (await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref } }, select: { id: true } })) { skip(); continue; }
+          const title = logAskTitle(wf.name, hhmm(slot));
+          const h = await createHandoff({ workflow: wf.key, kind: "manual_run", title, run_ref: ref, assignee: queueAssignee(wf.assigneeKey) }, ACTOR, now, { scheduledFor: slot, trigger: "schedule", expiresFrom: now });
+          await createNotification({ urgency: "orange", audience: wf.assigneeKey, title, body: `موعدها ${hhmm(slot)} وما وصل تسجيل. سجّلها بـ log_run (ref=${ref}).`, href: `/tasks/${wf.key}`, source: "workflow", key: `log.ask:${wf.key}:${ref}` });
+          await audit(ACTOR, "workflow.log_asked", { type: "workflow", id: wf.key }, { after: { slot: a.slot, handoff: h.handoff.id } });
+          done("ask_log");
           break;
         }
         case "miss": {

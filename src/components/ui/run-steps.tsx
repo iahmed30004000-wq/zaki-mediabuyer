@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { stretchAfter, type StripStep } from "@/core/light-strip";
-import { NOT_CONFIRMED } from "@/core/run-state";
+import { NOT_CONFIRMED, NO_PROOF } from "@/core/run-state";
 import { cn } from "@/lib/utils";
 import { Lamp } from "./lamp";
 import { Diodes } from "./light-strip";
@@ -87,7 +87,7 @@ export function RunSteps({ steps, label, className }: { steps: readonly RunStepR
               </div>
               {s.note ? <p className="text-sm text-fg-muted">{s.note}</p> : null}
               {s.proof ? <p className="text-sm text-fg-muted">الدليل: {s.proof}</p> : null}
-              {s.unconfirmed ? <p className="text-sm font-semibold text-fg-muted">{NOT_CONFIRMED}</p> : null}
+              {s.noProof ? <p className="text-sm font-semibold text-warn">{NO_PROOF}</p> : s.unconfirmed ? <p className="text-sm font-semibold text-fg-muted">{NOT_CONFIRMED}</p> : null}
               {s.error ? <p className="text-sm font-semibold text-danger">{s.error}</p> : null}
               {s.action ? <div className="mt-2">{s.action}</div> : null}
             </div>

@@ -17,6 +17,8 @@ export interface StripStep {
   inferred?: boolean;
   /** D209 · ج: the step was reported done with nothing to show for it, or only guessed: its lamp is grey (`off`) and its words say «ما وصل تأكيد» */
   unconfirmed?: boolean;
+  /** D216: the agent said done and showed nothing — «بلا دليل» (not the grey of a guess) */
+  noProof?: boolean;
   /** the step's title, for the vertical rope (`RunSteps`) and the accessible text */
   label?: string;
 }

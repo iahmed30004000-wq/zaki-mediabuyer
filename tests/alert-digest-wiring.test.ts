@@ -123,7 +123,9 @@ describe("a night like the one with 35 messages", () => {
     await h.db.actor.updateMany({ where: { key: "muse" }, data: { lastSeenAt: Z(7, 30) } });
     await h.db.apiToken.create({ data: { name: "muse", tokenHash: "h2", prefix: "mb_m", actorKey: "muse" } });
     await runWatchdog(Z(7, 40));
-    expect(rows("workflowRun").map((r) => r.status)).toEqual(["missed"]);
+    // D216: Muse is asked to log the slot first (a queued run under the slot's ref); «فاتت» comes only if nobody takes the request
+    expect(rows("workflowRun").map((r) => r.status)).toEqual(["queued"]);
+    expect(rows("handoff").map((r) => [r.assignee, r.title])).toEqual([["muse", expect.stringContaining("سجّل تشغيلة")]]);
   });
 });
 

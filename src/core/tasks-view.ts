@@ -7,7 +7,7 @@ import { ammanKey } from "./dates";
 import { timeOf } from "./day";
 import { KIND_AR, DOMAIN_AR, scheduleWords, type JobDomain, type JobKind } from "./jobs";
 import type { StripStep } from "./light-strip";
-import { runLamp, runSentence, runSteps, stepLamp, isLiveRun, isUnconfirmed, type Lamp } from "./run-state";
+import { runLamp, runSentence, runSteps, stepLamp, isLiveRun, isUnconfirmed, isNoProof, type Lamp } from "./run-state";
 import { STATE_WORDS, runWordState, wordOf, type WordState } from "./state-word";
 import { dueState } from "./tasks";
 import { dayLine, missedMoments, workdayBounds, type LineJob, type LineRun, type MissedMoment } from "./timeline";
@@ -98,7 +98,7 @@ export const stateOfRun = (run: Pick<ViewRun, "status" | "nodeStates">, graph?: 
 /** The lamps of a run's steps, in the order they run: what the light strip draws. A step the site inferred carries the mark, and the strip draws it without a halo. */
 export function stripOf(job: Pick<ViewJob, "graph">, run: Pick<ViewRun, "nodeStates"> | null): StripStep[] {
   const states = run?.nodeStates ?? {};
-  return runSteps(job.graph).map((n) => ({ id: n.id, label: n.label, lamp: run ? stepLamp(states[n.id]) : "off", ...(states[n.id]?.inferred ? { inferred: true } : {}), ...(run && isUnconfirmed(states[n.id]) ? { unconfirmed: true } : {}) }));
+  return runSteps(job.graph).map((n) => ({ id: n.id, label: n.label, lamp: run ? stepLamp(states[n.id]) : "off", ...(states[n.id]?.inferred ? { inferred: true } : {}), ...(run && isUnconfirmed(states[n.id]) ? { unconfirmed: true } : {}), ...(run && isNoProof(states[n.id]) ? { noProof: true } : {}) }));
 }
 
 /** The sentence under the rope for a run — `runSentence` with the name of whoever carries the job out. */
