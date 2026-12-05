@@ -23,7 +23,12 @@ export function memo<T>(key: string, ttlMs: number, read: () => Promise<T>, now:
   return value;
 }
 
+/** D215: when this process last wrote something the numbers stand on (`forget("numbers:")`): a stored daily summary made before it is not served. */
+let numbersWrittenAt = 0;
+export const lastNumbersWrite = (): number => numbersWrittenAt;
+
 /** Drops every kept answer whose key starts with `prefix` (all of them with no prefix). */
 export function forget(prefix = ""): void {
+  if ("numbers:".startsWith(prefix) || prefix.startsWith("numbers:")) numbersWrittenAt = Date.now();
   for (const k of [...store.keys()]) if (k.startsWith(prefix)) store.delete(k);
 }

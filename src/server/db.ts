@@ -27,7 +27,7 @@ function build(): PrismaClient {
       // D207: reads go through the read cache (a page request only); a finished write throws the cached answers away
       $allOperations: async ({ model, operation, args, query }) => {
         const result = await cachedRead(model, operation, args, () => watch(() => query(args)));
-        noteWrite(operation, result);
+        noteWrite(operation, result, model);
         return result;
       },
       $queryRaw: ({ args, query }) => watch(() => query(args)),

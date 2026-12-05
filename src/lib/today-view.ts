@@ -78,6 +78,17 @@ const DEMO: TodayView = {
   name: null,
 };
 
+/** What the jobs raised on their own (the real alerts table): read on every request, never kept — the owner's «قريت» must show at once. */
+export async function storedAlerts(now: Date): Promise<TodayAlert[]> {
+  const stored = await db.alert.findMany({ where: { readAt: null, tone: { in: ["danger", "warn"] }, createdAt: { gte: new Date(now.getTime() - DAY) } }, orderBy: { createdAt: "desc" }, take: 5 });
+  return stored.map((a) => ({ key: `stored:${a.id}`, tone: a.tone === "danger" ? ("danger" as const) : ("warn" as const), text: a.text, href: a.href ?? "/ads", kind: a.kind }));
+}
+
+/** D215: the alerts the CODE computes from the spend, the orders, the stock and the rules (what the worker keeps in the daily summary) — without the stored ones. */
+export async function computedAlerts(now = new Date()): Promise<TodayAlert[]> {
+  return (await loadTodayRaw(now)).alerts.filter((a) => !a.key.startsWith("stored:"));
+}
+
 async function loadTodayRaw(now = new Date()): Promise<TodayView> {
   if (isDemo(process.env)) return DEMO;
 
@@ -217,8 +228,7 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
   const noRate = fxOf(rows);
   if (noRate.length) alerts.unshift({ key: "fx", tone: "warn", text: `${missingRateText(noRate)} — الصرف بهالعملة ما انحسب، والأرقام اللي بتعتمد عليه «—»`, href: "/settings/rules#currency" });
   // what the jobs raised on their own (the real alerts table — it used to be shown nowhere)
-  const stored = await db.alert.findMany({ where: { readAt: null, tone: { in: ["danger", "warn"] }, createdAt: { gte: new Date(now.getTime() - DAY) } }, orderBy: { createdAt: "desc" }, take: 5 });
-  for (const a of stored) alerts.push({ key: `stored:${a.id}`, tone: a.tone === "danger" ? "danger" : "warn", text: a.text, href: a.href ?? "/ads", kind: a.kind });
+  alerts.push(...(await storedAlerts(now)));
 
   const [approvals, stalledRuns, stalledTasks, tasks, mode] = await Promise.all([
     listApprovals({ status: ["pending", "postponed"] }, now),
