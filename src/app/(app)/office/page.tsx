@@ -9,7 +9,7 @@ import { currentCaller, requirePage } from "@/server/auth";
 import { selectedCountry } from "@/server/country";
 import { listGoals } from "@/server/goals";
 import { officeDecisions } from "@/server/inbox";
-import { loadOffice } from "@/server/office";
+import { loadOfficeWithRows } from "@/server/office";
 import { loadWorldSnapshot } from "@/server/world-snapshot";
 import { readEngineManifest } from "@/server/world-engine";
 
@@ -29,13 +29,13 @@ export default async function OfficePage() {
   const me = await currentCaller();
   // T11 · D190: the office reads the same rule as the red number: the header's country, what has no country, and «عام» (under «عام» everything)
   const country = await selectedCountry();
-  const [office, door, goals] = await Promise.all([
-    loadOffice(),
+  const [{ view: office, rows }, door, goals] = await Promise.all([
+    loadOfficeWithRows(),
     me ? officeDecisions(me, country, DECISIONS_READ).catch(() => ({ items: [], count: 0 })) : Promise.resolve({ items: [], count: 0 }),
     listGoals({ country }).catch(() => []),
   ]);
   const owner = !!me && !me.demo && can(me.role, "owner_only");
-  const world = await loadWorldSnapshot(new Date(), office).catch(() => null);
+  const world = await loadWorldSnapshot(new Date(), office, rows).catch(() => null);
   // the picture of the empty office that is in the first HTML: the dark one when the theme cookie says dark (the root layout reads the same cookie), light otherwise
   const poster = posterVariantFor((await cookies()).get(THEME_COOKIE)?.value);
   return (

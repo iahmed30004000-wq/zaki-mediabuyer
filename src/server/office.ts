@@ -11,15 +11,27 @@ import { loadDirectory } from "./directory";
 
 const empty: WfGraph = { nodes: [], edges: [] };
 
+/** The raw rows the office was built from, for a caller that needs the same tables again (the world's snapshot): reading them twice was ~3 of the page's queries (D211). */
+export interface OfficeRows {
+  actors: { key: string; name: string; preset: string | null; avatarUrl: string | null; logoUrl: string | null; look: unknown }[];
+  systems: { key: string; name: string; active: boolean; order: number; icon: string; logoUrl: string | null }[];
+  reach: { actorKey: string; system: string; state: string }[];
+}
+
 export async function loadOffice(now = new Date()): Promise<OfficeView> {
+  return (await loadOfficeWithRows(now)).view;
+}
+
+export async function loadOfficeWithRows(now = new Date()): Promise<{ view: OfficeView; rows: OfficeRows | null }> {
   if (isDemo(process.env)) {
     // the demo has the team the code has always known and nothing going on: no invented work
     const dir = await loadDirectory({ includeInactive: true });
-    return buildOffice({ now, actors: dir.map((e) => ({ key: e.key, name: e.name, kind: e.kind, team: e.team, active: e.active, thinks: e.kind === "agent" && e.key !== "site", preset: null, lastSeenAt: null, deskOrder: null })), systems: Object.fromEntries(STARTER_SYSTEMS.map((s) => [s.key, s.name])), reach: [], runs: [], jobs: [], approvals: [], requests: [], taskAssignees: [] });
+    const view = buildOffice({ now, actors: dir.map((e) => ({ key: e.key, name: e.name, kind: e.kind, team: e.team, active: e.active, thinks: e.kind === "agent" && e.key !== "site", preset: null, lastSeenAt: null, deskOrder: null })), systems: Object.fromEntries(STARTER_SYSTEMS.map((s) => [s.key, s.name])), reach: [], runs: [], jobs: [], approvals: [], requests: [], taskAssignees: [] });
+    return { view, rows: null };
   }
   const [actors, systems, reach, runs, approvals, requests, tasks, carried] = await Promise.all([
     db.actor.findMany({ orderBy: { key: "asc" } }),
-    db.systemRow.findMany({ select: { key: true, name: true } }),
+    db.systemRow.findMany({ select: { key: true, name: true, active: true, order: true, icon: true, logoUrl: true } }),
     db.actorReach.findMany(),
     db.workflowRun.findMany({ where: { status: { in: ["queued", "running", "waiting"] } }, orderBy: { startedAt: "desc" }, take: 200 }),
     db.approval.findMany({ where: { status: { in: ["pending", "postponed"] } }, select: { id: true, title: true, workflowKey: true }, take: 200 }),
@@ -30,7 +42,7 @@ export async function loadOffice(now = new Date()): Promise<OfficeView> {
   const ids = [...new Set(runs.map((r) => r.workflowId))];
   const keys = [...new Set([...approvals.map((a) => a.workflowKey), ...requests.map((r) => r.workflowKey)].filter((k): k is string => !!k))];
   const jobs = ids.length || keys.length ? await db.workflow.findMany({ where: { OR: [...(ids.length ? [{ id: { in: ids } }] : []), ...(keys.length ? [{ key: { in: keys } }] : [])] } }) : [];
-  return buildOffice({
+  const view = buildOffice({
     now,
     actors: actors.map((a) => ({ key: a.key, name: a.name, kind: a.kind === "agent" ? "agent" : "person", team: a.team, active: a.active, thinks: a.thinks, preset: a.preset, lastSeenAt: a.lastSeenAt, deskOrder: a.deskOrder })),
     systems: Object.fromEntries(systems.map((s) => [s.key, s.name])),
@@ -42,6 +54,7 @@ export async function loadOffice(now = new Date()): Promise<OfficeView> {
     taskAssignees: tasks.map((t) => t.assignee),
     carried: carried.map((j) => ({ key: j.key, name: j.name, assigneeKey: j.assigneeKey })),
   });
+  return { view, rows: { actors, systems, reach } };
 }
 
 export class DeskOrderRefused extends Error {}

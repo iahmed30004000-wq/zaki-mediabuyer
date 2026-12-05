@@ -16,16 +16,17 @@ import { db } from "./db";
 const RUN_LOOKBACK_MS = 7 * 24 * 3600 * 1000;
 const LIVE = ["queued", "running", "waiting"];
 
-interface SystemCutRow {
+export interface SystemCutRow {
   key: string;
   name: string;
   actorKey: string | null;
   actorName: string | null;
 }
 
-export async function loadWorldEvents(now = new Date()): Promise<WorldEvents> {
+/** `sysRows`: the active systems with who is cut off from each (one row per cut link, or one with no actor) — when the caller has them already (the office's own rows) the join is not asked of the database again. */
+export async function loadWorldEvents(now = new Date(), sysRows?: SystemCutRow[]): Promise<WorldEvents> {
   const since = new Date(now.getTime() - WORLD_EVENT_MAX_AGE_S * 1000);
-  const [runRows, handoffRows, sysRows] = await Promise.all([
+  const [runRows, handoffRows, sysRowsRead] = await Promise.all([
     db.workflowRun.findMany({
       where: { OR: [{ status: { in: LIVE } }, { startedAt: { gte: new Date(now.getTime() - RUN_LOOKBACK_MS) }, updatedAt: { gte: since } }] },
       orderBy: { startedAt: "desc" },
@@ -38,7 +39,7 @@ export async function loadWorldEvents(now = new Date()): Promise<WorldEvents> {
       take: 300,
       select: { id: true, workflowKey: true, runRef: true, nodeId: true, kind: true, status: true, createdAt: true, doneBy: true, doneAt: true },
     }),
-    db.$queryRaw<SystemCutRow[]>`SELECT s."key" AS "key", s."name" AS "name", r."actorKey" AS "actorKey", a."name" AS "actorName" FROM "SystemRow" s LEFT JOIN "ActorReach" r ON r."system" = s."key" AND r."state" = 'cut' LEFT JOIN "Actor" a ON a."key" = r."actorKey" WHERE s."active" = true`,
+    sysRows ? Promise.resolve(sysRows) : db.$queryRaw<SystemCutRow[]>`SELECT s."key" AS "key", s."name" AS "name", r."actorKey" AS "actorKey", a."name" AS "actorName" FROM "SystemRow" s LEFT JOIN "ActorReach" r ON r."system" = s."key" AND r."state" = 'cut' LEFT JOIN "Actor" a ON a."key" = r."actorKey" WHERE s."active" = true`,
   ]);
 
   const jobs = new Map<string, WorldEventJob>();
@@ -50,7 +51,7 @@ export async function loadWorldEvents(now = new Date()): Promise<WorldEvents> {
 
   const systems = new Map<string, WorldEventSystem>();
   const cut: WorldEventCut[] = [];
-  for (const r of sysRows) {
+  for (const r of sysRowsRead) {
     systems.set(r.key, { key: r.key, name: r.name });
     if (r.actorKey) cut.push({ actorKey: r.actorKey, actorName: r.actorName ?? r.actorKey, system: r.key });
   }

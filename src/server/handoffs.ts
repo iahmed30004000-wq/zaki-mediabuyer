@@ -132,7 +132,8 @@ function toView(h: Handoff, names: Map<string, string>, now = Date.now()): Hando
 
 async function views(rows: Handoff[]): Promise<HandoffView[]> {
   const keys = [...new Set(rows.map((r) => r.workflowKey))];
-  const names = new Map((await db.workflow.findMany({ where: { key: { in: keys } }, select: { key: true, name: true } })).map((w) => [w.key, w.name]));
+  // D211: nothing to name is not a question for the database (an empty `in` still cost a round trip)
+  const names = new Map((keys.length ? await db.workflow.findMany({ where: { key: { in: keys } }, select: { key: true, name: true } }) : []).map((w) => [w.key, w.name]));
   const now = Date.now();
   return rows.map((r) => toView(r, names, now));
 }
@@ -310,7 +311,8 @@ export async function listHandoffs(f: HandoffFilter = {}, now = new Date()): Pro
     take: Math.min(f.limit ?? 50, 200),
   });
   // the queue's order: the more urgent task first, then the one due earlier
-  const priority = new Map((await db.workflow.findMany({ where: { key: { in: [...new Set(rows.map((r) => r.workflowKey))] } }, select: { key: true, priority: true } })).map((w) => [w.key, w.priority]));
+  const priorityKeys = [...new Set(rows.map((r) => r.workflowKey))];
+  const priority = new Map((priorityKeys.length ? await db.workflow.findMany({ where: { key: { in: priorityKeys } }, select: { key: true, priority: true } }) : []).map((w) => [w.key, w.priority]));
   return views(queueOrder(rows, (r) => ({ priority: priority.get(r.workflowKey), due: r.scheduledFor ?? r.createdAt })));
 }
 
