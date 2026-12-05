@@ -55,6 +55,29 @@ describe("a desk says what the site saw", () => {
     expect(v.counters.working).toBe(1);
   });
 
+  it("D194: a running run makes its doer «working» (counter 1) even when a decision of his waits — the decision is a badge, never a cover — and when it ends he is back", () => {
+    const running = { id: "r1", workflowId: "j1", status: "running", startedAt: min(1), nodeStates: {}, doneBy: "claude" };
+    const approvals = [{ id: "a1", title: "وافق على الصرف", workflowKey: "daily" }];
+    const v = buildOffice(base({ actors: [actor("claude")], runs: [running], approvals }));
+    expect(desk(v, "claude")).toMatchObject({ state: "working", work: { jobKey: "daily" }, pending: { sentence: "وافق على الصرف" } });
+    expect(v.counters).toMatchObject({ working: 1, waiting: 1 });
+    const done = buildOffice(base({ actors: [actor("claude")], runs: [{ ...running, status: "ok" }], approvals }));
+    expect(desk(done, "claude")).toMatchObject({ state: "waiting", line: "ناطر موافقتك" });
+    expect(done.counters.working).toBe(0);
+    const idle = buildOffice(base({ actors: [actor("claude")], runs: [{ ...running, status: "ok" }] }));
+    expect(desk(idle, "claude")).toMatchObject({ state: "ready", pending: null });
+    expect(idle.counters).toEqual({ working: 0, waiting: 0, cut: 0 });
+  });
+
+  it("D194: the desk of a run is the one who logged it (doneBy), not only the job's assignee; a doer that is no desk here falls back to the job's carrier", () => {
+    const run = { id: "r1", workflowId: "j1", status: "running", startedAt: min(1), nodeStates: {} };
+    const byMuse = buildOffice(base({ actors: [actor("claude"), actor("muse")], runs: [{ ...run, doneBy: "muse" }] }));
+    expect(desk(byMuse, "muse").state).toBe("working");
+    expect(desk(byMuse, "claude").state).toBe("ready");
+    const unknown = buildOffice(base({ actors: [actor("claude")], runs: [{ ...run, doneBy: "site" }] }));
+    expect(desk(unknown, "claude").state).toBe("working");
+  });
+
   it("a run that is going with no step marked is its carrier at work: the site saw the run, not the step", () => {
     const v = buildOffice(base({ actors: [actor("claude")], runs: [{ id: "r1", workflowId: "j1", status: "running", startedAt: min(3), nodeStates: {} }] }));
     expect(desk(v, "claude")).toMatchObject({ state: "working", line: "عم ينفّذ: الفحص اليومي", work: { nodeId: null } });

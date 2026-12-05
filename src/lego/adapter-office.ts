@@ -103,7 +103,8 @@ export function mapOffice(input: OfficeAdapterInput): LegoOfficeData {
     if (d.kind === "agent") L[d.key] = links;
 
     const s = d.inactive ? "off" : STATE[d.state];
-    desks[d.key] = { s, l: d.line };
+    // a decision of his that waits for the owner is said beside the work he is on (the counter «ناطرين» counts it too)
+    desks[d.key] = { s, l: s === "work" && d.pending ? `${d.line} · وعنده قرار ناطر` : d.line };
     icon[d.key] = d.work && (s === "work" || s === "wait") ? pieceIcon(d.work.icon) : null;
     job[d.key] = d.work ? { key: d.work.jobKey, name: d.work.jobName } : null;
     plug[d.key] = d.cut && !d.inactive && d.kind === "agent" && s !== "bad";

@@ -134,7 +134,7 @@ export function runSentence(job: JobSteps, run: RunView, now: Date): string {
     case "missed":
       return "فاتت: ما وصل أي تسجيل";
     case "skipped":
-      return run.endReason === "cancelled" ? "ألغيتها" : run.endReason === "owner_skipped" ? "تخطّيتها" : "انتخطّت";
+      return run.endReason === "cancelled" ? "ألغيتها" : run.endReason === "owner_closed" ? "سكّرتها" : run.endReason === "owner_skipped" ? "تخطّيتها" : "انتخطّت";
     case "ok":
       if (stepsAreInferred(run)) return "خلصت — Claude سجّل النهاية بس، بلا تفاصيل الخطوات";
       return trim(run.summary) ? `خلصت — ${trim(run.summary)}` : "خلصت";
@@ -219,6 +219,15 @@ export function retryNodeState(states: NodeStates, nodeId: string, at: string): 
 }
 
 /** «تخطّى هالخطوة»: the step is set aside, with a line saying who did it. */
+/** «سكّر التشغيل»: the steps that were still open (going, waiting, handed over, asking) are set aside; the ones that ended (done, failed, skipped) stay as they were. */
+export function closeNodeStates(states: NodeStates, at: string): NodeStates {
+  const out: NodeStates = { ...states };
+  for (const [id, s] of Object.entries(states)) {
+    if (s.status === "running" || s.status === "waiting" || s.status === "handoff" || s.status === "approval") out[id] = { ...s, status: "skipped", endedAt: at, note: "المالك سكّر التشغيل" };
+  }
+  return out;
+}
+
 export function skipNodeState(states: NodeStates, nodeId: string, at: string): NodeStates {
   const was = states[nodeId];
   return { ...states, [nodeId]: { status: "skipped", at, endedAt: at, note: "المالك تخطّاها", ...(was?.startedAt ? { startedAt: was.startedAt } : {}), ...(was?.attempt ? { attempt: was.attempt } : {}) } };

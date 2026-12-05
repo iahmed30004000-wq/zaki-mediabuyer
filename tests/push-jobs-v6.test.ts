@@ -122,6 +122,18 @@ describe("push_jobs", () => {
     expect(wf("b").finishedAt).toEqual(NOW);
   });
 
+  it("D194: closing a job is said in the answer — `finished: true` and «finished» among `wrote` — and a second push that changes nothing says so", async () => {
+    await upsertJobs({ jobs: [J("a")] }, agent, NOW);
+    const closed = await upsertJobs({ jobs: [J("a", { finished: true })] }, agent, NOW);
+    expect(closed.jobs[0]).toMatchObject({ ok: true, finished: true });
+    expect(closed.jobs[0]!.wrote).toContain("finished");
+    const again = await upsertJobs({ jobs: [J("a", { finished: true })] }, agent, NOW);
+    expect(again.jobs[0]!.wrote).not.toContain("finished");
+    const opened = await upsertJobs({ jobs: [J("a", { finished: false })] }, agent, NOW);
+    expect(opened.jobs[0]).toMatchObject({ finished: false });
+    expect(opened.jobs[0]!.wrote).toContain("finished");
+  });
+
   it("replace only closes jobs the agent made, and never one that is merged or put away", async () => {
     await h.db.workflow.create({ data: jobRow("seeded", ["x"]) });
     await upsertJobs({ jobs: [J("a"), J("m"), J("p")] }, agent, NOW);

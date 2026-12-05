@@ -68,7 +68,7 @@ vi.mock("@/server/settings", () => ({
 vi.mock("@/server/redact", () => ({ forViewer: async <T>(v: T) => v }));
 
 import { computeTruthDays, syncOms } from "@/jobs/truth";
-import { loadNumbers, loadSeriesMany } from "@/lib/numbers-view";
+import { NO_PRODUCT, loadNumbers, loadSeriesMany } from "@/lib/numbers-view";
 import { assembleTable, type Source } from "@/lib/ads-table";
 import { productMarketViews, type Dataset } from "@/core/ads-model";
 import { parseRange } from "@/core/dates";
@@ -236,6 +236,18 @@ describe("the numbers screen", () => {
     const n = await loadNumbers(range, NOW);
     expect(n.totals.current.spend).toBe(20);
     expect(n.missingRates).toEqual([]);
+  });
+
+  it("D194: spend of a campaign with no product, and of an ad the structure sync never saw, is counted as «صرف بلا منتج» — never dropped from the totals", async () => {
+    s.campaigns = [campaign("C1", "TRF01", "SY", "USD"), { metaId: "C9", productCode: null, parsedMarket: null, account: { market: "SY", currency: "USD" } }];
+    s.insights = [spend("C1", 10, "USD"), spend("C9", 600, "USD"), spend("GHOST-AD", 90, "USD")].map((i) => ({ ...i, level: "campaign" }));
+    const n = await loadNumbers(range, NOW);
+    expect(n.totals.current.spend).toBe(700);
+    expect(n.products.find((p) => p.code === "TRF01")!.current.spend).toBe(10);
+    expect(n.products.find((p) => p.code === NO_PRODUCT)!.current.spend).toBe(690);
+    // the line has the one market its campaigns were seen in, so a filter on that market keeps it and another market's filter does not
+    expect((await loadNumbers({ ...range, market: "SY" }, NOW)).products.find((p) => p.code === NO_PRODUCT)?.current.spend).toBe(690);
+    expect((await loadNumbers({ ...range, market: "JO" }, NOW)).products.find((p) => p.code === NO_PRODUCT)).toBeUndefined();
   });
 
   it("spend with no rate: that product and the total are «—», the currency is named, the other product stands", async () => {

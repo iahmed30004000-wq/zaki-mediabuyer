@@ -18,7 +18,7 @@
     "prebuild": "node scripts/world-engine-build.mjs",
     "build": "prisma generate && next build",
     "world:engine": "node scripts/world-engine-build.mjs",
-    "start": "next start -p 3140",
+    "start": "next start -p 3140 --keepAliveTimeout 65000",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

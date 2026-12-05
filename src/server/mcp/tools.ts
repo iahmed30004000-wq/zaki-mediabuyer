@@ -44,6 +44,7 @@ import { sentencesForAgents } from "../sentence-rules";
 import { COUNTRY_ARG_HINT, askedCountry, placementWord, splitByJob, splitOwn, splitSentences, whyUnset } from "./country";
 import { placementOf } from "@/core/country-scope";
 import { LegoRefused, pushCounters, pushDirectory, pushGoals, pushSentenceRules, pushSystems, reportReach, reportText as legoReportText } from "../lego-push";
+import { closeRun } from "../run-actions";
 import { HandoffComplete, HandoffCreate, HandoffRefused, claimHandoff, completeHandoff, createHandoff, listHandoffs } from "../handoffs";
 
 export interface McpCtx {
@@ -140,12 +141,32 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     name: "log_run",
     title: "سجّل تشغيل",
     description:
-      "سجّل تشغيل مهمة (مفتاح الورك فلو). ref ثابت لكل تشغيل لازم (بلاه بينرفض). بأول البدء ابعت status=running مع ref وscheduled_for (موعد التشغيل)، وبعدين حدّث الخطوات (node/nodes: بأول كل خطوة running وبآخرها done أو failed مع error) وبالآخر ok أو failed مع summary سطر وحد وأرقام. تشغيل طويل: heartbeat=true كل 20 دقيقة. تشغيل خلص ما بينفتح من جديد. الجواب بيقلك: enabled=false (المالك طفّا المهمة) · disabled_steps (خطوات طفّاها المالك: تخطّاها) · stop=true (المالك لغى التشغيل) — وقتها وقّف.",
+      "سجّل تشغيل مهمة (مفتاح الورك فلو). ref ثابت لكل تشغيل لازم (بلاه بينرفض). بأول البدء ابعت status=running مع ref وscheduled_for (موعد التشغيل)، وبعدين حدّث الخطوات (node/nodes: بأول كل خطوة running وبآخرها done أو failed مع error) وبالآخر ok أو failed مع summary سطر وحد وأرقام. تشغيل طويل: heartbeat=true كل 20 دقيقة. تشغيل خلص ما بينفتح من جديد. تشغيل قديم عالق (بانتظار حدا · انقطع · فاتت): ابعت close=true مع run_id (الـid من الموقع، بدل ref) فبيصير «انتخطّت» بلا ما تكمّل الخطوات. الجواب بيقلك: enabled=false (المالك طفّا المهمة) · disabled_steps (خطوات طفّاها المالك: تخطّاها) · stop=true (المالك لغى التشغيل) — وقتها وقّف.",
     input: LogRunInput,
     readOnly: false,
     run: async (a, ctx) => {
       try {
-        const { country: asked, ...call } = a as z.infer<typeof LogRunInput>;
+        const { country: asked, run_id: runId, close, ...call } = a as z.infer<typeof LogRunInput>;
+        // a run named by its id (not its ref): the site finds its job and ref; «close» ends it without the steps after it (the owner's «سكّر التشغيل»)
+        if (runId || close) {
+          const found = runId
+            ? await db.workflowRun.findUnique({ where: { id: runId }, include: { workflow: { select: { key: true } } } })
+            : call.ref
+              ? await db.workflowRun.findFirst({ where: { ref: call.ref, workflow: { key: call.job } }, include: { workflow: { select: { key: true } } } })
+              : null;
+          if (!found) return fail("التشغيل مش موجود — ابعت run_id (أو job مع ref) صحيح");
+          if (found.workflow.key !== call.job) return fail(`هالتشغيل تابع للمهمة «${found.workflow.key}» مش «${call.job}»`);
+          if (close) {
+            try {
+              const done = await closeRun(found.workflow.key, found.id, ctx.actor);
+              return ok(`سكّرت التشغيل (${found.ref}) — صار «انتخطّت» والخطوات اللي بعده ما اشتغلت.`, { run: done.run });
+            } catch (e) {
+              if (e instanceof HandoffRefused) return fail(e.message);
+              throw e;
+            }
+          }
+          call.ref = found.ref;
+        }
         const r = await logRun(call, ctx.actor, "mcp", new Date(), { actorKey: ctx.actorKey });
         // T11 · D183: the run is recorded first, always; the country is only said back (where the task is, and a warning when it is not where the caller says)
         const country = await runCountry(r.workflow.key, asked);
@@ -165,7 +186,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     name: "push_jobs",
     title: "ابعت خريطة مهامك",
     description:
-      "ابعت جدولتك كلها (من 1 لـ 40 مهمة): لكل مهمة مفتاحها (نفس مفتاح log_run)، رقمها، اسمها، المجال (ads/ops)، نوعها، موعدها (cron أو كلام)، وفروعها. مفتاح المالك بيغلب: مهمة أو فرع طفّاه ما بيرجع يشتغل، وقراره عليها ما بينمسح. الجواب بيقلك لكل مهمة: enabled (إذا false وقّف) وحالة فروعها وقرار المالك. replace=true بيعلّم اللي غاب عن القائمة «خلصت» (ولا شي بينحذف) وfinished=false بيرجّع يفتحها. الرقم من الموقع: رقمك بيتاخد بس لو فاضي، وإلا بيتبدّل (الجواب فيه الرقم الصحيح). اسم بيطابق مهمة موجودة بينرفض ومعه مفتاحها. اللي عدّله المالك بإيده (الاسم، الموعد…) ما بينكتب فوقه — الجواب بيقلك kept_yours. الفرع اللي غاب عن قائمتك بيتطفّى وبيتعلّم (gone_steps) وما بيضل بصمت. ورقة المهمة (كلها اختيارية، ما ببعته ما بينلمس، وnull بيشيله): على المهمة rules (قواعدها بنصها الكامل) · expected_min (دقايق) · result_topic (اسم التوبيك من سجل إعدادات تيليجرام؛ اسم مش بالسجل بينرفض هو بس بجملة «ناقص: توبيك …» والباقي بينكتب)، وعلى كل فرع started_by (claude · muse · site · person:<مفتاح>) · handoff_to (مفتاح من الفريق أو site أو owner) · result_to {kind: telegram_topic|ws_card|sheet|site, name, ref?} · expected_min · rules. مفتاح موظف مش بالفريق بينرفض المهمة كلها. dry_run=true بيقلك لكل مهمة شو رح يتكتب (wrote) وشو انرفض وليش (rejected · gaps) وحالة الخطوات (steps) وما بيكتب شي. اللي عدّله المالك بإيده من الورقة (القواعد، المدة، التوبيك، ورقة خطوة) ما بينكتب فوقه (kept_yours · sheet_kept_yours). الشكل الكامل بـ docs/lego/parity/T10/FILL_FORMAT.md.",
+      "ابعت جدولتك كلها (من 1 لـ 40 مهمة): لكل مهمة مفتاحها (نفس مفتاح log_run)، رقمها، اسمها، المجال (ads/ops)، نوعها، موعدها (cron أو كلام)، وفروعها. مفتاح المالك بيغلب: مهمة أو فرع طفّاه ما بيرجع يشتغل، وقراره عليها ما بينمسح. الجواب بيقلك لكل مهمة: enabled (إذا false وقّف) وحالة فروعها وقرار المالك. replace=true بيعلّم اللي غاب عن القائمة «خلصت» (ولا شي بينحذف) وfinished=false بيرجّع يفتحها، وfinished=true جوّا المهمة نفسها بيقفلها («خلصت») والجواب بيقلك finished وبيكتب «finished» بـwrote. الأرشفة (شيلها من المكتب) زر المالك. الرقم من الموقع: رقمك بيتاخد بس لو فاضي، وإلا بيتبدّل (الجواب فيه الرقم الصحيح). اسم بيطابق مهمة موجودة بينرفض ومعه مفتاحها. اللي عدّله المالك بإيده (الاسم، الموعد…) ما بينكتب فوقه — الجواب بيقلك kept_yours. الفرع اللي غاب عن قائمتك بيتطفّى وبيتعلّم (gone_steps) وما بيضل بصمت. ورقة المهمة (كلها اختيارية، ما ببعته ما بينلمس، وnull بيشيله): على المهمة rules (قواعدها بنصها الكامل) · expected_min (دقايق) · result_topic (اسم التوبيك من سجل إعدادات تيليجرام؛ اسم مش بالسجل بينرفض هو بس بجملة «ناقص: توبيك …» والباقي بينكتب)، وعلى كل فرع started_by (claude · muse · site · person:<مفتاح>) · handoff_to (مفتاح من الفريق أو site أو owner) · result_to {kind: telegram_topic|ws_card|sheet|site, name, ref?} · expected_min · rules. مفتاح موظف مش بالفريق بينرفض المهمة كلها. dry_run=true بيقلك لكل مهمة شو رح يتكتب (wrote) وشو انرفض وليش (rejected · gaps) وحالة الخطوات (steps) وما بيكتب شي. اللي عدّله المالك بإيده من الورقة (القواعد، المدة، التوبيك، ورقة خطوة) ما بينكتب فوقه (kept_yours · sheet_kept_yours). الشكل الكامل بـ docs/lego/parity/T10/FILL_FORMAT.md.",
     input: PushJobsInput,
     readOnly: false,
     run: async (a, ctx) => {

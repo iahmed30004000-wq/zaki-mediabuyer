@@ -5,7 +5,7 @@
  */
 import type { Prisma } from "@prisma/client";
 import { can, type RoleKey } from "@/core/roles";
-import { isTerminalRun, resumePoint, retryNodeState, skipNodeState, stepAfter } from "@/core/run-state";
+import { closeNodeStates, isTerminalRun, resumePoint, retryNodeState, skipNodeState, stepAfter } from "@/core/run-state";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
 import { isRecipeName } from "@/core/recipes";
 import { audit, type Actor } from "./audit";
@@ -17,7 +17,7 @@ import { logRun, runView, type RunView } from "./workflows";
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
-export const RUN_ACTIONS = ["retry", "skip", "cancel", "reassign", "dismiss"] as const;
+export const RUN_ACTIONS = ["retry", "skip", "cancel", "close", "reassign", "dismiss"] as const;
 export type RunAction = (typeof RUN_ACTIONS)[number];
 
 export interface RunActionResult {
@@ -122,6 +122,27 @@ export async function cancelRun(key: string, runId: string, actor: Actor, now = 
   await closeOpenRequests(wf.key, run.ref, actor, now);
   await logRun({ job: wf.key, ref: run.ref, status: "skipped", summary: "ألغاه المالك" }, actor, "ui", now, { site: true, endReason: "cancelled" });
   await audit(actor, "run.cancel", { type: "workflow_run", id: run.id }, { after: { job: wf.key } });
+  return { run: runView(await db.workflowRun.findUniqueOrThrow({ where: { id: run.id } })) };
+}
+
+/**
+ * «سكّر التشغيل»: an old run nobody will finish (waiting for someone, stopped, lost, missed) ends as `skipped` — «سكّرتها» — WITHOUT the steps after it. The steps still open are set aside,
+ * the requests it held are closed, and a decision it waited for is cancelled. Only a run that already ended well (`ok`) or was already closed refuses. The agent is told to stop by its
+ * next `log_run` answer (`stop`). Nothing here touches Meta, spends or approves.
+ */
+export async function closeRun(key: string, runId: string, actor: Actor, now = new Date()): Promise<RunActionResult> {
+  const { wf, run, states } = await load(key, runId);
+  if (run.status === "ok") throw new HandoffRefused("التشغيل خلص تمام — ما في شي تسكّره", 409);
+  if (run.status === "skipped") throw new HandoffRefused("التشغيل مسكّر من قبل", 409);
+  const moved = await db.workflowRun.updateMany({
+    where: { id: run.id, status: run.status },
+    data: { status: "skipped", endReason: "owner_closed", finishedAt: run.finishedAt ?? now, nodeStates: json(closeNodeStates(states, now.toISOString())) },
+  });
+  if (!moved.count) throw new HandoffRefused("حدا غيّر التشغيل قبلك — حدّث الصفحة", 409);
+  await closeOpenRequests(wf.key, run.ref, actor, now);
+  // a decision this run was waiting for has nothing left to ask
+  await db.approval.updateMany({ where: { workflowKey: wf.key, runRef: run.ref, status: { in: ["pending", "postponed"] } }, data: { status: "cancelled", decidedBy: actor.id ?? null, decidedAt: now, decisionNote: "المالك سكّر التشغيل" } });
+  await audit(actor, "run.close", { type: "workflow_run", id: run.id }, { before: { status: run.status }, after: { job: wf.key, status: "skipped", endReason: "owner_closed" } });
   return { run: runView(await db.workflowRun.findUniqueOrThrow({ where: { id: run.id } })) };
 }
 

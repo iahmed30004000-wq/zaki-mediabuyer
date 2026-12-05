@@ -35,7 +35,7 @@ export async function loadOffice(now = new Date()): Promise<OfficeView> {
     actors: actors.map((a) => ({ key: a.key, name: a.name, kind: a.kind === "agent" ? "agent" : "person", team: a.team, active: a.active, thinks: a.thinks, preset: a.preset, lastSeenAt: a.lastSeenAt, deskOrder: a.deskOrder })),
     systems: Object.fromEntries(systems.map((s) => [s.key, s.name])),
     reach: reach.map((r) => ({ actorKey: r.actorKey, system: r.system, state: r.state, note: r.note, checkedAt: r.checkedAt })),
-    runs: runs.map((r) => ({ id: r.id, workflowId: r.workflowId, status: r.status, startedAt: r.startedAt, nodeStates: (r.nodeStates as never) ?? {} })),
+    runs: runs.map((r) => ({ id: r.id, workflowId: r.workflowId, status: r.status, startedAt: r.startedAt, nodeStates: (r.nodeStates as never) ?? {}, doneBy: r.doneBy })),
     jobs: jobs.map((j) => ({ id: j.id, key: j.key, name: j.name, assigneeKey: j.assigneeKey, graph: GraphSchema.safeParse(j.graph).data ?? empty })),
     approvals: approvals.map((a) => ({ id: a.id, title: a.title, workflowKey: a.workflowKey })),
     requests: requests.map((q) => ({ assignee: q.assignee, status: q.status, claimedBy: q.claimedBy, workflowKey: q.workflowKey, title: q.title })),
