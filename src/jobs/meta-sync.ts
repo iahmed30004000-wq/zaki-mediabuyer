@@ -8,9 +8,10 @@ import { db } from "@/server/db";
 import { decryptSecrets } from "@/server/crypto";
 import { getSetting } from "@/server/settings";
 import { parseAdName, parseAdSetName, parseCampaignName, productFromLegacyName, productFromNames, type ProductAlias } from "@/core/naming";
+import { productFromFamily, type CatalogProduct } from "@/core/product-family";
 import { MetaClient } from "@/meta/client";
 import { readAccount, readAccounts, readAdSets, readAds, readCampaigns, readInsights, toInsightRow, type RawInsight } from "@/meta/read";
-import { computeTruthDays } from "@/jobs/truth";
+import { computeTruthDays, TRUTH_REBUILD_DAYS } from "@/jobs/truth";
 import { countriesOfTargeting, marketOfAccount } from "@/core/account-market";
 
 const money = (v: unknown) => (v === undefined || v === null || v === "" ? null : Number(v) / 100); // Meta budgets are in cents
@@ -227,22 +228,45 @@ export async function ensureStructureOf(accountMetaId: string, raws: readonly Ra
  * D198: a campaign with no product yet takes it from the names under it — its own, its ad sets', its ads' — through the aliases (the longest alias found; the campaign's own name first). A campaign that has one is left alone
  * (whoever set it — the name, an alias, the owner — stays). Returns how many were linked.
  */
-export async function relinkProducts(): Promise<{ linked: number }> {
+export async function relinkProducts(): Promise<{ linked: number; viaFamily: number; unresolved: UnlinkedCampaign[] }> {
   const products = await aliases();
   const open = await db.campaign.findMany({ where: { productCode: null } });
-  if (!open.length) return { linked: 0 };
+  if (!open.length) return { linked: 0, viaFamily: 0, unresolved: [] };
+  // D200: the catalog the family match reads — only what the OMS itself sent (its codes, names and markets) and the owner's own aliases
+  const economics = await db.productEconomics.findMany({ select: { productCode: true, name: true, market: true } });
+  const catalog: CatalogProduct[] = economics.map((p) => ({ code: p.productCode, name: p.name, market: p.market, aliases: products.find((x) => x.code === p.productCode)?.aliases ?? [] }));
   // the names under each open campaign: its ad sets', and the ads' of those ad sets
   const adSets = await db.adSet.findMany({ where: { campaignId: { in: open.map((c) => c.id) } } });
   const ads = await db.ad.findMany({ where: { adSetId: { in: adSets.map((s) => s.id) } } });
   let linked = 0;
+  let viaFamily = 0;
+  const unresolved: UnlinkedCampaign[] = [];
   for (const c of open) {
     const sets = adSets.filter((s) => s.campaignId === c.id);
-    const found = productFromNames([c.name, ...sets.map((s) => s.name), ...sets.flatMap((s) => ads.filter((a) => a.adSetId === s.id).map((a) => a.name))], products);
-    if (!found) continue;
-    await db.campaign.update({ where: { id: c.id }, data: { productCode: found.code, productVia: "alias" } });
-    linked++;
+    const names = [c.name, ...sets.map((s) => s.name), ...sets.flatMap((s) => ads.filter((a) => a.adSetId === s.id).map((a) => a.name))];
+    const found = productFromNames(names, products);
+    if (found) {
+      await db.campaign.update({ where: { id: c.id }, data: { productCode: found.code, productVia: "alias" } });
+      linked++;
+      continue;
+    }
+    const fam = productFromFamily(names, catalog);
+    if (fam?.kind === "linked") {
+      await db.campaign.update({ where: { id: c.id }, data: { productCode: fam.code, productVia: "family" } });
+      linked++;
+      viaFamily++;
+    } else if (fam) unresolved.push({ name: c.name, family: fam.family, market: fam.market, candidates: fam.candidates, why: fam.why });
   }
-  return { linked };
+  return { linked, viaFamily, unresolved };
+}
+
+/** A campaign whose product the family match could not settle: what its name says, and the codes that might be it (for the owner to confirm). */
+export interface UnlinkedCampaign {
+  name: string;
+  family: string;
+  market: string | null;
+  candidates: string[];
+  why: string;
 }
 
 export async function syncMeta(opts: { since: string; until: string; fetch?: typeof fetch; /** a stand-in for the truth of the days (tests) */ truth?: (from: Date, to: Date) => Promise<{ truthRows: number }> }) {
@@ -255,7 +279,7 @@ export async function syncMeta(opts: { since: string; until: string; fetch?: typ
   });
   const structure = await syncStructure(client);
   const insights = await syncInsights(client, opts.since, opts.until);
-  const relinked = await relinkProducts().catch(() => ({ linked: 0 }));
+  const relinked = await relinkProducts().catch(() => ({ linked: 0, viaFamily: 0, unresolved: [] as UnlinkedCampaign[] }));
   // D198: the days this pull wrote are worked out at once — before, a day pulled late (the final pull of the week, a backfill) stayed at the truth of the hour it was first computed (spend 0) until some later window happened to cover it
   let truth: { truthRows: number; days: number } | { error: string } | undefined;
   if (insights.dates.length) {
@@ -269,9 +293,21 @@ export async function syncMeta(opts: { since: string; until: string; fetch?: typ
       truth = { error: (e instanceof Error ? e.message : String(e)).slice(0, 160) };
     }
   }
+  // D200: a campaign that has just got its product moves the spend of ITS old days onto that product, so the days behind it are worked out again (once per link, not on every pull)
+  let relinkTruth: { truthRows: number; days: number } | { error: string } | undefined;
+  if (relinked.linked > 0) {
+    const run = opts.truth ?? computeTruthDays;
+    try {
+      const to = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+      const done = await run(new Date(to.getTime() - TRUTH_REBUILD_DAYS * 86_400_000), to);
+      relinkTruth = { truthRows: done.truthRows, days: TRUTH_REBUILD_DAYS };
+    } catch (e) {
+      relinkTruth = { error: (e instanceof Error ? e.message : String(e)).slice(0, 160) };
+    }
+  }
   // the accounts that failed are said, never silent: the run's result names them so «ليش حساب ما انسحب» has an answer
   const failed = [...structure.failed, ...insights.failed];
   const { failed: _s, ...structureCounts } = structure;
   const { failed: _i, dates: _d, ...insightCounts } = insights;
-  return { ...structureCounts, ...insightCounts, linked: relinked.linked, ...(truth ? { truth } : {}), ...(failed.length ? { failed } : {}), usage: client.usage };
+  return { ...structureCounts, ...insightCounts, linked: relinked.linked, ...(relinked.viaFamily ? { viaFamily: relinked.viaFamily } : {}), ...(relinkTruth ? { relinkTruth } : {}), ...(relinked.unresolved.length ? { unlinked: relinked.unresolved.slice(0, 30), unlinkedCount: relinked.unresolved.length } : {}), ...(truth ? { truth } : {}), ...(failed.length ? { failed } : {}), usage: client.usage };
 }
