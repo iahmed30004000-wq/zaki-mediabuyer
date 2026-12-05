@@ -5,6 +5,7 @@ import { LevelStars } from "@/components/mb/level-stars";
 import { Panel } from "@/components/mb/section";
 import { CapsEditor, CurrencyEditor } from "@/components/settings/editors";
 import { LevelPicker } from "@/components/settings/level-picker";
+import { RejectionRulesEditor } from "@/components/settings/rejection-rules-editor";
 import { RulesEditorGate } from "@/components/settings/rules-editor-gate";
 import { OrdersSection } from "@/components/work/orders-section";
 import { Pill } from "@/components/ui/pill";
@@ -25,6 +26,8 @@ import { LegoRulesScreen } from "@/lego/rules";
 import { listOrders } from "@/server/orders";
 import { loadPieceCatalog } from "@/server/lego";
 import { getRules } from "@/server/rules";
+import { rulesFrom } from "@/core/rejection";
+import { getSetting } from "@/server/settings";
 import { listSentenceRules } from "@/server/sentence-rules";
 import { loadPlaces } from "@/server/places";
 import { countryScopeJobs } from "@/core/places";
@@ -180,6 +183,10 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
 
       <RuleCard id="campaign-rules" title="أحكام الحملات" summary={`النسخة ${rulesView.version} · بتتحفظ بنسخ وClaude بيقراها بكل تشغيل`}>
         <RulesEditorGate initial={rulesView.rules} version={rulesView.version} products={productRows.map((p) => p.productCode)} demo={demo} />
+      </RuleCard>
+
+      <RuleCard id="rejection" title="أسباب الرفض" summary="كل سبب رفض بيروح لمصدره: الإعلان · العرض والتأكيد · الشحن · غير محدد">
+        <RejectionRulesEditor rules={demo ? rulesFrom(null) : rulesFrom(await getSetting("rejection.rules"))} readOnly={demo || !owner} />
       </RuleCard>
 
       <RuleCard id="orders" title="الأوامر السارية" summary={`${active.filter((o) => o.status === "active").length} فعّال · ${ended.length} بالأرشيف`}>

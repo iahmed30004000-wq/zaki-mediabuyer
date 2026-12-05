@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { maturesAt } from "@/core/maturity";
 import { parseAdName, parseCampaignName } from "@/core/naming";
+import { cleanReasonCode } from "@/core/rejection";
 
 export const OmsOrder = z.object({
   order_id: z.string(),
@@ -36,6 +37,13 @@ export const OmsOrder = z.object({
   barcode: z.string().nullable().optional(),
   city: z.union([z.string(), z.number()]).nullable().optional(),
   region: z.union([z.string(), z.number()]).nullable().optional(),
+  // D218: why it was refused (a code from the OMS's fixed list) and, after shipping, why it came back; the store it came from. Both spellings are read (the OMS's own field names are camelCase). The free-text note is NOT read: it can hold a customer's words.
+  rejection_reason: z.string().nullable().optional(),
+  rejectionReason: z.string().nullable().optional(),
+  return_reason: z.string().nullable().optional(),
+  returnReason: z.string().nullable().optional(),
+  store_id: z.union([z.string(), z.number()]).nullable().optional(),
+  storeId: z.union([z.string(), z.number()]).nullable().optional(),
 });
 export type OmsOrder = z.infer<typeof OmsOrder>;
 
@@ -250,6 +258,17 @@ export function toAttributedOrder(o: OmsOrder, confirmWindowH: number) {
     capiRef: o.capi_ref ?? null,
     matureAt: maturesAt(created, confirmWindowH),
     ...courierFields(o),
+    ...reasonFields(o),
+  };
+}
+
+/** D218: the refusal codes and the store of an order — a code only when it is shaped like one (a sentence or a number is dropped, never kept), the store id only in its own shape. */
+export function reasonFields(o: Pick<OmsOrder, "rejection_reason" | "rejectionReason" | "return_reason" | "returnReason" | "store_id" | "storeId">) {
+  const store = String(o.store_id ?? o.storeId ?? "").trim();
+  return {
+    rejectionReason: cleanReasonCode(o.rejection_reason ?? o.rejectionReason),
+    returnReason: cleanReasonCode(o.return_reason ?? o.returnReason),
+    storeId: /^[A-Za-z0-9_-]{1,60}$/.test(store) ? store : null,
   };
 }
 

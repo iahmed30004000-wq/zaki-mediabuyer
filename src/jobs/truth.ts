@@ -18,6 +18,8 @@ import { encodeGap } from "@/core/truth-money";
 import { productFromNames } from "@/core/naming";
 import { loadProductMarkets, loadRates, objectCurrencies, spendConverter } from "@/server/money";
 import { setSetting } from "@/server/settings";
+import { loadLinkBook } from "@/server/market-links";
+import { placeOrder } from "@/core/market-link";
 import { courierFields, readCatalogue, readOrders, safeAttributedOrder, type OmsOptions, type OmsOrder, type OmsProduct } from "@/adapters/oms";
 
 export function omsOptions(fetchImpl?: typeof fetch): OmsOptions | null {
@@ -93,8 +95,11 @@ async function pullOrders(o: OmsOptions, since: Date) {
   await db.attributedOrder.deleteMany({ where: { method: "mcp", createdAtOms: { gte: since } } });
   let orders = 0;
   let scrubbedOrders = 0;
+  // D218: an order of a country the OMS spells in a way the site does not hold is placed by the store it came from (the id the OMS knows the store by); one that no store explains is kept as it came and shown as «غير مربوط»
+  const book = await loadLinkBook().catch(() => null);
   for (const raw of raws) {
     const { row, scrubbed } = safeAttributedOrder(raw, windowH);
+    if (book) row.market = placeOrder({ country: row.market, storeId: row.storeId }, book);
     if (scrubbed.length) scrubbedOrders++;
     await db.attributedOrder.upsert({ where: { omsOrderId: row.omsOrderId }, create: row, update: row });
     orders++;

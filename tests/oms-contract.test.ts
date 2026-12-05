@@ -50,7 +50,8 @@ describe("the adapter reads what the contract promises, and nothing else", () =>
 
   it("the order fields the adapter knows are exactly the contract's", () => {
     // A8 (D120): asked of the OMS and optional here until it sends them; they move into the copied contract when the OMS publishes them
-    const asked = ["barcode", "city", "courier", "region"].filter((k) => !(k in ORDER.properties));
+    // D218: the refusal codes and the store id — asked of the OMS (it spells its fields camelCase on its side; both spellings are read), optional until the OMS publishes them
+    const asked = ["barcode", "city", "courier", "region", "rejection_reason", "rejectionReason", "return_reason", "returnReason", "store_id", "storeId"].filter((k) => !(k in ORDER.properties));
     expect(Object.keys(OmsOrder.shape).sort()).toEqual([...Object.keys(ORDER.properties), ...asked].sort());
   });
 

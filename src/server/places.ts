@@ -24,6 +24,9 @@ export interface PlacesView extends PlacesBook {
  */
 let epoch = 0;
 export const placesChanged = () => void epoch++;
+
+/** D218: a country, a store or a page link changed — the campaigns the names do not place are placed again (a failure never fails the owner's save; the next sync does it). Loaded late: `market-links` reads the places too. */
+const replace = () => void import("./market-links").then((m) => m.relinkCampaigns()).catch(() => undefined);
 const readOnce = cache((_epoch: number) => placesOfRequest());
 export const loadPlaces = (): Promise<PlacesView> => readOnce(epoch);
 
@@ -52,6 +55,7 @@ export async function addCountry(body: unknown, actor: Actor): Promise<CountryRo
   const order = have.reduce((n, c) => Math.max(n, c.sortOrder), -1) + 1;
   const row = await db.country.create({ data: { key: parsed.data.key, nameAr: parsed.data.nameAr, currency: parsed.data.currency, active: parsed.data.active ?? true, sortOrder: order } });
   placesChanged();
+  replace();
   await audit(actor, "country.add", { type: "country", id: row.key }, { after: { key: row.key, active: row.active } });
   return toCountry(row);
 }
@@ -70,6 +74,7 @@ export async function patchCountry(key: string, body: unknown, actor: Actor): Pr
     update: parsed.data,
   });
   placesChanged();
+  replace();
   await audit(actor, "country.update", { type: "country", id: k }, { before: { active: current.active, currency: current.currency }, after: { active: row.active, currency: row.currency } });
   return toCountry(row);
 }
@@ -85,6 +90,7 @@ export async function addStore(body: unknown, actor: Actor): Promise<StoreRow> {
   if (!currency) throw new HttpError(400, "العملة ناقصة");
   const row = await db.store.create({ data: { key: parsed.data.key, name: parsed.data.name, countryKey: parsed.data.countryKey, currency, omsStoreId: parsed.data.omsStoreId?.trim() || null, active: parsed.data.active ?? true } });
   placesChanged();
+  replace();
   await audit(actor, "store.add", { type: "store", id: row.key }, { after: { key: row.key, country: row.countryKey } });
   return toStore(row);
 }
@@ -102,6 +108,7 @@ export async function patchStore(key: string, body: unknown, actor: Actor): Prom
   const data = { ...parsed.data, ...(parsed.data.omsStoreId !== undefined ? { omsStoreId: parsed.data.omsStoreId?.trim() || null } : {}) };
   const row = await db.store.update({ where: { key }, data });
   placesChanged();
+  replace();
   await audit(actor, "store.update", { type: "store", id: key }, { before: { active: current.active, country: current.countryKey }, after: { active: row.active, country: row.countryKey } });
   return toStore(row);
 }
@@ -116,5 +123,6 @@ export async function linkPage(metaId: string, storeKey: string | null, actor: A
   }
   await db.page.update({ where: { metaId }, data: { storeKey } });
   placesChanged();
+  replace();
   await audit(actor, "page.store", { type: "page", id: metaId }, { before: { storeKey: (page as { storeKey?: string | null }).storeKey ?? null }, after: { storeKey } });
 }

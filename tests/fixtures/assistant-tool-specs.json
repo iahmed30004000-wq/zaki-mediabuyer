@@ -1,7 +1,7 @@
 [
   {
     "name": "get_numbers",
-    "description": "أرقام شاشة «الأرقام» بالضبط (نفس اللي بيشوفها المالك): الصرف، الطلبات الحقيقية، تكلفة الطلب الحقيقي، المؤكد، الشحن، الأموال المتوقعة، المخزون… للمجموع ولكل منتج ولأي فترة. استعملها لأي سؤال عن رقم، وانسخ حقل display متل ما هو. المفاتيح: spend = الصرف ($) · pixelPurchases = Purchase بالبكسل · costPerPixel = تكلفة Purchase ($) · cpm = CPM ($) · ctr = CTR (%) · ordersIn = الطلبات الجديدة · confirmedDay = الطلبات المؤكدة (بيوم التأكيد) · uniqueCustomers = عملاء فريدين · duplicates = تكرار انحذف · gapPct = فرق البكسل/الحقيقي (%) · costPerOrder = تكلفة الطلب الجديد ($) · costPerConfirmedDay = تكلفة الطلب المؤكد ($) · costPerConfirmed = تكلفة المؤكد (من طلبات الفترة) ($) · costPerDelivered = تكلفة المُسلَّم ($) · confirmed = مؤكد · rejected = مرفوض · cancelled = ملغي · waiting = بالانتظار · confirmRate = نسبة التأكيد (%) · upsellRate = نسبة الزيادة (Upsell) (%) · aov = متوسط قيمة الطلب ($) · shippedOrders = طلبات انشحنت · shippedPieces = قطع انشحنت · outForDelivery = خارجة للتوصيل · delivered = مُسلَّم · returned = مرتجع · stuck = عالق أكتر من 7 أيام · deliveryRate30 = نسبة التسليم (30 يوم) (%) · expectedRevenue = الإيراد المتوقع ($) · expectedShipping = الشحن المتوقع ($) · expectedProfit = الربح المتوقع ($) · stockUnits = القطع الباقية · stockCover = أيام التغطية (يوم)",
+    "description": "أرقام شاشة «الأرقام» بالضبط (نفس اللي بيشوفها المالك): الصرف، الطلبات الحقيقية، تكلفة الطلب الحقيقي، المؤكد، الشحن، الأموال المتوقعة، المخزون… للمجموع ولكل منتج ولأي فترة. استعملها لأي سؤال عن رقم، وانسخ حقل display متل ما هو. المفاتيح: spend = الصرف ($) · pixelPurchases = Purchase بالبكسل · costPerPixel = تكلفة Purchase ($) · cpm = CPM ($) · ctr = CTR (%) · ordersIn = الطلبات الجديدة · confirmedDay = الطلبات المؤكدة (بيوم التأكيد) · uniqueCustomers = عملاء فريدين · duplicates = تكرار انحذف · gapPct = فرق البكسل/الحقيقي (%) · costPerOrder = تكلفة الطلب الجديد ($) · costPerConfirmedDay = تكلفة الطلب المؤكد ($) · costPerConfirmed = تكلفة المؤكد (من طلبات الفترة) ($) · costPerDelivered = تكلفة المُسلَّم ($) · confirmed = مؤكد · rejected = مرفوض · cancelled = ملغي · waiting = بالانتظار · refusedAd = رفض بسبب الإعلان · refusedOffer = رفض بسبب العرض والتأكيد · refusedShipping = رفض بسبب الشحن · refusedOther = رفض بسبب غير محدد · confirmRate = نسبة التأكيد (%) · upsellRate = نسبة الزيادة (Upsell) (%) · aov = متوسط قيمة الطلب ($) · shippedOrders = طلبات انشحنت · shippedPieces = قطع انشحنت · outForDelivery = خارجة للتوصيل · delivered = مُسلَّم · returned = مرتجع · stuck = عالق أكتر من 7 أيام · deliveryRate30 = نسبة التسليم (30 يوم) (%) · expectedRevenue = الإيراد المتوقع ($) · expectedShipping = الشحن المتوقع ($) · expectedProfit = الربح المتوقع ($) · stockUnits = القطع الباقية · stockCover = أيام التغطية (يوم)",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -55,6 +55,10 @@
               "cancelled",
               "waiting",
               "confirmRate",
+              "refusedAd",
+              "refusedOffer",
+              "refusedShipping",
+              "refusedOther",
               "upsellRate",
               "aov",
               "shippedOrders",

@@ -16,6 +16,7 @@
  * A tool never throws at the model: what is wrong with a call comes back in words (`isError`) so it can fix the call.
  */
 import { knownTopic, missingTopicSentence, nameKey, topicName, topicRows } from "@/core/telegram-topics";
+import { loadRejectionView } from "../rejection-read";
 import { loadPlaces } from "../places";
 import { loadBook } from "../topics";
 import { dayBlock, dayText } from "@/core/week";
@@ -495,20 +496,22 @@ export const TOOLS: ToolDef<McpCtx>[] = [
   {
     name: "get_rules",
     title: "قواعد الحملات",
-    description: "القواعد الحالية (الإصدار الأخير دايماً): الأرقام والنصوص الـ 14، و standing_orders = الأوامر السارية (تعليمات المالك المؤقتة اللي بتأثّر على مهام)، و sentences = قواعد المالك كجمل (ممنوع · لازم · وقّف · موافقتي · وقت · حد) مع «وإذا انكسرت» لكل وحدة: اشتغل عليها وإذا انكسرت وحدة اعمل اللي بتقوله. اقراها بأول كل تشغيل: الأمر اللي بيشدّد (restrict) بيغلب أي قاعدة. إذا في أرقام ناقصة (missing) قول للمالك بدل ما تخمّن — وما تنفّذ قاعدة رقمها ناقص.",
+    description: "القواعد الحالية (الإصدار الأخير دايماً): الأرقام والنصوص الـ 14، و standing_orders = الأوامر السارية (تعليمات المالك المؤقتة اللي بتأثّر على مهام)، و sentences = قواعد المالك كجمل (ممنوع · لازم · وقّف · موافقتي · وقت · حد) مع «وإذا انكسرت» لكل وحدة: اشتغل عليها وإذا انكسرت وحدة اعمل اللي بتقوله. اقراها بأول كل تشغيل: الأمر اللي بيشدّد (restrict) بيغلب أي قاعدة. إذا في أرقام ناقصة (missing) قول للمالك بدل ما تخمّن — وما تنفّذ قاعدة رقمها ناقص. rejection = ليش انرفضت الطلبات: جدول المالك (رمز السبب ← مصدره: الإعلان · العرض والتأكيد · الشحن · غير محدد) وآخر 7 أيام مقسومة على المصادر ولكل منتج (من نظام الطلبات، بلا بيانات زبون).",
     input: z.object({ country: countryArg }).strict(),
     readOnly: true,
     run: async (a) => {
       const want = askedCountry((a as { country?: string }).country);
       if (!want.ok) return fail(want.text);
       const r = await getRules();
+      // D218: why orders were refused (the owner's table and the last 7 days by source) — a failure to read it never stops the rules
+      const rejection = await loadRejectionView().catch(() => null);
       const standing_orders = await standingOrdersForClaude();
       // LEGO · L7: the owner's rules as sentences (the ones that are on), with what to do when one is broken
       // T11 · D183: with a country, the sentences that APPLY to work there (every `all` one, the country's own, its tasks'); a rule of a task with no country is in country_unset (it still applies to that task)
       const split = await splitSentences(await sentencesForAgents(), want.choice);
       const sentences = split.shown;
       const country_unset = split.unset;
-      return ok(`القواعد v${r.version}${r.missing.length ? ` — ناقص ${r.missing.length} رقم` : ""}${standing_orders.length ? ` — ${standing_orders.length} أمر ساري` : ""}${sentences.length ? ` — ${sentences.length} قاعدة جمل` : ""}${country_unset.length ? ` — ${country_unset.length} قاعدة على مهمة بدها تحديد بلد (country_unset)` : ""}`, { version: r.version, updated_at: r.updatedAt, rules: r.rules, text: r.text, missing: r.missing, standing_orders, sentences, country_unset });
+      return ok(`القواعد v${r.version}${r.missing.length ? ` — ناقص ${r.missing.length} رقم` : ""}${standing_orders.length ? ` — ${standing_orders.length} أمر ساري` : ""}${sentences.length ? ` — ${sentences.length} قاعدة جمل` : ""}${country_unset.length ? ` — ${country_unset.length} قاعدة على مهمة بدها تحديد بلد (country_unset)` : ""}`, { version: r.version, updated_at: r.updatedAt, rules: r.rules, text: r.text, missing: r.missing, standing_orders, sentences, country_unset, rejection });
     },
   },
   {
