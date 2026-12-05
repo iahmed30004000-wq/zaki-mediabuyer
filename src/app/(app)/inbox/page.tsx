@@ -11,7 +11,6 @@ import { AlertStrip } from "@/components/home/alert-strip";
 import { RunCard } from "@/components/tasks/run-card";
 import { currentCaller, requirePage } from "@/server/auth";
 import { cn } from "@/lib/utils";
-import { timedPage } from "@/server/timing";
 
 export const metadata = { title: "بانتظارك" };
 export const dynamic = "force-dynamic";
@@ -22,7 +21,7 @@ const DOMAINS: readonly (InboxDomain | "all")[] = ["all", "ads", "ops", "work"];
  * بانتظارك ← بدها قرارك: every decision that waits, as the same card — what Claude asked, every change to Meta, a job nobody can finish.
  * Red first, then the one that runs out soonest, then the newest. Approved on the site only, never from Telegram.
  */
-async function InboxPage({ searchParams: searchParamsP }: { searchParams: Promise<{ domain?: string; unplaced?: string; country?: string; market?: string }> }) {
+export default async function InboxPage({ searchParams: searchParamsP }: { searchParams: Promise<{ domain?: string; unplaced?: string; country?: string; market?: string }> }) {
   await requirePage("inbox.view");
   const searchParams = await searchParamsP;
   const caller = await currentCaller();
@@ -71,6 +70,3 @@ async function InboxPage({ searchParams: searchParamsP }: { searchParams: Promis
     </div>
   );
 }
-
-/** D205: this page's own loads show as `page` in the Server-Timing header */
-export default timedPage(InboxPage);

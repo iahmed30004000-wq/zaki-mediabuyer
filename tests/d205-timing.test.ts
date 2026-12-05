@@ -44,18 +44,17 @@ describe("the store, on a real http server", () => {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   beforeAll(async () => {
     const { installTiming } = await import("@/server/timing-http");
-    const { addDb, timed } = await import("@/server/timing");
+    const { addDb, timed, markPage } = await import("@/server/timing");
     installTiming();
     server = http.createServer(async (req, res) => {
       if (req.url?.startsWith("/page")) {
         await timed("layout", async () => {
           await sleep(20);
         });
-        await timed("page", async () => {
-          addDb(7);
-          addDb(5);
-          await sleep(30);
-        });
+        markPage();
+        addDb(7);
+        addDb(5);
+        await sleep(30);
         res.writeHead(200, { "content-type": "text/plain" });
         res.end("ok");
         return;
@@ -92,10 +91,10 @@ describe("the store, on a real http server", () => {
     expect(rows.some((r) => r.path.startsWith("/_next"))).toBe(false);
   });
   it("outside a request nothing happens and nothing throws", async () => {
-    const { addDb, timed, timedPage } = await import("@/server/timing");
+    const { addDb, timed, markPage } = await import("@/server/timing");
     addDb(5);
-    expect(await timed("page", async () => 7)).toBe(7);
-    expect(await timedPage(async (a: number) => a + 1)(1)).toBe(2);
+    markPage();
+    expect(await timed("layout", async () => 7)).toBe(7);
   });
 });
 

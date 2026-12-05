@@ -12,7 +12,6 @@ import { officeDecisions } from "@/server/inbox";
 import { loadOffice } from "@/server/office";
 import { loadWorldSnapshot } from "@/server/world-snapshot";
 import { readEngineManifest } from "@/server/world-engine";
-import { timedPage } from "@/server/timing";
 
 export const metadata = { title: "المكتب" };
 export const dynamic = "force-dynamic";
@@ -25,7 +24,7 @@ const DECISIONS_READ = 24;
  * at the door, the goals, the agents and the team as stations. The data is what the site already loads (the office, the world snapshot, «بانتظارك», the goals); `mapOffice` turns it into the mockup's shape. Roles and
  * permissions are untouched: the screen is for `work.view`, the buttons that change the team are the owner's. The page follows what is going on by itself (the live answer, the office polling).
  */
-async function OfficePage() {
+export default async function OfficePage() {
   await requirePage("work.view");
   const me = await currentCaller();
   // T11 · D190: the office reads the same rule as the red number: the header's country, what has no country, and «عام» (under «عام» everything)
@@ -46,6 +45,3 @@ async function OfficePage() {
     </LegoRoot>
   );
 }
-
-/** D205: this page's own loads show as `page` in the Server-Timing header */
-export default timedPage(OfficePage);

@@ -2,6 +2,7 @@
  * Who is calling, and may they? Every API route that changes something calls `requireCapability`, and every change
  * it makes goes through `audit()` (spec 13.7).
  */
+import { markPage } from "./timing";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -52,6 +53,7 @@ export async function requireCapability(capability: Capability): Promise<Caller>
  * or by the table of places (`canOpenPath`, which the middleware's x-pathname header feeds) — → the page it starts on. `requirePage()` with no capability only needs a person signed in.
  */
 export async function requirePage(capability?: Capability | readonly Capability[]): Promise<Caller> {
+  markPage(); // D205: the page's part of the Server-Timing header starts here
   const me = await currentCaller();
   if (!me) redirect("/login");
   const any = capability === undefined ? [] : Array.isArray(capability) ? capability : [capability as Capability];

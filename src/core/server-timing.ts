@@ -4,7 +4,7 @@
  *
  *   db      the sum of the database calls the request made (they may overlap each other, so it can be more than `total`)
  *   layout  the shell's own loads (the session, the header's lists, the inbox count) — before its page may show
- *   page    the page function's own loads (what it awaits before it returns its screen)
+ *   page    from the page's first line (`requirePage()`) to the first byte — what the page adds on top of the shell's start
  *   total   from the request reaching the process to the first byte leaving (a page that streams is «total» at its shell, not at its last piece)
  *   done    from the request reaching the process to the last byte (only in the ring, never in the header: the header is sent before it is known)
  */

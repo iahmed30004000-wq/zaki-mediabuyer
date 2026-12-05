@@ -33,7 +33,6 @@ import { CountryStrip } from "@/components/tasks/country-strip";
 import { GeneralRulesFold } from "@/components/settings/general-rules-fold";
 import { renderRule } from "@/core/sentence-rules";
 import { selectedCountry } from "@/server/country";
-import { timedPage } from "@/server/timing";
 
 export const metadata = { title: "القواعد" };
 export const dynamic = "force-dynamic";
@@ -59,7 +58,7 @@ function RuleCard({ id, title, summary, children, open = false }: { id: string; 
  * and under them «أهدافنا» (the goals, with «كيف نوصل؟»). They are the site's own sentence rules and goals (src/server/sentence-rules.ts · goals.ts), nothing new.
  * The screen replaces `<SentenceRules>` (src/components/settings/sentence-rules.tsx, which stays for «الإعدادات»). Everything this page held before stays under «السقوف والأحكام والأوامر»: the caps and the budget split, the exchange rates, each account's level, the campaign rules and the standing orders.
  */
-async function RulesPage({ searchParams: searchParamsP }: { searchParams: Promise<{ country?: string; market?: string }> }) {
+export default async function RulesPage({ searchParams: searchParamsP }: { searchParams: Promise<{ country?: string; market?: string }> }) {
   await requirePage("settings.view");
   const choice = await selectedCountry(await searchParamsP);
   const [real, edit, me, rulesView, productRows, archive, active, currency] = await Promise.all([
@@ -223,6 +222,3 @@ async function RulesPage({ searchParams: searchParamsP }: { searchParams: Promis
     </div>
   );
 }
-
-/** D205: this page's own loads show as `page` in the Server-Timing header */
-export default timedPage(RulesPage);
