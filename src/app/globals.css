@@ -36,6 +36,11 @@ body {
   h3 {
     font-family: var(--font-display);
   }
+  /* D199: a campaign name or an id has no space to break at («VitaPharma_KamaaEye_SY_MSG_SALES_CBO_011226_C01»): the box that holds it must give way, not push the whole page sideways.
+     `anywhere` (not `break-word`) also lowers the box's smallest width, so a flex or grid child shrinks to its column instead of keeping the word's full length. Zero specificity: any class still wins. */
+  :where(main, [role="dialog"]) :where(span, b, strong, p, a, li, td, th, h1, h2, h3, h4, label, summary, dd, dt, small, em) {
+    overflow-wrap: anywhere;
+  }
 }
 
 ::-webkit-scrollbar {

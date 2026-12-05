@@ -57,6 +57,25 @@ export interface TodayAlert {
   tone: "danger" | "warn" | "info";
   text: string;
   href: string;
+  /** a stored alert's own kind (`account_restricted` …); the computed ones have none */
+  kind?: string;
+}
+
+/** A message campaign (the objective the name says, or the one stored): its orders come from the replies system, not from the OMS's attribution. */
+export function isMessageCampaign(c: { name?: string | null; parsedObjective?: string | null } | undefined): boolean {
+  if (!c) return false;
+  return c.parsedObjective === "MSG" || /(^|_)MSG(_|$)/.test(c.name ?? "");
+}
+
+/** D199: the quiet sentence that stands where «spent and no order» used to ring for a message campaign. One line, informational (it asks nothing of him). Null with no such campaign. */
+export function messageOrdersNotice(campaigns: number): TodayAlert | null {
+  if (campaigns <= 0) return null;
+  return {
+    key: "msg-orders",
+    tone: "info",
+    text: `طلبات الرسائل من نظام الردود — مش مربوط لسا (${campaigns === 1 ? "حملة رسائل وحدة صرفت" : `${campaigns} حملات رسائل صرفت`}، وطلباتها ما بتنحسب من الـOMS فما بنحكم عليها)`,
+    href: "/settings/connections",
+  };
 }
 
 export interface AlertInput {
