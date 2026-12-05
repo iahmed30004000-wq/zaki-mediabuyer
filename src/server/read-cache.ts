@@ -91,6 +91,9 @@ export function noteWrite(op: string, result: unknown): void {
   currentStore()?.reads?.clear();
 }
 
+/** How many writes this process has made: a memory that must not outlive a write keys itself with it (D211). */
+export const writeEpoch = (): number => state.epoch;
+
 /** Used by the tests. */
 export function resetReadCache(): void {
   state.epoch += 1;
