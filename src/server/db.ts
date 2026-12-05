@@ -1,8 +1,34 @@
 import { PrismaClient } from "@prisma/client";
 import { poolUrl } from "@/core/db-pool";
+import { addDb } from "./timing";
 
-/** One client per process (dev hot reload would otherwise open a new pool on every change). The pool's size and wait come from `poolUrl` (D194). */
+/**
+ * One client per process (dev hot reload would otherwise open a new pool on every change). The pool's size and wait come from `poolUrl` (D194).
+ * D205: every call's time is added to the clock of the request it runs in (src/server/timing.ts) — outside a request, and in the worker, that is a no-op.
+ * The extension only watches: the same arguments go through and the same answer comes back, so the type stays `PrismaClient`.
+ */
 const g = globalThis as unknown as { prisma?: PrismaClient };
 const url = process.env.DATABASE_URL;
-export const db = g.prisma ?? new PrismaClient(url ? { datasourceUrl: poolUrl(url, process.env) } : undefined);
+
+function build(): PrismaClient {
+  const base = new PrismaClient(url ? { datasourceUrl: poolUrl(url, process.env) } : undefined);
+  if (process.env.SERVER_TIMING === "off") return base;
+  const watch = async <T>(run: () => Promise<T>): Promise<T> => {
+    const t0 = performance.now();
+    try {
+      return await run();
+    } finally {
+      addDb(performance.now() - t0);
+    }
+  };
+  return base.$extends({
+    query: {
+      $allOperations: ({ args, query }) => watch(() => query(args)),
+      $queryRaw: ({ args, query }) => watch(() => query(args)),
+      $executeRaw: ({ args, query }) => watch(() => query(args)),
+    },
+  }) as unknown as PrismaClient;
+}
+
+export const db = g.prisma ?? build();
 if (process.env.NODE_ENV !== "production") g.prisma = db;

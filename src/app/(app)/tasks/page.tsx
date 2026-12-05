@@ -14,6 +14,7 @@ import { loadTasksInput } from "./load-list";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { countUnplaced } from "@/server/country-assign";
 import { selectedCountry } from "@/server/country";
+import { timedPage } from "@/server/timing";
 
 export const metadata = { title: "المهام" };
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export const dynamic = "force-dynamic";
  * (the page follows what is going on by itself: the live answer every 5 seconds while a run goes). The old tabs (هلق · جدول اليوم · كل المهام · النتائج) are not tabs of this page any more: the day board, the whole list, the results and the team's
  * tasks still open at their own addresses, and each task's page links to them.
  */
-export default async function TasksPage({
+async function TasksPage({
   searchParams: searchParamsP,
 }: {
   searchParams: Promise<{
@@ -91,3 +92,6 @@ async function assistantOnNow(): Promise<boolean> {
     return false;
   }
 }
+
+/** D205: this page's own loads show as `page` in the Server-Timing header */
+export default timedPage(TasksPage);

@@ -24,6 +24,7 @@ import type { RunTableQuery } from "@/lib/run-table";
 import { loadMorning } from "@/lib/today-view";
 import { ADS_TABS, NUMBERS_TABS } from "@/lib/nav";
 import { currentCaller, requirePage } from "@/server/auth";
+import { timedPage } from "@/server/timing";
 
 export const metadata = { title: "لوحة التحكم" };
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ type Search = NumbersSearch &
  * goals, the last results, the tasks' table, «الأرقام بالتفصيل والمنتجات» and «الإعلانات والحملات». A fold is `?open=…` (src/core/dash-folds.ts), so the page works with no script, the back button and a shared link
  * keep what was open, and the old addresses still open what they opened (`?tab=ads`, a period, a chip of the table). Nothing was taken off the page: it moved into a fold.
  */
-export default async function DashboardPage({
+async function DashboardPage({
   searchParams: searchParamsP,
 }: {
   searchParams: Promise<Search>;
@@ -120,3 +121,6 @@ export default async function DashboardPage({
     </div>
   );
 }
+
+/** D205: this page's own loads show as `page` in the Server-Timing header */
+export default timedPage(DashboardPage);

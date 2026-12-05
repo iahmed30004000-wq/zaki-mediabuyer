@@ -1,0 +1,53 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { performance } from "node:perf_hooks";
+import { pushRing, serverTimingLine, type RequestTiming, type TimingRow } from "@/core/server-timing";
+
+/**
+ * D205 · the clock of one request. A request that reaches the process runs inside a store (src/instrumentation-node.ts opens it); the database client adds every call's time to it,
+ * the layout and the main pages mark their own loads, and the answer carries a `Server-Timing` header. Outside a request (the worker, a test) every function here does nothing.
+ * One store and one ring per process, on `globalThis`: the server's bundles would otherwise each get their own copy of this file.
+ */
+export type TimingStore = { start: number; db: number; queries: number; layout: number | null; page: number | null };
+
+const g = globalThis as unknown as { __mbTiming?: { als: AsyncLocalStorage<TimingStore>; ring: TimingRow[] } };
+const shared = (g.__mbTiming ??= { als: new AsyncLocalStorage<TimingStore>(), ring: [] });
+
+export const newStore = (): TimingStore => ({ start: performance.now(), db: 0, queries: 0, layout: null, page: null });
+
+/** Runs `fn` inside a fresh store. */
+export const withTiming = <T>(store: TimingStore, fn: () => T): T => shared.als.run(store, fn);
+
+/** One database call took `ms`. */
+export function addDb(ms: number): void {
+  const s = shared.als.getStore();
+  if (!s) return;
+  s.db += ms;
+  s.queries += 1;
+}
+
+/** Times `fn` as `layout` or `page` of the current request. A second call (a nested layout) adds to the first. */
+export async function timed<T>(part: "layout" | "page", fn: () => Promise<T>): Promise<T> {
+  const s = shared.als.getStore();
+  if (!s) return fn();
+  const t0 = performance.now();
+  try {
+    return await fn();
+  } finally {
+    s[part] = (s[part] ?? 0) + (performance.now() - t0);
+  }
+}
+
+/** For a page: `export default timedPage(Page)` — the page function's own loads show as `page`. */
+export function timedPage<P extends unknown[], R>(fn: (...args: P) => Promise<R>): (...args: P) => Promise<R> {
+  return (...args) => timed("page", () => fn(...args));
+}
+
+export const snapshot = (s: TimingStore): RequestTiming => ({ db: s.db, queries: s.queries, layout: s.layout, page: s.page, total: performance.now() - s.start });
+export const headerOf = (s: TimingStore): string => serverTimingLine(snapshot(s));
+
+/** First-byte time is set when the header goes out; `done` when the last byte does. */
+export function rememberFirstByte(s: TimingStore, row: { method: string; path: string; status: number }, firstByte: RequestTiming, done: number): void {
+  pushRing(shared.ring, { ...firstByte, ...row, at: new Date().toISOString(), done, layout: s.layout, page: s.page, db: s.db, queries: s.queries });
+}
+
+export const recentTimings = (): TimingRow[] => shared.ring;

@@ -18,6 +18,7 @@ import { loadDirectory } from "@/server/directory";
 import { CountrySwitcher } from "@/components/shell/country-switcher";
 import { countryChoices, selectedCountry } from "@/server/country";
 import { db } from "@/server/db";
+import { timed } from "@/server/timing";
 
 /** The ad accounts the full stop can be aimed at: the REAL ones (never the demo list). In the demo the list is empty — «كل الحسابات» only. */
 async function loadStopAccounts(): Promise<{ id: string; name: string }[]> {
@@ -27,7 +28,12 @@ async function loadStopAccounts(): Promise<{ id: string; name: string }[]> {
 }
 
 /** Every screen: the header, the bottom bar (phone) or the side bar (desktop) in the mockup's own classes (src/lego/shell), the page, and ONE line when the site is on the demo data. */
-export default async function AppLayout({ children }: { children: React.ReactNode }) {
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  // D205: the shell's own time is one of the parts of the Server-Timing header
+  return timed("layout", () => Shell({ children }));
+}
+
+async function Shell({ children }: { children: React.ReactNode }) {
   // D201: everything the header needs that does not depend on WHO is calling starts at once, beside the session read — they used to wait for it, one after the other
   const started = { directory: loadDirectory().catch(() => []), accounts: loadStopAccounts(), countries: countryChoices(), country: selectedCountry() };
   const me = await currentCaller();
