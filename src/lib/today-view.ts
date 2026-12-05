@@ -7,6 +7,7 @@
  * yesterday's as the UTC clock would say), and a spend row to its own date (InsightDaily keeps the plain date). Spend is the best level there is for that day: the account's own
  * total if it was pushed, else the ads, else the ad sets, else the campaigns — so a partial push still adds up.
  */
+import { memo } from "@/server/memo";
 import { cache } from "react";
 import { mergeMissing, missingRateText } from "@/core/currency";
 import { campaignMarket, marketName, splitKey } from "@/core/markets";
@@ -89,13 +90,18 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
   const ordersFrom = dayBounds(ammanKey(new Date(start))).from;
   const ordersTo = dayBounds(ammanKey(now)).to;
 
-  const [spendRows, orderRows, econRows, campaigns, adsets, ads, aliasRows, money, markets] = await Promise.all([
-    db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte: new Date(start), lte: new Date(d0) } }, _sum: { spend: true } }),
-    db.attributedOrder.findMany({ where: { createdAtOms: { gte: ordersFrom, lt: ordersTo }, isFake: false }, select: { createdAtOms: true, productCode: true, campaignId: true, market: true } }),
+  // D207: the big reads (a week of spend, its orders, the whole ad tree) are kept 30 s between pages (src/server/memo.ts: «numbers:» is dropped by any local save); this function only reads them
+  const [[spendRows, orderRows, campaigns, adsets, ads], econRows, aliasRows, money, markets] = await Promise.all([
+    memo(`numbers:today:${d0}:${ordersFrom.getTime()}`, 30_000, () =>
+      Promise.all([
+        db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte: new Date(start), lte: new Date(d0) } }, _sum: { spend: true } }),
+        db.attributedOrder.findMany({ where: { createdAtOms: { gte: ordersFrom, lt: ordersTo }, isFake: false }, select: { createdAtOms: true, productCode: true, campaignId: true, market: true } }),
+        db.campaign.findMany({ select: { metaId: true, name: true, stage: true, productCode: true, parsedMarket: true, parsedObjective: true, account: { select: { market: true } } } }),
+        db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
+        db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),
+      ]),
+    ),
     db.productEconomics.findMany(),
-    db.campaign.findMany({ select: { metaId: true, name: true, stage: true, productCode: true, parsedMarket: true, parsedObjective: true, account: { select: { market: true } } } }),
-    db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
-    db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),
     db.productAlias.findMany({ select: { productCode: true, alias: true } }),
     spendConverter(),
     loadProductMarkets(),

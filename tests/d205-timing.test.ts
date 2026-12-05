@@ -8,8 +8,8 @@ import { isMeasured, pushRing, serverTimingLine, timingPath, timingSummary, type
 
 describe("the header's line", () => {
   it("says db, layout, page and total — a part that was not measured is left out, never 0", () => {
-    expect(serverTimingLine({ db: 12.34, queries: 5, layout: 40, page: 90.04, total: 150 })).toBe('db;dur=12.3;desc="5 queries", layout;dur=40, page;dur=90, total;dur=150');
-    expect(serverTimingLine({ db: 1, queries: 1, layout: null, page: null, total: 2 })).toBe('db;dur=1;desc="1 queries", total;dur=2');
+    expect(serverTimingLine({ db: 12.34, queries: 5, hits: 0, layout: 40, page: 90.04, total: 150 })).toBe('db;dur=12.3;desc="5 queries", layout;dur=40, page;dur=90, total;dur=150');
+    expect(serverTimingLine({ db: 1, queries: 1, hits: 0, layout: null, page: null, total: 2 })).toBe('db;dur=1;desc="1 queries", total;dur=2');
   });
   it("the files that are only files are not measured", () => {
     expect(isMeasured("/_next/static/chunks/a.js")).toBe(false);
@@ -25,7 +25,7 @@ describe("the header's line", () => {
 });
 
 describe("the ring and its summary", () => {
-  const row = (path: string, total: number): TimingRow => ({ at: "x", method: "GET", path, status: 200, db: 1, queries: 1, layout: 1, page: 1, total, done: total + 5 });
+  const row = (path: string, total: number): TimingRow => ({ at: "x", method: "GET", path, status: 200, db: 1, queries: 1, hits: 0, layout: 1, page: 1, total, done: total + 5 });
   it("keeps the newest rows and drops the oldest", () => {
     const ring: number[] = [];
     for (let i = 0; i < 5; i++) pushRing(ring, i, 3);

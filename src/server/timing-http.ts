@@ -20,7 +20,8 @@ export function installTiming(): void {
     const [req, res] = args as [http.IncomingMessage, http.ServerResponse];
     const url = req?.url ?? "/";
     if (!res || !isMeasured(url)) return call(this, event, args);
-    const store = newStore();
+    // a PAGE request (a read that is not an API route) may use the read cache; a save, a script and the worker never do
+    const store = newStore(req.method === "GET" && !url.startsWith("/api/"));
     const row = { method: req.method ?? "GET", path: timingPath(url), status: 0 };
     let firstByte: ReturnType<typeof snapshot> | null = null;
     try {
