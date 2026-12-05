@@ -2,6 +2,7 @@
  * THE CHOSEN COUNTRY, the server half (T11 · D178; the rules are src/core/country-scope.ts). One road for every screen: the address (`?country=` · the old `?market=`), then the cookie `mb_country`, then Syria; only a country the settings
  * hold as active (or «عام») is offered. A screen that filters by country calls `selectedCountry(searchParams)`; the numbers call `selectedMarket(searchParams)`.
  */
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { COUNTRY_COOKIE, chooseCountry, countryOptions, marketOfChoice, placementOf, type CountryOption, type Placement } from "@/core/country-scope";
 import { campaignMarket, isMarketCode, productMarkets } from "@/core/markets";
@@ -12,7 +13,9 @@ import { loadPlaces } from "./places";
 import { getSetting } from "./settings";
 
 /** The choices of the switcher: the active countries (the defaults while the table says nothing), then «عام». */
-export async function countryChoices(): Promise<CountryOption[]> {
+export const countryChoices = cache(choicesOfRequest);
+
+async function choicesOfRequest(): Promise<CountryOption[]> {
   const countries = isDemo(process.env) ? [...DEFAULT_COUNTRIES] : (await loadPlaces().catch(() => null))?.countries ?? [...DEFAULT_COUNTRIES];
   return countryOptions(countries);
 }
@@ -26,9 +29,14 @@ export async function countryCookie(): Promise<string | null> {
   }
 }
 
-export async function selectedCountry(search: { country?: string; market?: string } = {}): Promise<string> {
+/** D201: once per request and per (country, market) asked (the header and the page both asked) — the key is the two strings, not the object. */
+const chosenOnce = cache(async (country: string | undefined, market: string | undefined): Promise<string> => {
   const [options, cookie] = await Promise.all([countryChoices(), countryCookie()]);
-  return chooseCountry({ country: search.country, market: search.market, cookie }, options);
+  return chooseCountry({ country, market, cookie }, options);
+});
+
+export async function selectedCountry(search: { country?: string; market?: string } = {}): Promise<string> {
+  return chosenOnce(typeof search.country === "string" ? search.country : undefined, typeof search.market === "string" ? search.market : undefined);
 }
 
 /** The market the numbers read: null = every market («عام»). */
@@ -38,7 +46,10 @@ export async function selectedMarket(search: { country?: string; market?: string
 }
 
 /** Where each task (job key) belongs, for the rows that take their country from their task: approvals, requests, runs, rules. Every job is in (put away or merged ones too: what they asked is still read). Empty in the demo. */
-export async function jobPlacements(): Promise<Map<string, Placement>> {
+export const jobPlacements = cache(placementsOfRequest);
+
+/** D201: once per request (the red number, the list and the office each read every task's countries). */
+async function placementsOfRequest(): Promise<Map<string, Placement>> {
   if (isDemo(process.env)) return new Map();
   const rows = await db.workflow.findMany({ select: { key: true, countries: true } });
   return new Map(rows.map((r) => [r.key, placementOf(r.countries)]));

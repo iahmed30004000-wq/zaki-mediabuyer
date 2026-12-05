@@ -28,12 +28,14 @@ async function loadStopAccounts(): Promise<{ id: string; name: string }[]> {
 
 /** Every screen: the header, the bottom bar (phone) or the side bar (desktop) in the mockup's own classes (src/lego/shell), the page, and ONE line when the site is on the demo data. */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  // D201: everything the header needs that does not depend on WHO is calling starts at once, beside the session read — they used to wait for it, one after the other
+  const started = { directory: loadDirectory().catch(() => []), accounts: loadStopAccounts(), countries: countryChoices(), country: selectedCountry() };
   const me = await currentCaller();
   // a person who is not signed in goes to the door
   if (!me) redirect("/login");
-  const country = await selectedCountry();
+  const country = await started.country;
   // T11 · D185: the red number follows the header's country (and always adds what has no country)
-  const [inbox, directory, accounts, countries] = await Promise.all([countWaiting(me, country), loadDirectory().catch(() => []), loadStopAccounts(), countryChoices()]);
+  const [inbox, directory, accounts, countries] = await Promise.all([countWaiting(me, country), started.directory, started.accounts, started.countries]);
   // a role sees only its own places (docs/rebuild/05-permissions.md §3): the bar hides the rest, and an address that is not theirs answers «هالصفحة مش من صلاحياتك»
   const path = (await headers()).get("x-pathname") ?? "/";
   if (me && path === "/office" && !hasHome(me.role)) redirect(ROLE_START[me.role]);

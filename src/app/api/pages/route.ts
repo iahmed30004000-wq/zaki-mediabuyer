@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/server/db";
+import { placesChanged } from "@/server/places";
 import { audit } from "@/server/audit";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { isDemo } from "@/core/readiness";
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
     if (taken) throw new HttpError(409, `الرمز ${parsed.data.code} مستعمل لصفحة «${taken.name}»`);
     const before = await db.page.findUnique({ where: { metaId: parsed.data.metaId } });
     await db.page.upsert({ where: { metaId: parsed.data.metaId }, create: parsed.data, update: { name: parsed.data.name, code: parsed.data.code } });
+    placesChanged();
     await audit({ type: "user", id: caller.id }, "page.code", { type: "page", id: parsed.data.metaId }, { before: before ? { name: before.name, code: before.code } : null, after: { name: parsed.data.name, code: parsed.data.code } });
     return NextResponse.json({ ok: true });
   } catch (e) {

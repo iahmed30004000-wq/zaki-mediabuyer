@@ -8,9 +8,18 @@ export const TZ = "Asia/Amman";
 /** The Amman calendar date of an instant. (UTC+3 all year since 2022; the zone database knows the rest.) */
 // D197: ONE formatter for the whole process — building an `Intl.DateTimeFormat` costs ~40 µs and the slot rules used to build one for every minute of every day they walked
 const KEY_FORMAT = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+// D201: the numbers asked this for every order and every day (tens of thousands of times a page): the answer is the same for a whole hour (Amman's offset is always a whole number of hours), so it is kept by the hour
+const KEY_BY_HOUR = new Map<number, string>();
 export function ammanKey(d: Date): string {
+  const hour = Math.floor(d.getTime() / 3_600_000);
+  const hit = KEY_BY_HOUR.get(hour);
+  if (hit !== undefined) return hit;
   const p = Object.fromEntries(KEY_FORMAT.formatToParts(d).map((x) => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}`;
+  const key = `${p.year}-${p.month}-${p.day}`;
+  if (Number.isNaN(hour)) return key;
+  if (KEY_BY_HOUR.size > 50_000) KEY_BY_HOUR.clear();
+  KEY_BY_HOUR.set(hour, key);
+  return key;
 }
 
 const MS = 86_400_000;

@@ -24,6 +24,8 @@ import { matureThrough, METRIC_KEYS, seriesOf, valueOf, type MetricKey } from "@
 import { nameOf, productLabels } from "@/core/product-name";
 import { breakevenOf, readRules, type CampaignRules } from "@/core/rules-v2";
 import { db } from "@/server/db";
+import { memo } from "@/server/memo";
+import { readSpendRows } from "@/server/spend-rows";
 import { getSetting } from "@/server/settings";
 import { forViewer } from "@/server/redact";
 import { loadRates } from "@/server/money";
@@ -128,17 +130,39 @@ const WIDE_DAYS = 62;
 const spanRows = cache(async (from: string, to: string) => {
   const gte = new Date(keyMs(from));
   const lte = new Date(keyMs(to));
-  const span = { gte: new Date(keyMs(from) - 3 * 3_600_000), lt: new Date(keyMs(to) + 21 * 3_600_000) };
-  const [pdRows, spendRows, orderRows] = await Promise.all([
+  const [pdRows, heavy] = await Promise.all([
+    // what Claude pushes is written by this very process: always read fresh
     db.productDay.findMany({ where: { date: { gte, lte } } }),
-    db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte, lte } }, _sum: { spend: true, impressions: true, linkClicks: true, purchases: true } }),
+    // D201: Meta's spend and the OMS's orders of two months are written by the worker every few minutes and were read, from scratch, by every page of every person (~100k rows, 1–2 s and ~200 MB each time): kept for a minute
+    memo(`numbers:heavy:${from}:${to}`, HEAVY_TTL_MS, () => heavyRows(from, to)),
+  ]);
+  return { pdRows, spendRows: heavy.spendRows, orderRows: heavy.orderRows };
+});
+
+const HEAVY_TTL_MS = 60_000;
+
+async function heavyRows(from: string, to: string) {
+  const gte = new Date(keyMs(from));
+  const lte = new Date(keyMs(to));
+  const span = { gte: new Date(keyMs(from) - 3 * 3_600_000), lt: new Date(keyMs(to) + 21 * 3_600_000) };
+  const [spendRows, orderRows] = await Promise.all([
+    readSpendRows(gte, lte),
     // ONE read of the orders: the ones that came in during the span, the ones shipped during it (whenever they came in), and the ones still out with the courier
     db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true, confirmedAt: true } }),
   ]);
-  return { pdRows, spendRows, orderRows };
-});
+  return { spendRows, orderRows };
+}
 
-async function gather(spanFrom: string, to: string, now: Date) {
+/**
+ * D201: the gathered numbers of a stretch are the same for every page that asks within a minute (the dashboard asks 4–5 times for different stretches; each run ~0.2–1 s of the process's time on two months of data):
+ * kept for a minute, and dropped at once by what this process writes that they stand on (a setting, a product's economics, a day Claude pushed — `forget("numbers:")`).
+ */
+const GATHER_TTL_MS = 60_000;
+function gather(spanFrom: string, to: string, now: Date) {
+  return memo(`numbers:gather:${spanFrom}:${to}:${Math.floor(now.getTime() / 60_000)}`, GATHER_TTL_MS, () => gatherRaw(spanFrom, to, now));
+}
+
+async function gatherRaw(spanFrom: string, to: string, now: Date) {
   const rules = readRules(await getSetting("campaign.rules"));
   const fx = Number(await getSetting("economics.fx_fee"));
   const gte = new Date(keyMs(spanFrom));
@@ -177,7 +201,13 @@ async function gather(spanFrom: string, to: string, now: Date) {
   /** `line|day` → currencies of that day's spend with no rate */
   const spendFx = new Map<string, string[]>();
   const byDay = new Map<string, typeof spendRows>();
-  for (const r of spendRows) byDay.set(dayOf(r.date), [...(byDay.get(dayOf(r.date)) ?? []), r]);
+  for (const r of spendRows) {
+    // D201: pushed onto the day's list (it was copied into a new list for every row: thousands of rows a day → millions of copies)
+    const key = dayOf(r.date);
+    const list = byDay.get(key);
+    if (list) list.push(r);
+    else byDay.set(key, [r]);
+  }
   for (const [day, list] of byDay) {
     const detail = LEVELS.map((l) => list.filter((r) => r.level === l)).find((l) => l.length) ?? [];
     for (const r of detail) {
