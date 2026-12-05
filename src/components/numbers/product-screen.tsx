@@ -42,7 +42,7 @@ export async function ProductScreen({ code, search }: { code: string; search: { 
   const p = lines.find((x) => (x.key ?? x.code) === code) ?? lines[0];
   if (!p) notFound();
   const [read, orders, line] = await Promise.all([loadSourceFacts({ now, products: data.products }), listOrders({ product: code }).catch(() => []), loadSeries("realCost", 30, p.key ?? p.code, now, market).catch(() => [])]);
-  const facts = data.missingRates.length ? { ...read, fxMissing: data.missingRates } : read;
+  const facts = { ...read, ...(data.missingRates.length ? { fxMissing: data.missingRates } : {}), ...(data.spendGapDays?.length ? { spendGap: data.spendGapDays } : {}) };
   const bp = board?.products.find((x) => x.code === code);
   const q = withMarket(periodQuery(w), market);
   const verdict = productVerdict(p.current.costPerOrder, data.target, p.breakeven);
@@ -60,7 +60,7 @@ export async function ProductScreen({ code, search }: { code: string; search: { 
         <PeriodSwitcher period={w.period} from={w.from} to={w.to} yesterday={addDays(ammanKey(now), -1)} />
         <RangeLine line={freshness(facts).line} range={w} prev={previousRange(w)} />
       </div>
-      <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} />
+      <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} noProduct={data.noProduct ?? []} spendGap={data.spendGapDays ?? []} />
       {p.split && !market ? <p className="rounded-card border border-warn/45 bg-warn/[0.06] p-3 text-base text-fg">هالمنتج ظاهر بأكتر من سوق. الأرقام تحت لـ {marketLabel(p.market)} بس — اختار السوق من فوق لتشوف غيره.</p> : null}
 
       {p.hasData ? null : <EmptyState title="ما في أرقام لهالمنتج بهالفترة" hint="الأرقام بتيجي من ميتا ونظام الطلبات، أو لما Claude يبعتها. جرّب فترة تانية." />}

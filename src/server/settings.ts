@@ -87,6 +87,8 @@ export const DEFAULT_SETTINGS = {
   "demo.enabled": false as boolean,
   /** D193 — «بريد المالك»: the address the site treats as the owner's (src/core/owner-email.ts). null = never saved: the server's OWNER_EMAIL counts, as before. Saving it never changes an account or its role */
   "owner.email": null as string | null,
+  /** D198 — ad accounts to pull beside the ones `me/adaccounts` lists (act_…): an account the token reaches but Meta does not list for it. Empty until the owner adds one */
+  "meta.extra_accounts": [] as string[],
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null },
 } as const;
 

@@ -51,6 +51,8 @@ export interface Raw {
   offers: Offer[];
   /** v6 · P11: currencies of spend in the window that have no exchange rate. Non-empty = the spend is NOT known (never a partial sum) */
   fxMissing?: string[];
+  /** D198: days of the window the OMS has orders on and Meta's spend is not in at all (never pulled, not «zero») — the costs that divide the spend by orders are NOT known then, not small */
+  spendGapDays?: string[];
   /** v6 · P11: money moved here in a market the product has no economics for: a total that holds it has no whole profit */
   noEconomics?: boolean;
   // states: the latest reading in the window
@@ -98,6 +100,8 @@ export function sumRaw(list: Raw[]): Raw {
     out.metaSpend = null;
   }
   if (list.some((r) => r.noEconomics)) out.noEconomics = true;
+  const gap = [...new Set(list.flatMap((r) => r.spendGapDays ?? []))].sort();
+  if (gap.length) out.spendGapDays = gap;
   out.rejectReasons = mergeReasons(list.flatMap((r) => r.rejectReasons));
   out.offers = mergeOffers(list.flatMap((r) => r.offers));
   return out;
@@ -151,6 +155,8 @@ export function computeSet(raw: Raw, ctx: Ctx): NumbersSet {
   // what it really cost: Meta's spend and the card's fee
   const eff = metaSpend === null ? null : metaSpend * (1 + ctx.fx);
   const rate = ctx.deliveryRate;
+  // D198: a day with orders and none of Meta's spend makes «spend ÷ orders» a number that looks small and is wrong — it is «ناقص» (null) until the day is pulled
+  const gapped = !!raw.spendGapDays?.length;
 
   const known = raw.offers.filter((o) => o.pieces !== undefined);
   const knownOrders = known.reduce((s, o) => s + o.orders, 0);
@@ -164,7 +170,7 @@ export function computeSet(raw: Raw, ctx: Ctx): NumbersSet {
   // with a return fee and no delivery rate yet, the returns' share is not known: no figure, rather than one that assumes everything arrives
   const expectedShipping = raw.shippedOrders !== null && ctx.econ && (rate !== null || ctx.econ.returnFee === 0) ? raw.shippedOrders * ctx.econ.deliveryFee + raw.shippedOrders * (1 - (rate ?? 1)) * ctx.econ.returnFee : null;
   const goods = raw.shippedPieces !== null && ctx.econ ? raw.shippedPieces * (rate ?? 1) * ctx.econ.unitCost : null;
-  const expectedProfit = !unconverted && expectedRevenue !== null && expectedShipping !== null && goods !== null ? expectedRevenue - goods - expectedShipping - (eff ?? 0) : null;
+  const expectedProfit = !unconverted && !gapped && expectedRevenue !== null && expectedShipping !== null && goods !== null ? expectedRevenue - goods - expectedShipping - (eff ?? 0) : null;
 
   return {
     spend: rnd(eff, r2),
@@ -177,9 +183,9 @@ export function computeSet(raw: Raw, ctx: Ctx): NumbersSet {
     uniqueCustomers: raw.uniqueCustomers,
     duplicates: raw.ordersIn !== null && raw.uniqueCustomers !== null ? Math.max(0, raw.ordersIn - raw.uniqueCustomers) : null,
     gapPct: rnd(div(raw.pixelPurchases === null || raw.ordersIn === null ? null : (raw.pixelPurchases - raw.ordersIn) * 100, raw.ordersIn), r1),
-    costPerOrder: rnd(div(eff, raw.ordersIn), r2),
-    costPerConfirmed: rnd(div(eff, raw.confirmed), r2),
-    costPerDelivered: rnd(div(eff, raw.delivered), r2),
+    costPerOrder: gapped ? null : rnd(div(eff, raw.ordersIn), r2),
+    costPerConfirmed: gapped ? null : rnd(div(eff, raw.confirmed), r2),
+    costPerDelivered: gapped ? null : rnd(div(eff, raw.delivered), r2),
     confirmed: raw.confirmed,
     rejected: raw.rejected,
     cancelled: raw.cancelled,

@@ -42,8 +42,8 @@ import { runOnce, stopStarting, sweepInterrupted } from "../src/jobs/runner";
 import { JOB_RETRIES } from "../src/core/job-slot";
 import { WORKER_ERROR_KEY, WORKER_TICK_KEY, workerErrorSay } from "../src/core/health";
 import { startOverlay } from "../src/server/connections";
-import { metaToken, syncMeta } from "../src/jobs/meta-sync";
-import { computeTruthDays, omsOptions, rebuildTruth, syncOms } from "../src/jobs/truth";
+import { metaToken, relinkProducts, syncMeta } from "../src/jobs/meta-sync";
+import { computeTruthDays, omsOptions, rebuildLastDays, rebuildTruth, syncOms } from "../src/jobs/truth";
 import { buildMorningReport } from "../src/jobs/morning-report";
 import { lastOmsSync, linkSlot, versionSlot, omsBackoff, omsPullSince } from "../src/jobs/oms-health";
 import { runRules } from "../src/jobs/rules-run";
@@ -161,6 +161,14 @@ export async function tick(now = new Date()) {
   }
   // once, ever (v6 · P11): the stored days that added another currency as dollars are worked out again
   await runOnce("truth.currency", "v1", () => rebuildTruth(now), { retries: 3 });
+  // once, ever (D198): the campaigns with no product are linked through the names under them, and the last 62 days of Meta are pulled again (the insights now carry the names of what spent, so an ad the structure never listed gets its place) — each day it writes is worked out at once
+  await runOnce("products.relink", "v1", () => relinkProducts(), { retries: 3 });
+  await runOnce("meta.backfill", "v1", async () => {
+    if (!(await metaToken())) return { skipped: "no Meta token yet" };
+    return syncMeta({ since: iso(new Date(utcDay(t.date).getTime() - 62 * DAY)), until: yesterday });
+  }, { retries: 2 });
+  // once, ever (D198): the last 62 days of truth are worked out again — days whose Meta spend came in after their truth was computed stayed at spend 0. The fixed slot «v1» makes it run once; a failure is tried again (3 times)
+  await runOnce("truth.last62", "v1", () => rebuildLastDays(now), { retries: 3 });
   if (t.minute >= 10) await runOnce("truth.compute", `${t.date}T${t.hour}`, () => computeTruthDays(utcDay(yesterday), utcDay(t.date), now));
   if (t.minute >= 15) await runOnce("rules", `${t.date}T${t.hour}`, () => runRules(now));
   // A8: every two hours 11:00–21:00, each parcel «shipped» for a day with no change is read once at its courier

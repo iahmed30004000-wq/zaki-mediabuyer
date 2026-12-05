@@ -68,7 +68,7 @@ function matches(row: Row, where: Row | undefined): boolean {
 const flatten = (where: Row): Row => {
   const out: Row = {};
   for (const [k, v] of Object.entries(where)) {
-    if (k.includes("_") && v && typeof v === "object" && !isDate(v) && !("in" in (v as Row)) && /^[a-zA-Z]+_[a-zA-Z]+$/.test(k) && !["path"].includes(k)) Object.assign(out, v);
+    if (k.includes("_") && v && typeof v === "object" && !isDate(v) && !("in" in (v as Row)) && /^[a-zA-Z]+(_[a-zA-Z]+)+$/.test(k) && !["path"].includes(k)) Object.assign(out, v);
     else out[k] = v;
   }
   return out;

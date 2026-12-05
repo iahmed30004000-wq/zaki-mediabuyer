@@ -37,6 +37,8 @@ export interface SourceFacts {
   omsProblem?: string | null;
   /** v6 · P11: currencies in the window with no exchange rate (absent or empty: nothing is missing) */
   fxMissing?: string[];
+  /** D198: days of the window the OMS has orders on and Meta's spend is not in at all (YYYY-MM-DD) */
+  spendGap?: string[];
 }
 
 /** The OMS pull is «fresh» for this many hours (the same limit the health rule uses: after it every OMS figure is an estimate). */

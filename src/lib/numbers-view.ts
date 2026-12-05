@@ -57,6 +57,16 @@ export interface NumbersData {
   unplacedPushed: string[];
   /** delivered orders of this window the OMS gave no ship date: in «تسلّم», not in «انشحن» */
   deliveredNoShipDate: number;
+  /** D198: the campaigns whose spend no product could be found for, by name — the line «صرف بلا منتج» says who is in it */
+  noProduct?: NoProductSpend[];
+  /** D198: days of this window with orders from the OMS and no Meta spend at all — the cost of an order is «ناقص» for it, not a small number */
+  spendGapDays?: string[];
+}
+
+export interface NoProductSpend {
+  name: string;
+  /** USD */
+  spend: number;
 }
 
 interface Ads {
@@ -101,7 +111,7 @@ interface PD {
 const staticRows = cache(async () => {
   const [econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket] = await Promise.all([
     db.productEconomics.findMany(),
-    db.campaign.findMany({ select: { metaId: true, productCode: true, parsedMarket: true, account: { select: { market: true, currency: true } } } }),
+    db.campaign.findMany({ select: { metaId: true, name: true, productCode: true, parsedMarket: true, account: { select: { market: true, currency: true } } } }),
     db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
     db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),
     db.stockSnapshot.findMany({ orderBy: { at: "desc" }, take: 400 }),
@@ -123,7 +133,7 @@ const spanRows = cache(async (from: string, to: string) => {
     db.productDay.findMany({ where: { date: { gte, lte } } }),
     db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte, lte } }, _sum: { spend: true, impressions: true, linkClicks: true, purchases: true } }),
     // ONE read of the orders: the ones that came in during the span, the ones shipped during it (whenever they came in), and the ones still out with the courier
-    db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true } }),
+    db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true, confirmedAt: true } }),
   ]);
   return { pdRows, spendRows, orderRows };
 });
@@ -160,8 +170,10 @@ async function gather(spanFrom: string, to: string, now: Date) {
   const campaignOf = new Map<string, string>(campaigns.map((c) => [c.metaId, c.metaId]));
   for (const s of adsets) campaignOf.set(s.metaId, s.campaign.metaId);
   for (const a of ads) campaignOf.set(a.metaId, a.adSet.campaign.metaId);
-  const campaignInfo = new Map(campaigns.map((c) => [c.metaId, { code: c.productCode, market: campaignMarket(c.parsedMarket, c.account?.market), currency: c.account?.currency }]));
+  const campaignInfo = new Map(campaigns.map((c) => [c.metaId, { name: c.name, code: c.productCode, market: campaignMarket(c.parsedMarket, c.account?.market), currency: c.account?.currency }]));
   const archive = new Map<string, Ads>();
+  /** D198: `day` → the spend (USD) no product could be found for, by the name of its campaign — said by name on the screen, never only inside a total */
+  const unlinked = new Map<string, Map<string, number>>();
   /** `line|day` → currencies of that day's spend with no rate */
   const spendFx = new Map<string, string[]>();
   const byDay = new Map<string, typeof spendRows>();
@@ -176,6 +188,12 @@ async function gather(spanFrom: string, to: string, now: Date) {
       const k = `${markets.keyOf(code, info?.market)}|${day}`;
       const cur = archive.get(k) ?? { spend: null, impressions: null, clicks: null, purchases: null };
       const dollars = r._sum.spend === null ? null : toUsd(String(r._sum.spend), rowCurrency(r, info?.currency), rates);
+      if (!info?.code && dollars?.usd) {
+        const names = unlinked.get(day) ?? new Map<string, number>();
+        const label = info?.name ?? `إعلان ما انقرا اسمه (${r.objectId})`;
+        names.set(label, (names.get(label) ?? 0) + dollars.usd.toNumber());
+        unlinked.set(day, names);
+      }
       if (dollars && dollars.usd === null) spendFx.set(k, mergeMissing(spendFx.get(k), [dollars.missing!]));
       archive.set(k, { spend: add(cur.spend, dollars?.usd?.toNumber() ?? null), impressions: add(cur.impressions, r._sum.impressions), clicks: add(cur.clicks, r._sum.linkClicks), purchases: add(cur.purchases, r._sum.purchases) });
     }
@@ -183,7 +201,8 @@ async function gather(spanFrom: string, to: string, now: Date) {
 
   // ── the OMS's orders, when nothing was pushed for that product-day ──
   const CONFIRMED = new Set(["confirmed", "shipped", "delivered", "returned"]);
-  const omsDay = new Map<string, { orders: number; confirmed: number; delivered: number; returned: number }>();
+  // D198: the OMS has ONE «canceled» status (and canceled_at, confirmed_at): canceled before it was ever confirmed = rejected (it counts against the confirmation rate); canceled after it was confirmed = cancelled (not in the rate, by the rule of the screen). Neither carries a reason.
+  const omsDay = new Map<string, { orders: number; confirmed: number; delivered: number; returned: number; rejected: number; cancelled: number }>();
   /** `line|day` → currencies of that day's delivered orders with no rate (the truth and the profit cannot stand on them) */
   const orderFx = new Map<string, string[]>();
   const cameIn = orderRows.filter((o) => o.createdAtOms >= span.gte && o.createdAtOms < span.lt);
@@ -193,11 +212,12 @@ async function gather(spanFrom: string, to: string, now: Date) {
     const k = `${markets.keyOf(o.productCode, o.market)}|${day}`;
     const currency = normalizeCurrency(o.currency);
     if (o.status === "delivered" && o.currency && !(currency && rates.has(currency))) orderFx.set(k, mergeMissing(orderFx.get(k), [currency ?? o.currency]));
-    const cur = omsDay.get(k) ?? { orders: 0, confirmed: 0, delivered: 0, returned: 0 };
+    const cur = omsDay.get(k) ?? { orders: 0, confirmed: 0, delivered: 0, returned: 0, rejected: 0, cancelled: 0 };
     cur.orders++;
     if (CONFIRMED.has(o.status)) cur.confirmed++;
     if (o.status === "delivered") cur.delivered++;
     if (o.status === "returned") cur.returned++;
+    if (o.status === "canceled") (o.confirmedAt ? cur.cancelled++ : cur.rejected++);
     omsDay.set(k, cur);
   }
 
@@ -224,6 +244,11 @@ async function gather(spanFrom: string, to: string, now: Date) {
       outNow.set(line, cur);
     }
   }
+  // D198: the days of the window the OMS has orders on and Meta's spend is nowhere in (neither pulled nor pushed) — only judged when Meta has numbers for some day: with none at all the screen already says «ما في صرف»
+  const metaDays = new Set<string>([...spendRows.map((r) => dayOf(r.date)), ...pdRows.filter((r) => r.spend !== null).map((r) => dayOf(r.date))]);
+  const orderDays = new Map<string, number>();
+  for (const o of cameIn) orderDays.set(ammanKey(o.createdAtOms), (orderDays.get(ammanKey(o.createdAtOms)) ?? 0) + 1);
+  const spendGapIn = (w: { from: string; to: string }): string[] => (metaDays.size ? eachDay(w.from, w.to).filter((d) => !metaDays.has(d) && (orderDays.get(d) ?? 0) > 0) : []);
   /** `line|day` of the order → delivered with no ship date */
   const noShipDate = new Map<string, number>();
   for (const o of cameIn) {
@@ -280,8 +305,8 @@ async function gather(spanFrom: string, to: string, now: Date) {
       out.ordersIn = add(out.ordersIn, ordersIn);
       out.uniqueCustomers = add(out.uniqueCustomers, row?.uniqueCustomers ?? null);
       out.confirmed = add(out.confirmed, row?.confirmed ?? oms?.confirmed ?? null);
-      out.rejected = add(out.rejected, row?.rejected ?? null);
-      out.cancelled = add(out.cancelled, row?.cancelled ?? null);
+      out.rejected = add(out.rejected, row?.rejected ?? oms?.rejected ?? null);
+      out.cancelled = add(out.cancelled, row?.cancelled ?? oms?.cancelled ?? null);
       out.shippedOrders = add(out.shippedOrders, row?.shippedOrders ?? shipDay.get(`${code}|${d}`) ?? null);
       out.shippedPieces = add(out.shippedPieces, row?.shippedPieces ?? null);
       out.delivered = add(out.delivered, row?.delivered ?? oms?.delivered ?? null);
@@ -311,6 +336,8 @@ async function gather(spanFrom: string, to: string, now: Date) {
     }
     // pieces summed over days where some shipments have no quantity would be too few: unknown
     if (eachDay(w.from, w.to).some((d) => shipDay.has(`${code}|${d}`) && pd.get(`${code}|${d}`)?.shippedPieces == null)) out.shippedPieces = null;
+    const gap = spendGapIn(w).filter((d) => (omsDay.get(`${code}|${d}`)?.orders ?? 0) > 0);
+    if (gap.length) out.spendGapDays = gap;
     out.aovRevenue = aovOrders ? aovRev : null;
     out.aovOrders = aovOrders || null;
     out.rejectReasons = reasons;
@@ -348,7 +375,14 @@ async function gather(spanFrom: string, to: string, now: Date) {
 
   const deliveredNoShipDate = (code: string, w: { from: string; to: string }) => eachDay(w.from, w.to).reduce((n, d) => n + (noShipDate.get(`${code}|${d}`) ?? 0), 0);
 
-  return { rules, fx, econ, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate };
+  /** D198: the campaigns whose spend has no product in a window, the biggest first (their sum is the line «صرف بلا منتج») */
+  const noProductIn = (w: { from: string; to: string }): NoProductSpend[] => {
+    const sum = new Map<string, number>();
+    for (const d of eachDay(w.from, w.to)) for (const [name, usd] of unlinked.get(d) ?? []) sum.set(name, (sum.get(name) ?? 0) + usd);
+    return [...sum].map(([name, spend]) => ({ name, spend: Math.round(spend * 100) / 100 })).filter((x) => x.spend > 0).sort((a, b) => b.spend - a.spend);
+  };
+
+  return { rules, fx, econ, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate, noProductIn, spendGapIn };
 }
 
 export interface NumbersQuery {
@@ -367,7 +401,7 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
   const prevW = previousRange(range);
   const baseW = baselineWindow(range);
   const spanFrom = [prevW.from, baseW.from, addDays(range.to, -29)].sort()[0]!;
-  const { rules, fx, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate } = await gather(spanFrom, range.to, now);
+  const { rules, fx, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate, noProductIn, spendGapIn } = await gather(spanFrom, range.to, now);
 
   const factor = range.days / baseW.days;
   const parts = [...keys].filter((k) => !market || markets.marketOfKey(k) === market).map((code) => {
@@ -412,6 +446,8 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
     missingRates: mergeMissing(...parts.flatMap((p) => [p.cur.fxMissing, p.prev.fxMissing, missingIn(p.code, range), missingIn(p.code, prevW)])),
     unplacedPushed: [...unplaced].map((code) => nameOf(labels, code)),
     deliveredNoShipDate: parts.reduce((n, p) => n + deliveredNoShipDate(p.code, range), 0),
+    noProduct: noProductIn(range),
+    spendGapDays: spendGapIn(range),
   };
 }
 

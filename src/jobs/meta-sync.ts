@@ -7,9 +7,11 @@
 import { db } from "@/server/db";
 import { decryptSecrets } from "@/server/crypto";
 import { getSetting } from "@/server/settings";
-import { parseAdName, parseAdSetName, parseCampaignName, productFromLegacyName, type ProductAlias } from "@/core/naming";
+import { parseAdName, parseAdSetName, parseCampaignName, productFromLegacyName, productFromNames, type ProductAlias } from "@/core/naming";
 import { MetaClient } from "@/meta/client";
-import { readAccounts, readAdSets, readAds, readCampaigns, readInsights, toInsightRow } from "@/meta/read";
+import { readAccount, readAccounts, readAdSets, readAds, readCampaigns, readInsights, toInsightRow, type RawInsight } from "@/meta/read";
+import { computeTruthDays } from "@/jobs/truth";
+import { countriesOfTargeting, marketOfAccount } from "@/core/account-market";
 
 const money = (v: unknown) => (v === undefined || v === null || v === "" ? null : Number(v) / 100); // Meta budgets are in cents
 
@@ -38,7 +40,19 @@ export async function syncStructure(client: MetaClient) {
   const products = await aliases();
   let campaigns = 0, adsets = 0, ads = 0;
   const failed: AccountFailure[] = [];
-  for (const a of await readAccounts(client)) {
+  const listed = await readAccounts(client);
+  // D198: an account the owner added by hand (it is reached with the token but not listed by `me/adaccounts`) is read by its id; one that cannot be read is named, the others go on
+  const extra = (await getSetting("meta.extra_accounts").catch(() => [] as string[])).filter((id) => !listed.some((a) => String(a.id) === id));
+  for (const id of extra) {
+    try {
+      const one = await readAccount(client, id);
+      if (String(one.id) !== id) throw new Error("Meta ما رجّع هالحساب");
+      listed.push(one);
+    } catch (e) {
+      failed.push(failureOf(id, "structure", e));
+    }
+  }
+  for (const a of listed) {
     const metaId = String(a.id);
     // one account that Meta refuses (a rate limit, a revoked page, a closed account) must not stop the others, nor the insights that come after
     try {
@@ -60,6 +74,7 @@ async function syncAccountStructure(client: MetaClient, a: Awaited<ReturnType<ty
       update: { name: String(a.name), currency: String(a.currency), timezone: String(a.timezone_name), status: String(a.account_status), spendCapMeta: money(a.spend_cap) },
     });
     const byMetaCampaign = new Map<string, string>();
+    const campaignMarkets: (string | null)[] = [];
     // T11 · D188: a market the owner confirmed stays while the name still says none (a name that says one wins)
     const confirmed = new Map((await db.campaign.findMany({ where: { accountId: account.id, marketConfirmed: { not: null } }, select: { metaId: true, marketConfirmed: true } })).map((r) => [r.metaId, r.marketConfirmed]));
     for (const c of await readCampaigns(client, metaId)) {
@@ -84,12 +99,16 @@ async function syncAccountStructure(client: MetaClient, a: Awaited<ReturnType<ty
       };
       const row = await db.campaign.upsert({ where: { metaId: String(c.id) }, create: { metaId: String(c.id), ...data }, update: data });
       byMetaCampaign.set(String(c.id), row.id);
+      campaignMarkets.push(parsed?.market ?? null);
       campaigns++;
     }
     const byMetaAdSet = new Map<string, string>();
+    /** the countries each ad set targets, and the market each campaign's name says — what places the account in a market */
+    const geo: string[][] = [];
     for (const s of await readAdSets(client, metaId)) {
       const campaignId = byMetaCampaign.get(String(s.campaign_id));
       if (!campaignId) continue;
+      geo.push(countriesOfTargeting(s.targeting));
       const p = parseAdSetName(String(s.name));
       const learning = (s.learning_stage_info as { status?: string } | undefined)?.status ?? null;
       const data = { campaignId, name: String(s.name), status: String(s.effective_status), audienceCode: p?.audience ?? null, pageCode: p?.pageCode ?? null, conceptId: p?.conceptId ?? null, optimizationGoal: (s.optimization_goal as string) ?? null, dailyBudget: money(s.daily_budget), learningStage: learning };
@@ -111,8 +130,16 @@ async function syncAccountStructure(client: MetaClient, a: Awaited<ReturnType<ty
       }
       ads++;
     }
+    await placeAccount(account.id, account.market, geo, campaignMarkets);
   }
   count({ campaigns, adsets, ads });
+}
+
+/** D198: an account with no market is given the one its ad sets target (else its campaign names say); one the owner set, or a mixed one, is left as it is. */
+async function placeAccount(accountId: string, current: string | null, geo: readonly (readonly string[])[], names: readonly (string | null)[]) {
+  if (current) return;
+  const found = marketOfAccount({ geo, names });
+  if (found.market) await db.adAccount.update({ where: { id: accountId }, data: { market: found.market } });
 }
 
 /** Daily ad insights for [since, until] of every account (yesterday + the last 7 days at 3:00 is meta.final). */
@@ -120,34 +147,105 @@ export async function syncInsights(client: MetaClient, since: string, until: str
   const window = await getSetting("attribution.window");
   let rows = 0;
   const failed: AccountFailure[] = [];
+  /** D198: every day this pull wrote a row for — the truth of those days is worked out right after, not at some later hour's window */
+  const dates = new Set<string>();
   for (const account of await db.adAccount.findMany({ orderBy: { metaId: "asc" } })) {
     try {
-      rows += await syncAccountInsights(client, account, since, until, window);
+      const done = await syncAccountInsights(client, account, since, until, window);
+      rows += done.rows;
+      for (const d of done.dates) dates.add(d);
     } catch (e) {
       failed.push(failureOf(account.metaId, "insights", e));
     }
   }
-  return { rows, failed };
+  return { rows, failed, dates: [...dates].sort() };
 }
 
-async function syncAccountInsights(client: MetaClient, account: { metaId: string; currency: string }, since: string, until: string, window: string): Promise<number> {
+async function syncAccountInsights(client: MetaClient, account: { id?: string; metaId: string; currency: string }, since: string, until: string, window: string): Promise<{ rows: number; dates: string[] }> {
   let rows = 0;
-  {
-    for (const raw of await readInsights(client, account.metaId, since, until, window)) {
-      if (!raw.ad_id) continue;
-      const r = toInsightRow(raw, window);
-      const { level, objectId, date, ...numbers } = r;
-      // Meta answers in the account's own currency: it is written on the row, and converted where it is added up (v6 · P11)
-      const values = { ...numbers, currency: account.currency };
-      const key = { level, objectId, date: new Date(`${date}T00:00:00Z`) };
-      await db.insightDaily.upsert({ where: { level_objectId_date: key }, create: { ...key, ...values }, update: values });
-      rows++;
-    }
+  const dates = new Set<string>();
+  const raws = (await readInsights(client, account.metaId, since, until, window)).filter((r) => r.ad_id);
+  // D198: an ad that spent money but that the structure read never gave us is written from the insight's own names, so its spend has a place (and a product, through the names) and is not left out of the product's total
+  await ensureStructureOf(account.metaId, raws);
+  for (const raw of raws) {
+    const r = toInsightRow(raw, window);
+    const { level, objectId, date, ...numbers } = r;
+    // Meta answers in the account's own currency: it is written on the row, and converted where it is added up (v6 · P11)
+    const values = { ...numbers, currency: account.currency };
+    const key = { level, objectId, date: new Date(`${date}T00:00:00Z`) };
+    await db.insightDaily.upsert({ where: { level_objectId_date: key }, create: { ...key, ...values }, update: values });
+    rows++;
+    dates.add(date);
   }
-  return rows;
+  return { rows, dates: [...dates] };
 }
 
-export async function syncMeta(opts: { since: string; until: string; fetch?: typeof fetch }) {
+/**
+ * Writes the campaign, the ad set and the ad that an insight row names and the database does not have yet (`status: ARCHIVED` — Meta still reports spend for it, the structure read does not list it). Names are
+ * parsed like the structure sync's; the product comes from the name, else from the aliases (campaign, then ad set, then ad name). Never touches a row that exists: the structure sync stays the truth for those.
+ */
+export async function ensureStructureOf(accountMetaId: string, raws: readonly RawInsight[]): Promise<{ campaigns: number; adsets: number; ads: number }> {
+  const made = { campaigns: 0, adsets: 0, ads: 0 };
+  const missing = [];
+  for (const r of raws) if (r.ad_id && !(await db.ad.findUnique({ where: { metaId: String(r.ad_id) }, select: { id: true } }))) missing.push(r);
+  if (!missing.length) return made;
+  const account = await db.adAccount.findUnique({ where: { metaId: accountMetaId } });
+  if (!account) return made;
+  const products = await aliases();
+  const seen = new Set<string>();
+  for (const r of missing) {
+    const adId = String(r.ad_id);
+    if (seen.has(adId)) continue;
+    seen.add(adId);
+    if (!r.campaign_id || !r.adset_id) continue;
+    let campaign = await db.campaign.findUnique({ where: { metaId: String(r.campaign_id) } });
+    if (!campaign) {
+      const name = String(r.campaign_name ?? `حملة ${r.campaign_id}`);
+      const parsed = parseCampaignName(name);
+      const found = parsed ? null : productFromNames([name, r.adset_name, r.ad_name], products);
+      campaign = await db.campaign.create({
+        data: { metaId: String(r.campaign_id), accountId: account.id, name, status: "ARCHIVED", parsedMarket: parsed?.market ?? null, productCode: parsed?.productCode ?? found?.code ?? null, parsedObjective: parsed?.objective ?? null, stage: parsed?.stage ?? null, namingOk: !!parsed, productVia: parsed ? "name" : found ? "alias" : "none" },
+      });
+      made.campaigns++;
+    }
+    let adSet = await db.adSet.findUnique({ where: { metaId: String(r.adset_id) } });
+    if (!adSet) {
+      const name = String(r.adset_name ?? `مجموعة ${r.adset_id}`);
+      const p = parseAdSetName(name);
+      adSet = await db.adSet.create({ data: { metaId: String(r.adset_id), campaignId: campaign.id, name, status: "ARCHIVED", audienceCode: p?.audience ?? null, pageCode: p?.pageCode ?? null, conceptId: p?.conceptId ?? null } });
+      made.adsets++;
+    }
+    const name = String(r.ad_name ?? `إعلان ${adId}`);
+    const p = parseAdName(name);
+    await db.ad.create({ data: { metaId: adId, adSetId: adSet.id, name, status: "ARCHIVED", creativeCode: p?.creativeCode ?? null, hookCode: p?.hookCode ?? null, angleCode: p?.angleCode ?? null, lpCode: p?.lpCode ?? null } });
+    made.ads++;
+  }
+  return made;
+}
+
+/**
+ * D198: a campaign with no product yet takes it from the names under it — its own, its ad sets', its ads' — through the aliases (the longest alias found; the campaign's own name first). A campaign that has one is left alone
+ * (whoever set it — the name, an alias, the owner — stays). Returns how many were linked.
+ */
+export async function relinkProducts(): Promise<{ linked: number }> {
+  const products = await aliases();
+  const open = await db.campaign.findMany({ where: { productCode: null } });
+  if (!open.length) return { linked: 0 };
+  // the names under each open campaign: its ad sets', and the ads' of those ad sets
+  const adSets = await db.adSet.findMany({ where: { campaignId: { in: open.map((c) => c.id) } } });
+  const ads = await db.ad.findMany({ where: { adSetId: { in: adSets.map((s) => s.id) } } });
+  let linked = 0;
+  for (const c of open) {
+    const sets = adSets.filter((s) => s.campaignId === c.id);
+    const found = productFromNames([c.name, ...sets.map((s) => s.name), ...sets.flatMap((s) => ads.filter((a) => a.adSetId === s.id).map((a) => a.name))], products);
+    if (!found) continue;
+    await db.campaign.update({ where: { id: c.id }, data: { productCode: found.code, productVia: "alias" } });
+    linked++;
+  }
+  return { linked };
+}
+
+export async function syncMeta(opts: { since: string; until: string; fetch?: typeof fetch; /** a stand-in for the truth of the days (tests) */ truth?: (from: Date, to: Date) => Promise<{ truthRows: number }> }) {
   const token = await metaToken();
   if (!token) return { skipped: "no Meta token yet (P0.4)" };
   const client = new MetaClient({
@@ -157,9 +255,23 @@ export async function syncMeta(opts: { since: string; until: string; fetch?: typ
   });
   const structure = await syncStructure(client);
   const insights = await syncInsights(client, opts.since, opts.until);
+  const relinked = await relinkProducts().catch(() => ({ linked: 0 }));
+  // D198: the days this pull wrote are worked out at once — before, a day pulled late (the final pull of the week, a backfill) stayed at the truth of the hour it was first computed (spend 0) until some later window happened to cover it
+  let truth: { truthRows: number; days: number } | { error: string } | undefined;
+  if (insights.dates.length) {
+    const run = opts.truth ?? computeTruthDays;
+    try {
+      const from = new Date(`${insights.dates[0]}T00:00:00Z`);
+      const to = new Date(`${insights.dates[insights.dates.length - 1]}T00:00:00Z`);
+      const done = await run(from, to);
+      truth = { truthRows: done.truthRows, days: insights.dates.length };
+    } catch (e) {
+      truth = { error: (e instanceof Error ? e.message : String(e)).slice(0, 160) };
+    }
+  }
   // the accounts that failed are said, never silent: the run's result names them so «ليش حساب ما انسحب» has an answer
   const failed = [...structure.failed, ...insights.failed];
   const { failed: _s, ...structureCounts } = structure;
-  const { failed: _i, ...insightCounts } = insights;
-  return { ...structureCounts, ...insightCounts, ...(failed.length ? { failed } : {}), usage: client.usage };
+  const { failed: _i, dates: _d, ...insightCounts } = insights;
+  return { ...structureCounts, ...insightCounts, linked: relinked.linked, ...(truth ? { truth } : {}), ...(failed.length ? { failed } : {}), usage: client.usage };
 }

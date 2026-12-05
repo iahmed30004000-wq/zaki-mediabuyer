@@ -25,4 +25,8 @@ export function appOrigin(): string {
 }
 
 /** The variables production cannot do without that are missing or too weak (names only) — shown on the readiness panel and raised as an alert; it never stops the site from starting. */
-export const envProblems = () => problemsOf(process.env, process.env.NODE_ENV === "production");
+export const envProblems = async () => {
+  // D198: the owner's e-mail saved from the site counts as OWNER_EMAIL (a database that cannot answer leaves the server's value alone)
+  const saved = await import("./settings").then((m) => m.getSetting("owner.email")).catch(() => null);
+  return problemsOf(process.env, process.env.NODE_ENV === "production", { ownerEmail: typeof saved === "string" ? saved : null });
+};

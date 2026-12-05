@@ -23,7 +23,7 @@ export async function ProductsScreen({ search }: { search: { p?: string; from?: 
   const market = await selectedMarket(search);
   const [data, me] = await Promise.all([loadNumbers({ d: "custom", from: w.from, to: w.to, market }, now), currentCaller()]);
   const read = await loadSourceFacts({ now, products: data.products });
-  const facts = data.missingRates.length ? { ...read, fxMissing: data.missingRates } : read;
+  const facts = { ...read, ...(data.missingRates.length ? { fxMissing: data.missingRates } : {}), ...(data.spendGapDays?.length ? { spendGap: data.spendGapDays } : {}) };
   // «ألصق أرقام» is the owner's, on real data: it starts from yesterday (the closed day)
   const pasteDay = me && !me.demo && !isDemo(process.env) && can(me.role, "owner_only") ? addDays(ammanKey(now), -1) : undefined;
   return (
@@ -32,7 +32,7 @@ export async function ProductsScreen({ search }: { search: { p?: string; from?: 
         <PeriodSwitcher period={w.period} from={w.from} to={w.to} yesterday={addDays(ammanKey(now), -1)} />
         <RangeLine line={freshness(facts).line} range={w} prev={previousRange(w)} />
       </div>
-      <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} />
+      <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} noProduct={data.noProduct ?? []} spendGap={data.spendGapDays ?? []} />
       <NumbersView data={data} facts={facts} query={`d=custom&from=${w.from}&to=${w.to}${market ? `&market=${market}` : ""}`} linkQuery={withMarket(periodQuery(w), market)} {...(pasteDay ? { pasteDay } : {})} />
     </div>
   );
