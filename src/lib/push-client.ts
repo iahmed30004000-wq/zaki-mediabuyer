@@ -89,7 +89,7 @@ export const forgetPushConfig = (): void => {
 };
 
 /** Registers this browser with FCM and tells the server. `ask` = it may ask for the permission (only from a press). `refreshOf` = the automatic renewal of a row this browser remembers. Returns the answer, never throws. */
-async function registerHere(ask: boolean, refreshOf?: string): Promise<EnableResult> {
+async function registerHere(ask: boolean, refreshOf?: string, fresh = false): Promise<EnableResult> {
   const state = currentPushState();
   if (state === "ios_install" || state === "unsupported") return fail(state);
   if (state === "denied") return fail("denied");
@@ -115,6 +115,12 @@ async function registerHere(ask: boolean, refreshOf?: string): Promise<EnableRes
     const app = getApps().length ? getApp() : initializeApp({ apiKey, projectId, messagingSenderId, appId });
     if (!(await messagingMod.isSupported())) return fail("unsupported");
     const messaging = messagingMod.getMessaging(app);
+    if (fresh) {
+      // D203: the SDK skips telling Firebase again while its own saved note says «registered» for the same Installation ID (for a week), so a registration Firebase dropped is never made again by `register()` alone.
+      // Start clean: Firebase forgets the registration and the SDK's note, and the phone's old push subscription (maybe made with another key) is dropped, so `register()` makes both new.
+      await messagingMod.unregister(messaging).catch(() => undefined);
+      await sw.pushManager?.getSubscription?.().then((s) => s?.unsubscribe?.()).catch(() => undefined);
+    }
     const fid = await new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("timeout")), 20_000);
       const off = messagingMod.onRegistered(messaging, (id) => {
@@ -149,6 +155,9 @@ async function registerHere(ask: boolean, refreshOf?: string): Promise<EnableRes
     return why ? failWith(`ما قدرنا نفعّل الإشعارات (${why.slice(0, 90)})`) : fail("failed");
   }
 }
+
+/** D203: «Firebase ما عاد بيعرف هالجهاز» — registers this phone again from scratch (no prompt: the permission is already given) and tells the server. Returns the same answer as `enablePush`. */
+export const healPush = (): Promise<EnableResult> => registerHere(false, undefined, true);
 
 /** «فعّل الإشعارات على هالجهاز» — call it from the button's press. */
 export const enablePush = (): Promise<EnableResult> => registerHere(true);
