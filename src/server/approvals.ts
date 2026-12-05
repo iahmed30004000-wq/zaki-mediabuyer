@@ -6,6 +6,7 @@
  * can — never Telegram, never a token. A request that is not answered by its expiry expires; a postponed one comes back
  * by itself. Whether it RINGS depends on the switch (صاحي / نايم) and its urgency — src/core/mode.ts says how.
  */
+import { cache } from "react";
 import { z } from "zod";
 import type { Approval } from "@prisma/client";
 import { approvalCapabilityOf, expiryAfterPostpone } from "@/core/approval-rules";
@@ -194,14 +195,18 @@ export async function refreshApprovals(now = new Date()): Promise<{ expired: num
   return { expired: expired.count, woken };
 }
 
+const refreshedForThisPage = cache(() => refreshApprovals(new Date()));
+
 export const APPROVAL_STATUSES = ["pending", "approved", "rejected", "postponed", "cancelled", "expired"] as const;
 
 /**
  * What Claude reads: the open ones, and what was decided in the last 48 hours that it has not carried out yet (`ack_approval` marks one carried
  * out, and it is not offered again — W-06). A request by id or by status is read as it is, acked or not.
  */
-export async function listApprovals(f: { status?: string[]; ids?: string[]; since?: Date; limit?: number } = {}, now = new Date()): Promise<ApprovalView[]> {
-  await refreshApprovals(now);
+export async function listApprovals(f: { status?: string[]; ids?: string[]; since?: Date; limit?: number } = {}, nowGiven?: Date): Promise<ApprovalView[]> {
+  const now = nowGiven ?? new Date();
+  // D207: a page reads approvals from several places (the red number, the inbox, today's view…): the sweep below runs once per page, not once per read (it is two trips and a write each time)
+  await (nowGiven ? refreshApprovals(nowGiven) : refreshedForThisPage());
   const since = f.since ?? new Date(now.getTime() - 48 * 3_600_000);
   const rows = await db.approval.findMany({
     where: f.ids?.length

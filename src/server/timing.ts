@@ -7,12 +7,15 @@ import { pushRing, serverTimingLine, type RequestTiming, type TimingRow } from "
  * the layout and the main pages mark their own loads, and the answer carries a `Server-Timing` header. Outside a request (the worker, a test) every function here does nothing.
  * One store and one ring per process, on `globalThis`: the server's bundles would otherwise each get their own copy of this file.
  */
-export type TimingStore = { start: number; db: number; queries: number; layout: number | null; pageStart: number | null };
+export type TimingStore = { start: number; db: number; queries: number; hits: number; layout: number | null; pageStart: number | null; reads: Map<string, Promise<unknown>> | null };
 
 const g = globalThis as unknown as { __mbTiming?: { als: AsyncLocalStorage<TimingStore>; ring: TimingRow[] } };
 const shared = (g.__mbTiming ??= { als: new AsyncLocalStorage<TimingStore>(), ring: [] });
 
-export const newStore = (): TimingStore => ({ start: performance.now(), db: 0, queries: 0, layout: null, pageStart: null });
+/** `pageRead`: this request is a page (read-only), so the read cache (src/server/read-cache.ts) may be used for it. */
+export const newStore = (pageRead = false): TimingStore => ({ start: performance.now(), db: 0, queries: 0, hits: 0, layout: null, pageStart: null, reads: pageRead ? new Map() : null });
+
+export const currentStore = (): TimingStore | undefined => shared.als.getStore();
 
 /** Runs `fn` inside a fresh store. */
 export const withTiming = <T>(store: TimingStore, fn: () => T): T => shared.als.run(store, fn);
@@ -45,7 +48,7 @@ export function markPage(): void {
 
 export const snapshot = (s: TimingStore): RequestTiming => {
   const now = performance.now();
-  return { db: s.db, queries: s.queries, layout: s.layout, page: s.pageStart === null ? null : now - s.pageStart, total: now - s.start };
+  return { db: s.db, queries: s.queries, hits: s.hits, layout: s.layout, page: s.pageStart === null ? null : now - s.pageStart, total: now - s.start };
 };
 export const headerOf = (s: TimingStore): string => serverTimingLine(snapshot(s));
 
