@@ -37,3 +37,9 @@ export function marketOfAccount(input: { geo: readonly (readonly string[])[]; na
   const n = pick(nameVotes);
   return n ? { market: n, via: "name", votes: nameVotes } : { market: null, via: null, votes: Object.keys(geoVotes).length ? geoVotes : nameVotes };
 }
+
+/** D218: every country an ad set targets, as Meta says it (two upper-case letters) — the linker keeps only the ones the site holds. */
+export function targetedCountries(targeting: unknown): string[] {
+  const list = (targeting as { geo_locations?: { countries?: unknown } } | null | undefined)?.geo_locations?.countries;
+  return Array.isArray(list) ? [...new Set(list.map((c) => String(c).toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))] : [];
+}

@@ -46,8 +46,8 @@ describe("columns", () => {
   it("has 16 default columns that start with the name, and six more the picker can add", () => {
     expect(DEFAULT_COLUMNS).toEqual(["name", "status", "spend", "orders", "costPerOrder", "verdict"]);
     expect(DEFAULT_COLUMNS[0]).toBe("name");
-    expect(COLUMNS.filter((c) => !c.on)).toHaveLength(17);
-    expect(COLUMNS).toHaveLength(23);
+    expect(COLUMNS.filter((c) => !c.on)).toHaveLength(21);
+    expect(COLUMNS).toHaveLength(27);
     expect(new Set(COLUMN_KEYS).size).toBe(COLUMN_KEYS.length);
   });
 

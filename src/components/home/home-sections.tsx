@@ -10,6 +10,7 @@ import { SectionTitle } from "@/components/ui/section-title";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StateWord } from "@/components/ui/state-word";
 import type { HomePlan } from "@/core/home";
+import { unlinkedLine } from "@/core/market-link";
 import { canOpenPath } from "@/core/roles";
 import { runWordState } from "@/core/state-word";
 import { loadHomeCompare, readStoredUpcoming } from "@/server/dash-snapshot";
@@ -150,6 +151,8 @@ export async function NumbersSection({ plan }: { plan: HomePlan }) {
   const market = await selectedMarket();
   const c = await dashMemo("compare", me, market ?? "all", () => loadHomeCompare(market));
   const rows = c.readiness.map((r) => ({ ...r, action: r.action && me && canOpenPath(me.role, r.action.href) ? r.action : null }));
+  // D218: what no country of the site holds is said on its own line, never dropped
+  const unlinked = unlinkedLine(c.unlinked);
   return (
     <section className="space-y-3" data-tour="numbers" aria-label="وين كنا وكيف صرنا">
       <SectionTitle hint="آخر 7 أيام مقابل الـ7 اللي قبلهم" {...(plan.numbersHref ? { href: plan.numbersHref, linkLabel: "كل الأرقام" } : {})}>
@@ -164,6 +167,11 @@ export async function NumbersSection({ plan }: { plan: HomePlan }) {
           ))}
         </div>
       )}
+      {unlinked ? (
+        <p className="text-sm text-fg-muted">
+          {unlinked} · <Link href="/settings/advanced/places" className="underline">اربطه ببلد</Link>
+        </p>
+      ) : null}
     </section>
   );
 }

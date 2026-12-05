@@ -21,6 +21,7 @@ import { getSetting } from "@/server/settings";
 import { forViewer } from "@/server/redact";
 import { loadProductMarkets, spendConverter } from "@/server/money";
 import { isDemo } from "@/core/readiness";
+import { refusalOf, rulesFrom } from "@/core/rejection";
 
 // ───────────────────────────── what a screen row is ─────────────────────────────
 
@@ -171,6 +172,8 @@ export async function realSource(range: Range, today: string): Promise<Source> {
   const gte = new Date(keyMs(span));
   const lte = new Date(keyMs(last));
 
+  // D218: the owner's table of why an order was refused → who it points at
+  const refusalRules = rulesFrom(await getSetting("rejection.rules"));
   const [econ, campaigns, insights, orders, assets, bank, aliasRows, money, markets] = await Promise.all([
     db.productEconomics.findMany(),
     db.campaign.findMany({ include: { account: true, adsets: { include: { ads: true } } } }),
@@ -180,7 +183,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
     }),
     db.attributedOrder.findMany({
       where: { createdAtOms: { gte: new Date(keyMs(span) - 3 * 3_600_000), lt: new Date(keyMs(last) + 21 * 3_600_000) }, isFake: false },
-      select: { adId: true, adSetId: true, campaignId: true, createdAtOms: true, status: true, matureAt: true, channel: true },
+      select: { adId: true, adSetId: true, campaignId: true, createdAtOms: true, status: true, matureAt: true, channel: true, rejectionReason: true, returnReason: true },
     }),
     db.creativeAsset.findMany({ where: { driveFileId: { not: null } }, select: { crCode: true, driveFileId: true } }),
     db.videoBankItem.findMany({ where: { driveFileId: { not: null } }, select: { driveFileId: true, vName: true, job: true } }),
@@ -236,7 +239,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
       frequency: Number(r.frequency),
       };
     }),
-    orders: orders.map((o) => ({ adId: o.adId, adSetId: o.adSetId, campaignId: o.campaignId, day: ammanKey(o.createdAtOms), status: o.status, matureAt: o.matureAt.getTime(), messaging: o.channel !== "website" })),
+    orders: orders.map((o) => ({ adId: o.adId, adSetId: o.adSetId, campaignId: o.campaignId, day: ammanKey(o.createdAtOms), status: o.status, matureAt: o.matureAt.getTime(), messaging: o.channel !== "website", refusal: refusalOf(o, refusalRules)?.source ?? null })),
   };
 }
 

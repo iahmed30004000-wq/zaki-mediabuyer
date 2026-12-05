@@ -37,6 +37,7 @@ export function TileView({ t, compact = false }: { t: Tile; compact?: boolean })
       provisional={t.provisional}
       digits={t.digits}
       compact={compact}
+      note={t.note}
     />
   );
 }

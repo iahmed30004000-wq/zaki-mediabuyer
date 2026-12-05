@@ -46,6 +46,8 @@ export interface CompareData {
   noProduct?: { name: string; spend: number }[];
   /** D198: days with orders and no Meta spend (the cost of an order is «ناقص» for them) */
   spendGapDays?: string[];
+  /** D218: spend and orders of the window that no country of the site holds — «غير مربوط: X$ / N طلب» */
+  unlinked?: { spend: number; orders: number };
 }
 
 /** The window of the home: seven days ending yesterday. */
@@ -94,5 +96,6 @@ export async function loadCompare(opts: { now?: Date; period?: { p?: string | nu
     unplacedPushed: numbers.unplacedPushed ?? [],
     noProduct: numbers.noProduct ?? [],
     spendGapDays: numbers.spendGapDays ?? [],
+    ...(numbers.unlinked ? { unlinked: numbers.unlinked } : {}),
   };
 }

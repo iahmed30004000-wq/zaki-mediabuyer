@@ -10,6 +10,7 @@ import type { TermKey } from "@/lib/glossary";
 import { missingRateText } from "./missing-currencies";
 import { addDays, ammanKey, eachDay, isKey, type Range } from "./dates";
 import { sourceAfter } from "./freshness";
+import { refusalLine } from "./rejection";
 import { DEFAULT_CONFIRM_WINDOW_H } from "./maturity";
 import type { NumbersSet, SetKey } from "./numbers";
 import { omsFresh, omsPullAgeHours, type SourceFacts, neverPulled } from "./numbers-readiness";
@@ -126,6 +127,8 @@ export interface WasNow {
   digits?: number;
   /** the day by day values, the oldest first (null for a day without a number). P6 fills it; until then it is empty and the tile draws no line. */
   series: (number | null)[];
+  /** D218: one small line under the tile — on «نسبة التأكيد»: why the refused orders were refused, by source; null when none was */
+  note?: string | null;
 }
 
 /** The value of a metric in a window: a per-day figure is the window's total over its days; anything else is read as it is. */
@@ -216,7 +219,11 @@ export function wasNow(key: MetricKey, cur: Pick<NumbersSet, SetKey>, prev: Pick
 
 /** All the tiles of the home for a window and the one before it. `series` (P6): the 30 days of each metric, when the screen has read them. */
 export function homeTiles(cur: Pick<NumbersSet, SetKey>, prev: Pick<NumbersSet, SetKey>, facts: SourceFacts, window: { days: number; toDay: string }, series: Partial<Record<MetricKey, (number | null)[]>> = {}): WasNow[] {
-  return HOME_METRICS.map((k) => wasNow(k, cur, prev, series[k] ?? [], facts, window));
+  return HOME_METRICS.map((k) => {
+    const t = wasNow(k, cur, prev, series[k] ?? [], facts, window);
+    // D218: under the confirmation rate, why the refused orders of the window were refused (the OMS's reason codes, by source); nothing when the OMS knows none
+    return k === "confirmRate" && t.now !== null ? { ...t, note: refusalLine({ ad: cur.refusedAd, offer: cur.refusedOffer, shipping: cur.refusedShipping, unspecified: cur.refusedOther }) } : t;
+  });
 }
 
 // ───────────────────────────── the period of the numbers screens (P6) ─────────────────────────────

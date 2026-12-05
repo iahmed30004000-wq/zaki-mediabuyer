@@ -37,6 +37,11 @@ export interface Raw {
   confirmed: number | null;
   /** D217: the orders the OMS confirmed ON these days (by the day of the confirmation, not the day the order came in) and that are still confirmed — only ever the OMS's own, never a pushed day */
   confirmedDay: number | null;
+  /** D218: the orders of the window that were canceled or came back, by WHO the reason points at (src/core/rejection.ts) — the OMS's own, null when it knows nothing of the window */
+  refusedAd: number | null;
+  refusedOffer: number | null;
+  refusedShipping: number | null;
+  refusedOther: number | null;
   rejected: number | null;
   cancelled: number | null;
   shippedOrders: number | null;
@@ -64,11 +69,11 @@ export interface Raw {
   stockUnits: number | null;
 }
 
-export const FLOW_KEYS = ["metaSpend", "impressions", "linkClicks", "pixelPurchases", "ordersIn", "uniqueCustomers", "confirmed", "confirmedDay", "rejected", "cancelled", "shippedOrders", "shippedPieces", "delivered", "returned", "revenueShipped", "expectedRevenuePushed", "aovRevenue", "aovOrders"] as const;
+export const FLOW_KEYS = ["metaSpend", "impressions", "linkClicks", "pixelPurchases", "ordersIn", "uniqueCustomers", "confirmed", "confirmedDay", "refusedAd", "refusedOffer", "refusedShipping", "refusedOther", "rejected", "cancelled", "shippedOrders", "shippedPieces", "delivered", "returned", "revenueShipped", "expectedRevenuePushed", "aovRevenue", "aovOrders"] as const;
 export const STATE_KEYS = ["waiting", "outForDelivery", "stuck", "stockUnits"] as const;
 
 export const emptyRaw = (): Raw => ({
-  metaSpend: null, impressions: null, linkClicks: null, pixelPurchases: null, ordersIn: null, uniqueCustomers: null, confirmed: null, confirmedDay: null, rejected: null, cancelled: null,
+  metaSpend: null, impressions: null, linkClicks: null, pixelPurchases: null, ordersIn: null, uniqueCustomers: null, confirmed: null, confirmedDay: null, refusedAd: null, refusedOffer: null, refusedShipping: null, refusedOther: null, rejected: null, cancelled: null,
   shippedOrders: null, shippedPieces: null, delivered: null, returned: null, revenueShipped: null, expectedRevenuePushed: null, aovRevenue: null, aovOrders: null,
   rejectReasons: [], offers: [], waiting: null, outForDelivery: null, stuck: null, stockUnits: null,
 });
@@ -137,6 +142,7 @@ export const SET_KEYS = [
   "ordersIn", "uniqueCustomers", "duplicates", "gapPct",
   "costPerOrder", "costPerConfirmed", "costPerConfirmedDay", "costPerDelivered",
   "confirmed", "confirmedDay", "rejected", "cancelled", "waiting", "confirmRate",
+  "refusedAd", "refusedOffer", "refusedShipping", "refusedOther",
   "upsellRate", "aov",
   "shippedOrders", "shippedPieces", "outForDelivery", "delivered", "returned", "stuck",
   "deliveryRate30", "expectedRevenue", "expectedShipping", "expectedProfit",
@@ -192,6 +198,10 @@ export function computeSet(raw: Raw, ctx: Ctx): NumbersSet {
     costPerDelivered: gapped ? null : rnd(div(eff, raw.delivered), r2),
     confirmed: raw.confirmed,
     confirmedDay: raw.confirmedDay,
+    refusedAd: raw.refusedAd,
+    refusedOffer: raw.refusedOffer,
+    refusedShipping: raw.refusedShipping,
+    refusedOther: raw.refusedOther,
     rejected: raw.rejected,
     cancelled: raw.cancelled,
     waiting: raw.waiting,
@@ -294,6 +304,10 @@ export const STATS: StatDef[] = [
   { key: "rejected", group: "confirm", label: "مرفوض", unit: "", term: "rejectedN", good: "down" },
   { key: "cancelled", group: "confirm", label: "ملغي", unit: "", term: "cancelledN", good: "down" },
   { key: "waiting", group: "confirm", label: "بالانتظار", unit: "", term: "waitingN", good: "none" },
+  { key: "refusedAd", group: "confirm", label: "رفض بسبب الإعلان", unit: "", term: "refusedAd", good: "down" },
+  { key: "refusedOffer", group: "confirm", label: "رفض بسبب العرض والتأكيد", unit: "", term: "refusedOffer", good: "down" },
+  { key: "refusedShipping", group: "confirm", label: "رفض بسبب الشحن", unit: "", term: "refusedShipping", good: "down" },
+  { key: "refusedOther", group: "confirm", label: "رفض بسبب غير محدد", unit: "", term: "refusedOther", good: "down" },
   { key: "confirmRate", group: "confirm", label: "نسبة التأكيد", unit: "%", term: "confirmRateDay", good: "up" },
   { key: "upsellRate", group: "offers", label: "نسبة الزيادة (Upsell)", unit: "%", term: "upsell", good: "up" },
   { key: "aov", group: "offers", label: "متوسط قيمة الطلب", unit: "$", term: "aov", good: "up" },

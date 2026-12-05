@@ -15,7 +15,8 @@ import { readAccount, readAccountDays, readAccounts, readAdSets, readAds, readCa
 import { addRange, gapsOf, readCoverage, type Range } from "@/core/coverage";
 import { addDays, eachDay } from "@/core/dates";
 import { computeTruthDays, TRUTH_REBUILD_DAYS } from "@/jobs/truth";
-import { countriesOfTargeting, marketOfAccount } from "@/core/account-market";
+import { relinkCampaigns } from "@/server/market-links";
+import { countriesOfTargeting, marketOfAccount, targetedCountries } from "@/core/account-market";
 
 const money = (v: unknown) => (v === undefined || v === null || v === "" ? null : Number(v) / 100); // Meta budgets are in cents
 
@@ -65,6 +66,8 @@ export async function syncStructure(client: MetaClient) {
       failed.push(failureOf(metaId, "structure", e));
     }
   }
+  // D218: the campaigns the names do not place are placed by the owner's links and by what their ad sets say (a failure here never fails the sync: the next one tries again)
+  await relinkCampaigns().catch(() => undefined);
   return { campaigns, adsets, ads, failed };
 }
 
@@ -90,7 +93,8 @@ async function syncAccountStructure(client: MetaClient, a: Awaited<ReturnType<ty
         name,
         status: String(c.effective_status),
         objective: (c.objective as string) ?? null,
-        parsedMarket: parsed?.market ?? confirmed.get(String(c.id)) ?? null,
+        // D218: a market from the name or the owner's confirmation is written here; one the linker found (prefix, account, token, page, geo) is left to it — a sync never wipes it
+        ...(parsed?.market ? { parsedMarket: parsed.market, marketVia: "name" } : confirmed.get(String(c.id)) ? { parsedMarket: confirmed.get(String(c.id)), marketVia: "confirmed" } : {}),
         productCode: parsed?.productCode ?? legacy?.code ?? null,
         parsedObjective: parsed?.objective ?? null,
         stage: parsed?.stage ?? null,
@@ -115,7 +119,7 @@ async function syncAccountStructure(client: MetaClient, a: Awaited<ReturnType<ty
       geo.push(countriesOfTargeting(s.targeting));
       const p = parseAdSetName(String(s.name));
       const learning = (s.learning_stage_info as { status?: string } | undefined)?.status ?? null;
-      const data = { campaignId, name: String(s.name), status: String(s.effective_status), audienceCode: p?.audience ?? null, pageCode: p?.pageCode ?? null, conceptId: p?.conceptId ?? null, optimizationGoal: (s.optimization_goal as string) ?? null, dailyBudget: money(s.daily_budget), learningStage: learning };
+      const data = { campaignId, name: String(s.name), status: String(s.effective_status), audienceCode: p?.audience ?? null, pageCode: p?.pageCode ?? null, conceptId: p?.conceptId ?? null, countries: targetedCountries(s.targeting), optimizationGoal: (s.optimization_goal as string) ?? null, dailyBudget: money(s.daily_budget), learningStage: learning };
       const row = await db.adSet.upsert({ where: { metaId: String(s.id) }, create: { metaId: String(s.id), ...data }, update: data });
       byMetaAdSet.set(String(s.id), row.id);
       adsets++;

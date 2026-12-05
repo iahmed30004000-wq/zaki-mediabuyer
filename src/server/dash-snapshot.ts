@@ -21,9 +21,9 @@ import type { Caller } from "./auth";
  * any of those cases the screen reads as it always did. Nothing here decides a number: it keeps what `loadCompare` and the alert rules already computed.
  */
 /** what the numbers section of the home draws: the six tiles, the card for when none has a number, and what is missing */
-export type HomeCompare = Pick<CompareData, "tiles" | "allMissing" | "readiness">;
+export type HomeCompare = Pick<CompareData, "tiles" | "allMissing" | "readiness" | "unlinked">;
 export const homeKey = (market: string | null | undefined): string => market || "all";
-export const homeOf = (c: CompareData): HomeCompare => ({ tiles: c.tiles, allMissing: c.allMissing, readiness: c.readiness });
+export const homeOf = (c: CompareData): HomeCompare => ({ tiles: c.tiles, allMissing: c.allMissing, readiness: c.readiness, ...(c.unlinked ? { unlinked: c.unlinked } : {}) });
 
 export const DASH_SNAPSHOT_KEY = "dash.snapshot";
 export const DASH_SNAPSHOT_MAX_AGE_MS = 5 * 60_000;

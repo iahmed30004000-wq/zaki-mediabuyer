@@ -235,6 +235,8 @@ model Campaign {
   parsedMarket    String?
   /// T11 · D188 — the market the owner confirmed (a suggestion from the name or the account) when neither says one; the sync writes it back to parsedMarket while the name still says none
   marketConfirmed String?
+  /// D218: how `parsedMarket` was found — name | confirmed | prefix | account | token | page | geo | account_market. A market from name/confirmed is never moved by the linker; the others are re-worked whenever the owner changes a link
+  marketVia       String?
   productCode     String?
   parsedObjective String?
   stage           String?
@@ -263,6 +265,8 @@ model AdSet {
   status                String
   audienceCode          String?
   pageCode              String?
+  /// D218: the countries this ad set targets (upper-case codes, as Meta says them) — one of the signals that place a campaign in a market
+  countries             String[]  @default([])
   conceptId             String?
   optimizationGoal      String?
   dailyBudget           Decimal?  @db.Decimal(12, 2)
@@ -378,6 +382,11 @@ model AttributedOrder {
   barcode       String?
   city          String?
   region        String?
+  /// D218: why the OMS refused or got the order back — CODES only (FAKE_ORDER · NO_ANSWER · FAILED_DELIVERY …), never the free-text note (it can hold a customer's words)
+  rejectionReason String?
+  returnReason    String?
+  /// D218: the OMS's own id of the store the order came from (a `Store.omsStoreId`), when it sends one
+  storeId         String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 

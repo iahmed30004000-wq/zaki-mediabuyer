@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z, type ZodType } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { setSetting, type SettingKey } from "@/server/settings";
+import { REJECTION_SOURCES, REASON_CODE_RE } from "@/core/rejection";
+import { relinkCampaigns } from "@/server/market-links";
 import { MARKETS } from "@/core/naming";
 import { cleanOwnerEmail } from "@/core/owner-email";
 import { isDemo } from "@/core/readiness";
@@ -32,6 +34,13 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
   })]),
   /** D198: extra ad accounts to pull (act_…) */
   "meta.extra_accounts": z.array(z.string().regex(/^act_[0-9]{5,20}$/)).max(20),
+  /** D218: why an order was refused → which of the four sources it points at. Only a code the OMS spells (upper-case and underscores) and one of the four sources */
+  "rejection.rules": z.record(z.string().regex(REASON_CODE_RE, "رمز السبب غلط"), z.enum(REJECTION_SOURCES)).refine((v) => Object.keys(v).length <= 60, "كتير أسباب"),
+  /** D218: the owner's links that place spend in a country when a campaign's name does not */
+  "country.links": z.object({
+    accounts: z.record(z.string().regex(/^act_[A-Za-z0-9_]{1,60}$/, "رقم الحساب لازم يبدأ بـ act_"), z.string().regex(/^[A-Z]{2}$/, "رمز البلد حرفين مثل JO")).refine((v) => Object.keys(v).length <= 40, "كتير حسابات"),
+    prefixes: z.record(z.string().trim().min(2, "البادئة حرفين على الأقل").max(40), z.string().regex(/^[A-Z]{2}$/, "رمز البلد حرفين مثل JO")).refine((v) => Object.keys(v).length <= 40, "كتير بادئات"),
+  }),
   /** «وضع التجربة» — one switch, default off (src/server/demo.ts) */
   "demo.enabled": z.boolean(),
 };
@@ -53,6 +62,8 @@ export async function POST(req: Request, { params: paramsP }: { params: Promise<
     if (isDemo(process.env) && !leavingOrEntering) return NextResponse.json({ ok: true, demo: true });
     const version = await setSetting(key, parsed.data, caller.id);
     if (key === "demo.enabled") rememberDemoSwitch(parsed.data === true);
+    // D218: a new link places the campaigns the names do not place, at once
+    if (key === "country.links") await relinkCampaigns().catch(() => undefined);
     return NextResponse.json({ ok: true, version });
   } catch (e) {
     return errorResponse(e);

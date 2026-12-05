@@ -25,6 +25,7 @@ export function WasNow({
   digits,
   tone,
   compact = false,
+  note,
   className,
 }: {
   label: string;
@@ -48,6 +49,8 @@ export function WasNow({
   tone?: "ok" | "warn" | "danger";
   /** D199: the small tile of the first screen: tighter, and no little line (the line is in the number's own details) */
   compact?: boolean;
+  /** D218: one small line under the tile (why the refused ones were refused) — drawn only when the tile has a number */
+  note?: string | null;
   className?: string;
 }) {
   const absent = now === null || now === undefined || Number.isNaN(now);
@@ -71,6 +74,7 @@ export function WasNow({
           )}
           {delta && !wasMissing ? <Delta words={delta.words} tone={delta.tone} /> : null}
           {series && !compact ? <Sparkline values={series} className="mt-1" /> : null}
+          {note ? <span className="text-sm text-fg-muted">{note}</span> : null}
         </>
       )}
     </div>

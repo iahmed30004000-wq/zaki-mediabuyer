@@ -6,6 +6,7 @@
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
 import type { OwnerRates } from "@/core/currency";
+import { DEFAULT_REJECTION_RULES } from "@/core/rejection";
 import { emptyUi, type UiConfig } from "@/core/customize";
 import type { ProductConflict } from "@/core/markets";
 import { DEFAULT_MODE, type NightPermission, type OwnerMode } from "@/core/mode";
@@ -93,6 +94,10 @@ export const DEFAULT_SETTINGS = {
   "meta.extra_accounts": [] as string[],
   /** D202 — per ad account, the days of Meta's spend that were really pulled (ranges `{from,to}`): a day not in every account's ranges is «ناقص» in the numbers, never a small spend (src/core/coverage.ts) */
   "meta.coverage": {} as Record<string, { from: string; to: string }[]>,
+  /** D218 — why an order was refused → which of the four sources it points at (ad · offer · shipping · unspecified). The starting table is src/core/rejection.ts; the owner's saved table is laid over it */
+  "rejection.rules": DEFAULT_REJECTION_RULES as Record<string, string>,
+  /** D218 — the owner's links that place spend in a country when a campaign's name does not: an ad account (`act_…`) → a country, a campaign-name prefix → a country (src/core/market-link.ts) */
+  "country.links": { accounts: {}, prefixes: {} } as { accounts: Record<string, string>; prefixes: Record<string, string> },
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null },
 } as const;
 

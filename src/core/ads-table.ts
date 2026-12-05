@@ -16,11 +16,11 @@ export type Good = "up" | "down" | "none";
 
 // ───────────────────────────── the columns ─────────────────────────────
 
-export type MetricKey = "spend" | "pixel" | "orders" | "costPerOrder" | "confirmRate" | "profit" | "cpm" | "ctr" | "frequency" | "costPerConfirmed" | "cpaPixel" | "hook" | "hold" | "gap";
+export type MetricKey = "spend" | "pixel" | "orders" | "costPerOrder" | "confirmRate" | "profit" | "cpm" | "ctr" | "frequency" | "costPerConfirmed" | "cpaPixel" | "hook" | "hold" | "gap" | "refusedAd" | "refusedOffer" | "refusedShipping" | "refusedOther";
 
 export const COLUMN_KEYS = [
   "name", "product", "page", "status", "days", "budget", "spendTY", "pixel", "orders", "costPerOrder", "confirmRate", "profit", "cpm", "ctr", "frequency", "adsCount",
-  "spend", "costPerConfirmed", "cpaPixel", "hook", "hold", "gap", "verdict",
+  "spend", "costPerConfirmed", "cpaPixel", "hook", "hold", "gap", "verdict", "refusedAd", "refusedOffer", "refusedShipping", "refusedOther",
 ] as const;
 export type ColumnKey = (typeof COLUMN_KEYS)[number];
 
@@ -42,7 +42,7 @@ export const COLUMNS: ColumnDef[] = [
   { key: "name", label: "الاسم", term: null, unit: "", good: "none", on: true },
   { key: "status", label: "الحالة", term: null, unit: "", good: "none", on: true },
   { key: "spend", label: "الصرف", term: "spend", unit: "$", good: "none", metric: "spend", on: true },
-  { key: "orders", label: "طلبات حقيقية", term: "realOrders", unit: "", good: "up", metric: "orders", on: true },
+  { key: "orders", label: "طلبات جديدة", term: "realOrders", unit: "", good: "up", metric: "orders", on: true },
   { key: "costPerOrder", label: "تكلفة الطلب", term: "costPerOrder", unit: "$", good: "down", metric: "costPerOrder", on: true },
   { key: "verdict", label: "الحكم", term: null, unit: "", good: "none", on: true },
   // not on by default: «أعمدة أكتر» adds them
@@ -63,6 +63,11 @@ export const COLUMNS: ColumnDef[] = [
   { key: "hook", label: "Hook", term: "hook", unit: "%", good: "up", metric: "hook", on: false },
   { key: "hold", label: "Hold", term: "hold", unit: "%", good: "up", metric: "hold", on: false },
   { key: "gap", label: "فرق ميتا/حقيقي", term: "gap", unit: "%", good: "none", metric: "gap", on: false },
+  // D218: the refused orders of the row, by who the reason points at (the OMS's reason codes; the table is the owner's: src/core/rejection.ts)
+  { key: "refusedAd", label: "رفض: الإعلان", term: "refusedAd", unit: "", good: "down", metric: "refusedAd", on: false },
+  { key: "refusedOffer", label: "رفض: العرض والتأكيد", term: "refusedOffer", unit: "", good: "down", metric: "refusedOffer", on: false },
+  { key: "refusedShipping", label: "رفض: الشحن", term: "refusedShipping", unit: "", good: "down", metric: "refusedShipping", on: false },
+  { key: "refusedOther", label: "رفض: غير محدد", term: "refusedOther", unit: "", good: "down", metric: "refusedOther", on: false },
 ];
 
 export const DEFAULT_COLUMNS: ColumnKey[] = COLUMNS.filter((c) => c.on).map((c) => c.key);
@@ -104,6 +109,8 @@ export interface OrderRow {
   /** when it becomes mature (ms) — the confirmation rate only counts mature orders */
   matureAt: number;
   messaging: boolean;
+  /** D218: who the reason of a canceled or returned order points at (null: not refused) */
+  refusal?: "ad" | "offer" | "shipping" | "unspecified" | null;
 }
 
 /** The same shape the calculator (`viewOf`) reads. */
@@ -121,6 +128,8 @@ export interface CountsLike {
   shipments: number;
   delivered: number;
   returned: number;
+  /** D218: the refused orders of the row by source (absent: the source of the numbers cannot tell) */
+  refused?: { ad: number; offer: number; shipping: number; other: number };
   /** v6 · P11: currencies with no rate among the spend behind these counts; non-empty = `spend` is not known */
   fxMissing?: string[];
 }
@@ -252,6 +261,7 @@ export function indexFacts(roots: Node[], insights: InsightRow[], orders: OrderR
       shipments: list.filter((o) => SHIPPED.has(o.status)).length,
       delivered: list.filter((o) => o.status === "delivered").length,
       returned: list.filter((o) => o.status === "returned").length,
+      refused: { ad: list.filter((o) => o.refusal === "ad").length, offer: list.filter((o) => o.refusal === "offer").length, shipping: list.filter((o) => o.refusal === "shipping").length, other: list.filter((o) => o.refusal === "unspecified").length },
       ...(a?.fx.length ? { fxMissing: a.fx } : {}),
     };
     return { counts, frequency: a && a.freqImpr > 0 ? Math.round((a.freqSum / a.freqImpr) * 100) / 100 : null, hasInsights: a !== null, has: a !== null || list.length > 0 };
@@ -315,6 +325,10 @@ export function metricsOf(c: Counted, v: ViewLike, margin: number | null): Metri
     hook: ins && v.hook !== null ? r2(v.hook) : null,
     hold: ins && v.hold !== null ? r2(v.hold) : null,
     gap: k.orders > 0 ? v.gap : null,
+    refusedAd: k.orders > 0 && k.refused ? k.refused.ad : null,
+    refusedOffer: k.orders > 0 && k.refused ? k.refused.offer : null,
+    refusedShipping: k.orders > 0 && k.refused ? k.refused.shipping : null,
+    refusedOther: k.orders > 0 && k.refused ? k.refused.other : null,
   };
 }
 

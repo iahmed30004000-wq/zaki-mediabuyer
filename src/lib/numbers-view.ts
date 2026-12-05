@@ -17,6 +17,9 @@
  */
 import { cache } from "react";
 import { mergeMissing, normalizeCurrency, rowCurrency, toUsd } from "@/core/currency";
+import { isLinked } from "@/core/market-link";
+import { refusalOf, reasonWords, rulesFrom } from "@/core/rejection";
+import { loadPlaces } from "@/server/places";
 import { campaignMarket, isMarketCode, marketName, productMarkets, splitKey } from "@/core/markets";
 import { addDays, baselineWindow, eachDay, keyMs, ammanKey, parseRange, previousRange, rangeLabel, type Range } from "@/core/dates";
 import { computeSet, coverUrgency, emptyRaw, scaleFlows, sumRaw, topReasons, totalSet, type Ctx, type NumbersSet, type Offer, type ProductNumbers, type Raw, type Reason } from "@/core/numbers";
@@ -68,6 +71,8 @@ export interface NumbersData {
   spendGapDays?: string[];
   /** D202: the days of the window BEFORE it («كنا») that are not complete — its spend is not a number to compare with */
   prevSpendGapDays?: string[];
+  /** D218: spend (USD, with the fee) and orders of this window that no country of the site holds — said on the line «غير مربوط», never dropped */
+  unlinked?: { spend: number; orders: number };
 }
 
 export interface NoProductSpend {
@@ -153,7 +158,7 @@ async function heavyRows(from: string, to: string) {
   const [spendRows, orderRows] = await Promise.all([
     readSpendRows(gte, lte),
     // ONE read of the orders: the ones that came in during the span, the ones shipped or confirmed during it (whenever they came in), and the ones still out with the courier
-    db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { confirmedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true, confirmedAt: true } }),
+    db.attributedOrder.findMany({ where: { isFake: false, OR: [{ createdAtOms: span }, { shippedAt: span }, { confirmedAt: span }, { status: "shipped" }] }, select: { createdAtOms: true, productCode: true, status: true, market: true, currency: true, shippedAt: true, method: true, confirmedAt: true, rejectionReason: true, returnReason: true } }),
   ]);
   return { spendRows, orderRows };
 }
@@ -181,6 +186,9 @@ function gather(spanFrom: string, to: string, now: Date) {
 
 async function gatherRaw(spanFrom: string, to: string, now: Date) {
   const rules = readRules(await getSetting("campaign.rules"));
+  // D218: the owner's table of why an order was refused → who it points at, and the countries the site holds (a line of a market it does not hold is «غير مربوط»)
+  const refusalRules = rulesFrom(await getSetting("rejection.rules"));
+  const heldCountries = new Set((await loadPlaces().catch(() => null))?.countries.map((c) => c.key) ?? []);
   const fx = Number(await getSetting("economics.fx_fee"));
   const gte = new Date(keyMs(spanFrom));
   const lte = new Date(keyMs(to));
@@ -253,6 +261,9 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
   const omsDay = new Map<string, { orders: number; confirmed: number; delivered: number; returned: number; rejected: number; cancelled: number }>();
   /** `line|day` → currencies of that day's delivered orders with no rate (the truth and the profit cannot stand on them) */
   const orderFx = new Map<string, string[]>();
+  /** D218: `line|day` → the refused orders of that day by source, and by reason code */
+  const refuseDay = new Map<string, { ad: number; offer: number; shipping: number; other: number }>();
+  const reasonDay = new Map<string, Map<string, number>>();
   const cameIn = orderRows.filter((o) => o.createdAtOms >= span.gte && o.createdAtOms < span.lt);
   for (const o of cameIn) {
     const day = ammanKey(o.createdAtOms);
@@ -267,6 +278,16 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
     if (o.status === "returned") cur.returned++;
     if (o.status === "canceled") (o.confirmedAt ? cur.cancelled++ : cur.rejected++);
     omsDay.set(k, cur);
+    // D218: a canceled or returned order, by who its reason points at (the code only; no note, no customer)
+    const refusal = refusalOf(o, refusalRules);
+    if (refusal) {
+      const r = refuseDay.get(k) ?? { ad: 0, offer: 0, shipping: 0, other: 0 };
+      r[refusal.source === "unspecified" ? "other" : refusal.source]++;
+      refuseDay.set(k, r);
+      const codes = reasonDay.get(k) ?? new Map<string, number>();
+      codes.set(refusal.code, (codes.get(refusal.code) ?? 0) + 1);
+      reasonDay.set(k, codes);
+    }
   }
 
   // D217: the orders the OMS confirmed ON each day (by the day of the confirmation, whenever the order came in) and that are still confirmed or went on; an order with no confirmation time — and a pushed («mcp») one, whose time is made up — counts on the day it came in
@@ -340,7 +361,7 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
   }
 
   const econ = new Map(econRows.map((e) => [e.productCode, e]));
-  const keys = new Set<string>([...[...pd.keys(), ...archive.keys(), ...omsDay.keys(), ...confirmDay.keys(), ...shipDay.keys()].map((k) => k.split("|")[0]!), ...(to >= today ? outNow.keys() : [])]);
+  const keys = new Set<string>([...[...pd.keys(), ...archive.keys(), ...omsDay.keys(), ...refuseDay.keys(), ...confirmDay.keys(), ...shipDay.keys()].map((k) => k.split("|")[0]!), ...(to >= today ? outNow.keys() : [])]);
 
   /** The currencies with no rate among one line's spend, delivered orders and product prices in a window. */
   const missingIn = (key: string, w: { from: string; to: string }) =>
@@ -370,6 +391,14 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
       out.confirmed = add(out.confirmed, row?.confirmed ?? oms?.confirmed ?? null);
       // D217: only the OMS's own — a day it has orders on and none confirmed is zero, a day it knows nothing of is not known
       out.confirmedDay = add(out.confirmedDay, confirmDay.get(`${code}|${d}`) ?? (oms ? 0 : null));
+      // D218: only the OMS's own — a day it has orders on and none refused is zero; a day it knows nothing of is not known
+      const refused = refuseDay.get(`${code}|${d}`);
+      out.refusedAd = add(out.refusedAd, refused?.ad ?? (oms ? 0 : null));
+      out.refusedOffer = add(out.refusedOffer, refused?.offer ?? (oms ? 0 : null));
+      out.refusedShipping = add(out.refusedShipping, refused?.shipping ?? (oms ? 0 : null));
+      out.refusedOther = add(out.refusedOther, refused?.other ?? (oms ? 0 : null));
+      // the reasons of the OMS's refused orders say «أكتر أسباب الرفض» when nobody pushed theirs for the day
+      if (!row?.rejectReasons?.length) for (const [rc, n] of reasonDay.get(`${code}|${d}`) ?? []) reasons.push({ reason: reasonWords(rc), count: n });
       out.rejected = add(out.rejected, row?.rejected ?? oms?.rejected ?? null);
       out.cancelled = add(out.cancelled, row?.cancelled ?? oms?.cancelled ?? null);
       out.shippedOrders = add(out.shippedOrders, row?.shippedOrders ?? shipDay.get(`${code}|${d}`) ?? null);
@@ -447,7 +476,20 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
     return [...sum].map(([name, spend]) => ({ name, spend: Math.round(spend * 100) / 100 })).filter((x) => x.spend > 0).sort((a, b) => b.spend - a.spend);
   };
 
-  return { rules, fx, econ, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate, noProductIn, spendGapIn };
+  /** D218: the spend and the orders of the lines no country of the site holds (the market is unknown, or a code the book does not have) — said on its own line, never dropped */
+  const unlinkedIn = (w: { from: string; to: string }): { spend: number; orders: number } => {
+    let spend = 0;
+    let orders = 0;
+    for (const k of keys) {
+      if (isLinked(markets.marketOfKey(k), heldCountries)) continue;
+      const set = computeSet(rawOf(k, w), ctxOf(k, w.to).ctx);
+      spend += set.spend ?? 0;
+      orders += set.ordersIn ?? 0;
+    }
+    return { spend: Math.round(spend * 100) / 100, orders };
+  };
+
+  return { rules, fx, econ, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate, noProductIn, spendGapIn, unlinkedIn, countriesHeld: heldCountries.size > 0 };
 }
 
 export interface NumbersQuery {
@@ -466,7 +508,7 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
   const prevW = previousRange(range);
   const baseW = baselineWindow(range);
   const spanFrom = [prevW.from, baseW.from, addDays(range.to, -29)].sort()[0]!;
-  const { rules, fx, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate, noProductIn, spendGapIn } = await gather(spanFrom, range.to, now);
+  const { rules, fx, labels, keys, markets, unplaced, missingIn, rawOf, ctxOf, deliveredNoShipDate, noProductIn, spendGapIn, unlinkedIn, countriesHeld } = await gather(spanFrom, range.to, now);
 
   const factor = range.days / baseW.days;
   const parts = [...keys].filter((k) => !market || markets.marketOfKey(k) === market).map((code) => {
@@ -514,6 +556,7 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
     noProduct: noProductIn(range),
     spendGapDays: spendGapIn(range),
     prevSpendGapDays: spendGapIn(prevW),
+    unlinked: countriesHeld ? unlinkedIn(range) : { spend: 0, orders: 0 },
   };
 }
 
