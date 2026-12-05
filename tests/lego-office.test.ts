@@ -368,13 +368,13 @@ describe("the office screen, in the mockup's order", () => {
   const goals = { goals: [] };
   const screen = (over: Record<string, unknown> = {}) => renderToStaticMarkup(el(LegoOfficeScreen, { view: v, world: world(), renderMap: () => el("div", { id: "w3" }), items: [item(), item({ id: "approval:a2" })], decisionCount: 5, goals, canEdit: true, ...over } as never));
   const at = (html: string, needle: string) => html.indexOf(needle);
-  it("header + clock, the three counters, the map, «مكتبك», the agents, the team — in that order, with the mockup's classes and copy", () => {
+  it("D212: header + clock, the three counters, «مكتبك», the map, the agents, the team (the last two folded, a line per desk) — in that order, with the mockup's classes and copy", () => {
     const out = screen();
     expect(out).toContain('class="pg office2"');
     expect(out).toContain("<h1>الشركة</h1>");
     expect(out).toContain("مين شغّال هلق، ومين ناطر، ومين مقطوع");
     expect(out).toContain('class="clk"');
-    const order = ['class="o2h"', 'class="o2c"', 'class="room2 mapw"', "وين كل واحد هلق", 'class="room2 boss"', "مكتبك", 'class="room2 r-agents"', "الوكلاء", 'class="room2 r-team"', "الفريق"].map((n) => at(out, n));
+    const order = ['class="o2h"', 'class="o2c"', 'class="room2 boss"', "مكتبك", 'class="room2 mapw"', "وين كل واحد هلق", 'class="room2 o2-fold r-agents"', "الوكلاء", 'class="room2 o2-fold r-team"', "الفريق"].map((n) => at(out, n));
     expect(order.every((n) => n > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(out).toContain("<b>1</b>شغّال<");
@@ -394,6 +394,8 @@ describe("the office screen, in the mockup's order", () => {
   it("a station per desk (the owner's apart), «ترتيب» and «مكتب جديد» only for the owner, the goals strip only when there are goals", () => {
     const out = screen();
     expect(out.match(/class="st2 s-/g)).toHaveLength(4);
+    // D212: and a one-line fold per desk around each card (the card opens in its place)
+    expect(out.match(/<details class="o2-row s-/g)).toHaveLength(4);
     expect(out).toContain("مكتب جديد");
     expect(out).toContain("ترتيب");
     const ro = screen({ canEdit: false });

@@ -26,7 +26,7 @@ export interface OrderScope {
  * when, and «ارجع» to end it (it stays in the archive). «＋ أمر جديد» writes one: the words, tighten or loosen, until when. A tightening one is
  * in force at once; a loosening one from anyone but the owner waits in «بانتظارك».
  */
-export function OrdersSection({ orders, scope, title = "أوامر سارية", canCreate, canEnd }: { orders: OrderView[]; scope: OrderScope; title?: string; canCreate: boolean; canEnd: boolean }) {
+export function OrdersSection({ orders, scope, title = "أوامر سارية", canCreate, canEnd, bare = false }: { orders: OrderView[]; scope: OrderScope; title?: string; canCreate: boolean; canEnd: boolean; /** D212: inside a fold that already carries the title */ bare?: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -55,7 +55,7 @@ export function OrdersSection({ orders, scope, title = "أوامر سارية", 
 
   return (
     <section className="space-y-3" data-tour="orders">
-      <SectionTitle>{title}</SectionTitle>
+      {bare ? null : <SectionTitle>{title}</SectionTitle>}
       {orders.length ? (
         <ul className="divide-y divide-border rounded-card border border-border bg-surface-1">
           {orders.map((o) => (

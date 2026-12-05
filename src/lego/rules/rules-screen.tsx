@@ -595,18 +595,11 @@ export function LegoRulesScreen({
     <div className="pg" data-tour="sentences">
       <div className="hd">
         <h1>القواعد</h1>
-        <p>{onCount ? `${onCount} قاعدة شغّالة، وبتتفحص لحالها بكل مهمة` : "ما في قواعد شغّالة"}</p>
+        {onCount ? <p>{`${onCount} قاعدة شغّالة، وبتتفحص لحالها بكل مهمة`}</p> : null}
       </div>
       {rlive}
-      {canEdit ? (
-        <button type="button" className="btn full" onClick={rnew}>
-          <Icon n="plus" />
-          قاعدة جديدة
-        </button>
-      ) : null}
-      {data.rules.length ? (
-        <div className="chain rules">{data.rules.map(ruleH)}</div>
-      ) : (
+      {/* D212: ONE empty state (when there is no rule), then «قاعدة جديدة», then the rules (each a fold) */}
+      {data.rules.length ? null : (
         <div className="opts">
           <div className="opt">
             <span className="oi">
@@ -619,6 +612,13 @@ export function LegoRulesScreen({
           </div>
         </div>
       )}
+      {canEdit ? (
+        <button type="button" className="btn full" onClick={rnew}>
+          <Icon n="plus" />
+          قاعدة جديدة
+        </button>
+      ) : null}
+      {data.rules.length ? <div className="chain rules">{data.rules.map(ruleH)}</div> : null}
       {children}
 
       {sheet?.k === "pick" ? <LegoPickSheet spec={sheet.spec} onClose={() => closeTo(sheet.back)} /> : null}

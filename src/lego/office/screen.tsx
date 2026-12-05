@@ -80,6 +80,25 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
     return <Station key={k} k={k} a={a} s={st.s} line={st.l} icon={data.icon[k] ?? null} plug={!!data.plug[k]} onTap={() => setOpenKey(k)} />;
   };
 
+  /** one line per desk: the name and what he is doing; the card itself opens in place (a tap on it opens the sheet) */
+  const row = (k: string) => {
+    const a = data.A[k];
+    const st = data.desks[k];
+    if (!a || !st) return null;
+    return (
+      <li key={k}>
+        <details className={`o2-row s-${st.s}`}>
+          <summary>
+            <i className="dot" aria-hidden="true" />
+            <b>{a.n}</b>
+            <span>{st.l}</span>
+          </summary>
+          <div className="o2-card">{station(k)}</div>
+        </details>
+      </li>
+    );
+  };
+
   return (
     <div className="pg office2" data-tour="office">
       <header className="o2h">
@@ -110,30 +129,6 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
           {counterWord(data.counters.bad, "مقطوع", "مقطوعين")}
         </span>
       </div>
-
-      {liveWorld?.systems.length ? (
-        <section className="room2 mapw" id="mapw" data-tour="world">
-          <h2>وين كل واحد هلق</h2>
-          {renderMap({
-            ...(canEdit ? { onRoom: (k: string) => setLogoFor(k) } : {}),
-            onDesk: (k) => {
-              if (all.some((d) => d.key === k)) setOpenKey(k);
-            },
-          })}
-          <ul className="mlog" id="mlog" aria-live="polite">
-            {lines.length ? (
-              lines.map((l, i) => (
-                <li key={`${l.text}:${i}`} className={i ? "" : "new"}>
-                  <time>{l.time}</time>
-                  {l.text}
-                </li>
-              ))
-            ) : (
-              <li>الكل بمكانه هلق</li>
-            )}
-          </ul>
-        </section>
-      ) : null}
 
       <section className="room2 boss" data-tour="pending">
         <h2>مكتبك</h2>
@@ -173,6 +168,30 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
         </div>
       </section>
 
+      {liveWorld?.systems.length ? (
+        <section className="room2 mapw" id="mapw" data-tour="world">
+          <h2>وين كل واحد هلق</h2>
+          {renderMap({
+            ...(canEdit ? { onRoom: (k: string) => setLogoFor(k) } : {}),
+            onDesk: (k) => {
+              if (all.some((d) => d.key === k)) setOpenKey(k);
+            },
+          })}
+          <ul className="mlog" id="mlog" aria-live="polite">
+            {lines.length ? (
+              lines.map((l, i) => (
+                <li key={`${l.text}:${i}`} className={i ? "" : "new"}>
+                  <time>{l.time}</time>
+                  {l.text}
+                </li>
+              ))
+            ) : (
+              <li>الكل بمكانه هلق</li>
+            )}
+          </ul>
+        </section>
+      ) : null}
+
       {goals.goals.length ? <GoalStrip goals={goals} /> : null}
 
       {view.big ? (
@@ -181,37 +200,44 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
         </div>
       ) : null}
 
-      <section className="room2 r-agents">
-        <div className="blk-h">
+      {/* D212: the agents and the team are folded, ONE line per person (name · what he is doing); the full card opens in its place and a tap on it opens the desk's sheet. While searching they are open. */}
+      <details className="room2 o2-fold r-agents" open={!!matches || undefined}>
+        <summary>
           <h2>الوكلاء</h2>
-          {canEdit && view.total > 1 ? (
-            <button type="button" className="mini" style={{ marginBlock: -6 }} onClick={() => setOrdering(true)}>
+          <small>{data.order.bots.length}</small>
+        </summary>
+        {canEdit && view.total > 1 ? (
+          <div className="blk-h">
+            <button type="button" className="mini" onClick={() => setOrdering(true)}>
               <Icon n="list-numbers" />
               ترتيب
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
         {shown(data.order.bots).length ? (
-          <div className="grid2">{shown(data.order.bots).map(station)}</div>
+          <ul className="o2-list">{shown(data.order.bots).map(row)}</ul>
         ) : (
           <div className="note">{matches ? "ما لقيت مكتب بهالاسم." : "ما في وكلاء بدليل الفريق لسا."}</div>
         )}
-      </section>
+      </details>
 
-      <section className="room2 r-team">
-        <h2>الفريق</h2>
+      <details className="room2 o2-fold r-team" open={!!matches || view.total === 0 || undefined}>
+        <summary>
+          <h2>الفريق</h2>
+          <small>{data.order.people.length}</small>
+        </summary>
         {view.total === 0 ? <div className="note">المكتب فاضي — ما في حدا بدليل الفريق لسا. ضيف أول مكتب: وكيل بيفكّر، أو منفّذ، أو موظف.</div> : null}
-        <div className="grid2">
-          {shown(data.order.people).map(station)}
-          {canEdit && !matches ? (
+        <ul className="o2-list">{shown(data.order.people).map(row)}</ul>
+        {canEdit && !matches ? (
+          <div className="grid2">
             <button type="button" className="st2 add" onClick={() => setAdding(true)}>
               <Icon n="plus" />
               <span>مكتب جديد</span>
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
         {matches && !shown(data.order.people).length && !shown(data.order.bots).length ? <div className="note">ما لقيت مكتب بهالاسم.</div> : null}
-      </section>
+      </details>
 
       {/* the credits of the pictures and the models (mockup scene2.js:81 `.credit`), at the end of the page; the world no longer carries its own line */}
       {liveWorld?.systems.length ? (

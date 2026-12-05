@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 type Mode = "off" | "add" | "instead";
 
 /** «الأيام»: the week from Saturday, today marked. Under the picked day: its line and its whole flow of work; a day that is off does not run. */
-export function WeekStrip({ jobKey, week, today, canEdit, steps: base }: { jobKey: string; week: Week | null; today: string; canEdit: boolean; /** the task's own steps, in order */ steps: string[] }) {
+export function WeekStrip({ jobKey, week, today, canEdit, steps: base, bare = false }: { jobKey: string; week: Week | null; today: string; canEdit: boolean; /** the task's own steps, in order */ steps: string[]; /** D212: inside a fold that already carries the title «الأيام» and the frame */ bare?: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const todayDay = weekdayOfKey(today);
@@ -57,12 +57,15 @@ export function WeekStrip({ jobKey, week, today, canEdit, steps: base }: { jobKe
     void save({ ...(week?.topics ? { topics: week.topics } : {}), days: days as Week["days"] });
   }
 
+  const Wrap = bare ? "div" : Panel;
   return (
-    <Panel className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-base font-bold text-fg">الأيام</p>
-        {topicToday ? <Pill tone="info">{`موضوع اليوم: ${topicToday}`}</Pill> : null}
-      </div>
+    <Wrap className="space-y-3">
+      {bare ? null : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-base font-bold text-fg">الأيام</p>
+          {topicToday ? <Pill tone="info">{`موضوع اليوم: ${topicToday}`}</Pill> : null}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2" role="group" aria-label="أيام الأسبوع">
         {WEEK_ORDER.map((d) => (
           <Button
@@ -150,6 +153,6 @@ export function WeekStrip({ jobKey, week, today, canEdit, steps: base }: { jobKe
           ) : null}
         </div>
       )}
-    </Panel>
+    </Wrap>
   );
 }

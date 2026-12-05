@@ -50,11 +50,6 @@ export default async function TasksPage({
   const real = !!me && !me.demo;
   return (
     <>
-      {unplaced > 0 ? (
-        <div className="px-4 pt-3">
-          <CountryStrip count={unplaced} />
-        </div>
-      ) : null}
       <LegoRoot>
         <LiveRefresh />
         <Frame>
@@ -64,6 +59,7 @@ export default async function TasksPage({
             owner={real && can(me!.role, "owner_only")}
             canCreate={!!me && can(me.role, "work.create")}
             initialView={parseView(v)}
+            banner={unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
             newTask={{
               assistantOn,
               systems: catalog.systems,
