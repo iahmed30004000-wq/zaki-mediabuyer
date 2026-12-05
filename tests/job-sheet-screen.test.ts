@@ -13,7 +13,7 @@ import { TaskSheet } from "@/components/tasks/task-sheet";
 import { SheetDiagram } from "@/components/tasks/sheet-diagram";
 import { diagramOf, titleLines } from "@/core/job-sheet-diagram";
 import { actualMinutes, ACTUAL_RUNS, MIN_STEP_SAMPLES } from "@/core/job-sheet-actual";
-import { resultWords, whoWords } from "@/core/job-sheet";
+import { resultWords, stepSheetInfo, whoWords } from "@/core/job-sheet";
 import { normalizeBook } from "@/core/telegram-topics";
 import { PAGE_GUIDE } from "@/lib/guide";
 import { GLOSSARY } from "@/lib/glossary";
@@ -29,22 +29,24 @@ const graph: WfGraph = {
   edges: [{ from: "start", to: "a" }, { from: "a", to: "b" }, { from: "b", to: "c" }],
 };
 const book = normalizeBook({ since: "2026-12-01T00:00:00.000Z", chats: {}, threads: {}, groups: [], topics: [] });
-const sheet = (over: object = {}) => render(h(TaskSheet, { graph, rules: "سطر 1\nسطر 2", expectedMin: 30, actual: { job: { min: 12.5, n: 4 }, steps: { a: { min: 8, n: 3 } } }, names: { emp1: "موظف واحد" }, book, edit: null, ...over }));
+const sheet = (over: object = {}) => render(h(TaskSheet, { graph, rules: "سطر 1\nسطر 2", expectedMin: 30, actual: { job: { min: 12.5, n: 4 }, steps: { a: { min: 8, n: 3 } } }, edit: null, ...over }));
 
 describe("the sheet on the page", () => {
-  it("every step is a row with its words from the directory, and what is not written is «—»", () => {
+  it("D210 · و: the page of the sheet has no table and no drawing any more (the steps are shown once, above, each opening in place)", () => {
     const out = sheet();
-    expect(out).toContain('data-tour="sheet"');
     expect(out).toContain("ورقة المهمة");
-    expect(out).toContain("اقرا الأرقام");
-    expect(out).toContain("Claude");
-    expect(out).toContain("موظف واحد");
-    expect(out).toContain("—");
+    expect(out).not.toContain("<table");
+    expect(out).not.toContain('role="img"');
+    expect(out).not.toContain("الرسمة");
     expect(out).not.toContain("عدّل الورقة"); // the owner's editor is not drawn for anyone else
   });
-  it("a topic nobody wrote says «ناقص»; with no register nothing is said", () => {
-    expect(sheet()).toContain("ناقص: توبيك «توبيك مش مكتوب» — ضيفه من الإعدادات ← تيليجرام");
-    expect(sheet({ book: null })).not.toContain("ناقص: توبيك");
+  it("D210 · و: what the table said about each step is on its own sheet — the words from the directory, «—» for what nobody wrote, the gap of a topic nobody wrote (none without a register)", () => {
+    const info = stepSheetInfo(graph, { emp1: "موظف واحد" }, book, { steps: { a: { min: 8 } } });
+    expect(info.a).toMatchObject({ by: "Claude", to: "موظف واحد", expectedMin: 10, actualMin: 8, gap: "ناقص: توبيك «توبيك مش مكتوب» — ضيفه من الإعدادات ← تيليجرام" });
+    expect(info.a!.result).toContain("توبيك مش مكتوب");
+    expect(info.b).toMatchObject({ by: "—", to: "—", result: "—", gap: null, expectedMin: null, actualMin: null });
+    expect(info.start).toBeUndefined();
+    expect(stepSheetInfo(graph, {}, null, { steps: {} }).a!.gap).toBeNull();
   });
   it("the total is added by code: only the steps that are on, «على الأقل» when some say nothing", () => {
     const out = sheet();
