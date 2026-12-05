@@ -4,6 +4,7 @@
  * 6.5) and are used until the owner changes a value.
  */
 import type { Prisma } from "@prisma/client";
+import { cache } from "react";
 import type { OwnerRates } from "@/core/currency";
 import { emptyUi, type UiConfig } from "@/core/customize";
 import type { ProductConflict } from "@/core/markets";
@@ -12,6 +13,7 @@ import { DEFAULT_RULES, type CampaignRules } from "@/core/rules-v2";
 import { emptyBook, type TopicBook } from "@/core/telegram-topics";
 import { db } from "./db";
 import { audit } from "./audit";
+import { forget } from "./memo";
 
 export const DEFAULT_SETTINGS = {
   "attribution.window": "7d_click",
@@ -96,9 +98,16 @@ export const DEFAULT_SETTINGS = {
 
 export type SettingKey = keyof typeof DEFAULT_SETTINGS;
 
+/**
+ * D201: one request reads a key once (a page asks the same setting from five places: 15 reads of `Setting` on the dashboard). The read is remembered for the request only — `cache` is per request — and a write made through
+ * `setSetting` / `mutateSetting` moves `epoch`, which is part of the key, so a read after a write in the same request is a new read.
+ */
+let epoch = 0;
+const readOnce = cache(async (key: string, _epoch: number) => (await db.setting.findUnique({ where: { key } }))?.value);
+
 export async function getSetting<K extends SettingKey>(key: K): Promise<(typeof DEFAULT_SETTINGS)[K]> {
-  const row = await db.setting.findUnique({ where: { key } });
-  return (row?.value ?? DEFAULT_SETTINGS[key]) as (typeof DEFAULT_SETTINGS)[K];
+  const value = await readOnce(key, epoch);
+  return (value ?? DEFAULT_SETTINGS[key]) as (typeof DEFAULT_SETTINGS)[K];
 }
 
 export async function setSetting(key: SettingKey, value: unknown, by: string | null): Promise<number> {
@@ -110,6 +119,8 @@ export async function setSetting(key: SettingKey, value: unknown, by: string | n
     await tx.settingVersion.create({ data: { key, version: next, value: json, changedBy: by } });
     return next;
   });
+  epoch++;
+  forget("numbers:");
   await audit(by ? { type: "user", id: by } : { type: "system" }, "setting.set", { type: "setting", id: key }, { after: value });
   return version;
 }
@@ -138,6 +149,8 @@ export async function mutateSetting<K extends SettingKey, R>(
     },
     { timeout: 20_000 },
   );
+  epoch++;
+  forget("numbers:");
   if (out) await audit(by ? { type: "user", id: by } : { type: "system" }, "setting.set", { type: "setting", id: key }, { after: out.value });
   return out;
 }

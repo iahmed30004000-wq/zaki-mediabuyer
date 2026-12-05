@@ -5,6 +5,7 @@ import { audit } from "@/server/audit";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { MARKETS } from "@/core/naming";
 import { isDemo } from "@/core/readiness";
+import { forget } from "@/server/memo";
 
 const usd = z.number().finite().min(0).max(10_000);
 const Body = z.object({
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     const before = await db.productEconomics.findUnique({ where: { productCode } });
     // what the owner types here is dollars: it lifts the «no rate» mark of an older pull (the next pull sets it again if it still cannot convert)
     await db.productEconomics.upsert({ where: { productCode }, create: { productCode, ...data }, update: { ...data, moneyMissing: null } });
+    forget("numbers:"); // D201: the numbers kept for a minute stand on this row
     const snap = before && { price: Number(before.price), unitCost: Number(before.unitCost), deliveryFee: Number(before.deliveryFee), returnFee: Number(before.returnFee), codFeePct: Number(before.codFeePct), confirmCost: Number(before.confirmCost), stockDays: before.stockDays };
     await audit({ type: "user", id: caller.id }, before ? "product.update" : "product.create", { type: "product", id: productCode }, { before: snap, after: data });
     return NextResponse.json({ ok: true, created: !before });

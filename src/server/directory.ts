@@ -2,6 +2,7 @@
  * THE TEAM DIRECTORY, read and written (docs/rebuild/05-permissions.md §4). `Actor` rows are people and agents; the demo and an empty table fall back to the
  * seven the code has always known (`fallbackDirectory`). The Telegram number never leaves the server: a row says only that one is set.
  */
+import { cache } from "react";
 import { isDemo } from "@/core/readiness";
 import { displayName, fallbackDirectory, type DirEntry } from "@/core/directory";
 import { taskScopeOf } from "@/core/roles";
@@ -20,10 +21,15 @@ const entry = (r: { key: string; name: string; kind: string; team: string | null
   avatarUrl: r.avatarUrl ?? null,
 });
 
+/** D201: read once per request (the header, the page and its parts each asked: 3–8 reads of `Actor` on a page). */
+const directoryOnce = cache(async (includeInactive: boolean): Promise<DirEntry[]> => {
+  const rows = await db.actor.findMany({ where: includeInactive ? {} : { active: true }, orderBy: [{ kind: "asc" }, { key: "asc" }] });
+  return rows.length ? rows.map(entry) : fallbackDirectory();
+});
+
 export async function loadDirectory(opts: { includeInactive?: boolean } = {}): Promise<DirEntry[]> {
   if (isDemo(process.env)) return fallbackDirectory();
-  const rows = await db.actor.findMany({ where: opts.includeInactive ? {} : { active: true }, orderBy: [{ kind: "asc" }, { key: "asc" }] });
-  return rows.length ? rows.map(entry) : fallbackDirectory();
+  return directoryOnce(!!opts.includeInactive);
 }
 
 /** key → the name to show, for the screens that print a person. */

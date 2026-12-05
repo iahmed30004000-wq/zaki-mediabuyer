@@ -3,6 +3,7 @@
  * decision into one `InboxItem` (src/core/inbox.ts). The ACTIONS stay on the endpoints that already do them
  * (/api/changes/[id], /api/approvals/[id], /api/handoffs/[id]) — nothing new can spend money.
  */
+import { cache } from "react";
 import { handoffNeedsOwner, fromAdvice, fromApproval, fromOrder, fromChange, fromHandoff, inboxFor, sortInbox, splitItemId, type InboxDomain, type InboxItem } from "@/core/inbox";
 import { isDemo } from "@/core/readiness";
 import { trialSentence } from "@/core/reached-meta";
@@ -37,8 +38,11 @@ async function orderItems(): Promise<InboxItem[]> {
   return rows.map((o) => fromOrder({ id: o.id, text: o.text, domain: o.domain, pending: o.status === "pending", endRequested: !!o.endRequestedAt, source: o.source, createdAt: (o.endRequestedAt ?? o.createdAt).toISOString() }));
 }
 
-/** Every open decision, in the order it should be read, for the areas this caller's role may look at (docs/rebuild/05-permissions.md §3). */
-export async function loadInbox(caller: Caller, opts: { limit?: number; domain?: InboxDomain; /** T11 · D180: only what belongs under this country: a request or an approval takes its country from its task; one with no task (a change to a campaign, a standing order) is not hidden */ country?: string | null; /** only the ones whose task has no country yet (the list that opens from the strip) */ unplaced?: boolean } = {}): Promise<InboxItem[]> {
+/**
+ * D201: the five reads every open decision comes from, once per request — the red number in the header, the list and the office's decisions each ran all five (and the rows of 60 change sets with their items) on every page.
+ * It never changes what is shown: the same rows, read once.
+ */
+const openSources = cache(async () => {
   const [changes, approvals, handoffs, advice, orders] = await Promise.all([
     loadChanges(),
     demo() ? Promise.resolve([]) : listApprovals({ status: ["pending"] }),
@@ -46,6 +50,12 @@ export async function loadInbox(caller: Caller, opts: { limit?: number; domain?:
     demo() ? Promise.resolve([]) : adviceItems(),
     demo() ? Promise.resolve([]) : orderItems(),
   ]);
+  return { changes, approvals, handoffs, advice, orders };
+});
+
+/** Every open decision, in the order it should be read, for the areas this caller's role may look at (docs/rebuild/05-permissions.md §3). */
+export async function loadInbox(caller: Caller, opts: { limit?: number; domain?: InboxDomain; /** T11 · D180: only what belongs under this country: a request or an approval takes its country from its task; one with no task (a change to a campaign, a standing order) is not hidden */ country?: string | null; /** only the ones whose task has no country yet (the list that opens from the strip) */ unplaced?: boolean } = {}): Promise<InboxItem[]> {
+  const { changes, approvals, handoffs, advice, orders } = await openSources();
   const items = [
     ...changes.filter((c) => c.state === "pending_approval").map((c) => fromChange(changeIn(c))),
     ...approvals.map((a) => fromApproval(approvalIn(a))),
