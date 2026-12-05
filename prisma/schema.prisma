@@ -1360,6 +1360,8 @@ model PushDevice {
   platform   String?
   /// when FCM last refused it
   failedAt   DateTime?
+  /// why the last send to it failed (one word and a short sentence from FCM, never the token); cleared by the next send that works
+  lastError  String?
 }
 
 /// Everything about one product on one business day (Asia/Amman) — v4.1 «الأرقام». Raw counts and amounts only, pushed by

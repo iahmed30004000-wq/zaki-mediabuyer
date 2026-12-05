@@ -68,10 +68,10 @@ export async function deleteJob(jobKey: string): Promise<Outcome> {
 }
 
 /** A run's own buttons (retry · skip · cancel · dismiss): the same routes the run's page uses. */
-export async function runAction(jobKey: string, runId: string, key: "retry" | "skip" | "cancel" | "dismiss"): Promise<Outcome> {
+export async function runAction(jobKey: string, runId: string, key: "retry" | "skip" | "cancel" | "close" | "dismiss"): Promise<Outcome> {
   const r = await callJson<Answer>(`/api/jobs/${encodeURIComponent(jobKey)}/runs/${encodeURIComponent(runId)}/${key}`, { method: "POST", body: {} });
   if (!r.ok) return { ok: false, message: r.error ?? "صار خطأ", refresh: false };
   if (r.data?.demo) return DEMO;
-  const words = { retry: "رجعت للدور — بتكمّل من الخطوة اللي وقفت", skip: "انتخطت الخطوة — بتكمّل من اللي بعدها", cancel: "ألغيت التشغيل", dismiss: "تجاهلتها" } as const;
+  const words = { retry: "رجعت للدور — بتكمّل من الخطوة اللي وقفت", skip: "انتخطت الخطوة — بتكمّل من اللي بعدها", cancel: "ألغيت التشغيل", close: "سكّرت التشغيل", dismiss: "تجاهلتها" } as const;
   return { ok: true, message: words[key], refresh: true };
 }

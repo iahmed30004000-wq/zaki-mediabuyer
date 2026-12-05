@@ -37,4 +37,8 @@ export async function middleware(req: NextRequest) {
  * The upload route of the studio is left out of the matcher: Next buffers a request body that goes through middleware, and a
  * 500 MB video would sit in memory (ENGINEER_ONBOARDING F-10). It is in OPEN anyway — the route checks its own Bearer token.
  */
-export const config = { matcher: ["/((?!_next/static|_next/image|api/v1/vp/launch-requests$).*)"] };
+/**
+ * D194: the files that are only files (built chunks, icons, fonts, brand, the 3D models, the manifest, the service worker) never pass through here either: every one of them was a function call in front of a
+ * static read, and on a busy process they queued behind the pages (a stylesheet that took seconds). They are all in OPEN above anyway — nothing about them was ever checked.
+ */
+export const config = { matcher: ["/((?!_next/static|_next/image|icons/|brand/|fonts/|world/|manifest\\.webmanifest$|sw\\.js$|favicon|api/v1/vp/launch-requests$).*)"] };

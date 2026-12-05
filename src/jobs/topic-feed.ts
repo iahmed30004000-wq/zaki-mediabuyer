@@ -81,7 +81,7 @@ async function fail(items: Item[], reason: string, now: Date, stats: FeedStats):
   for (const it of items) {
     const attempts = it.attempts + 1;
     const next = retryAt(attempts, now);
-    await db.topicDelivery.updateMany({ where: { ref: it.ref }, data: { status: next ? "failed" : "gave_up", attempts, nextTryAt: next, lastError: reason.slice(0, 120) } });
+    await db.topicDelivery.updateMany({ where: { ref: it.ref }, data: { status: next ? "failed" : "gave_up", attempts, nextTryAt: next, lastError: reason.slice(0, 220) } });
     stats.failed += 1;
     if (!next && attempts >= MAX_ATTEMPTS) {
       await createNotification({ urgency: "orange", audience: "owner", kind: "notify.failed", title: "ما قدرنا نبعت لتوبيك تيليجرام", body: `${clip(it.title, 80)} — ${reason}`.slice(0, 600), href: "/settings/notifications#telegram", source: "topics", key: `topic.failed:${it.ref}` }).catch(() => undefined);
@@ -132,6 +132,8 @@ export async function feedTopics(now = new Date(), d: FeedDeps = {}): Promise<Fe
   const due = (ref: string): "new" | { status: string; attempts: number } | null => {
     const p = prior.get(ref);
     if (!p) return "new";
+    // «ناقص»: the topic had no numbers when the message came. It waits for them — the minute they are saved it goes (a row that stayed «missing» for good was the five topics that said «انحبست» next to «جاهز»)
+    if (p.status === "missing") return { status: p.status, attempts: p.attempts };
     return (p.status === "failed" || p.status === "sending") && p.nextTryAt && p.nextTryAt.getTime() <= now.getTime() ? { status: p.status, attempts: p.attempts } : null;
   };
 

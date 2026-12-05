@@ -33,8 +33,8 @@ export default async function DashboardPage({ searchParams: searchParamsP }: { s
   const tab: DashboardTab = search.tab === "ads" ? (mayAds ? "ads" : "numbers") : mayNumbers ? "numbers" : "ads";
   const items = [...(mayNumbers ? [{ key: "numbers" as const, label: "الأرقام" }] : []), ...(mayAds ? [{ key: "ads" as const, label: "الإعلانات" }] : [])];
   const deeper = (tab === "numbers" ? NUMBERS_TABS : ADS_TABS).filter((t) => canOpenPath(role, t.href.split("?")[0]!));
-  const morning = await loadMorning();
-  const runs = can(role, "work.view") ? await loadRunTable(search, role) : null;
+  // D194: the two reads do not wait for each other (they used to run one after the other)
+  const [morning, runs] = await Promise.all([loadMorning(), can(role, "work.view") ? loadRunTable(search, role) : Promise.resolve(null)]);
   // the table's chips change only the table: the tab and the market below stay
   const keep: Record<string, string> = {};
   for (const [k, v] of Object.entries(search)) if (typeof v === "string" && !k.startsWith("t")) keep[k] = v;

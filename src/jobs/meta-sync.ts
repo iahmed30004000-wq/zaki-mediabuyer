@@ -26,10 +26,33 @@ export async function metaToken(): Promise<string | null> {
   return decryptSecrets<{ token: string }>(c?.tokenEnc)?.token ?? null;
 }
 
+/** An account that could not be read: its id and Meta's own short sentence (never a token — the client scrubs it). The other accounts go on. */
+export interface AccountFailure {
+  account: string;
+  step: "structure" | "insights";
+  error: string;
+}
+const failureOf = (account: string, step: AccountFailure["step"], e: unknown): AccountFailure => ({ account, step, error: (e instanceof Error ? e.message : String(e)).slice(0, 160) });
+
 export async function syncStructure(client: MetaClient) {
   const products = await aliases();
   let campaigns = 0, adsets = 0, ads = 0;
+  const failed: AccountFailure[] = [];
   for (const a of await readAccounts(client)) {
+    const metaId = String(a.id);
+    // one account that Meta refuses (a rate limit, a revoked page, a closed account) must not stop the others, nor the insights that come after
+    try {
+      await syncAccountStructure(client, a, products, (n) => { campaigns += n.campaigns; adsets += n.adsets; ads += n.ads; });
+    } catch (e) {
+      failed.push(failureOf(metaId, "structure", e));
+    }
+  }
+  return { campaigns, adsets, ads, failed };
+}
+
+async function syncAccountStructure(client: MetaClient, a: Awaited<ReturnType<typeof readAccounts>>[number], products: ProductAlias[], count: (n: { campaigns: number; adsets: number; ads: number }) => void) {
+  let campaigns = 0, adsets = 0, ads = 0;
+  {
     const metaId = String(a.id);
     const account = await db.adAccount.upsert({
       where: { metaId },
@@ -89,14 +112,27 @@ export async function syncStructure(client: MetaClient) {
       ads++;
     }
   }
-  return { campaigns, adsets, ads };
+  count({ campaigns, adsets, ads });
 }
 
 /** Daily ad insights for [since, until] of every account (yesterday + the last 7 days at 3:00 is meta.final). */
 export async function syncInsights(client: MetaClient, since: string, until: string) {
   const window = await getSetting("attribution.window");
   let rows = 0;
-  for (const account of await db.adAccount.findMany()) {
+  const failed: AccountFailure[] = [];
+  for (const account of await db.adAccount.findMany({ orderBy: { metaId: "asc" } })) {
+    try {
+      rows += await syncAccountInsights(client, account, since, until, window);
+    } catch (e) {
+      failed.push(failureOf(account.metaId, "insights", e));
+    }
+  }
+  return { rows, failed };
+}
+
+async function syncAccountInsights(client: MetaClient, account: { metaId: string; currency: string }, since: string, until: string, window: string): Promise<number> {
+  let rows = 0;
+  {
     for (const raw of await readInsights(client, account.metaId, since, until, window)) {
       if (!raw.ad_id) continue;
       const r = toInsightRow(raw, window);
@@ -108,7 +144,7 @@ export async function syncInsights(client: MetaClient, since: string, until: str
       rows++;
     }
   }
-  return { rows };
+  return rows;
 }
 
 export async function syncMeta(opts: { since: string; until: string; fetch?: typeof fetch }) {
@@ -121,5 +157,9 @@ export async function syncMeta(opts: { since: string; until: string; fetch?: typ
   });
   const structure = await syncStructure(client);
   const insights = await syncInsights(client, opts.since, opts.until);
-  return { ...structure, ...insights, usage: client.usage };
+  // the accounts that failed are said, never silent: the run's result names them so «ليش حساب ما انسحب» has an answer
+  const failed = [...structure.failed, ...insights.failed];
+  const { failed: _s, ...structureCounts } = structure;
+  const { failed: _i, ...insightCounts } = insights;
+  return { ...structureCounts, ...insightCounts, ...(failed.length ? { failed } : {}), usage: client.usage };
 }

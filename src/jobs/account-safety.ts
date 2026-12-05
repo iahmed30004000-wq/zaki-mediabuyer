@@ -3,7 +3,8 @@
  * Reads what meta.sync and oms.sync stored; never calls Meta itself and never appeals or edits anything by itself.
  */
 import { db } from "@/server/db";
-import { appealDraft, attributionHealth, judgeAccount } from "@/core/account-safety";
+import { appealDraft, attributionHealth, judgeAccount, shouldAlertRestricted } from "@/core/account-safety";
+import { accountsWithSpend } from "@/server/account-activity";
 import { capiHealth } from "@/core/capi";
 import { diagnoseAttribution } from "@/core/attribution-diagnosis";
 import { isEmptyReport } from "@/core/report-empty";
@@ -11,7 +12,8 @@ import { isEmptyReport } from "@/core/report-empty";
 const HOUR = 3_600_000;
 
 export async function checkAccounts(now = new Date()) {
-  const stats = { accounts: 0, restricted: 0, frozen: 0, drafts: 0 };
+  const stats = { accounts: 0, restricted: 0, frozen: 0, drafts: 0, quiet: 0 };
+  const spent = await accountsWithSpend(now);
   for (const a of await db.adAccount.findMany()) {
     stats.accounts++;
     const status = Number(a.status);
@@ -21,7 +23,9 @@ export async function checkAccounts(now = new Date()) {
     await db.accountHealth.create({ data: { accountMetaId: a.metaId, status: a.status, paymentOk: !a.paymentStatus || a.paymentStatus === "ok", rejectedAds: rejected24h, verdict: v.verdict, notes: v.notes } });
     if (v.downgrade) {
       stats.restricted++;
-      if (last?.verdict !== "restricted") await db.alert.create({ data: { kind: "account_restricted", tone: "danger", text: `${a.name}: ${v.notes.join(" · ")}`, href: "/ads/health#safety" } });
+      // D196: a shut account that spent nothing in 30 days is not an alert (the connections page says it in a line); a working one that gets shut, or whose status changes, is
+      if (!shouldAlertRestricted({ downgrade: true, spentLast30Days: spent.has(a.id), previous: last ? { verdict: last.verdict, status: last.status } : null, status: a.status })) stats.quiet++;
+      else await db.alert.create({ data: { kind: "account_restricted", tone: "danger", text: `${a.name}: ${v.notes.join(" · ")}`, href: "/ads/health#safety" } });
     }
     if (v.freezeCreate && !(await db.freeze.findFirst({ where: { targetId: a.metaId, kind: "create", liftedAt: null, until: { gt: now } } }))) {
       await db.freeze.create({ data: { scope: "account", targetId: a.metaId, kind: "create", reason: v.notes.join(" · "), until: new Date(now.getTime() + 24 * HOUR) } });

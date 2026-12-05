@@ -18,7 +18,7 @@ vi.mock("@/server/directory", () => ({ taskKeysFor: async () => h.keys, actorOfU
 
 import { HttpError } from "@/server/auth";
 import { loadBell, markBellRead } from "@/server/notifications";
-import { dismissMissed } from "@/server/run-actions";
+import { closeRun, dismissMissed } from "@/server/run-actions";
 import { HandoffRefused } from "@/server/handoffs";
 import { listNeverRun, tidyJobs } from "@/server/job-map";
 import { assertTasksInScope } from "@/server/task-scope";
@@ -106,6 +106,38 @@ describe("«تجاهل» — a missed slot becomes «انتخطت»", () => {
     await expect(dismissMissed("night", missed.id, owner, NOW)).rejects.toThrow(/مش «فاتت»/);
     await expect(dismissMissed("night", "nope", owner, NOW)).rejects.toThrow(/التشغيل مش موجود/);
     await expect(dismissMissed("ghost", missed.id, owner, NOW)).rejects.toThrow(/المهمة مش موجودة/);
+  });
+});
+
+describe("«سكّر التشغيل»", () => {
+  beforeEach(async () => {
+    clear();
+    await h.db.workflow.create({ data: jobRow("recovery-lists", ["a", "b"], { name: "قوائم الاسترجاع", number: 3, domain: "ops", source: "ui" }) });
+  });
+
+  it("an old run nobody will finish ends «انتخطّت» without its next steps: open steps set aside, its requests closed, its decision cancelled", async () => {
+    const wf = rows("workflow")[0]!;
+    const run = await h.db.workflowRun.create({ data: { workflowId: wf.id, ref: "old-1", status: "waiting", startedAt: NOW, nodeStates: { a: { status: "done" }, b: { status: "waiting" } } } });
+    await h.db.handoff.create({ data: { workflowKey: "recovery-lists", runRef: "old-1", status: "open", kind: "resume", title: "كمّل" } });
+    await h.db.approval.create({ data: { workflowKey: "recovery-lists", runRef: "old-1", status: "pending", title: "x" } });
+    const r = await closeRun("recovery-lists", run.id, owner, new Date("2026-12-05T10:00:00.000Z"));
+    expect(r.run.status).toBe("skipped");
+    const saved = rows("workflowRun")[0]!;
+    expect(saved).toMatchObject({ status: "skipped", endReason: "owner_closed" });
+    expect(saved.nodeStates.a.status).toBe("done");
+    expect(saved.nodeStates.b.status).toBe("skipped");
+    expect(rows("handoff")[0]).toMatchObject({ status: "cancelled" });
+    expect(rows("approval")[0]).toMatchObject({ status: "cancelled" });
+  });
+
+  it("a lost run and a missed one close too; a finished (ok) run and an already closed one are refused", async () => {
+    const wf = rows("workflow")[0]!;
+    const lost = await h.db.workflowRun.create({ data: { workflowId: wf.id, ref: "l", status: "lost", startedAt: NOW, finishedAt: NOW, nodeStates: {} } });
+    const ok = await h.db.workflowRun.create({ data: { workflowId: wf.id, ref: "k", status: "ok", startedAt: NOW, finishedAt: NOW, nodeStates: {} } });
+    expect((await closeRun("recovery-lists", lost.id, owner, NOW)).run.status).toBe("skipped");
+    await expect(closeRun("recovery-lists", lost.id, owner, NOW)).rejects.toThrow(/مسكّر من قبل/);
+    await expect(closeRun("recovery-lists", ok.id, owner, NOW)).rejects.toBeInstanceOf(HandoffRefused);
+    await expect(closeRun("recovery-lists", "nope", owner, NOW)).rejects.toThrow(/التشغيل مش موجود/);
   });
 });
 

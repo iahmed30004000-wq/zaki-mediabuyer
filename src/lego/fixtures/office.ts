@@ -15,6 +15,7 @@ const desk = (o: Over): DeskView => ({
   tone: 1,
   state: "ready",
   work: null,
+  pending: null,
   cut: false,
   cutFrom: [],
   reach: [],

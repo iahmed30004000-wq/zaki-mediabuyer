@@ -444,10 +444,25 @@ describe("«جرّب» — a test to the person's own phones", () => {
     expect(rows("notification")).toHaveLength(0);
   });
 
+  it("a phone whose push FCM refused for OUR message (a 400) stays registered, with the reason beside it; the next push that works clears it", async () => {
+    const f = firebase(() => ({ status: 400, word: "INVALID_ARGUMENT", text: 'Invalid JSON payload received. Unknown name "fid" at \'message\': Cannot find field.' }));
+    device("u-owner", "phone-A-installation-id");
+    const r = await sendTestPush("u-owner", {}, NOW, { fcm: f.cfg, telegram: null, origin: ORIGIN });
+    expect(r).toMatchObject({ ok: false, sent: 0, failed: 1, reason: "refused", detail: expect.stringContaining("bad_request (400)") });
+    expect(rows("pushDevice")[0]!.revokedAt).toBeNull();
+    expect(String(rows("pushDevice")[0]!.lastError)).toContain("unknown name");
+    const g = firebase();
+    expect(await sendTestPush("u-owner", {}, NOW, { fcm: g.cfg, telegram: null, origin: ORIGIN })).toMatchObject({ ok: true, sent: 1 });
+    expect(rows("pushDevice")[0]!.lastError).toBeNull();
+  });
+
   it("a phone Firebase refused is not «sent»: it says so, and the dead phone is dropped", async () => {
     const f = firebase(() => ({ status: 404, word: "NOT_FOUND" }));
     device("u-owner", "phone-A-installation-id");
-    expect(await sendTestPush("u-owner", {}, NOW, { fcm: f.cfg, telegram: null, origin: ORIGIN })).toEqual({ ok: false, sent: 0, failed: 1, reason: "refused" });
+    expect(await sendTestPush("u-owner", {}, NOW, { fcm: f.cfg, telegram: null, origin: ORIGIN })).toMatchObject({ ok: false, sent: 0, failed: 1, reason: "refused", detail: expect.stringContaining("unregistered (404)") });
     expect(rows("pushDevice")[0]!.revokedAt).toEqual(NOW);
+    // the reason stays on the row, and never the token
+    expect(String(rows("pushDevice")[0]!.lastError)).toContain("unregistered");
+    expect(String(rows("pushDevice")[0]!.lastError)).not.toContain("phone-A-installation-id");
   });
 });

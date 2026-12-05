@@ -28,6 +28,8 @@ import { forViewer } from "@/server/redact";
 import { loadRates } from "@/server/money";
 import { isDemo } from "@/core/readiness";
 
+/** D194: the line that holds the spend no product could be found for (so it is counted, and shown, instead of dropped). */
+export const NO_PRODUCT = "صرف بلا منتج";
 const LEVELS = ["ad", "adset", "campaign"] as const;
 /** out with the courier this long with no delivery and no return = «عالق» */
 export const STUCK_DAYS = 7;
@@ -115,7 +117,7 @@ async function gather(spanFrom: string, to: string, now: Date) {
   ]);
   // v6 · P11: the markets each product was seen in — all its campaigns and all its orders, the same answer the truth and the ads get
   const markets = productMarkets(
-    [...campaigns.map((c) => ({ code: c.productCode, market: campaignMarket(c.parsedMarket, c.account?.market) })), ...everyMarket.map((o) => ({ code: o.productCode, market: o.market }))],
+    [...campaigns.map((c) => ({ code: c.productCode ?? NO_PRODUCT, market: campaignMarket(c.parsedMarket, c.account?.market) })), ...everyMarket.map((o) => ({ code: o.productCode, market: o.market }))],
     new Map(econRows.map((e) => [e.productCode, e.market])),
   );
   // U-08: the name a screen writes is Arabic (the OMS name, else an Arabic alias); the code stays beside it
@@ -137,11 +139,12 @@ async function gather(spanFrom: string, to: string, now: Date) {
     const detail = LEVELS.map((l) => list.filter((r) => r.level === l)).find((l) => l.length) ?? [];
     for (const r of detail) {
       const info = campaignInfo.get(campaignOf.get(r.objectId) ?? "");
-      if (!info?.code) continue;
-      placed.add(`${info.code}|${day}`);
-      const k = `${markets.keyOf(info.code, info.market)}|${day}`;
+      // D194: spend whose campaign has no product (a name nobody could read, an ad the structure sync never saw) is NOT dropped — it is the line «صرف بلا منتج», so the totals and the cost of an order stand on everything the accounts spent
+      const code = info?.code ?? NO_PRODUCT;
+      placed.add(`${code}|${day}`);
+      const k = `${markets.keyOf(code, info?.market)}|${day}`;
       const cur = archive.get(k) ?? { spend: null, impressions: null, clicks: null, purchases: null };
-      const dollars = r._sum.spend === null ? null : toUsd(String(r._sum.spend), rowCurrency(r, info.currency), rates);
+      const dollars = r._sum.spend === null ? null : toUsd(String(r._sum.spend), rowCurrency(r, info?.currency), rates);
       if (dollars && dollars.usd === null) spendFx.set(k, mergeMissing(spendFx.get(k), [dollars.missing!]));
       archive.set(k, { spend: add(cur.spend, dollars?.usd?.toNumber() ?? null), impressions: add(cur.impressions, r._sum.impressions), clicks: add(cur.clicks, r._sum.linkClicks), purchases: add(cur.purchases, r._sum.purchases) });
     }

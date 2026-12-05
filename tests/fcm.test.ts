@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportPKCS8, generateKeyPair, jwtVerify, exportSPKI, importSPKI } from "jose";
-import { FCM_SCOPE, buildMessage, checkFcmAccess, fcmFromEnv, firebaseMissing, resetFcmTokenCache, sendFcm, webConfigFromEnv, type FcmConfig, type PushMessage } from "@/adapters/fcm";
+import { FCM_SCOPE, buildMessage, checkFcmAccess, fcmFromEnv, firebaseMissing, resetFcmTokenCache, safeDetail, sendFcm, webConfigFromEnv, type FcmConfig, type PushMessage } from "@/adapters/fcm";
 
 let privateKey = "";
 let publicKey = "";
@@ -107,7 +107,7 @@ describe("sending", () => {
 
   it("404 UNREGISTERED: the device is gone — never tried again", async () => {
     const r = await sendFcm(cfg(server({ send: errorBody(404, "NOT_FOUND", "Requested entity was not found.", [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "UNREGISTERED" }]) }).fetchImpl), DEVICE, MSG);
-    expect(r).toEqual({ ok: false, invalid: true, retry: false, status: 404, reason: "unregistered" });
+    expect(r).toMatchObject({ ok: false, invalid: true, retry: false, status: 404, reason: "unregistered" });
   });
 
   it("403 SENDER_ID_MISMATCH: a device from another project is dropped", async () => {
@@ -122,11 +122,28 @@ describe("sending", () => {
     expect(ours).toMatchObject({ invalid: false, retry: false, reason: "bad_request" });
   });
 
+  it("a 400 that complains about OUR message (an unknown field, even one named fid or token) does not end the phone, and its sentence is kept for the screen", async () => {
+    const fidField = await sendFcm(cfg(server({ send: errorBody(400, "INVALID_ARGUMENT", 'Invalid JSON payload received. Unknown name "fid" at \'message\': Cannot find field.') }).fetchImpl), DEVICE, MSG);
+    expect(fidField).toMatchObject({ ok: false, invalid: false, retry: false, status: 400, reason: "bad_request" });
+    expect(fidField.ok === false && fidField.detail).toContain("unknown name");
+    const tokenField = await sendFcm(cfg(server({ send: errorBody(400, "INVALID_ARGUMENT", 'Invalid JSON payload received. Unknown name "token": Proto field is not repeating, cannot start list.') }).fetchImpl), DEVICE, MSG);
+    expect(tokenField).toMatchObject({ invalid: false, reason: "bad_request" });
+    const installation = await sendFcm(cfg(server({ send: errorBody(400, "INVALID_ARGUMENT", "The Installation ID is not valid") }).fetchImpl), DEVICE, MSG);
+    expect(installation).toMatchObject({ invalid: true, reason: "bad_token" });
+  });
+
+  it("the sentence kept next to a phone never carries a token: long token-like runs are cut out and it is short", () => {
+    const long = "x".repeat(200);
+    const out = safeDetail(`The registration token ${long} is fine ${"y ".repeat(200)}`);
+    expect(out).not.toContain("xxxx");
+    expect(out.length).toBeLessThanOrEqual(160);
+  });
+
   it("503 and 500 are tried again later; 429 (quota) too", async () => {
     for (const [status, word, reason] of [[503, "UNAVAILABLE", "unavailable"], [500, "INTERNAL", "unavailable"], [429, "RESOURCE_EXHAUSTED", "quota"]] as const) {
       resetFcmTokenCache();
       const r = await sendFcm(cfg(server({ send: errorBody(status, word) }).fetchImpl), DEVICE, MSG);
-      expect(r, String(status)).toEqual({ ok: false, invalid: false, retry: true, status, reason });
+      expect(r, String(status)).toMatchObject({ ok: false, invalid: false, retry: true, status, reason });
     }
   });
 

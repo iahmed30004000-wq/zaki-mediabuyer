@@ -129,6 +129,11 @@ const nextConfig = {
       { source: "/:path*", headers: SECURITY_HEADERS },
       // the models and pictures of the 3D office never change under the same name: the browser keeps them for a year (a phone's second visit costs no bytes). Uploaded pictures are not here (`/api/world/files`).
       { source: "/world/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // D194: pictures and fonts the pages use keep for a day in the browser and a week while it checks again (the manifest an hour): the phone's second visit asks for none of them. Built files (`/_next/static`) are immutable by Next itself.
+      { source: "/icons/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
+      { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
+      { source: "/fonts/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
+      { source: "/manifest.webmanifest", headers: [{ key: "Cache-Control", value: "public, max-age=3600" }] },
       ...POSTER_PRELOAD_RULES,
     ];
   },

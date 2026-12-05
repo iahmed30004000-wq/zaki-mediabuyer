@@ -59,6 +59,8 @@ const SENTENCE: Record<Extract<EnableResult, { ok: false }>["reason"], string> =
   failed: "ما قدرنا نفعّل الإشعارات — جرّب كمان مرة.",
 };
 const fail = (reason: Extract<EnableResult, { ok: false }>["reason"]): EnableResult => ({ ok: false, reason, sentence: SENTENCE[reason] });
+/** a failure with its own reason in the sentence */
+const failWith = (sentence: string): EnableResult => ({ ok: false, reason: "failed", sentence });
 
 interface Config {
   configured: boolean;
@@ -127,19 +129,24 @@ async function registerHere(ask: boolean, refreshOf?: string): Promise<EnableRes
       });
     });
     const ua = navigator.userAgent;
-    const r = await callJson<{ device?: { id: string } }>("/api/push/devices", { method: "POST", body: { token: fid, kind: "fcm_fid", platform: platformOf(ua), label: deviceLabel(ua), ...(refreshOf ? { refreshOf } : {}) } });
+    const uad = (navigator as Navigator & { userAgentData?: { platform?: string; mobile?: boolean } }).userAgentData;
+    const hints = { platform: uad?.platform, mobile: uad?.mobile, touchPoints: navigator.maxTouchPoints };
+    const r = await callJson<{ device?: { id: string } }>("/api/push/devices", { method: "POST", body: { token: fid, kind: "fcm_fid", platform: platformOf(ua, hints), label: deviceLabel(ua, hints), ...(refreshOf ? { refreshOf } : {}) } });
     // a renewal for a device that was removed (from here or from another phone) stays removed: forget it, do not bring it back
     if (refreshOf && r.status === 404) {
       write(ID_KEY, null);
       write(FID_KEY, null);
       return fail("failed");
     }
-    if (!r.ok || !r.data?.device) return fail("failed");
+    if (!r.ok || !r.data?.device) return failWith(r.status ? `ما انحفظ الجهاز عند الموقع (${r.status}${r.error ? `: ${r.error}` : ""})` : "ما انحفظ الجهاز عند الموقع — ما في نت؟");
     write(ID_KEY, r.data.device.id);
     write(FID_KEY, fid);
     return { ok: true, deviceId: r.data.device.id };
-  } catch {
-    return fail("failed");
+  } catch (e) {
+    // the real reason (Firebase's own error code, e.g. messaging/token-subscribe-failed), short — never «جرّب كمان مرة» alone
+    const err = e as { code?: unknown; message?: unknown } | null;
+    const why = typeof err?.code === "string" ? err.code : e instanceof Error ? e.message : "";
+    return why ? failWith(`ما قدرنا نفعّل الإشعارات (${why.slice(0, 90)})`) : fail("failed");
   }
 }
 

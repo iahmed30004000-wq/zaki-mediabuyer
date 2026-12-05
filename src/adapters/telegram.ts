@@ -3,6 +3,8 @@
  * the allowed chat ids. The token is part of Telegram's URL by design, so this module never logs a URL or an error
  * body that could carry it. «اوقف» from Telegram arrives in Phase 2; money is NEVER approved from here.
  */
+import { scrubDescription } from "@/core/telegram-errors";
+
 export interface TelegramOptions {
   token: string;
   chatId: string;
@@ -31,15 +33,38 @@ export function splitMessage(text: string, max = 4000): string[] {
   return parts;
 }
 
+/** A failed call: the message says only the status (as before); the fields carry Telegram's own words, scrubbed of the key, for the screen that explains why a message did not go. */
+export class TelegramError extends Error {
+  constructor(
+    public status: number,
+    public description?: string,
+    public retryAfter?: number,
+  ) {
+    super(status ? `Telegram answered ${status}` : `Telegram unreachable${description ? ` (${description})` : ""}`);
+  }
+}
+
 export async function sendTelegram(o: TelegramOptions, text: string): Promise<void> {
   for (const part of splitMessage(text)) {
-    const res = await (o.fetch ?? fetch)(`https://api.telegram.org/bot${o.token}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: o.chatId, ...(o.threadId !== undefined ? { message_thread_id: o.threadId } : {}), text: part, disable_web_page_preview: true }),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!res.ok) throw new Error(`Telegram answered ${res.status}`);
+    let res: Response;
+    try {
+      res = await (o.fetch ?? fetch)(`https://api.telegram.org/bot${o.token}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: o.chatId, ...(o.threadId !== undefined ? { message_thread_id: o.threadId } : {}), text: part, disable_web_page_preview: true }),
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch (e) {
+      // never reached Telegram (DNS, refused, timed out): the name of the failure is the reason; the address (which holds the key) is not in it
+      const err = e as { name?: string; cause?: { code?: string } } | null;
+      throw new TelegramError(0, err?.cause?.code ?? err?.name ?? "network");
+    }
+    if (!res.ok) {
+      const j = (await res.json().catch(() => null)) as { description?: unknown; parameters?: { retry_after?: unknown } } | null;
+      const description = typeof j?.description === "string" ? scrubDescription(j.description, [o.token]) : undefined;
+      const wait = typeof j?.parameters?.retry_after === "number" ? j.parameters.retry_after : undefined;
+      throw new TelegramError(res.status, description, wait);
+    }
   }
 }
 

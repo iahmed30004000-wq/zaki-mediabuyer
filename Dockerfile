@@ -42,5 +42,6 @@ USER mb
 EXPOSE 3140
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD node -e "require('http').get('http://localhost:3140/api/health',r=>process.exit(r.statusCode<400?0:1)).on('error',()=>process.exit(1))"
+# keepAliveTimeout 65 s: the proxy in front keeps its connections to the site open longer than Node's default 5 s, and a connection Node had just closed was the «502 Bad Gateway» out of nowhere
 # additive, idempotent migrations at start (DATABASE_URL from the environment, never baked in), then serve
-CMD ["sh", "-c", "npx prisma migrate deploy && exec npx next start -p 3140"]
+CMD ["sh", "-c", "npx prisma migrate deploy && exec npx next start -p 3140 --keepAliveTimeout 65000"]

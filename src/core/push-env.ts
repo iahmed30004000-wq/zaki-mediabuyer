@@ -39,14 +39,23 @@ export function pushState(f: PushFacts): PushState {
 }
 
 /** «أندرويد · Chrome» — a name for the device list, made from the browser's own string (no identifier, nothing about the person). */
-export function deviceLabel(ua: string): string {
-  const os = /Android/i.test(ua) ? "أندرويد" : isIos(ua) ? "آيفون" : /Windows/i.test(ua) ? "ويندوز" : /Mac OS|Macintosh/i.test(ua) ? "ماك" : /Linux/i.test(ua) ? "لينكس" : "جهاز";
+/** What the browser says beyond the user-agent text: a phone in «desktop site» mode sends a Linux desktop UA, but still has a touch screen and says its platform. */
+export interface UaHints {
+  platform?: string | undefined;
+  mobile?: boolean | undefined;
+  touchPoints?: number | undefined;
+}
+
+const androidByHints = (ua: string, h?: UaHints): boolean => !/Android/i.test(ua) && /Linux|X11/i.test(ua) && (h?.platform === "Android" || h?.mobile === true || ((h?.touchPoints ?? 0) > 1 && !/CrOS/i.test(ua)));
+
+export function deviceLabel(ua: string, h?: UaHints): string {
+  const os = /Android/i.test(ua) || androidByHints(ua, h) ? "أندرويد" : isIos(ua) ? "آيفون" : /Windows/i.test(ua) ? "ويندوز" : /Mac OS|Macintosh/i.test(ua) ? "ماك" : /Linux/i.test(ua) ? "لينكس" : "جهاز";
   const browser = /Edg\//i.test(ua) ? "Edge" : /OPR\/|Opera/i.test(ua) ? "Opera" : /Firefox\//i.test(ua) ? "Firefox" : /Chrome\/|CriOS/i.test(ua) ? "Chrome" : /Safari\//i.test(ua) ? "Safari" : "متصفح";
   return `${os} · ${browser}`;
 }
 
-export function platformOf(ua: string): "android" | "ios" | "desktop" {
-  return /Android/i.test(ua) ? "android" : isIos(ua) ? "ios" : "desktop";
+export function platformOf(ua: string, h?: UaHints): "android" | "ios" | "desktop" {
+  return /Android/i.test(ua) || androidByHints(ua, h) ? "android" : isIos(ua) ? "ios" : "desktop";
 }
 
 /** The three steps for an iPhone (the same ones as the mock-up), in the owner's words. */

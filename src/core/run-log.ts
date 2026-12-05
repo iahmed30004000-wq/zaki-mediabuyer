@@ -51,7 +51,7 @@ export interface PlanArgs {
   actorKey: string | null;
   /** the site writes (a claim, an answer, the owner's buttons): it may write any status, and it may reopen a run that has ended */
   site?: boolean;
-  /** with `site`: why the run ended (cancelled · owner_skipped · missed · lost · error) */
+  /** with `site`: why the run ended (cancelled · owner_closed · owner_skipped · missed · lost · error) */
   endReason?: string;
   /**
    * The job's own schedule: a NEW run that says no `scheduled_for` (and is not a manual one) is tied to the slot it answers — the nearest one from
@@ -103,7 +103,7 @@ const REMOVED_NOTE = "خطوة انشالت";
 export function planRun(a: PlanArgs): RunPlan | RunRefusal {
   const { existing, input, now } = a;
   const at = now.toISOString();
-  const cancelled = existing?.endReason === "cancelled";
+  const cancelled = existing?.endReason === "cancelled" || existing?.endReason === "owner_closed";
 
   if (input.status !== undefined && !a.site) {
     const mv = agentMove(existing?.status, input.status, { cancelled });
@@ -160,7 +160,7 @@ export function planRun(a: PlanArgs): RunPlan | RunRefusal {
       nodeStates,
     },
     closeRequests: endedNow && requested !== undefined,
-    stop: cancelled || (!!a.site && a.endReason === "cancelled"),
+    stop: cancelled || (!!a.site && (a.endReason === "cancelled" || a.endReason === "owner_closed")),
   };
 }
 

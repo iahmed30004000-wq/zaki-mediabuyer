@@ -40,6 +40,7 @@ import type { WorldDeskView, WorldSystemView } from "@/core/world";
 import { mapShared, PHOSPHOR_OF, systemIcon } from "@/lego/adapter-shared";
 import { AxFx, AxIcon, axOf, FX, ICA, motionOf } from "@/lego/motion";
 import { LegoCharPicker, LegoLogoPicker, LegoPickSheet, LegoSheet, LegoToastHost, useLegoToast } from "@/lego/sheets";
+import { followsSiteLink } from "@/lego/sheets/sheet";
 import { CHAR_PRESETS, charTiles, logoErrorSentence, logoFileProblem, logoPlan, ownPicture, pickErrorSentence } from "@/lego/sheets/pick-helpers";
 import { createSheetHistory, DRAG_CLOSE_PX, dragCloses, dragOffset, dragStarts, trapTarget, type HistoryEnv } from "@/lego/sheets/sheet-logic";
 import { toastMs } from "@/lego/sheets/toast";
@@ -175,6 +176,10 @@ describe("parity P3-4 · the sheet's behaviour (pure parts)", () => {
         entry = false;
         log.push("back");
       },
+      release: () => {
+        entry = false;
+        log.push("release");
+      },
       later: (fn) => void later.push(fn),
     };
     return { env, log, flush: () => later.splice(0).forEach((f) => f()), popped: () => void (entry = false) };
@@ -187,6 +192,38 @@ describe("parity P3-4 · the sheet's behaviour (pure parts)", () => {
     hs.closed();
     t.flush();
     expect(t.log).toEqual(["push", "back"]);
+  });
+  it("history: a link followed inside the sheet keeps the entry (released, never gone back over), so the page can change", () => {
+    const t = fakeEnv();
+    const hs = createSheetHistory(t.env);
+    hs.opened();
+    hs.leave();
+    hs.closed();
+    t.flush();
+    expect(t.log).toEqual(["push", "release"]);
+  });
+  it("history: after a followed link the next sheet closes the normal way again", () => {
+    const t = fakeEnv();
+    const hs = createSheetHistory(t.env);
+    hs.opened();
+    hs.leave();
+    hs.closed();
+    t.flush();
+    hs.opened();
+    hs.closed();
+    t.flush();
+    expect(t.log).toEqual(["push", "release", "push", "back"]);
+  });
+  it("followsSiteLink: a plain tap on a link of the site, in this tab, is a navigation; a button, an outside link, a new tab and a modified click are not", () => {
+    const origin = "https://site.test";
+    const a = (href: string, extra: Record<string, unknown> = {}) => ({ href, target: "", hasAttribute: () => false, ...extra });
+    const click = (anchor: unknown, over: Record<string, unknown> = {}) => ({ target: { closest: () => anchor }, button: 0, ...over });
+    expect(followsSiteLink(click(a("https://site.test/settings")), origin)).toBe(true);
+    expect(followsSiteLink(click(a("https://other.test/x")), origin)).toBe(false);
+    expect(followsSiteLink(click(a("https://site.test/x", { target: "_blank" })), origin)).toBe(false);
+    expect(followsSiteLink(click(null), origin)).toBe(false);
+    expect(followsSiteLink(click(a("https://site.test/x"), { ctrlKey: true }), origin)).toBe(false);
+    expect(followsSiteLink(click(a("https://site.test/x"), { defaultPrevented: true }), origin)).toBe(false);
   });
   it("history: the phone's Back already popped the entry, so the close does not go back again", () => {
     const t = fakeEnv();

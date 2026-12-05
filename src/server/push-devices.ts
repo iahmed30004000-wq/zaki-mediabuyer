@@ -33,15 +33,18 @@ export interface DeviceView {
   createdAt: string;
   /** when FCM last refused it (a device that is refused for good is revoked and does not show) */
   failedAt: string | null;
+  /** why the last push to it failed (FCM's sentence, short, never the token); null while it works */
+  lastError: string | null;
 }
 
-const view = (d: { id: string; label: string | null; platform: string | null; lastSeenAt: Date | null; createdAt: Date; failedAt: Date | null }): DeviceView => ({
+const view = (d: { id: string; label: string | null; platform: string | null; lastSeenAt: Date | null; createdAt: Date; failedAt: Date | null; lastError: string | null }): DeviceView => ({
   id: d.id,
   label: d.label ?? "جهاز",
   platform: d.platform,
   lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
   createdAt: d.createdAt.toISOString(),
   failedAt: d.failedAt?.toISOString() ?? null,
+  lastError: d.lastError ?? null,
 });
 
 /**
@@ -52,7 +55,7 @@ const view = (d: { id: string; label: string | null; platform: string | null; la
 export async function registerDevice(userId: string, input: DeviceInputT, now = new Date()): Promise<{ device: DeviceView; created: boolean }> {
   const found = await db.pushDevice.findUnique({ where: { token: input.token } });
   if (input.refreshOf) return { device: await renewDevice(userId, input, found, now), created: false };
-  const data = { userId, kind: input.kind, platform: input.platform ?? found?.platform ?? null, label: input.label ?? found?.label ?? "جهاز", lastSeenAt: now, revokedAt: null, failedAt: null };
+  const data = { userId, kind: input.kind, platform: input.platform ?? found?.platform ?? null, label: input.label ?? found?.label ?? "جهاز", lastSeenAt: now, revokedAt: null, failedAt: null, lastError: null };
   const row = found ? await db.pushDevice.update({ where: { id: found.id }, data }) : await db.pushDevice.create({ data: { token: input.token, ...data } });
   // the name and the kind, never the token (the log redacts a key that says «token» anyway)
   if (!found || found.revokedAt || found.userId !== userId) await audit({ type: "user", id: userId }, "push.device_register", { type: "push_device", id: row.id }, { after: { platform: row.platform, kind: row.kind } });
@@ -91,10 +94,23 @@ export async function removeDeviceByToken(userId: string, token: string, now = n
   return r.count;
 }
 
-/** A device FCM refused for good: it stops being pushed to. */
-export async function markDeviceInvalid(id: string, now = new Date()): Promise<void> {
-  await db.pushDevice.updateMany({ where: { id }, data: { revokedAt: now, failedAt: now } });
+/** A device FCM refused for good: it stops being pushed to. The reason stays on the row (a revoked phone is not listed, but the audit of what happened is not lost). */
+export async function markDeviceInvalid(id: string, now = new Date(), why?: string): Promise<void> {
+  await db.pushDevice.updateMany({ where: { id }, data: { revokedAt: now, failedAt: now, ...(why ? { lastError: why.slice(0, 200) } : {}) } });
 }
+
+/** A push to the device failed but the phone stays: the reason is kept next to it, so «أجهزتك» says why nothing arrives instead of «ما وصلت» alone. */
+export async function recordDeviceFailure(id: string, why: string, now = new Date()): Promise<void> {
+  await db.pushDevice.updateMany({ where: { id, revokedAt: null }, data: { failedAt: now, lastError: why.slice(0, 200) } });
+}
+
+/** A push reached the device: whatever was wrong is cleared. */
+export async function clearDeviceFailure(id: string): Promise<void> {
+  await db.pushDevice.updateMany({ where: { id, OR: [{ failedAt: { not: null } }, { lastError: { not: null } }] }, data: { failedAt: null, lastError: null } });
+}
+
+/** The sentence kept next to a phone: the word and FCM's own short sentence. */
+export const failureSentence = (r: { reason: string; status: number; detail?: string | undefined }): string => `${r.reason}${r.status ? ` (${r.status})` : ""}${r.detail ? `: ${r.detail}` : ""}`;
 
 export interface ActiveDevice {
   id: string;
