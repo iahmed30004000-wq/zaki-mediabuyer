@@ -21,3 +21,5 @@ html.dark .lego .shl-bdg.shl-bdg,html[data-theme="dark"] .lego .shl-bdg.shl-bdg{
 .lego .pc.off{opacity:1;background:color-mix(in srgb,var(--f) 24%,var(--paper));color:var(--ink);box-shadow:0 4px 0 color-mix(in srgb,var(--fd) 32%,var(--paper))}
 .lego .pc.off .pc-ic{background:color-mix(in srgb,var(--f) 24%,transparent)}
 .lego .chain.snapd>.pc.off:not(:last-child)::after{background:color-mix(in srgb,var(--f) 24%,var(--paper));box-shadow:0 4px 0 color-mix(in srgb,var(--fd) 32%,var(--paper))}
+/* D209 · أ: a word of a step that is still empty is red — the chip stays white (like every chip), the ring is the red of «خطر»; the text is the dark red (#B3181B on white = 7:1, the mockup's red is 4:1) */
+.lego .chip.empty{color:#B3181B;box-shadow:0 0 0 2px var(--bad),0 2px 0 rgba(0,0,0,.14)}

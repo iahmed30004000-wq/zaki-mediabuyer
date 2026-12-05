@@ -110,6 +110,7 @@ function TaskCard({ t, x, data, canControl, owner }: { t: Task; x: CardExtra; da
       <Mini ps={t.p} T={data.T} cur={cur} o={{ just: on ? fx.just : [], zap: on ? x.zap : null }} />
       <div className="tc-f">
         <span className={pill.cls}>{pill.text}</span>
+        {x.gaps ? <span className="pill s-wait">ناقص {x.gaps}</span> : null}
         {canControl && on && lv.s !== "run" && lv.s !== "wait" ? (
           <button type="button" className="mini" disabled={busy} onClick={go}>
             <Icon n="play" />
