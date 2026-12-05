@@ -70,7 +70,7 @@ export async function loadCompare(opts: { now?: Date; period?: { p?: string | nu
     opts.series === false ? Promise.resolve({}) : loadSeriesMany(HOME_METRICS, { now, ...(opts.market ? { market: opts.market } : {}) }).catch(() => ({})),
   ]);
   const read = await loadSourceFacts({ now, products: numbers.products });
-  const facts = { ...read, ...(numbers.missingRates?.length ? { fxMissing: numbers.missingRates } : {}), ...(numbers.spendGapDays?.length ? { spendGap: numbers.spendGapDays } : {}) };
+  const facts = { ...read, ...(numbers.missingRates?.length ? { fxMissing: numbers.missingRates } : {}), ...(numbers.spendGapDays?.length ? { spendGap: numbers.spendGapDays } : {}), ...(numbers.prevSpendGapDays?.length ? { prevSpendGap: numbers.prevSpendGapDays } : {}) };
   const window = { days: range.days, toDay: range.to };
   const lines = series as Partial<Record<MetricKey, (number | null)[]>>;
   const tiles = homeTiles(numbers.totals.current, numbers.totals.prev, facts, window, lines);

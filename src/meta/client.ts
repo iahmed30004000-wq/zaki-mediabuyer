@@ -85,10 +85,10 @@ export class MetaClient {
     return this.lastUsage;
   }
 
-  private async request<T>(url: string, init?: { method: "POST"; body: URLSearchParams; retry?: boolean }): Promise<T> {
+  private async request<T>(url: string, init?: { method: "POST"; body: URLSearchParams; retry?: boolean }, retries?: number): Promise<T> {
     if (this.lastUsage >= 90) throw new UsageTooHigh(`Meta usage at ${this.lastUsage}% — stopped until it drops`);
     if (this.lastUsage >= 75) await this.sleep(5_000);
-    const max = init?.retry === false ? 0 : (this.o.maxRetries ?? 4);
+    const max = init?.retry === false ? 0 : (retries ?? this.o.maxRetries ?? 4);
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
@@ -115,10 +115,10 @@ export class MetaClient {
   }
 
   /** GET one object or one page. `params` values that are arrays/objects are JSON-encoded (Graph API style). */
-  get<T>(path: string, params: Record<string, unknown> = {}): Promise<T> {
+  get<T>(path: string, params: Record<string, unknown> = {}, retries?: number): Promise<T> {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v !== undefined) q.set(k, typeof v === "string" ? v : JSON.stringify(v));
-    return this.request<T>(`${this.base}/${path.replace(/^\//, "")}${q.size ? `?${q}` : ""}`);
+    return this.request<T>(`${this.base}/${path.replace(/^\//, "")}${q.size ? `?${q}` : ""}`, undefined, retries);
   }
 
   /**
@@ -133,9 +133,9 @@ export class MetaClient {
   }
 
   /** Every item of a list, following `paging.next`. */
-  async all<T>(path: string, params: Record<string, unknown> = {}): Promise<T[]> {
+  async all<T>(path: string, params: Record<string, unknown> = {}, retries?: number): Promise<T[]> {
     const out: T[] = [];
-    let page = await this.get<{ data: T[]; paging?: { next?: string } }>(path, { limit: 200, ...params });
+    let page = await this.get<{ data: T[]; paging?: { next?: string } }>(path, { limit: 200, ...params }, retries);
     for (;;) {
       out.push(...(page.data ?? []));
       const next = page.paging?.next;
@@ -143,7 +143,7 @@ export class MetaClient {
       const u = new URL(next);
       if (u.hostname !== "graph.facebook.com") throw new Error("refusing a paging link outside graph.facebook.com");
       u.searchParams.delete("access_token");
-      page = await this.request(u.toString());
+      page = await this.request(u.toString(), undefined, retries);
     }
   }
 }

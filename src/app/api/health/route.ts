@@ -12,6 +12,7 @@ import { loadSourceFacts } from "@/lib/source-facts";
 import { runtimeProblems } from "@/core/runtime-watch";
 import { lastRuntimeSample } from "@/server/runtime-watch";
 import { loadOneTime } from "@/server/one-time";
+import { loadSpendCheck } from "@/server/spend-check";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,8 @@ export async function GET() {
     })(),
     // D200: the worker's one-time tasks (did they run, fail or wait) and the campaigns the last pull could not link to a product
     oneTime: await loadOneTime().catch(() => null),
+    // D202: the daily spend the site holds against Meta's own total of the day (last 14 days), and the days each account was really pulled for
+    spendCheck: await loadSpendCheck().catch(() => null),
     at: new Date().toISOString(),
   };
   return NextResponse.json(body, { status });
