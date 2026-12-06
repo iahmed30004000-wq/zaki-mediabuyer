@@ -125,6 +125,9 @@ self.addEventListener("push", (e) => {
     tag: typeof n.tag === "string" && n.tag ? n.tag : undefined,
     requireInteraction: n.requireInteraction === true,
     silent: n.silent === true,
+    // D226: the red ring's vibration (numbers only, a few of them) and that a repeat rings again over the one still on the screen
+    vibrate: Array.isArray(n.vibrate) ? n.vibrate.filter((x) => typeof x === "number" && x >= 0 && x <= 5000).slice(0, 20) : undefined,
+    renotify: n.renotify === true && typeof n.tag === "string" && n.tag !== "",
     dir: "rtl",
     lang: "ar",
     data: { href: placeOf(d.href), id: typeof d.id === "string" ? d.id : "", kind: typeof d.kind === "string" ? d.kind : "" },
@@ -135,6 +138,8 @@ self.addEventListener("push", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const data = e.notification.data || {};
+  // D226: opening it is what stops a red ring from ringing again — the notice is marked read (the person's own, through their session)
+  if (data.id) e.waitUntil(fetch("/api/notifications/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: [data.id] }), credentials: "same-origin" }).catch(() => undefined));
   const target = new URL(placeOf(data.href), self.location.origin).href;
   e.waitUntil(
     (async () => {

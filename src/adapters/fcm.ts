@@ -50,6 +50,10 @@ export interface PushMessage {
   kind: string;
   /** a sound and a notification that stays on the screen */
   ring: boolean;
+  /** D226: how a red ring sounds (the owner's setting `notify.ring`): the vibration, the tone, and that a repeat rings again over the one already on the screen */
+  ringing?: { vibrate: number[]; renotify: boolean; silent: boolean; tone: string };
+  /** D226: which repeat this is (0 = the first ring) */
+  repeat?: number;
   /** the site's origin (https://…): the icon and, over https, the link FCM opens */
   origin: string;
 }
@@ -166,13 +170,15 @@ export function buildMessage(device: FcmDevice, m: PushMessage): { message: Reco
       ...target,
       notification: { title: m.title, body: m.body },
       // every value is a string (the API refuses anything else)
-      data: { href: m.href, id: m.id, kind: m.kind },
+      data: { href: m.href, id: m.id, kind: m.kind, ...(m.ring && m.ringing ? { tone: m.ringing.tone, repeat: String(m.repeat ?? 0) } : {}) },
       webpush: {
         headers: { Urgency: m.ring ? "high" : "normal", TTL: "86400" },
         notification: {
           tag: `${m.kind}:${m.id}`,
           requireInteraction: m.ring,
-          silent: !m.ring,
+          silent: !m.ring || (m.ringing?.silent ?? false),
+          // D226: a red one stays, vibrates the owner's way and, repeated, rings again over itself (same tag)
+          ...(m.ring && m.ringing ? { vibrate: m.ringing.vibrate, renotify: m.ringing.renotify } : {}),
           dir: "rtl",
           lang: "ar",
           icon: `${m.origin.replace(/\/+$/, "")}/icons/icon-192.png`,

@@ -9,6 +9,7 @@ import type { OwnerRates } from "@/core/currency";
 import { DEFAULT_REJECTION_RULES } from "@/core/rejection";
 import { emptyUi, type UiConfig } from "@/core/customize";
 import type { ProductConflict } from "@/core/markets";
+import { DEFAULT_RING, type RingSettings } from "@/core/ring";
 import { DEFAULT_MODE, type NightPermission, type OwnerMode } from "@/core/mode";
 import { DEFAULT_RULES, type CampaignRules } from "@/core/rules-v2";
 import { emptyBook, type TopicBook } from "@/core/telegram-topics";
@@ -79,6 +80,8 @@ export const DEFAULT_SETTINGS = {
   "campaign.rules": DEFAULT_RULES as CampaignRules,
   /** T9 · D168 — the Telegram topics register: each group's number and each topic's number, written by the owner from «الإعدادات ← الإشعارات». Empty until he writes it: nothing of it is in the code */
   "telegram.topics": emptyBook() as TopicBook,
+  /** D226 — the red ring that repeats until it is opened: minutes between rings, how many more times, the tone and the vibration (src/core/ring.ts) */
+  "notify.ring": DEFAULT_RING as RingSettings,
   /** who gets which alert: a person's key → the Telegram chat id to reach them on (the owner's is TELEGRAM_OWNER_CHAT_ID) */
   "notify.contacts": {} as Record<string, string>,
   /** v3 · D — the least a video must spend (USD, over its last 7 days) before it is ranked as a winner. null until the owner types it: then twice the cost he aims for per order */
