@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { APP_NAME } from "@/lib/brand";
+import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
 import { themeColorOf } from "@/lib/themes/palettes";
 
 /** Installable on the phone (spec 18.5): opens straight on «المكتب», in the «وُضوح» colours, right to left. */
@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: APP_NAME,
     short_name: APP_NAME,
-    description: "مرجع مهام كل الوكلاء، وإعلانات ميتا على حقيقة الطلبات: الأمان تلقائي، والصرف بموافقتك.",
+    description: `${APP_TAGLINE} — مرجع مهام كل الوكلاء، وإعلانات ميتا على حقيقة الطلبات: الأمان تلقائي، والصرف بموافقتك.`,
     start_url: "/office",
     scope: "/",
     display: "standalone",
