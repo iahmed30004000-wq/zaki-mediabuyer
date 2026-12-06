@@ -18,8 +18,11 @@ import { encodeGap } from "@/core/truth-money";
 import { productFromNames } from "@/core/naming";
 import { loadProductMarkets, loadRates, objectCurrencies, spendConverter } from "@/server/money";
 import { setSetting } from "@/server/settings";
+import { forget } from "@/server/memo";
 import { loadLinkBook } from "@/server/market-links";
 import { placeOrder } from "@/core/market-link";
+import { marketFromOms, type MarketBook } from "@/core/product-market";
+import { loadPlaces } from "@/server/places";
 import { courierFields, readCatalogue, readOrders, safeAttributedOrder, type OmsOptions, type OmsOrder, type OmsProduct } from "@/adapters/oms";
 
 export function omsOptions(fetchImpl?: typeof fetch): OmsOptions | null {
@@ -36,7 +39,7 @@ export function omsOptions(fetchImpl?: typeof fetch): OmsOptions | null {
  * v6 · P11: the table is dollars. `unit_cost_usd` is dollars by its name; the prices and the fees are in the product's own
  * currency, so they are converted at the owner's rates — and with no rate they are NOT written (`missing` names the currency).
  */
-export function economicsFromOms(p: OmsProduct, rates: RateTable = rateTable({})) {
+export function economicsFromOms(p: OmsProduct, rates: RateTable = rateTable({}), market?: string | null) {
   const update: { name: string; price?: string; unitCost?: string; deliveryFee?: string; returnFee?: string; codFeePct?: string; stockDays?: number | null } = { name: p.name };
   const currency = p.currency ?? BASE_CURRENCY;
   const missing = new Set<string>();
@@ -56,11 +59,19 @@ export function economicsFromOms(p: OmsProduct, rates: RateTable = rateTable({})
   if (p.unit_cost_usd != null) update.unitCost = p.unit_cost_usd;
   if (p.cod_fee_pct != null) update.codFeePct = p.cod_fee_pct;
   if (p.stock_days !== undefined) update.stockDays = p.stock_days === null ? null : Math.round(p.stock_days);
-  const create = { productCode: p.code, market: "SY", confirmCost: 0.3, price: "0", unitCost: "0", deliveryFee: "0", returnFee: "0", codFeePct: "0", stockDays: null as number | null, ...update };
+  const create = { productCode: p.code, market: market ?? OLD_DEFAULT_MARKET, confirmCost: 0.3, price: "0", unitCost: "0", deliveryFee: "0", returnFee: "0", codFeePct: "0", stockDays: null as number | null, ...update };
   return { create, update, missing: [...missing] };
 }
 
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 600);
+
+/** D225: the products whose market the owner set by hand have an audit row (`/api/products` writes one at every save); the OMS never moves those. */
+async function ownerTyped(codes: string[]): Promise<Set<string>> {
+  if (!codes.length) return new Set();
+  // when the audit cannot be read nothing is known about the owner's hand: every product counts as his and none is moved
+  const rows = await (async () => db.auditLog.findMany({ where: { targetType: "product", targetId: { in: codes } }, select: { targetId: true } }))().catch(() => null);
+  return rows ? new Set(rows.map((r) => r.targetId ?? "")) : new Set(codes);
+}
 
 /** The catalogue half of a pull: every product with a single meaning is written, whatever happens to the orders afterwards. */
 async function pullProducts(o: OmsOptions) {
@@ -71,20 +82,30 @@ async function pullProducts(o: OmsOptions) {
   const refused = new Set(clashes.map((c) => c.code));
   const noRate = new Set<string>();
   let cleared = false;
+  // D225: the market a product is sold in comes from the OMS (the products door sends the currency of the prices and not the store's id — the contract has no such field — so that is what places it; `marketFromOms` also reads a store id the day the contract carries one) read through the site's book of countries and stores
+  const places: MarketBook | null = await loadPlaces().catch(() => null);
+  const typed = await ownerTyped(catalogue.map((p) => p.code));
+  const placed = new Map<string, string>();
+  let marketsChanged = 0;
   for (const p of catalogue) {
     if (refused.has(p.code)) continue;
-    const { create, update, missing } = economicsFromOms(p, rates);
+    const found = places ? marketFromOms({ currency: p.currency }, places) : null;
+    const { create, update, missing } = economicsFromOms(p, rates, found?.market);
     missing.forEach((c) => noRate.add(c));
     // the mark follows the pull: set while a price or a fee cannot be turned into dollars (whatever the row holds is then not read), cleared once it can
     const moneyMissing = missing.length ? missing.join(",") : null;
-    const old = await db.productEconomics.findUnique({ where: { productCode: p.code }, select: { moneyMissing: true } });
+    const old = await db.productEconomics.findUnique({ where: { productCode: p.code }, select: { moneyMissing: true, market: true } });
     if (old?.moneyMissing && !moneyMissing) cleared = true;
-    await db.productEconomics.upsert({ where: { productCode: p.code }, create: { ...create, moneyMissing }, update: { ...update, moneyMissing } });
+    // a market the OMS made known corrects the row — also one sitting on the old default — unless the owner wrote it
+    const fix = found && old && old.market !== found.market && !typed.has(p.code) ? { market: found.market } : {};
+    if (found && !typed.has(p.code)) placed.set(p.code, found.market);
+    if (fix.market) marketsChanged++;
+    await db.productEconomics.upsert({ where: { productCode: p.code }, create: { ...create, moneyMissing }, update: { ...update, ...fix, moneyMissing } });
     for (const alias of p.aliases ?? []) {
       await db.productAlias.upsert({ where: { productCode_alias: { productCode: p.code, alias } }, create: { productCode: p.code, alias }, update: {} });
     }
   }
-  return { catalogue, clashes, costsRefused, cleared, missingRates: [...noRate].sort() };
+  return { catalogue, clashes, costsRefused, cleared, missingRates: [...noRate].sort(), placed, marketsChanged };
 }
 
 /** The orders half of a pull. */
@@ -138,7 +159,12 @@ export async function syncOms(o: OmsOptions, since: Date) {
     ordersError = reasonOf(e);
   }
   const codes = [...new Set(products?.catalogue.map((p) => p.code) ?? [])];
-  if (codes.length) await placeDefaultMarkets(codes);
+  // D225: a product the OMS placed is not placed again by its orders; the campaigns that were waiting for the right market link now, not at the next Meta pull
+  if (codes.length) await placeDefaultMarkets(codes.filter((c) => !products?.placed.has(c)));
+  if (products?.marketsChanged) {
+    forget("numbers:");
+    await import("@/jobs/meta-sync").then((m) => m.relinkProducts()).catch(() => undefined);
+  }
   const conflicts = await recordConflicts(products?.clashes ?? [], [...new Set([...codes, ...(pulled?.codes ?? [])])]);
   // a product's money became readable: the days that were waiting for it are worked out again
   if (products?.cleared) await rebuildTruth();
