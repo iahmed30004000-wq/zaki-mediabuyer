@@ -91,6 +91,8 @@ describe("the side bar (from 900 px)", () => {
   it("the settings link is only for roles that may open them; the mark and the name are on top", () => {
     expect(shell({ settings: false })(h(LegoSidebar))).not.toContain("الإعدادات");
     expect(shell()(h(LegoSidebar))).toContain("Zaki Task");
+    expect(shell()(h(LegoSidebar))).toContain("<small>مدير المهمات</small>");
+    expect(shell()(h(LegoSidebar))).not.toContain("الإعلانات والتشغيل");
     expect(shell()(h(LegoSidebar))).toContain("/brand/zaki-task-logo.webp");
   });
 });

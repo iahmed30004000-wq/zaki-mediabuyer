@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/font/google", () => ({ Changa: () => ({ variable: "" }), Cairo: () => ({ variable: "" }), IBM_Plex_Sans_Arabic: () => ({ variable: "" }), IBM_Plex_Sans: () => ({ variable: "" }) }));
 import manifest from "@/app/manifest";
 import { metadata } from "@/app/layout";
-import { APP_LOGO, APP_NAME } from "@/lib/brand";
+import { APP_LOGO, APP_NAME, APP_TAGLINE } from "@/lib/brand";
 import { AR } from "@/lib/i18n/dict";
 
 const pub = (p: string) => path.resolve(__dirname, "..", "public", p.replace(/^\//, ""));
@@ -23,6 +23,10 @@ describe("the name", () => {
     expect(metadata.title).toEqual({ default: "Zaki Task", template: "%s · Zaki Task" });
     expect(metadata.applicationName).toBe("Zaki Task");
     expect(AR["app.name"]).toBe("Zaki Task");
+  });
+  it("the line under the name is one constant («مدير المهمات»): the sidebar and the manifest's description use it", () => {
+    expect(APP_TAGLINE).toBe("مدير المهمات");
+    expect(manifest().description).toContain(APP_TAGLINE);
   });
   it("leaves the start address and the scope alone", () => {
     const m = manifest();

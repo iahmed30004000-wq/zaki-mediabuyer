@@ -2,7 +2,7 @@
 
 import { Fragment } from "react";
 import Link from "next/link";
-import { APP_LOGO, APP_NAME } from "@/lib/brand";
+import { APP_LOGO, APP_NAME, APP_TAGLINE } from "@/lib/brand";
 import { SETTINGS } from "@/lib/nav";
 import { Icon } from "../icon";
 import { useCurrentPlace, useMyPlaces, useShellData } from "./data";
@@ -89,7 +89,7 @@ export function LegoSidebar() {
         <img className="shl-mark" src={APP_LOGO} alt="" width={40} height={40} decoding="async" aria-hidden="true" />
         <div>
           <b>{APP_NAME}</b>
-          <small>الإعلانات والتشغيل</small>
+          <small>{APP_TAGLINE}</small>
         </div>
       </div>
       <nav aria-label="الأماكن" style={{ display: "contents" }}>
