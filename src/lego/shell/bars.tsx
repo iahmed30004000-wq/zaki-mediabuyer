@@ -2,6 +2,7 @@
 
 import { Fragment } from "react";
 import Link from "next/link";
+import { APP_LOGO, APP_NAME } from "@/lib/brand";
 import { SETTINGS } from "@/lib/nav";
 import { Icon } from "../icon";
 import { useCurrentPlace, useMyPlaces, useShellData } from "./data";
@@ -83,11 +84,11 @@ export function LegoSidebar() {
   return (
     <aside className="shl-side">
       <div className="shl-brand">
-        <span className="tic shl-mark" aria-hidden="true">
-          م
-        </span>
+        {/* D223: the logo of Zaki Task — a picture, a full square rounded here */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- a fixed local file with its size written (the image optimizer is off) */}
+        <img className="shl-mark" src={APP_LOGO} alt="" width={40} height={40} decoding="async" aria-hidden="true" />
         <div>
-          <b>الميديا باير</b>
+          <b>{APP_NAME}</b>
           <small>الإعلانات والتشغيل</small>
         </div>
       </div>

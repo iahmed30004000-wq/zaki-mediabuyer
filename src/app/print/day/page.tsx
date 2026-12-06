@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/brand";
 import { PrintButton } from "@/components/numbers/print-button";
 import { lineTime, type DayGroup } from "@/core/day";
 import { loadDay, readDay } from "@/lib/day-view";
@@ -43,7 +44,7 @@ export default async function PrintDayPage({ searchParams: searchParamsP }: { se
     <main style={{ colorScheme: "light" }} className="mx-auto min-h-dvh max-w-3xl space-y-5 bg-white p-5 text-black print:max-w-none print:p-0">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">الميديا باير — الإنجاز</h1>
+          <h1 className="text-xl font-bold">{APP_NAME} — الإنجاز</h1>
           <p className="text-sm text-neutral-600">{data.title} · انطبعت {at}{data.demo ? " · بيانات تجريبية" : ""}</p>
         </div>
         <PrintButton />

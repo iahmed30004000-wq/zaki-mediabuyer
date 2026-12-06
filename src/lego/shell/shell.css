@@ -62,7 +62,7 @@ html.dark .shl,html[data-theme="dark"] .shl{background:#0D0F17}
   .lego .shl-brand{display:flex;align-items:center;gap:10px;padding:0 6px 14px;margin-bottom:6px;border-bottom:2px solid var(--line)}
   .lego .shl-brand b{display:block;font-size:19px;font-weight:800;line-height:1.3}
   .lego .shl-brand small{display:block;color:var(--ink2);font-size:14px;font-weight:500;line-height:1.3}
-  .lego .shl-mark{width:40px;height:40px;flex:none;font-size:26px;font-weight:800;line-height:1;color:var(--flow)}
+  .lego .shl-mark{width:40px;height:40px;flex:none;border-radius:10px}
   .lego .shl-side .nv{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;padding:10px 14px;font-size:17px}
   .lego .shl-side .nv .i{font-size:24px}
   .lego .shl-side .nv .shl-bdg{position:static;margin-inline-start:auto;box-shadow:none}

@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/brand";
 import { PrintButton } from "@/components/numbers/print-button";
 import { GROUPS, STATS, formatStat, type NumbersSet } from "@/core/numbers";
 import { missingRateText } from "@/core/currency";
@@ -51,7 +52,7 @@ export default async function PrintNumbersPage({ searchParams: searchParamsP }: 
     <main style={{ colorScheme: "light" }} className="mx-auto min-h-dvh max-w-3xl space-y-5 bg-white p-5 text-black print:max-w-none print:p-0">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">الميديا باير — الأرقام</h1>
+          <h1 className="text-xl font-bold">{APP_NAME} — الأرقام</h1>
           <p className="text-sm text-neutral-600">{data.label} · انطبعت {at}{data.demo ? " · بيانات تجريبية" : ""}</p>
           <p className="text-sm font-semibold text-neutral-800">المصدر: {stamp}{data.market ? ` · ${marketLabel(data.market)}` : ""}</p>
           {data.missingRates.length ? <p className="text-sm font-semibold text-neutral-800">{missingRateText(data.missingRates)}</p> : null}

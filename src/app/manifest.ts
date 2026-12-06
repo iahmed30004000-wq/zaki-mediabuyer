@@ -1,12 +1,13 @@
 import type { MetadataRoute } from "next";
+import { APP_NAME } from "@/lib/brand";
 import { themeColorOf } from "@/lib/themes/palettes";
 
 /** Installable on the phone (spec 18.5): opens straight on «المكتب», in the «وُضوح» colours, right to left. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "الميديا باير · Zaki",
-    short_name: "الميديا باير",
-    description: "إعلانات ميتا على حقيقة الطلبات: الأمان تلقائي، والصرف بموافقتك.",
+    name: APP_NAME,
+    short_name: APP_NAME,
+    description: "مرجع مهام كل الوكلاء، وإعلانات ميتا على حقيقة الطلبات: الأمان تلقائي، والصرف بموافقتك.",
     start_url: "/office",
     scope: "/",
     display: "standalone",

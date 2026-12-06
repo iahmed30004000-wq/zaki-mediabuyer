@@ -260,12 +260,11 @@ describe("the readiness card, the report, the notification", () => {
   });
 });
 
-describe("the identity: the gold is the logo and the job number, nowhere else", () => {
-  it("both are written by value, in the navy and gold, with a night square on the dark page", () => {
+describe("the identity: the gold is the job number, nowhere else (the logo is a picture, D223)", () => {
+  it("the job number is written by value, in the navy and gold, with a night square on the dark page; the logo is the one picture", () => {
     const mark = render(h(BrandMark, {}));
-    expect(mark).toContain("#1B2A4A");
-    expect(mark).toContain("#F2B705");
-    expect(mark).toContain("#0B1220");
+    expect(mark).toContain('src="/brand/zaki-task-logo.webp"');
+    expect(mark).not.toContain("#");
     const job = render(h(JobNumber, { n: 7 }));
     expect(job).toContain("#1B2A4A");
     expect(job).toContain("#F2B705");
@@ -280,7 +279,7 @@ describe("the identity: the gold is the logo and the job number, nowhere else", 
     });
 
   it("no raw #RRGGBB outside the tokens file — except those two components and the contrast maths", () => {
-    const allowed = new Set(["src/lib/themes/palettes.ts", "src/lib/themes/contrast.ts", "src/components/ui/job-number.tsx", "src/components/ui/brand-mark.tsx", "src/core/world-map.ts"]);
+    const allowed = new Set(["src/lib/themes/palettes.ts", "src/lib/themes/contrast.ts", "src/components/ui/job-number.tsx", "src/core/world-map.ts"]);
     // the 3D world draws a scene (lights, a sky, a rug) on canvases and meshes: its colours are the mockup's, not the screens' tokens (D111)
     const world = "src/components/ui/world/";
     // …and src/lego is the owner-approved mockup ported as it is (D113): its colours are the mockup's too
@@ -291,7 +290,7 @@ describe("the identity: the gold is the logo and the job number, nowhere else", 
     expect(bad).toEqual([]);
   });
 
-  it("the gold token (accent-2) is used by no screen: only the two identity components write the gold", () => {
+  it("the gold token (accent-2) is used by no screen", () => {
     const bad = files(path.join(root, "src"))
       .map((f) => path.relative(root, f).split(path.sep).join("/"))
       .filter((rel) => !rel.startsWith("src/lib/themes/") && !rel.startsWith("src/lego/") && rel !== "src/components/dev/kit-showcase.tsx" /* the swatch of the token itself */ && /(?:bg|text|border|ring|fill|stroke|from|to|via)-accent-2/.test(readFileSync(path.join(root, rel), "utf8")));
