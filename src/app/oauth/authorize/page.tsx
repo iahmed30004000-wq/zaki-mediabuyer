@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
 import { MediaBuyerMark } from "@/components/logo";
+import { APP_NAME } from "@/lib/brand";
 import { can } from "@/core/roles";
 import { SCOPE_AR } from "@/core/token-scopes";
 import { currentCaller } from "@/server/auth";
@@ -16,7 +17,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-4 py-8">
       <div className="flex items-center gap-3">
         <MediaBuyerMark className="size-10" />
-        <p className="text-xl font-extrabold text-fg">الميديا باير</p>
+        <p className="text-xl font-extrabold text-fg">{APP_NAME}</p>
       </div>
       {children}
     </main>

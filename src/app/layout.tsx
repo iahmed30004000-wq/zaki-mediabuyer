@@ -6,6 +6,7 @@ import { Providers } from "./providers";
 import { PwaRegister } from "@/components/pwa-register";
 import { THEME_COOKIE, rootThemeAttributes, themeOf } from "@/lib/themes/registry";
 import { themeColorOf } from "@/lib/themes/palettes";
+import { APP_NAME } from "@/lib/brand";
 
 /** Two faces (docs/rebuild-v6/03-look.md §3). Changa (500 · 700 · 800): titles, numbers and clocks, a bold board like an airport's. */
 const changa = Changa({
@@ -27,11 +28,18 @@ const plex = IBM_Plex_Sans_Arabic({
 });
 
 export const metadata: Metadata = {
-  title: { default: "الميديا باير · Zaki", template: "%s · الميديا باير" },
+  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description: "مدير إعلانات ميتا للدفع عند الاستلام: الحقيقة من الـ OMS، الأمان تلقائي، والصرف بموافقتك.",
-  applicationName: "الميديا باير",
-  appleWebApp: { capable: true, title: "الميديا باير", statusBarStyle: "default" },
-  icons: { icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }], apple: [{ url: "/icons/apple-touch.png", sizes: "180x180" }] },
+  applicationName: APP_NAME,
+  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch.png", sizes: "180x180" }],
+  },
 };
 
 async function chosen() {

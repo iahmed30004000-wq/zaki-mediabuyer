@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * The number of a job on the map: a navy square with a gold number, the same in both themes (a night square on the dark one).
- * This and `BrandMark` are the only two places a colour is written by value (docs/rebuild-v6/03-look.md §2): the gold lives here and in the logo, nowhere else.
+ * This is the only place a colour is written by value (docs/rebuild-v6/03-look.md §2): the gold lives here; the logo (`BrandMark`) is a picture (D223).
  */
 export function JobNumber({ n, className }: { n: number | null; className?: string }) {
   return (

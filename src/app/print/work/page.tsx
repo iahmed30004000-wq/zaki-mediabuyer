@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/brand";
 import { PrintButton } from "@/components/numbers/print-button";
 import { DOMAIN_AR } from "@/core/jobs";
 import { loadJobs } from "@/lib/jobs-view";
@@ -16,7 +17,7 @@ export default async function PrintWorkPage() {
     <main style={{ colorScheme: "light" }} className="mx-auto min-h-dvh max-w-3xl space-y-5 bg-white p-5 text-black print:max-w-none print:p-0">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">الميديا باير — خريطة المهام المجدولة</h1>
+          <h1 className="text-xl font-bold">{APP_NAME} — خريطة المهام المجدولة</h1>
           <p className="text-sm text-neutral-600">
             انطبعت {at}
             {demo ? " · بيانات تجريبية" : ""}

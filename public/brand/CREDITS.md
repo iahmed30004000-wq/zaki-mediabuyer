@@ -4,7 +4,7 @@ The decoration (ornament masks, museum and photo backdrops) and the Reem Kufi fo
 
 | What | Origin / licence |
 |---|---|
-| Logo (`MediaBuyerMark`, a code component) and the app icons in `public/icons/` | The owner's own work. |
+| Logo (`public/brand/zaki-task-logo.webp`, the white dolphin as a check mark on purple) and the app icons in `public/icons/` + `public/favicon.ico`, cut from it by `scripts/make-icons.mjs` | The owner's own work (D223). |
 | Cairo (the one face; loaded with `next/font`) | Google Fonts, SIL Open Font License 1.1. |
 | IBM Plex (numerals and code, loaded with `next/font`) | IBM, SIL Open Font License 1.1. |
 
