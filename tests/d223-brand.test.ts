@@ -35,6 +35,18 @@ describe("the icons", () => {
     const meta = await sharp(pub(APP_LOGO)).metadata();
     expect([meta.format, meta.width, meta.height]).toEqual(["webp", 512, 512]);
   });
+  it("no thin light line around the rounded square at the corners: the diagonal from each corner is smooth (the outside of the rounded square is filled with the edge's own colour)", async () => {
+    const { data, info } = await sharp(pub(APP_LOGO)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const lum = (x: number, y: number) => {
+      const i = (y * info.width + x) * info.channels;
+      return data[i]! + data[i + 1]! + data[i + 2]!;
+    };
+    for (const [sx, sy, ox, oy] of [[1, 1, 0, 0], [-1, 1, 511, 0], [1, -1, 0, 511], [-1, -1, 511, 511]] as const) {
+      let worst = 0;
+      for (let i = 1; i < 70; i++) worst = Math.max(worst, Math.abs(lum(ox + sx * i, oy + sy * i) - lum(ox + sx * (i - 1), oy + sy * (i - 1))));
+      expect(worst, `corner ${ox},${oy}`).toBeLessThan(14);
+    }
+  });
   it("every icon the manifest and the head name exists, at the size it says", async () => {
     const m = manifest();
     for (const i of m.icons ?? []) {
