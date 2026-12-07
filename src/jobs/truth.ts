@@ -105,7 +105,32 @@ async function pullProducts(o: OmsOptions) {
       await db.productAlias.upsert({ where: { productCode_alias: { productCode: p.code, alias } }, create: { productCode: p.code, alias }, update: {} });
     }
   }
-  return { catalogue, clashes, costsRefused, cleared, missingRates: [...noRate].sort(), placed, marketsChanged };
+  // a stock reading that cannot be kept never fails the catalogue half of the pull
+  const stockSnapshots = await noteStock(catalogue.filter((p) => !refused.has(p.code))).catch(() => 0);
+  return { catalogue, clashes, costsRefused, cleared, missingRates: [...noRate].sort(), placed, marketsChanged, stockSnapshots };
+}
+
+/** D229: how long an unchanged stock reading from the OMS counts as the latest word before it is written again (the readiness line asks for a reading from the last 24 hours). */
+const STOCK_REWRITE_MS = 12 * 3_600_000;
+
+/**
+ * D229: the OMS sends each product's days of cover (`stock_days`) with the catalogue. It was only put on the product's row, so «المخزون: في قراءة من آخر 24 ساعة» stayed red until an agent pushed a
+ * reading by hand. Now a reading is kept as a snapshot (source «oms») when the product has none from the last 12 hours or the number moved. A product the OMS sends no figure for gets nothing.
+ */
+async function noteStock(catalogue: OmsProduct[], now = new Date()): Promise<number> {
+  const withStock = catalogue.filter((p) => typeof p.stock_days === "number" && Number.isFinite(p.stock_days) && p.stock_days >= 0);
+  if (!withStock.length) return 0;
+  const recent = await db.stockSnapshot.findMany({ where: { source: "oms", at: { gte: new Date(now.getTime() - STOCK_REWRITE_MS) }, productCode: { in: withStock.map((p) => p.code) } }, orderBy: { at: "desc" }, select: { productCode: true, daysCover: true } });
+  const last = new Map<string, number>();
+  for (const r of recent) if (!last.has(r.productCode)) last.set(r.productCode, Number(r.daysCover));
+  let n = 0;
+  for (const p of withStock) {
+    const days = Math.round(p.stock_days! * 10) / 10;
+    if (last.get(p.code) === days) continue;
+    await db.stockSnapshot.create({ data: { productCode: p.code, units: null, daysCover: days, source: "oms", at: now } });
+    n++;
+  }
+  return n;
 }
 
 /** The orders half of a pull. */
