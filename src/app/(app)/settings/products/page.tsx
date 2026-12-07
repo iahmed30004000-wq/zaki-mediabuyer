@@ -1,6 +1,9 @@
 import { Panel } from "@/components/mb/section";
 import { LandingEditor, PagesEditor, ProductsEditor } from "@/components/settings/editors";
 import { FoldCard } from "@/components/settings/fold-card";
+import { CampaignKinds } from "@/components/settings/campaign-kinds";
+import { kindOf, normalizeKinds } from "@/core/campaign-kind";
+import { db } from "@/server/db";
 import { loadEditView } from "@/lib/settings-view";
 import { requirePage } from "@/server/auth";
 import { getSetting } from "@/server/settings";
@@ -20,6 +23,11 @@ export default async function ProductsSettingsPage() {
   }
   const stored = await getSetting("oms.product_conflicts");
   const conflicts = Array.isArray(stored) ? stored : [];
+  // D231: the live campaigns with what decides «مبيعات أو لا» for each (the owner's mark, else Meta's objective)
+  const marks = normalizeKinds(await getSetting("campaign.kind"));
+  const live = await db.campaign.findMany({ where: { status: { notIn: ["ARCHIVED", "DELETED"] } }, select: { metaId: true, name: true, objective: true }, orderBy: { name: "asc" }, take: 300 });
+  const kinds = live.map((c) => ({ id: c.metaId, name: c.name, objective: c.objective, mark: marks[c.metaId] ?? null, sales: kindOf({ metaId: c.metaId, objective: c.objective }, {}).sales }));
+  const notSales = kinds.filter((k) => (k.mark ? k.mark === "other" : !k.sales)).length;
   return (
     <div className="space-y-3">
       {conflicts.length ? (
@@ -38,6 +46,9 @@ export default async function ProductsSettingsPage() {
       </FoldCard>
       <FoldCard id="pages" title="صفحات الفيسبوك" summary={`${edit.pages.length} صفحة ورمز كل واحدة`}>
         <PagesEditor pages={edit.pages} />
+      </FoldCard>
+      <FoldCard id="kinds" title="الحملات: مبيعات أو لا" summary={`${notSales} من ${kinds.length} حملة مش مبيعات`}>
+        <CampaignKinds rows={kinds} demo={false} />
       </FoldCard>
       <FoldCard id="landing" title="صفحات الهبوط" summary={`${edit.landing.length} صفحة بروابطها`}>
         <LandingEditor landing={edit.landing} products={edit.products} />
