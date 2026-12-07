@@ -84,6 +84,8 @@ export const DEFAULT_SETTINGS = {
   "notify.ring": DEFAULT_RING as RingSettings,
   /** D231 — the owner's mark on a campaign: `sales` or `other` (hiring, followers …); a campaign with no mark follows Meta's objective (src/core/campaign-kind.ts) */
   "campaign.kind": {} as Record<string, "sales" | "other">,
+  /** D233 — the product the owner chose for a Drive folder the site could not place: folder key → { folder, code } (src/core/folder-map.ts) */
+  "drive.folder_products": {} as Record<string, { folder: string; code: string }>,
   /** who gets which alert: a person's key → the Telegram chat id to reach them on (the owner's is TELEGRAM_OWNER_CHAT_ID) */
   "notify.contacts": {} as Record<string, string>,
   /** v3 · D — the least a video must spend (USD, over its last 7 days) before it is ranked as a winner. null until the owner types it: then twice the cost he aims for per order */
