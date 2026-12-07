@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zaki Task</string>
+    <string name="shortcut_test">جرّب الرنّة</string>
+    <string name="shortcut_status">حالة التطبيق</string>
+</resources>

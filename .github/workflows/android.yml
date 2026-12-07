@@ -1,0 +1,86 @@
+# Android — builds the Zaki Task app (android/) and publishes the APK as a GitHub Release.
+#
+# Runs when `main` changes anything under android/ (or this file), or by hand. The release is tagged `android-v<N>` (N = this run's number = the app's build number) and holds
+# `zaki-task-<N>.apk`; the installed app looks at these releases and offers the update in one tap. Every release is marked PRE-RELEASE (a test build) until the repository variable
+# ANDROID_OFFICIAL is set to `true` — turning that on is the owner's decision, never this file's.
+#
+# Signing: the key comes from four repository secrets (ANDROID_KEYSTORE_B64 = the keystore file in base64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
+# Without them the APK is signed with a throw-away key: good to try, but a later build signed with the real key cannot update over it (the phone refuses a different signature), and the
+# release says so. See android/README.md for the one-time steps.
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Android SDK pieces
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "signed=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no signing secrets: the APK is signed with a throw-away key (it cannot be updated over by a build signed with the real key)"
+            echo "signed=throwaway" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        run: gradle -p android :app:assembleRelease -PversionCode=${{ github.run_number }} -PsiteUrl="${{ vars.APP_URL || 'https://mediabuyer.zakiai.io' }}" -PupdateRepo="${{ github.repository }}"
+
+      - name: Check the APK
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | head -3
+          cp "$APK" "zaki-task-${{ github.run_number }}.apk"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.run_number }}
+          SIGNED: ${{ steps.key.outputs.signed }}
+          OFFICIAL: ${{ vars.ANDROID_OFFICIAL }}
+        run: |
+          flags=(--prerelease)
+          [ "$OFFICIAL" = "true" ] && flags=()
+          note="Zaki Task — build $N (commit ${GITHUB_SHA::7})."
+          [ "$SIGNED" = "throwaway" ] && note="$note
+          Signed with a throw-away key (no signing secrets yet): fine to try, but it cannot be updated over by a build signed with the real key — uninstall it first then."
+          gh release create "android-v$N" "zaki-task-$N.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Zaki Task $N" --notes "$note" "${flags[@]}"
