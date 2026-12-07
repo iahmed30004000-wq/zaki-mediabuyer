@@ -122,8 +122,11 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
     }
   }
   const names = new Map(jobs.map((j) => [j.key, j.name]));
+  // D227: a task that is switched off (or muted) has no «فاتت»: a missed run written while it was on is history, not something waiting for the owner
+  const off = new Set(jobs.filter((j) => !j.enabled || j.muted).map((j) => j.key));
   for (const r of inDay) {
     if (used.has(r.id)) continue;
+    if (r.status === "missed" && off.has(r.jobKey)) continue;
     const state = r.status === "failed" || r.status === "lost" ? "failed" : r.status === "running" || r.status === "waiting" ? "running" : r.status === "missed" ? "missed" : "manual";
     dots.push({ jobKey: r.jobKey, name: names.get(r.jobKey) ?? r.jobKey, at: r.startedAt, state, runId: r.id });
   }
