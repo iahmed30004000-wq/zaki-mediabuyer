@@ -122,6 +122,22 @@ describe("what the round decides", () => {
     expect(p.decisions.map((d) => d.targetId)).toEqual(["AD2"]);
     expect(p.held.some((h) => h.targetId === "AD1" && h.why.includes("آخر إعلان"))).toBe(true);
   });
+  it("D228: a message campaign is never judged «no sale» by orders (its orders are the replies system's): held, no proposal — the same ads in a normal campaign are judged", async () => {
+    s.rules = { ...DEFAULT_RULES, breakeven: { TRF01: 50 }, adsetPauseDays: 9, ad: { ...DEFAULT_RULES.ad, spendZeroSales: 5 } };
+    const build = (camp: Record<string, unknown>) => {
+      const a = account([adset([ad("AD1"), ad("AD2"), ad("AD3", { status: "PAUSED" })])]);
+      Object.assign((a.campaigns as Record<string, unknown>[])[0]!, { metaId: "C1", name: "AsrarJamal_KamaaEye_SY_MSG_SALES_CBO_011226_C01", ...camp });
+      return [a];
+    };
+    s.insights = [...spend("AD1", 10), ...spend("AD2", 12)];
+    s.orders = DAY.map((d) => orderAtMidnight("AD3", d));
+    s.accounts = build({ parsedObjective: "WEB", name: "AsrarJamal_KamaaEye_SY_WEB_SALES_CBO_011226_C01" });
+    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2"]);
+    s.accounts = build({ parsedObjective: "MSG" });
+    const p = await planNight(NOW);
+    expect(p.decisions).toEqual([]);
+    expect(p.held).toContainEqual(expect.objectContaining({ targetId: "C1", level: "campaign" }));
+  });
   it("the product's return stop comes from the shipments of all days", async () => {
     s.accounts = [account([adset([ad("AD1")])])];
     s.counts = [{ productCode: "TIN01", status: "delivered", _count: { _all: 13 } }, { productCode: "TIN01", status: "returned", _count: { _all: 7 } }];

@@ -20,6 +20,7 @@ import { breakevenOf, type CampaignRules } from "@/core/rules-v2";
 import { currencyGate, dataGate, judgeAd, judgeAdSet, judgeProductReturn, nightDue, type DayFact, type Held, type NightDecision } from "@/core/rulebook";
 import { WATCH } from "@/core/rules";
 import { mergeMissing, missingRateText, rowCurrency, toUsd } from "@/core/currency";
+import { isMessageCampaign } from "@/core/today";
 import { campaignMarket, marketLabel, productMarkets, splitKey, type ProductConflict } from "@/core/markets";
 import { loadRates } from "@/server/money";
 import type { ChangeItemDraft } from "@/core/changeset";
@@ -111,6 +112,11 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
 
     for (const c of acc.campaigns) {
       if (!isLive(c.status)) continue;
+      // D228: a message campaign's orders come from the replies system, which the numbers do not read yet — «no sale» on it would be a guess, so nothing is proposed for it (the dashboard says the same, once)
+      if (isMessageCampaign(c)) {
+        held.push({ targetId: c.metaId, level: "campaign", why: "حملة رسائل — طلباتها من نظام الردود وما بتنقرأ لسا، فما بنحكم عليها بالمبيعات" });
+        continue;
+      }
       const product = c.productCode;
       const breakeven = breakevenOf(rules, product);
       for (const s of c.adsets) {
