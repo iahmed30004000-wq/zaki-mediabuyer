@@ -441,13 +441,15 @@ export async function relinkProducts(): Promise<{ linked: number; viaFamily: num
       await db.campaign.update({ where: { id: c.id }, data: { productCode: fam.code, productVia: "family" } });
       linked++;
       viaFamily++;
-    } else if (fam) unresolved.push({ name: c.name, family: fam.family, market: fam.market, candidates: fam.candidates, why: fam.why });
+    } else if (fam) unresolved.push({ id: c.metaId, name: c.name, family: fam.family, market: fam.market, candidates: fam.candidates, why: fam.why });
   }
   return { linked, viaFamily, unresolved };
 }
 
 /** A campaign whose product the family match could not settle: what its name says, and the codes that might be it (for the owner to confirm). */
 export interface UnlinkedCampaign {
+  /** the campaign's Meta id (the card that asks the owner is keyed by it) */
+  id?: string;
   name: string;
   family: string;
   market: string | null;
@@ -466,6 +468,8 @@ export async function syncMeta(opts: { since: string; until: string; /** D204: a
   const structure = await syncStructure(client);
   const insights = await syncInsights(client, opts.since, opts.until, { pause: opts.pause, resume: opts.resume });
   const relinked = await relinkProducts().catch(() => ({ linked: 0, viaFamily: 0, unresolved: [] as UnlinkedCampaign[] }));
+  // D232: what the family match could not settle becomes a card for the owner (one tap links it); a failure here never fails the pull
+  const picks = await import("@/server/product-pick").then((m) => m.askProductPicks(relinked.unresolved)).catch(() => 0);
   // D198: the days this pull wrote are worked out at once — before, a day pulled late (the final pull of the week, a backfill) stayed at the truth of the hour it was first computed (spend 0) until some later window happened to cover it
   let truth: { truthRows: number; days: number } | { error: string } | undefined;
   if (insights.dates.length) {
@@ -495,5 +499,5 @@ export async function syncMeta(opts: { since: string; until: string; /** D204: a
   const failed = [...structure.failed, ...insights.failed];
   const { failed: _s, ...structureCounts } = structure;
   const { failed: _i, dates: _d, ...insightCounts } = insights;
-  return { ...structureCounts, ...insightCounts, linked: relinked.linked, ...(relinked.viaFamily ? { viaFamily: relinked.viaFamily } : {}), ...(relinkTruth ? { relinkTruth } : {}), ...(relinked.unresolved.length ? { unlinked: relinked.unresolved.slice(0, 30), unlinkedCount: relinked.unresolved.length } : {}), ...(truth ? { truth } : {}), ...(failed.length ? { failed } : {}), usage: client.usage };
+  return { ...structureCounts, ...insightCounts, linked: relinked.linked, ...(picks ? { picksAsked: picks } : {}), ...(relinked.viaFamily ? { viaFamily: relinked.viaFamily } : {}), ...(relinkTruth ? { relinkTruth } : {}), ...(relinked.unresolved.length ? { unlinked: relinked.unresolved.slice(0, 30), unlinkedCount: relinked.unresolved.length } : {}), ...(truth ? { truth } : {}), ...(failed.length ? { failed } : {}), usage: client.usage };
 }
