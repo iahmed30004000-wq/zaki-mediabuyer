@@ -275,6 +275,15 @@ export async function decideApproval(id: string, d: DecisionInputT, caller: { id
  * or any other answer (postpone · cancel) changes nothing here. A failure here never undoes the decision.
  */
 async function afterDecision(a: Approval, userId: string, now: Date): Promise<void> {
+  // D232: «أي منتج هاي الحملة؟» — the answer links the campaign to the product he picked
+  if (a.kind === "product_pick") {
+    try {
+      await (await import("./product-pick")).applyProductPick(a, userId);
+    } catch (e) {
+      console.error("product pick failed:", e instanceof Error ? e.message : e);
+    }
+    return;
+  }
   if (!a.runRef || !a.nodeId || !a.workflowKey || (a.status !== "approved" && a.status !== "rejected")) return;
   try {
     const wf = await db.workflow.findUnique({ where: { key: a.workflowKey } });
