@@ -156,7 +156,7 @@ export interface NightDecision {
 
 export interface Held {
   targetId: string;
-  level: "adset" | "ad" | "product" | "account";
+  level: "campaign" | "adset" | "ad" | "product" | "account";
   why: string;
 }
 
