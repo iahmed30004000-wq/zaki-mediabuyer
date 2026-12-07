@@ -60,6 +60,8 @@ function Cell({ def, row, compare, target }: { def: ColumnDef; row: TableRow; co
   switch (def.key) {
     case "verdict": {
       // the verdict of the row's cost against the owner's target and break-even — shown, never decided here
+      // D231: a campaign that is not for sales (hiring, followers…) is not judged by the cost of an order
+      if (row.notSales) return <Pill tone="neutral">مش مبيعات</Pill>;
       const v = productVerdict(row.m.costPerOrder, target, row.breakeven);
       return <Pill tone={v.tone}>{v.label}</Pill>;
     }

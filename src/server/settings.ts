@@ -82,6 +82,8 @@ export const DEFAULT_SETTINGS = {
   "telegram.topics": emptyBook() as TopicBook,
   /** D226 — the red ring that repeats until it is opened: minutes between rings, how many more times, the tone and the vibration (src/core/ring.ts) */
   "notify.ring": DEFAULT_RING as RingSettings,
+  /** D231 — the owner's mark on a campaign: `sales` or `other` (hiring, followers …); a campaign with no mark follows Meta's objective (src/core/campaign-kind.ts) */
+  "campaign.kind": {} as Record<string, "sales" | "other">,
   /** who gets which alert: a person's key → the Telegram chat id to reach them on (the owner's is TELEGRAM_OWNER_CHAT_ID) */
   "notify.contacts": {} as Record<string, string>,
   /** v3 · D — the least a video must spend (USD, over its last 7 days) before it is ranked as a winner. null until the owner types it: then twice the cost he aims for per order */
