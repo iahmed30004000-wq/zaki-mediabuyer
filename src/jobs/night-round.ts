@@ -21,6 +21,7 @@ import { currencyGate, dataGate, judgeAd, judgeAdSet, judgeProductReturn, nightD
 import { WATCH } from "@/core/rules";
 import { mergeMissing, missingRateText, rowCurrency, toUsd } from "@/core/currency";
 import { isMessageCampaign } from "@/core/today";
+import { isSalesCampaign, normalizeKinds } from "@/core/campaign-kind";
 import { campaignMarket, marketLabel, productMarkets, splitKey, type ProductConflict } from "@/core/markets";
 import { loadRates } from "@/server/money";
 import type { ChangeItemDraft } from "@/core/changeset";
@@ -64,6 +65,7 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
   const fromAt = ammanInstant(fromKey, "00:00") ?? new Date(now.getTime() - WINDOW_DAYS * 24 * HOUR);
   const toAt = ammanInstant(todayKey, "00:00") ?? now;
 
+  const kinds = normalizeKinds(await getSetting("campaign.kind"));
   const accounts = await db.adAccount.findMany({ include: { campaigns: { include: { adsets: { include: { ads: true } } } } } });
   const adIds = accounts.flatMap((a) => a.campaigns.flatMap((c) => c.adsets.flatMap((s) => s.ads.map((x) => x.metaId))));
   const insights = await db.insightDaily.findMany({ where: { level: "ad", objectId: { in: adIds }, date: { gte: new Date(keyMs(fromKey)), lte: new Date(keyMs(yesterday)) } }, select: { objectId: true, date: true, spend: true, purchases: true, currency: true, source: true } });
@@ -115,6 +117,11 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
       // D228: a message campaign's orders come from the replies system, which the numbers do not read yet — «no sale» on it would be a guess, so nothing is proposed for it (the dashboard says the same, once)
       if (isMessageCampaign(c)) {
         held.push({ targetId: c.metaId, level: "campaign", why: "حملة رسائل — طلباتها من نظام الردود وما بتنقرأ لسا، فما بنحكم عليها بالمبيعات" });
+        continue;
+      }
+      // D231: a campaign that is not for sales (hiring, followers…: the owner's mark, else Meta's objective) has no orders to judge by
+      if (!isSalesCampaign({ metaId: c.metaId, objective: c.objective }, kinds)) {
+        held.push({ targetId: c.metaId, level: "campaign", why: "حملة مش مبيعات — ما بتنحكم بالطلبات" });
         continue;
       }
       const product = c.productCode;

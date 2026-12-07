@@ -15,6 +15,7 @@ import { ammanKey, keyMs } from "@/core/dates";
 import { dayBounds } from "@/core/day";
 import { lastNight } from "@/core/mode";
 import { readRules, type CampaignRules } from "@/core/rules-v2";
+import { isSalesCampaign, normalizeKinds } from "@/core/campaign-kind";
 import { averageDays, buildAlerts, costPerOrder, isMessageCampaign, isTestStage, messageOrdersNotice, testShare, type DayNumbers, type TodayAlert } from "@/core/today";
 import { nameOf, productLabels } from "@/core/product-name";
 import { targetsOf } from "@/lib/mock/data";
@@ -107,7 +108,7 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
       Promise.all([
         db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte: new Date(start), lte: new Date(d0) } }, _sum: { spend: true } }),
         db.attributedOrder.findMany({ where: { createdAtOms: { gte: ordersFrom, lt: ordersTo }, isFake: false }, select: { createdAtOms: true, productCode: true, campaignId: true, market: true } }),
-        db.campaign.findMany({ select: { metaId: true, name: true, stage: true, productCode: true, parsedMarket: true, parsedObjective: true, account: { select: { market: true } } } }),
+        db.campaign.findMany({ select: { metaId: true, name: true, stage: true, productCode: true, parsedMarket: true, parsedObjective: true, objective: true, account: { select: { market: true } } } }),
         db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
         db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),
       ]),
@@ -203,7 +204,9 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
   const zeroLine = rules.ad.spendZeroSales;
   // D199: a message campaign's orders are not tied to it by the OMS (they come from the replies system's analytics), so «no order» says nothing about it: it is counted apart and never alerts
   const spentNoOrder = attributed && zeroLine !== null ? [...spendOfCampaign].filter(([id, spend]) => !holed.has(id) && spend * (1 + fx) >= zeroLine && !ordersOfCampaign.get(id)) : [];
-  const zeroOrders = spentNoOrder.filter(([id]) => !isMessageCampaign(campaign.get(id))).map(([id, spend]) => ({ name: campaign.get(id)?.name ?? id, spend: spend * (1 + fx) }));
+  // D231: a campaign that is not for sales (the owner's mark, else Meta's objective) never alerts «no order» either
+  const kinds = normalizeKinds(await getSetting("campaign.kind"));
+  const zeroOrders = spentNoOrder.filter(([id]) => !isMessageCampaign(campaign.get(id)) && (!campaign.get(id) || isSalesCampaign({ metaId: id, objective: campaign.get(id)!.objective }, kinds))).map(([id, spend]) => ({ name: campaign.get(id)?.name ?? id, spend: spend * (1 + fx) }));
   const messageSpend = [...spendOfCampaign].filter(([id]) => !holed.has(id) && isMessageCampaign(campaign.get(id)) && (spendOfCampaign.get(id) ?? 0) > 0);
 
   const snaps = await db.stockSnapshot.findMany({ orderBy: { at: "desc" }, take: 300 });

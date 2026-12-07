@@ -22,6 +22,7 @@ const s = vi.hoisted(() => ({
   recentRun: false,
   proposals: [] as Record<string, unknown>[],
   scaleCalls: 0,
+  kinds: {} as Record<string, string>,
   objects: { ad: {}, adset: {}, campaigns: [] } as { ad: Record<string, unknown>; adset: Record<string, unknown>; campaigns: Record<string, unknown>[] },
 }));
 
@@ -39,7 +40,7 @@ vi.mock("@/server/db", () => ({
     campaign: { findMany: async () => s.objects.campaigns },
   },
 }));
-vi.mock("@/server/settings", () => ({ getSetting: async () => 0.01 }));
+vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "campaign.kind" ? s.kinds : 0.01) }));
 vi.mock("@/server/rules", () => ({ getRules: async () => ({ rules: s.rules }) }));
 vi.mock("@/server/changes", () => ({ propose: async (p: Record<string, unknown>) => (s.proposals.push(p), { id: `cs${s.proposals.length}`, state: "executed" }) }));
 vi.mock("@/agents/monitor", () => ({ explainSafety: async () => undefined }));
@@ -57,7 +58,7 @@ const spend = (adId: string, amount: number, purchases = 0) => DAY.map((d) => ({
 const orderAtMidnight = (adId: string, day: string) => ({ adId, createdAtOms: new Date(new Date(`${day}T00:30:00+03:00`).getTime()) });
 
 beforeEach(() => {
-  Object.assign(s, { rules: { ...DEFAULT_RULES, breakeven: { TRF01: 5 } }, fresh: true, accounts: [], insights: [], orders: [], history: [], counts: [], done: false, alerts: [], ruleRuns: [], recentRun: false, proposals: [], scaleCalls: 0, objects: { ad: {}, adset: {}, campaigns: [] } });
+  Object.assign(s, { rules: { ...DEFAULT_RULES, breakeven: { TRF01: 5 } }, fresh: true, accounts: [], insights: [], orders: [], history: [], counts: [], done: false, alerts: [], ruleRuns: [], recentRun: false, proposals: [], scaleCalls: 0, kinds: {}, objects: { ad: {}, adset: {}, campaigns: [] } });
 });
 
 describe("what the round refuses to decide on", () => {
@@ -137,6 +138,35 @@ describe("what the round decides", () => {
     const p = await planNight(NOW);
     expect(p.decisions).toEqual([]);
     expect(p.held).toContainEqual(expect.objectContaining({ targetId: "C1", level: "campaign" }));
+  });
+  it("D231: a campaign that is not for sales is not judged by orders — by Meta's objective, or by the owner's mark (either way, and he can take it off)", async () => {
+    s.rules = { ...DEFAULT_RULES, breakeven: { TRF01: 50 }, adsetPauseDays: 9, ad: { ...DEFAULT_RULES.ad, spendZeroSales: 5 } };
+    const build = (camp: Record<string, unknown>) => {
+      const a = account([adset([ad("AD1"), ad("AD2"), ad("AD3", { status: "PAUSED" })])]);
+      Object.assign((a.campaigns as Record<string, unknown>[])[0]!, { metaId: "C1", name: "SehaPlus_Hiring_SY_WA_051226_C01", ...camp });
+      return [a];
+    };
+    s.insights = [...spend("AD1", 10), ...spend("AD2", 12)];
+    s.orders = DAY.map((d) => orderAtMidnight("AD3", d));
+    // sales objective: judged
+    s.accounts = build({ objective: "OUTCOME_SALES" });
+    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2"]);
+    // another objective: held, nothing proposed — the name is not read
+    s.accounts = build({ objective: "OUTCOME_LEADS" });
+    const p = await planNight(NOW);
+    expect(p.decisions).toEqual([]);
+    expect(p.held).toContainEqual(expect.objectContaining({ targetId: "C1", level: "campaign" }));
+    // the owner says it is sales: judged again
+    s.kinds = { C1: "sales" };
+    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2"]);
+    // the owner says a sales-objective campaign is not sales: held
+    s.kinds = { C1: "other" };
+    s.accounts = build({ objective: "OUTCOME_SALES" });
+    expect((await planNight(NOW)).decisions).toEqual([]);
+    // an objective the site never read is not a reason to hide a campaign
+    s.kinds = {};
+    s.accounts = build({ objective: null });
+    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2"]);
   });
   it("the product's return stop comes from the shipments of all days", async () => {
     s.accounts = [account([adset([ad("AD1")])])];
