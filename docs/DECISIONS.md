@@ -1854,3 +1854,8 @@ Workspace نشر عقد مكتوب (`docs/contracts/workspace-door.v1.md` بري
 - الأزرار: لحد 4 مرشحين «الاسم (الكود)» + «ولا واحد منهم»؛ البطاقة صفراء، بتطلع بـ«بانتظارك» والرئيسية متل أي قرار. الحملة المؤرشفة ما بتنسأل عنها.
 - الجواب (`decideApproval` ← `afterDecision` ← `applyProductPick`): بيربط بس إذا كان الكود واحد من أزرار البطاقة وموجود بالمنتجات والحملة لسا بلا منتج؛ `productVia = "owner"` (ما بيتصحّح بعدين لحاله)، تدقيق `campaign.product`، وبينحسب من جديد أيام الحقيقة. «ولا واحد منهم»/تأجيل ما بيغيّر شي. ما بيلمس ميتا.
 - `src/core/product-pick.ts` (نقي) + `src/server/product-pick.ts` + `tests/d232-pick-product.test.ts`.
+
+## D234 — الخادم جاهز لتطبيق Zaki Task أندرويد (7/12/2026)
+- نوع جهاز جديد `fcm_android` (رمز تسجيل FCM لتطبيق الأندرويد). رسالته **بيانات فقط** (بلا `notification` ولا `webpush`): الرسالة اللي فيها `notification` بيعرضها النظام لحاله وما بتوصل للتطبيق بالخلفية، فما بيقدر يرنّ متل المكالمة. الحقول (كلها نص): `title body href id kind ring repeat` + `tone vibrate silent` للأحمر (نفس إعداد `notify.ring`). أولوية `HIGH`، مدة 24 ساعة. المتصفح ما تغيّر.
+- `GET /api/push/config` بيرجّع كمان `android` (apiKey/projectId/messagingSenderId + `FIREBASE_ANDROID_APP_ID`) — قيم عامة مش سرّ — أو `null` لحد ما أحمد يلصق App ID تطبيق الأندرويد (حقل اختياري بكرت «إشعارات الجوال» بصفحة الربط، تحت خيارات إضافية). التطبيق بيشغّل Firebase وقت التشغيل من هالقيم، فما في `google-services.json` ولا سرّ بالـCI.
+- `tests/d234-android-push.test.ts`، وتحديث ثلاث اختبارات بتثبّت قائمة حقول Firebase / شكل جواب config.
