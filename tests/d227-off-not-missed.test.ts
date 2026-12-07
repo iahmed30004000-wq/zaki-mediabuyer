@@ -13,9 +13,9 @@ describe("a switched-off task is not «فاتت»", () => {
   it("on: its missed run is a missed moment", () => {
     expect(missedMoments([job], [missedRun], bounds, now).some((m) => m.jobKey === "refill")).toBe(true);
   });
-  it("off: the same missed run is no moment and no dot", () => {
+  it("off: the same missed run is no moment to act on (it stays on the day line as history)", () => {
     expect(missedMoments([{ ...job, enabled: false }], [missedRun], bounds, now)).toEqual([]);
-    expect(dayLine([{ ...job, enabled: false }], [missedRun], bounds, now).counts.missed).toBe(0);
+    expect(dayLine([{ ...job, enabled: false }], [missedRun], bounds, now).dots.some((d) => d.runId === "m1")).toBe(true);
   });
   it("muted: the same", () => {
     expect(missedMoments([{ ...job, muted: true }], [missedRun], bounds, now)).toEqual([]);
