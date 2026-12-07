@@ -214,7 +214,7 @@ describe("the config", () => {
     const text = await (await config()).text();
     expect(text).not.toContain("THE-SECRET-KEY-MATERIAL");
     expect(text).not.toContain("svc@p");
-    expect(JSON.parse(text)).toEqual({ configured: true, missing: [], web: { apiKey: "api-key-public", projectId: "my-project", messagingSenderId: "123456", appId: "1:123456:web:abc", vapidKey: "vapid-public-key" }, problem: null });
+    expect(JSON.parse(text)).toEqual({ configured: true, missing: [], android: null, web: { apiKey: "api-key-public", projectId: "my-project", messagingSenderId: "123456", appId: "1:123456:web:abc", vapidKey: "vapid-public-key" }, problem: null });
   });
 
   it("D203 · a service account of ANOTHER project than the web values is named, so the owner fixes the paste", async () => {

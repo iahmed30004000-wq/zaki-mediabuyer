@@ -88,7 +88,7 @@ describe("the cards exist, with the fields the code really reads", () => {
   it("firebase: the five web values plain, the service-account file sealed — exactly what firebaseMissing asks for", () => {
     const r = rowOf("firebase")!;
     expect(r.testable).toBe(true);
-    expect(r.fields.map((f) => f.name)).toEqual(["FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "FIREBASE_MESSAGING_SENDER_ID", "FIREBASE_APP_ID", "FIREBASE_VAPID_KEY", "FIREBASE_SERVICE_ACCOUNT_JSON"]);
+    expect(r.fields.map((f) => f.name)).toEqual(["FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "FIREBASE_MESSAGING_SENDER_ID", "FIREBASE_APP_ID", "FIREBASE_VAPID_KEY", "FIREBASE_SERVICE_ACCOUNT_JSON", "FIREBASE_ANDROID_APP_ID"]);
     expect(r.fields.find((f) => f.name === "FIREBASE_SERVICE_ACCOUNT_JSON")!.kind).toBe("file");
   });
 });

@@ -62,10 +62,10 @@ describe("every notice has a kind", () => {
 });
 
 describe("Firebase on the «الربط» page", () => {
-  it("is one row of six values, written from the site: five public, one secret file", () => {
+  it("is one row of six values (five public, one secret file) plus the Android app's own App ID (D234, optional)", () => {
     const row = rowOf("firebase")!;
     expect(row.title).toBe("إشعارات الجوال (Firebase)");
-    expect(row.fields.map((f) => f.name)).toEqual([...NAMES]);
+    expect(row.fields.map((f) => f.name)).toEqual([...NAMES, "FIREBASE_ANDROID_APP_ID"]);
     expect(row.testable).toBe(true);
     expect(row.fields.filter((f) => isSecretField(f)).map((f) => f.name)).toEqual(["FIREBASE_SERVICE_ACCOUNT_JSON"]);
     for (const n of NAMES) expect(FIELD_NAMES).toContain(n);
