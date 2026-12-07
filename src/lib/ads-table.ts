@@ -14,6 +14,7 @@ import { campaignMarket, marketName, productMarkets } from "@/core/markets";
 import { MARKET_AR, OBJECTIVE_AR, STAGE_AR, parseAdName, parseAdSetName, parseCampaignName } from "@/core/naming";
 import { nameOf, productLabels } from "@/core/product-name";
 import { breakevenOf, readRules } from "@/core/rules-v2";
+import { isSalesCampaign, normalizeKinds } from "@/core/campaign-kind";
 import { DEMO, targetsOf, viewOf, type Product, type RowStatus, type RowView } from "@/lib/mock/data";
 import { statusOf, toProduct } from "@/lib/source";
 import { db } from "@/server/db";
@@ -59,6 +60,8 @@ export interface TableRow extends TreeRow {
   /** the range's numbers, and the window before's — for «قارن» */
   m: Metrics;
   prev: Metrics;
+  /** D231: the campaign is not for sales — its verdict is not worked out from orders */
+  notSales?: boolean;
   /** v6 · P11: currencies with no rate behind this row's numbers in the range or the window before */
   missingRates?: string[];
   /** the owner's break-even for the row's product (null until he types it) */
@@ -115,6 +118,8 @@ export interface SCampaign {
   budget: number | null;
   start: string | null;
   adsets: SAdSet[];
+  /** D231: not a sales campaign (hiring, followers…: the owner's mark, else Meta's objective): no order cost, no verdict by orders */
+  notSales?: boolean;
   /** v6 · P11: the account bills in another currency: its budgets are shown in dollars here and are not raised from this screen */
   foreign?: boolean;
 }
@@ -174,6 +179,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
 
   // D218: the owner's table of why an order was refused → who it points at
   const refusalRules = rulesFrom(await getSetting("rejection.rules"));
+  const kinds = normalizeKinds(await getSetting("campaign.kind"));
   const [econ, campaigns, insights, orders, assets, bank, aliasRows, money, markets] = await Promise.all([
     db.productEconomics.findMany(),
     db.campaign.findMany({ include: { account: true, adsets: { include: { ads: true } } } }),
@@ -210,6 +216,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
       stage: c.stage,
       namingOk: c.namingOk,
       foreign: !currencyGate(c.account.currency).ok,
+      notSales: !isSalesCampaign({ metaId: c.metaId, objective: c.objective }, kinds),
       budget: budgetIn(c.dailyBudget, c.account.currency),
       start: c.startTime?.toISOString() ?? null,
       adsets: c.adsets.map((s) => ({
@@ -357,7 +364,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
           decoded: pa ? [videoLine(pa.creativeCode, src.videoOf), `خطّاف ${pa.hookCode}`, `زاوية ${pa.angleCode}`, `صفحة هبوط ${pa.lpCode}`] : null,
           counts: x.counts, view: x.view, tOrder: t?.tOrder ?? null,
           pages: page ? [page] : [], isTest, startTime: a.start ?? s.start ?? c.start, days: daysRunning(a.start ?? s.start ?? c.start, today),
-          spendToday: x.spendToday, spendYesterday: x.spendYesterday, adsCount: null, m: x.m, prev: x.prev, breakeven, missingRates: x.missingRates,
+          spendToday: x.spendToday, spendYesterday: x.spendYesterday, adsCount: null, m: x.m, prev: x.prev, breakeven, missingRates: x.missingRates, ...(c.notSales ? { notSales: true } : {}),
           creativeCode: pa?.creativeCode ?? null, codes: pa ? `${pa.hookCode} · ${pa.angleCode} · ${pa.lpCode}` : null, children: [],
         };
       });
@@ -369,7 +376,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
         learning: { events, of: 50 }, budget: s.budget ?? undefined, canScale: !c.foreign && s.budget !== null && s.budget > 0,
         counts: x.counts, view: x.view, tOrder: t?.tOrder ?? null,
         pages: page ? [page] : [], isTest, startTime: s.start ?? c.start, days: daysRunning(s.start ?? earliest(s.ads.map((a) => a.start)) ?? c.start, today),
-        spendToday: x.spendToday, spendYesterday: x.spendYesterday, adsCount: s.ads.length, m: x.m, prev: x.prev, breakeven, missingRates: x.missingRates,
+        spendToday: x.spendToday, spendYesterday: x.spendYesterday, adsCount: s.ads.length, m: x.m, prev: x.prev, breakeven, missingRates: x.missingRates, ...(c.notSales ? { notSales: true } : {}),
         creativeCode: null, codes: null, children: ads.sort(byCost),
       };
     });
@@ -384,7 +391,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
       counts: x.counts, view: x.view, tOrder: t?.tOrder ?? null,
       pages: [...new Set(c.adsets.map((s) => s.pageCode ?? parseAdSetName(s.name)?.pageCode ?? null).filter((v): v is string => !!v))],
       isTest, startTime: c.start, days: daysRunning(c.start ?? earliest([...c.adsets.map((s) => s.start), ...c.adsets.flatMap((s) => s.ads.map((a) => a.start))]), today),
-      spendToday: x.spendToday, spendYesterday: x.spendYesterday, adsCount: c.adsets.reduce((n, s) => n + s.ads.length, 0), m: x.m, prev: x.prev, breakeven, missingRates: x.missingRates,
+      spendToday: x.spendToday, spendYesterday: x.spendYesterday, adsCount: c.adsets.reduce((n, s) => n + s.ads.length, 0), m: x.m, prev: x.prev, breakeven, missingRates: x.missingRates, ...(c.notSales ? { notSales: true } : {}),
       creativeCode: null, codes: null, children: adsets.sort(byCost),
     };
   });
