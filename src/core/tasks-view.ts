@@ -309,6 +309,29 @@ function missedCards(moments: readonly MissedMoment[], runOf: ReadonlyMap<string
 
 const byAtAsc = (a: NowCard, b: NowCard) => T(a.at) - T(b.at);
 
+/**
+ * D230: a job is ONE line in «شغلات بدها انتباه», whatever went wrong with it. Several stopped runs of a job fold into the latest, and a job that has both a stopped run and a missed moment keeps the stopped
+ * card and counts the missed ones in `more` (the card says «+N»), so «حلقة شرح الـOMS» does not stand twice in the count and on the list.
+ */
+export function oneCardPerJob(stuck: readonly NowCard[], missed: readonly NowCard[]): { stuck: NowCard[]; missed: NowCard[] } {
+  const byJob = new Map<string, NowCard>();
+  for (const c of stuck) {
+    const have = byJob.get(c.jobKey);
+    if (!have) byJob.set(c.jobKey, { ...c });
+    else {
+      const [keep, drop] = T(c.at) >= T(have.at) ? [c, have] : [have, c];
+      byJob.set(c.jobKey, { ...keep, more: keep.more + drop.more + 1 });
+    }
+  }
+  const rest: NowCard[] = [];
+  for (const m of missed) {
+    const have = byJob.get(m.jobKey);
+    if (have) have.more += m.more + 1;
+    else rest.push(m);
+  }
+  return { stuck: [...byJob.values()], missed: rest };
+}
+
 export interface StuckData {
   /** the cards that need somebody: the stopped and waiting ones first (oldest first), then the missed ones */
   cards: NowCard[];
@@ -357,6 +380,9 @@ export function buildNow(input: NowInput): NowData {
   const runOf = new Map(runs.map((r) => [r.id, r]));
   const missed = missedCards(missedMoments(lineJobsOf(input.jobs), lineRunsOf(runs, jobOf), bounds, now), runOf, jobOf, names, now);
 
+  const one = oneCardPerJob(stuck, missed);
+  stuck.splice(0, stuck.length, ...one.stuck);
+  missed.splice(0, missed.length, ...one.missed);
   stuck.sort(byAtAsc);
   missed.sort(byAtAsc);
   running.sort((a, b) => T(b.at) - T(a.at));
