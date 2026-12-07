@@ -404,7 +404,8 @@ describe("what never goes to a phone", () => {
     const m = f.sends[0]!.message;
     expect(m.notification.title.length).toBeLessThanOrEqual(45);
     expect(m.notification.body.length).toBeLessThanOrEqual(200);
-    expect(Object.keys(m.data).sort()).toEqual(["href", "id", "kind"]);
+    // a ring also says its tone and which repeat it is (D226) — still no customer field
+    expect(Object.keys(m.data).sort()).toEqual(["href", "id", "kind", "repeat", "tone"]);
   });
 });
 

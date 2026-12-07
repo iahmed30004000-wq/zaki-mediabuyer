@@ -230,7 +230,7 @@ export function NotificationsPanel({ prefs: initial, devices, missing, problem =
         {hereFailure ? <p className="text-sm text-danger">السبب: <span dir="ltr">{hereFailure}</span></p> : null}
         {!setup && state !== "ios_install" ? <p className="text-sm text-fg-muted">الأزرار بتشتغل بعد ما تجهّز Firebase.</p> : null}
         {demo ? <p className="text-sm text-fg-muted">الموقع على الوضع التجريبي: الإشعارات بدها موقع حقيقي.</p> : null}
-        <p className="text-sm text-fg-muted">إشعار المتصفح بيعمل صوت مرة وحدة وبيضل ظاهر. ما بيرنّ دقيقة متل المنبّه.</p>
+        <p className="text-sm text-fg-muted">إشعار المتصفح ما بيرنّ دقيقة متل المنبّه، بس القرار الأحمر بيضل ظاهر وبيهتز، وإذا ما فتحته بيرجع يرنّ لحاله لحد ما تفتحه (بتضبط المدة والعدد من «الرنّة الأحمر» تحت).</p>
       </Panel>
 
       <Panel className="space-y-3" id="kinds">

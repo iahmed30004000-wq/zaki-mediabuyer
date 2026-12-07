@@ -1297,6 +1297,9 @@ model Notification {
   lastError String?
   /// T9 · D168: the Telegram topic this notice goes to (a key of src/core/telegram-topics.ts, or the owner's own topic key); null = told from its kind
   topic     String?
+  /// D226: how many times a red ring was repeated because it was not opened, and when the last one went (src/core/ring.ts)
+  ringsSent  Int       @default(0)
+  lastRingAt DateTime?
 
   @@unique([audience, key])
   @@index([audience, createdAt])

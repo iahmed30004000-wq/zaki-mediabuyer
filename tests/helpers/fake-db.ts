@@ -233,7 +233,7 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     approval: makeTable(() => ({ ref: null, analysis: null, numbers: null, options: null, amount: null, urgency: "orange", status: "pending", source: "mcp", workflowKey: null, kind: null, expiresAt: null, postponedUntil: null, chosenOption: null, decisionNote: null, decidedBy: null, decidedAt: null, wakeOwner: false, notifiedAt: null, runRef: null, nodeId: null, actedAt: null }), [["ref"]], clock),
     standingOrder: makeTable(() => ({}), [], clock),
     task: makeTable(() => ({ assignee: null, status: "new", dueAt: null, archivedAt: null, priority: "normal" }), [], clock),
-    notification: makeTable(() => ({ audience: "owner", body: null, href: null, source: "mcp", key: null, readAt: null, sentAt: null, kind: null, ring: false, channels: [], attempts: 0, nextTryAt: null, lastError: null }), [["audience", "key"]], clock),
+    notification: makeTable(() => ({ audience: "owner", body: null, href: null, source: "mcp", key: null, readAt: null, sentAt: null, kind: null, ring: false, channels: [], attempts: 0, nextTryAt: null, lastError: null, ringsSent: 0, lastRingAt: null }), [["audience", "key"]], clock),
     runAlert: makeTable(() => ({ slot: null }), [["runId", "kind"], ["jobKey", "slot", "kind"]], clock),
     /** T9 · D168: one row per message told to a Telegram topic */
     country: makeTable(() => ({ active: true, sortOrder: 0 }), [["key"]], clock),

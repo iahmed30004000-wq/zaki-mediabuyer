@@ -31,6 +31,7 @@ import {
   type PrefsMap,
 } from "@/core/notify-plan";
 import { refuseIfPrivate } from "@/core/push-rows";
+import { normalizeRing, ringDue, ringFields } from "@/core/ring";
 import { topicOfNotice } from "@/core/telegram-topics";
 import { sendFcm, fcmFromEnv, type FcmConfig, type PushMessage } from "@/adapters/fcm";
 import { sendTelegram, telegramFromEnv, type TelegramOptions } from "@/adapters/telegram";
@@ -150,6 +151,8 @@ interface Unit {
   href: string;
   kind: string;
   ring: boolean;
+  /** D226: which repeat of a red ring this is (absent = the first) */
+  repeat?: number;
 }
 
 interface SendResult {
@@ -170,7 +173,7 @@ async function sendUnit(u: Unit, ctx: AudienceCtx, fcm: FcmConfig | null, origin
   const devices = new Map<string, ActiveDevice>();
   for (const rp of u.rows) for (const r of rp.go) for (const d of r.devices) devices.set(d.id, d);
   if (fcm && devices.size) {
-    const msg: PushMessage = { title: u.text.title, body: u.text.body, href: u.href, id, kind: u.kind, ring: u.ring, origin };
+    const msg: PushMessage = { title: u.text.title, body: u.text.body, href: u.href, id, kind: u.kind, ring: u.ring, origin, ...(u.ring ? { ringing: ringFields(normalizeRing(await getSetting("notify.ring"))), repeat: u.repeat ?? 0 } : {}) };
     let ok = false;
     for (const d of devices.values()) {
       out.tried = true;
@@ -341,7 +344,42 @@ export async function dispatchDue(now = new Date(), d?: DispatchDeps): Promise<D
       console.error("notify dispatch failed:", e instanceof Error ? e.message : e);
     }
   }
+  await ringAgain(now, deps).catch((e) => console.error("ring again failed:", e instanceof Error ? e.message : e));
   return stats;
+}
+
+/**
+ * D226: a red notice that rang and was not opened rings AGAIN every X minutes, up to Y times (the owner's setting `notify.ring`), and stops when he opens it (the row is read), when its decision is
+ * answered, or when the repeats run out. Asleep it follows the same plan as the first ring: what the plan holds (or sends silently) is not rung again. It goes to the phones only — never Telegram twice.
+ */
+export async function ringAgain(now: Date, deps: Required<DispatchDeps>): Promise<number> {
+  if (!deps.fcm) return 0;
+  const settings = normalizeRing(await getSetting("notify.ring"));
+  if (settings.times < 1) return 0;
+  const since = new Date(now.getTime() - FRESH_MS);
+  const rows = await db.notification.findMany({ where: { urgency: "red", ring: true, readAt: null, sentAt: { not: null }, createdAt: { gte: since } }, orderBy: { createdAt: "asc" }, take: BATCH });
+  let rang = 0;
+  const ctxs = new Map<string, AudienceCtx>();
+  for (const row of rows) {
+    if (!ringDue(row, settings, now, FRESH_MS)) continue;
+    const facts = await approvalFacts(row);
+    // a decision that was answered stops ringing
+    if (facts && !facts.open) continue;
+    let ctx = ctxs.get(row.audience);
+    if (!ctx) {
+      ctx = { ...(await audienceCtx(row.audience, now, deps)), telegram: null };
+      ctxs.set(row.audience, ctx);
+    }
+    const p = planRow(row, ctx, facts?.wakeOwner ?? false, now);
+    // the same plan as the first ring: asleep it is held, and a notice that does not ring is not rung
+    if (!p.plan.ring || !p.plan.channels.includes("push") || !p.go.length) continue;
+    // the row is taken before it leaves: two workers never ring the same repeat
+    const taken = await db.notification.updateMany({ where: { id: row.id, ringsSent: row.ringsSent, readAt: null }, data: { ringsSent: row.ringsSent + 1, lastRingAt: now } });
+    if (taken.count !== 1) continue;
+    const res = await sendUnit({ rows: [p], text: pushText(row), href: pushHref(row.href), kind: row.kind ?? "notice", ring: true, repeat: row.ringsSent + 1 }, ctx, deps.fcm, deps.origin, now);
+    if (res.channels.includes("push")) rang += 1;
+  }
+  return rang;
 }
 
 export interface TestPushResult {
@@ -365,7 +403,7 @@ export async function sendTestPush(userId: string, opts: { ring?: boolean } = {}
   const devices = await activeDevices(userId);
   if (!devices.length) return { ok: false, sent: 0, failed: 0, reason: "no_device" };
   const ring = opts.ring === true;
-  const msg: PushMessage = { title: "جرّب الإشعار", body: ring ? "هيك بيرنّ القرار الأحمر: صوت وبيضل على الشاشة لحد ما تفتحه." : "إذا شفت هاد، الإشعارات شغّالة على جهازك.", href: "/settings/notifications", id: `test-${now.getTime()}`, kind: "test", ring, origin: deps.origin };
+  const msg: PushMessage = { title: "جرّب الإشعار", body: ring ? "هيك بيرنّ القرار الأحمر: صوت وبيضل على الشاشة لحد ما تفتحه." : "إذا شفت هاد، الإشعارات شغّالة على جهازك.", href: "/settings/notifications", id: `test-${now.getTime()}`, kind: "test", ring, origin: deps.origin, ...(ring ? { ringing: ringFields(normalizeRing(await getSetting("notify.ring"))) } : {}) };
   let sent = 0;
   let failed = 0;
   let detail: string | undefined;

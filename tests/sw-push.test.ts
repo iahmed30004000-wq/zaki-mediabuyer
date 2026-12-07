@@ -241,6 +241,9 @@ describe("a tap on a notification", () => {
     w.setWindows([{ url: "https://other.test/", focus: async () => { throw new Error("must not be touched"); } }]);
     await w.fire("notificationclick", click("https://evil.test/x"));
     expect(w.opened).toEqual(["https://mb.test/"]);
-    expect(SRC).not.toMatch(/method:\s*["']POST["']/);
+    // the one write a tap makes: its own notice marked read (D226, which stops a red ring from ringing again) — never a decision
+    expect(SRC.match(/method:\s*["']POST["']/g)).toHaveLength(1);
+    expect(SRC).toMatch(/"\/api\/notifications\/read",\s*\{\s*method:\s*"POST"/);
+    expect(SRC).not.toMatch(/api\/approvals/);
   });
 });

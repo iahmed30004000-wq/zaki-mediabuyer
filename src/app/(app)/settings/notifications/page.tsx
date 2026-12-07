@@ -2,12 +2,15 @@ import { ModeSwitch } from "@/components/home/mode-switch";
 import { ModeSettings } from "@/components/settings/mode-settings";
 import { NotificationsPanel } from "@/components/settings/notifications-panel";
 import { FoldCard } from "@/components/settings/fold-card";
+import { RingSettingsCard } from "@/components/settings/ring-settings";
 import { TelegramTopicsPanel } from "@/components/settings/telegram-topics-panel";
 import { topicRows } from "@/core/telegram-topics";
 import { lastDeliveries, loadBook } from "@/server/topics";
 import { fcmFromEnv, firebaseMissing } from "@/adapters/fcm";
 import { projectProblem } from "@/core/push-advice";
 import { agoWords } from "@/core/bell";
+import { normalizeRing } from "@/core/ring";
+import { getSetting } from "@/server/settings";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
 import { loadWorkflowCards } from "@/lib/workflow-view";
@@ -42,6 +45,7 @@ export default async function NotificationsPage() {
   const book = owner ? await loadBook() : null;
   const last = owner ? await lastDeliveries().catch(() => ({})) : {};
   const rows = book ? topicRows(book) : [];
+  const ring = owner ? normalizeRing(await getSetting("notify.ring")) : null;
   return (
     <div className="space-y-4">
       <NotificationsPanel
@@ -55,6 +59,11 @@ export default async function NotificationsPage() {
         gaveUp={status.gaveUp}
         demo={demo}
       />
+      {ring ? (
+        <FoldCard id="ring" title="الرنّة الأحمر" summary={`بيرجع يرنّ كل ${ring.everyMin} دقيقة، ${ring.times} مرات، لحد ما تفتحه`}>
+          <RingSettingsCard initial={ring} demo={false} />
+        </FoldCard>
+      ) : null}
       {book ? (
         <FoldCard id="telegram" title="تيليجرام: وين بتروح كل رسالة" summary={`${rows.filter((t) => t.gap === null).length} من ${rows.length} توبيك جاهز`}>
           <TelegramTopicsPanel book={book} last={last} nowIso={now.toISOString()} demo={false} />
