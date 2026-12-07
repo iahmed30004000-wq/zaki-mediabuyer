@@ -17,7 +17,9 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/server/db";
 import { crCode, creativeFileName, judgeProbe, thumbnailMoments } from "@/core/creative";
 import { checkPolicy, policyNote } from "@/core/policy";
+import { pickedProduct, normalizeFolderMap } from "@/core/folder-map";
 import { productFromLegacyName } from "@/core/naming";
+import { getSetting } from "@/server/settings";
 import { extractFrames, md5File, probeVideo } from "@/media/probe";
 import { download, productFolders, renameMove, type DriveOptions } from "@/adapters/drive";
 
@@ -107,6 +109,9 @@ export async function processVideo(file: string, meta: IntakeMeta): Promise<Inta
 /** The product a Drive folder belongs to: its code in the name, or an alias («كمأة» → TRF01). */
 export async function productOfFolder(name: string): Promise<string | null> {
   const products = await db.productEconomics.findMany();
+  // D233: the product the owner chose for this folder in the settings comes first (when that product still exists)
+  const picked = pickedProduct(name, normalizeFolderMap(await getSetting("drive.folder_products")));
+  if (picked && products.some((p) => p.productCode === picked)) return picked;
   const aliases = await db.productAlias.findMany();
   const direct = products.find((p) => name.toUpperCase().includes(p.productCode));
   if (direct) return direct.productCode;
