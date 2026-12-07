@@ -127,6 +127,7 @@ export const ROWS: readonly ConnRow[] = [
       { name: "FIREBASE_APP_ID", label: "appId", kind: "text", example: "1:123456789012:web:abc123", hint: "مش سرّ." },
       { name: "FIREBASE_VAPID_KEY", label: "المفتاح العام (Web Push certificates)", kind: "text", hint: "من Cloud Messaging ← Web Push certificates. مفتاح عام، مش سرّ." },
       { name: "FIREBASE_SERVICE_ACCOUNT_JSON", label: "ملف الـService Account (JSON)", kind: "file", hint: "سرّي: ارفعه مرة وما بيرجع يظهر. من Project settings ← Service accounts." },
+      { name: "FIREBASE_ANDROID_APP_ID", label: "appId تطبيق الأندرويد (اختياري)", kind: "text", example: "1:123456789012:android:abc123", hint: "من Firebase ← إضافة تطبيق أندرويد باسم app.zaki.task ← App ID. مش سرّ. بدونه تطبيق الأندرويد ما بيستلم رنّة." }
     ],
     testable: true,
     note: "بلا هالست ما بتوصل إشعارات للجوال: بتضل بالجرس بالموقع بس. كل القيم بتنلصق هون بالموقع، مش بإعدادات السيرفر.",
@@ -249,7 +250,7 @@ export const SYSTEM_WORDS: Readonly<Record<string, SystemWords>> = {
   firebase: {
     name: "إشعارات الجوال",
     says: "بتوصلك الإشعارات عجوالك حتى لو الموقع مسكّر.",
-    extra: [],
+    extra: ["FIREBASE_ANDROID_APP_ID"],
     steps: ["افتح مشروعك بـFirebase ← تطبيق ويب، وانسخ apiKey وprojectId وmessagingSenderId وappId.", "من Cloud Messaging ← Web Push certificates انسخ المفتاح العام.", "من Project settings ← Service accounts نزّل ملف JSON وارفعه هون."],
   },
   n8n: {

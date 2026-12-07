@@ -11,7 +11,8 @@ import { db } from "./db";
 import { actorOfUser } from "./directory";
 
 export const PLATFORMS = ["android", "ios", "desktop"] as const;
-export const DEVICE_KINDS = ["fcm_fid", "fcm"] as const;
+/** `fcm_android`: the Zaki Task app's own registration token (D234) — it gets a data-only message the app turns into a call-style ring */
+export const DEVICE_KINDS = ["fcm_fid", "fcm", "fcm_android"] as const;
 
 export const DeviceInput = z
   .object({

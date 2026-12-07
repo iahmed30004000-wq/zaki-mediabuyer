@@ -96,6 +96,19 @@ export interface FirebaseWebConfig {
   vapidKey: string;
 }
 
+/** D234: the Firebase options the Zaki Task app starts with (it registers as an Android app of the same project). Null until the owner pastes the Android app's App ID. All public values. */
+export interface FirebaseAndroidConfig {
+  apiKey: string;
+  projectId: string;
+  messagingSenderId: string;
+  appId: string;
+}
+export function androidConfigFromEnv(env: Record<string, string | undefined> = process.env): FirebaseAndroidConfig | null {
+  const pick = (n: string) => env[n]?.trim() ?? "";
+  const c = { apiKey: pick("FIREBASE_API_KEY"), projectId: pick("FIREBASE_PROJECT_ID"), messagingSenderId: pick("FIREBASE_MESSAGING_SENDER_ID"), appId: pick("FIREBASE_ANDROID_APP_ID") };
+  return Object.values(c).every(Boolean) && /^1:\d+:android:[0-9a-f]+$/i.test(c.appId) ? c : null;
+}
+
 export function webConfigFromEnv(env: Record<string, string | undefined> = process.env): FirebaseWebConfig | null {
   const pick = (n: string) => env[n]?.trim() ?? "";
   const c = { apiKey: pick("FIREBASE_API_KEY"), projectId: pick("FIREBASE_PROJECT_ID"), messagingSenderId: pick("FIREBASE_MESSAGING_SENDER_ID"), appId: pick("FIREBASE_APP_ID"), vapidKey: pick("FIREBASE_VAPID_KEY") };
@@ -162,6 +175,25 @@ export async function checkFcmAccess(c: FcmConfig): Promise<{ ok: true } | { ok:
 
 /** The body of `messages:send` for one device. Pure, so a test holds its shape. */
 export function buildMessage(device: FcmDevice, m: PushMessage): { message: Record<string, unknown> } {
+  // D234: the Zaki Task app gets DATA ONLY (a message with a `notification` block is shown by the system, never by the app, so the app could not ring like a call). Every value is a string.
+  if (device.kind === "fcm_android") {
+    return {
+      message: {
+        token: device.token,
+        data: {
+          title: m.title,
+          body: m.body,
+          href: m.href,
+          id: m.id,
+          kind: m.kind,
+          ring: m.ring ? "1" : "0",
+          repeat: String(m.repeat ?? 0),
+          ...(m.ring && m.ringing ? { tone: m.ringing.tone, vibrate: m.ringing.vibrate.join(","), silent: m.ringing.silent ? "1" : "0" } : {}),
+        },
+        android: { priority: "HIGH", ttl: "86400s" },
+      },
+    };
+  }
   const https = m.origin.startsWith("https://");
   const target = device.kind === "fcm_fid" ? { fid: device.token } : { token: device.token };
   const absolute = `${m.origin.replace(/\/+$/, "")}${m.href}`;

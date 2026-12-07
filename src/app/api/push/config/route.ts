@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fcmFromEnv, firebaseMissing, webConfigFromEnv } from "@/adapters/fcm";
+import { androidConfigFromEnv, fcmFromEnv, firebaseMissing, webConfigFromEnv } from "@/adapters/fcm";
 import { projectProblem } from "@/core/push-advice";
 import { isDemo } from "@/core/readiness";
 import { errorResponse, requireSignedIn } from "@/server/auth";
@@ -19,7 +19,9 @@ export async function GET() {
     const web = missing.length ? null : webConfigFromEnv();
     // D203: the project the phone registers with must be the one the server sends through (a difference makes every push «not found»)
     const problem = web ? projectProblem(process.env, fcmFromEnv()?.account.project_id) : null;
-    return NextResponse.json({ configured: !!web, missing, web, problem });
+    // D234: the Zaki Task app registers as an Android app of the same project (null until its App ID is pasted)
+    const android = web ? androidConfigFromEnv() : null;
+    return NextResponse.json({ configured: !!web, missing, web, android, problem });
   } catch (e) {
     return errorResponse(e);
   }
