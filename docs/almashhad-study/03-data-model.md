@@ -140,7 +140,8 @@ All numbers in this section are settings. The brief, the code and the task map d
 3. **Run.** When the media buyer launches an ad for it, an `ad_ref` row ties the pattern to the ad id. The ad name already carries the
    creative code (`src/core/naming.ts` in the media buyer), so the tie can be checked from both sides.
 4. **Read.** A sync job pulls `perf_snapshot` rows from the media buyer's performance door. Real order cost is computed there, by the
-   owner's rule; the scene shows it and never recomputes it differently.
+   owner's rule (pixel cost × the factor, a setting that is 1.16 today; confirmed on 10/12 as multiplication); the scene shows it and
+   never recomputes it differently.
 5. **Judge.** A batch is judged when its `judge_after` time passes **and** it has the minimum sample. Under the minimum sample the
    verdict is "not yet", shown grey. The verdict compares real order cost with the product's break-even, both read from the media buyer.
 6. **Learn.** Results roll up from the pattern to each of its pieces. A piece's score is pulled toward the average when its sample is

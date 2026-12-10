@@ -198,5 +198,7 @@ Both repeat the two ecosystem rules this study must keep: no customer data to an
 ## 9. Two rule texts that disagree (for Ahmad, see `06-decisions-for-ahmad.md`)
 
 - The repo and the brief say *real order cost = pixel cost × 1.16* (`src/core/rules-v2.ts:24`). The 9/12 task map writes it as
-  *spend ÷ (pixel purchases × 1.16)*. These give different numbers.
+  *spend ÷ (pixel purchases × 1.16)*. These give different numbers. **Settled on 10/12: multiplication is the rule** (Ahmad's
+  written rule). The task map's wording for the night round is the one to correct, and it comes about a quarter lower than the rule
+  for the same ad. This study edited no task: the correction belongs to the tasks sheet (decision 12).
 - The bank target is 50 in code (`src/core/video-board.ts:16`) and in the 9/12 task map, and 90 in the brief.

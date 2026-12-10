@@ -120,6 +120,7 @@ Target: smooth on a mid-range phone with thousands of neurons.
 **Measured in this study:** in a headless browser with software drawing (no graphics chip) at 390×844, script work averaged 0.2–0.5 ms
 per frame and the frame rate stayed at 57–60; at 1280×800 it was 36–49. A real phone has a graphics chip and should do better, but
 **this was not measured on a real device** and must be, on the cheapest phone Ahmad's team uses, as the first check of step 2 of the plan.
+Until Ahmad names that phone, the stand-in is a mid-to-low Android phone with 4 GB of memory from 2021 (answer of 10/12).
 
 When the real data grows past what one screen should show, the brain level draws a sample of each cluster and the full count appears
 only inside the cluster. The meaning of size and glow stays the same.
