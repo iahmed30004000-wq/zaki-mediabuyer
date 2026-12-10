@@ -110,6 +110,10 @@ one line each under it (their title and their first fact).
 
 ## 6. On the site
 
+*Added 10/12:* Ahmad approved the cards and asked for more around them: a board, history, filters, saved views, buttons and motion.
+`09-results-board.md` is that design. The card described in this document is the card the board shows. The page layout and the four
+filters of the first line below are replaced there by the board, its list view and its saved views.
+
 - The results page becomes cards, newest first, one column on a phone and three on a wide screen, with filters: «الكل · بدّه قرارك ·
   جديد · تغيّر».
 - Each fact shows where it came from as a small tag (موقع المورد · مكتبة الإعلانات · ميوز), the way every number on the site already
