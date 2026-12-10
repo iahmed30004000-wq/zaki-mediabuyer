@@ -181,7 +181,7 @@ main{display:flex;flex-direction:column;gap:12px;padding-block:12px 8px}
 .warnl{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:14px;line-height:22px;color:rgb(var(--warn));font-weight:600}
 .warnl .ico{width:14px;height:14px}
 .chg{margin-top:4px;font-size:14px;line-height:22px;color:rgb(var(--info));font-weight:600}
-.marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.marks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
 .marks:empty{display:none}
 /* a label is never cut: two buttons that do not fit side by side take a row each, and the three dots stay at the end */
 .bc-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
@@ -193,7 +193,7 @@ main{display:flex;flex-direction:column;gap:12px;padding-block:12px 8px}
 /* the last runs of the task, oldest first: one lamp a run */
 .lamps{display:flex;align-items:center;gap:4px;direction:ltr}
 .lamps i{width:8px;height:8px;border-radius:50%;background:rgb(var(--muted))}
-.lamps i.ok{background:rgb(var(--ok))}.lamps i.bad{background:rgb(var(--danger))}.lamps i.need{background:rgb(var(--accent-2))}.lamps i.run{background:rgb(var(--info))}.lamps i.miss{background:transparent;border:2px solid rgb(var(--muted))}
+.lamps i.ok{background:rgb(var(--ok))}.lamps i.bad{background:rgb(var(--warn))}.lamps i.danger{background:rgb(var(--danger))}.lamps i.asked{background:rgb(var(--fg-muted))}.lamps i.need{background:rgb(var(--accent-2))}.lamps i.run{background:rgb(var(--info))}.lamps i.miss{background:transparent;border:2px solid rgb(var(--muted))}
 /* a run that found several things: the card is the top of a small pile */
 .deck{display:none}
 .bc.stack{margin-bottom:10px}
@@ -213,8 +213,8 @@ main{display:flex;flex-direction:column;gap:12px;padding-block:12px 8px}
 .steps{display:flex;align-items:center;gap:0;margin-top:8px;padding:8px 10px;border-radius:999px;background:rgb(var(--tape))}
 .steps .lamp{flex:none;width:14px;height:14px;border-radius:50%;background:rgb(var(--muted))}
 .steps .lamp.done{background:rgb(var(--ok))}
-.steps .lamp.cur{background:rgb(var(--info));box-shadow:0 0 0 3px rgb(var(--info)/.22)}
-.steps .lamp.fail{background:rgb(var(--danger))}
+.steps .lamp.cur{position:relative;background:rgb(var(--info));box-shadow:0 0 0 3px rgb(var(--info)/.22)}
+.steps .lamp.fail{background:rgb(var(--warn))}
 .steps .gap{flex:1;display:flex;align-items:center;justify-content:space-evenly;min-width:14px}
 .steps .gap i{width:4px;height:4px;border-radius:1px;background:rgb(var(--muted))}
 .steps .gap.lit i{background:rgb(var(--ok))}
@@ -227,7 +227,18 @@ html[data-density="dense"] .bc .bc-title{margin-top:4px;font-weight:600}
 html[data-density="dense"] .bc .bc-bot{margin-top:6px}
 html[data-density="dense"] .bc .sent{margin-top:2px}
 .bc.quiet{padding-top:10px}
+/* a thing marked «مش مناسب»: the card stays, folded, with the one button that opens it again */
+.bc.folded .bc-title{font-weight:600;color:rgb(var(--fg-muted))}
 .bc.quiet .bc-top{min-height:28px}
+/* a page of «المشاهير»: six stage columns have to fit a wide screen, so the card is narrow, and its corner word drops under the name when there is no room beside it */
+.bc.star .bc-top{flex-wrap:wrap;row-gap:6px}
+.bc.star .bc-name{min-width:104px}
+/* the name of a page is all that tells it from another one: it wraps and is never cut */
+.bc.star .bc-name b{white-space:normal;overflow:visible}
+.vchip .ico{width:16px;height:16px}
+/* how far a talk went: the stage it stands at is a still, dark lamp (blue and the moving glow are kept for a task that is running) */
+.steps .lamp.at{background:rgb(var(--fg));box-shadow:0 0 0 3px rgb(var(--fg)/.16)}
+.steps .lamp.past{background:rgb(var(--fg-muted))}
 .board-foot{padding-block:4px 8px;color:rgb(var(--fg-muted))}
 
 /* ── the list ── */
@@ -260,7 +271,7 @@ html[data-density="dense"] .bc .sent{margin-top:2px}
 .dayb b{font-family:var(--disp);font-weight:800;line-height:20px;font-variant-numeric:tabular-nums}
 .dayb .mix{display:flex;width:70%;height:6px;border-radius:999px;overflow:hidden;background:rgb(var(--tape));direction:ltr}
 .dayb .mix i{display:block;height:100%}
-.dayb .mix .ok{background:rgb(var(--ok))}.dayb .mix .bad{background:rgb(var(--danger))}.dayb .mix .need{background:rgb(var(--accent-2))}
+.dayb .mix .ok{background:rgb(var(--ok))}.dayb .mix .bad{background:rgb(var(--warn))}.dayb .mix .danger{background:rgb(var(--danger))}.dayb .mix .need{background:rgb(var(--accent-2))}.dayb .mix .plain{background:rgb(var(--muted))}
 .dayb[aria-pressed="true"]{border-color:rgb(var(--accent));background:rgb(var(--accent));color:rgb(var(--accent-fg))}
 .dayb[aria-pressed="true"] small{color:rgb(var(--accent-fg)/.8)}
 .tl{position:relative;display:flex;flex-direction:column;gap:10px;padding-inline-start:64px}
@@ -270,7 +281,10 @@ html[data-density="dense"] .bc .sent{margin-top:2px}
 .tl-ev time{position:absolute;top:10px;inset-inline-start:-64px;width:44px;text-align:start;font-family:var(--disp);font-weight:700;font-variant-numeric:tabular-nums}
 .tl-ev::before{content:"";position:absolute;top:16px;inset-inline-start:-16px;width:12px;height:12px;border-radius:50%;border:2px solid rgb(var(--surface));background:rgb(var(--muted))}
 .tl-ev[data-tone="ok"]::before{background:rgb(var(--ok))}
-.tl-ev[data-tone="bad"]::before{background:rgb(var(--danger))}
+.tl-ev[data-tone="bad"]::before{background:rgb(var(--warn))}
+.tl-ev[data-tone="danger"]::before{background:rgb(var(--danger))}
+.tl-ev[data-tone="asked"]::before{background:rgb(var(--fg-muted))}
+.tl-ev[data-tone="miss"]::before,.tl-ev[data-tone="off"]::before{background:rgb(var(--surface));border-color:rgb(var(--muted))}
 .tl-ev[data-tone="need"]::before{background:rgb(var(--accent-2))}
 .tl-ev[data-tone="run"]::before{background:rgb(var(--info))}
 .tl-ev .tl-h{display:flex;align-items:center;gap:8px}
@@ -311,12 +325,12 @@ html[data-density="dense"] .bc .sent{margin-top:2px}
 .hist li+li{border-top:1px solid rgb(var(--border))}
 .hist time{font-size:14px;line-height:22px;color:rgb(var(--fg-muted));white-space:nowrap}
 .hist i{align-self:center;width:10px;height:10px;border-radius:50%;background:rgb(var(--muted))}
-.hist i.ok{background:rgb(var(--ok))}.hist i.bad{background:rgb(var(--danger))}.hist i.need{background:rgb(var(--accent-2))}.hist i.run{background:rgb(var(--info))}.hist i.you{background:transparent;border:2px solid rgb(var(--fg-muted))}
+.hist i.ok{background:rgb(var(--ok))}.hist i.bad{background:rgb(var(--warn))}.hist i.danger{background:rgb(var(--danger))}.hist i.asked{background:rgb(var(--fg-muted))}.hist i.miss{background:transparent;border:2px solid rgb(var(--muted))}.hist i.need{background:rgb(var(--accent-2))}.hist i.run{background:rgb(var(--info))}.hist i.you{background:transparent;border:2px solid rgb(var(--fg-muted))}
 .hist span{min-width:0}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;direction:rtl}
 .week div{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border:1px solid rgb(var(--border));border-radius:var(--r-key);background:rgb(var(--surface-1));font-size:14px;line-height:20px;color:rgb(var(--fg-muted))}
 .week i{width:12px;height:12px;border-radius:50%;background:rgb(var(--muted))}
-.week i.ok{background:rgb(var(--ok))}.week i.bad{background:rgb(var(--danger))}.week i.need{background:rgb(var(--accent-2))}.week i.run{background:rgb(var(--info))}.week i.miss{background:transparent;border:2px solid rgb(var(--muted))}
+.week i.ok{background:rgb(var(--ok))}.week i.bad{background:rgb(var(--warn))}.week i.danger{background:rgb(var(--danger))}.week i.asked{background:rgb(var(--fg-muted))}.week i.need{background:rgb(var(--accent-2))}.week i.run{background:rgb(var(--info))}.week i.miss{background:transparent;border:2px solid rgb(var(--muted))}
 .tacts{display:flex;flex-wrap:wrap;gap:8px}
 .tacts .btn{flex:1 1 44%}
 .note{padding:10px 14px;border-radius:var(--r-key);background:rgb(var(--surface-2));font-size:14px;line-height:22px;color:rgb(var(--fg-muted))}
@@ -335,7 +349,7 @@ html[data-density="dense"] .bc .sent{margin-top:2px}
 .opts{display:flex;flex-wrap:wrap;gap:8px}
 .opt{position:relative}
 .opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.opt span{display:inline-flex;align-items:center;gap:6px;height:44px;padding-inline:14px;border:1px solid rgb(var(--border));border-radius:999px;background:rgb(var(--surface-1));font-size:14px;line-height:22px;font-weight:600;color:rgb(var(--fg-muted));transition:background-color .15s ease-out,color .15s ease-out,border-color .15s ease-out}
+.opt span{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;min-width:44px;padding-inline:14px;border:1px solid rgb(var(--border));border-radius:999px;background:rgb(var(--surface-1));font-size:14px;line-height:22px;font-weight:600;color:rgb(var(--fg-muted));transition:background-color .15s ease-out,color .15s ease-out,border-color .15s ease-out}
 .opt input:checked+span{border-color:rgb(var(--accent));background:rgb(var(--accent));color:rgb(var(--accent-fg))}
 .opt input:focus-visible+span{outline:3px solid rgb(var(--info));outline-offset:2px}
 .srow{display:flex;align-items:center;gap:8px;min-height:52px;padding-inline:12px 4px;border:1px solid rgb(var(--border));border-radius:var(--r-key);background:rgb(var(--surface-1))}
@@ -350,7 +364,6 @@ html[data-density="dense"] .bc .sent{margin-top:2px}
 .arow{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:center;width:100%;min-height:52px;padding:8px 12px;border:1px solid rgb(var(--border));border-radius:var(--r-key);background:rgb(var(--surface-1));text-align:start}
 .arow:hover{background:rgb(var(--surface-2))}
 .arow .aico{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--r-pic);background:rgb(var(--surface-2));color:rgb(var(--fg-muted))}
-.arow.c-ask .aico{background:rgb(var(--accent-2)/.2);color:rgb(var(--fg))}
 .arow b{display:block}
 .arow small{display:block;font-size:14px;line-height:22px;color:rgb(var(--fg-muted))}
 .ghead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -371,10 +384,12 @@ html[data-density="dense"] .bc .sent{margin-top:2px}
 .dcard dd{font-weight:600;text-align:end}
 .dcard .d-acts{display:flex;gap:8px}
 .dcard .d-acts .btn{flex:1}
+.d-row{display:flex;gap:8px}
+.d-row .btn{flex:1}
 
 .toast{position:fixed;z-index:90;inset-inline:12px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 6px 6px 14px;padding-inline:14px 6px;border-radius:var(--r-key);background:rgb(var(--fg));color:rgb(var(--accent-fg));box-shadow:0 8px 24px rgb(var(--scrim)/.28)}
 .toast p{flex:1;min-width:0;font-size:14px;line-height:22px}
-.toast .btn{color:rgb(var(--accent-2));font-weight:700}
+.toast .btn{color:rgb(var(--accent-fg));font-weight:700;text-decoration:underline;text-underline-offset:4px}
 .toast .btn:hover{background:rgb(var(--accent-fg)/.1)}
 .foot{margin-top:8px;border-top:1px solid rgb(var(--border));padding-block:14px 26px;font-size:14px;line-height:22px;color:rgb(var(--fg-muted));text-align:center}
 html.lock,html.lock body{overflow:hidden}
@@ -400,6 +415,10 @@ html.lock,html.lock body{overflow:hidden}
   .board{grid-auto-flow:row;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));grid-auto-columns:auto;gap:16px;margin-inline:0;padding:4px 0;overflow:visible}
   .col-h{position:sticky;top:0;z-index:4;padding-block:6px;background:rgb(var(--surface))}
   .col-h h2{font-size:20px;line-height:28px}
+  /* six narrow columns: the hint of a stage goes under its name, and the name stays on one line */
+  .board[data-lens="stage"] .col-h{flex-wrap:wrap;row-gap:0}
+  .board[data-lens="stage"] .col-h h2{white-space:nowrap}
+  .board[data-lens="stage"] .col-h small{flex-basis:100%;margin-inline-start:0}
   .day-h{margin-inline:0;padding-inline:0}
   .thead{display:grid}
   .thead,.row{grid-template-columns:64px 28px minmax(0,2.2fr) 110px 150px minmax(0,2fr) 90px 28px;grid-template-areas:none;column-gap:12px}
@@ -407,21 +426,27 @@ html.lock,html.lock body{overflow:hidden}
   .row>*{grid-area:auto!important}
   .row .r-who,.row .r-kind,.row .r-go{display:block;font-size:14px;line-height:22px;color:rgb(var(--fg-muted))}
   .row .r-go{display:grid;place-items:center}
+  .row .r-w{display:none}
   .row.act{grid-template-areas:none}
   #vTime{width:100%;max-width:760px;margin-inline:auto}
   .full-b{padding:24px 28px 40px}
 }
+/* a screen just past a tablet: a stage's hint can take two lines, so every column keeps room for two and the cards start level */
+@media (min-width:1024px) and (max-width:1199px){
+  .board[data-lens="stage"] .col-h small{min-height:44px}
+}
 
-/* ── motion: every moving rule lives here, and all of it stops for a phone that asked for less motion or an owner who switched it off ── */
+/* ── motion: every moving rule lives here, and all of it stops for a phone that asked for less motion or an owner who switched it off.
+   Nothing here moves the layout. What repeats (the gold breath, the running light, the current step's glow) changes only opacity or transform.
+   Three short one-time flashes are painted instead: the finish ring and the counter's catch (box-shadow) and the light sweep (background-position). ── */
 @media (prefers-reduced-motion:no-preference){
-  html:not([data-motion="off"]) .board{transition:height .28s var(--ease)}
   html:not([data-motion="off"]) .halo{animation:breathe 3.2s ease-in-out infinite}
   html:not([data-motion="off"]) .dot{animation:breathe 3.2s ease-in-out infinite}
   html:not([data-motion="off"]) .bc[data-run="1"] .beam i{animation:beam 1.9s linear infinite}
   html:not([data-motion="off"]) .steps .gap.chase i{animation:chase 1.2s ease-in-out infinite}
   html:not([data-motion="off"]) .steps .gap.chase i:nth-child(2){animation-delay:.2s}
   html:not([data-motion="off"]) .steps .gap.chase i:nth-child(3){animation-delay:.4s}
-  html:not([data-motion="off"]) .steps .lamp.cur{animation:lampcur 1.6s ease-in-out infinite}
+  html:not([data-motion="off"]) .steps .lamp.cur::after{content:"";position:absolute;inset:-5px;border-radius:50%;background:rgb(var(--info)/.26);pointer-events:none;animation:breathe 1.6s ease-in-out infinite}
   html:not([data-motion="off"]) .bc.lap{animation:lap .9s ease-out}
   html:not([data-motion="off"]) .bc.jolt{animation:jolt .45s ease-in-out}
   html:not([data-motion="off"]) .cnt.catch{animation:catch .7s ease-out}
@@ -429,6 +454,8 @@ html.lock,html.lock body{overflow:hidden}
   html:not([data-motion="off"]) .sheet:not([hidden]){animation:up .28s cubic-bezier(.32,.72,0,1) both}
   html:not([data-motion="off"]) .toast:not([hidden]){animation:toastin .24s var(--ease) both}
   html:not([data-motion="off"]) .sweep::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(100deg,transparent 35%,rgb(var(--info)/.14) 50%,transparent 65%) no-repeat;background-size:250% 100%;animation:sweep .9s ease-out both}
+  /* a repeating light nobody can see is paused: a column the phone is not showing, and the whole page under an opened card */
+  .col.off *,.col.off *::after,html.under #page *,html.under #page *::after{animation-play-state:paused!important}
 }
 @media (prefers-reduced-motion:no-preference) and (min-width:768px){
   html:not([data-motion="off"]) .sheet:not([hidden]){animation-name:side}
@@ -436,7 +463,6 @@ html.lock,html.lock body{overflow:hidden}
 @keyframes breathe{0%,100%{opacity:.3}50%{opacity:1}}
 @keyframes beam{from{transform:translateX(120%)}to{transform:translateX(-300%)}}
 @keyframes chase{0%,100%{opacity:.25}50%{opacity:1}}
-@keyframes lampcur{0%,100%{box-shadow:0 0 0 2px rgb(var(--info)/.18)}50%{box-shadow:0 0 0 5px rgb(var(--info)/.28)}}
 @keyframes lap{0%{box-shadow:0 0 0 0 rgb(var(--ok))}100%{box-shadow:0 0 0 14px transparent}}
 @keyframes jolt{0%,100%{transform:none}20%{transform:translateX(-5px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
 @keyframes catch{0%{box-shadow:0 0 0 0 rgb(var(--info)/.7)}100%{box-shadow:0 0 0 12px transparent}}
@@ -611,52 +637,64 @@ const KINDS = {
   supplier: { name: "مورد", ico: "i-box" },
   rival: { name: "منافس", ico: "i-radar" },
   links: { name: "روابط مرجعية", ico: "i-link" },
-  star: { name: "مشهورة", ico: "i-star" },
+  star: { name: "مشاهير", ico: "i-star" },
   watch: { name: "تنبيه مراقبة", ico: "i-eye" },
   round: { name: "جولة إعلانات", ico: "i-round" },
   brief: { name: "ملخص", ico: "i-doc" },
 };
 const DOMAINS = ["الإعلانات", "التشغيل", "البحث"];
-const WHOS = ["وكيل البحث", "وكيل الإعلانات", "وكيل التشغيل", "وكيل المراقبة"];
-const PEOPLE = ["التصميم", "المشتريات", "التسعير", "مسؤولة التأكيد", "مسؤول الشحن"];
+const WHOS = ["وكيل البحث", "وكيل الإعلانات", "وكيل التشغيل", "وكيل المراقبة", "وكيل التواصل"];
+const PEOPLE = ["التصميم", "المشتريات", "التسعير", "مسؤولة التأكيد", "مسؤول الشحن", "مسؤولة التواصل"];
+/* who can hold the talk with a page of «المشاهير»: a person of the team, or the agent (which sends the approved text only) */
+const TALKERS = ["مسؤولة التواصل", "وكيل التواصل"];
+/* a reply is one of these stored choices, never typed text: no name, number or amount can leak onto a card through it */
+const REPLIES = [["ok", "قبول مبدئي"], ["info", "طلب تفاصيل"], ["money", "طلب مبلغ"], ["no", "رفض"], ["none", "ما في رد"]];
 const PERIODS = [["all", "كل الأسبوع"], ["today", "اليوم"], ["3d", "آخر 3 أيام"]];
 
 /* ───────── 2 · the buttons ─────────
-   Three classes, told apart by their first word:
+   Four classes, told apart by their first word:
      ask  «اطلب …»        a request for the owner's approval: it makes a decision card in «بانتظارك», and nothing happens before he says yes there
      work «ابعت … / كلّف» a piece of work for somebody: a task, and its card in the team's workspace
-     now  a plain verb     done at once, and undone with one tap
+     now  a plain verb     done at once: its way back stays on the card, or it asks first, or (a run) another button stops it
      go   a link           it opens a page and changes nothing */
 const CLASSES = {
   ask: { name: "طلب موافقة", ico: "i-stamp", say: "بيعمل بطاقة قرار بـ«بانتظارك». ولا شي بيصير قبل ما توافق هناك." },
-  work: { name: "شغل لحدا", ico: "i-send", say: "بيعمل مهمة لصاحبها، ومعها بطاقة بمساحة شغل الفريق." },
-  now: { name: "مباشر", ico: "i-check", say: "بيتنفّذ فوراً. اللي إله رجعة بيطلع معه «تراجع»، واللي ما إله رجعة بيسألك قبل." },
+  work: { name: "شغل لحدا", ico: "i-send", say: "بيعمل مهمة لصاحبها، ومعها بطاقة بالورك سبيس." },
+  now: { name: "مباشر", ico: "i-check", say: "بيتنفّذ فوراً. إذا إله رجعة، زر الرجعة بيضل على البطاقة. إذا ما إله، بيسألك قبل. والتشغيل بتوقّفه بـ«ألغِ التشغيل»." },
   go: { name: "بيفتح صفحة", ico: "i-out", say: "بيفتح صفحة تانية، وما بيغيّر شي." },
 };
 const ACTS = {
   ask_test: { l: "اطلب تيست", c: "ask", on: "item", does: "بطاقة قرار بـ«بانتظارك». التيست ما بيبلّش إلا بموافقتك هناك، وبعدها بيمشي بمعالج الإطلاق متل أي حملة." },
-  ask_deal: { l: "اطلب اتفاق", c: "ask", on: "item", does: "بطاقة قرار بـ«بانتظارك». الاتفاق مع الصفحة ما بيمشي إلا بموافقتك." },
-  ask_scale: { l: "اطلب تكبير", c: "ask", on: "task", does: "بطاقة قرار بـ«بانتظارك». زيادة الصرف ما بتصير إلا بموافقتك من الموقع." },
-  ask_pause: { l: "اطلب توقيف", c: "ask", on: "task", does: "بطاقة قرار بـ«بانتظارك». التوقيف بيتنفّذ بعد موافقتك، وبيضل إله رجعة." },
-  to_design: { l: "ابعته للتصميم", c: "work", on: "item", to: "التصميم", does: "مهمة للتصميم فيها تفاصيل المنتج وصوره، وبطاقتها بمساحة شغل الفريق." },
+  ask_deal: { l: "اطلب اتفاق", c: "ask", on: "item", does: "بطاقة قرار بـ«بانتظارك». أي اتفاق أو مبلغ مع الصفحة ما بيمشي إلا بموافقتك هناك. المبلغ ما بينكتب على البطاقة ولا بتيليجرام." },
+  ask_talk: { l: "اطلب تواصل", c: "ask", on: "item", does: "بطاقة قرار بـ«بانتظارك»: نحكي مع هالصفحة ولا لأ. ولا رسالة بتنبعت قبل موافقتك هناك." },
+  ask_scale: { l: "اطلب تكبير", c: "ask", on: "task", does: "بطاقة قرار بـ«بانتظارك». زيادة الصرف ما بتصير إلا بموافقة من الموقع." },
+  ask_pause: { l: "اطلب توقيف", c: "ask", on: "task", does: "بطاقة قرار بـ«بانتظارك». التوقيف بيتنفّذ بعد الموافقة، وترجيع الحملة بعدها طلب جديد." },
+  to_design: { l: "ابعته للتصميم", c: "work", on: "item", to: "التصميم", does: "مهمة للتصميم فيها تفاصيل المنتج وصوره، وبطاقتها بالورك سبيس." },
   ask_price: { l: "ابعته للتسعير", c: "work", on: "item", to: "التسعير", does: "مهمة تسعير: التكلفة والشحن وسعر البيع المقترح. الأرقام بتنحسب بالموقع، مش تخمين." },
   ask_quote: { l: "كلّف بعرض سعر", c: "work", on: "item", to: "المشتريات", does: "مهمة للمشتريات: يطلبوا عرض سعر من المورد ويرجعوا بالجواب على نفس البطاقة." },
   to_scene: { l: "ابعتها للمشهد", c: "work", on: "task", to: "المشهد", does: "الروابط بتروح لمكتبة «المشهد» كمراجع للمنتج، ومعها مهمة فرز لصاحب المكتبة." },
-  to_agent: { l: "ابعته لوكيل", c: "work", on: "task", pick: "agent", does: "مهمة لوكيل تختاره، ومعها النتيجة كاملة. الوكيل بيقترح بس، وما بيلمس الإعلانات." },
-  assign: { l: "كلّف حدا", c: "work", on: "task", pick: "person", does: "مهمة لحدا من الفريق تختاره، وبطاقتها بمساحة شغل الفريق." },
+  to_agent: { l: "ابعته لوكيل", c: "work", on: "task", pick: "agent", does: "مهمة لوكيل تختاره، ومعها أرقام البطاقة ومصادرها. الوكيل بيقترح بس، وما بيلمس الإعلانات." },
+  assign: { l: "كلّف حدا", c: "work", on: "task", pick: "person", does: "مهمة لحدا من الفريق تختاره، وبطاقتها بالورك سبيس." },
+  assign_talk: { l: "كلّف بالتواصل", c: "work", on: "item", pick: "talker", does: "مهمة تواصل لمين بتختار، شخص أو وكيل، وبطاقتها بالورك سبيس. الوكيل بيبعت النص المعتمد بس." },
+  log_talk: { l: "سجّل تواصل", c: "now", on: "item", does: "سطر جديد بسجل التواصل: انبعتت رسالة. ما بينبعت شي من هون. «تراجع» بيضل جنب السطر لدقيقة." },
+  log_reply: { l: "سجّل الرد", c: "now", on: "item", does: "بتختار الرد من قائمة، وبينكتب بسجل التواصل. المبلغ ما بينكتب هون: بيروح بطلب اتفاق. «تراجع» بيضل جنب السطر لدقيقة." },
   to_test: { l: "حطّه بقائمة التيست", c: "now", on: "item", does: "علامة على المنتج، وبيطلع بعرض «قائمة التيست». ما بيصرف شي وما بيلمس الإعلانات." },
-  reject: { l: "مش مناسب", c: "now", on: "item", does: "البطاقة بتنطوى وما بتنعرض مرة تانية إلا إذا تغيّر فيها شي." },
-  rerun: { l: "شغّلها كمان مرة", c: "now", on: "task", does: "المهمة بتشتغل هلق مرة زيادة، برّا موعدها." },
-  run_now: { l: "شغّلها هلق", c: "now", on: "task", does: "المهمة اللي فاتت بتشتغل هلق." },
-  retry: { l: "أعد المحاولة من هون", c: "now", on: "task", does: "بتكمّل من الخطوة اللي وقفت عندها، بلا ما تعيد اللي خلص." },
+  untest: { l: "شيله من قائمة التيست", c: "now", on: "item", does: "بتنشال العلامة عن المنتج. ما بيتغيّر شي تاني." },
+  reject: { l: "مش مناسب", c: "now", on: "item", does: "البطاقة بتنطوى وما بتنعرض مرة تانية إلا إذا تغيّر فيها شي. «رجّعه» بيفتحها." },
+  unreject: { l: "رجّعه", c: "now", on: "item", does: "البطاقة بترجع مفتوحة متل ما كانت." },
+  withdraw: { l: "اسحب الطلب", c: "now", on: "task", does: "الطلب بينشال من «بانتظارك» قبل ما ينجاوب عليه، والبطاقة بترجع لمكانها." },
+  rerun: { l: "شغّلها كمان مرة", c: "now", on: "task", does: "المهمة بتشتغل هلق مرة زيادة، برّا موعدها. بتوقّفها بـ«ألغِ التشغيل»." },
+  run_now: { l: "شغّلها هلق", c: "now", on: "task", does: "المهمة اللي فاتت بتشتغل هلق. بتوقّفها بـ«ألغِ التشغيل»." },
+  retry: { l: "أعد المحاولة من هون", c: "now", on: "task", does: "بتكمّل من الخطوة اللي وقفت عندها، بلا ما تعيد اللي خلص. بتوقّفها بـ«ألغِ التشغيل»." },
   skip: { l: "تخطّى هالخطوة", c: "now", on: "task", does: "بتترك الخطوة الواقفة وبتكمّل باللي بعدها.", sure: "الخطوة الواقفة بتنترك بهالتشغيل وما بترجع. الخطوات اللي بعدها بتكمّل عادي." },
   close: { l: "سكّر التشغيل", c: "now", on: "task", does: "بتنهي هالتشغيل متل ما هو. المهمة بترجع بموعدها الجاي.", sure: "هالتشغيل بينتهى متل ما هو، بلا الخطوات الباقية، وما بينفتح مرة تانية. المهمة بترجع بموعدها الجاي." },
-  dismiss: { l: "تجاهل", c: "now", on: "task", does: "بتشيل التنبيه عن هالمرة. المهمة بترجع بموعدها الجاي." },
+  dismiss: { l: "تجاهل", c: "now", on: "task", does: "بتشيل التنبيه عن هالمرة. ما بيضيع شي: المهمة بترجع بموعدها الجاي، وبتقدر تشغّلها هلق من الثلاث نقط." },
   cancel: { l: "ألغِ التشغيل", c: "now", on: "task", does: "بتوقّف التشغيل الشغّال هلق.", sure: "التشغيل بيوقف هلق وما بيكمّل. اللي خلص منه بيضل، وبتقدر تشغّلها من جديد بعدين." },
-  mute: { l: "سكّتها", c: "now", on: "task", does: "بتوقّف رنّة هالمهمة لمدة بتختارها. البطاقة بتضل على السبورة، والخطر ما بينسكّت." },
+  mute: { l: "سكّتها", c: "now", on: "task", does: "بتوقّف رنّة هالمهمة لمدة بتختارها. البطاقة بتضل على السبورة، والخطر وبطاقة القرار ما بينسكّتوا." },
   open_dec: { l: "شوف القرار", c: "go", on: "task", does: "بيفتح بطاقة القرار بـ«بانتظارك»." },
-  open_run: { l: "صفحة التشغيل", c: "go", on: "task", does: "بيفتح صفحة التشغيل: الخطوات والتقرير كامل." },
+  open_run: { l: "صفحة التشغيل", c: "go", on: "task", does: "بيفتح صفحة التشغيل: الخطوات والتقرير كامل، و«سلّمها لغيره»." },
   open_scene: { l: "افتح بالمشهد", c: "go", on: "task", does: "بيفتح المنتج بمكتبة «المشهد»." },
+  open_stars: { l: "شوف المشاهير", c: "go", on: "task", does: "بيفتح عرض «المشاهير»: كل صفحة ببطاقة، بعمود المرحلة اللي وصلها التواصل." },
 };
 
 /* ───────── 3 · the one setting the owner edits (in the real site: a versioned setting, every change with a way back) ───────── */
@@ -668,6 +706,16 @@ const DEFAULT_CFG = () => ({
     { key: "done", name: "خلصت", on: true },
     { key: "next", name: "جاية اليوم", on: false },
   ],
+  /* the stages of a talk with a page of «المشاهير»: the columns of the view «المشاهير» */
+  stages: [
+    { key: "cand", name: "مرشّح", on: true },
+    { key: "totalk", name: "نحكي", on: true },
+    { key: "talked", name: "حكينا", on: true },
+    { key: "replied", name: "ردّ", on: true },
+    { key: "agreed", name: "اتفقنا", on: true },
+    { key: "closed", name: "ما مشي", on: true },
+  ],
+  lateDays: 3,        // a page we wrote to, with no reply for this many days, is marked late (an invented example: the owner sets it)
   doneShown: 4,
   motion: true,
   density: "comfy",
@@ -676,7 +724,7 @@ const DEFAULT_CFG = () => ({
     supplier: ["ask_quote", "assign", "reject"],
     rival: ["to_scene", "to_agent"],
     links: ["to_scene", "to_agent", "open_scene"],
-    star: ["ask_deal", "assign", "reject"],
+    star: ["assign_talk", "ask_deal", "log_reply", "log_talk", "reject"],
     watch: ["assign", "to_agent"],
     round: ["open_run", "to_agent"],
     brief: ["open_run", "to_agent"],
@@ -687,130 +735,214 @@ const DEFAULT_CFG = () => ({
     { id: "fresh", name: "جديد وتغيّر", f: { marks: ["new", "changed"] } },
     { id: "bad", name: "مشاكل", f: { cols: ["problem"] } },
     { id: "test", name: "قائمة التيست", f: { testList: true } },
+    /* by: "stage" = the board shows one card a page of «المشاهير», and its columns are the stages of the talk */
+    { id: "stars", name: "المشاهير", f: { by: "stage" } },
   ],
 });
 const COL_HINT = { need: "بتستناك", problem: "بدها حدا يشوفها", running: "عم تشتغل", done: "آخر نتيجة لكل مهمة", next: "لسا ما إجا وقتها" };
 const COL_EMPTY = { need: "ما في شي بيستناك", problem: "ولا مشكلة", running: "ولا مهمة شغّالة هلق", done: "ما في نتايج بهالفلتر", next: "ما في شي جاي اليوم" };
+const STAGE_HINT = { cand: "نحكي ولا لأ؟", totalk: "انكلّف حدا، ولسا ما انبعت شي", talked: "انبعتت رسالة، وناطرين الرد", replied: "وصل رد: شو الخطوة الجاية؟", agreed: "وافقت على الاتفاق", closed: "رفض، أو ما في رد، أو مش مناسب" };
+const STAGE_EMPTY = { cand: "ما في مرشّحين جداد", totalk: "ما في حدا ناطر أول رسالة", talked: "ما في رسائل ناطرة رد", replied: "ما في ردود جديدة", agreed: "لسا ما في اتفاق", closed: "ولا بطاقة تسكّرت" };
+const STAR_FLAGS = [["wait", "بانتظارك"], ["late", "بلا رد من فترة"], ["new", "جديد"]];
 const MUTES = [["h1", "لساعة"], ["morning", "لبكرا الصبح"], ["week", "لأسبوع"]];
 
 /* ───────── 4 · the tasks, each with its latest result ─────────
-   col: need · problem · running · done · next        mark: new · changed · seen · info
-   runs: the last seven runs, oldest first (ok · bad · need · miss)     slot: when it runs     dur: minutes a run takes */
+   A page of «المشاهير» (a thing of the standing task below): stage · prod · holder · reply · log, the record of every contact,
+   oldest first (x: found · assign · talk · reply · ask · yes · no · close · open). No contact detail and no amount is ever stored on it.
+   base: where the latest run stands (problem · running · done · next)        mark: new · changed · seen · info
+   reqs: the requests that wait for an answer. While one waits the card stands in «بدها قرارك», whatever its base
+   runs: the seven latest runs, oldest first (ok · bad · need · miss); the last one is read from the task itself
+   slot: when it runs     dur: minutes a run takes */
 const TASKS = [
   {
     id: "night", name: "جولة الليل", kind: "round", dom: "الإعلانات", who: "وكيل الإعلانات", sched: "كل يوم 02:00", slot: ["02:00"], dur: 40,
-    col: "need", mark: null, title: "بدها موافقتك: تكبير إعلانين",
-    facts: [["إعلانات انفحصت", "14", "ميتا"], ["وقّفتها الجولة", "3", "القواعد"], ["بدها موافقة", "2", "القواعد"]],
-    dec: { title: "تكبير إعلانين ماشيين منيح", why: "الإعلانين جابوا طلبات مؤكدة 4 أيام ورا بعض، وقواعدك بتقول: التكبير بدّه موافقتك.", rows: [["طلبات مؤكدة آخر 4 أيام", "23", "نظام الطلبات"], ["خطوة التكبير", "درجة وحدة من سلّمك", "القواعد"], ["الصرف اليومي بعدها", "—", "بيبيّن بالموقع"]], by: "جولة الليل" },
-    was: [["إعلانات بدها موافقة", "0", "2"], ["توقّفت", "1", "3"]],
+    base: "done", mark: null, title: "وقّفت 3 إعلانات، وإعلانين بدهم موافقتك",
+    facts: [["توقّفت", "3", "القواعد"], ["تكبّرت", "0", "القواعد"], ["بانتظارك", "2", "القواعد"]],
+    reqs: [{ id: "q-night", a: "gate", item: "", by: "جولة الليل", title: "تكبير إعلانين ماشيين منيح", why: "الإعلانين جابوا طلبات مؤكدة 4 أيام ورا بعض، وقواعدك بتقول: التكبير بدّه موافقتك.", rows: [["طلبات مؤكدة آخر 4 أيام", "23", "نظام الطلبات"], ["خطوة التكبير", "درجة وحدة من سلّمك", "القواعد"], ["الصرف اليومي بعدها", "—", "بيبيّن بالموقع"]] }],
+    was: [["بانتظارك", "0", "2"], ["توقّفت", "1", "3"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "need"], past: ["ما في شي بدّه موافقة", "وقّفت إعلان واحد", "كله ماشي حسب القواعد"],
   },
   {
-    id: "stars", name: "المشهورات", kind: "star", dom: "البحث", who: "وكيل البحث", sched: "اثنين وخميس 11:00", slot: ["11:00"], days: [3, 6], dur: 20,
-    col: "need", mark: null, title: "صفحة جاهزة للاتفاق",
-    items: [{ id: "st1", name: "صفحة عناية (أ)", ph: "page", mark: "new", facts: [["متابعين", "48 ألف", "صفحتها"], ["التفاعل", "3.1%", "صفحتها"], ["سعر الإعلان", "—", "ناقص"]] }],
-    dec: { title: "اتفاق مع صفحة عناية (أ)", why: "حدا من الفريق طلب الاتفاق بعد ما شاف نتيجتها. السعر لسا ناقص: القرار إلك بعد ما يوصل.", rows: [["متابعين", "48 ألف", "صفحتها"], ["التفاعل", "3.1%", "صفحتها"], ["سعر الإعلان", "—", "ناقص"]], by: "الفريق" },
-    was: [["صفحات جديدة", "0", "1"]],
-    runs: ["ok", "ok", "ok", "ok", "ok", "ok", "need"], past: ["ما في صفحات جديدة", "صفحة وحدة، شفناها قبل"],
+    /* standing: its things are not "what the latest run found" but the pages it follows from run to run. Each page has a stage,
+       a holder, a reply and the log of every contact; the view «المشاهير» shows one card a page. The run itself only reports
+       what it read and prepared. */
+    id: "stars", name: "التواصل مع المشاهير", kind: "star", dom: "البحث", who: "وكيل التواصل", sched: "كل يوم 11:00", slot: ["11:00"], dur: 20,
+    base: "done", mark: null, standing: true, title: "ردّ جديد، ومرشّحين جداد",
+    facts: [["ردود جديدة", "1", "السجل"], ["مرشّحين جداد", "2", "بحث"], ["متابعات تجهّزت", "1", "السجل"]],
+    items: [
+      { id: "st1", name: "صفحة عناية (أ)", ph: "page", prod: "سيروم للشعر", stage: "replied", holder: "مسؤولة التواصل", reply: "طلب مبلغ", mark: null,
+        log: [
+          { t: T(1, "11:06"), who: "وكيل التواصل", x: "found", text: "ترشّحت لسيروم الشعر" },
+          { t: T(1, "17:40"), who: "إنت", x: "assign", text: "كلّفت مسؤولة التواصل" },
+          { t: T(2, "10:15"), who: "مسؤولة التواصل", x: "talk", text: "انبعتت أول رسالة" },
+          { t: T(4, "16:30"), who: "مسؤولة التواصل", x: "reply", text: "الرد «قبول مبدئي»" },
+          { t: T(5, "12:10"), who: "مسؤولة التواصل", x: "talk", text: "انبعتت تفاصيل المنتج" },
+          { t: T(6, "10:40"), who: "مسؤولة التواصل", x: "reply", text: "الرد «طلب مبلغ»" },
+          { t: T(6, "10:45"), who: "الفريق", x: "ask", text: "انطلب اتفاق" },
+        ] },
+      { id: "st2", name: "صفحة طبخ (ب)", ph: "page", prod: "منظّم أدراج بينطوى", stage: "cand", mark: "new",
+        log: [{ t: T(6, "11:08"), who: "وكيل التواصل", x: "found", text: "ترشّحت لمنظّم الأدراج" }] },
+      { id: "st3", name: "صفحة أمهات (ج)", ph: "page", prod: "مشط بخار للشعر", stage: "cand", mark: "new",
+        log: [
+          { t: T(6, "11:08"), who: "وكيل التواصل", x: "found", text: "ترشّحت لمشط البخار" },
+          { t: T(6, "12:20"), who: "الفريق", x: "ask", text: "انطلب تواصل" },
+        ] },
+      { id: "st4", name: "صفحة موضة (د)", ph: "page", prod: "مشط بخار للشعر", stage: "totalk", holder: "مسؤولة التواصل", mark: null,
+        log: [
+          { t: T(4, "11:05"), who: "وكيل التواصل", x: "found", text: "ترشّحت لمشط البخار" },
+          { t: T(5, "18:10"), who: "إنت", x: "assign", text: "كلّفت مسؤولة التواصل" },
+        ] },
+      { id: "st5", name: "صفحة دراسة (هـ)", ph: "page", prod: "مصباح قراءة بمشبك", stage: "talked", holder: "وكيل التواصل", mark: null,
+        log: [
+          { t: T(3, "11:04"), who: "وكيل التواصل", x: "found", text: "ترشّحت لمصباح القراءة" },
+          { t: T(3, "19:00"), who: "إنت", x: "assign", text: "كلّفت وكيل التواصل" },
+          { t: T(4, "11:20"), who: "وكيل التواصل", x: "talk", text: "انبعتت أول رسالة، بالنص المعتمد" },
+        ] },
+      { id: "st6", name: "صفحة بيت وترتيب (و)", ph: "page", prod: "منظّم أدراج بينطوى", stage: "talked", holder: "مسؤولة التواصل", mark: null,
+        log: [
+          { t: T(0, "11:05"), who: "وكيل التواصل", x: "found", text: "ترشّحت لمنظّم الأدراج" },
+          { t: T(0, "15:00"), who: "إنت", x: "assign", text: "كلّفت مسؤولة التواصل" },
+          { t: T(0, "16:20"), who: "مسؤولة التواصل", x: "talk", text: "انبعتت أول رسالة" },
+          { t: T(3, "10:00"), who: "مسؤولة التواصل", x: "talk", text: "انبعتت متابعة" },
+        ] },
+      { id: "st7", name: "صفحة جمال (ز)", ph: "page", prod: "سيروم للشعر", stage: "replied", holder: "مسؤولة التواصل", reply: "طلب تفاصيل", mark: null,
+        log: [
+          { t: T(2, "11:05"), who: "وكيل التواصل", x: "found", text: "ترشّحت لسيروم الشعر" },
+          { t: T(2, "14:00"), who: "إنت", x: "assign", text: "كلّفت مسؤولة التواصل" },
+          { t: T(3, "12:30"), who: "مسؤولة التواصل", x: "talk", text: "انبعتت أول رسالة" },
+          { t: T(5, "15:10"), who: "مسؤولة التواصل", x: "reply", text: "الرد «طلب تفاصيل»" },
+        ] },
+      { id: "st8", name: "صفحة مطبخ (ح)", ph: "page", prod: "منظّم أدراج بينطوى", stage: "agreed", holder: "مسؤولة التواصل", reply: "قبول مبدئي", mark: null, decided: "وافقت: اتفاق", okd: { ask_deal: true },
+        log: [
+          { t: T(0, "11:05"), who: "وكيل التواصل", x: "found", text: "ترشّحت لمنظّم الأدراج" },
+          { t: T(0, "15:05"), who: "إنت", x: "assign", text: "كلّفت مسؤولة التواصل" },
+          { t: T(1, "10:00"), who: "مسؤولة التواصل", x: "talk", text: "انبعتت أول رسالة" },
+          { t: T(2, "13:15"), who: "مسؤولة التواصل", x: "reply", text: "الرد «قبول مبدئي»" },
+          { t: T(2, "13:30"), who: "الفريق", x: "ask", text: "انطلب اتفاق" },
+          { t: T(3, "09:30"), who: "إنت", x: "yes", text: "وافقت على الاتفاق" },
+          { t: T(5, "11:45"), who: "مسؤولة التواصل", x: "talk", text: "انبعت المنتج للتصوير" },
+        ] },
+      { id: "st9", name: "صفحة سفر (ط)", ph: "page", prod: "مصباح قراءة بمشبك", stage: "closed", was: "talked", why: "رفض", rejected: true, holder: "وكيل التواصل", reply: "رفض", mark: null,
+        log: [
+          { t: T(1, "11:06"), who: "وكيل التواصل", x: "found", text: "ترشّحت لمصباح القراءة" },
+          { t: T(1, "18:00"), who: "إنت", x: "assign", text: "كلّفت وكيل التواصل" },
+          { t: T(2, "11:15"), who: "وكيل التواصل", x: "talk", text: "انبعتت أول رسالة، بالنص المعتمد" },
+          { t: T(4, "09:50"), who: "وكيل التواصل", x: "close", text: "الرد «رفض». تسكّرت البطاقة" },
+        ] },
+      { id: "st10", name: "صفحة ألعاب (ي)", ph: "page", prod: "مصباح قراءة بمشبك", stage: "closed", was: "talked", why: "ما في رد", rejected: true, holder: "مسؤولة التواصل", mark: null,
+        log: [
+          { t: T(0, "11:05"), who: "وكيل التواصل", x: "found", text: "ترشّحت لمصباح القراءة" },
+          { t: T(0, "15:10"), who: "إنت", x: "assign", text: "كلّفت مسؤولة التواصل" },
+          { t: T(0, "17:00"), who: "مسؤولة التواصل", x: "talk", text: "انبعتت أول رسالة" },
+          { t: T(2, "10:30"), who: "مسؤولة التواصل", x: "talk", text: "انبعتت متابعة" },
+          { t: T(5, "10:00"), who: "مسؤولة التواصل", x: "close", text: "ما في رد. تسكّرت البطاقة" },
+        ] },
+    ],
+    reqs: [
+      { id: "q-stars", a: "ask_deal", item: "st1", by: "الفريق", title: "اتفاق مع صفحة عناية (أ)", why: "الصفحة ردّت وطلبت مبلغ. المبلغ ما بينكتب على البطاقة ولا بتيليجرام، وما بيوصل لأي وكيل." },
+      { id: "q-talk", a: "ask_talk", item: "st3", by: "الفريق", to: "مسؤولة التواصل", title: "نحكي مع صفحة أمهات (ج)؟", why: "حدا من الفريق رشّحها لمشط البخار. ولا رسالة بتنبعت قبل موافقتك." },
+    ],
+    was: [["ردود جديدة", "0", "1"], ["مرشّحين جداد", "0", "2"]],
+    runs: ["ok", "ok", "ok", "ok", "ok", "ok", "need"], past: ["ما في ردود جديدة", "رد واحد جديد", "مرشّح واحد جديد"],
   },
   {
     id: "msgs", name: "مراقبة حملات الرسائل", kind: "watch", dom: "الإعلانات", who: "وكيل المراقبة", sched: "كل ساعتين", slot: ["08:00", "10:00", "12:00", "14:00"], dur: 6,
-    col: "problem", prob: "danger", mark: null, title: "حملة شغّالة وما في رسائل من 3 ساعات",
-    facts: [["رسائل آخر 3 ساعات", "0", "ميتا"], ["المعتاد بهالوقت", "11", "ميتا"], ["الحملة", "شغّالة", "ميتا"]],
+    base: "problem", prob: "danger", mark: null, title: "حملة شغّالة وما في رسائل من 3 ساعات",
+    facts: [["رسائل آخر 3 ساعات", "0", "ميتا"], ["من إيمتى", "من 11:30", "ميتا"], ["شو انعمل", "ولا شي لهلق", "الموقع"]],
     was: [["رسائل آخر 3 ساعات", "9", "0"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "bad"], past: ["الرسائل ماشية طبيعي", "الرسائل ماشية طبيعي", "رسائل أقل من المعتاد بشوي"],
   },
   {
     id: "handover", name: "تسليم الطلبات", kind: "brief", dom: "التشغيل", who: "وكيل التشغيل", sched: "كل يوم 12:00", slot: ["12:00"], dur: 9,
-    col: "problem", prob: "stopped", mark: null, title: "وقفت عند الخطوة 3: جدول التسليم ما انفتح",
+    base: "problem", prob: "stopped", mark: null, title: "وقفت عند الخطوة 3: جدول التسليم ما انفتح",
     steps: { n: 5, cur: 3, labels: ["الطلبات", "الفرز", "الجدول", "الرسالة", "التسليم"] },
     facts: [["طلبات جاهزة للتسليم", "26", "نظام الطلبات"], ["انبعت منها", "0", "نظام الطلبات"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "bad"], past: ["سلّمت 31 طلب", "سلّمت 24 طلب", "سلّمت 28 طلب"],
   },
   {
     id: "site", name: "فحص الموقع اليومي", kind: "watch", dom: "التشغيل", who: "وكيل المراقبة", sched: "كل يوم 08:00", slot: ["08:00"], dur: 4,
-    col: "problem", prob: "missed", mark: null, title: "فاتت: ما اشتغلت الصبح",
+    base: "problem", prob: "missed", mark: null, title: "فاتت: ما اشتغلت الصبح",
     facts: [["آخر مرة اشتغلت", "مبارح 08:04", "الموقع"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "miss"], past: ["الموقع سليم", "الموقع سليم", "صفحة وحدة بطيئة"],
   },
   {
     id: "videos", name: "تجميع الفيديوهات", kind: "links", dom: "البحث", who: "وكيل البحث", sched: "كل يوم 14:10", slot: ["14:10"], dur: 30,
-    col: "running", mark: null, title: "عم تجمّع فيديوهات لمنتجين",
+    base: "running", mark: null, title: "عم تجمّع فيديوهات لمنتجين",
     steps: { n: 5, cur: 3, labels: ["البحث", "الفرز", "الصور", "الترتيب", "التسليم"] },
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["جمّعت 12 فيديو", "جمّعت 9 فيديوهات", "جمّعت 15 فيديو"],
   },
   {
     id: "radar", name: "رادار السوق", kind: "rival", dom: "البحث", who: "وكيل البحث", sched: "كل يوم 14:20", slot: ["14:20"], dur: 25,
-    col: "running", mark: null, title: "عم تفحص إعلانات المنافسين",
+    base: "running", mark: null, title: "عم تفحص إعلانات المنافسين",
     steps: { n: 4, cur: 2, labels: ["الصفحات", "الإعلانات", "المقارنة", "التسليم"] },
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["ما في شي جديد عند المنافسين", "منافس نزّل إعلان واحد", "ما في شي جديد عند المنافسين"],
   },
   {
     id: "links", name: "الروابط المرجعية", kind: "links", dom: "البحث", who: "وكيل البحث", sched: "كل يوم 13:30", slot: ["13:30"], dur: 10,
-    col: "done", mark: "new", title: "5 روابط جديدة لمنتجين",
-    facts: [["روابط جديدة", "5", "بحث"], ["مكرّرة انشالت", "3", "بحث"], ["منتجات", "2", "بحث"]],
-    ph: "still", was: [["روابط جديدة", "2", "5"]],
+    base: "done", mark: "new", title: "5 روابط جديدة لمنتجين",
+    facts: [["انضافت", "5", "بحث"], ["مكرّرة انرفضت", "3", "بحث"], ["بالبنك هلق", "12 من 20", "المشهد"]],
+    ph: "still", was: [["انضافت", "2", "5"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["رابطين جداد", "ما في روابط جديدة", "4 روابط جديدة"],
   },
   {
     id: "pause", name: "جولة التوقيف", kind: "round", dom: "الإعلانات", who: "وكيل الإعلانات", sched: "كل يوم 12:30", slot: ["12:30"], dur: 12,
-    col: "done", mark: "info", title: "وقّفت إعلانين خسرانين",
-    facts: [["إعلانات انفحصت", "14", "ميتا"], ["توقّفت", "2", "القواعد"], ["طلبات مؤكدة منهم", "0", "نظام الطلبات"]],
+    base: "done", mark: "info", title: "وقّفت إعلانين خسرانين",
+    facts: [["توقّفت", "2", "القواعد"], ["تكبّرت", "0", "القواعد"], ["بانتظارك", "0", "القواعد"]],
     was: [["توقّفت", "0", "2"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["ما وقّفت شي", "وقّفت إعلان واحد", "ما وقّفت شي"],
   },
   {
     id: "ship", name: "شحن الطلبات", kind: "brief", dom: "التشغيل", who: "وكيل التشغيل", sched: "كل يوم 11:30", slot: ["11:30"], dur: 15,
-    col: "done", mark: "changed", title: "18 طلب طلعوا للشحن", chg: "تغيّر: مبارح كانوا 12",
+    base: "done", mark: "changed", title: "18 طلب طلعوا للشحن", chg: "تغيّر: مبارح كانوا 12",
     facts: [["طلعوا للشحن", "18", "نظام الطلبات"], ["رجعوا", "2", "نظام الطلبات"], ["عالقين", "1", "نظام الطلبات"]],
     warn: "طلب واحد عالق من يومين", was: [["طلعوا للشحن", "12", "18"], ["عالقين", "0", "1"]],
     runs: ["ok", "ok", "ok", "bad", "ok", "ok", "ok"], past: ["12 طلب طلعوا للشحن", "15 طلب طلعوا للشحن", "9 طلبات طلعوا للشحن"],
   },
   {
     id: "suppliers", name: "الموردين", kind: "supplier", dom: "البحث", who: "وكيل البحث", sched: "كل يوم 12:45", slot: ["12:45"], dur: 5,
-    col: "done", mark: "new", title: "مورد جديد لمنظّمات الأدراج",
-    items: [{ id: "su1", name: "مصنع المنظّمات الأول", ph: "org", mark: "new", warn: "السعر مش منشور", facts: [["أقل طلبية", "300 قطعة", "موقع المورد"], ["مدة التجهيز", "12 يوم", "موقع المورد"], ["سعر القطعة", "—", "ناقص"]] }],
+    base: "done", mark: "new", title: "مورد جديد لمنظّمات الأدراج",
+    items: [{ id: "su1", name: "مصنع المنظّمات الأول", ph: "org", mark: "new", warn: "السعر مش منشور", facts: [["أقل طلبية", "300 قطعة", "موقع المورد"], ["شهادات", "2", "موقع المورد"], ["التقييم", "—", "ناقص"]] }],
     was: [["موردين جداد", "0", "1"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["ما في موردين جداد", "مورد واحد، شفناه قبل", "ما في موردين جداد"],
   },
   {
     id: "replies", name: "جودة الردود", kind: "watch", dom: "التشغيل", who: "وكيل المراقبة", sched: "كل يوم 10:30", slot: ["10:30"], dur: 8,
-    col: "done", mark: "seen", seen: 3, title: "نفس الملاحظة: ردّين تأخروا",
+    base: "done", mark: "seen", seen: 3, title: "نفس الملاحظة: ردّين تأخروا",
     facts: [["ردود انفحصت", "40", "الفريق"], ["تأخروا", "2", "الفريق"], ["معدّل الرد", "6 دقايق", "الفريق"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["ردّين تأخروا", "ردّين تأخروا", "الردود كلها بوقتها"],
   },
   {
     id: "hunt", name: "صيد المنتجات", kind: "idea", dom: "البحث", who: "وكيل البحث", sched: "كل يوم 13:00", slot: ["13:00"], dur: 12,
-    col: "done", mark: "new", title: "لقت 3 منتجات بتستاهل تيست",
+    base: "done", mark: "new", title: "لقت 3 منتجات بتستاهل تيست",
     items: [
-      { id: "h1", name: "مشط بخار للشعر", ph: "tool", mark: "new", facts: [["صفحات عم تعلن عنه", "6", "مكتبة الإعلانات"], ["أقدم إعلان", "من 19 يوم", "مكتبة الإعلانات"], ["سعر المورد", "—", "ناقص"]] },
-      { id: "h2", name: "منظّم أدراج بينطوى", ph: "jar", mark: "new", facts: [["صفحات عم تعلن عنه", "3", "مكتبة الإعلانات"], ["أقدم إعلان", "من 8 أيام", "مكتبة الإعلانات"], ["موردين إله", "2", "موقع المورد"]] },
-      { id: "h3", name: "مصباح قراءة بمشبك", ph: "tool", mark: "seen", seen: 2, facts: [["صفحات عم تعلن عنه", "9", "مكتبة الإعلانات"], ["أقدم إعلان", "من 41 يوم", "مكتبة الإعلانات"], ["سعر المورد", "—", "ناقص"]] },
+      { id: "h1", name: "مشط بخار للشعر", ph: "tool", mark: "new", facts: [["الدليل", "6 صفحات عم تعلن", "مكتبة الإعلانات"], ["الدرجة", "8 من 10", "القواعد"], ["انشاف هالأسبوع", "مرة", "السجل"]] },
+      { id: "h2", name: "منظّم أدراج بينطوى", ph: "jar", mark: "new", facts: [["الدليل", "3 صفحات عم تعلن", "مكتبة الإعلانات"], ["الدرجة", "6 من 10", "القواعد"], ["انشاف هالأسبوع", "مرة", "السجل"]] },
+      { id: "h3", name: "مصباح قراءة بمشبك", ph: "tool", mark: "seen", seen: 2, facts: [["الدليل", "9 صفحات عم تعلن", "مكتبة الإعلانات"], ["الدرجة", "—", "ناقص"], ["انشاف هالأسبوع", "3 مرات", "السجل"]] },
     ],
     was: [["منتجات جديدة", "1", "2"]],
     runs: ["ok", "ok", "ok", "miss", "ok", "ok", "ok"], past: ["لقت منتج واحد", "ما في شي جديد", "لقت منتجين"],
   },
   {
     id: "brief", name: "ملخص الصبح", kind: "brief", dom: "التشغيل", who: "وكيل التشغيل", sched: "كل يوم 07:00", slot: ["07:00"], dur: 5,
-    col: "done", mark: "info", title: "مبارح: الطلبات أحسن من المعتاد",
+    base: "done", mark: "info", title: "مبارح: الطلبات أحسن من المعتاد",
     facts: [["طلبات مؤكدة", "37", "نظام الطلبات"], ["نسبة التأكيد", "61%", "نظام الطلبات"], ["مُسلَّمة", "—", "لسا ما وصلت"]],
     was: [["طلبات مؤكدة", "29", "37"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["الطلبات متل المعتاد", "الطلبات أقل من المعتاد", "الطلبات متل المعتاد"],
   },
   {
     id: "pages", name: "صفحات فيسبوك", kind: "watch", dom: "الإعلانات", who: "وكيل المراقبة", sched: "كل يوم 16:00", slot: ["16:00"], dur: 5,
-    col: "done", mark: "info", title: "الصفحات كلها سليمة",
+    base: "done", mark: "info", title: "الصفحات كلها سليمة",
     facts: [["صفحات", "4", "ميتا"], ["قيود", "0", "ميتا"], ["رسائل بلا رد", "3", "ميتا"]],
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["الصفحات كلها سليمة", "الصفحات كلها سليمة", "صفحة عليها تنبيه بسيط"],
   },
   {
     id: "evening", name: "رسالة المسا للفريق", kind: "brief", dom: "التشغيل", who: "وكيل التشغيل", sched: "كل يوم 18:00", slot: ["18:00"], dur: 3,
-    col: "next", mark: null, title: "جاية اليوم 18:00",
+    base: "next", mark: null, title: "جاية اليوم 18:00",
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["انبعتت رسالة المسا", "انبعتت رسالة المسا"],
   },
   {
     id: "eod", name: "تقرير آخر اليوم", kind: "brief", dom: "التشغيل", who: "وكيل التشغيل", sched: "كل يوم 21:00", slot: ["21:00"], dur: 10,
-    col: "next", mark: null, title: "جاية اليوم 21:00",
+    base: "next", mark: null, title: "جاية اليوم 21:00",
     runs: ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], past: ["يوم عادي", "يوم أحسن من المعتاد", "يوم أضعف من المعتاد"],
   },
 ];
@@ -830,9 +962,25 @@ const when = (t) => dayLabel(dayOf(t)) + " " + hhmm(t);
 const byId = (id) => TASKS.find((t) => t.id === id);
 const itemOf = (t, itemId) => (t.items || []).find((i) => i.id === itemId) || null;
 const clone = (o) => JSON.parse(JSON.stringify(o));
+/* the requests that wait for an answer on a task: each names its button, the found thing it is about (or none), and who asked */
+const openReqs = (t) => t.reqs || [];
+const reqOf = (t, id) => openReqs(t).find((r) => r.id === id) || null;
+const waitsOn = (t, it) => openReqs(t).some((r) => r.item === (it ? it.id : ""));
+/* a page of «المشاهير» is a thing of a standing task: on the board it is addressed as "task/thing", a task as its own id */
+const refOf = (id) => { const [tid, iid] = String(id || "").split("/"); const t = byId(tid) || null; return { t, it: t && iid ? itemOf(t, iid) : null }; };
+const sid = (t, it) => t.id + "/" + it.id;
+/* the facts of a thing: a page of «المشاهير» works them out from its talk, everything else carries them */
+const factsOf = (t, it) => (it && it.stage ? starFacts(it) : (it || t).facts) || [];
+const rowsOf = (t, r) => r.rows || factsOf(t, itemOf(t, r.item));
+/* Where a card stands, in this order: an open decision comes first («بدها قرارك»), and only then the state of the task's latest run (base).
+   Danger is read from the alert itself, whatever the column the card stands in. */
+const settle = (t) => { t.col = openReqs(t).length ? "need" : t.base; };
+const isDanger = (t) => t.prob === "danger";
+const headline = (t) => (openReqs(t).length ? openReqs(t)[0].title : t.title);
 
 /* ───────── 6 · state ───────── */
-const blankF = () => ({ view: "all", cols: null, marks: null, testList: false, kinds: [], doms: [], whos: [], period: "all", q: "" });
+/* by: what a card of the board is. null = a task, in the column of what it needs · "stage" = a page of «المشاهير», in the column of its stage */
+const blankF = () => ({ view: "all", by: null, cols: null, marks: null, testList: false, kinds: [], doms: [], whos: [], stages: [], prods: [], holders: [], flags: [], period: "all", q: "" });
 const S = {
   cfg: DEFAULT_CFG(),
   mode: "board",
@@ -840,6 +988,7 @@ const S = {
   allDone: false,     // «خلصت» unfolded
   day: TODAY,         // the day the timeline shows
   sort: "new",        // the list's order
+  starSort: "stage",  // the order of the list of «المشاهير»: by stage · by product · latest move first · what needs you first
   open: null,         // the task opened to the full screen
   log: [],            // what the person did in this mock-up
   demo: 0,            // the scripted day: 0 not started · 1 playing · 2 finished
@@ -853,9 +1002,14 @@ const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motionOK = () => S.cfg.motion && !reduced.matches;
 const wide = window.matchMedia("(min-width:1024px)");
 
-/* ───────── 7 · the week's runs, from each task's schedule ───────── */
-const TONE_OF_COL = { need: "need", problem: "bad", running: "run", done: "ok" };
-const PAST_TEXT = { bad: "وقفت بنص الطريق، وانحلّت بعدين", miss: "فاتت: ما اشتغلت بموعدها", need: "كان بدها موافقة" };
+/* ───────── 7 · the week's runs, from each task's schedule ─────────
+   The tone of a run: ok · run · need (waits for you now) · asked (waited, and was answered) · bad (stopped) · danger (an alert) ·
+   miss (missed) · off (cancelled). The latest run of a task takes its tone from the task itself, so the board, the list and the
+   timeline can never disagree about it. */
+const PAST_TEXT = { bad: "وقفت بنص الطريق، وانحلّت بعدين", miss: "فاتت: ما اشتغلت بموعدها", need: "كان بدها موافقة، وانجاوبت" };
+const pastTone = (x) => (x === "need" ? "asked" : x === "run" ? "ok" : x);
+const taskTone = (t) => (t.col === "need" ? "need" : t.col === "problem" ? (t.prob === "danger" ? "danger" : t.prob === "missed" ? "miss" : "bad") : t.col === "running" ? "run" : t.endTone || "ok");
+const toneOf = (e) => (e.latest ? taskTone(byId(e.id)) : e.tone);
 function buildEvents() {
   EVENTS = [];
   for (const t of TASKS) {
@@ -867,24 +1021,26 @@ function buildEvents() {
     starts.sort((a, b) => b - a);
     t.items = t.items || [];
     t.sent = t.sent || [];
+    t.reqs = t.reqs || [];
+    settle(t);
     starts.forEach((st, k) => {
       const out = k < 7 ? t.runs[6 - k] : "ok";
-      const latest = k === 0 && t.col !== "next";
+      const latest = k === 0 && t.base !== "next";
       const e = { key: t.id + ":" + st, id: t.id, start: st, t: st + t.dur, latest };
       if (latest) {
-        e.tone = TONE_OF_COL[t.col];
+        e.tone = "ok";
         e.text = t.title;
-        if (t.col === "running" || t.prob === "missed") e.t = st;
+        if (t.base === "running" || t.prob === "missed") e.t = st;
         t.ev = e;
         t.t = e.t;
       } else {
-        e.tone = out === "ok" ? "ok" : out === "need" ? "need" : "bad";
+        e.tone = pastTone(out);
         e.text = PAST_TEXT[out] || t.past[k % t.past.length];
         if (out === "miss") e.t = st;
       }
       EVENTS.push(e);
     });
-    if (t.col === "next") t.t = T(TODAY, t.slot[0]);
+    if (t.base === "next") t.t = T(TODAY, t.slot[0]);
   }
 }
 
@@ -892,7 +1048,7 @@ function buildEvents() {
 const colOn = (key) => S.cfg.columns.some((c) => c.key === key && c.on);
 const periodFrom = (p) => (p === "today" ? TODAY * 1440 : p === "3d" ? (TODAY - 2) * 1440 : 0);
 function hay(t) {
-  return fold([t.name, t.title, KINDS[t.kind].name, t.who, t.dom].concat(t.items.map((i) => i.name)).join(" "));
+  return fold([t.name, t.title, headline(t), KINDS[t.kind].name, t.who, t.dom].concat(t.items.map((i) => i.name + " " + (i.prod || ""))).join(" "));
 }
 function taskMatch(t, F) {
   if (F.cols && !F.cols.includes(t.col)) return false;
@@ -906,10 +1062,11 @@ function taskMatch(t, F) {
   return true;
 }
 const shownTasks = (F) => TASKS.filter((t) => colOn(t.col) && taskMatch(t, F || S.F));
-const COL_OF_TONE = { need: "need", bad: "problem", run: "running", ok: "done" };
+const COL_OF_TONE = { need: "need", bad: "problem", danger: "problem", miss: "problem", run: "running", ok: "done", asked: "done", off: "done" };
 function eventMatch(e, F) {
   const t = byId(e.id);
-  if (F.cols && !F.cols.includes(COL_OF_TONE[e.tone])) return false;
+  /* the latest run stands where its card stands; an older run stands where it ended */
+  if (F.cols && !F.cols.includes(e.latest ? t.col : COL_OF_TONE[e.tone])) return false;
   if (F.marks && !(e.latest && F.marks.includes(t.mark))) return false;
   if (F.testList && !(e.latest && t.items.some((i) => i.test))) return false;
   if (F.kinds.length && !F.kinds.includes(t.kind)) return false;
@@ -927,93 +1084,219 @@ function dirty() {
   const v = S.cfg.views.find((x) => x.id === S.F.view);
   if (!v) return true;
   const a = S.F, b = viewF(v);
-  return !(sameSet(a.cols, b.cols) && sameSet(a.marks, b.marks) && a.testList === b.testList && sameSet(a.kinds, b.kinds) && sameSet(a.doms, b.doms) && sameSet(a.whos, b.whos) && a.period === b.period);
+  return !(a.by === b.by && sameSet(a.cols, b.cols) && sameSet(a.marks, b.marks) && a.testList === b.testList && ["kinds", "doms", "whos", "stages", "prods", "holders", "flags"].every((k) => sameSet(a[k], b[k])) && a.period === b.period);
 }
-const extraCount = () => S.F.kinds.length + S.F.doms.length + S.F.whos.length + (S.F.period !== "all" ? 1 : 0);
+const extraCount = () => ["kinds", "doms", "whos", "stages", "prods", "holders", "flags"].reduce((n, k) => n + S.F[k].length, 0) + (S.F.period !== "all" ? 1 : 0);
+
+/* ───────── 8b · the pages of «المشاهير»: one card a page, in the column of the stage its talk has reached ───────── */
+const lens = () => (S.F.by === "stage" ? "stage" : "need");
+const STARS = () => { const out = []; TASKS.forEach((t) => { if (t.standing) t.items.forEach((it) => out.push({ t, it })); }); return out; };
+const stageName = (key) => { const s = S.cfg.stages.find((x) => x.key === key); return s ? s.name : key; };
+const stageOn = (key) => S.cfg.stages.some((s) => s.key === key && s.on);
+const lastOf = (it, kinds) => { for (let i = it.log.length - 1; i >= 0; i--) if (!kinds || kinds.includes(it.log[i].x)) return it.log[i]; return null; };
+const lastTouch = (it) => lastOf(it, ["talk", "reply"]);
+/* the request that waits about a page, if any: while it waits the card is gold, whatever its stage */
+const starReq = (t, it) => openReqs(t).find((r) => r.item === it.id) || null;
+/* days with no reply since the last message we sent: counted only while we wait for the page */
+const quietDays = (it) => { const l = lastTouch(it); return it.stage === "talked" && l ? Math.floor((NOW - l.t) / 1440) : 0; };
+const isLate = (it) => it.stage === "talked" && quietDays(it) >= S.cfg.lateDays;
+const daysWord = (n) => (n === 1 ? "يوم" : n === 2 ? "يومين" : n <= 10 ? n + " أيام" : n + " يوم");
+const replyBy = (it) => { const l = lastOf(it, ["reply", "close"]); return l ? l.who : "السجل"; };
+/* the three facts of the kind (document 08): the product, the reply, the outcome. Each with who said it; «—» while it is not known */
+function starFacts(it) {
+  const out = it.stage === "agreed" ? ["اتفقنا", "قرارك"] : it.stage === "closed" ? [it.why || "تسكّرت", it.why === "ما وافقت" ? "قرارك" : "السجل"] : ["—", "لسا"];
+  return [["المنتج", it.prod, "الفريق"], ["الرد", it.reply || "—", it.reply ? replyBy(it) : "لسا"], ["النتيجة", out[0], out[1]]];
+}
+/* the face of the card: the last contact and the reply. The product stands under the name, and the outcome is the word in the corner */
+function starFaceFacts(it) {
+  const l = lastTouch(it);
+  return [["آخر تواصل", l ? when(l.t) : "—", l ? l.who : "لسا"], ["الرد", it.reply || "—", it.reply ? replyBy(it) : "لسا"]];
+}
+function starPill(t, it) {
+  if (starReq(t, it)) return `<span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>بدها قرارك</span>`;
+  if (it.stage === "closed") return `<span class="pill pill-line">${esc(it.why || "تسكّرت")}</span>`;
+  if (isLate(it)) return `<span class="pill pill-warn">بلا رد من ${daysWord(quietDays(it))}</span>`;
+  if (it.stage === "agreed") return `<span class="pill pill-ok">اتفقنا</span>`;
+  if (it.mark === "new") return `<span class="pill pill-info">جديد</span>`;
+  return `<span class="pill pill-line">${esc(stageName(it.stage))}</span>`;
+}
+/* one line that says where the talk stands */
+function starLine(t, it) {
+  const r = starReq(t, it); if (r) return r.title;
+  if (it.stage === "cand") return "مرشّح لـ«" + it.prod + "»: نحكي ولا لأ؟";
+  if (it.stage === "totalk") return "عند " + it.holder + "، ولسا ما انبعت شي";
+  if (it.stage === "talked") return isLate(it) ? "انبعتت رسالة، وما في رد من " + daysWord(quietDays(it)) : "انبعتت رسالة، وناطرين الرد";
+  if (it.stage === "replied") return "وصل رد: " + (it.reply || "—");
+  if (it.stage === "agreed") return "اتفقنا. الباقي عند " + (it.holder || "الفريق");
+  return "ما مشي: " + (it.why || "تسكّرت");
+}
+const starHay = (t, it) => fold([it.name, it.prod, it.holder || "", it.reply || "", stageName(it.stage), KINDS[t.kind].name, starLine(t, it)].join(" "));
+function starMatch(t, it, F) {
+  if (F.stages.length && !F.stages.includes(it.stage)) return false;
+  if (F.prods.length && !F.prods.includes(it.prod)) return false;
+  if (F.holders.length && !F.holders.includes(it.holder || "")) return false;
+  if (F.flags.length && !F.flags.some((f) => (f === "wait" ? !!starReq(t, it) : f === "late" ? isLate(it) : it.mark === "new"))) return false;
+  if (F.period !== "all" && lastOf(it).t < periodFrom(F.period)) return false;
+  if (F.q && !starHay(t, it).includes(fold(F.q))) return false;
+  return true;
+}
+const shownStars = (F) => STARS().filter((x) => stageOn(x.it.stage) && starMatch(x.t, x.it, F || S.F));
+const STAR_SORT = (a, b) => (!!starReq(b.t, b.it) - !!starReq(a.t, a.it)) || (isLate(b.it) - isLate(a.it)) || (lastOf(b.it).t - lastOf(a.it).t);
+/* every contact with every page, as the list and the timeline of the view «المشاهير» show them */
+function starEvents(F) {
+  F = F || S.F;
+  const out = [];
+  shownStars(F).forEach(({ t, it }) => it.log.forEach((l, i) => { if (F.period === "all" || l.t >= periodFrom(F.period)) out.push({ key: sid(t, it) + ":" + i, sid: sid(t, it), t: l.t, l, star: it, task: t, latest: i === it.log.length - 1 }); }));
+  return out;
+}
+/* the tone of a line: gold only for the request that still waits, green for a yes, hollow for an end; the rest are plain */
+const starTone = (e) => (e.l.x === "ask" ? (starReq(e.task, e.star) && e.l === lastOf(e.star, ["ask"]) ? "need" : "asked") : e.l.x === "yes" ? "ok" : e.l.x === "close" || e.l.x === "no" ? "miss" : "");
+const STAR_X = { found: "ترشيح", assign: "تكليف", talk: "رسالة", reply: "رد", ask: "طلب", yes: "موافقة", no: "رفض", close: "تسكّرت", open: "رجعت", back: "انسحب" };
+/* the word beside a line says what the line is. Where the page stands now is said by its card and by its row in the list, not here */
+const starLinePill = (e) => (starTone(e) === "need" ? `<span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>بدها قرارك</span>` : `<span class="pill ${e.l.x === "yes" ? "pill-ok" : "pill-line"}">${esc(STAR_X[e.l.x] || "تواصل")}</span>`);
 
 /* ───────── 9 · what a card says ───────── */
-/* the word in the corner: gold only when it waits for the owner, red only for danger */
+/* the word in the corner: gold only when it waits for the owner now, red only for danger */
+const DANGER_PILL = () => `<span class="pill pill-danger">${ico("i-warn")}خطر</span>`;
 function statePill(t) {
   if (t.col === "need") return `<span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>بدها قرارك</span>`;
   if (t.col === "problem") {
-    if (t.prob === "danger") return `<span class="pill pill-danger">${ico("i-warn")}خطر</span>`;
+    if (isDanger(t)) return DANGER_PILL();
     return `<span class="pill pill-warn">${t.prob === "missed" ? "فاتت" : "واقفة · بدها حدا"}</span>`;
   }
   if (t.col === "running") return `<span class="pill pill-info">شغّالة</span>`;
   if (t.col === "next") return `<span class="pill pill-line">جاية</span>`;
-  return markPill(t);
+  const it = one(t);
+  return markPill(it && it.rejected ? it : t);
 }
 function markPill(x) {
-  if (x.rejected) return `<span class="pill pill-line">مش مناسب</span>`;
+  if (x.rejected) return `<span class="pill pill-line">${esc(x.why || "مش مناسب")}</span>`;
   if (x.mark === "new") return `<span class="pill pill-info">جديد</span>`;
-  if (x.mark === "changed") return `<span class="pill pill-line pill-sig">تغيّر</span>`;
+  if (x.mark === "changed") return `<span class="pill pill-line">تغيّر</span>`;
   if (x.mark === "seen") return `<span class="pill pill-line">شفناه قبل ×${x.seen || 1}</span>`;
   return `<span class="pill pill-line">للعلم</span>`;
 }
+/* an older run keeps the word it ended with; none of them is gold, because none of them waits now */
 function tonePill(e, t) {
   if (e.latest) return statePill(t);
+  if (e.tone === "danger") return DANGER_PILL();
   if (e.tone === "bad") return `<span class="pill pill-warn">تعثّرت</span>`;
-  if (e.tone === "need") return `<span class="pill pill-line">انطلب قرار</span>`;
+  if (e.tone === "miss") return `<span class="pill pill-line">فاتت</span>`;
+  if (e.tone === "off") return `<span class="pill pill-line">انلغى</span>`;
+  if (e.tone === "asked") return `<span class="pill pill-line">انطلب قرار</span>`;
   return `<span class="pill pill-ok">خلصت</span>`;
 }
 const factsHTML = (facts) => (facts && facts.length ? `<ul class="facts">${facts.map((f) => `<li><span class="f"><span>${esc(f[0])}:</span> <b class="${f[1] === "—" ? "mut" : ""}">${esc(f[1])}</b></span><span class="src">${esc(f[2])}</span></li>`).join("")}</ul>` : "");
 const phHTML = (name) => `<span class="ph" aria-hidden="true"><svg viewBox="0 0 72 72"><use href="#ph-${name}"/></svg></span>`;
-const lampCls = { ok: "ok", bad: "bad", need: "need", miss: "miss", run: "run" };
-const lampsHTML = (t) => `<span class="lamps" role="img" aria-label="آخر 7 تشغيلات">${t.runs.map((r) => `<i class="${lampCls[r] || ""}"></i>`).join("")}</span>`;
+/* a lamp a run: green finished · blue running · gold waits for you now · grey waited and was answered · amber stopped · red a danger alert · hollow missed or cancelled */
+const LAMP = { ok: "ok", run: "run", need: "need", asked: "asked", bad: "bad", danger: "danger", miss: "miss", off: "miss" };
+const lampsHTML = (t) => `<span class="lamps" role="img" aria-label="آخر 7 تشغيلات">${t.runs.map((r, i) => `<i class="${LAMP[i === 6 && t.base !== "next" ? taskTone(t) : pastTone(r)] || ""}"></i>`).join("")}</span>`;
 function stepsHTML(t) {
   const s = t.steps; if (!s) return "";
   let h = "";
   for (let i = 1; i <= s.n; i++) {
-    const stopped = t.col === "problem";
+    const stopped = t.base === "problem";
     h += `<span class="lamp ${i < s.cur ? "done" : i === s.cur ? (stopped ? "fail" : "cur") : ""}" title="${esc(s.labels[i - 1])}"></span>`;
     if (i < s.n) h += `<span class="gap ${i < s.cur ? "lit" : i === s.cur && !stopped ? "chase" : ""}"><i></i><i></i><i></i></span>`;
   }
   return `<div class="steps" role="img" aria-label="الخطوة ${s.cur} من ${s.n}: ${esc(s.labels[s.cur - 1])}">${h}</div><p class="sent">الخطوة ${s.cur} من ${s.n}: ${esc(s.labels[s.cur - 1])}</p>`;
 }
-/* the marks a person left on a thing: on the test list, sent to somebody, waiting for an answer, muted */
-function marksHTML(x, t) {
+/* the marks on a thing: danger while it waits, on the test list, handed to somebody (with «تراجع» while the task has not gone out), answered, muted */
+function marksHTML(x, t, own) {
   const m = [];
-  if (x.test) m.push(`<span class="pill pill-line pill-sig">${ico("i-check")}بقائمة التيست</span>`);
-  (x.sent || []).forEach((s) => m.push(`<span class="pill pill-line">${ico("i-send")}عند ${esc(s.to)}</span>`));
+  if (own && isDanger(t) && t.col === "need") m.push(DANGER_PILL());
+  if (x.test) m.push(`<span class="pill pill-line">${ico("i-check")}بقائمة التيست</span>`);
+  (x.sent || []).forEach((s) => m.push(`<span class="pill pill-line">${ico("i-send")}عند ${esc(s.to)}</span>` + (s.fresh ? `<button type="button" class="linkb sm" data-act="unsend" data-id="${t.id}" data-item="${x === t ? "" : x.id}" data-a="${s.a}">تراجع</button>` : "")));
   if (x.decided) m.push(`<span class="pill pill-line">${esc(x.decided)}</span>`);
-  if (t && t.muted) m.push(`<span class="pill pill-line">${ico("i-mute")}مسكّتة ${esc(t.muted)}</span>`);
+  if (own && t.muted) m.push(`<span class="pill pill-line">${ico("i-mute")}مسكّتة ${esc(t.muted)}</span>`);
   return m.join("");
 }
 /* the buttons a kind shows are the owner's setting; the state of the run adds its own */
 const kindActs = (kind) => S.cfg.actions[kind] || [];
 const one = (t) => (t.items.length === 1 ? t.items[0] : null);
+/* a button is recorded on the found thing only when it is about that thing: its own buttons, and work handed on about it */
+const tgt = (a, it) => (it && (ACTS[a].on === "item" || ACTS[a].c === "work") ? it : null);
+/* the buttons of a kind for one thing: a mark that is on shows its way back in the same place */
+const actsFor = (t, it) => kindActs(t.kind).map((a) => (a === "to_test" && (it || t).test ? "untest" : a)).filter((a) => usable(a, t, tgt(a, it)));
 function cardActs(t) {
-  if (t.col === "need") return ["open_dec", "open_run"];
+  if (t.col === "need") return ["open_dec", t.standing ? "open_stars" : "open_run"];
   if (t.col === "problem") return t.prob === "stopped" ? ["retry", "skip"] : t.prob === "missed" ? ["run_now", "dismiss"] : ["ask_pause", "assign"];
   if (t.col === "running") return ["cancel"];
   if (t.col === "next") return ["run_now"];
+  /* a standing task shows its pages in their own view; a run that found several things opens to them */
+  if (t.standing) return ["open_stars"];
   if (t.items.length > 1) return [];
   const it = one(t);
-  return kindActs(t.kind).filter((a) => usable(a, t, it)).slice(0, 2);
+  if (it && it.rejected) return ["unreject"];
+  return actsFor(t, it).slice(0, 2);
 }
+/* the stages in which each button of a talk can do something */
+const STAGED = { assign_talk: ["cand"], ask_talk: ["cand"], log_talk: ["totalk", "talked", "replied", "agreed"], log_reply: ["talked", "replied"] };
 /* a button is offered only where it can do something */
 function usable(a, t, it) {
   const A = ACTS[a]; if (!A) return false;
   if (A.on === "item" && !it) return false;
   const x = it || t;
-  if (a === "to_test") return !x.test && !x.rejected;
-  if (a === "reject") return !x.rejected;
-  if (A.c === "ask") return !x.asked && !x.rejected;
+  if (it && it.rejected) return a === "unreject";
+  if (a === "unreject") return false;
+  /* the buttons of a talk follow its stage; a thing with no stage never shows them */
+  if (STAGED[a]) {
+    if (!it || !it.stage || !STAGED[a].includes(it.stage)) return false;
+    if (a === "assign_talk") return !waitsOn(t, it);
+    if (A.c !== "ask") return true;
+  }
+  if (it && it.stage && ((a === "ask_deal" && it.stage !== "replied") || (a === "reject" && it.stage === "agreed"))) return false;
+  if (a === "open_stars") return !!t.standing;
+  if (a === "untest") return !!x.test;
+  if (a === "to_test") return !x.test;
+  /* a thing whose request waits is not put aside: the request is answered or taken back first */
+  if (a === "reject") return !waitsOn(t, it);
+  /* a request is offered again after a no; not while one waits, and not after a yes */
+  if (A.c === "ask") return !openReqs(t).some((r) => r.a === a && r.item === (it ? it.id : "")) && !(x.okd || {})[a];
   if (A.c === "work" && A.to) return !(x.sent || []).some((s) => s.a === a);
   return true;
 }
 function moreActs(t) {
   const out = [];
-  const add = (a, item) => { if (!out.some((o) => o.a === a) && usable(a, t, item)) out.push({ a, item: item ? item.id : "" }); };
-  cardActs(t).forEach((a) => add(a, one(t)));
-  if (t.col === "done" && t.items.length <= 1) kindActs(t.kind).forEach((a) => add(a, one(t)));
+  const add = (a, item) => { const it = tgt(a, item); if (!out.some((o) => o.a === a) && usable(a, t, it)) out.push({ a, item: it ? it.id : "" }); };
+  const it = one(t);
+  cardActs(t).forEach((a) => add(a, it));
+  if (t.col === "done" && t.items.length <= 1) actsFor(t, it).forEach((a) => add(a, it));
   if (t.col === "problem" && t.prob === "stopped") add("close");
-  if (t.col === "done" || t.col === "need") add("rerun");
-  if (t.col !== "running") add("open_run");
+  /* a card that waits for a decision stays where it is: it is not run again from the board */
+  if (t.col === "done") add("rerun");
+  add("open_stars");
+  add("open_run");
   add("mute");
+  /* a request the person made can be taken back for as long as it waits */
+  openReqs(t).filter((r) => r.by === "إنت").forEach((r) => out.push({ a: "withdraw", item: "", req: r.id }));
   return out;
 }
-const btn = (a, t, item, cls) => `<button type="button" class="btn ${cls || "btn-sec"}" data-act="do" data-a="${a}" data-id="${t.id}" data-item="${item ? item.id : ""}">${ACTS[a].c === "ask" ? ico("i-stamp") : ACTS[a].c === "work" ? ico("i-send") : ""}<span>${esc(ACTS[a].l)}</span></button>`;
+/* a page of «المشاهير»: the two buttons on its face, every button it has, and its marks */
+function starActs(t, it) {
+  if (it.rejected) return ["unreject"];
+  const list = actsFor(t, it);
+  return (starReq(t, it) ? ["open_dec"].concat(list) : list).slice(0, 2);
+}
+function starMore(t, it) {
+  const out = [], r = starReq(t, it);
+  if (r) out.push({ a: "open_dec", item: it.id, req: r.id });
+  if (it.rejected) out.push({ a: "unreject", item: it.id });
+  else actsFor(t, it).forEach((a) => out.push({ a, item: it.id }));
+  if (r && r.by === "إنت") out.push({ a: "withdraw", item: "", req: r.id });
+  return out;
+}
+/* «تراجع» stands beside the last move only: an older move is taken back after the one that followed it.
+   inFull = the opened card, where the last line of the record carries its own «تراجع» */
+function starMarks(t, it, inFull) {
+  const m = [], l = lastOf(it), s = l && l.x === "assign" ? (it.sent || []).find((q) => q.a === "assign_talk" && q.fresh) : null;
+  if (it.holder && it.stage !== "closed") m.push(`<span class="pill pill-line">${ico("i-send")}عند ${esc(it.holder)}</span>` + (s ? `<button type="button" class="linkb sm" data-act="unsend" data-id="${t.id}" data-item="${it.id}" data-a="assign_talk">تراجع</button>` : ""));
+  if (l && l.fresh && !inFull) m.push(`<span class="pill pill-line">${ico("i-check")}انسجّل</span><button type="button" class="linkb sm" data-act="unlog" data-id="${t.id}" data-item="${it.id}">تراجع</button>`);
+  if (it.decided) m.push(`<span class="pill pill-line">${esc(it.decided)}</span>`);
+  return m.join("");
+}
+const BACK = { untest: 1, unreject: 1, withdraw: 1 };
+const btn = (a, t, item, cls, req) => `<button type="button" class="btn ${cls || "btn-sec"}" data-act="do" data-a="${a}" data-id="${t.id}" data-item="${item ? item.id : ""}"${req ? ` data-req="${req}"` : ""}>${ACTS[a].c === "ask" ? ico("i-stamp") : ACTS[a].c === "work" ? ico("i-send") : BACK[a] ? ico("i-undo") : ""}<span>${esc(ACTS[a].l)}</span></button>`;
 
 /* ───────── 10 · drawing ───────── */
 const el = {};
@@ -1025,14 +1308,20 @@ function renderChrome() {
   el.clock.textContent = DAYS[TODAY].n + " " + DAYS[TODAY].d + " · " + hhmm(NOW);
   const d = dirty();
   el.views.innerHTML = S.cfg.views.map((v) => {
-    const n = shownTasks(Object.assign(viewF(v), { q: "" })).length;
-    return `<button type="button" class="vchip" data-act="view" data-view="${v.id}" aria-pressed="${!d && S.F.view === v.id}">${esc(v.name)} <b>${n}</b></button>`;
+    const F = Object.assign(viewF(v), { q: "" }), staged = F.by === "stage";
+    const n = staged ? shownStars(F).length : shownTasks(F).length;
+    return `<button type="button" class="vchip" data-act="view" data-view="${v.id}" aria-pressed="${!d && S.F.view === v.id}">${staged ? ico("i-star") : ""}${esc(v.name)} <b>${n}</b></button>`;
   }).join("") + `<button type="button" class="vchip add" data-act="saveview">${ico("i-plus")}احفظ العرض</button>`;
+  el.q.placeholder = lens() === "stage" ? "دوّر باسم الصفحة أو المنتج" : "دوّر باسم المهمة أو النتيجة";
   const pills = [];
   const x = (kind, val, label) => pills.push(`<button type="button" class="ftag" data-act="unfilter" data-k="${kind}" data-v="${esc(val)}" aria-label="شيل الفلتر: ${esc(label)}"><span>${esc(label)}</span>${ico("i-x")}</button>`);
   S.F.kinds.forEach((k) => x("kinds", k, KINDS[k].name));
   S.F.doms.forEach((k) => x("doms", k, k));
   S.F.whos.forEach((k) => x("whos", k, k));
+  S.F.stages.forEach((k) => x("stages", k, stageName(k)));
+  S.F.prods.forEach((k) => x("prods", k, k));
+  S.F.holders.forEach((k) => x("holders", k, k || "لسا ما حدا"));
+  S.F.flags.forEach((k) => x("flags", k, (STAR_FLAGS.find((f) => f[0] === k) || [k, k])[1]));
   if (S.F.period !== "all") x("period", "", PERIODS.find((p) => p[0] === S.F.period)[1]);
   if (S.F.q) x("q", "", "«" + S.F.q + "»");
   el.afil.hidden = !pills.length;
@@ -1055,19 +1344,28 @@ function cardHTML(t) {
   const pic = it ? it.ph : t.ph;
   const acts = cardActs(t);
   const deck = t.items.length > 1 && t.col === "done";
+  const folded = !!(it && it.rejected) && t.col === "done";
   const warn = (it && it.warn) || t.warn;
   const quiet = t.col === "next";
-  const body = quiet ? "" : `
+  const more = openReqs(t).length - 1;
+  const onTest = t.items.filter((i) => i.test).length;
+  const mutedPill = t.muted ? `<span class="pill pill-line">${ico("i-mute")}مسكّتة ${esc(t.muted)}</span>` : "";
+  const body = quiet ? "" : folded ? `
     <p class="bc-title">${esc(t.title)}</p>
-    ${t.col === "running" || (t.col === "problem" && t.prob === "stopped") ? stepsHTML(t) : ""}
+    <p class="sent">انطوت. بترجع لحالها إذا تغيّر فيها شي.</p>
+    <div class="marks">${mutedPill}</div>
+    <div class="bc-acts">${btn("unreject", t, it, "btn-ghost")}</div>` : `
+    <p class="bc-title">${esc(headline(t))}</p>
+    ${more > 0 ? `<p class="sent">ومعها ${more === 1 ? "طلب تاني" : more === 2 ? "طلبين تانيين" : more + " طلبات تانية"} بانتظارك.</p>` : ""}
+    ${t.base === "running" || (t.base === "problem" && t.prob === "stopped") ? stepsHTML(t) : ""}
     ${facts || pic ? `<div class="bc-mid">${pic ? phHTML(pic) : ""}${factsHTML(facts)}</div>` : ""}
     ${warn ? `<p class="warnl">${ico("i-warn")}<span>${esc(warn)}</span></p>` : ""}
     ${t.chg ? `<p class="chg">${esc(t.chg)}</p>` : ""}
-    <div class="marks">${deck ? t.items.filter((i) => i.test).length ? `<span class="pill pill-line pill-sig">${ico("i-check")}${t.items.filter((i) => i.test).length} بقائمة التيست</span>` : "" : marksHTML(it || t, t)}${deck && t.muted ? `<span class="pill pill-line">${ico("i-mute")}مسكّتة ${esc(t.muted)}</span>` : ""}</div>
+    <div class="marks">${deck ? (onTest ? `<span class="pill pill-line">${ico("i-check")}${onTest} بقائمة التيست</span>` : "") + mutedPill : marksHTML(it || t, t, true)}</div>
     <div class="bc-acts">
-      ${deck ? `<button type="button" class="btn btn-sec" data-act="open" data-id="${t.id}">شوف الـ${t.items.length} وقرّر</button>` : acts.map((a, i) => btn(a, t, ACTS[a].on === "item" ? it : null, t.col === "need" && i === 0 ? "btn-pri" : "btn-sec")).join("")}
+      ${deck && !t.standing ? `<button type="button" class="btn btn-sec" data-act="open" data-id="${t.id}">شوف الـ${t.items.length} وقرّر</button>` : acts.map((a, i) => btn(a, t, tgt(a, it), t.col === "need" && i === 0 ? "btn-pri" : "btn-sec")).join("")}
     </div>`;
-  return `<article class="bc k-${t.kind}${deck ? " stack" : ""}${quiet ? " quiet" : ""}" data-id="${t.id}" data-col="${t.col}" data-need="${t.col === "need" ? 1 : 0}" data-danger="${t.prob === "danger" && t.col === "problem" ? 1 : 0}" data-run="${t.col === "running" ? 1 : 0}" data-act="open" tabindex="0" role="button" aria-label="افتح ${esc(t.name)}: ${esc(t.title)}">
+  return `<article class="bc k-${t.kind}${deck ? " stack" : ""}${quiet ? " quiet" : ""}${folded ? " folded" : ""}" data-id="${t.id}" data-col="${t.col}" data-need="${t.col === "need" ? 1 : 0}" data-danger="${isDanger(t) ? 1 : 0}" data-run="${t.col === "running" ? 1 : 0}" data-act="open" tabindex="0" role="button" aria-label="افتح ${esc(t.name)}: ${esc(headline(t))}">
     <span class="halo" aria-hidden="true"></span><span class="beam" aria-hidden="true"><i></i></span>
     <div class="bc-top">
       <span class="kico" aria-hidden="true">${ico(K.ico)}</span>
@@ -1079,14 +1377,58 @@ function cardHTML(t) {
   </article>`;
 }
 
+/* one card of the view «المشاهير»: a page, and where the talk with it stands. No contact detail and no amount is ever drawn on it */
+function starCardHTML(t, it) {
+  const K = KINDS[t.kind], id = sid(t, it), r = starReq(t, it), acts = starActs(t, it), l = lastOf(it), closed = it.stage === "closed", line = starLine(t, it);
+  const body = closed ? `
+    <p class="bc-title">${esc(line)}</p>
+    <p class="sent">انطوت. «رجّعه» بيرجّعها للمرحلة اللي كانت فيها.</p>
+    <div class="bc-acts">${btn("unreject", t, it, "btn-ghost")}</div>` : `
+    <p class="bc-title">${esc(line)}</p>
+    <div class="bc-mid">${factsHTML(starFaceFacts(it))}</div>
+    <div class="marks">${starMarks(t, it)}</div>
+    <div class="bc-acts">${acts.map((a, i) => btn(a, t, it, r && i === 0 ? "btn-pri" : "btn-sec", a === "open_dec" ? r.id : "")).join("")}</div>`;
+  return `<article class="bc star k-${t.kind}${closed ? " folded" : ""}" data-id="${id}" data-col="${it.stage}" data-need="${r ? 1 : 0}" data-danger="0" data-run="0" data-act="open" tabindex="0" role="button" aria-label="افتح ${esc(it.name)}: ${esc(line)}">
+    <span class="halo" aria-hidden="true"></span><span class="beam" aria-hidden="true"><i></i></span>
+    <div class="bc-top">
+      <span class="kico" aria-hidden="true">${ico(K.ico)}</span>
+      <div class="bc-name"><b>${esc(it.name)}</b><span>${esc(it.prod)}</span></div>
+      ${starPill(t, it)}
+    </div>${body}
+    <div class="bc-bot"><span class="wh"><time>${esc(when(l.t))}</time> · ${esc(l.who)}</span><button type="button" class="ib" data-act="more" data-id="${id}" aria-label="كل أزرار ${esc(it.name)}">${ico("i-dots")}</button></div>
+  </article>`;
+}
+/* the board of the view «المشاهير»: the columns are the stages of the talk, in the owner's order and with his names */
+function renderStageBoard() {
+  const cols = S.cfg.stages.filter((c) => c.on);
+  const list = shownStars();
+  if (!cols.some((c) => c.key === S.curCol)) S.curCol = cols.length ? cols[0].key : null;
+  el.counters.style.setProperty("--cols", cols.length);
+  el.board.style.setProperty("--cols", cols.length);
+  el.counters.innerHTML = cols.map((c) => {
+    const mine = list.filter((x) => x.it.stage === c.key), n = mine.length;
+    return `<button type="button" class="cnt${n ? " has" : ""}" data-act="gocol" data-col="${c.key}" aria-current="${S.curCol === c.key}" aria-label="${esc(c.name)}: ${n}">${mine.some((x) => starReq(x.t, x.it)) ? `<i class="dot" aria-hidden="true"></i>` : ""}<b><span>${n}</span></b><small>${esc(c.name)}</small></button>`;
+  }).join("");
+  el.board.innerHTML = cols.map((c) => {
+    const mine = list.filter((x) => x.it.stage === c.key).sort(STAR_SORT);
+    return `<section class="col" data-col="${c.key}" aria-label="${esc(c.name)}">
+      <div class="col-h"><h2>${esc(c.name)}</h2><span class="num">${mine.length}</span><small>${esc(STAGE_HINT[c.key] || "")}</small></div>
+      <div class="col-cards">${mine.length ? mine.map((x) => starCardHTML(x.t, x.it)).join("") : `<p class="col-empty">${esc(STAGE_EMPTY[c.key] || "ما في بطاقات")}</p>`}</div>
+    </section>`;
+  }).join("");
+  const all = STARS().filter((x) => stageOn(x.it.stage)).length, hidden = all - list.length;
+  el.boardFoot.textContent = cols.length ? (hidden ? `الصفحات الظاهرة: ${list.length} · المخبّاية بالفلتر: ${hidden}.` : `كل صفحة بتطلع ببطاقة وحدة، بعمود المرحلة اللي وصلها التواصل. عدد الصفحات: ${list.length}.`) : "كل الأعمدة مطفية. شغّل عمود من «تخصيص».";
+}
+
 const SORT_IN_COL = {
-  need: (a, b) => a.t - b.t,
+  need: (a, b) => isDanger(b) - isDanger(a) || a.t - b.t,
   problem: (a, b) => (b.prob === "danger") - (a.prob === "danger") || b.t - a.t,
   running: (a, b) => a.t - b.t,
   done: (a, b) => b.t - a.t,
   next: (a, b) => a.t - b.t,
 };
 function renderBoard() {
+  if (lens() === "stage") { renderStageBoard(); return; }
   const cols = S.cfg.columns.filter((c) => c.on);
   const tasks = shownTasks();
   if (!cols.some((c) => c.key === S.curCol)) S.curCol = cols.length ? cols[0].key : null;
@@ -1126,9 +1468,68 @@ function rowHTML(e, withDay) {
   </div>`;
 }
 const THEAD = `<div class="thead" aria-hidden="true"><span>الوقت</span><span></span><span>المهمة</span><span>مين</span><span>النوع</span><span>النتيجة</span><span>الحالة</span><span></span></div>`;
+/* the list of the view «المشاهير»: one row a page, with what its card says: the sheet the team would otherwise keep by hand.
+   The history of every contact is the timeline's, and the record inside the card */
+function starRowHTML(x) {
+  const t = x.t, it = x.it, l = lastOf(it), line = starLine(t, it);
+  return `<div class="row" data-act="open" data-id="${sid(t, it)}" tabindex="0" role="button" aria-label="افتح ${esc(it.name)}: ${esc(line)}">
+    <time>${dayOf(l.t) === dayOf(NOW) ? hhmm(l.t) : DAYS[dayOf(l.t)].d}</time>
+    <span class="kico k-${t.kind}" aria-hidden="true">${ico(KINDS[t.kind].ico)}</span>
+    <div class="r-n"><b>${esc(it.name)}</b></div>
+    <span class="r-who">${esc(it.stage === "closed" ? "—" : it.holder || "—")}</span>
+    <span class="r-kind">${esc(it.prod)}</span>
+    <div class="r-f"><span><span class="r-w">${esc(it.prod)} · </span>${esc(line)}</span></div>
+    <span class="r-c">${starPill(t, it)}</span>
+    <span class="r-go" aria-hidden="true">${ico("i-left")}</span>
+  </div>`;
+}
+const STAR_THEAD = `<div class="thead" aria-hidden="true"><span>آخر حركة</span><span></span><span>الصفحة</span><span>مين ماسك</span><span>المنتج</span><span>وين وصل</span><span>الحالة</span><span></span></div>`;
+const STAR_SORTS = [["stage", "حسب المرحلة"], ["prod", "حسب المنتج"], ["new", "آخر حركة أول"], ["need", "اللي بدها شي أول"]];
+function renderStarList() {
+  const list = shownStars(), by = S.starSort;
+  const wants = (x) => !!starReq(x.t, x.it) || isLate(x.it);
+  const newest = (a, b) => lastOf(b.it).t - lastOf(a.it).t;
+  let groups = [];
+  if (by === "prod") {
+    groups = [...new Set(list.map((x) => x.it.prod))].sort((a, b) => a.localeCompare(b, "ar")).map((p) => ({ h: p, sub: "", rows: list.filter((x) => x.it.prod === p).sort(STAR_SORT) }));
+  } else if (by === "need") {
+    const a = list.filter(wants).sort(STAR_SORT), b = list.filter((x) => !wants(x)).sort(newest);
+    if (a.length) groups.push({ h: "بدها شي منك", sub: "قرار، أو رد تأخّر", rows: a });
+    if (b.length) groups.push({ h: "الباقي", sub: "للعلم", rows: b });
+  } else if (by === "new") {
+    const days = [...new Set(list.map((x) => dayOf(lastOf(x.it).t)))].sort((a, b) => b - a);
+    groups = days.map((d) => ({ h: dayLabel(d), sub: d >= TODAY - 1 ? DAYS[d].n + " " + DAYS[d].d : "", rows: list.filter((x) => dayOf(lastOf(x.it).t) === d).sort(newest) }));
+  } else {
+    groups = S.cfg.stages.filter((s) => s.on).map((s) => ({ h: s.name, sub: STAGE_HINT[s.key] || "", rows: list.filter((x) => x.it.stage === s.key).sort(STAR_SORT) })).filter((g) => g.rows.length);
+  }
+  const sortSel = `<label class="vh" for="sortSel">الترتيب</label><select class="sel" id="sortSel" data-change="starsort">${STAR_SORTS.map((o) => `<option value="${o[0]}"${by === o[0] ? " selected" : ""}>${o[1]}</option>`).join("")}</select>`;
+  el.vList.innerHTML = `<div class="lhead"><p class="sm mut">الصفحات: <b class="num">${list.length}</b></p>${sortSel}</div>` + (list.length ? groups.map((g) => `<h2 class="day-h">${esc(g.h)}<span>${esc(g.sub || "")} · ${g.rows.length}</span></h2><div class="rows">${STAR_THEAD}${g.rows.map(starRowHTML).join("")}</div>`).join("") : `<div class="empty"><b>ما في صفحات بهالفلتر</b>جرّب تشيل فلتر، أو اختار «المشاهير».</div>`);
+}
+/* the timeline of the view «المشاهير»: every contact with every page, a day at a time */
+function renderStarTime() {
+  const evs = starEvents();
+  const strip = DAYS.map((d, i) => {
+    const day = evs.filter((e) => dayOf(e.t) === i), tones = day.map(starTone);
+    const n = day.length || 1, share = (k) => (tones.filter((x) => x === k).length / n) * 100;
+    return `<button type="button" class="dayb" data-act="day" data-day="${i}" aria-pressed="${S.day === i}" aria-label="${d.n} ${d.d}، سطور التواصل: ${day.length}"><small>${i === TODAY ? "اليوم" : d.n}</small><b>${d.d}</b><span class="mix" aria-hidden="true"><i class="ok" style="width:${share("ok")}%"></i><i class="need" style="width:${share("need")}%"></i><i class="plain" style="width:${share("") + share("asked")}%"></i></span></button>`;
+  }).join("");
+  const day = evs.filter((e) => dayOf(e.t) === S.day).map((e) => ({ t: e.t, e }));
+  if (S.day === TODAY) day.push({ t: NOW, now: true });
+  day.sort((a, b) => a.t - b.t || (a.now ? 1 : -1));
+  const body = day.map((x) => {
+    if (x.now) return `<p class="tl-now">هلق ${hhmm(NOW)}</p>`;
+    const it = x.e.star, t = x.e.task;
+    return `<div class="tl-ev" data-tone="${starTone(x.e)}" data-act="open" data-id="${x.e.sid}" tabindex="0" role="button" aria-label="افتح ${esc(it.name)}"><time>${hhmm(x.t)}</time><div class="tl-h"><span class="kico k-${t.kind}" aria-hidden="true">${ico(KINDS[t.kind].ico)}</span><b>${esc(it.name)}</b>${starLinePill(x.e)}</div><p>${esc(x.e.l.who)}: ${esc(x.e.l.text)}</p></div>`;
+  }).join("");
+  const count = day.filter((x) => x.e).length;
+  el.vTime.innerHTML = `<div class="days" role="group" aria-label="أيام الأسبوع">${strip}</div>
+    <h2 class="day-h">${esc(dayLabel(S.day))}<span>${DAYS[S.day].n} ${DAYS[S.day].d} · سطور التواصل: ${count}</span></h2>
+    ${count || S.day === TODAY ? `<div class="tl">${body}</div>` : `<div class="empty"><b>ما في تواصل بهاليوم</b>بهالفلتر ما انكتب ولا سطر.</div>`}`;
+}
 function renderList() {
+  if (lens() === "stage") { renderStarList(); return; }
   const evs = shownEvents();
-  const needs = (e) => e.latest && (e.tone === "need" || e.tone === "bad");
+  const needs = (e) => e.latest && (byId(e.id).col === "need" || byId(e.id).col === "problem");
   let groups = [];
   if (S.sort === "task") {
     const names = [...new Set(evs.map((e) => e.id))].sort((a, b) => byId(a).name.localeCompare(byId(b).name, "ar"));
@@ -1148,11 +1549,13 @@ function renderList() {
 
 /* the timeline: seven days, then the chosen day hour by hour */
 function renderTime() {
+  if (lens() === "stage") { renderStarTime(); return; }
   const evs = shownEvents();
+  /* a day's bar: green finished · gold waits for you now · amber stopped · red danger; what is left grey was missed or cancelled */
   const strip = DAYS.map((d, i) => {
-    const day = evs.filter((e) => dayOf(e.t) === i);
-    const n = day.length || 1, ok = day.filter((e) => e.tone === "ok" || e.tone === "run").length, bad = day.filter((e) => e.tone === "bad").length, need = day.filter((e) => e.tone === "need").length;
-    return `<button type="button" class="dayb" data-act="day" data-day="${i}" aria-pressed="${S.day === i}" aria-label="${d.n} ${d.d}، عدد النتائج: ${day.length}"><small>${i === TODAY ? "اليوم" : d.n}</small><b>${d.d}</b><span class="mix" aria-hidden="true"><i class="ok" style="width:${(ok / n) * 100}%"></i><i class="need" style="width:${(need / n) * 100}%"></i><i class="bad" style="width:${(bad / n) * 100}%"></i></span></button>`;
+    const day = evs.filter((e) => dayOf(e.t) === i), tones = day.map(toneOf);
+    const n = day.length || 1, share = (...k) => (tones.filter((x) => k.includes(x)).length / n) * 100;
+    return `<button type="button" class="dayb" data-act="day" data-day="${i}" aria-pressed="${S.day === i}" aria-label="${d.n} ${d.d}، عدد النتائج: ${day.length}"><small>${i === TODAY ? "اليوم" : d.n}</small><b>${d.d}</b><span class="mix" aria-hidden="true"><i class="ok" style="width:${share("ok", "run", "asked")}%"></i><i class="need" style="width:${share("need")}%"></i><i class="bad" style="width:${share("bad")}%"></i><i class="danger" style="width:${share("danger")}%"></i></span></button>`;
   }).join("");
   const day = evs.filter((e) => dayOf(e.t) === S.day).map((e) => ({ t: e.t, e }));
   S.log.filter((l) => dayOf(l.t) === S.day).forEach((l) => day.push({ t: l.t, l }));
@@ -1166,7 +1569,7 @@ function renderTime() {
     if (x.l) return `<div class="tl-ev act"><time>${hhmm(x.t)}</time><div class="tl-h"><b>إنت: ${esc(x.l.text)}</b></div><p>${esc(byId(x.l.id).name)}</p></div>`;
     if (x.next) return `<div class="tl-ev act"><time>${hhmm(x.t)}</time><div class="tl-h"><b>${esc(x.next.name)}</b><span class="pill pill-line">جاية</span></div><p>${esc(x.next.sched)}</p></div>`;
     const t = byId(x.e.id);
-    return `<div class="tl-ev" data-tone="${x.e.tone}" data-act="open" data-id="${t.id}" tabindex="0" role="button" aria-label="افتح ${esc(t.name)}"><time>${hhmm(x.t)}</time><div class="tl-h"><span class="kico k-${t.kind}" aria-hidden="true">${ico(KINDS[t.kind].ico)}</span><b>${esc(t.name)}</b>${tonePill(x.e, t)}</div><p>${esc(x.e.text)}</p></div>`;
+    return `<div class="tl-ev" data-tone="${toneOf(x.e)}" data-act="open" data-id="${t.id}" tabindex="0" role="button" aria-label="افتح ${esc(t.name)}"><time>${hhmm(x.t)}</time><div class="tl-h"><span class="kico k-${t.kind}" aria-hidden="true">${ico(KINDS[t.kind].ico)}</span><b>${esc(t.name)}</b>${tonePill(x.e, t)}</div><p>${esc(x.e.text)}</p></div>`;
   }).join("");
   const count = day.filter((x) => x.e).length;
   el.vTime.innerHTML = `<div class="days" role="group" aria-label="أيام الأسبوع">${strip}</div>
@@ -1176,23 +1579,72 @@ function renderTime() {
 
 /* a card opened to the full screen: the result, what changed, the last runs, the record, the buttons */
 function itemHTML(t, it) {
-  const acts = kindActs(t.kind).filter((a) => ACTS[a].on === "item" && usable(a, t, it));
-  const rest = kindActs(t.kind).filter((a) => ACTS[a].on === "task" && ACTS[a].c === "work");
-  return `<article class="item k-${t.kind}" data-item="${it.id}" data-need="${it.asked && t.col === "need" ? 1 : 0}" style="${it.rejected ? "opacity:.55" : ""}">
+  const list = actsFor(t, it);
+  const acts = list.filter((a) => ACTS[a].on === "item").concat(list.filter((a) => ACTS[a].on === "task" && ACTS[a].c === "work"));
+  const waits = waitsOn(t, it);
+  return `<article class="item k-${t.kind}" data-item="${it.id}" data-need="${waits ? 1 : 0}" style="${it.rejected ? "opacity:.55" : ""}">
     <div class="item-h"><b>${esc(it.name)}</b>${markPill(it)}</div>
     <div class="bc-mid">${it.ph ? phHTML(it.ph) : ""}${factsHTML(it.facts)}</div>
     ${it.warn ? `<p class="warnl">${ico("i-warn")}<span>${esc(it.warn)}</span></p>` : ""}
     ${it.seen ? `<p class="seen">شفناه قبل ${it.seen === 1 ? "مرة" : it.seen === 2 ? "مرتين" : it.seen + " مرات"}، وما تغيّر فيه شي.</p>` : ""}
-    <div class="marks">${marksHTML(it)}${it.asked && !it.decided ? `<span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>طلبه بانتظارك</span>` : ""}</div>
-    ${it.rejected ? `<div class="bc-acts"><button type="button" class="btn btn-ghost" data-act="do" data-a="unreject" data-id="${t.id}" data-item="${it.id}">${ico("i-undo")}<span>رجّعه</span></button></div>` : acts.length || rest.length ? `<div class="bc-acts">${acts.concat(rest).map((a) => btn(a, t, it)).join("")}</div>` : ""}
+    <div class="marks">${marksHTML(it, t, false)}${waits ? `<span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>طلبه بانتظارك</span>` : ""}</div>
+    ${it.rejected ? `<div class="bc-acts">${btn("unreject", t, it, "btn-ghost")}</div>` : acts.length ? `<div class="bc-acts">${acts.map((a) => btn(a, t, it)).join("")}</div>` : ""}
   </article>`;
 }
+/* a request that waits, as it is drawn inside an opened card */
+const reqCardHTML = (t, r) => `<div class="dcard"><div class="d-k"><span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>بانتظارك</span><span class="pill pill-line">طلبها: ${esc(r.by)}</span></div><h3>${esc(r.title)}</h3><p class="sm mut">${esc(r.why)}</p><div class="d-acts">${btn("open_dec", t, null, "btn-pri", r.id)}${r.by === "إنت" ? btn("withdraw", t, null, "btn-ghost", r.id) : ""}</div></div>`;
+/* a standing task opened: its pages are counted by stage, and the cards themselves live in their own view */
+function standingHTML(t) {
+  return `<section class="fsec"><h3>المشاهير حسب المرحلة (${t.items.length})</h3><dl class="wn">${S.cfg.stages.map((s) => `<div><dt>${esc(s.name)}</dt><dd class="num">${t.items.filter((i) => i.stage === s.key).length}</dd></div>`).join("")}</dl><div class="tacts">${btn("open_stars", t, null)}</div></section>`;
+}
+/* how far the talk with a page went: a lamp a stage. Nothing here moves: a talk is not a running task */
+function stageLampsHTML(it) {
+  const order = S.cfg.stages.filter((s) => s.key !== "closed"), closed = it.stage === "closed", agreed = it.stage === "agreed";
+  const at = Math.max(0, order.findIndex((s) => s.key === (closed ? it.was || "cand" : it.stage)));
+  let h = "";
+  order.forEach((s, i) => {
+    h += `<span class="lamp ${i < at || (agreed && i === at) ? "done" : i === at ? (closed ? "past" : "at") : ""}" title="${esc(s.name)}"></span>`;
+    if (i < order.length - 1) h += `<span class="gap ${i < at ? "lit" : ""}"><i></i><i></i><i></i></span>`;
+  });
+  const say = closed ? "وقف عند «" + order[at].name + "»: " + (it.why || "تسكّرت") : "المرحلة " + (at + 1) + " من " + order.length + ": " + order[at].name;
+  return `<div class="steps" role="img" aria-label="${esc(say)}">${h}</div><p class="sent">${esc(say)}</p>`;
+}
+/* a page of «المشاهير» opened to the full screen: where the talk stands, its three facts, the record of every contact, its buttons */
+function renderStarFull(t, it) {
+  const K = KINDS[t.kind], id = sid(t, it), r = starReq(t, it), l = lastOf(it);
+  const acts = starMore(t, it).filter((o) => o.a !== "open_dec" && o.a !== "withdraw");
+  const rec = it.log.map((x, i) => ({ x, i })).reverse();
+  el.full.innerHTML = `
+  <div class="full-top">
+    <button type="button" class="ib" data-act="closefull" aria-label="رجوع للسبورة">${ico("i-right")}</button>
+    <span class="kico k-${t.kind}" aria-hidden="true">${ico(K.ico)}</span>
+    <div class="bc-name"><b id="fullName">${esc(it.name)}</b><span>${esc(K.name)} · ${esc(it.prod)}</span></div>
+    <button type="button" class="ib" data-act="more" data-id="${id}" aria-label="كل الأزرار">${ico("i-dots")}</button>
+  </div>
+  <div class="full-b"><div class="full-in">
+    <div class="fhead">
+      <div class="marks">${starPill(t, it)}${starMarks(t, it, true)}</div>
+      <h2>${esc(starLine(t, it))}</h2>
+      <p class="meta"><span>آخر حركة: ${esc(when(l.t))}</span><span>${esc(t.name)}</span></p>
+    </div>
+    ${r ? reqCardHTML(t, r) : ""}
+    <section class="fsec"><h3>وين وصل التواصل</h3>${stageLampsHTML(it)}</section>
+    <section class="fsec"><h3>البطاقة</h3><div class="item"><div class="bc-mid">${it.ph ? phHTML(it.ph) : ""}${factsHTML(starFacts(it))}</div></div>
+      <p class="note">أرقام التواصل وسعر الاتفاق ما بينكتبوا على البطاقة ولا بتيليجرام، وما بيوصلوا لأي وكيل.</p></section>
+    <section class="fsec"><h3>سجل التواصل (${it.log.length})</h3><ol class="hist">${rec.map(({ x, i }) => `<li><time>${esc(when(x.t))}</time><i class="${LAMP[starTone({ l: x, star: it, task: t })] || ""}"></i><span>${esc(x.who)}: ${esc(x.text)}${x.fresh && i === it.log.length - 1 ? ` <button type="button" class="linkb sm" data-act="unlog" data-id="${t.id}" data-item="${it.id}">تراجع</button>` : ""}</span></li>`).join("")}</ol></section>
+    ${acts.length ? `<section class="fsec"><h3>الأزرار</h3><div class="tacts">${acts.map((o) => btn(o.a, t, it)).join("")}</div></section>` : ""}
+    <p class="note">نموذج للعرض: ولا زر هون بيعمل شي حقيقي.</p>
+  </div></div>`;
+}
 function renderFull() {
-  const t = byId(S.open); if (!t) return;
+  const ref = refOf(S.open), t = ref.t; if (!t) return;
+  if (ref.it) { renderStarFull(t, ref.it); return; }
   const K = KINDS[t.kind];
-  const week = EVENTS.filter((e) => e.id === t.id).sort((a, b) => b.t - a.t).slice(0, 7).reverse();
-  const rec = EVENTS.filter((e) => e.id === t.id).map((e) => ({ t: e.t, tone: e.tone === "run" ? "run" : e.tone, text: e.text })).concat(S.log.filter((l) => l.id === t.id).map((l) => ({ t: l.t, tone: "you", text: "إنت: " + l.text }))).sort((a, b) => b.t - a.t).slice(0, 12);
-  const acts = moreActs(t).filter((o) => !o.item);
+  const mine = EVENTS.filter((e) => e.id === t.id);
+  const week = mine.slice().sort((a, b) => b.t - a.t).slice(0, 7).reverse();
+  const rec = mine.map((e) => ({ t: e.t, cls: LAMP[toneOf(e)] || "", text: e.text })).concat(S.log.filter((l) => l.id === t.id).map((l) => ({ t: l.t, cls: "you", text: "إنت: " + l.text }))).sort((a, b) => b.t - a.t).slice(0, 12);
+  const acts = moreActs(t).filter((o) => !o.item && !o.req);
+  const stepsOn = t.base === "running" || (t.base === "problem" && t.prob === "stopped");
   el.full.innerHTML = `
   <div class="full-top">
     <button type="button" class="ib" data-act="closefull" aria-label="رجوع للسبورة">${ico("i-right")}</button>
@@ -1202,27 +1654,30 @@ function renderFull() {
   </div>
   <div class="full-b"><div class="full-in">
     <div class="fhead">
-      <div class="marks">${statePill(t)}${marksHTML(t, t)}</div>
-      <h2>${esc(t.title)}</h2>
+      <div class="marks">${statePill(t)}${marksHTML(t, t, true)}</div>
+      <h2>${esc(headline(t))}</h2>
       <p class="meta"><span>${t.col === "running" ? "بلّشت " + hhmm(t.t) : t.col === "next" ? "موعدها اليوم " + hhmm(t.t) : when(t.t)}</span><span>${esc(t.dom)}</span><span>${esc(t.sched)}</span></p>
     </div>
-    ${t.col === "need" && t.dec ? `<div class="dcard"><div class="d-k"><span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>بانتظارك</span><span class="pill pill-line">طلبها: ${esc(t.dec.by)}</span></div><h3>${esc(t.dec.title)}</h3><p class="sm mut">${esc(t.dec.why)}</p><div class="d-acts"><button type="button" class="btn btn-pri" data-act="do" data-a="open_dec" data-id="${t.id}">شوف القرار</button></div></div>` : ""}
-    ${t.col === "running" || (t.col === "problem" && t.prob === "stopped") ? `<section class="fsec"><h3>وين وصلت</h3>${stepsHTML(t)}</section>` : ""}
-    ${t.items.length ? `<section class="fsec"><h3>${t.items.length > 1 ? "شو لقت (" + t.items.length + ")" : "شو لقت"}</h3>${t.items.map((it) => itemHTML(t, it)).join("")}</section>` : t.facts ? `<section class="fsec"><h3>أهم الأرقام</h3><div class="item"><div class="bc-mid">${t.ph ? phHTML(t.ph) : ""}${factsHTML(t.facts)}</div>${t.warn ? `<p class="warnl">${ico("i-warn")}<span>${esc(t.warn)}</span></p>` : ""}</div></section>` : ""}
+    ${openReqs(t).map((r) => reqCardHTML(t, r)).join("")}
+    ${stepsOn ? `<section class="fsec"><h3>وين وصلت</h3>${stepsHTML(t)}</section>` : ""}
+    ${t.items.length && !t.standing ? `<section class="fsec"><h3>${t.items.length > 1 ? "شو لقت (" + t.items.length + ")" : "شو لقت"}</h3>${t.items.map((it) => itemHTML(t, it)).join("")}</section>` : t.facts ? `<section class="fsec"><h3>أهم الأرقام</h3><div class="item"><div class="bc-mid">${t.ph ? phHTML(t.ph) : ""}${factsHTML(t.facts)}</div>${t.warn ? `<p class="warnl">${ico("i-warn")}<span>${esc(t.warn)}</span></p>` : ""}</div></section>` : ""}
+    ${t.standing ? standingHTML(t) : ""}
     ${t.was && t.col !== "running" && t.col !== "next" ? `<section class="fsec"><h3>شو تغيّر عن آخر مرة</h3><dl class="wn">${t.was.map((w) => `<div><dt>${esc(w[0])}</dt><dd><s>${esc(w[1])}</s><span aria-hidden="true">←</span><span>${esc(w[2])}</span></dd></div>`).join("")}</dl></section>` : ""}
-    <section class="fsec"><h3>آخر التشغيلات</h3><div class="week">${week.map((e) => `<div><span>${dayOf(e.t) === TODAY ? "اليوم" : DAYS[dayOf(e.t)].n}</span><i class="${e.tone === "ok" ? "ok" : e.tone === "bad" ? "bad" : e.tone === "need" ? "need" : "run"}"></i><span class="num">${hhmm(e.t)}</span></div>`).join("")}</div></section>
-    <section class="fsec"><h3>السجل</h3><ol class="hist">${rec.map((r) => `<li><time>${esc(when(r.t))}</time><i class="${r.tone === "ok" ? "ok" : r.tone === "bad" ? "bad" : r.tone === "need" ? "need" : r.tone === "run" ? "run" : "you"}"></i><span>${esc(r.text)}</span></li>`).join("")}</ol></section>
+    <section class="fsec"><h3>آخر التشغيلات</h3><div class="week">${week.map((e) => `<div><span>${dayOf(e.t) === TODAY ? "اليوم" : DAYS[dayOf(e.t)].n}</span><i class="${LAMP[toneOf(e)] || ""}"></i><span class="num">${hhmm(e.t)}</span></div>`).join("")}</div></section>
+    <section class="fsec"><h3>السجل</h3><ol class="hist">${rec.map((r) => `<li><time>${esc(when(r.t))}</time><i class="${r.cls}"></i><span>${esc(r.text)}</span></li>`).join("")}</ol></section>
     <section class="fsec"><h3>أزرار المهمة</h3><div class="tacts">${acts.map((o) => btn(o.a, t, null)).join("")}</div></section>
     <p class="note">نموذج للعرض: ولا زر هون بيعمل شي حقيقي.</p>
   </div></div>`;
 }
 
 function render() {
+  TASKS.forEach(settle);
   renderChrome();
   el.vBoard.hidden = S.mode !== "board";
   el.vList.hidden = S.mode !== "list";
   el.vTime.hidden = S.mode !== "time";
-  if (S.mode === "board") { renderBoard(); fitBoard(); }
+  el.board.dataset.lens = lens();
+  if (S.mode === "board") { renderBoard(); markCol(); }
   else if (S.mode === "list") renderList();
   else renderTime();
   if (S.open) {
@@ -1236,7 +1691,8 @@ function render() {
 
 /* ───────── 11 · motion ─────────
    Every animation shows something that really changed: a card arrived, moved, finished, stopped, waits for you, or is running.
-   Only transform, opacity and clip-path move. All of it is skipped when the phone asked for less motion or the owner switched it off. */
+   Nothing moves the layout. Cards fly by transform and opacity, and the full screen opens by clip-path.
+   All of it is skipped when the phone asked for less motion or the owner switched it off. */
 const EASE = "cubic-bezier(.2,.8,.2,1)";
 const done = Promise.resolve();
 function anim(node, frames, opts) {
@@ -1245,7 +1701,9 @@ function anim(node, frames, opts) {
 }
 function pulse(node, cls, ms) {
   if (!motionOK() || !node) return done;
-  node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls);
+  /* only a card that is still flashing has to be measured to start again; a card just drawn never is */
+  if (node.classList.contains(cls)) { node.classList.remove(cls); void node.offsetWidth; }
+  node.classList.add(cls);
   return new Promise((ok) => setTimeout(() => { node.classList.remove(cls); ok(); }, ms));
 }
 /* a card flies from where it was to where it is now; between two columns it takes a small arc */
@@ -1265,25 +1723,48 @@ function snapshot() {
   $$(".cnt", el.counters).forEach((c) => m.counts.set(c.dataset.col, c.querySelector("b span").textContent));
   return m;
 }
-function play(before, fx) {
-  if (S.mode !== "board") return;
-  $$(".cnt", el.counters).forEach((c) => {
-    const old = before.counts.get(c.dataset.col), span = c.querySelector("b span");
-    if (old != null && old !== span.textContent) { anim(span, [{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: EASE }); pulse(c, "catch", 700); }
-  });
-  $$(".bc", el.board).forEach((c) => {
-    const b = before.get(c.dataset.id), f = (fx && fx[c.dataset.id]) || {};
-    if (!b) { arrive(c); return; }
-    const r = c.getBoundingClientRect(), dx = b.r.left - r.left, dy = b.r.top - r.top, moved = b.col !== c.dataset.col;
+/* Two passes: where every card is now is read first, and only then the moves start, so the browser lays the board out once.
+   quiet = the person changed what they look at (a filter, a view, the search, «عرض الكل», the settings) and no task changed:
+   cards slide to their new place, and nothing "arrives", flashes or counts. A card nobody can see does not move at all. */
+/* the pages of «المشاهير» are dealt out of the place the person tapped (the pile, or the view's chip) into their columns, one after the other */
+function deal(node, from, r, k) {
+  const dx = from.left + from.width / 2 - (r.left + r.width / 2), dy = from.top + from.height / 2 - (r.top + Math.min(r.height, 120) / 2);
+  return anim(node, [{ opacity: 0, transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(.5)` }, { opacity: 1, transform: "none" }], { duration: 420, delay: Math.min(k, 8) * 50, easing: EASE, fill: "backwards" });
+}
+function play(before, fx, quiet, from) {
+  if (S.mode !== "board" || !motionOK()) return;
+  const seen = (r) => r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight;
+  const counts = quiet ? [] : $$(".cnt", el.counters).map((c) => ({ c, span: c.querySelector("b span"), old: before.counts.get(c.dataset.col) })).filter((x) => x.old != null && x.old !== x.span.textContent);
+  const cards = $$(".bc", el.board).map((c) => ({ c, b: before.get(c.dataset.id), r: c.getBoundingClientRect() }));
+  counts.forEach((x) => { anim(x.span, [{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: EASE }); pulse(x.c, "catch", 700); });
+  let dealt = 0;
+  cards.forEach(({ c, b, r }) => {
+    const f = (fx && fx[c.dataset.id]) || {};
+    if (!b) { if (from && seen(r)) deal(c, from, r, dealt++); else if (!quiet && seen(r)) arrive(c); return; }
+    if (!seen(b.r) && !seen(r)) return;
+    const dx = b.r.left - r.left, dy = b.r.top - r.top, moved = !quiet && b.col !== c.dataset.col;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) { if (f.lap) pulse(c, "lap", 900); return; }
     fly(c, dx, dy, moved).then(() => { if (f.lap) pulse(c, "lap", 900); else if (moved) pulse(c, "sweep", 900); });
   });
 }
-/* every change of the data goes through here: where the cards were, the change, the new drawing, then the move */
+/* a change of the data goes through change(): where the cards were, the change, the new drawing, then the move.
+   a change of what is shown goes through show(): the same, without the arrival */
 function change(fn, fx) { const before = snapshot(); fn(); render(); play(before, fx); }
+function show(fn, from) { const before = snapshot(); fn(); render(); play(before, null, true, from); }
+/* into the view «المشاهير», from wherever the person is: its cards are dealt out of what was tapped */
+function goLens(from) {
+  const v = S.cfg.views.find((x) => x.f.by === "stage");
+  if (!v) { toast("عرض «المشاهير» محذوف. «رجّع الأصل» بالتخصيص بيرجّعه."); return; }
+  const r = from && from.isConnected ? from.getBoundingClientRect() : null;
+  if (!el.full.hidden) { el.full.hidden = true; S.open = null; lockPage(); }
+  if (S.mode !== "board") { S.mode = "board"; $('input[name="mode"][value="board"]').checked = true; }
+  show(() => { S.F = viewF(v); S.allDone = false; }, lens() === "stage" || !r || !r.width ? null : r);
+  window.scrollTo({ top: 0, behavior: motionOK() ? "smooth" : "auto" });
+}
 
 /* ───────── 12 · overlays: the full-screen card, the sheet, the toast ───────── */
-const lockPage = () => document.documentElement.classList.toggle("lock", !el.full.hidden || !el.sheet.hidden);
+/* "under" = an opened card covers the whole page, so the lights under it are paused (the rule is in the motion styles) */
+const lockPage = () => { const h = document.documentElement; h.classList.toggle("lock", !el.full.hidden || !el.sheet.hidden); h.classList.toggle("under", !el.full.hidden); };
 let fullFrom = null, sheetBack = null, toastTimer = 0, toastUndo = null;
 function openFull(id, from) {
   S.open = id; fullFrom = id; renderFull();
@@ -1327,57 +1808,88 @@ const unsay = (l) => { const i = S.log.indexOf(l); if (i >= 0) S.log.splice(i, 1
 
 /* ───────── 13 · the sheets ───────── */
 const optHTML = (type, name, val, label, on) => `<label class="opt"><input type="${type}" name="${name}" value="${esc(val)}" data-change="${name}"${on ? " checked" : ""}><span>${esc(label)}</span></label>`;
+const FILTER_FOOT = `<button type="button" class="btn btn-ghost" data-act="clearfilters">امسح الفلاتر</button><button type="button" class="btn btn-pri" data-act="closesheet">تمام</button>`;
 function sheetFilter() {
   el.sheet.dataset.kind = "filter";
+  if (lens() === "stage") {
+    /* the filters of the view «المشاهير»: its stage, its product, who holds the talk, what it needs, when it last moved */
+    const prods = [...new Set(STARS().map((x) => x.it.prod))];
+    openSheet("فلترة المشاهير", `
+      <div class="grp"><h3>المرحلة</h3><div class="opts">${S.cfg.stages.map((s) => optHTML("checkbox", "stages", s.key, s.name, S.F.stages.includes(s.key))).join("")}</div></div>
+      <div class="grp"><h3>المنتج</h3><div class="opts">${prods.map((k) => optHTML("checkbox", "prods", k, k, S.F.prods.includes(k))).join("")}</div></div>
+      <div class="grp"><h3>مين ماسك التواصل</h3><div class="opts">${TALKERS.map((k) => optHTML("checkbox", "holders", k, k, S.F.holders.includes(k))).join("")}${optHTML("checkbox", "holders", "", "لسا ما حدا", S.F.holders.includes(""))}</div></div>
+      <div class="grp"><h3>شو بدها</h3><div class="opts">${STAR_FLAGS.map((f) => optHTML("checkbox", "flags", f[0], f[1], S.F.flags.includes(f[0]))).join("")}</div></div>
+      <div class="grp"><h3>آخر حركة</h3><div class="opts">${PERIODS.map((p) => optHTML("radio", "period", p[0], p[1], S.F.period === p[0])).join("")}</div></div>
+      <p class="note" id="filterCount"></p>`, FILTER_FOOT);
+    filterCount();
+    return;
+  }
   openSheet("فلترة", `
     <div class="grp"><h3>النوع</h3><div class="opts">${Object.keys(KINDS).map((k) => optHTML("checkbox", "kinds", k, KINDS[k].name, S.F.kinds.includes(k))).join("")}</div></div>
     <div class="grp"><h3>المجال</h3><div class="opts">${DOMAINS.map((k) => optHTML("checkbox", "doms", k, k, S.F.doms.includes(k))).join("")}</div></div>
     <div class="grp"><h3>مين اشتغلها</h3><div class="opts">${WHOS.map((k) => optHTML("checkbox", "whos", k, k, S.F.whos.includes(k))).join("")}</div></div>
     <div class="grp"><h3>الفترة</h3><div class="opts">${PERIODS.map((p) => optHTML("radio", "period", p[0], p[1], S.F.period === p[0])).join("")}</div></div>
-    <p class="note" id="filterCount"></p>`,
-    `<button type="button" class="btn btn-ghost" data-act="clearfilters">امسح الفلاتر</button><button type="button" class="btn btn-pri" data-act="closesheet">تمام</button>`);
+    <p class="note" id="filterCount"></p>`, FILTER_FOOT);
   filterCount();
 }
 function filterCount() {
   const n = $("#filterCount"); if (!n) return;
-  n.textContent = S.mode === "board" ? `المهام الظاهرة هلق: ${shownTasks().length} من ${TASKS.filter((t) => colOn(t.col)).length}.` : `النتائج الظاهرة هلق: ${shownEvents().length} من ${EVENTS.length}.`;
+  if (lens() === "stage") n.textContent = S.mode === "time" ? `سطور التواصل الظاهرة هلق: ${starEvents().length} من ${starEvents(blankF()).length}.` : `الصفحات الظاهرة هلق: ${shownStars().length} من ${STARS().filter((x) => stageOn(x.it.stage)).length}.`;
+  else n.textContent = S.mode === "board" ? `المهام الظاهرة هلق: ${shownTasks().length} من ${TASKS.filter((t) => colOn(t.col)).length}.` : `النتائج الظاهرة هلق: ${shownEvents().length} من ${EVENTS.length}.`;
 }
-function sheetMore(t) {
-  const acts = moreActs(t);
+/* what a button says about itself on a page of «المشاهير», where it differs from the same button on a found thing */
+const STAR_DOES = {
+  reject: () => "البطاقة بتروح على «" + stageName("closed") + "» وبتنطوى. «رجّعه» بيرجّعها للمرحلة اللي كانت فيها.",
+  unreject: () => "البطاقة بترجع للمرحلة اللي كانت فيها.",
+};
+const STAR_NOW_SAY = "بيتنفّذ فوراً، وإله رجعة: «تراجع» بيضل جنب آخر حركة لدقيقة، و«رجّعه» بيفتح بطاقة تسكّرت.";
+/* every button of a card, by class: of a task, or of one page of «المشاهير» */
+function sheetMore(t, it) {
+  const acts = it ? starMore(t, it) : moreActs(t);
   const groups = ["ask", "work", "now", "go"].map((c) => ({ c, list: acts.filter((o) => ACTS[o.a].c === c) })).filter((g) => g.list.length);
-  openSheet(t.name, `<p class="sm mut">${esc(t.title)}</p>` + groups.map((g) => `
-    <div class="grp"><div class="ghead"><h3>${esc(CLASSES[g.c].name)}</h3><small>${esc(CLASSES[g.c].say)}</small></div>
-    ${g.list.map((o) => `<button type="button" class="arow c-${g.c}" data-act="do" data-a="${o.a}" data-id="${t.id}" data-item="${o.item}"><span class="aico">${ico(CLASSES[g.c].ico)}</span><span><b>${esc(ACTS[o.a].l)}</b><small>${esc(ACTS[o.a].does)}</small></span></button>`).join("")}</div>`).join("") +
-    (t.items.length > 1 && t.col === "done" ? `<p class="note">أزرار كل منتج (قائمة التيست، التصميم، التسعير…) جوّا البطاقة، جنب كل منتج.</p>` : ""));
+  const small = (o) => (o.req ? "«" + reqOf(t, o.req).title + "». " : "") + (it && STAR_DOES[o.a] ? STAR_DOES[o.a]() : ACTS[o.a].does);
+  openSheet(it ? it.name : t.name, `<p class="sm mut">${esc(it ? starLine(t, it) : headline(t))}</p>` + groups.map((g) => `
+    <div class="grp"><div class="ghead"><h3>${esc(CLASSES[g.c].name)}</h3><small>${esc(it && g.c === "now" ? STAR_NOW_SAY : CLASSES[g.c].say)}</small></div>
+    ${g.list.map((o) => `<button type="button" class="arow c-${g.c}" data-act="do" data-a="${o.a}" data-id="${t.id}" data-item="${o.item}"${o.req ? ` data-req="${o.req}"` : ""}><span class="aico">${ico(BACK[o.a] ? "i-undo" : CLASSES[g.c].ico)}</span><span><b>${esc(ACTS[o.a].l)}</b><small>${esc(small(o))}</small></span></button>`).join("")}</div>`).join("") +
+    (it ? (acts.length ? "" : `<p class="note">ما في زر بيلزم هالبطاقة هلق.</p>`) : t.standing ? `<p class="note">أزرار كل صفحة (كلّف بالتواصل، سجّل الرد، اطلب اتفاق…) على بطاقتها بعرض «المشاهير».</p>` : t.items.length > 1 ? `<p class="note">أزرار كل منتج (قائمة التيست، التصميم، التسعير…) جوّا البطاقة، جنب كل منتج.</p>` : ""));
 }
 const decOf = (a, t, it) => ({
   ask_test: { title: "تيست لمنتج: " + (it ? it.name : t.title), why: "طلب تيست من بطاقة النتيجة. الصرف والمدة بيتحددوا بمعالج الإطلاق، وكل شي بينشأ موقّف." },
-  ask_deal: { title: "اتفاق مع " + (it ? it.name : t.title), why: "طلب اتفاق من بطاقة النتيجة. الدفع والشروط ما بيمشوا إلا بعد موافقتك." },
+  ask_deal: { title: "اتفاق مع " + (it ? it.name : t.title), why: "طلب اتفاق من بطاقة الصفحة. المبلغ ما بينكتب على البطاقة ولا بتيليجرام، وما بيوصل لأي وكيل." },
+  ask_talk: { title: "نحكي مع " + (it ? it.name : t.title) + "؟", why: "طلب تواصل من بطاقة الصفحة. ولا رسالة بتنبعت قبل موافقتك." },
   ask_scale: { title: "تكبير: " + t.title, why: "طلب تكبير من بطاقة النتيجة. الزيادة حسب سلّمك وسقوفك." },
-  ask_pause: { title: "توقيف الحملة: " + t.title, why: "طلب توقيف من بطاقة تنبيه. التوقيف إله رجعة." },
+  ask_pause: { title: "توقيف الحملة: " + t.title, why: "طلب توقيف من بطاقة تنبيه. ترجيع الحملة بعدها بيكون طلب جديد." },
 }[a]);
-function decisionCardHTML(d, facts) {
+/* the last line of a decision card: the amount where the button is about spending («—» until the site knows it).
+   The price of a deal with a page is shown to the owner alone, on this card on the site: it is never drawn on the page's card,
+   never sent to Telegram, and never part of what an agent reads. This mock-up holds no amount at all, so it shows «—». */
+const LAST_ROW = { ask_test: ["المبلغ", "—", "بيبيّن بالموقع"], ask_scale: ["المبلغ", "—", "بيبيّن بالموقع"], ask_deal: ["سعر الاتفاق", "—", "بتشوفه إنت بس"] };
+function decisionCardHTML(d, rows) {
+  const all = (rows || []).concat(LAST_ROW[d.a] ? [LAST_ROW[d.a]] : []);
   return `<div class="dcard"><div class="d-k"><span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>بانتظارك</span><span class="pill pill-line">طلبها: ${esc(d.by || "إنت")}</span></div>
     <h3>${esc(d.title)}</h3><p class="sm mut">${esc(d.why)}</p>
-    <dl>${(d.rows || facts || []).map((r) => `<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])} <span class="src">${esc(r[2])}</span></dd></div>`).join("")}<div><dt>المبلغ</dt><dd>— <span class="src">بيبيّن بالموقع</span></dd></div></dl></div>`;
+    ${all.length ? `<dl>${all.map((r) => `<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])} <span class="src">${esc(r[2])}</span></dd></div>`).join("")}</dl>` : ""}</div>`;
 }
 function sheetAsk(a, t, it) {
-  const d = decOf(a, t, it);
-  openSheet(ACTS[a].l, `<p>هيك رح تطلع بطاقة القرار بـ«بانتظارك». ولا شي بيتنفّذ قبل ما توافق عليها هناك.</p>${decisionCardHTML(Object.assign({ by: "إنت" }, d), it ? it.facts : t.facts)}
-    <p class="note">القرار بينأخذ من الموقع بس، أبداً من تيليجرام. والموافقة ما بتلمس الإعلانات مباشرة: بتمشي كتغيير بيتجرّب أول وإله رجعة.</p>`,
+  const d = Object.assign({ by: "إنت", a }, decOf(a, t, it));
+  openSheet(ACTS[a].l, `<p>هيك رح تطلع بطاقة القرار بـ«بانتظارك». ولا شي بيتنفّذ قبل الموافقة عليها هناك.</p>${decisionCardHTML(d, factsOf(t, it))}
+    <p class="note">${it && it.stage ? "القرار بينأخذ من الموقع بس، أبداً من تيليجرام. النظام ما بيدفع لحدا: الموافقة بتسمح للمكلّف يكمّل." : "القرار بينأخذ من الموقع بس، أبداً من تيليجرام. وأي شي بيلمس الإعلانات بعد الموافقة بيمشي كتغيير بيتجرّب أول."}</p>`,
     `<button type="button" class="btn btn-ghost" data-act="closesheet">إلغاء</button><button type="button" class="btn btn-pri" data-act="confirmask" data-a="${a}" data-id="${t.id}" data-item="${it ? it.id : ""}">${ico("i-stamp")}<span>ابعت الطلب</span></button>`);
 }
-function sheetDecision(t) {
-  const d = t.dec; if (!d) return;
-  openSheet("بطاقة القرار", `<p class="sm mut">هيك بتطلع بـ«بانتظارك». بالنموذج ما بيصير شي حقيقي.</p>${decisionCardHTML(d)}`,
-    `<button type="button" class="btn btn-ghost" data-act="decide" data-v="later" data-id="${t.id}">بعدين</button><button type="button" class="btn btn-sec" data-act="decide" data-v="no" data-id="${t.id}">ارفض</button><button type="button" class="btn btn-pri" data-act="decide" data-v="yes" data-id="${t.id}">وافق</button>`);
+/* one request: its card and the three answers under it. Several on one task: each card with its own answers */
+function sheetDecision(t, reqId) {
+  const pick = reqOf(t, reqId), list = pick ? [pick] : openReqs(t);
+  if (!list.length) return;
+  const keys = (r) => `<button type="button" class="btn btn-ghost" data-act="decide" data-v="later" data-id="${t.id}" data-req="${r.id}">بعدين</button><button type="button" class="btn btn-sec" data-act="decide" data-v="no" data-id="${t.id}" data-req="${r.id}">ارفض</button><button type="button" class="btn btn-pri" data-act="decide" data-v="yes" data-id="${t.id}" data-req="${r.id}">وافق</button>`;
+  const single = list.length === 1;
+  openSheet(single ? "بطاقة القرار" : "القرارات (" + list.length + ")", `<p class="sm mut">هيك بتطلع بـ«بانتظارك». بالنموذج ما بيصير شي حقيقي.</p>` + list.map((r) => decisionCardHTML(r, rowsOf(t, r)) + (single ? "" : `<div class="d-row">${keys(r)}</div>`)).join(""), single ? keys(list[0]) : "");
 }
 function sheetWork(a, t, it) {
-  const A = ACTS[a], list = A.pick === "agent" ? WHOS : A.pick === "person" ? PEOPLE : null;
+  const A = ACTS[a], list = A.pick === "agent" ? WHOS : A.pick === "person" ? PEOPLE : A.pick === "talker" ? TALKERS : null;
   const what = (it ? it.name : t.title);
   openSheet(A.l, `
-    ${list ? `<div class="grp"><h3>لمين؟</h3><div class="opts">${list.map((p, i) => optHTML("radio", "towho", p, p, i === 0)).join("")}</div></div>` : `<dl class="kv"><div><dt>لمين</dt><dd>${esc(A.to)}</dd></div></dl>`}
-    <dl class="kv"><div><dt>الموضوع</dt><dd>${esc(what)}</dd></div><div><dt>من مهمة</dt><dd>${esc(t.name)}</dd></div><div><dt>بيروح معها</dt><dd>البطاقة كاملة بأرقامها ومصادرها</dd></div></dl>
+    ${list ? `<div class="grp"><h3>${A.pick === "talker" ? "مين بيحكي؟" : "لمين؟"}</h3><div class="opts">${list.map((p, i) => optHTML("radio", "towho", p, p, i === 0)).join("")}</div></div>` : `<dl class="kv"><div><dt>لمين</dt><dd>${esc(A.to)}</dd></div></dl>`}
+    <dl class="kv"><div><dt>الموضوع</dt><dd>${esc(what)}</dd></div><div><dt>من مهمة</dt><dd>${esc(t.name)}</dd></div><div><dt>بيروح معها</dt><dd>${A.pick === "talker" ? "اسم الصفحة والمنتج وسجل التواصل" : "البطاقة كاملة بأرقامها ومصادرها"}</dd></div></dl>
     <p class="note">${esc(A.does)} ما بتروح بيانات زبائن ولا أرقام تواصل مع المهمة.</p>`,
     `<button type="button" class="btn btn-ghost" data-act="closesheet">إلغاء</button><button type="button" class="btn btn-pri" data-act="confirmwork" data-a="${a}" data-id="${t.id}" data-item="${it ? it.id : ""}">${ico("i-send")}<span>ابعت</span></button>`);
 }
@@ -1389,10 +1901,18 @@ function sheetSure(a, t) {
     <p class="note">هالزر ما إله «تراجع»، عشان هيك بيسألك قبل.</p>`,
     `<button type="button" class="btn btn-ghost" data-act="closesheet">خلّيها</button><button type="button" class="btn btn-pri" data-act="sure" data-a="${a}" data-id="${t.id}">${esc(A.l)}</button>`);
 }
+/* a reply is chosen from a list of stored words: nothing typed can carry a name, a number or an amount onto the card */
+function sheetReply(t, it) {
+  openSheet("سجّل الرد", `
+    <dl class="kv"><div><dt>الصفحة</dt><dd>${esc(it.name)}</dd></div><div><dt>المنتج</dt><dd>${esc(it.prod)}</dd></div></dl>
+    <div class="grp"><h3>شو كان الرد؟</h3><div class="opts">${REPLIES.map((r, i) => optHTML("radio", "reply", r[0], r[1], i === 0)).join("")}</div></div>
+    <p class="note">الرد بينكتب كاختيار من قائمة، مش نص مفتوح: هيك ما بيوصل للبطاقة اسم ولا رقم. وإذا انطلب مبلغ، المبلغ ما بينكتب هون: «اطلب اتفاق» بيفتح طلب موافقة.</p>`,
+    `<button type="button" class="btn btn-ghost" data-act="closesheet">إلغاء</button><button type="button" class="btn btn-pri" data-act="confirmreply" data-id="${t.id}" data-item="${it.id}">${ico("i-check")}<span>سجّل</span></button>`);
+}
 function sheetMute(t) {
-  const danger = t.prob === "danger" && t.col === "problem";
-  openSheet("سكّت «" + t.name + "»", danger ? `<p>هاي بطاقة خطر، والخطر ما بينسكّت. حلّها أو كلّف حدا فيها.</p>` : `
-    <p>الرنّة بتوقف للمدة اللي بتختارها. البطاقة بتضل على السبورة، وإذا طلع خطر بيرنّ متل العادة.</p>
+  openSheet("سكّت «" + t.name + "»", isDanger(t) ? `<p>هاي بطاقة خطر، والخطر ما بينسكّت. حلّها أو كلّف حدا فيها.</p>` : `
+    <p>الرنّة بتوقف للمدة اللي بتختارها. البطاقة بتضل على السبورة.</p>
+    <p class="note">الخطر وبطاقة القرار ما بينسكّتوا: بيضلّوا يرنّوا متل العادة.</p>
     <div class="opts">${MUTES.map((m) => `<button type="button" class="vchip" data-act="setmute" data-id="${t.id}" data-v="${esc(m[1])}">${esc(m[1])}</button>`).join("")}${t.muted ? `<button type="button" class="vchip" data-act="setmute" data-id="${t.id}" data-v="">${ico("i-undo")}رجّع الصوت</button>` : ""}</div>`);
 }
 function sheetSaveView() {
@@ -1401,32 +1921,44 @@ function sheetSaveView() {
   openSheet("احفظ العرض", `<p>الفلاتر الشغّالة هلق بتنحفظ كعرض باسم، وبيطلع زر إله فوق السبورة.</p><label class="grp"><h3>اسم العرض</h3><input class="inp" id="viewName" maxlength="24" value="${esc(guess)}"></label>`,
     `<button type="button" class="btn btn-ghost" data-act="closesheet">إلغاء</button><button type="button" class="btn btn-pri" data-act="confirmview">احفظ</button>`);
 }
+const DEMO_WORD = () => (S.demo === 1 ? "وقّف" : S.demo === 2 ? "رجّع البداية" : "يوم تجريبي");
+const DEMO_ICON = () => (S.demo === 1 ? "i-x" : S.demo === 2 ? "i-undo" : "i-play");
+const CLASS_HINT = { ask: "بتبلّش بـ«اطلب»", work: "بتبلّش بـ«ابعت» أو «كلّف»", now: "فعل عادي", go: "اسم صفحة، أو «شوف»، أو «افتح»" };
 function sheetHelp() {
+  const staged = lens() === "stage";
   openSheet("شو هاي الصفحة؟", `
-    <div class="grp"><h3>شو هاي الصفحة</h3><p>كل مهمة بتطلع هون مرة وحدة، ومعها آخر نتيجة إلها، بالعمود اللي بيقول شو بدها: قرارك، حل لمشكلة، شغّالة، أو خلصت.</p></div>
-    <div class="grp"><h3>الخطوة الجاية</h3><p>ابدا من عمود «بدها قرارك»، وبعده «فيها مشكلة». الباقي للعلم.</p></div>
+    <div class="grp"><h3>شو هاي الصفحة</h3><p>${staged ? "عرض «المشاهير»: كل صفحة بتطلع ببطاقة وحدة، بعمود المرحلة اللي وصلها التواصل: " + esc(S.cfg.stages.map((s) => s.name).join("، ")) + ". «قائمة» بتعرضهم سطر سطر متل جدول، و«خط زمني» بيعرض كل تواصل بيومه." : "كل مهمة بتطلع هون مرة وحدة، ومعها آخر نتيجة إلها، بالعمود اللي بيقول شو بدها: قرارك، حل لمشكلة، شغّالة، أو خلصت."}</p></div>
+    <div class="grp"><h3>الخطوة الجاية</h3><p>${staged ? "ابدا بالبطاقات الذهبية: بتستنى قرارك. بعدها أول عمود: نحكي ولا لأ. والبطاقة اللي ما في رد عليها من فترة بتتعلّم لحالها." : "ابدا من عمود «بدها قرارك»، وبعده «فيها مشكلة». الباقي للعلم."}</p></div>
+    ${staged ? `<div class="grp"><h3>شو ما بينكتب</h3><p>أرقام التواصل وسعر الاتفاق ما بينكتبوا على البطاقة ولا بتيليجرام، وما بيوصلوا لأي وكيل. وأي اتفاق أو مبلغ هو طلب موافقة لإلك.</p></div>` : ""}
     <div class="grp"><h3>الألوان</h3><ul class="legend">
-      <li><span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>ذهبي</span><span>بتستناك إنت. ما في ذهبي لشي تاني.</span></li>
+      <li><span class="pill pill-gold"><span class="dot" aria-hidden="true"></span>ذهبي</span><span>بتستناك إنت هلق. ما في ذهبي لشي تاني.</span></li>
       <li><span class="pill pill-danger">${ico("i-warn")}أحمر</span><span>خطر بس. ما بيرمش وما بينسكّت.</span></li>
+      <li><span class="pill pill-warn">واقفة</span><span>وقفت أو تعثّرت: بدها حدا يشوفها، ومش خطر.</span></li>
     </ul></div>
-    <div class="grp"><h3>الأزرار تلات أنواع</h3><ul class="legend">${["ask", "work", "now"].map((c) => `<li><span class="pill ${c === "ask" ? "pill-gold" : "pill-line"}">${ico(CLASSES[c].ico)}${esc(CLASSES[c].name)}</span><span><b>${c === "ask" ? "بتبلّش بـ«اطلب»" : c === "work" ? "بتبلّش بـ«ابعت» أو «كلّف»" : "فعل عادي"}</b>${esc(CLASSES[c].say)}</span></li>`).join("")}</ul></div>
-    <div class="grp"><h3>فرجيني</h3><p>اكبس «يوم تجريبي» فوق: بتشوف البطاقات كيف بتوصل وبتتحرك بين الأعمدة.</p><button type="button" class="btn btn-sec" data-act="demo">${ico("i-play")}<span>يوم تجريبي</span></button></div>`);
+    <div class="grp"><h3>الأزرار أربع أنواع</h3><ul class="legend">${["ask", "work", "now", "go"].map((c) => `<li><span class="pill pill-line">${ico(CLASSES[c].ico)}${esc(CLASSES[c].name)}</span><span><b>${esc(CLASS_HINT[c])}</b>${esc(CLASSES[c].say)}</span></li>`).join("")}</ul></div>
+    <div class="grp"><h3>فرجيني</h3><p>«يوم تجريبي» بيفرجيك البطاقات كيف بتوصل وبتتحرك بين الأعمدة.</p><button type="button" class="btn btn-sec" data-act="demo">${ico(DEMO_ICON())}<span>${DEMO_WORD()}</span></button></div>`);
 }
-const CUSTOM_ACTS = ["to_test", "to_design", "ask_price", "ask_quote", "ask_test", "ask_deal", "ask_scale", "ask_pause", "to_scene", "to_agent", "assign", "reject", "open_run", "open_scene"];
+const CUSTOM_ACTS = ["to_test", "to_design", "ask_price", "ask_quote", "ask_test", "ask_deal", "ask_talk", "ask_scale", "ask_pause", "to_scene", "to_agent", "assign", "assign_talk", "log_talk", "log_reply", "reject", "open_run", "open_scene"];
 let custKind = "idea";
+let cfgSaved = null;   // the setting as it was when the sheet was opened: «رجّع آخر تعديل» puts it back
+/* the columns the sheet edits are the ones on the screen: what a task needs, or the stages of «المشاهير» */
+const colsKey = () => (lens() === "stage" ? "stages" : "columns");
 function sheetCustomize() {
   el.sheet.dataset.kind = "customize";
-  const c = S.cfg;
+  const c = S.cfg, staged = lens() === "stage", cols = c[colsKey()];
+  if (staged) custKind = "star";
   openSheet("تخصيص السبورة", `
-    <div class="grp"><h3>الأعمدة</h3>${c.columns.map((col, i) => `<div class="srow"><label class="sw"><input type="checkbox" data-change="colon" data-i="${i}"${col.on ? " checked" : ""} aria-label="إظهار عمود ${esc(col.name)}"><i></i></label><input class="inp" data-input="colname" data-i="${i}" value="${esc(col.name)}" maxlength="18" aria-label="اسم العمود"><button type="button" class="ib" data-act="colmove" data-i="${i}" data-d="-1" aria-label="قدّم العمود"${i === 0 ? " disabled" : ""}>${ico("i-up")}</button><button type="button" class="ib" data-act="colmove" data-i="${i}" data-d="1" aria-label="أخّر العمود"${i === c.columns.length - 1 ? " disabled" : ""}>${ico("i-down")}</button></div>`).join("")}</div>
-    <div class="grp"><h3>عمود «خلصت» بيعرض</h3><select class="sel" data-change="doneshown" aria-label="كم بطاقة بيعرض عمود خلصت">${[[3, "آخر 3"], [4, "آخر 4"], [6, "آخر 6"], [0, "الكل"]].map((o) => `<option value="${o[0]}"${c.doneShown === o[0] ? " selected" : ""}>${o[1]}</option>`).join("")}</select></div>
+    <div class="grp"><h3>${staged ? "أعمدة «المشاهير»: مراحل التواصل" : "الأعمدة"}</h3>${cols.map((col, i) => `<div class="srow"><label class="sw"><input type="checkbox" data-change="colon" data-i="${i}"${col.on ? " checked" : ""} aria-label="إظهار عمود ${esc(col.name)}"><i></i></label><input class="inp" data-input="colname" data-i="${i}" value="${esc(col.name)}" maxlength="18" aria-label="اسم العمود"><button type="button" class="ib" data-act="colmove" data-i="${i}" data-d="-1" aria-label="قدّم العمود"${i === 0 ? " disabled" : ""}>${ico("i-up")}</button><button type="button" class="ib" data-act="colmove" data-i="${i}" data-d="1" aria-label="أخّر العمود"${i === cols.length - 1 ? " disabled" : ""}>${ico("i-down")}</button></div>`).join("")}</div>
+    ${staged ? `<div class="grp"><h3>بلا رد من فترة</h3><select class="sel" data-change="latedays" aria-label="بعد كم يوم بلا رد بتتعلّم البطاقة">${[2, 3, 5, 7].map((n) => `<option value="${n}"${c.lateDays === n ? " selected" : ""}>بعد ${daysWord(n)} بلا رد</option>`).join("")}</select><p class="sm mut">البطاقة اللي بعتنالها وما ردّت بتتعلّم بعد هالمدة. الرقم إنت بتحدده.</p></div>` : `
+    <div class="grp"><h3>عمود «خلصت» بيعرض</h3><select class="sel" data-change="doneshown" aria-label="كم بطاقة بيعرض عمود خلصت">${[[3, "آخر 3"], [4, "آخر 4"], [6, "آخر 6"], [0, "الكل"]].map((o) => `<option value="${o[0]}"${c.doneShown === o[0] ? " selected" : ""}>${o[1]}</option>`).join("")}</select></div>`}
     <div class="grp"><h3>الحركة</h3><div class="srow"><span>البطاقات بتتحرك</span><label class="sw"><input type="checkbox" data-change="motion"${c.motion ? " checked" : ""} aria-label="الحركة"><i></i></label></div><p class="sm mut">${reduced.matches ? "موبايلك طالب حركة أقل، فالحركة مطفية هلق مهما كان هالزر." : "بتنطفي لحالها إذا الموبايل طالب حركة أقل."}</p></div>
     <div class="grp"><h3>أزرار كل نوع</h3><select class="sel" data-change="custkind" aria-label="نوع البطاقة">${Object.keys(KINDS).map((k) => `<option value="${k}"${custKind === k ? " selected" : ""}>${esc(KINDS[k].name)}</option>`).join("")}</select>
       <div>${CUSTOM_ACTS.map((a) => `<label class="chk"><input type="checkbox" data-change="kindact" value="${a}"${(c.actions[custKind] || []).includes(a) ? " checked" : ""}><span>${esc(ACTS[a].l)} <span class="src">${esc(CLASSES[ACTS[a].c].name)}</span></span></label>`).join("")}</div>
       <p class="sm mut">أول زرّين بيطلعوا على البطاقة، والباقي تحت الثلاث نقط.</p></div>
     <div class="grp"><h3>العروض المحفوظة</h3>${c.views.map((v) => `<div class="srow"><span>${esc(v.name)}</span>${v.id === "all" ? "" : `<button type="button" class="ib" data-act="delview" data-view="${v.id}" aria-label="احذف عرض ${esc(v.name)}">${ico("i-x")}</button>`}</div>`).join("")}</div>
-    <p class="note">بالموقع الحقيقي: كل تعديل هون بينحفظ كنسخة، وبترجع لأي نسخة قبلها.</p>`,
-    `<button type="button" class="btn btn-ghost" data-act="resetcfg">رجّع الأصل</button><button type="button" class="btn btn-pri" data-act="closesheet">تمام</button>`);
+    <div class="grp"><h3>الرجعة</h3><div class="opts"><button type="button" class="btn btn-ghost" data-act="undocfg">${ico("i-undo")}<span>رجّع آخر تعديل</span></button><button type="button" class="btn btn-ghost" data-act="resetcfg"><span>رجّع الأصل</span></button></div>
+      <p class="sm mut">بالموقع الحقيقي: كل حفظ بينحفظ كنسخة. «رجّع آخر تعديل» بيرجّع النسخة اللي قبلها، و«رجّع الأصل» بيرجّع السبورة متل أول يوم.</p></div>`,
+    `<button type="button" class="btn btn-pri" data-act="closesheet">تمام</button>`);
 }
 /* the sheet is drawn again after a change inside it, and stays where the person had scrolled */
 function redrawSheet(fn) { const b = $(".sheet-b", el.sheet), y = b ? b.scrollTop : 0; fn(); const n = $(".sheet-b", el.sheet); if (n) n.scrollTop = y; }
@@ -1437,152 +1969,261 @@ const GENERIC_STEPS = () => ({ n: 4, cur: 1, labels: ["التحضير", "الش�
 const RESULTS = {
   site: { title: "الموقع سليم", mark: "info", facts: [["صفحات انفحصت", "12", "الموقع"], ["أبطأ صفحة", "2.1 ثانية", "الموقع"]] },
   handover: { title: "سلّمت 26 طلب", mark: "info", facts: [["طلبات انبعتت", "26", "نظام الطلبات"], ["ما انبعتت", "0", "نظام الطلبات"]] },
-  radar: { title: "منافس نزّل 4 إعلانات لمشط البخار", mark: "changed", chg: "تغيّر: +4 إعلانات من آخر مرة", ph: "still", facts: [["إعلانات شغّالة", "7", "مكتبة الإعلانات"], ["جداد من مبارح", "4", "مكتبة الإعلانات"], ["أقدم إعلان", "من 19 يوم", "مكتبة الإعلانات"]], was: [["إعلانات شغّالة", "3", "7"]] },
-  videos: { title: "جمّعت 14 فيديو لمنتجين", mark: "new", ph: "still", facts: [["فيديوهات جديدة", "14", "بحث"], ["مكرّرة انشالت", "5", "بحث"], ["منتجات", "2", "بحث"]], was: [["فيديوهات جديدة", "12", "14"]] },
+  radar: { title: "منافس نزّل 4 إعلانات لمشط البخار", mark: "changed", chg: "تغيّر: +4 إعلانات من آخر مرة", ph: "still", facts: [["إعلانات شغّالة", "7", "مكتبة الإعلانات"], ["أقدم إعلان", "من 19 يوم", "مكتبة الإعلانات"], ["العرض", "توصيل مجاني", "مكتبة الإعلانات"]], was: [["إعلانات شغّالة", "3", "7"]] },
+  videos: { title: "جمّعت 14 فيديو لمنتجين", mark: "new", ph: "still", facts: [["انضافت", "14", "بحث"], ["مكرّرة انرفضت", "5", "بحث"], ["بالبنك هلق", "26 من 30", "المشهد"]], was: [["انضافت", "12", "14"]] },
   replies: { title: "الردود كلها بوقتها", mark: "changed", chg: "تغيّر: مبارح تأخّر ردّين", facts: [["ردود انفحصت", "44", "الفريق"], ["تأخروا", "0", "الفريق"], ["معدّل الرد", "4 دقايق", "الفريق"]], was: [["تأخروا", "2", "0"]] },
+  msgs: { title: "الحملة موقّفة، وما في رسائل ضايعة", mark: "info", facts: [["رسائل آخر 3 ساعات", "0", "ميتا"], ["الحملة", "موقّفة", "ميتا"]] },
 };
-const keepLast = (t) => { if (t.col === "done") t.last = { title: t.title, mark: t.mark, chg: t.chg, facts: t.facts, was: t.was, warn: t.warn, ph: t.ph, seen: t.seen }; };
+const keepLast = (t) => { if (t.base === "done") t.last = { title: t.title, mark: t.mark, chg: t.chg, facts: t.facts, was: t.was, warn: t.warn, ph: t.ph, seen: t.seen }; };
 function startRun(t, opts) {
   opts = opts || {};
   clearTimeout(t.timer);
   keepLast(t);
-  if (opts.resume) { t.ev.tone = "run"; }
-  else {
-    if (t.ev) t.ev.latest = false;
+  if (!opts.resume) {
+    /* the run before this one keeps the tone it ended with */
+    const was = t.base === "next" ? t.runs[6] : pastTone(taskTone(t));
+    if (t.ev) { t.ev.tone = was; t.ev.latest = false; }
     t.ev = { key: t.id + ":" + NOW, id: t.id, start: NOW, t: NOW, tone: "run", text: "", latest: true };
     EVENTS.push(t.ev);
-    t.runs = t.runs.slice(1).concat("run");
+    t.runs = t.runs.slice(1, 6).concat(was, "run");
     t.steps = Object.assign(t.steps ? { n: t.steps.n, labels: t.steps.labels } : GENERIC_STEPS(), { cur: 1 });
   }
   if (opts.from) t.steps.cur = opts.from;
-  t.col = "running"; t.prob = null; t.mark = null; t.chg = null; t.warn = null; t.t = t.ev.start;
+  t.base = "running"; t.prob = null; t.endTone = null; t.mark = null; t.chg = null; t.warn = null; t.t = t.ev.start;
   t.title = "عم تشتغل: " + t.steps.labels[t.steps.cur - 1];
   t.ev.text = t.title;
   if (opts.auto !== false) t.timer = setTimeout(() => stepRun(t), STEP_MS);
 }
 function stepRun(t) {
-  if (t.col !== "running") return;
+  if (t.base !== "running") return;
   if (t.steps.cur >= t.steps.n) { change(() => finishRun(t), { [t.id]: { lap: true } }); return; }
   change(() => { t.steps.cur++; t.title = "عم تشتغل: " + t.steps.labels[t.steps.cur - 1]; t.ev.text = t.title; });
   t.timer = setTimeout(() => stepRun(t), STEP_MS);
 }
-function finishRun(t, res) {
+/* endTone: how a run that did not finish by itself is drawn afterwards (off = cancelled, miss = a missed slot put aside, bad = closed as it stood) */
+function finishRun(t, res, endTone) {
   clearTimeout(t.timer);
   const r = res || RESULTS[t.id] || (t.last ? Object.assign({}, t.last, { mark: "seen", seen: (t.last.seen || 0) + 1, chg: null, title: "نفس النتيجة: " + t.last.title.replace(/^نفس النتيجة: /, "") }) : { title: "خلصت، وما في شي جديد", mark: "info" });
-  t.col = "done"; t.prob = null; t.steps = t.steps && Object.assign({}, t.steps, { cur: t.steps.n });
+  t.base = "done"; t.prob = null; t.endTone = endTone || null; t.steps = t.steps && Object.assign({}, t.steps, { cur: t.steps.n });
   Object.assign(t, { title: r.title, mark: r.mark, chg: r.chg || null, facts: r.facts || t.facts, was: r.was || t.was, warn: r.warn || null, ph: r.ph || t.ph, seen: r.seen || 0 });
-  t.t = NOW; t.ev.t = NOW; t.ev.tone = "ok"; t.ev.text = t.title;
-  t.runs = t.runs.slice(0, 6).concat("ok");
+  t.t = NOW; t.ev.t = NOW; t.ev.text = t.title;
 }
 function stopRun(t, text) {
   clearTimeout(t.timer);
-  t.col = "problem"; t.prob = "stopped"; t.title = text; t.t = NOW;
-  t.ev.t = NOW; t.ev.tone = "bad"; t.ev.text = text;
-  t.runs = t.runs.slice(0, 6).concat("bad");
+  t.base = "problem"; t.prob = "stopped"; t.title = text; t.t = NOW;
+  t.ev.t = NOW; t.ev.text = text;
 }
 
 /* ───────── 15 · what each button does (in this mock-up: only the board changes) ───────── */
-function act(a, id, itemId, sure) {
+function act(a, id, itemId, sure, reqId) {
   const t = byId(id); if (!t) return;
   const it = itemOf(t, itemId), x = it || t, A = ACTS[a];
   const name = it ? it.name : t.name;
-  if (a === "unreject") { change(() => { x.rejected = false; }); return; }
   if (!A) return;
   if (A.c === "go") {
+    const tapped = document.activeElement;
     closeSheet();
-    if (a === "open_dec") { sheetDecision(t); return; }
-    toast(a === "open_run" ? "بالموقع: بتفتح صفحة التشغيل، وفيها الخطوات والتقرير كامل." : "بالموقع: بيفتح المنتج بمكتبة «المشهد».");
+    if (a === "open_dec") { sheetDecision(t, reqId); return; }
+    if (a === "open_stars") { goLens($(`.bc[data-id="${t.id}"]`, el.board) || tapped); return; }
+    toast(a === "open_run" ? "بالموقع: بتفتح صفحة التشغيل، وفيها الخطوات والتقرير كامل و«سلّمها لغيره»." : "بالموقع: بيفتح المنتج بمكتبة «المشهد».");
     return;
   }
   if (A.c === "ask") { sheetAsk(a, t, it); return; }
   if (A.c === "work") { sheetWork(a, t, it); return; }
   if (a === "mute") { sheetMute(t); return; }
+  if (a === "log_reply") { sheetReply(t, it); return; }
   if (A.sure && !sure) { sheetSure(a, t); return; }
   closeSheet();
+  /* a page of «المشاهير»: each button moves its card one stage and writes one line in its record */
+  if (it && it.stage && (a === "log_talk" || a === "reject" || a === "unreject")) {
+    if (a === "log_talk") starMove(t, it, () => { if (it.stage === "totalk") it.stage = "talked"; }, it.stage === "totalk" ? "انبعتت أول رسالة" : "انبعتت متابعة", "talk", "انسجّل التواصل مع «" + name + "». ما انبعت شي من هون.");
+    else if (a === "reject") starMove(t, it, () => closeStar(it, "مش مناسب"), "مش مناسب. تسكّرت البطاقة", "close", "انطوت «" + name + "». «رجّعه» بيفتحها.");
+    else if (a === "unreject") starMove(t, it, () => { it.stage = it.was || "cand"; it.rejected = false; it.why = null; it.was = null; if (it.reply === "رفض") it.reply = null; }, "رجعت البطاقة", "open", "رجعت «" + name + "» للمرحلة اللي كانت فيها.");
+    return;
+  }
   if (a === "to_test") {
     let l; change(() => { x.test = true; l = say(t, "حطّيت «" + name + "» بقائمة التيست"); });
     toast("«" + name + "» صار بقائمة التيست. ما انصرف شي.", () => change(() => { x.test = false; unsay(l); }));
+  } else if (a === "untest") {
+    let l; change(() => { x.test = false; l = say(t, "شلت «" + name + "» من قائمة التيست"); });
+    toast("انشال «" + name + "» من قائمة التيست.", () => change(() => { x.test = true; unsay(l); }));
   } else if (a === "reject") {
-    let l; change(() => { x.rejected = true; x.test = false; l = say(t, "«" + name + "» مش مناسب"); });
-    toast("انطوت «" + name + "». بترجع إذا تغيّر فيها شي.", () => change(() => { x.rejected = false; unsay(l); }));
+    /* a thing put aside leaves the test list, and comes back onto it when it is opened again */
+    const had = !!x.test; let l;
+    change(() => { x.rejected = true; x.hadTest = had; x.test = false; l = say(t, "«" + name + "» مش مناسب"); });
+    toast("انطوت «" + name + "». بترجع إذا تغيّر فيها شي، و«رجّعه» بيفتحها.", () => change(() => { x.rejected = false; x.test = had; x.hadTest = false; unsay(l); }));
+  } else if (a === "unreject") {
+    change(() => { x.rejected = false; x.test = !!x.hadTest; x.hadTest = false; say(t, "رجّعت «" + name + "»"); });
+    toast("رجعت «" + name + "» مفتوحة متل ما كانت.");
+  } else if (a === "withdraw") {
+    withdraw(t, reqId);
   } else if (a === "rerun" || a === "run_now") {
     change(() => { startRun(t); say(t, a === "rerun" ? "شغّلتها كمان مرة" : "شغّلتها هلق"); });
     goCol("running"); toast("«" + t.name + "» عم تشتغل هلق. بتوقّفها بـ«ألغِ التشغيل».");
   } else if (a === "retry" || a === "skip") {
     const from = a === "skip" ? Math.min(t.steps.n, t.steps.cur + 1) : t.steps.cur;
     change(() => { startRun(t, { resume: true, from }); say(t, a === "skip" ? "تخطّيت الخطوة الواقفة" : "أعدت المحاولة من نفس الخطوة"); });
-    goCol("running"); toast(a === "skip" ? "انتخطت الخطوة، وكمّلت من اللي بعدها." : "عم تعيد من نفس الخطوة، بلا ما تعيد اللي خلص.");
+    goCol("running"); toast(a === "skip" ? "انتخطت الخطوة، وكمّلت من اللي بعدها." : "عم تعيد من نفس الخطوة، بلا ما تعيد اللي خلص. بتوقّفها بـ«ألغِ التشغيل».");
   } else if (a === "cancel") {
-    change(() => { clearTimeout(t.timer); const back = t.last || { title: "انلغى التشغيل", mark: "info" }; finishRun(t, Object.assign({}, back, { title: "انلغى التشغيل. آخر نتيجة: " + (t.last ? t.last.title : "—"), mark: "info" })); t.ev.tone = "bad"; t.ev.text = "انلغى التشغيل"; t.runs = t.runs.slice(0, 6).concat("bad"); say(t, "لغيت التشغيل"); });
+    change(() => { const back = t.last || { title: "انلغى التشغيل", mark: "info" }; finishRun(t, Object.assign({}, back, { title: "انلغى التشغيل. آخر نتيجة: " + (t.last ? t.last.title : "—"), mark: "info" }), "off"); t.ev.text = "انلغى التشغيل"; say(t, "لغيت التشغيل"); });
     toast("انلغى تشغيل «" + t.name + "». بترجع بموعدها الجاي.");
   } else if (a === "dismiss" || a === "close") {
-    change(() => { t.col = "done"; t.prob = null; t.mark = "info"; t.title = a === "dismiss" ? "انتخطت هالمرة" : "انسكّر التشغيل متل ما هو"; t.t = NOW; t.ev.text = t.title; say(t, a === "dismiss" ? "تجاهلت التنبيه" : "سكّرت التشغيل"); });
-    toast(a === "dismiss" ? "انشال التنبيه عن هالمرة. المهمة بترجع بموعدها الجاي، و«شغّلها كمان مرة» بالثلاث نقط." : "انسكّر التشغيل. المهمة بترجع بموعدها الجاي.");
+    change(() => { t.base = "done"; t.endTone = a === "dismiss" ? "miss" : "bad"; t.prob = null; t.mark = "info"; t.title = a === "dismiss" ? "انتخطت هالمرة" : "انسكّر التشغيل متل ما هو"; t.t = NOW; t.ev.text = t.title; say(t, a === "dismiss" ? "تجاهلت التنبيه" : "سكّرت التشغيل"); });
+    toast(a === "dismiss" ? "انشال التنبيه عن هالمرة. ما ضاع شي: المهمة بترجع بموعدها الجاي، و«شغّلها كمان مرة» بالثلاث نقط." : "انسكّر التشغيل. المهمة بترجع بموعدها الجاي.");
   }
 }
-function confirmAsk(a, id, itemId) {
-  const t = byId(id), it = itemOf(t, itemId), x = it || t, d = decOf(a, t, it);
-  const keep = { col: t.col, title: t.title, dec: t.dec, prob: t.prob };
-  let l;
+/* ───────── 15b · the talk with a page of «المشاهير» ─────────
+   Every change writes one line in the page's record. A line the person wrote keeps «تراجع» beside it for a minute; after that the
+   record is only added to. Nothing here sends a message: the talk itself is a person's work, or the agent's own run. */
+function starLog(it, x, text, fresh) {
+  const l = { t: NOW, who: "إنت", x, text, fresh: !!fresh };
+  it.log.push(l);
+  if (fresh) freshTimers.push(setTimeout(() => { if (l.fresh && it.log.includes(l)) show(() => { l.fresh = false; }); }, FRESH_MS));
+  return l;
+}
+const unStarLog = (it, l) => { const i = it.log.indexOf(l); if (i >= 0) it.log.splice(i, 1); };
+/* the state of a page, kept so that one «تراجع» puts all of it back */
+const starKeep = (it) => ({ stage: it.stage, was: it.was, why: it.why, rejected: it.rejected, reply: it.reply, holder: it.holder, mark: it.mark, decided: it.decided });
+const closeStar = (it, why) => { it.was = it.stage; it.stage = "closed"; it.why = why; it.rejected = true; if (why === "رفض") it.reply = "رفض"; };
+function starMove(t, it, fn, text, x, toastText) {
+  const keep = starKeep(it); let l, m;
+  change(() => { fn(); if (it.mark === "new") it.mark = null; l = starLog(it, x, text, true); m = say(t, it.name + "، " + text); });
+  l.undo = () => change(() => { Object.assign(it, keep); unStarLog(it, l); unsay(m); });
+  if (lens() === "stage") goCol(it.stage);
+  toast(toastText, l.undo);
+}
+function confirmReply(id, itemId) {
+  const t = byId(id), it = t && itemOf(t, itemId); if (!it) return;
+  const pick = $('input[name="reply"]:checked', el.sheet), k = pick ? pick.value : REPLIES[0][0], word = REPLIES.find((r) => r[0] === k)[1];
   closeSheet();
-  change(() => {
-    x.asked = a; t.dec = Object.assign({ by: "إنت", rows: (it ? it.facts : t.facts) || [] }, d); t.back = keep; t.decItem = it ? it.id : "";
-    t.col = "need"; t.title = d.title; l = say(t, "طلبت: " + d.title);
-  });
+  if (k === "no" || k === "none") starMove(t, it, () => closeStar(it, word), (k === "no" ? "الرد «رفض»" : "ما في رد") + ". تسكّرت البطاقة", "close", "انطوت «" + it.name + "»: " + word + ". «رجّعه» بيفتحها.");
+  else starMove(t, it, () => { it.stage = "replied"; it.reply = word; }, "الرد «" + word + "»", "reply", k === "money" ? "انسجّل الرد. المبلغ ما بينكتب هون: «اطلب اتفاق» بيفتح طلب موافقة." : "انسجّل الرد: " + word + ".");
+}
+function unlog(id, itemId) {
+  const t = byId(id), it = t && itemOf(t, itemId); if (!it) return;
+  const l = lastOf(it); if (!l || !l.fresh || !l.undo) return;
+  clearTimeout(toastTimer); el.toast.hidden = true; toastUndo = null;
+  l.undo();
+  if (lens() === "stage") goCol(it.stage);
+  toast("انشال السطر من سجل التواصل.");
+}
+
+/* A request joins the task's list of waiting requests; nothing else about the task changes. The card stands in «بدها قرارك» for as
+   long as the list is not empty, and goes back to where its run stands when the last one is answered or taken back. */
+let reqN = 0;
+const dropReq = (t, r) => { t.reqs = t.reqs.filter((q) => q !== r); };
+function confirmAsk(a, id, itemId) {
+  const t = byId(id), it = itemOf(t, itemId), staged = !!(it && it.stage);
+  const r = Object.assign({ id: "q" + (++reqN), a, item: it ? it.id : "", by: "إنت" }, decOf(a, t, it));
+  let l, sl;
+  closeSheet();
+  change(() => { t.reqs = t.reqs.concat(r); l = say(t, "طلبت: " + r.title); if (staged) sl = starLog(it, "ask", "طلبت " + ACTS[a].l.replace(/^اطلب /, "")); });
   goCol("need");
-  toast("انبعت الطلب لـ«بانتظارك». ولا شي بيتنفّذ قبل موافقتك هناك.", () => change(() => { x.asked = null; Object.assign(t, { col: keep.col, title: keep.title, dec: keep.dec, prob: keep.prob }); unsay(l); }));
+  toast("انبعت الطلب لـ«بانتظارك». ولا شي بيتنفّذ قبل الموافقة هناك. «اسحب الطلب» بيضل على البطاقة.", () => change(() => { dropReq(t, r); unsay(l); if (staged) unStarLog(it, sl); }));
 }
-function decide(id, v) {
-  const t = byId(id); closeSheet();
+function withdraw(t, reqId) {
+  const r = reqOf(t, reqId); if (!r || r.by !== "إنت") return;
+  const at = t.reqs.indexOf(r), it = itemOf(t, r.item), staged = !!(it && it.stage); let l, sl;
+  change(() => { dropReq(t, r); l = say(t, "سحبت الطلب: " + r.title); if (staged) sl = starLog(it, "back", "سحبت الطلب"); });
+  toast("انسحب الطلب من «بانتظارك»، والبطاقة رجعت لمكانها.", () => change(() => { const list = t.reqs.slice(); list.splice(Math.min(at, list.length), 0, r); t.reqs = list; unsay(l); if (staged) unStarLog(it, sl); }));
+}
+function decide(id, v, reqId) {
+  const t = byId(id), r = reqOf(t, reqId) || openReqs(t)[0];
+  closeSheet();
+  if (!r) return;
   if (v === "later") { toast("ضلّت بانتظارك. بترجع تذكّرك."); return; }
-  const it = itemOf(t, t.decItem), x = it || t, yes = v === "yes";
-  const title = t.dec.title;
+  const it = itemOf(t, r.item), x = it || t, yes = v === "yes", staged = !!(it && it.stage);
+  const noun = ACTS[r.a] ? ACTS[r.a].l.replace(/^اطلب /, "") : "";
   change(() => {
-    x.decided = yes ? "وافقت" : "رفضت"; x.asked = x.asked || "done";
-    const back = t.back || { col: "done", title: t.title };
-    t.col = yes ? "done" : back.col === "need" ? "done" : back.col;
-    if (t.col === "problem") t.prob = back.prob;
-    t.title = it ? back.title : (yes ? "وافقت: " : "رفضت: ") + title;
-    if (!it && !t.mark) t.mark = "info";
-    t.dec = null; t.t = t.col === "done" ? NOW : t.t; if (t.ev) { t.ev.tone = t.col === "problem" ? "bad" : "ok"; t.ev.text = (yes ? "وافقت: " : "رفضت: ") + title; t.ev.t = NOW; }
-    t.runs = t.runs.slice(0, 6).concat(t.col === "problem" ? "bad" : "ok");
-    say(t, (yes ? "وافقت على: " : "رفضت: ") + title);
-  }, { [t.id]: { lap: yes } });
-  toast(yes ? "تمام. بالموقع الحقيقي: الخطوة الجاية بتمشي كتغيير بيتجرّب أول، وكل شي بينشأ موقّف." : "انرفض الطلب، وما تغيّر شي.");
+    dropReq(t, r);
+    x.decided = (yes ? "وافقت" : "رفضت") + (noun ? ": " + noun : "");
+    if (yes) (x.okd = x.okd || {})[r.a] = true;
+    /* a page of «المشاهير»: a yes to talking hands the talk to whoever the request named, a no folds the card;
+       a yes to a deal moves it to «اتفقنا», a no leaves it where it was, and the deal can be asked for again */
+    if (staged) {
+      if (r.a === "ask_talk") { if (yes) { it.stage = "totalk"; it.holder = r.to || TALKERS[0]; } else closeStar(it, "ما وافقت"); }
+      if (r.a === "ask_deal" && yes) it.stage = "agreed";
+      if (it.mark === "new") it.mark = null;
+      starLog(it, yes ? "yes" : "no", (yes ? "وافقت على " : "رفضت ") + (r.a === "ask_talk" ? "التواصل" : "الاتفاق"));
+    }
+    /* a run that stopped at its own gate moves on with the answer */
+    if (r.a === "gate") { t.title = (yes ? "وافقت: " : "رفضت: ") + r.title; if (!t.mark) t.mark = "info"; t.t = NOW; if (t.ev) { t.ev.t = NOW; t.ev.text = t.title; } }
+    /* a yes to a pause ends the danger: the campaign is paused, and the card leaves «فيها مشكلة». A no leaves the danger where it was */
+    if (yes && r.a === "ask_pause") { t.base = "done"; t.prob = null; t.endTone = null; t.mark = "info"; t.title = "الحملة توقّفت بموافقتك"; t.facts = (t.facts || []).map((f) => (f[0] === "شو انعمل" ? ["شو انعمل", "توقّفت بموافقتك", "الموقع"] : f)); t.t = NOW; if (t.ev) { t.ev.t = NOW; t.ev.text = t.title; } }
+    say(t, (yes ? "وافقت على: " : "رفضت: ") + r.title);
+  }, { [t.id]: { lap: yes }, [staged ? sid(t, it) : ""]: { lap: yes } });
+  if (staged && lens() === "stage") goCol(it.stage);
+  const YES = {
+    ask_pause: "تمام. بالموقع الحقيقي: الحملة بتتوقّف هلق، وترجيعها طلب جديد.",
+    ask_deal: "تمام. بالموقع الحقيقي: بتنعمل مهمة لمين ماسك التواصل يكمّل الاتفاق. النظام ما بيدفع لحدا.",
+    ask_talk: "تمام. بالموقع الحقيقي: بتنعمل مهمة تواصل، وبطاقتها بالورك سبيس. ولا رسالة بتنبعت من هون.",
+  };
+  toast(yes ? YES[r.a] || "تمام. بالموقع الحقيقي: الخطوة الجاية بتمشي كتغيير بيتجرّب أول، وكل شي بينشأ موقّف." : staged && r.a === "ask_talk" ? "انرفض التواصل، وانطوت البطاقة. «رجّعه» بيفتحها." : "انرفض الطلب، وما تغيّر شي.");
 }
+/* a task for somebody goes out a minute after the press: until then its mark carries «تراجع» */
+const FRESH_MS = 60000;
+let freshTimers = [];
 function confirmWork(a, id, itemId) {
   const t = byId(id), it = itemOf(t, itemId), x = it || t, A = ACTS[a];
   const pick = $('input[name="towho"]:checked', el.sheet);
   const to = A.to || (pick ? pick.value : "الفريق");
   closeSheet();
-  let l; const s = { a, to };
-  change(() => { x.sent = (x.sent || []).concat(s); l = say(t, "بعتت «" + (it ? it.name : t.title) + "» لـ" + to); });
-  toast("انعملت مهمة لـ" + to + "، وبطاقتها بمساحة شغل الفريق.", () => change(() => { x.sent = x.sent.filter((q) => q !== s); unsay(l); }));
+  /* handing the talk with a page to somebody is its move to «نحكي»: the same «تراجع» takes back the task and the move */
+  const talk = a === "assign_talk" && it && it.stage, keep = talk ? starKeep(it) : null;
+  let l, sl; const s = { a, to, fresh: true };
+  change(() => {
+    x.sent = (x.sent || []).concat(s); l = say(t, "بعتت «" + (it ? it.name : t.title) + "» لـ" + to);
+    if (talk) { it.stage = "totalk"; it.holder = to; if (it.mark === "new") it.mark = null; sl = starLog(it, "assign", "كلّفت " + to); }
+  });
+  s.undo = () => change(() => { x.sent = x.sent.filter((q) => q !== s); unsay(l); if (talk) { Object.assign(it, keep); unStarLog(it, sl); } });
+  freshTimers.push(setTimeout(() => { if (s.fresh && (x.sent || []).includes(s)) show(() => { s.fresh = false; }); }, FRESH_MS));
+  if (talk && lens() === "stage") goCol(it.stage);
+  toast("انعملت مهمة لـ" + to + (WHOS.includes(to) ? "، وبطاقتها بالورك سبيس عند صاحب المهمة." : "، وبطاقتها بالورك سبيس.") + " «تراجع» بيضل جنب علامتها لدقيقة.", s.undo);
+}
+function unsend(id, itemId, a) {
+  const t = byId(id); if (!t) return;
+  const x = itemOf(t, itemId) || t;
+  const s = (x.sent || []).slice().reverse().find((q) => q.a === a && q.fresh);
+  if (!s) return;
+  clearTimeout(toastTimer); el.toast.hidden = true; toastUndo = null;
+  s.undo();
+  if (x.stage && lens() === "stage") goCol(x.stage);
+  toast("انلغت المهمة قبل ما تطلع.");
 }
 function setMute(id, v) {
   const t = byId(id), old = t.muted || "";
   closeSheet();
   change(() => { t.muted = v || ""; });
-  toast(v ? "«" + t.name + "» مسكّتة " + v + ". الخطر بيضل يرنّ." : "رجع صوت «" + t.name + "».", () => change(() => { t.muted = old; }));
+  toast(v ? "«" + t.name + "» مسكّتة " + v + ". الخطر وبطاقة القرار بيضلّوا يرنّوا." : "رجع صوت «" + t.name + "».", () => change(() => { t.muted = old; }));
 }
 
 /* ───────── 16 · the phone shows one column at a time: which one, and going to another ───────── */
 function goCol(key) {
   if (S.mode !== "board" || wide.matches) return;
   const col = $(`.col[data-col="${key}"]`, el.board); if (!col) return;
-  S.curCol = key; markCol();
+  /* until the board gets there, the scroll on the way must not pull the mark back to the column it left */
+  S.curCol = key; going = key; clearTimeout(goingT); goingT = setTimeout(() => { going = ""; }, 900); markCol();
   el.board.scrollTo({ left: col.offsetLeft - (el.board.clientWidth - col.offsetWidth) + 14, behavior: motionOK() ? "smooth" : "auto" });
 }
-function markCol() { $$(".cnt", el.counters).forEach((c) => c.setAttribute("aria-current", c.dataset.col === S.curCol)); fitBoard(); }
+let going = "", goingT = 0;
+/* the counter of the column a phone shows is marked, and the columns it does not show are marked "off" so their lights pause */
+function markCol() {
+  $$(".cnt", el.counters).forEach((c) => c.setAttribute("aria-current", c.dataset.col === S.curCol));
+  $$(".col", el.board).forEach((c) => c.classList.toggle("off", !wide.matches && c.dataset.col !== S.curCol));
+  fitBoard();
+}
 /* on a phone the board is as tall as the column it shows: no empty space under a short column */
 function fitBoard() {
   const col = !wide.matches && S.mode === "board" && $(`.col[data-col="${S.curCol}"]`, el.board);
   el.board.style.height = col ? col.offsetHeight + 16 + "px" : "";
 }
+/* which column a phone shows, from how far the board is scrolled: the columns are equally wide, so one division answers it */
 function watchCol() {
   if (wide.matches) return;
-  const box = el.board.getBoundingClientRect(); let best = null, gap = 1e9;
-  $$(".col", el.board).forEach((c) => { const g = Math.abs(box.right - c.getBoundingClientRect().right); if (g < gap) { gap = g; best = c.dataset.col; } });
+  const cols = $$(".col", el.board); if (!cols.length) return;
+  const stride = cols.length > 1 ? Math.abs(cols[1].offsetLeft - cols[0].offsetLeft) : 1;
+  const best = cols[Math.min(cols.length - 1, Math.max(0, Math.round(Math.abs(el.board.scrollLeft) / stride)))].dataset.col;
+  if (going) { if (best === going) going = ""; return; }
   if (best && best !== S.curCol) { S.curCol = best; markCol(); }
 }
 
@@ -1592,13 +2233,15 @@ const later = (ms, fn) => demoTimers.push(setTimeout(fn, ms));
 function resetAll() {
   demoTimers.forEach(clearTimeout); demoTimers = [];
   TASKS.forEach((t) => clearTimeout(t.timer));
+  freshTimers.forEach(clearTimeout); freshTimers = [];
   TASKS.splice(0, TASKS.length, ...clone(START.tasks));
   NOW = START.now; S.log = []; S.demo = 0; S.F = blankF(); S.allDone = false; S.day = TODAY; S.open = null; el.q.value = "";
   buildEvents();
 }
 function demo() {
+  closeSheet();
   if (S.demo === 1) { demoTimers.forEach(clearTimeout); demoTimers = []; S.demo = 2; render(); toast("وقف اليوم التجريبي. «رجّع البداية» بيعيده من الأول."); return; }
-  if (S.demo === 2) { change(resetAll); toast("رجعنا لبداية اليوم: الخميس 14:30."); return; }
+  if (S.demo === 2) { show(resetAll); toast("رجعنا لبداية اليوم: الخميس 14:30."); return; }
   closeSheet();
   if (S.mode !== "board") { S.mode = "board"; $('input[name="mode"][value="board"]').checked = true; }
   if (TASKS.some((t) => t.timer) || S.log.length) resetAll();
@@ -1616,7 +2259,7 @@ function demo() {
   step(2800, () => { toast("14:55 · جودة الردود خلصت: الردود كلها بوقتها.", null, 2600); change(() => { at("14:55"); finishRun(replies); }, { replies: { lap: true } }); goColSoon("done"); });
   step(3400, () => {
     toast("15:00 · حدا من الفريق طلب تيست لمشط البخار: صارت بانتظارك.", null, 3200);
-    change(() => { at("15:00"); const it = hunt.items[0]; it.asked = "ask_test"; hunt.back = { col: "done", title: hunt.title }; hunt.decItem = it.id; hunt.dec = { by: "الفريق", title: "تيست لمنتج: " + it.name, why: "حدا من الفريق طلب التيست بعد ما شاف البطاقة. سعر المورد لسا ناقص.", rows: it.facts }; hunt.col = "need"; hunt.title = "طلب تيست: " + it.name; hunt.t = NOW; });
+    change(() => { at("15:00"); const it = hunt.items[0]; hunt.reqs = hunt.reqs.concat({ id: "q-day", a: "ask_test", item: it.id, by: "الفريق", title: "تيست لمنتج: " + it.name, why: "حدا من الفريق طلب التيست بعد ما شاف البطاقة." }); });
     goColSoon("need");
   });
   step(600, () => { S.demo = 2; render(); });
@@ -1631,54 +2274,69 @@ function onClick(ev) {
   switch (d.act) {
     case "open": openFull(d.id, b.closest(".bc, .row, .tl-ev") || b); break;
     case "closefull": closeFull(); break;
-    case "more": sheetMore(byId(d.id)); break;
-    case "do": act(d.a, d.id, d.item); break;
+    case "more": { const r = refOf(d.id); if (r.t) sheetMore(r.t, r.it); break; }
+    case "do": act(d.a, d.id, d.item, false, d.req); break;
     case "confirmask": confirmAsk(d.a, d.id, d.item); break;
     case "confirmwork": confirmWork(d.a, d.id, d.item); break;
-    case "decide": decide(d.id, d.v); break;
+    case "confirmreply": confirmReply(d.id, d.item); break;
+    case "decide": decide(d.id, d.v, d.req); break;
+    case "unsend": unsend(d.id, d.item, d.a); break;
+    case "unlog": unlog(d.id, d.item); break;
     case "setmute": setMute(d.id, d.v); break;
     case "sure": act(d.a, d.id, "", true); break;
     case "undo": { const u = toastUndo; el.toast.hidden = true; toastUndo = null; if (u) u(); break; }
-    case "view": change(() => { S.F = viewF(S.cfg.views.find((x) => x.id === d.view)); S.allDone = false; }); break;
+    case "view": {
+      const v = S.cfg.views.find((x) => x.id === d.view), into = v.f.by === "stage" && lens() !== "stage";
+      /* into «المشاهير»: its cards are dealt out of the pile if it is on the screen, else out of the chip that was tapped */
+      const pile = into && S.mode === "board" ? $$(".bc", el.board).find((c) => (byId(c.dataset.id) || {}).standing && c.getBoundingClientRect().bottom > 0 && c.getBoundingClientRect().top < innerHeight && c.getBoundingClientRect().right > 0 && c.getBoundingClientRect().left < innerWidth) : null;
+      const from = into ? (pile || b).getBoundingClientRect() : null;
+      show(() => { S.F = viewF(v); S.allDone = false; }, from);
+      break;
+    }
     case "saveview": sheetSaveView(); break;
     case "confirmview": {
       const name = ($("#viewName").value || "").trim() || "عرضي";
-      const v = { id: "v" + S.cfg.views.length + "-" + NOW, name, f: { cols: S.F.cols, marks: S.F.marks, testList: S.F.testList, kinds: S.F.kinds.slice(), doms: S.F.doms.slice(), whos: S.F.whos.slice(), period: S.F.period } };
+      const v = { id: "v" + S.cfg.views.length + "-" + NOW, name, f: { by: S.F.by, cols: S.F.cols, marks: S.F.marks, testList: S.F.testList, kinds: S.F.kinds.slice(), doms: S.F.doms.slice(), whos: S.F.whos.slice(), stages: S.F.stages.slice(), prods: S.F.prods.slice(), holders: S.F.holders.slice(), flags: S.F.flags.slice(), period: S.F.period } };
       closeSheet();
-      change(() => { S.cfg.views.push(v); S.F.view = v.id; });
-      toast("انحفظ العرض «" + name + "». بتلاقيه فوق السبورة.", () => change(() => { S.cfg.views = S.cfg.views.filter((x) => x !== v); }));
+      show(() => { S.cfg.views.push(v); S.F.view = v.id; });
+      toast("انحفظ العرض «" + name + "». بتلاقيه فوق السبورة.", () => show(() => { S.cfg.views = S.cfg.views.filter((x) => x !== v); }));
       break;
     }
     case "delview":
-      change(() => { S.cfg.views = S.cfg.views.filter((x) => x.id !== d.view); if (S.F.view === d.view) S.F = viewF(S.cfg.views[0]); });
+      show(() => { S.cfg.views = S.cfg.views.filter((x) => x.id !== d.view); if (S.F.view === d.view) S.F = viewF(S.cfg.views[0]); });
       redrawSheet(sheetCustomize);
       break;
     case "filter": sheetFilter(); break;
     case "unfilter":
-      change(() => { if (d.k === "period") S.F.period = "all"; else if (d.k === "q") { S.F.q = ""; el.q.value = ""; } else S.F[d.k] = S.F[d.k].filter((v) => v !== d.v); });
+      show(() => { if (d.k === "period") S.F.period = "all"; else if (d.k === "q") { S.F.q = ""; el.q.value = ""; } else S.F[d.k] = S.F[d.k].filter((v) => v !== d.v); });
       break;
     case "clearfilters":
-      change(() => { const v = S.cfg.views.find((x) => x.id === S.F.view) || S.cfg.views[0]; S.F = Object.assign(viewF(v), { q: "" }); el.q.value = ""; });
+      show(() => { const v = S.cfg.views.find((x) => x.id === S.F.view) || S.cfg.views[0]; S.F = Object.assign(viewF(v), { q: "" }); el.q.value = ""; });
       if (el.sheet.dataset.kind === "filter" && !el.sheet.hidden) redrawSheet(sheetFilter);
       break;
     case "closesheet": closeSheet(); break;
-    case "density": change(() => { S.cfg.density = S.cfg.density === "dense" ? "comfy" : "dense"; }); break;
-    case "customize": sheetCustomize(); break;
+    case "density": show(() => { S.cfg.density = S.cfg.density === "dense" ? "comfy" : "dense"; }); break;
+    case "customize": cfgSaved = clone(S.cfg); sheetCustomize(); break;
+    case "undocfg":
+      if (cfgSaved) show(() => { S.cfg = clone(cfgSaved); if (!S.cfg.views.some((v) => v.id === S.F.view)) S.F = viewF(S.cfg.views[0]); });
+      redrawSheet(sheetCustomize);
+      toast("رجع آخر تعديل.");
+      break;
     case "help": sheetHelp(); break;
     case "demo": demo(); break;
     case "gocol": goCol(d.col); break;
-    case "alldone": change(() => { S.allDone = !S.allDone; }); break;
+    case "alldone": show(() => { S.allDone = !S.allDone; }); break;
     case "day": S.day = +d.day; render(); break;
     case "othertab": toast("هالتبويب موجود بالموقع اليوم. النموذج بيفرجي تبويب «النتائج» بس."); break;
     case "colmove": {
-      const i = +d.i, j = i + +d.d;
-      if (j < 0 || j >= S.cfg.columns.length) break;
-      change(() => { const c = S.cfg.columns; [c[i], c[j]] = [c[j], c[i]]; });
+      const i = +d.i, j = i + +d.d, key = colsKey();
+      if (j < 0 || j >= S.cfg[key].length) break;
+      show(() => { const c = S.cfg[key]; [c[i], c[j]] = [c[j], c[i]]; });
       redrawSheet(sheetCustomize);
       break;
     }
     case "resetcfg":
-      change(() => { S.cfg = DEFAULT_CFG(); if (!S.cfg.views.some((v) => v.id === S.F.view)) S.F = viewF(S.cfg.views[0]); });
+      show(() => { S.cfg = DEFAULT_CFG(); if (!S.cfg.views.some((v) => v.id === S.F.view)) S.F = viewF(S.cfg.views[0]); });
       redrawSheet(sheetCustomize);
       toast("رجعت السبورة للأصل.");
       break;
@@ -1688,19 +2346,21 @@ function onChange(ev) {
   const n = ev.target, k = n.dataset.change;
   if (n.name === "mode") { S.mode = n.value; render(); return; }
   if (!k) return;
-  if (k === "kinds" || k === "doms" || k === "whos") { change(() => { const set = new Set(S.F[k]); if (n.checked) set.add(n.value); else set.delete(n.value); S.F[k] = [...set]; }); filterCount(); }
-  else if (k === "period") { change(() => { S.F.period = n.value; }); filterCount(); }
+  if (["kinds", "doms", "whos", "stages", "prods", "holders", "flags"].includes(k)) { show(() => { const set = new Set(S.F[k]); if (n.checked) set.add(n.value); else set.delete(n.value); S.F[k] = [...set]; }); filterCount(); }
+  else if (k === "period") { show(() => { S.F.period = n.value; }); filterCount(); }
   else if (k === "sort") { S.sort = n.value; render(); }
-  else if (k === "colon") change(() => { S.cfg.columns[+n.dataset.i].on = n.checked; });
-  else if (k === "doneshown") change(() => { S.cfg.doneShown = +n.value; S.allDone = false; });
+  else if (k === "starsort") { S.starSort = n.value; render(); }
+  else if (k === "colon") show(() => { S.cfg[colsKey()][+n.dataset.i].on = n.checked; });
+  else if (k === "latedays") show(() => { S.cfg.lateDays = +n.value; });
+  else if (k === "doneshown") show(() => { S.cfg.doneShown = +n.value; S.allDone = false; });
   else if (k === "motion") { S.cfg.motion = n.checked; render(); }
   else if (k === "custkind") { custKind = n.value; redrawSheet(sheetCustomize); }
-  else if (k === "kindact") change(() => { const list = S.cfg.actions[custKind] || []; S.cfg.actions[custKind] = n.checked ? list.concat(n.value) : list.filter((a) => a !== n.value); });
+  else if (k === "kindact") show(() => { const list = S.cfg.actions[custKind] || []; S.cfg.actions[custKind] = n.checked ? list.concat(n.value) : list.filter((a) => a !== n.value); });
 }
 function onInput(ev) {
   const n = ev.target;
-  if (n === el.q) change(() => { S.F.q = n.value.trim(); });
-  else if (n.dataset.input === "colname") { S.cfg.columns[+n.dataset.i].name = n.value.trim() || DEFAULT_CFG().columns.find((c) => c.key === S.cfg.columns[+n.dataset.i].key).name; if (S.mode === "board") renderBoard(); }
+  if (n === el.q) show(() => { S.F.q = n.value.trim(); });
+  else if (n.dataset.input === "colname") { const key = colsKey(), col = S.cfg[key][+n.dataset.i]; col.name = n.value.trim() || DEFAULT_CFG()[key].find((c) => c.key === col.key).name; if (S.mode === "board") renderBoard(); }
 }
 const topLayer = () => (!el.sheet.hidden ? el.sheet : !el.full.hidden ? el.full : null);
 function onKey(ev) {
@@ -1730,7 +2390,7 @@ function init() {
   document.addEventListener("keydown", onKey);
   let raf = 0;
   el.board.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; watchCol(); }); }, { passive: true });
-  window.addEventListener("resize", () => { setTopH(); fitBoard(); });
+  window.addEventListener("resize", () => { setTopH(); markCol(); });
   wide.addEventListener("change", () => { setTopH(); render(); });
   reduced.addEventListener("change", render);
 }

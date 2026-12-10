@@ -168,6 +168,10 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 | 69 | تقرير المؤثرين | 7 | **Keep as host «المؤثرين»** | 7 | one contact window a day, a report card twice a week |
 | 58 | تواصل مشهورات فارا | 21 | Merge into #69 | 0 | contact and report are one job (decision 17) |
 
+*Update 10/12:* the talk with well-known pages is now a kind of card on the results board, one card per page with the record of
+every contact (`09-results-board.md` §13). The verdict for #58 and #69 above is unchanged. Decision 17 gained a third option for
+after that view is built, when the view itself is the report.
+
 ### Upkeep of the agents' own tools (out of Ahmad's list; silent unless broken)
 
 | # | Task | Before | Verdict | After | Why |

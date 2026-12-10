@@ -65,6 +65,9 @@ Rules that keep it short:
 | خطر (red) | something broke or crossed a limit | yes, once; and once more when it is back to normal |
 | للعلم | nothing to do | only inside a summary card |
 
+*Added 10/12:* the board writes the gold state «بدها قرارك» (`09-results-board.md` §3), and the build uses that one spelling.
+This document, `cards.html` and its pictures keep «بدّه قرارك» as they were drawn.
+
 ## 4. One thing, one card: the key
 
 Every kind has a key that says "this is the same thing". A found thing is stored once. Finding it again updates its row (first seen,
@@ -81,6 +84,10 @@ remembers, not the agent.
 | تنبيه مراقبة | the task and its subject | what crossed the limit · since when · what was done | — | the run's page |
 | جولة إعلانات | the task and its slot | paused · raised · waiting for you | — | the round's page |
 | ملخص | the task and the day | three numbers of the day | — | the full report |
+
+*Added 10/12:* the kind «مشهورة» is now «مشاهير», one card per page on the results board. Its key is the same. Its three facts
+are المنتج · الرد · النتيجة, and behind its link is the page's record on the board, not an item in «المشهد»: Ahmad moved the talk
+with well-known pages to the media buyer (`09-results-board.md` §13).
 
 ## 5. In Telegram
 
@@ -202,6 +209,9 @@ call an old thing new.
 | content (reference links, videos, hooks, a competitor's videos, an influencer) | «المشهد», on that product or item |
 | a watcher's alert, an ad round, a summary | the run's page on the site, with the full report |
 | a decision | its decision card in «بانتظارك» |
+
+*Added 10/12:* an influencer is no longer content of «المشهد». Its link opens its card on the results board
+(`09-results-board.md` §13).
 
 So there is one place per kind of detail, and Telegram holds none of it.
 

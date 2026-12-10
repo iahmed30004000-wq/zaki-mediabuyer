@@ -68,6 +68,11 @@ number), because Ahmad and the editors need to say "use hook 214".
 `celebrity` is the only entity about a person. It holds public account names only. Contact details and agreed prices stay out of what
 any model reads: `cost_note` is free text typed by the owner, shown to the owner.
 
+*Update 10/12:* Ahmad moved the talk with well-known pages out of «المشهد». It is a task of the media buyer, with one card per
+page on the results board (`09-results-board.md` §13). The contact side of the `celebrity` row above (the state of a talk, the
+cost note) is therefore no longer part of this model; where the amount of a deal is written is decision 37 in
+`06-decisions-for-ahmad.md`. The table is left as it was written, so that the first study still reads whole.
+
 ## 3. No duplicate: three locks, in order
 
 A new link or file passes three checks inside one transaction. The first that fires ends the story.
