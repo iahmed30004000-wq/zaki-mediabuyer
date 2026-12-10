@@ -1114,3 +1114,144 @@ customization sentence of the rule file; the buttons of each kind and who receiv
 after how many days a page is late and what happens then; where the amount of a deal is written and who sees it; and the names
 of the stages. One question is added there too: where his standing test list is written today. No business value is decided
 in this document.
+
+## 15. «صيد المنتجات»: one card per idea, whatever found it
+
+Ahmad's message of 11/12, with a description of how the work is organised today: three Google Sheets and four Telegram groups.
+His words: «ابعتهم بس عشان ياخد فكرة. أنا ما بدي شيتات لأنها معجوقة، بدناش عجقة بأي مكان». What he asked for the board: product
+hunting comes onto it. Every topic of the research group and every tab of the general workbook becomes a **source that feeds
+cards**; an idea walks the same board from «فكرة» to its result; a repeat is stopped by code and not by a column; and his
+decision is a button on the card. This section is that design. It moves no data and deletes no sheet: both wait for his word.
+
+### What there is today
+
+Described from his file. No sheet was opened in this study, and the tabs that hold old orders were not looked at.
+
+- **One workbook, twenty-five tabs.** Two gather ideas (735 rows from every source; 129 numbered ideas that came from people's
+  complaints). Each hunting source has a tab of finds and, beside it, a tab of the words already searched: the Facebook ad
+  library (323 finds, 403 advertising pages, 321 words), X, TikTok, Instagram trends, the morning hunt, and three for China
+  (reels, Meta, Temu). Then a run log, a rules tab, one source that is switched off, and tabs about materials and suppliers.
+- **One private Telegram group** where the research agent posts each source's finds in a topic of its own, and writes the same
+  rows into the workbook at the same moment.
+- **The same four columns everywhere:** «قرار أحمد», a tick «انجرّب ✓», a bank of words that must not repeat, a run log.
+- **On the site:** the hunting tasks are among the fifty-four (`07-tasks-review.md`), a found idea already has a kind and a
+  key (`08-result-cards.md` §4: «فكرة منتج», keyed by its normalised name), and that kind has its buttons on this board (§6).
+  The site also has a page of tests, each "with its hypothesis, status and result" (`src/app/(app)/ads/tests/page.tsx:7`).
+
+What goes wrong with it, in his own example of the same night: the bank sheet said «جاهز» on sixty videos that had already been
+used. A cell that somebody types can be wrong and nobody notices. So the rule of this section: **a person presses a decision; a
+fact is computed.** "Was it tested" and "what came of it" are facts.
+
+### The design in six lines
+
+1. **One card per idea.** The same product seen by three sources is one card that says «شافوها 3 مصادر», not three rows in
+   three tabs.
+2. **A view of the same board.** The saved view «صيد المنتجات» turns the board into one card per idea, in columns that are the
+   idea's stages, exactly as «المشاهير» does for pages (§13). No new place, no tab inside «النتائج».
+3. **Five stages**, his to rename, reorder or hide: فكرة · محتمل للتيست · تصميم · تيست · النتيجة.
+4. **A source is a row of the setting, not a place.** Its name, the task that feeds it, on or off. A card carries the tag of
+   every source that found it.
+5. **Three doors refuse a repeat, in code:** the word that was searched, the link, and the idea itself.
+6. **Two stages are computed.** «تيست» and «النتيجة» come from the site's own tests and numbers. Nobody ticks them.
+
+### The five stages
+
+| Stage | An idea stands here when | What moves it |
+|---|---|---|
+| **فكرة** | a source found it and he has not decided | «جرّبه» → «محتمل للتيست». «مش هلق» folds it until a time he picks. «مش مناسب» folds it for good, with a reason |
+| **محتمل للتيست** | he said yes: it is on the standing test list (the mark of step B8) | «ابعته للتصميم» → «تصميم» |
+| **تصميم** | somebody is preparing it. The card shows three lamps: التصميم · العبوة · صفحة الهبوط. Each is a task with its Workspace card, and a lamp turns on when its task is done there | when the three are on, the card offers «اطلب تيست» |
+| **تيست** | his yes to «اطلب تيست» was carried out and the site's tests page holds a test for this product. **Computed.** | the test's numbers, as the media buyer counts them |
+| **النتيجة** | the test was judged. One word on the card: رابح · ما مشي · لسا ما بيّن. **Computed** from confirmed and delivered orders, by the rule he gives in decision 54 | a winner offers «ابعته للتصنيع» |
+
+One column for «تصميم» with three lamps, and not three columns, because on a phone eight columns are the clutter he asked to
+lose. Whether he would rather see three columns is in decision 53.
+
+**What is not a column.** Ideas he put aside are not on the board. One line under it says «المطويّة: 512 فكرة» and opens them as a
+list, where «رجّعه» brings one back. The column «فكرة» shows the strongest first and stops at a number of cards that is his
+setting; the rest are behind «وكمان 40». The board never draws seven hundred cards.
+
+### The sources
+
+| Source | What a find brings to the card, each fact with this source's tag |
+|---|---|
+| مكتبة إعلانات فيسبوك | the form, the symptom, the claim, the ingredient, the country, how many ads and pages, the age of the oldest ad |
+| X · ترندات انستا · صيد الصبح | the idea, the problem, the link, a strength mark |
+| تيكتوك | the hook, the form of the ad, how it did |
+| الصين (ريلز) · الصين (ميتا) · تيمو | the link, the likes, the price at the source |
+| شكاوى الناس | how many complaints, and one quote with no name on it |
+| يدوي | «فكرة جديدة»: Ahmad or the team adds one by its name, its form and its problem, from short lists |
+
+A source that is switched off stays a row that is off (the one that is stopped today). A new source is a new row. The score an
+agent gives («مؤشر القوة», a mark out of ten) is shown as *that agent's* number, with its name, and «ليش؟» opens what it was
+made of. The site does not turn it into a number of its own.
+
+### The three doors against a repeat
+
+1. **The word.** Each source keeps the words it has searched. A word is stored reduced (letters unified, marks dropped, spaces
+   and case folded) under a unique index per source. The agent's tool hands out only words not yet searched, and logging a word
+   a second time is refused with the day it was searched and what it found. This replaces the five word-bank tabs.
+2. **The link.** A reel, an ad or a product page is stored by its reduced address: the reducer this study designed for the scene
+   (lock 1, `03-data-model.md`). A repeated link adds nothing and names the card that holds it. Once the scene exists the board
+   asks the scene's door, so there is one reducer and not two.
+3. **The idea.** The key of «فكرة منتج» is its normalised name. The same name again is **merged**: the new source's tag and
+   facts join the one card, and its counter of sources rises. The same product under another name cannot be caught by a key, so
+   a second net: when two ideas share the form and the main ingredient or symptom, or their names are close after reducing (the
+   measure and its limit are settings), the newer card says «ممكن نفس الفكرة» and shows the two side by side with two buttons,
+   «نفسها: ادمج» and «غير: خلّيهم». The answer is remembered and the pair is never asked again.
+
+An idea he folded with «مش مناسب» and that is found again does not come back as new. Its row counts one more sighting and says
+«شفناه قبل · قلت مش مناسب». Only «رجّعه» brings it back. That is the bank that does not repeat, kept by the system and not by
+the agent's memory.
+
+### The card of an idea
+
+- **On the board:** the idea's name, its form under it; one word (جديد · شفناه قبل · بدها قرارك · ممكن نفس الفكرة · the stage's
+  name · the result); the problem it answers, in one line; two facts with who said each (الدليل: كم مصدر · القوة); the tags of
+  its sources, two at most and «+2»; two buttons, then «⋯»; the last move and who made it.
+- **Opened:** «وين وصلت», a lamp for each stage; the three facts of the kind (`08-result-cards.md` §4: the evidence, the score,
+  times seen this week); «شو قالت المصادر», one line a source with its day; in «تصميم» the three lamps and who holds each; in
+  «تيست» and «النتيجة» the test's numbers as the media buyer shows them, each with its source and «—» while it is missing, and
+  «شوف التيست»; the record of every move; every button that still applies.
+- **The three views.** The board, as above. The list: one row an idea (آخر حركة · الفكرة · المصادر · القوة · المرحلة). The timeline:
+  every move of every idea under its day (لقاها مصدر · قرار · تصميم · طلب · تيست · نتيجة).
+- **The filters of this view:** المرحلة · المصدر · الشكل · البلد · القوة · شو بدها (قراري · جديد اليوم · ممكن مكرّرة · جاهزة للتيست) ·
+  من إيمتى. The search reads the name, the problem and the ingredient. Saved views keep the mark of this view («جديد اليوم» ·
+  «من الصين» · «الرابحين»).
+
+### The buttons of an idea, and what each really does
+
+| Button | Class | Offered in | In the system | Way back |
+|---|---|---|---|---|
+| **جرّبه** | مباشر | فكرة | the mark "on the test list" on the idea's row (the «حطّه بقائمة التيست» of §6, in his own word). The card moves to «محتمل للتيست» | «تراجع» |
+| **مش هلق** | مباشر | فكرة | folds the card until one of a short list of times (decision 55). It comes back by itself, or sooner when another source finds it | «رجّعه» |
+| **مش مناسب** | مباشر | every stage before «تيست», and not while a request about it waits | folds the idea with a reason from a short list. The reason is what the card says if it is ever found again | «تراجع», and later «رجّعه» |
+| **ابعته للتصميم** · **ابعته للتسعير** | شغل لحدا | محتمل للتيست | the tasks of §7, each with its Workspace card. The first moves the card to «تصميم» | «تراجع» until the task goes out |
+| **كلّف بالعبوة** · **كلّف بصفحة الهبوط** | شغل لحدا | تصميم | two new entries of the catalog: a task for whoever he names in the setting | the same |
+| **ابعت روابطها للمشهد** | شغل لحدا | every stage | the idea's reference links go to the scene's door, where lock 1 takes them | — |
+| **اطلب تيست** | طلب موافقة | تصميم, when the three lamps are on | the request of §7. His yes lets the media buyer build the test by its own steps; the press launches nothing | «اسحب الطلب» while it waits |
+| **شوف التيست** | بيفتح صفحة | تيست · النتيجة | opens the test on the site's tests page | — |
+| **ابعته للتصنيع** | شغل لحدا | النتيجة, when the word is «رابح» | a task for whoever runs manufacturing, with the card's facts and their sources | «تراجع» until the task goes out |
+| **نفسها: ادمج** · **غير: خلّيهم** | مباشر | a card that says «ممكن نفس الفكرة» | merges the two rows into one (sources and record joined), or remembers that they differ | «افصلهم» |
+
+A supplier, a factory or a printer is not an idea: it is the kind «مورد», which this board already has (§6), and its contact
+details are on no card (rule 4 of §6). Where those contacts live is decision 57.
+
+### Telegram
+
+Each topic of the research group becomes what `08-result-cards.md` §5 makes of every task: one message a run, only when
+something is new, with one link.
+
+```
+صيد الصين · 6 أفكار جديدة، 2 قوية
+• الأقوى: مشدّ ظهر · شافوها 3 مصادر
+• ممكن مكرّرة: 1
+القرار عالسبورة: رابط واحد
+```
+
+A decision on an idea is pressed on the card. Today his reply inside a Telegram topic is the decision; for anything that
+spends, the repository's rule already says the site only (§6, rule 2). Whether the topics stay as bells or close is decision 56.
+
+### Built in three steps
+
+B14, B15 and B16 of §11, after B8–B10: the view read only; the three doors; the buttons and the two computed stages.
