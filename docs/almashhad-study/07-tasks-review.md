@@ -110,7 +110,7 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 
 | # | Task | Before | Verdict | After | Why |
 |---|---|---|---|---|---|
-| 38 | دورة طلبات الشام — أبو طلال | 7 | **Keep** | 7 | a real daily hand-over to a person |
+| 38 | دورة طلبات الشام — (اسم شخص) | 7 | **Keep** | 7 | a real daily hand-over to a person |
 | 61 | متابعة الشحن | 7 | **Keep as host**, two slots | 14 | takes in the two courier-group rounds |
 | 42 | جولة واتساب الظهر | 7 | Merge into #61 | 0 | same groups, same subject |
 | 46 | جولة واتساب المسا | 7 | Merge into #61 | 0 | same; its reading of payment emails has no reader (decision 18 in `06`) |
@@ -126,7 +126,7 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 | 62 | تدريب البنات — فيديو يومي | 7 | **Lower** to twice a week | 2 | no step makes or sends the video today (decision 15) |
 | 43 | حلقة شرح الـOMS | 7 | **Lower** to weekly | 1 | an hour and an approval every day; recording is not in its steps (decision 15) |
 | 39 | تعبئة قوائم الاسترجاع | off | Stays off | 0 | switched off by the owner |
-| 79 | يوم مرتجعات سلوى | 1 | **Drop** | 0 | its own description starts with «موقّف» |
+| 79 | يوم مرتجعات (اسم شخص) | 1 | **Drop** | 0 | its own description starts with «موقّف» |
 
 ### Summaries
 
@@ -135,7 +135,7 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 | 51 | الموجز الصباحي | 7 | **Keep as host** | 7 | one morning card: last night, yesterday's numbers, low stock, the pages, what waits for Ahmad |
 | 54 | ملخص الليل | 7 | Merge into #51 | 0 | reads the same run records two hours later |
 | 49 | تقرير آخر اليوم الموحّد | 7 | **Keep as host** | 7 | one evening card |
-| 75 | تقرير أداء الفريق لعبدالله | 7 | Merge into #49 | 0 | the same report to a second reader: a setting, not a task |
+| 75 | تقرير أداء الفريق لـ(اسم شخص) | 7 | Merge into #49 | 0 | the same report to a second reader: a setting, not a task |
 
 ### Content (moves into «المشهد» as it is built)
 
@@ -143,7 +143,7 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 |---|---|---|---|---|---|
 | 72 | روابط فيديوهات التيست | 77 | **Lower**: three slots a day, one card a day | 21 | eleven posts a day become one; repeats refused by the system, not by the agent |
 | 48 | جمع الفيديوهات للبنك | 7 | **Keep** | 7 | until the scene's own intake replaces it (plan step 9) |
-| 52 | بطاقة إنتاج ليث | 7 | **Keep as host** | 7 | one production card a day |
+| 52 | بطاقة إنتاج (اسم شخص) | 7 | **Keep as host** | 7 | one production card a day |
 | 82 | بنك المقاطع — ملخص يومي | 7 | Merge into #52 | 0 | the same bank count posted a second time |
 | 60 | محتوى صفحات فيسبوك | 7 | **Keep as host** | 7 | one flow, one task (daily or less: decision 16) |
 | 44 | نشر فيسبوك المسائي | 7 | Merge into #60 | 0 | the approving half of the same flow |
@@ -167,6 +167,10 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 | 63 | الموردين والمصانع | 7 | **Lower** to weekly | 1 | nobody chooses a supplier daily; cards instead of a wall |
 | 69 | تقرير المؤثرين | 7 | **Keep as host «المؤثرين»** | 7 | one contact window a day, a report card twice a week |
 | 58 | تواصل مشهورات فارا | 21 | Merge into #69 | 0 | contact and report are one job (decision 17) |
+
+*Update 10/12:* the talk with well-known pages is now a kind of card on the results board, one card per page with the record of
+every contact (`09-results-board.md` §13). The verdict for #58 and #69 above is unchanged. Decision 17 gained a third option for
+after that view is built, when the view itself is the report.
 
 ### Upkeep of the agents' own tools (out of Ahmad's list; silent unless broken)
 
@@ -254,7 +258,7 @@ What each task produces, who its own text says reads the result and for which de
 | 49 | تقرير آخر اليوم الموحّد | one report: Claude's tasks and each employee's performance | the team and a second named reader; the owner approves | 280 |
 | 50 | صيد أفكار المنتجات (ميوز) | numbered ideas appended to a sheet, in three batches | not stated here (#36 picks from them) | 380 |
 | 51 | الموجز الصباحي | a short report and a ring | the owner; no decision stated | 140 |
-| 52 | بطاقة إنتاج ليث | the bank count per product against the target, posted after approval | the editor and the team: what to produce first | 140 |
+| 52 | بطاقة إنتاج (اسم شخص) | the bank count per product against the target, posted after approval | the editor and the team: what to produce first | 140 |
 | 53 | بحث المنتجات — مكتبة إعلانات ميتا | rows: a candidate and its link | not stated | 140 |
 | 54 | ملخص الليل | a short report and a ring | the owner; no decision stated | 140 |
 | 55 | ترندات انستا | rows: a trend and its link | not stated | 140 |
@@ -277,11 +281,11 @@ What each task produces, who its own text says reads the result and for which de
 | 72 | روابط فيديوهات التيست | up to 100 links a day into a sheet and a topic | two named people; what they do with the links is not stated | 1,540 |
 | 73 | نبض جلسة Google | a ring every three hours | the owner; what he should do is not stated | 280 |
 | 74 | تسعير منتجات الصين | two prices written on each new row | not stated | 210 |
-| 75 | تقرير أداء الفريق لعبدالله | the team report as a direct message | one named person; no decision stated | 210 |
+| 75 | تقرير أداء الفريق لـ(اسم شخص) | the team report as a direct message | one named person; no decision stated | 210 |
 | 76 | تعليق الحصاد الأسبوعي | the ten strongest ideas of the week, each with a verdict | the owner: which to test | 30 |
 | 77 | صيد الصين الليلي — ريلز | rows in a sheet and a round report | not stated (#74 prices the rows) | 1,470 |
 | 78 | شيك سحب البنات كل ساعة | a message only when a girl has not pulled | a named person and the girls | 1,890 |
-| 79 | يوم مرتجعات سلوى | one private line | the owner; described as stopped | 30 |
+| 79 | يوم مرتجعات (اسم شخص) | one private line | the owner; described as stopped | 30 |
 | 82 | بنك المقاطع — ملخص يومي | one message: bank count per product out of the target, and the change from yesterday | not stated | 105 |
 | 83 | فحص الميديا باير اليومي | repairs to the task list itself and a report | the owner | 140 |
 | 84 | شيك محرر القواعد P1 | one-time, switched off | — | — |

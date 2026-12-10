@@ -123,6 +123,15 @@ The site already has most of the tools this needs. They were built and not used 
 | T6 | **Picture and button.** The Telegram adapter learns to send one picture with a caption and one link button (`src/adapters/telegram.ts:47` sends plain text only). Both methods are checked against Telegram's Bot API documentation before a line is written (the repo's rule: no guessing) | a product-idea card arrives with its picture and one button | media buyer: `src/adapters/telegram.ts`, `src/jobs/topic-feed.ts` | no | — |
 | T7 | **A task says who reads it.** Two short fields on the task sheet, «مين بيقرا النتيجة» and «لأي قرار», shown as «ناقص» when empty by the guard that already exists (`src/core/task-gaps.ts`) | every running task names its reader and its decision, or shows «ناقص» | media buyer: the task sheet | **yes** (two text columns) | rule 1 of `07-tasks-review.md` §4 becomes visible on the site |
 
+**The results board (added 10/12).** Ahmad asked for more than a page of cards: a board, history, filters, saved views, buttons and
+motion. `09-results-board.md` is that design, inside «المهام ← النتائج», with its own plan of thirteen more small steps, B1–B13
+(§11 there). B1–B7 need none of the steps above. B8–B10 stand on T3 and T5. B11–B13 are the view «المشاهير», which stands on
+B8: the same day Ahmad moved the talk with well-known pages out of «المشهد» and onto the board, so "celebrities" in the table of
+"What Ahmad sees" above is no longer a lobe of the scene. T3 still shows a run's cards in the list, which becomes the board's
+second view, and B8 brings them onto the board; it gains one rule from the board, that the cards of a run that has ended are
+not rewritten (`08-result-cards.md` §8). Nothing of it is built before Ahmad decides (decisions 25–38
+in `06-decisions-for-ahmad.md`).
+
 ### Merging the tasks (no code; each line is a change Ahmad approves on the site)
 
 Order: the money first, the noise second, then the rest. For every merge the old tasks are **switched off, never deleted**, and the
@@ -150,7 +159,9 @@ host runs beside them for one week first.
 4. Naming, launching, pausing and the rules are not in this plan at all.
 5. The task merges switch tasks off; they never delete. The pause rounds keep their three slots a day throughout.
 6. Every merge to the media buyer's `main` redeploys it (`.github/workflows/release.yml`). The plan causes twelve such merges in ten
-   weeks (six MB steps, five task steps and the documents-only close-out), instead of one for every step.
+   weeks (six MB steps, five task steps and the documents-only close-out), instead of one for every step. The results board of
+   `09-results-board.md` is outside that count: if Ahmad decides to build it, it adds thirteen more, one for each of its steps,
+   and two small ones before them (the fix of the three gaps, and the clause of the rule file).
 
 ## What could go wrong, and the answer in the plan
 

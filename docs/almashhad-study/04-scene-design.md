@@ -35,6 +35,11 @@ each moving spark is something happening right now.**
 
 A faint dust draws the folds of the brain. It is the shape only, not data, and it disappears the moment a lobe opens. The legend says so.
 
+*Update 10/12:* «المشاهير» left «المشهد» (Ahmad's change): the talk with well-known pages is a task of the media buyer, with its
+cards on the results board (`09-results-board.md` §13). The two small bodies of the table above, and the word "celebrity" in the
+table below, describe the mock-up as it was drawn; `prototype/index.html` and its pictures were not redrawn. The same day he
+also cancelled "view only" for the scene: what can be done from inside it is designed in the task that follows this one.
+
 ## 3. What each visual thing means (one meaning each)
 
 | Visual | Meaning |
