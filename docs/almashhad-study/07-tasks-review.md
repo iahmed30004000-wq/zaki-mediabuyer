@@ -135,7 +135,7 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 | 51 | الموجز الصباحي | 7 | **Keep as host** | 7 | one morning card: last night, yesterday's numbers, low stock, the pages, what waits for Ahmad |
 | 54 | ملخص الليل | 7 | Merge into #51 | 0 | reads the same run records two hours later |
 | 49 | تقرير آخر اليوم الموحّد | 7 | **Keep as host** | 7 | one evening card |
-| 75 | تقرير أداء الفريق لعبدالله | 7 | Merge into #49 | 0 | the same report to a second reader: a setting, not a task |
+| 75 | تقرير أداء الفريق لـ(اسم شخص) | 7 | Merge into #49 | 0 | the same report to a second reader: a setting, not a task |
 
 ### Content (moves into «المشهد» as it is built)
 
@@ -143,7 +143,7 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 |---|---|---|---|---|---|
 | 72 | روابط فيديوهات التيست | 77 | **Lower**: three slots a day, one card a day | 21 | eleven posts a day become one; repeats refused by the system, not by the agent |
 | 48 | جمع الفيديوهات للبنك | 7 | **Keep** | 7 | until the scene's own intake replaces it (plan step 9) |
-| 52 | بطاقة إنتاج ليث | 7 | **Keep as host** | 7 | one production card a day |
+| 52 | بطاقة إنتاج (اسم شخص) | 7 | **Keep as host** | 7 | one production card a day |
 | 82 | بنك المقاطع — ملخص يومي | 7 | Merge into #52 | 0 | the same bank count posted a second time |
 | 60 | محتوى صفحات فيسبوك | 7 | **Keep as host** | 7 | one flow, one task (daily or less: decision 16) |
 | 44 | نشر فيسبوك المسائي | 7 | Merge into #60 | 0 | the approving half of the same flow |
@@ -258,7 +258,7 @@ What each task produces, who its own text says reads the result and for which de
 | 49 | تقرير آخر اليوم الموحّد | one report: Claude's tasks and each employee's performance | the team and a second named reader; the owner approves | 280 |
 | 50 | صيد أفكار المنتجات (ميوز) | numbered ideas appended to a sheet, in three batches | not stated here (#36 picks from them) | 380 |
 | 51 | الموجز الصباحي | a short report and a ring | the owner; no decision stated | 140 |
-| 52 | بطاقة إنتاج ليث | the bank count per product against the target, posted after approval | the editor and the team: what to produce first | 140 |
+| 52 | بطاقة إنتاج (اسم شخص) | the bank count per product against the target, posted after approval | the editor and the team: what to produce first | 140 |
 | 53 | بحث المنتجات — مكتبة إعلانات ميتا | rows: a candidate and its link | not stated | 140 |
 | 54 | ملخص الليل | a short report and a ring | the owner; no decision stated | 140 |
 | 55 | ترندات انستا | rows: a trend and its link | not stated | 140 |
@@ -281,7 +281,7 @@ What each task produces, who its own text says reads the result and for which de
 | 72 | روابط فيديوهات التيست | up to 100 links a day into a sheet and a topic | two named people; what they do with the links is not stated | 1,540 |
 | 73 | نبض جلسة Google | a ring every three hours | the owner; what he should do is not stated | 280 |
 | 74 | تسعير منتجات الصين | two prices written on each new row | not stated | 210 |
-| 75 | تقرير أداء الفريق لعبدالله | the team report as a direct message | one named person; no decision stated | 210 |
+| 75 | تقرير أداء الفريق لـ(اسم شخص) | the team report as a direct message | one named person; no decision stated | 210 |
 | 76 | تعليق الحصاد الأسبوعي | the ten strongest ideas of the week, each with a verdict | the owner: which to test | 30 |
 | 77 | صيد الصين الليلي — ريلز | rows in a sheet and a round report | not stated (#74 prices the rows) | 1,470 |
 | 78 | شيك سحب البنات كل ساعة | a message only when a girl has not pulled | a named person and the girls | 1,890 |

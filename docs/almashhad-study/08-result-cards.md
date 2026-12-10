@@ -201,6 +201,11 @@ warning 60; at most three facts; links start with `https://`, as a run's links a
 filter. `state` may be left out: from plan step T5 the site sets «جديد», «تغيّر» or «شفناه قبل» itself from the key, so an agent cannot
 call an old thing new.
 
+**Added 10/12 (results board).** Two rules that the board of `09-results-board.md` needs from this shape. The cards of a run
+that has ended are not rewritten: a later `log_run` for the same run may not change them, so a request a person made from a
+card keeps pointing at what that person saw (its §11, B10). And the browser never loads a picture from the address as it
+stands (same section, B8).
+
 ## 9. Where the full detail lives
 
 | The result is | The one link opens |
