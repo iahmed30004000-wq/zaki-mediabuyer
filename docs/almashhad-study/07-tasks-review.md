@@ -110,7 +110,7 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 
 | # | Task | Before | Verdict | After | Why |
 |---|---|---|---|---|---|
-| 38 | دورة طلبات الشام — أبو طلال | 7 | **Keep** | 7 | a real daily hand-over to a person |
+| 38 | دورة طلبات الشام — (اسم شخص) | 7 | **Keep** | 7 | a real daily hand-over to a person |
 | 61 | متابعة الشحن | 7 | **Keep as host**, two slots | 14 | takes in the two courier-group rounds |
 | 42 | جولة واتساب الظهر | 7 | Merge into #61 | 0 | same groups, same subject |
 | 46 | جولة واتساب المسا | 7 | Merge into #61 | 0 | same; its reading of payment emails has no reader (decision 18 in `06`) |
@@ -126,7 +126,7 @@ Runs a week before → after. "Host" = the task that stays and takes the others 
 | 62 | تدريب البنات — فيديو يومي | 7 | **Lower** to twice a week | 2 | no step makes or sends the video today (decision 15) |
 | 43 | حلقة شرح الـOMS | 7 | **Lower** to weekly | 1 | an hour and an approval every day; recording is not in its steps (decision 15) |
 | 39 | تعبئة قوائم الاسترجاع | off | Stays off | 0 | switched off by the owner |
-| 79 | يوم مرتجعات سلوى | 1 | **Drop** | 0 | its own description starts with «موقّف» |
+| 79 | يوم مرتجعات (اسم شخص) | 1 | **Drop** | 0 | its own description starts with «موقّف» |
 
 ### Summaries
 
@@ -285,7 +285,7 @@ What each task produces, who its own text says reads the result and for which de
 | 76 | تعليق الحصاد الأسبوعي | the ten strongest ideas of the week, each with a verdict | the owner: which to test | 30 |
 | 77 | صيد الصين الليلي — ريلز | rows in a sheet and a round report | not stated (#74 prices the rows) | 1,470 |
 | 78 | شيك سحب البنات كل ساعة | a message only when a girl has not pulled | a named person and the girls | 1,890 |
-| 79 | يوم مرتجعات سلوى | one private line | the owner; described as stopped | 30 |
+| 79 | يوم مرتجعات (اسم شخص) | one private line | the owner; described as stopped | 30 |
 | 82 | بنك المقاطع — ملخص يومي | one message: bank count per product out of the target, and the change from yesterday | not stated | 105 |
 | 83 | فحص الميديا باير اليومي | repairs to the task list itself and a report | the owner | 140 |
 | 84 | شيك محرر القواعد P1 | one-time, switched off | — | — |
