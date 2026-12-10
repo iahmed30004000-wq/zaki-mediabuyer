@@ -29,3 +29,7 @@
 - كل شاشة إلها «شو هاي الصفحة / الخطوة الجاية / فرجيني» (src/lib/guide.ts).
 
 الفحص قبل أي commit: `npm test` و `npx tsc --noEmit` و `npm run ui:baseline` (ممنوع يطلع ولا عدد) و`npm run lint`.
+
+المراجعة قبل طلب الدمج (المراجعين التلاتة بـ `.claude/agents/`: بيقرأوا وبيبلّغوا، وما بيعدّلوا شي). الدمج تلقائي أول ما يخضر الفحص، فالطلب بينفتح مسودة (docs/HANDOVER.md §5) والمراجعة التانية بتصير قبل ما يتعلّم «جاهز»:
+
+Before opening a PR, and again before merging it, run the code-reviewer, security-auditor and performance-engineer subagents on the diff. Fix every blocker; list should-fix items under "noticed, not fixed".
