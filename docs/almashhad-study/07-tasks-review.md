@@ -3,7 +3,7 @@
 Sources: the full task file taken from the live site on 10/12/2026 (every rule, step, owner, schedule and topic of the 54 tasks, read
 in full), the task map of 9/12, and the code of this repo. **Nothing live was changed: no task was edited, paused or deleted.** This
 is a proposal. Every line of it is Ahmad's decision. One announced document («شو تغيّر — 1/12») did not reach this study; the live
-list and the full task file are newer, and the review rests on them.
+list and the full task file are newer, and the review rests on them. It was confirmed on 10/12 that nothing further is coming.
 
 All counts below are **as written in the tasks' schedules and steps**, not measured. The 9/12 map says most rounds had not logged a
 run for three days, so real life may be lower. The shape of the problem does not depend on that.
