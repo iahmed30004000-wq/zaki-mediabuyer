@@ -26,7 +26,7 @@
 
 ## الخطوة الحالية
 
-**التخطيط خلص، والجلسة واقفة.** الفرع `claude/almashhad-study` مرفوع وطلب دمجه مسودة. ولا كود تطبيق تغيّر، وولا شي شغّال انلمس.
+**التخطيط خلص، والجلسة واقفة.** الفرع `claude/almashhad-study` مرفوع، وطلب دمجه رقم 294 مفتوح **مسودة**. ولا كود تطبيق تغيّر، وولا شي شغّال انلمس.
 
 ## الجاية
 
@@ -57,4 +57,4 @@
 
 `docs/almashhad-study/`: 13 جديد ورسمتيه · 12 جديد · 10 جديد · 11 جديد · 00 · 03 · 04 · 05 · 06 · 07 · 08 · 09 · `prototype/machine.html` ·
 `prototype/before-after.html` وصورهم وفيديوينهم · `prototype/video/summary-390.mp4`. وبرّاه: `CLAUDE.md` (سطر واحد) · `AGENTS.md` جديد ·
-`docs/STATE.md` · `docs/PROGRESS.md`. **طلب الدمج:** بينكتب رقمه هون أول ما ينفتح.
+`docs/STATE.md` · `docs/PROGRESS.md`. **طلب الدمج:** رقم 294، مسودة (`github.com/iahmed30004000-wq/zaki-mediabuyer/pull/294`).
