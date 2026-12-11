@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 /** `mcp` = the connector Claude adds (also reads and answers the handoff queue) · `handoff` = a token for the queue only (Claude Desktop polling the REST API). */
 /** `scopes` (only for `mcp`) are the finer ones of docs/rebuild/05-permissions.md §5; none = the old full token. `actorKey` ties the token to an agent of the team directory. */
-const Body = z.object({ name: z.string().trim().min(1).max(60), kind: z.enum(["mcp", "handoff"]).default("mcp"), scopes: z.array(z.enum(MCP_SCOPES)).max(7).optional(), actorKey: z.string().trim().max(32).optional() });
+const Body = z.object({ name: z.string().trim().min(1).max(60), kind: z.enum(["mcp", "handoff"]).default("mcp"), scopes: z.array(z.enum(MCP_SCOPES)).max(MCP_SCOPES.length).optional(), actorKey: z.string().trim().max(32).optional() });
 
 /** GET /api/mcp/tokens — Claude's tokens (never the secret part) and the addresses to give Claude. Owner only. */
 export async function GET() {
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     const token = newToken(kind === "mcp" ? "mbm_" : "mbh_");
     const row = await db.apiToken.create({ data: { name, scopes, actorKey, tokenHash: hashToken(token), prefix: token.slice(0, 10), createdById: caller.id } });
     await audit({ type: "user", id: caller.id }, "mcp.token_create", { type: "api_token", id: row.id }, { after: { name: row.name, kind, scopes, actorKey } });
-    return NextResponse.json({ id: row.id, token, url: kind === "mcp" ? `${appOrigin()}/mcp` : `${appOrigin()}/api/v1/handoffs` });
+    return NextResponse.json({ id: row.id, token, url: kind === "mcp" ? `${appOrigin()}${parsed.data.scopes?.length === 1 && parsed.data.scopes[0] === "mcp:telegram" ? "/mcp/telegram" : "/mcp"}` : `${appOrigin()}/api/v1/handoffs` });
   } catch (e) {
     return errorResponse(e);
   }

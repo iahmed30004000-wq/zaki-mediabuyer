@@ -8,7 +8,7 @@ import { ownHosts, sameSiteRequest } from "@/core/auth-guards";
  * endpoint are open (the client has no account; each checks its own proof: the PKCE verifier, the refresh token). /oauth/authorize is NOT open: it needs the owner's session. The content studio's paths carry no
  * session: each route there checks its own Bearer token (src/server/api-token.ts). So does /mcp, the server Claude connects to.
  */
-const OPEN = [/^\/login/, /^\/api\/auth\//, /^\/api\/health/, /^\/api\/telegram\/webhook/, /^\/api\/inbound\/oms$/,/^\/api\/vidpattern\//, /^\/api\/v1\/vp\//, /^\/api\/v1\/handoffs/, /^\/api\/v1\/video-requests/, /^\/api\/v1\/command\//, /^\/api\/executor\/report$/, /^\/mcp$/, /^\/\.well-known\//, /^\/oauth\/(register|token)$/, /^\/brand\//, /^\/fonts\//, /^\/_next\//, /^\/favicon/, /^\/icons\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/offline$/];
+const OPEN = [/^\/login/, /^\/api\/auth\//, /^\/api\/health/, /^\/api\/telegram\/webhook/, /^\/api\/inbound\/oms$/,/^\/api\/vidpattern\//, /^\/api\/v1\/vp\//, /^\/api\/v1\/handoffs/, /^\/api\/v1\/video-requests/, /^\/api\/v1\/command\//, /^\/api\/executor\/report$/, /^\/mcp(\/telegram)?$/, /^\/\.well-known\//, /^\/oauth\/(register|token)$/, /^\/brand\//, /^\/fonts\//, /^\/_next\//, /^\/favicon/, /^\/icons\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/offline$/];
 
 /** Signed-out visitors go to the door; an API call without a session gets 401 (spec 13.7: every route checks access). */
 export async function middleware(req: NextRequest) {

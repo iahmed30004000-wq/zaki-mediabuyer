@@ -24,11 +24,11 @@ const check = (file: string, actual: string) => {
 const INFO = { name: "zaki-mediabuyer", version: "snapshot", instructions: "x" };
 
 describe("MCP tool contract does not move (v6 P0-4)", () => {
-  it("there are 30 tools (24 + the six LEGO doors of L4: push_systems · push_directory · push_sentence_rules · push_goals · push_counters · report_reach; the first 24 keep their names and inputs)", () => {
-    expect(TOOLS).toHaveLength(30);
+  it("there are 33 tools (24 + the six LEGO doors of L4: push_systems · push_directory · push_sentence_rules · push_goals · push_counters · report_reach + the three Telegram tools tg_topics · tg_read · tg_send of D237; the first 24 keep their names and inputs)", () => {
+    expect(TOOLS).toHaveLength(33);
   });
 
-  it("the input schema of each of the 30 tools (what the validators produce) is byte-identical", () => {
+  it("the input schema of each of the 33 tools (what the validators produce) is byte-identical", () => {
     const schemas = Object.fromEntries(TOOLS.map((t) => [t.name, toJsonSchema(t.listSchema ?? t.input)]));
     check("mcp-input-schemas.json", text(schemas));
   });

@@ -1760,3 +1760,65 @@ model TopicDelivery {
 
   @@index([topic, createdAt])
 }
+
+/// D237 · «بوت Claude» — the ONE bot Claude reads and writes Telegram through (apart from the site's notify bot). One row (`id = "claude"`). The token and the webhook secret are sealed (AES-GCM, src/server/secrets.ts): never returned, only the last four of the token. Additive only.
+model TelegramBot {
+  id               String    @id
+  tokenEnc         String?
+  tokenLast4       String?
+  /// from getMe, kept for the screen (never a secret)
+  botUsername      String?
+  botName          String?
+  webhookSecretEnc String?
+  webhookSetAt     DateTime?
+  updatedBy        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+/// D237 · a group the Claude bot has been seen in (its own «my_chat_member» update or a message). Not a list Telegram gives: the bot only knows the chats that spoke to it.
+model TelegramChat {
+  chatId    String   @id
+  title     String?
+  /// group · supergroup · private · channel
+  kind      String
+  isForum   Boolean  @default(false)
+  /// member · administrator · left · kicked …
+  botStatus String?
+  /// the owner lets the bot work in this group (OFF until he does): only then are its topics listed to Claude, readable or sendable
+  approved  Boolean  @default(false)
+  seenAt    DateTime @default(now())
+}
+
+/// D237 · a topic of a group the bot has seen (`threadId` 0 = the group's general topic). `readOn` is the owner's switch for reading it: OFF until he turns it on (the bodies of its messages are not kept before that).
+model TelegramTopic {
+  chatId   String
+  threadId Int
+  name     String?
+  readOn   Boolean   @default(false)
+  readOnAt DateTime?
+  readOnBy String?
+  seenAt   DateTime  @default(now())
+
+  @@id([chatId, threadId])
+}
+
+/// D237 · what the Claude bot heard in a topic whose read switch is ON (phones are masked before they are stored). Kept 30 days. Telegram gives a bot no history: this starts from the moment the switch is turned on.
+model TelegramMessage {
+  id        String   @id @default(cuid())
+  chatId    String
+  threadId  Int
+  messageId Int
+  fromName  String?
+  fromBot   Boolean  @default(false)
+  /// text · voice · photo · video · file · sticker · other
+  kind      String
+  text      String?
+  replyTo   Int?
+  sentAt    DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([chatId, messageId])
+  @@index([chatId, threadId, sentAt])
+  @@index([createdAt])
+}
