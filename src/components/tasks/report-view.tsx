@@ -10,7 +10,7 @@ import { METRIC_AR } from "@/lib/glossary";
  * a bracket of JSON; a text is a text; a text that looks like JSON but does not read as one is folded under «نص خام». The numbers of the run are a table with the owner's names
  * (`METRIC_AR`); a key with no name is shown as it is. Links are `https://` only.
  */
-export function ReportView({ text, metrics, artifacts }: { text: string | null; metrics: Record<string, unknown> | null; artifacts: { label: string; url?: string; text?: string }[] }) {
+export function ReportView({ text, metrics, artifacts, telegramUrl }: { text: string | null; metrics: Record<string, unknown> | null; artifacts: { label: string; url?: string; text?: string }[]; telegramUrl?: string | null }) {
   const read = readReportText(text);
   return (
     <div className="space-y-5">
@@ -44,10 +44,21 @@ export function ReportView({ text, metrics, artifacts }: { text: string | null; 
         </section>
       ) : null}
 
-      {artifacts.length ? (
+      {artifacts.length || telegramUrl !== undefined ? (
         <section className="space-y-2">
           <SectionTitle>الروابط</SectionTitle>
           <ul className="m-0 list-none space-y-1.5 p-0 text-base">
+            {telegramUrl !== undefined ? (
+              <li>
+                {telegramUrl ? (
+                  <a href={telegramUrl} target="_blank" rel="noreferrer noopener" className="font-semibold text-info hover:underline">
+                    النتيجة على تيليجرام
+                  </a>
+                ) : (
+                  <span className="text-fg-muted">ما انبعتت على تيليجرام</span>
+                )}
+              </li>
+            ) : null}
             {artifacts.map((a, i) => (
               <li key={`${a.label}-${i}`}>
                 {a.url && isHttpsUrl(a.url) ? (

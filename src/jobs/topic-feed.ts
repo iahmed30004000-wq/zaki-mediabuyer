@@ -73,8 +73,11 @@ async function claim(ref: string, topic: string, now: Date, prior: { status: str
   }
 }
 
-async function settle(refs: string[], status: "sent" | "missing" | "private" | "skipped", now: Date, lastError?: string): Promise<void> {
-  await db.topicDelivery.updateMany({ where: { ref: { in: refs } }, data: { status, nextTryAt: null, lastError: lastError ?? null, ...(status === "sent" ? { sentAt: now } : {}) } });
+async function settle(refs: string[], status: "sent" | "missing" | "private" | "skipped", now: Date, lastError?: string, place?: { chatId?: string; threadId?: number; messageId?: number | null }): Promise<void> {
+  // D238: where the message landed (the run page links to it). A message that carried several things gives every one of them the same link
+  // (no message id from Telegram = the three are cleared, so an older send's address never stays beside a newer message)
+  const where = status === "sent" && place?.chatId !== undefined ? { chatId: place.chatId, threadId: place.threadId ?? null, messageId: place.messageId ?? null } : {};
+  await db.topicDelivery.updateMany({ where: { ref: { in: refs } }, data: { status, nextTryAt: null, lastError: lastError ?? null, ...(status === "sent" ? { sentAt: now } : {}), ...where } });
 }
 
 async function fail(items: Item[], reason: string, now: Date, stats: FeedStats): Promise<void> {
@@ -235,7 +238,7 @@ export async function feedTopics(now = new Date(), d: FeedDeps = {}): Promise<Fe
       const text = textOf(b.how, won, origin);
       const r = await sendToTopic(topic, text, sendDeps);
       if (r.ok) {
-        await settle(won.map((x) => x.ref), "sent", now);
+        await settle(won.map((x) => x.ref), "sent", now, undefined, r);
         stats.sent += won.length;
         if (b.how === "digest") await db.setting.upsert({ where: { key: TOPIC_DIGEST_KEY }, create: { key: TOPIC_DIGEST_KEY, value: { at: now.toISOString() } }, update: { value: { at: now.toISOString() } } }).catch(() => undefined);
       } else if (r.missing) {

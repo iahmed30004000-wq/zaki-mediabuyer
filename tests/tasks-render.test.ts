@@ -162,6 +162,19 @@ describe("a report — never braces", () => {
     expect(raw).toContain("<details");
   });
 
+  it("D238: the Telegram line — a link when the post is known, «ما انبعتت» when it is not, nothing where the page does not say (a result page of the old route)", () => {
+    const base = { text: "خلصنا", metrics: null, artifacts: [] };
+    const on = render(h(ReportView, { ...base, telegramUrl: "https://t.me/c/123/7/99" }));
+    expect(on).toContain("النتيجة على تيليجرام");
+    expect(on).toContain('href="https://t.me/c/123/7/99"');
+    expect(on).toContain('rel="noreferrer noopener"');
+    const off = render(h(ReportView, { ...base, telegramUrl: null }));
+    expect(off).toContain("ما انبعتت على تيليجرام");
+    expect(off).not.toContain("t.me");
+    const none = render(h(ReportView, base));
+    expect(none).not.toContain("تيليجرام");
+  });
+
   it("a plain text is a paragraph; nothing at all draws nothing", () => {
     expect(render(h(ReportView, { text: "خلصنا الجولة ✓", metrics: null, artifacts: [] }))).toContain("خلصنا الجولة ✓");
     expect(render(h(ReportView, { text: null, metrics: null, artifacts: [] }))).not.toContain("<section");
