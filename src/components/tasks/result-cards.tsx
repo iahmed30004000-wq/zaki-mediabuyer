@@ -60,7 +60,7 @@ export function ResultCardView({
           <p className="m-0 text-base text-fg">{card.changed}</p>
         ) : null}
         {card.warn ? (
-          <p className="m-0 text-base font-semibold text-warn">{card.warn}</p>
+          <p className="m-0 text-base font-semibold text-fg">{card.warn}</p>
         ) : null}
         {card.details ? (
           <a

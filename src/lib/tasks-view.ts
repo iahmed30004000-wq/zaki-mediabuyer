@@ -4,6 +4,7 @@
  * in `src/core/tasks-view.ts` (pure) — this file only reads rows and hands them over. A demo site has the seeded jobs and no run.
  */
 import { readCards, type ResultCard } from "@/core/result-cards";
+import { telegramMessageUrl } from "@/core/telegram-link";
 import { mergedLines, type MergedLine } from "@/core/job-map";
 import { runDays } from "@/core/week";
 import { cache } from "react";
@@ -504,6 +505,8 @@ export interface RunPageData {
   resultHidden: boolean;
   /** D239: the run's result as cards (08) — empty when the run sent none, or the role may not read the result */
   cards: ResultCard[];
+  /** D238: the link to the Telegram message this run's result was posted in — null when it was not posted (or Telegram never said where): never a guess */
+  telegramUrl: string | null;
   approvals: { id: string; title: string; why: string; numbers: { label: string; value: string }[]; options: { key: string; label: string }[]; amount: number | null; urgency: "red" | "orange" | "yellow"; kind: string | null; source: string; workflowKey: string | null; expiresAt: string | null; postponedUntil: string | null; createdAt: string; nodeId: string | null; analysis: Record<string, unknown> | null }[];
 }
 
@@ -525,9 +528,12 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
     const g = v ? GraphSchema.safeParse(v.graph) : null;
     if (g?.success) graph = g.data;
   }
-  const [req, approvalRows] = await Promise.all([
+  const seeResult = canReadRunResult(role, jobView.domain);
+  const [req, approvalRows, posted] = await Promise.all([
     openRequests(),
     db.approval.findMany({ where: { workflowKey: key, runRef: run.ref, status: { in: ["pending", "postponed"] } }, orderBy: { createdAt: "asc" } }),
+    // D238: where this run's result was posted on Telegram (only for a role that may read the result)
+    seeResult ? db.topicDelivery.findMany({ where: { ref: { in: [`r:${run.id}`, `s:${key}:${run.ref}`] }, status: "sent" }, orderBy: { sentAt: "desc" } }).catch(() => []) : Promise.resolve([]),
   ]);
   const mapped = approvalRows.map((a) => ({
     id: a.id,
@@ -546,7 +552,6 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
     nodeId: a.nodeId,
     analysis: (a.analysis as Record<string, unknown> | null) ?? null,
   }));
-  const seeResult = canReadRunResult(role, jobView.domain);
   // a decision belongs to the inbox: it is drawn here only for a role whose inbox holds its area (the same filter as the inbox itself) AND who may read this job's area — its numbers are the job's numbers
   const approvals = seeResult ? mapped.filter((a) => canSeeRunApproval(role, fromApproval({ ...a, analysis: a.analysis as { text?: string } | null }).domain)) : [];
   const v = asRun(run, key, req.get(`${key}:${run.ref}`) ?? null);
@@ -580,6 +585,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
     steps.push({ id, n: extra, title: "خطوة انشالت من المهمة", lamp: stepLamp(s), ...(s.inferred ? { inferred: true } : {}), ...(isUnconfirmed(s) ? { unconfirmed: true } : {}), ...(isNoProof(s) ? { noProof: true } : {}), note: s.note ?? null, proof: s.proof ?? null, time: stepTimeWords(s.startedAt, s.endedAt), error: s.error ?? null, removed: true, approvalId: null, needsHelp: false });
   }
   const metrics = run.metrics && typeof run.metrics === "object" && !Array.isArray(run.metrics) ? (run.metrics as Record<string, unknown>) : null;
+  const telegramUrl = posted.map((d) => telegramMessageUrl(d.chatId, d.threadId, d.messageId)).find((u): u is string => !!u) ?? null;
   const artifacts = Array.isArray(run.artifacts) ? (run.artifacts as { label?: string; url?: string; text?: string }[]).filter((a) => a?.label).map((a) => ({ label: String(a.label), ...(a.url ? { url: a.url } : {}), ...(a.text ? { text: a.text } : {}) })) : [];
   return {
     job: { ...jobView, id: job.id, domainLabel: jobView.domain === "ops" ? "فريق وتشغيل" : "إعلانات" },
@@ -595,6 +601,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
     duration: durationWords(v.startedAt, v.finishedAt),
     resultHidden: !seeResult,
     cards: seeResult ? readCards(run.cards) : [],
+    telegramUrl,
     approvals,
   };
 }

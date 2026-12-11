@@ -46,9 +46,15 @@ export class TelegramError extends Error {
   }
 }
 
-export async function sendTelegram(o: TelegramOptions, text: string): Promise<void> {
+/** D238: the id Telegram gave the (first part of the) message — what a link to it is built from. Null when Telegram did not say. */
+export interface TelegramSent {
+  messageId: number | null;
+}
+
+export async function sendTelegram(o: TelegramOptions, text: string): Promise<TelegramSent> {
   const parts = splitMessage(text);
   const first = parts[0];
+  let messageId: number | null = null;
   for (const part of parts) {
     let res: Response;
     try {
@@ -76,7 +82,13 @@ export async function sendTelegram(o: TelegramOptions, text: string): Promise<vo
       const wait = typeof j?.parameters?.retry_after === "number" ? j.parameters.retry_after : undefined;
       throw new TelegramError(res.status, description, wait);
     }
+    if (part === first && messageId === null) {
+      const j = (await res.json().catch(() => null)) as { result?: { message_id?: unknown } } | null;
+      const id = j?.result?.message_id;
+      messageId = typeof id === "number" && Number.isInteger(id) && id > 0 ? id : null;
+    }
   }
+  return { messageId };
 }
 
 export interface WebhookInfo {

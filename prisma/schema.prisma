@@ -1758,6 +1758,10 @@ model TopicDelivery {
   nextTryAt DateTime?
   lastError String?
   sentAt    DateTime?
+  /// D238: where the message landed (Telegram group, topic, message id) — the run page links to it. Null = unknown, never guessed
+  chatId    String?
+  threadId  Int?
+  messageId Int?
   createdAt DateTime  @default(now())
 
   @@index([topic, createdAt])

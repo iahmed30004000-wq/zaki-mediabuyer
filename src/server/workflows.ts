@@ -146,6 +146,8 @@ export interface LogRunResult {
   missing_proof: string[];
   /** D216: the run ended `ok` and these steps of `get_jobs` were never sent (the site only guessed them done) — empty for any other status */
   missing_steps: string[];
+  /** D239: the run had ended with cards and this call's `cards` were not applied — an ended run's cards are not rewritten */
+  cards_locked: boolean;
 }
 
 /**
@@ -247,7 +249,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         await tx.handoff.updateMany({ where: { workflowKey: wf.key, runRef: ref, status: "claimed" }, data: { leaseUntil: leaseUntil(now, wf.maxRunMin) } });
       }
       const orders = await tx.standingOrder.aggregate({ _max: { updatedAt: true } });
-      return { run, wf, created: plan.created, stop: plan.stop, createdWorkflow, currentGraph, ordersAt: orders._max.updatedAt, was: existing?.status ?? null };
+      return { run, wf, created: plan.created, stop: plan.stop, createdWorkflow, currentGraph, ordersAt: orders._max.updatedAt, was: existing?.status ?? null, cardsLocked: !!input.cards && !!existing && isTerminalRun(existing.status) && !!existing.cards };
     },
     { timeout: 15_000 },
   );
@@ -271,6 +273,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
     orders_changed_at: out.ordersAt?.toISOString() ?? null,
     missing_proof: missingProofIds(updates, states),
     missing_steps: out.run.status === "ok" ? neverSentIds(out.currentGraph, states) : [],
+    cards_locked: out.cardsLocked,
   };
 }
 

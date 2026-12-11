@@ -88,7 +88,8 @@ describe("log_run keeps cards", () => {
     expect(runs()[0]!.cards[0].title).toBe("نسخة تانية");
     await call(input({ status: "ok", cards: [card({ title: "الأخيرة" })] }), new Date(NOW.getTime() + 60_000));
     expect(runs()[0]!.cards[0].title).toBe("الأخيرة");
-    await call(input({ status: "ok", cards: [card({ title: "بعد الانتهاء" })] }), new Date(NOW.getTime() + 120_000)).catch(() => undefined);
+    const late = await call(input({ status: "ok", cards: [card({ title: "بعد الانتهاء" })] }), new Date(NOW.getTime() + 120_000));
+    expect(late.cards_locked).toBe(true);
     expect(runs()[0]!.cards[0].title).toBe("الأخيرة");
   });
   it("a run page shows the cards to a role that may read the result, and none to a role that may not", async () => {
