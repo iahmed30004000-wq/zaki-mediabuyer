@@ -17,9 +17,9 @@ export const CODE_TTL_S = 600; // an authorization code lives ten minutes and wo
 /** `scope` is a space-separated list. Unknown names are dropped; nothing asked = everything an MCP token may hold. */
 export function parseScopes(raw: unknown, resource = ""): McpScope[] {
   const asked = typeof raw === "string" ? raw.split(/[\s,]+/).filter(Boolean) : [];
+  // a token asked for through the Telegram connector holds the Telegram scope and nothing else, whatever else was asked (the token has no audience: it would work on /mcp too)
+  if (resource.replace(/\/+$/, "").endsWith("/mcp/telegram")) return ["mcp:telegram"];
   const known = [...new Set(asked.filter((s): s is McpScope => (OAUTH_SCOPES as readonly string[]).includes(s)))];
-  // the Telegram connector asked for nothing in particular: it gets the Telegram scope only, never the whole set
-  if (!known.length && resource.replace(/\/+$/, "").endsWith("/mcp/telegram")) return ["mcp:telegram"];
   return known.length ? known : [...OAUTH_SCOPES];
 }
 
@@ -66,7 +66,7 @@ export function clientName(raw: unknown): string {
 
 /** The discovery documents (RFC 9728 and RFC 8414) for an origin. */
 export function protectedResourceMetadata(origin: string, path = "/mcp") {
-  return { resource: `${origin}${path}`, authorization_servers: [origin], bearer_methods_supported: ["header"], scopes_supported: [...OAUTH_SCOPES], resource_name: "الميديا باير" };
+  return { resource: `${origin}${path}`, authorization_servers: [origin], bearer_methods_supported: ["header"], scopes_supported: path.endsWith("/mcp/telegram") ? ["mcp:telegram"] : [...OAUTH_SCOPES], resource_name: "الميديا باير" };
 }
 
 export function authorizationServerMetadata(origin: string) {

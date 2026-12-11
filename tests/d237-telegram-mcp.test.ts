@@ -19,6 +19,8 @@ vi.mock("@/server/auth", () => ({
 }));
 
 import { parseScopes, protectedResourceMetadata, wwwAuthenticate } from "@/core/oauth";
+import { POST as telegramDoor } from "@/app/mcp/telegram/route";
+import { hashToken } from "@/server/api-token";
 import { POST as webhook } from "@/app/api/telegram/webhook/claude/route";
 import { readUpdate, visibleText, withMention, findTopic, topicId } from "@/core/tg-claude";
 import { maskPrivate, privacyHits } from "@/gateway/privacy";
@@ -261,7 +263,8 @@ describe("the Telegram connector's sign-in", () => {
     expect(parseScopes("", "https://mb.example.test/mcp/telegram")).toEqual(["mcp:telegram"]);
     expect(parseScopes("", "https://mb.example.test/mcp/telegram/")).toEqual(["mcp:telegram"]);
     expect(parseScopes("", "https://mb.example.test/mcp").length).toBeGreaterThan(1);
-    expect(parseScopes("mcp:read", "https://mb.example.test/mcp/telegram")).toEqual(["mcp:read"]);
+    expect(parseScopes("mcp:read mcp:push", "https://mb.example.test/mcp/telegram")).toEqual(["mcp:telegram"]);
+    expect(protectedResourceMetadata("https://mb.example.test", "/mcp/telegram").scopes_supported).toEqual(["mcp:telegram"]);
   });
 });
 
@@ -282,5 +285,27 @@ describe("the doors and the webhook", () => {
     expect(wwwAuthenticate("https://mb.example.test", "/mcp/telegram")).toContain("/mcp/telegram");
     const plain = readUpdate({ update_id: 1, message: { message_id: 5, message_thread_id: 99, date: 1_796_000_000, chat: { id: -2, type: "supergroup", title: "عادي" }, text: "رد" } });
     expect(plain?.message?.threadId).toBe(0);
+  });
+});
+
+describe("the /mcp/telegram door, end to end", () => {
+  const send = (token: string | null, method: string, params?: unknown) =>
+    telegramDoor(new Request("https://mb.example.test/mcp/telegram", { method: "POST", headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }));
+  const make = async (plain: string, scopes: string[]) => h.db.apiToken.create({ data: { name: plain, scopes, tokenHash: hashToken(plain), prefix: plain.slice(0, 8) } });
+  it("no token → 401 that points at the Telegram door; the list holds only the three tools; a token of another scope cannot send or push", async () => {
+    const none = await send(null, "tools/list");
+    expect(none.status).toBe(401);
+    expect(none.headers.get("www-authenticate") ?? "").toContain("/mcp/telegram");
+    await make("mbm_tg-only-token-000", ["mcp:telegram"]);
+    await make("mbm_read-only-token-000", ["mcp:read"]);
+    const list = (await (await send("mbm_tg-only-token-000", "tools/list")).json()) as { result: { tools: { name: string }[] } };
+    expect(list.result.tools.map((t) => t.name).sort()).toEqual(["tg_read", "tg_send", "tg_topics"]);
+    const push = (await (await send("mbm_tg-only-token-000", "tools/call", { name: "push_metrics", arguments: {} })).json()) as { error?: unknown; result?: { isError?: boolean } };
+    expect(push.error ?? push.result?.isError).toBeTruthy();
+    const readerList = (await (await send("mbm_read-only-token-000", "tools/list")).json()) as { result: { tools: { name: string }[] } };
+    expect(readerList.result.tools).toHaveLength(0);
+    const blocked = (await (await send("mbm_read-only-token-000", "tools/call", { name: "tg_send", arguments: { topic: "-1:0", text: "x" } })).json()) as { error?: unknown; result?: { isError?: boolean } };
+    expect(blocked.error ?? blocked.result?.isError).toBeTruthy();
+    expect(calls.filter((c) => c.url.endsWith("/sendMessage"))).toHaveLength(0);
   });
 });
