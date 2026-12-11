@@ -1,6 +1,6 @@
 /**
  * THE TOOLS CLAUDE HAS HERE (v4 · A). Names stay English, descriptions are Arabic (that is what the model reads).
- * Thirty tools, none of which can spend, delete, or approve anything:
+ * Thirty-three tools (the last three, tg_*, are the Telegram door of D237), none of which can spend, delete, or approve anything:
  *
  *   push_metrics · push_stock · push_videos   the numbers Claude read from Ads Manager, the OMS, the stock sheet, Drive
  *   log_run                                   a job run — it moves the matching workflow on الورك فلو
@@ -48,6 +48,7 @@ import { LegoRefused, pushCounters, pushDirectory, pushGoals, pushSentenceRules,
 import { closeRun } from "../run-actions";
 import { PROOF_RULE, RUN_PROOF_REMINDER, STEP_PROOF_LINE, missingProofSentence } from "@/server/proof-rule";
 import { missingStepsSentence } from "@/server/log-rule";
+import { TG_TOOLS } from "./tg-tools";
 import { HandoffComplete, HandoffCreate, HandoffRefused, claimHandoff, completeHandoff, createHandoff, listHandoffs } from "../handoffs";
 
 export interface McpCtx {
@@ -696,6 +697,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       }
     },
   },
+  // D237: the Telegram tools (also served alone by /mcp/telegram)
+  ...TG_TOOLS,
 ];
 
 /** What every client is told on connecting: how to work with this server. */

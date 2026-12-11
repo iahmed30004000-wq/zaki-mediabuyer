@@ -3,7 +3,7 @@
  * scopes are finer, so an agent gets only the doors it needs: Muse takes `mcp:read` + `mcp:ask` + `mcp:tasks` and so cannot push ad numbers.
  * Pure: the MCP route filters its tool list by this, and the team screen prints the same table.
  */
-export const MCP_SCOPES = ["mcp:read", "mcp:push", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff", "mcp:videos"] as const;
+export const MCP_SCOPES = ["mcp:read", "mcp:push", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff", "mcp:videos", "mcp:telegram"] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
 export const SCOPE_AR: Record<McpScope | "mcp" | "handoff", string> = {
@@ -15,6 +15,7 @@ export const SCOPE_AR: Record<McpScope | "mcp" | "handoff", string> = {
   "mcp:tasks": "ينشئ ويحدّث مهام",
   "mcp:handoff": "يمسك الطلبات الواقفة ويكمّلها",
   "mcp:videos": "يمسك طلبات الفيديو ويسلّمها",
+  "mcp:telegram": "يقرا ويبعت على تيليجرام (بوت Claude): بس التوبيكات اللي فعّلها المالك للقراءة",
   handoff: "طابور الطلبات الواقفة بس",
 };
 
@@ -50,6 +51,9 @@ export const TOOL_SCOPE: Readonly<Record<string, McpScope>> = {
   create_handoff: "mcp:handoff",
   claim_video_request: "mcp:videos",
   complete_video_request: "mcp:videos",
+  tg_topics: "mcp:telegram",
+  tg_read: "mcp:telegram",
+  tg_send: "mcp:telegram",
 };
 
 /** Is this a token for the MCP door at all (the old `mcp` or any of the finer ones)? */

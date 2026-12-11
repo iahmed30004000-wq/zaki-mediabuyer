@@ -15,8 +15,10 @@ export const REFRESH_TTL_DAYS = 60;
 export const CODE_TTL_S = 600; // an authorization code lives ten minutes and works once
 
 /** `scope` is a space-separated list. Unknown names are dropped; nothing asked = everything an MCP token may hold. */
-export function parseScopes(raw: unknown): McpScope[] {
+export function parseScopes(raw: unknown, resource = ""): McpScope[] {
   const asked = typeof raw === "string" ? raw.split(/[\s,]+/).filter(Boolean) : [];
+  // a token asked for through the Telegram connector holds the Telegram scope and nothing else, whatever else was asked (the token has no audience: it would work on /mcp too)
+  if (resource.replace(/\/+$/, "").endsWith("/mcp/telegram")) return ["mcp:telegram"];
   const known = [...new Set(asked.filter((s): s is McpScope => (OAUTH_SCOPES as readonly string[]).includes(s)))];
   return known.length ? known : [...OAUTH_SCOPES];
 }
@@ -63,8 +65,8 @@ export function clientName(raw: unknown): string {
 }
 
 /** The discovery documents (RFC 9728 and RFC 8414) for an origin. */
-export function protectedResourceMetadata(origin: string) {
-  return { resource: `${origin}/mcp`, authorization_servers: [origin], bearer_methods_supported: ["header"], scopes_supported: [...OAUTH_SCOPES], resource_name: "الميديا باير" };
+export function protectedResourceMetadata(origin: string, path = "/mcp") {
+  return { resource: `${origin}${path}`, authorization_servers: [origin], bearer_methods_supported: ["header"], scopes_supported: path.endsWith("/mcp/telegram") ? ["mcp:telegram"] : [...OAUTH_SCOPES], resource_name: "الميديا باير" };
 }
 
 export function authorizationServerMetadata(origin: string) {
@@ -82,4 +84,4 @@ export function authorizationServerMetadata(origin: string) {
 }
 
 /** The `WWW-Authenticate` of a refused /mcp call: it points the client at the resource metadata, which is how it finds the authorization server. */
-export const wwwAuthenticate = (origin: string): string => `Bearer realm="zaki-mediabuyer", resource_metadata="${origin}/.well-known/oauth-protected-resource"`;
+export const wwwAuthenticate = (origin: string, path = "/mcp"): string => `Bearer realm="zaki-mediabuyer", resource_metadata="${origin}/.well-known/oauth-protected-resource${path === "/mcp" ? "" : path}"`;

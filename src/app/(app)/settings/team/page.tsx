@@ -42,7 +42,7 @@ export default async function TeamSettingsPage() {
     loadDirectory({ includeInactive: true }),
     loadEditView(),
     loadSettingsView(),
-    owner ? db.apiToken.findMany({ where: { oauthClientId: null, OR: [{ scopes: { has: "mcp" } }, { scopes: { hasSome: ["mcp:read", "mcp:push", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff", "mcp:videos"] } }] }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, prefix: true, scopes: true, actorKey: true, lastUsedAt: true, revokedAt: true } }) : Promise.resolve([]),
+    owner ? db.apiToken.findMany({ where: { oauthClientId: null, OR: [{ scopes: { has: "mcp" } }, { scopes: { hasSome: ["mcp:read", "mcp:push", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff", "mcp:videos", "mcp:telegram"] } }] }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, prefix: true, scopes: true, actorKey: true, lastUsedAt: true, revokedAt: true } }) : Promise.resolve([]),
     demo ? Promise.resolve([]) : db.adAccount.findMany({ select: { name: true, autonomyLevel: true } }),
     owner && !demo ? listConnected() : Promise.resolve([]),
   ]);

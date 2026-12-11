@@ -47,3 +47,23 @@ export function assertClean(texts: string[]): void {
   const hits = [...new Set(texts.flatMap(privacyHits))];
   if (hits.length) throw new PrivacyRefusal(hits);
 }
+
+const KEEP_AS_DATE = /^\d{4}[-./]\d{1,2}[-./]\d{1,2}$/;
+
+/**
+ * D237 · what leaves the server from Telegram: the same net as above, but cleaning instead of refusing (a chat message is not ours to refuse). Phones, e-mails and key-like strings are replaced by a word;
+ * Arabic-Indic digits are written as plain digits first (so a phone typed ٠٩٤٤… is found). A run of eight digits or more (with spaces, dots, dashes or brackets between them) is a phone — a date such as 2026-12-11 is kept.
+ * The result never trips `privacyHits`: if anything still does, every run of seven digits or more goes too.
+ */
+export function maskPrivate(text: string): string {
+  let t = westernDigits(text);
+  for (const [hit, re] of PATTERNS) {
+    if (hit === "phone") continue;
+    t = t.replace(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`), hit === "email" ? "[إيميل]" : "[مفتاح]");
+  }
+  // a Telegram bot key (`123456789:AAH…`): both halves go, not only the digits
+  t = t.replace(/\b\d{6,12}:[A-Za-z0-9_-]{30,}/g, "[مفتاح]");
+  t = t.replace(/(?:\+|00)?\d(?:[\s().-]?\d){7,}/g, (m) => (KEEP_AS_DATE.test(m) ? m : "[رقم هاتف]"));
+  for (let i = 0; i < 2 && privacyHits(t).length; i++) t = t.replace(/\d{7,}/g, "[رقم هاتف]").replace(/(?:\+|00)\s?\d{3}[\s-]?\d{2,3}[\s-]?\d{3}[\s-]?\d{3,4}/g, "[رقم هاتف]");
+  return t;
+}

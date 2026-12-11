@@ -2550,5 +2550,68 @@
       "id"
     ],
     "additionalProperties": false
+  },
+  "tg_topics": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "tg_read": {
+    "type": "object",
+    "properties": {
+      "topic": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "description": "id التوبيك من tg_topics، أو اسمه"
+      },
+      "since": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "وقت ISO: بس الرسائل بعده"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "description": "عدد الرسائل (الافتراضي 20، الأقصى 50)"
+      }
+    },
+    "required": [
+      "topic"
+    ],
+    "additionalProperties": false
+  },
+  "tg_send": {
+    "type": "object",
+    "properties": {
+      "topic": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "description": "id التوبيك من tg_topics، أو اسمه"
+      },
+      "text": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000
+      },
+      "reply_to": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "id رسالة بتردّ عليها"
+      },
+      "mention": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 40,
+        "description": "@username — بيروح بسطر لحاله بآخر الرسالة"
+      }
+    },
+    "required": [
+      "topic",
+      "text"
+    ],
+    "additionalProperties": false
   }
 }

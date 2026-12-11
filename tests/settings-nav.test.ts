@@ -5,10 +5,10 @@ import { ADVANCED_PAGES, SETTINGS_HASH, SETTINGS_PAGES, settingsFromHash, settin
 
 const pageFile = (href: string) => join(process.cwd(), "src", "app", "(app)", ...href.split("/").filter(Boolean), "page.tsx");
 
-describe("the settings are a list of seven pages and six more under «متقدّم» (02 §3.7; «الإشعارات» came with v6 · P7)", () => {
+describe("the settings are a list of seven pages and seven more under «متقدّم» (02 §3.7; «الإشعارات» came with v6 · P7)", () => {
   it("seven pages, in the owner's order", () => {
     expect(SETTINGS_PAGES.map((p) => p.href)).toEqual(["/settings/connections", "/settings/team", "/rules", "/settings/products", "/settings/notifications", "/settings/look", "/settings/advanced"]);
-    expect(ADVANCED_PAGES.map((p) => p.href)).toEqual(["/settings/advanced/customize", "/settings/advanced/places", "/settings/advanced/automation", "/settings/advanced/manual", "/settings/advanced/log", "/settings/advanced/guide"]);
+    expect(ADVANCED_PAGES.map((p) => p.href)).toEqual(["/settings/advanced/customize", "/settings/advanced/places", "/settings/advanced/telegram", "/settings/advanced/automation", "/settings/advanced/manual", "/settings/advanced/log", "/settings/advanced/guide"]);
   });
   it("every page of the list exists as a screen, and so does the list itself", () => {
     for (const p of [...SETTINGS_PAGES, ...ADVANCED_PAGES, { href: "/settings" }, { href: "/settings/advanced" }]) expect(existsSync(pageFile(p.href)), p.href).toBe(true);

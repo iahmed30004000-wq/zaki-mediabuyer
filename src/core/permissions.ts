@@ -109,6 +109,7 @@ const DOOR_ROWS: readonly { key: string; label: string; scope: McpScope; probe: 
   { key: "door.ask", label: "يطلب موافقة ويبعت إشعار ويسجّل أمر", scope: "mcp:ask", probe: "request_approval", tools: "request_approval · notify · record_order · end_order" },
   { key: "door.tasks", label: "ينشئ ويحدّث مهام", scope: "mcp:tasks", probe: "create_task", tools: "create_task · update_task" },
   { key: "door.handoff", label: "يمسك الطلبات الواقفة", scope: "mcp:handoff", probe: "claim_handoff", tools: "claim_handoff · complete_handoff · create_handoff" },
+  { key: "door.telegram", label: "يقرا ويبعت تيليجرام (بوت Claude)", scope: "mcp:telegram", probe: "tg_send", tools: "tg_topics · tg_read · tg_send" },
   { key: "door.videos", label: "يمسك طلبات الفيديو", scope: "mcp:videos", probe: "claim_video_request", tools: "claim_video_request · complete_video_request" },
 ];
 
