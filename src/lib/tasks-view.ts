@@ -442,9 +442,12 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
     const g = v ? GraphSchema.safeParse(v.graph) : null;
     if (g?.success) graph = g.data;
   }
-  const [req, approvalRows] = await Promise.all([
+  const seeResult = canReadRunResult(role, jobView.domain);
+  const [req, approvalRows, posted] = await Promise.all([
     openRequests(),
     db.approval.findMany({ where: { workflowKey: key, runRef: run.ref, status: { in: ["pending", "postponed"] } }, orderBy: { createdAt: "asc" } }),
+    // D238: where this run's result was posted on Telegram (only for a role that may read the result)
+    seeResult ? db.topicDelivery.findMany({ where: { ref: { in: [`r:${run.id}`, `s:${key}:${run.ref}`] }, status: "sent" }, orderBy: { sentAt: "desc" } }).catch(() => []) : Promise.resolve([]),
   ]);
   const mapped = approvalRows.map((a) => ({
     id: a.id,
@@ -463,7 +466,6 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
     nodeId: a.nodeId,
     analysis: (a.analysis as Record<string, unknown> | null) ?? null,
   }));
-  const seeResult = canReadRunResult(role, jobView.domain);
   // a decision belongs to the inbox: it is drawn here only for a role whose inbox holds its area (the same filter as the inbox itself) AND who may read this job's area — its numbers are the job's numbers
   const approvals = seeResult ? mapped.filter((a) => canSeeRunApproval(role, fromApproval({ ...a, analysis: a.analysis as { text?: string } | null }).domain)) : [];
   const v = asRun(run, key, req.get(`${key}:${run.ref}`) ?? null);
@@ -497,7 +499,6 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
     steps.push({ id, n: extra, title: "خطوة انشالت من المهمة", lamp: stepLamp(s), ...(s.inferred ? { inferred: true } : {}), ...(isUnconfirmed(s) ? { unconfirmed: true } : {}), ...(isNoProof(s) ? { noProof: true } : {}), note: s.note ?? null, proof: s.proof ?? null, time: stepTimeWords(s.startedAt, s.endedAt), error: s.error ?? null, removed: true, approvalId: null, needsHelp: false });
   }
   const metrics = run.metrics && typeof run.metrics === "object" && !Array.isArray(run.metrics) ? (run.metrics as Record<string, unknown>) : null;
-  const posted = seeResult ? await db.topicDelivery.findMany({ where: { ref: { in: [`r:${run.id}`, `s:${key}:${run.ref}`] }, status: "sent" }, orderBy: { sentAt: "desc" } }).catch(() => []) : [];
   const telegramUrl = posted.map((d) => telegramMessageUrl(d.chatId, d.threadId, d.messageId)).find((u): u is string => !!u) ?? null;
   const artifacts = Array.isArray(run.artifacts) ? (run.artifacts as { label?: string; url?: string; text?: string }[]).filter((a) => a?.label).map((a) => ({ label: String(a.label), ...(a.url ? { url: a.url } : {}), ...(a.text ? { text: a.text } : {}) })) : [];
   return {
