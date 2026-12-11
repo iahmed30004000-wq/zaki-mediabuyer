@@ -4,13 +4,16 @@
 which paths to make next.
 
 Mock-up: `prototype/machine.html` (one file, offline, invented data, Arabic, right-to-left; it is downloaded and opened in a
-browser). Pictures of it are in `prototype/screenshots/`, listed in §18. Nothing here is built: this is a design, a mock-up and a
+browser). Pictures of it are in `prototype/screenshots/`, listed in §20. Nothing here is built: this is a design, a mock-up and a
 plan. No application code, no task and no setting was changed.
 
 **How this document is laid out.** §1 says what was asked and what exists. §2 is the whole machine on one page, with the drawing.
 §3 and §4 are the two sections Ahmad asked for by name, in Arabic: what the YUVA ads teach, and what must not be copied from
-them. §5–§12 are the design. §13 compares the tools and their prices. §14 is what happens when something goes wrong. §15–§16
-are the screens and the settings. §17 is the build plan. §19 lists what only Ahmad can decide.
+them. §5–§12 are the design of the machine. §13 and §14 are his orders of 11/12: the bank lives inside the scene, with the border
+between the scene and the media buyer drawn; and every result is a short card, with an example before and after. §15 compares
+the tools and their prices. §16 is what happens when something goes wrong. §17–§18 are the screens and the settings. §19 is the
+build plan. §20 is the mock-up and what was checked on it. §21 lists what only Ahmad can decide. §22 is what could not be
+verified, and the sources.
 
 **Words, each with one meaning.**
 
@@ -54,13 +57,27 @@ are the screens and the settings. §17 is the build plan. §19 lists what only A
   Drive. Anything that spends money or launches ads stays a request for his approval, and the duplicate lock blocks every action
   that would repeat a combination. (§11)
 - **22:30 · The work does not have to look like a brain.** The brain is the map and the identity. The work itself (lists of
-  pieces, paths, renders, approvals) uses whatever is clearest and fastest: cards, lists, panels, opened from the map. (§15)
+  pieces, paths, renders, approvals) uses whatever is clearest and fastest: cards, lists, panels, opened from the map. (§17)
 - **22:32 · The AI chooses the paths and does all the production by itself.** Ahmad does not pick paths. He watches the work on
   the map. The AI works through the full ranked set and never repeats a combination. His only decisions are spend and launching
   ads. (§8, §12)
-- **23:23 · OpenMontage was used in real work**, on the YUVA hoodie ads, and is to be treated as a proven montage engine. (§13.1)
+- **23:23 · OpenMontage was used in real work**, on the YUVA hoodie ads, and is to be treated as a proven montage engine. (§15.1)
 - **Late 10/12 · the YUVA files, with his warning:** «بدي يستخرج الباتن، ويروح التقليد الأعمى، أنا ما بحب». Take the pattern; do
   not copy the numbers and the templates. (§3, §4)
+
+And on 11/12, after he sent the description of today's Sheets and Telegram topics «عشان ياخد فكرة»:
+
+- **No Sheets, and nothing like them.** «أنا ما بدي شيتات لأنها معجوقة، بدناش عجقة بأي مكان». The libraries of every product live
+  inside the scene, in place of the tabs that hold them today. (§17, `11-from-to-ar.md`)
+- **The bank itself lives in the scene:** the videos, their names and numbers, and the possibilities. The media buyer only takes
+  from it, «اعطيني 5 فيديوهات جاهزة لهالمنتج بهالبلد», and says what happened to them. There is no second bank. The scale log
+  and the decisions on campaigns stay in the media buyer. (§13)
+- **Not as a table.** Video cards inside the product's cluster, one simple filter, the details one tap away, and on a phone one
+  clear decision a screen. (§13.5)
+- **The file stays on Drive.** It is never copied to the scene or to the media buyer. One arrow: Drive (the file), the scene (the
+  record and the possibilities), the media buyer (the link and the result). (§13.1)
+- **Every result is a short card:** one number that matters, one state, the decision button, the details hidden until asked for.
+  No long text, no second card for the same thing, and every source in the same shape. (§14)
 
 ### 1.3 What exists today
 
@@ -71,7 +88,9 @@ are the screens and the settings. §17 is the build plan. §19 lists what only A
   never the same real footage in two ads, never the same combination. People carry these rules in their heads and in Sheets.
 - **The YUVA build programs** (§3): one settings file per ad in, one finished ad out. They prove that a 30-second ad can be
   assembled by a program from a voice file, a list of shots and a list of lines.
-- **In the media buyer:** a register of finished videos and its bank target (`BANK_TARGET`, `src/core/video-board.ts:16`); the
+- **In the media buyer:** a register of finished videos and its bank target (`BANK_TARGET`, `src/core/video-board.ts:16`), where
+  the state of a video is a word somebody writes (`prisma/schema.prisma:1035-1036`) and a working copy of every video file is kept
+  on the site's own disk (`src/jobs/creative-intake.ts:99-100`): §13 ends both; the
   numbers of every ad per day, with three-second views, complete views and the four quarter marks of watching
   (`prisma/schema.prisma:315-337`); the names of products by family (`src/core/product-family.ts:22-30`); the ad's name, which
   already has a place for a creative code, a hook code and an angle code (`src/core/naming.ts:7`); and a job that marks a winner
@@ -90,7 +109,10 @@ are the screens and the settings. §17 is the build plan. §19 lists what only A
 | "the planner spreads every piece evenly" (step 19 of `05`) | the assembler counts, ranks and picks a batch that is both the best and the different (§8) |
 | a winner's children are "the same recipe with one piece changed" (step 26 of `05`) | three kinds of reuse, each with its lock (§10) |
 | Ahmad adopts a winner (step 26 of `05`) | the numbers make a path golden by his rule; whether he also confirms it is decision 41 |
-| a read-only Drive permission for a service account (step 9 of `05`) | a service account cannot hold the finished videos (§13.5) |
+| a read-only Drive permission for a service account (step 9 of `05`) | a service account cannot hold the finished videos (§15.5) |
+| the door "Bank v1" gives counts and the ready videos (step 29 of `05`) | it also takes a market and a count, holds what it hands, and the state of every video comes back computed from Meta's ads (§13.3, §13.4) |
+| not noticed in `01`: the media buyer's intake keeps a working copy of every video for the upload job (`src/jobs/creative-intake.ts:99-100`) | the file stays on Drive and is read from there at the moment of the upload (§13.3) |
+| a card has three facts (`08`, §2) and a run's Telegram message has seven lines (`08`, §5) | one number on the face, the rest behind a tap; Telegram is one line and a link (§14) |
 
 ## 2. The machine on one page
 
@@ -119,11 +141,11 @@ flowchart TD
     D4 --> D5{"Exit checks"}
   end
   subgraph OUT["5 · Out"]
-    E1["Drive, a number, the bank"] --> E2["A request: test it?<br/>Ahmad answers in «بانتظارك»"]
-    E2 -->|yes| E3["The media buyer runs the ad"]
+    E1["The file stays on Drive<br/>the scene writes its record: the bank"] --> E2["A request: test it?<br/>Ahmad answers in «بانتظارك»"]
+    E2 -->|yes| E3["The media buyer takes the card and the link<br/>and runs the ad"]
   end
   subgraph LEARN["6 · Learn"]
-    F1["Numbers come back: OMS confirmed and delivered"] --> F2{"Verdict<br/>after the waiting days<br/>and the minimum sample"}
+    F1["What happened comes back: the state from Meta's ads<br/>the numbers: OMS confirmed and delivered"] --> F2{"Verdict<br/>after the waiting days<br/>and the minimum sample"}
     F2 -->|won| F3["Golden path, and its pattern"]
     F3 --> F4["Children: the same pattern with new pieces"]
     F2 -->|lost, ordinary or not yet| F5["Every piece's score moves a little"]
@@ -139,7 +161,7 @@ flowchart TD
   C2 --> A1
 ```
 
-**The eleven rules of the machine.** Every later section is one of these, worked out.
+**The thirteen rules of the machine.** Every later section is one of these, worked out.
 
 1. **Every piece has a number, a name, a file, a Drive id and a source.** A number is never used again, even after the piece is
    retired.
@@ -158,6 +180,10 @@ flowchart TD
     tools' own cost runs under a monthly cap he sets.
 11. **Every value is a setting, and every action is an event.** No number of this document is fixed in code. Every action has
     a name, a time, a doer and, where one exists, a way back.
+12. **One bank, in the scene, and one arrow.** The file stays on Drive; the scene holds the record and the possibilities; the
+    media buyer takes the link and returns the result. A video's state is computed from Meta's ads and typed by nobody.
+13. **Every result is a short card.** One number that matters, one state, the decision button, the details behind a tap. One
+    card per thing, whatever the source, and no table anywhere.
 
 ## 3. الأنماط المستخرجة من يوفا
 
@@ -384,7 +410,7 @@ Rules of the number:
 |---|---|---|
 | its number and name | the number above; a short Arabic name written from what is seen («فقاعة صابون بتتجمّد»), which a person may correct | the number is what people say; the name is what they remember |
 | its file | the file's hash (lock 2 of `03`) | the same file under another name is the same piece |
-| its place in Drive | the Drive file **id**, not the address | an id survives a rename and a move (§13.5); the link is built from it when shown |
+| its place in Drive | the Drive file **id**, not the address | an id survives a rename and a move (§15.5); the link is built from it when shown |
 | the link it came from | the number of its link, which holds the reduced address (lock 1) | "where did this come from?" is one tap, and a link from an own page is refused at the door |
 | the seconds, if it is a cut | its file's number, from and to, in thousandths of a second | two cuts of the same seconds are one piece (§8.2) |
 
@@ -465,12 +491,12 @@ so two clips of the same thing get the same words.
 
 Four programs in a row, each taking the work of the one before. No person in the row.
 
-1. **Hear.** The file's speech becomes words with their times (§13.3).
+1. **Hear.** The file's speech becomes words with their times (§15.3).
 2. **Cut.** The file becomes shots; a frozen stretch is marked; a shot shorter than a setting is dropped.
 3. **See.** A video-reading model answers the fields of §6.1 in a fixed shape. An answer outside the lists is refused and
    asked again. A word the lists do not have goes to a **new words** list that the brain or a person admits, so the vocabulary
    grows on purpose and not by accident. A separate text reader gives the boxes for the clean frame.
-4. **Number the meaning.** The description, ideas and speech become one vector and are stored for search (§13.3).
+4. **Number the meaning.** The description, ideas and speech become one vector and are stored for search (§15.3).
 
 Then lock 3 of `03` (the same pictures under another name) runs, and the piece gets its number and enters its library as
 `ready`, or goes to `maybe`.
@@ -593,7 +619,7 @@ A script that fails any of these is not stored. One that passes is a piece with 
 
 ### 7.4 The policy sheet
 
-Lines the script and the pictures are checked against, per product, editable by Ahmad. Seeded from Meta's rules (§13.8) and
+Lines the script and the pictures are checked against, per product, editable by Ahmad. Seeded from Meta's rules (§15.8) and
 from the team's own (for the scar cream: no acne, no children, no text over faces, no single body part, no faked before and
 after):
 
@@ -787,10 +813,10 @@ Script, then voice, then times, then pictures, then mix (ن3). A station hands o
 | 4 | **Times** | an aligner on the server | the time of every word, and from them the skeleton: where each beat starts, the gap for each kind of place (ن4), a cut a hair before each beat's first word (ن2), the whole length | the length is inside the look's range | the script is shortened (back to 2). Speeding the voice is the last resort, under that voice's cap |
 | 5 | **Clips** | the matcher | for every beat: a clip, its seconds, its score and the reason (§6.4) | the gates, the check by a model that sees pictures | the order of §6.5: a generated patch, another selling point, the shelf and an ask |
 | 6 | **Render sheet** | the assembler | one data file that says every shot, cut, line, sound and level (§9.2) | the sheet is complete: no beat without a shot, no time outside the voice | back to the station whose part is missing |
-| 7 | **Render** | the factory lane (§13.1): a worker on the server | a video file | it finished inside its time limit, and its sign of life never stopped | run again once; then shelved with its log. A render is never left "probably still running" (the third lesson of §4) |
+| 7 | **Render** | the factory lane (§15.1): a worker on the server | a video file | it finished inside its time limit, and its sign of life never stopped | run again once; then shelved with its log. A render is never left "probably still running" (the third lesson of §4) |
 | 8 | **Exit checks** | code, and two questions to a model | a pass or a fail for each check, written on the render | §9.3 | back to the station that the failed check names |
-| 9 | **Out** | the worker | the file in the product's Drive folder, the bank's number, a row in the bank | the upload was confirmed by Drive; the file's hash is new (lock 2) | the upload is continued or repeated; a number is given only after the upload is confirmed |
-| 10 | **The test request** | the machine asks; **Ahmad answers** | a request in «بانتظارك» of the media buyer: "test this video?" (or this batch, decision 47) | — | no answer: the video waits in the bank. Nothing is launched |
+| 9 | **Out** | the worker | the file in the product's Drive folder, where it stays: it is never copied to either site (§13). The scene writes the video's record: its number, its name, its Drive id, its path. That record is the bank | the upload was confirmed by Drive; the file's hash is new (lock 2) | the upload is continued or repeated; a number is given only after the upload is confirmed |
+| 10 | **The test request** | the machine asks; **Ahmad answers** | a request in «بانتظارك» of the media buyer: "test this video?" (or this batch, decision 47), carrying the card and the Drive link | — | no answer: the video waits in the bank and reads «ناطر جوابك». Nothing is launched |
 
 Stations 1–9 need nobody. Station 10 is Ahmad's, because it is the first that spends money.
 
@@ -822,7 +848,7 @@ What the sheet makes possible:
 - **A fix is small.** A wrong clip in beat 5 changes one line of the sheet and gives render 2 of the same path. The path, its
   number and its place in the learning stay.
 - **The reason travels with the video.** Each shot keeps the number of its piece, so "which videos used this clip?" is one read
-  (needed in §14 when a clip is reported).
+  (needed in §16 when a clip is reported).
 - **No model works during the render.** The models did their part before the sheet was written. That is why a hundred sheets
   can be rendered in a night with nobody watching, and why a render costs no model fee.
 
@@ -854,7 +880,7 @@ planner does not choose it again for the same cause.
 
 ### 9.4 What a path costs and how long it takes
 
-The tools' prices are in §13.6: a video with no generated shot costs cents; a generated patch is most of a video's cost. How
+The tools' prices are in §15.6: a video with no generated shot costs cents; a generated patch is most of a video's cost. How
 many renders an hour the server gives is not known: it is measured in step M9, on the server the machine will run on, before
 any promise of "videos per night" is made.
 
@@ -932,20 +958,27 @@ Until 10/12 the scene only showed. Now Ahmad, and Claude as the brain, act from 
 | | «افتح مجلد الدرايف» | opens the product's folder | a link; changes nothing | — |
 | **A library** (a lobe) | «اطلب أكتر» | the same ask, for this kind | as above | as above |
 | | «شو الناقص؟» | shows the bottleneck of §8.2 for this kind and the paths that wait | reads only | — |
-| **A piece** | «اسحبها» | the piece is retired, with a reason from a short list (weak · tired · wrong product · reported · bad quality). Planned paths that hold it are planned again without it | a reason is required. Reason "reported" also opens the list of videos that used it (§14) | «رجّعها», except after "reported" |
+| **A piece** | «اسحبها» | the piece is retired, with a reason from a short list (weak · tired · wrong product · reported · bad quality). Planned paths that hold it are planned again without it | a reason is required. Reason "reported" also opens the list of videos that used it (§16) | «رجّعها», except after "reported" |
 | | «مش لهالمنتج» · «صحّح الوصف» | corrects its sheet of meaning; the pair is stored as a wrong example for the matcher (§6.6) | — | the older sheet is kept and can be restored |
 | | «من وين إجت؟» · «افتحها بالدرايف» | its link, its file, its place in Drive | links | — |
-| **A path** | «صنّعه هلق» | moves a planned path to the front of the line | it is still planned; the caps have room | it goes back to its place |
+| **A path** | «قدّم دوره» | moves a planned path to the front of the line. The machine would make it anyway, in its own order: this is an option, never a step that waits for anybody | it is still planned; the caps have room | it goes back to its place |
 | | «أعد التصنيع» | a new render of the same path after a fix (a clip swapped, a line corrected) | it is the same recipe, so the lock allows it; the old render is kept | the older render is chosen again |
 | | «وقّفه» | a planned or shelved path is dropped, with a reason | it has no video in an ad | planned again by the assembler if it still ranks |
 | | «ليش هالمسار؟» · «ليش هاللقطة؟» | shows the score and its parts, and for each beat the candidates and the check's answers | reads only | — |
 | | «اطلب تيست» | **a request for Ahmad's approval** in «بانتظارك»: test this video. Nothing is launched by the press | one open request per video; the exit checks passed; the offer is valid today | the request is withdrawn |
 | | «افتح الفيديو» | opens the render in Drive | a link | — |
+| **A video** (a card in the bank, §13.5) | «اطلب تيست» | the same request, from the video's card. The one decision of a ready video | as above; the card then reads «ناطر جوابك» | «اسحب الطلب» |
+| | «وين الفيديو» | shows where it is: the Drive link, its id in Meta once it went up, the ads that carry it and whether each is on | reads only; what is in Meta is read through the door, never by the scene itself | — |
+| | «افتحه عالدرايف» | opens the file where it lives | a link; the file is not copied | — |
+| | the second chance of a «مظلوم» video | it is offered again with the ready ones, once | once per video, kept by the code, not by a count somebody writes; whether it goes by itself or by Ahmad's press is decision 61 | — |
 | **A golden path** | «ثبّته ذهبي» · «شيل الذهبي» | sets or removes the mark by hand, with a note (only if decision 41 gives people that word) | the numbers' verdict is shown beside the button; a mark against the numbers needs the note | the other button |
 | | «كرّر النمط بقطع جديدة» | plans its children (§10.3) | the neighbour lock; the makeable count; the cap on children | planned children that have not started are cancelled |
-| | «تلات هوكات جداد» | plans the three hook versions for a tired winner | once per video; never on a video that is itself a hooks version | the planned versions are cancelled |
+| | «هوكات جديدة لهالفيديو» | plans the new-hook versions for a tired winner. On the screen it is a door under the main button, not a second button | once per video; never on a video that is itself a hooks version | the planned versions are cancelled |
 | | «جرّب النمط على منتج قريب» | gives the pattern to a sibling product as a head start | decision 51; same family only | the head start is removed |
 | **A request the machine sent** | «اسحب الطلب» | withdraws a test request that Ahmad has not answered | — | asked again |
+
+**One main button a screen.** Each thing shows the one action that fits its state as its main button (the table of §14.1), and
+the rest as doors under it. A golden path's main button is «كرّر النمط بقطع جديدة».
 
 Who may press which action is a setting, by role (decision 52). Until Ahmad answers, the actions that make or retire something
 are the owner's and the brain's; the rest of the team reads, corrects a sheet of meaning and answers asks.
@@ -972,21 +1005,21 @@ hands do each step, what runs with nobody, and where a person must look.
 | The product card, the selling points, the offer | **Ahmad and the team.** The brain may draft; a person confirms | no | always: this is what every script is checked against |
 | The product's locked photos | two people of the team confirm them | no | once per product and variant |
 | Films of the product itself | the team: real footage of the exact product is what the bank is made of | no | — |
-| A generated supporting shot | the image and video models by API; by hand in the Flow app while no official door to it exists (§13.4) | by API, yes, under the cap | a sample of generated shots (ن13) |
+| A generated supporting shot | the image and video models by API; by hand in the Flow app while no official door to it exists (§15.4) | by API, yes, under the cap | a sample of generated shots (ن13) |
 | Scripts, the angle, the bridge | the brain | yes, inside the refusals of §7.3 | a share, with the batch's sample (decision 40) |
 | Voice takes | the voice engine by API; the hearing check on the server | yes | the blind listening test before a new voice is admitted (decision 45) |
 | Matching clips to beats | the matcher, then a model that sees pictures | yes | every match of a product's first batch, then a share; the `maybe` room |
 | Rendering | the factory lane on the server (Hermes' machine runs the workers) | yes | — |
 | A new look (captions, end card, motion) | the brain with OpenMontage, in the workshop lane | no: a look is admitted to the factory by a person | every new look, once |
 | Exit checks | code | yes | the sample |
-| Upload, number, the bank | the worker, acting as the Drive account's owner with his consent (§13.5) | yes | — |
+| Upload, number, the bank | the worker, acting as the Drive account's owner with his consent (§15.5) | yes | — |
 | **Testing a video in ads** | the machine asks; **Ahmad answers in «بانتظارك»**; the media buyer launches by its own rules | never | always |
 | Judging | the media buyer's numbers, read through the door | yes | — |
 | Golden mark | the numbers; or the numbers and Ahmad (decision 41) | — | — |
 | Reading the winners, the "why" note, the next batch | the brain | yes | Ahmad watches on the map; he does not pick paths |
 
 **Chrome is the last tool, not the first.** The brain uses an API or an MCP tool wherever one exists, because a page can
-change under a robot and a vendor's terms may forbid it (§13.4, §13.7). Chrome is for what has no other door: looking at a
+change under a robot and a vendor's terms may forbid it (§15.4, §15.7). Chrome is for what has no other door: looking at a
 result as a person would, and the Flow app while it has no official door. Every step done through a page is marked as such in
 the record.
 
@@ -995,7 +1028,229 @@ are programs there. **Muse** keeps the search for links and the checks of Drive 
 here: the download tool Ahmad asked for on 9/12, and a reading model called by API. **The team** stops being the line and
 becomes its eyes: confirming what a product is, filming it, sampling what the machine made, and answering its asks.
 
-## 13. The tools compared, with costs
+## 13. The bank lives in the scene, and where the media buyer begins
+
+Ahmad, 11/12, in three sentences: «البنك تنظيم، بدي يحطّو الفيديوهات والأسماء والأرقام والاحتمالات للمشهد». «بس يكون بطريقة
+منظّمة مش معجوقة زي جوجل شيت». «الفيديو كفيديو على جوجل درايف، ورابطه على الميديا باير جاي من المشهد».
+
+### 13.1 One arrow
+
+```mermaid
+flowchart LR
+  D["<b>Google Drive</b><br/>the video file<br/>it stays where it is"]
+  S["<b>«المشهد»</b><br/>the record of every video<br/>and the possibilities"]
+  M["<b>الميديا باير</b><br/>the link, the ads<br/>and the result"]
+  D -->|"its id and its link"| S
+  S -->|"the card, with the Drive link"| M
+  M -.->|"what happened to it"| S
+```
+
+Three places, and every thing is in one of them only.
+
+- **Drive holds the file.** One copy, in the product's folder. Neither site stores the video.
+- **The scene holds the record and the possibilities.** There is one bank, and it is here.
+- **The media buyer holds the ads.** It takes a card with a Drive link, runs it with Ahmad's approval, and says what happened.
+
+The mock-up shows this as the strip «مين بيملك شو» (`prototype/screenshots/machine-390-02-who-owns-what.jpg`).
+
+### 13.2 Who owns what
+
+| Thing | Owned by | What the other side has |
+|---|---|---|
+| The video file | Drive: Ahmad's account, the product's folder | the scene keeps its id, its hash and its link; the media buyer is given the link. Neither keeps the file |
+| The record of a video: name, number, product, market, Drive id, the path it was made from | the scene | the media buyer reads it through the door and keeps only what ties an ad to it |
+| The possibilities: every path, what was made, what is left to make, the golden ones and their patterns | the scene | nothing: the media buyer is handed finished videos, never recipes |
+| The video's id in an ad account's library | Meta gives it at upload, and the media buyer does the upload | returned through the door and written on the record, one per ad account |
+| The state of a video: جاهز · بإعلان · موقوف · مظلوم | **computed** by the media buyer from Meta's own ads, because only it holds a key to Meta | the scene shows it. Nobody types it, on either side (§13.4) |
+| Campaigns, ad sets, ads, budgets, the scale log, every decision on a campaign, the campaign rules | the media buyer | the scene shows none of them, except what came back about one video |
+| Whether a video won | the media buyer: confirmed and delivered orders from the OMS, by its own rules | the scene reads the verdict and marks the path (§10) |
+| The bank's target and floor, per product and market | a setting of the scene (decision 2 in `06`) | the media buyer reads the count and the target; its own constant goes (`BANK_TARGET`, `src/core/video-board.ts:16`) |
+
+**A video belongs to one product and one market.** Jordan has its own bank. The same idea for the other market is another
+path, because the dialect, the offer and the end card are other pieces (§6.3), so it is another video with its own number.
+
+### 13.3 What crosses the border, and nothing else
+
+Four exchanges, each a versioned contract with tests on both sides, as `05-build-plan.md` already asks of every door.
+
+| # | Who speaks | What is said | What it is today |
+|---|---|---|---|
+| 1 | the media buyer asks, the scene answers | **«اعطيني 5 فيديوهات جاهزة لهالمنتج بهالبلد».** The answer is that many cards: name, number, Drive link, length, the kind of hook and the angle, and whether this is a second chance (§13.4). The scene chooses them by the assembler's order (§8.6: the best and the different), so a test never gets five alike. Each card it hands is **held** for that ask, so two asks never get the same video | the door "Bank v1", step 29 of `05`, with the market, the count and the hold added |
+| 2 | the media buyer tells the scene | **"This one went up."** The id Meta gave, and the ad account | today the upload job writes both beside its own copy of the video (`src/jobs/creative-upload.ts:62`) |
+| 3 | the media buyer tells the scene | **"What happened to each."** The computed state; its numbers by day; the verdict when there is one | the door of step M16 (§19), with the state added |
+| 4 | the scene asks the media buyer | **"Stop this one."** A video found wrong or reported (§16) | a request; the media buyer treats it by its own safety rules |
+
+An ask can start from either side and ends the same way. From the scene: «اطلب تيست» on a video or a batch (station 10 of
+§9.1). From the media buyer: its own builder, when it prepares a test or replaces a stopped ad set, asks for videos. In both, the
+videos go into an ad only through the media buyer's own change set with Ahmad's approval on the site; everything is created
+paused and switched on after the settings check. While that approval is open the card reads «ناطر جوابك». A refused or expired
+ask releases its videos: they read «جاهز» again and the record keeps the refusal. How long a hold may last is a setting (decision 63).
+
+**What never crosses.** A customer's name, phone or address, in either direction: the door carries counts of orders, never an
+order. A token. A call from the scene to Meta. A write by the media buyer into the scene's libraries.
+
+**The file does not travel either.** When an approved test is built, the media buyer's upload step reads the file from Drive by
+its id and passes it to Meta's library (`uploadVideo`, `src/meta/video-upload.ts:35`); what it wrote to disk for the transfer is
+removed when Meta confirms, the way the intake job already removes its download (`src/jobs/creative-intake.ts:158`). **This is a
+change:** today the intake keeps a working copy of every video on the media buyer's own disk for the upload job
+(`src/jobs/creative-intake.ts:99-100`, read at `src/jobs/creative-upload.ts:45`). Ahmad's sentence of 11/12 ends that copy; step
+M24 of §19 is where. The small stills the site cuts for its own pages are pictures, not the video, and stay.
+
+### 13.4 The state is computed, never typed
+
+Today the state of a bank row is a word that whoever pushes the row writes (`prisma/schema.prisma:1035-1036`,
+`src/core/push-rows.ts:300`), and in the Sheets it is a cell. That is how, on the night of 11/12, a register said «جاهز» on sixty
+videos that had already been used. In the design nobody can write a state, because there is no field to write it in.
+
+| State | Means | Computed from |
+|---|---|---|
+| **جاهز** | finished, checked, on Drive, and never in an ad | the record is complete (§9.3 passed, Drive confirmed the file), and the media buyer finds no ad that carries it |
+| **بإعلان** | an ad that carries it is on, or was just created and has not run yet | the ads' own status as the media buyer already syncs it (`prisma/schema.prisma:289`) and the daily rows (`prisma/schema.prisma:315-320`) |
+| **موقوف** | it ran, and none of its ads is on now | the same two |
+| **مظلوم** | it was stopped before it had a fair chance: it took less than the set share of its ad set's spend | the spend of the ad and of its ad set in the same daily rows (`level`, `prisma/schema.prisma:317`) |
+
+Two more words can stand in the same place on a card, because they are more exact than the three: «رابح» and «ذهبي» are verdicts
+(§10), and «ناطر جوابك» is an ask that waits for Ahmad. A card always shows one word: the most exact one that is true.
+
+**How an ad is tied to a video.** As the media buyer's board does it today (`linkAds`, `src/core/video-board.ts:197`): the
+creative code in the ad's name, else the video's own name as a whole word of it. An ad that follows neither stays untied and is
+listed for a person (§16); until then its video can still read «جاهز», which is the old mistake in a smaller size. The stronger
+tie is the video's id on the ad itself. The media buyer's ad table does not keep it today (`prisma/schema.prisma:283-295`);
+adding it is step M23, and the Meta field it reads must be confirmed against the documentation of the API version in use before
+a line is written (the media buyer's own rule). This document names no Meta field.
+
+**«مظلوم».** Ahmad's written rule: a video paused while it had taken under a small share of its ad set's spend goes back to the
+bank, **once only**. In the design it is a mark the media buyer computes on a «موقوف» video. The share is a row of the campaign
+rules, where his other rules already live as data (D21 in `docs/DECISIONS.md`: no value is written in this repository). A
+«مظلوم» video is offered again with the ready ones, marked as a second chance; after its second run it is «موقوف» whatever it
+took. The media buyer computes nothing like this today (`src/core` was searched for it): it is new, in step M23. Whether the
+second chance goes out by itself with the next ask or waits for his press is decision 61.
+
+### 13.5 The bank on the screen: cards, not a table
+
+«بطريقة منظّمة مش معجوقة زي جوجل شيت». The bank never appears as rows and columns.
+
+- **Where.** Inside the product's cluster. The heart of the cluster says «البنك 12 من 50»; one tap opens the product's card, and
+  its first door is «البنك».
+- **What.** One card per video: a still, «فيديو 32», **one number**, **one state**. One filter of four words: الكل · جاهز · بإعلان ·
+  موقوف, each with its count. A long bank opens with its first cards and «كمان» brings the next; the counts come from the server,
+  not from the cards on the screen.
+- **One tap** opens the video: its one decision for its state (§11.1), and four doors: التركيبة (the recipe, beat by beat, with «ليش
+  هاللقطة؟») · وين الفيديو (the Drive link, the id in Meta, the ads that carry it) · الأرقام (each with its source) · السجل.
+- **One decision a screen.** On a phone a screen never carries two main buttons. A video that waits for nothing shows no button.
+
+Pictures: `prototype/screenshots/machine-390-05-bank.jpg`, `machine-390-06-bank-stopped.jpg`, `machine-390-07-video-won.jpg`,
+`machine-390-10-where-the-video-is.jpg`.
+
+**The summary of the bank is not written by anybody.** Per product and market: ready, of the target; in ads; stopped; and how
+many more the libraries can still give (§8.2). It is counted when it is asked for. The daily tab and the daily message that carry
+it today are not needed (`11-from-to-ar.md`).
+
+## 14. Every result is a short card
+
+Ahmad's verdict on today's Sheets and Telegram results, 11/12: «مش منظمة وعشوائية وكلام كثير». His rule, for the board of `09`
+and for the scene alike: every result is a short card.
+
+### 14.1 The six rules
+
+1. **One number that matters.** One, with its source; «—» when it is not known yet. Which number is fixed per kind of card and
+   state (the table below), not chosen by whoever writes the card.
+2. **One state.** One word from a closed list, computed.
+3. **The decision button.** One at most. A card that waits for no decision has no button.
+4. **The details are hidden until asked for.** Behind doors, one tap away. The history is behind «السجل».
+5. **No paragraphs.** A card's face is a title and one line. Its fields are typed data with a length limit, so a long text has
+   nowhere to go. The brain's "why" is behind a door, and it has a limit too.
+6. **One card per thing, and one shape for every source.** A card's key is the thing itself (this video, this product in this
+   market, this path, this ask). A second source that says something about the same thing updates that card; it cannot make
+   another. Whatever wrote it (the machine, an agent, a person, the media buyer's door), a kind of card has one shape.
+
+| Card | State | Its one number | Its one decision |
+|---|---|---|---|
+| A video | جاهز | days in the bank | «اطلب تيست» |
+| | ناطر جوابك | days in the bank | «اسحب الطلب» (the answer itself is given in «بانتظارك») |
+| | بإعلان · موقوف | confirmed orders, from the OMS | — |
+| | مظلوم | the share it took of its ad set's spend | — (decision 61) |
+| | رابح | confirmed orders | «ثبّته ذهبي», only if decision 41 gives people that word |
+| | ذهبي | confirmed orders | «كرّر النمط بقطع جديدة» |
+| A product | — | the bank, of its target | the one thing it is short of, when there is one: «اطلب لقطات» |
+| A library | — | how many more videos it can still give | «اطلب أكتر», when it is the bottleneck |
+| A piece | جاهزة · مرتاحة · مسحوبة | uses left | «اسحبها» or «رجّعها» |
+| An ask | مفتوح · انجاب | how many are missing | — for Ahmad; whoever feeds the library answers it |
+
+Which number stands on each card is a setting, and the table is the proposal (decision 62).
+
+### 14.2 How the rules are kept, not promised
+
+- A card is a row with fixed fields: kind, key, the number (value, unit, source), the state, at most one action, and the doors.
+  The key is unique in the database, so a second card for the same thing is refused there, not by anybody's care.
+- Text fields have a length limit in the schema, the way the media buyer's own rows already do (`text(60)`,
+  `src/core/push-rows.ts:295`). There is no free-text field on the face of a card.
+- A source does not send a card; it sends facts about a thing, and the code places them on that thing's card.
+- A check in the build counts the main buttons on every screen and fails on two. The mock-up's check script already asserts it
+  for the screens it opens: a ready video, a waiting one, a winner, a golden one and a stopped one each show exactly the one
+  decision of the table, or none (§20).
+
+### 14.3 Before and after
+
+The shapes below are the real ones: the columns are those of the bank tab as Ahmad's file of 11/12 lists them, and the message
+carries what the daily bank task is told to write. **Every value is invented**, because this repository is public and holds no
+real name, link or id. This session cannot read the Telegram group, so the layout of the message is an illustration of its
+content, not a copy.
+
+**Before · one video is one row of fifteen columns.** A phone shows about three of them at a time.
+
+| المنتج | اسم ميتا | JOB | الحالة | المجموعة | عدد مرات السحب | مسار الملف | معرّف فيديو ميتا | معرّف الدرايف | md5 | تاريخ الرفع | حالة الرفع | ملاحظة الاستخدام | تصنيف السياسة | مكرر من |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| وسادة رقبة | NeckRest_V032 | JOB-07 | جاهز | — | 0 | (مسار طويل) | (رقم طويل) | (معرّف طويل) | (بصمة) | 02/12 | مرفوع | — | أخضر | — |
+
+The cell «الحالة» says «جاهز» until a person changes it. That night the video was already in two ads.
+
+**After · the same video is one card.**
+
+```
+┌────────────────────────────────────┐
+│ [صورة]  فيديو 32          ( بإعلان ) │
+│         طلبات مؤكدة: 14 · من الطلبات │
+└────────────────────────────────────┘
+   لمسة وحدة: التركيبة · وين الفيديو · الأرقام · السجل
+```
+
+| Column of the tab | Where it went |
+|---|---|
+| المنتج | the cluster the card sits in |
+| اسم ميتا · JOB · معرّف فيديو ميتا · معرّف الدرايف · مسار الملف | on the record, behind «وين الفيديو»; the path is one button, «افتحه عالدرايف» |
+| الحالة | the chip, computed from Meta's ads (§13.4) |
+| المجموعة · عدد مرات السحب · ملاحظة الاستخدام | computed: the ads that carry it, read through the door, behind «وين الفيديو» |
+| تاريخ الرفع · حالة الرفع | events in «السجل» |
+| تصنيف السياسة | the results of the exit checks, behind «السجل»; a video that fails them never gets a number |
+| md5 · مكرر من | kept by the locks. A repeat is refused at the door, so it never becomes a row |
+
+**Before · the bank's daily message.** One line per running product in each country, every day, whether anything changed or not:
+
+```
+بنك المقاطع · 10/12
+سوريا
+وسادة رقبة: 12 من 50 · من V021 لـ V032 · بالإعلانات 9 · الفرق عن مبارح −3
+سيروم للشعر: 5 من 50 · من V008 لـ V012 · بالإعلانات 4 · الفرق −1 · بدّه مقاطع
+مصباح قراءة: 31 من 50 · من V040 لـ V070 · بالإعلانات 6 · الفرق +2
+(وكمان تلات منتجات)
+الأردن
+(منتجين)
+منتجات التيست: (سطر مجمّع)
+```
+
+**After.** The same facts are the one number on each product's card, counted when the card is opened. Telegram is the bell: one
+line and one link, and only when a product reaches its floor. A day on which nothing needs anybody sends nothing.
+
+```
+سيروم للشعر: البنك نزل لـ 5 · افتح البطاقة
+```
+
+The same pair for a research result (a long report against a «نجرّبه؟» card) and for the problems topic is in
+`09-results-board.md` §15 and §16. All four pairs are drawn in `prototype/before-after.html` (§20.4); the two of this section are
+`prototype/screenshots/before-after-390-01-video.jpg` and `before-after-390-02-bank.jpg`.
+
+## 15. The tools compared, with costs
 
 **How to read the prices.** They are the vendors' own list prices as found on 10/12/2026. This session could open GitHub pages
 directly and nothing else, so each line carries one of two marks: **[D]** the page was read directly; **[S]** the vendor's page as
@@ -1003,7 +1258,7 @@ quoted by a search tool, not opened directly. An **[S]** price must be opened an
 arithmetic done here from the stated unit price. None of these is Ahmad's own number: they are public price lists, and what to
 spend on tools is his decision (decision 44).
 
-### 13.1 The montage engine
+### 15.1 The montage engine
 
 | Option | What it is | Price as stated | What stands in the way | Source |
 |---|---|---|---|---|
@@ -1032,7 +1287,7 @@ ffmpeg composition: ten ads came out of it. So the design is:
 - Remotion inside OpenMontage is the one route with a licence fee, and only if the organisation counts more than three people.
   That is a cost question for Ahmad (decision 44), not a technical one.
 
-### 13.2 The voice
+### 15.2 The voice
 
 A 30-second script is about 60–70 words, about 400 characters.
 
@@ -1054,7 +1309,7 @@ the word timings from WhisperX on the server. Before a second engine is added, a
 on the approved engine, on the Syrian Azure voices and on ElevenLabs; the team marks pronunciation and selling energy without
 knowing which is which. Nobody could tell from documents whether any of them sounds Levantine and lively: that needs ears.
 
-### 13.3 Hearing and seeing the references
+### 15.3 Hearing and seeing the references
 
 | Job | Option | What it gives | Price as stated | Source |
 |---|---|---|---|---|
@@ -1076,7 +1331,7 @@ knowing which is which. Nobody could tell from documents whether any of them sou
 No vendor publishes its accuracy on Syrian speech. A small test set (twenty reference clips with the text typed by a person)
 decides between them in step M3.
 
-### 13.4 Making a missing shot
+### 15.4 Making a missing shot
 
 | Option | What it is | Price as stated | What stands in the way | Source |
 |---|---|---|---|---|
@@ -1090,7 +1345,7 @@ the product. Through the API a four-second patch costs ≈ 0.28 dollars. The mac
 real clip, and the month's total stays under the tools budget Ahmad set (decision 44). Animation by people in the Flow app stays
 as it is until Ahmad says otherwise.
 
-### 13.5 Google Drive
+### 15.5 Google Drive
 
 - **A file's id never changes**, even when the file is renamed or moved [S]. So a piece stores the Drive *id*, and its link is
   built from it: renaming a folder breaks nothing.
@@ -1103,7 +1358,7 @@ as it is until Ahmad says otherwise.
   account could do the reading: it can read folders shared with it, but it cannot be where finished videos are written.
 - From 1/4/2027 Google bills very heavy use of the Drive API; at this machine's size the free tier is far from reached [S].
 
-### 13.6 What one video and one library cost in tools
+### 15.6 What one video and one library cost in tools
 
 ≈, from the unit prices above, with the voice Ahmad approved, the analysis on Gemini and the render on our own server:
 
@@ -1116,7 +1371,7 @@ as it is until Ahmad says otherwise.
 
 These are tool costs. They are not ad spend, and they are small next to it; they still pass under one monthly cap that Ahmad sets.
 
-### 13.7 Where the reference videos come from, and whose they are
+### 15.7 Where the reference videos come from, and whose they are
 
 This part is not about price.
 
@@ -1133,9 +1388,9 @@ So using somebody else's clip as a reference to *study* is one thing, and puttin
 real risk to the ad account. This study does not give legal advice and does not decide it. What the machine does is make the risk
 visible and controllable: every piece records where it came from and **whose it is** (ours · permitted · bought · generated ·
 somebody else's, no permission), every product has a rule on which kinds may go into an ad, and a reported clip can be pulled
-from every video that used it with one action (§14). Which kinds may be used is decision 43.
+from every video that used it with one action (§16). Which kinds may be used is decision 43.
 
-### 13.8 Meta's rules that the script and the picture must pass
+### 15.8 Meta's rules that the script and the picture must pass
 
 [S], from Meta's advertising standards as found on 10/12/2026:
 
@@ -1153,7 +1408,7 @@ from every video that used it with one action (§14). Which kinds may be used is
 These become the **policy sheet** of a product (§7.4): lines the script check and the picture check run against, per product,
 editable by Ahmad. They do not replace his judgement at launch: they catch the obvious before a video reaches him.
 
-## 14. When something goes wrong
+## 16. When something goes wrong
 
 A machine that runs alone must fail in the open. For each case: how the machine notices, what it does by itself, and who is
 told. Nothing in this table needs a person to be watching at the moment it happens.
@@ -1173,7 +1428,7 @@ told. Nothing in this table needs a person to be watching at the moment it happe
 | **A generated shot has a flaw** (strange hands, melting things, letters that mean nothing) | an automatic flaw check, and a person's sample of generated shots | made again once; a second failure changes the idea (ن16), it does not ask a third time | nobody |
 | **A render hangs or dies** | its time limit, or its sign of life stops | run again once; then the path is shelved with the log | the line's health line on the screen |
 | **Drive does not take the file** (the connection, the day's limit, the consent ran out) | the upload is not confirmed | the file waits in a queue and is tried again; no number is given before the confirmation. A lost consent stops every upload and says so | Ahmad, if it is the consent: only he can give it again |
-| **The tools budget or a day's cap is reached** | the counter of §13.6 | the paid steps stop; reading, planning and rendering on the server go on | Ahmad, once, with what was spent on what |
+| **The tools budget or a day's cap is reached** | the counter of §15.6 | the paid steps stop; reading, planning and rendering on the server go on | Ahmad, once, with what was spent on what |
 | **A model answers outside the lists** | the answer's fixed shape | refused and asked again; a new word goes to the "new words" list | nobody |
 | **A vendor changes a price, a model or its terms** | a call fails, or a person reads the news | the engine is a row of the settings, so another is chosen there; pieces read by an older reader keep their old sheet until read again | Ahmad, if it changes a cost |
 | **The numbers are late or the door is down** | the sync gets no answer or an old one | the verdict stays "not yet". Nothing turns golden and nothing is retired on old numbers | the line's health line |
@@ -1186,40 +1441,44 @@ told. Nothing in this table needs a person to be watching at the moment it happe
 Two things the machine never does when something fails: it never sends a video out quietly without its checks, and it never
 tries the same failed thing a third time.
 
-## 15. The screens
+## 17. The screens
 
 Ahmad's word of 10/12: the brain is the map and the identity; the work uses whatever is clearest and fastest. And of 11/12:
-«بدناش عجقة بأي مكان». So the scene has one map and six plain work surfaces, each opened from the map, each a list or a card.
+«بدناش عجقة بأي مكان», and on a phone one clear decision a screen. So the scene has one map and a handful of plain work
+surfaces, each opened from the map, each a short list of cards. No surface is a table.
 
 | Surface | Opens from | What is on it | What he can do there |
 |---|---|---|---|
-| **The map** | the scene's address | the brain: a cluster per product, a lobe per library, a moving current for each path being made, thin lines for the videos in the bank, gold for the golden ones | turn, enter, tap a thing to open its surface |
-| **الخط** (the line) | a strip under the map, always there | six stations (تغذية · فهم · تجميع · تصنيع · خروج · تعلّم), a count at each, and the one that is stuck, in amber | tap a station to see what stands in it |
-| **المنتج** | a cluster | the bank against its target; the three counts of §8.1; the bottleneck by name; open asks; the day's videos | the product's actions (§11) |
-| **المكتبة** | a lobe | its pieces as rows: number, name, a still, state, how many uses are left, its worth with its source | filter, search by number or by meaning, a piece's actions |
-| **القطعة** | a row or a neuron | its five facts (§5.2), its sheet of meaning, the paths that used it and how they did | correct, retire, open in Drive |
-| **المسار** | a current, or a row | its recipe in numbers (هوك 12 ← لقطة 3 ← لقطة 4 ← نهاية 7), each beat with its still and «ليش هاللقطة؟», the result of every exit check, the video, and, once it runs, its numbers with their sources | a path's actions |
+| **The map** | the scene's address | the brain: a cluster per product, a lobe per library, a moving current for each path being made, thin lines for the videos in the bank, gold for the golden ones. In the heart of a cluster: «البنك 12 من 50» | turn, enter a product, tap a thing to open its surface |
+| **مين بيملك شو** | a strip on the map, always there | the one arrow of §13.1: درايف (الملف) · المشهد (السجل والاحتمالات) · الميديا باير (الرابط والنتيجة), and an example of what the two sites say to each other | read |
+| **الخط** (the line) | a strip under the map, always there | six stations (تغذية · فهم · تجميع · تصنيع · خروج · تعلّم), a count at each, and the one that is stuck, in orange | tap a station to see what stands in it and why |
+| **اليوم** | one line of words under the strip | what was made today, what waits for him, what is stuck | tap to open the three as short lists |
+| **المنتج** | a cluster, or its heart | one line about the product now, and five doors: البنك · الاحتمالات · المسارات · المكتبات · السجل | the one thing the product is short of, when there is one |
+| **البنك** | the product's first door | the arrow strip, one filter (الكل · جاهز · بإعلان · موقوف) with counts, and a card per video: a still, its number, one number, one state (§13.5) | open a video |
+| **الفيديو / المسار** | a card, a current or a row | its state, its one number with its source, its **one decision** (§14.1), and doors: التركيبة · وين الفيديو · الأرقام · النمط | the decision; the doors |
+| **التركيبة** | a door of the path | the recipe in numbers (هوك 12 ← لقطة 3 ← لقطة 4 ← نهاية 7), each beat with its still and «ليش هاللقطة؟» | read why; ask the lock whether a change would repeat an existing path |
+| **الاحتمالات** | a door of the product | the three counts of §8.1, and the piece that runs out first | ask for exactly that piece |
+| **المكتبة** | a lobe, or a door of the product | its pieces as cards: number, name, a still, state, uses left | filter, search by number or by meaning, open a piece |
+| **القطعة** | a card or a neuron | its five facts (§5.2), its sheet of meaning, the paths that used it and how they did | correct, retire, open in Drive |
 | **بدها حدا** | a badge on the strip | the `maybe` room, the sample to look at, the asks waiting for a person, the new words | answer; each is one tap |
 
-**What he sees first, on the phone.** The map, the strip, and one line of words under them: what was made today, what waits for
-him, what is stuck. Everything else is one tap away. A surface shows what is needed now; its history is behind «السجل», where
-every event of that thing is listed with who and when. Nothing is deleted from the record, and nothing of it is shown until it
-is asked for.
+**What he sees first, on the phone.** The map, the two strips, and the line «اليوم». Everything else is one tap away. A surface
+shows what is needed now; its history is behind «السجل», where every event of that thing is listed with who and when. Nothing is
+deleted from the record, and nothing of it is shown until it is asked for.
 
 **What these surfaces replace.** Today the same facts are rows in five tabs and one Telegram topic: the bank of videos, the
 test links, the production follow-up, the shots list, the bank's daily summary, and the topic that counts each product's
-videos. `11-from-to-ar.md` lists each of them and where it went.
+videos. `11-from-to-ar.md` lists each of them and where it went. §14.3 shows one of them before and after.
 
-**The summary of the bank is computed.** Per product: in the bank, of its target; from which number to which; in ads; the
-change since yesterday. "In the bank" is the scene's own count of finished videos. "In ads" is counted from Meta's own ads by
-the media buyer, which already keeps the video's id at upload (`prisma/schema.prisma:678`) and reads the ads; it is not a state
-somebody sets. On the night of 11/12 a hand-kept sheet said "ready" on sixty videos that were already used: this is the fix.
+**The summary of the bank is computed** (§13.5), and so is every state on a video's card (§13.4). On the night of 11/12 a
+hand-kept register said «جاهز» on sixty videos that were already used: this is the fix.
 
 The work surfaces follow the media buyer's own interface rules where the two meet (the kit's sizes and heights, red for danger
-only, gold for one meaning only, every number with its source, «—» for a missing one), so that a person moving between the two
-sites reads one language. On the map gold means a golden path and nothing else.
+only, every number with its source, «—» for a missing one), so that a person moving between the two sites reads one language.
+One difference is on purpose: in the media buyer gold is the signal colour (the chip «بدها قرارك» is gold); in the scene gold
+means a golden path and nothing else, and "needs somebody" is orange.
 
-## 16. Everything is a setting
+## 18. Everything is a setting
 
 Rule 11 of §2. A value is a row with a name, a unit, who may change it, and its earlier versions; changing one needs no
 deploy (step 4 of `05`). A value seeded from the YUVA files says so beside it: «من يوفا، لسا ما انثبت لغيره».
@@ -1236,23 +1495,26 @@ deploy (step 4 of `05`). A value seeded from the YUVA files says so beside it: �
 | The look | per look: captions (style, words a line, colour taken from the product), motion, transitions, the mark of the product's entrance, sounds, the loudness target and the ratio of music to voice |
 | Exit checks | the limit of every check of §9.3; the share a person sees |
 | «المجمّع» | κ; the weights of the slots and the genes; the two powers; the width of the search; the share for the untried; the likeness penalty; the largest share one shape, angle or voice may take of a batch; the size of a batch |
-| The bank | the target, the floor and the count for a test product (decision 2 in `06`); the ceiling per product |
+| The bank | per product and market: the target, the floor and the count for a test product (decision 2 in `06`); the ceiling; how long a handed video is held for an ask before it is ready again (decision 63); whether a «مظلوم» video's second chance goes out by itself (decision 61) |
+| The border | which of the four exchanges of §13.3 are switched on; how often the state and the numbers are read back; what the scene shows when the media buyer does not answer (the last state, with its hour) |
+| Cards | the one number of each kind of card and state (decision 62); the longest title and the longest line of a card; the words of the filter; which Telegram bells exist (one line and a link, §14.3) and to whom |
 | Learning | the weight of watching numbers and how fast it fades; the floor at which a piece or a gene value rests; children per golden path; the weight of a head start for a sibling product |
 | Caps and budget | renders a day; voice takes a day; generated shots a day and per video; the month's tools budget; the time limit of a render |
 | People | who may press which action; who answers which ask; who sees the sample |
 | The screen | motion on or off (and it follows the phone's "less motion" setting); what the strip shows; how many rows a list opens with |
 
-The waiting days, the minimum sample and what "won" means are not in this table: they are the media buyer's, and the scene
-reads them through the door.
+The waiting days, the minimum sample, what "won" means and the share that makes a video «مظلوم» are not in this table: they are
+the media buyer's campaign rules, and the scene reads their results through the door.
 
-## 17. Build plan
+## 19. Build plan
 
 For a Sonnet session, one step a pull request, in the scene's own repository. These steps are the working-out of steps 12–27 of
 `05-build-plan.md`: where a step here replaces one there, the last column says which. Steps 1–11 of `05` (the skeleton, the
-settings, the first three locks, the agents' door) come first and are unchanged, except step 9's Drive permission (§13.5).
+settings, the first three locks, the agents' door) come first and are unchanged, except step 9's Drive permission (§15.5).
 
-Every migration is in the scene's own database. **No step changes the media buyer's database**, and the two steps that touch its
-code are marked **MB**. Each step is finished only when its "done when" was shown.
+Every migration is in the scene's own database, with one exception that is named where it stands (M26: one added column in the
+media buyer). The steps that touch the media buyer's code are marked **MB**; each is a pull request in the media buyer's own
+repository, under its own rules and its own review. Each step is finished only when its "done when" was shown.
 
 | # | Step | Done when | Files (scene repo) | Migration | Way back | Replaces in `05` |
 |---|---|---|---|---|---|---|
@@ -1271,18 +1533,181 @@ code are marked **MB**. Each step is finished only when its "done when" was show
 | M12 | **«المجمّع», part one:** the three counts, lock 4 at its three depths, the bottleneck, the asks | the worked example of §8.2 gives its three numbers (test); a second reservation of one recipe is refused by the database | `core/assembler-count`; schema | yes, additive | — | 19 |
 | M13 | **«المجمّع», part two:** worth, draws, the batch | a piece with little spend ranks near its group; a batch never holds two paths closer than the lock; the untried share is met (tests on fixed examples) | `core/assembler-rank` | yes, additive | the planner can fall back to "spread evenly" (step 19 of `05`) by a setting | 19, 25 |
 | M14 | **One path, end to end,** on the pilot product (decision 50): plan, script, voice, clips, render, checks | ten videos pass the exit checks and a person's eye; the cost of each is written from the real bills | the line's runner | no | stop the runner | 21 |
-| M15 | **Out.** Drive as the owner's account, the bank's number, and the test request to «بانتظارك» | a file is uploaded, confirmed and numbered; a request appears in the media buyer and its answer comes back; a "no" launches nothing | a worker; the door's client | no | uploads stop; videos wait | 21, 29 |
+| M15 | **Out.** Drive as the owner's account, the video's record (its number, name, Drive id and path: the bank), and the test request to «بانتظارك» | a file is uploaded, confirmed and numbered; the scene holds no copy of it (test: the worker's folder is empty after the confirmation); a request appears in the media buyer and its answer comes back; a "no" launches nothing | a worker; the door's client | no | uploads stop; videos wait | 21, 29 |
 | M16 | **MB · the numbers back.** The door "Creative performance v1" also gives impressions, complete views and the four quarter marks (§8.8); the sync; the verdict read, not computed | the door's numbers equal the media buyer's page for the same ads and days; under the sample the verdict is "not yet" (test) | media buyer: the door's builder and contract; scene: the sync | **no** in the media buyer (it reads tables it has) | the door is read-only: remove the three fields | 22–24 |
 | M17 | **Watching numbers:** stopping power and where people leave | they order only untried hooks, and a test proves they cannot make a path golden | `core/watching` | no | the weight is a setting: zero | — |
 | M18 | **Golden.** The mark, the pattern row, the note, the children | a golden path's children differ from it by the lock's count (test); the same recipe again is refused and names the parent | `core/golden`; schema | yes, additive | the mark is removed by its action | 26 |
 | M19 | **MB · the two other reuses:** three hooks once for a tired winner (the request arrives from the media buyer's job); a head start for a sibling product | a second request for hooks on the same video is refused (test); a head start fades as the sibling's own numbers grow (test) | scene: `core/reuse`; media buyer: the job's call, as step 32 of `05` | no | the switch of step 32 | 26, 32 |
 | M20 | **The action layer.** Every action an event with its guard and its way back; who may press what; the brain's tools with the same guards | each action of §11.1 has a test of its guard; an action through a tool and the same through the screen leave the same event | `server/actions`; the tools | yes, additive (events) | an action is a row of the setting: switch it off | — |
-| M21 | **The work surfaces** of §15, phone first | on a phone 390 wide every surface opens from the map in one tap, with no sideways scroll; nothing a finger presses is under the kit's smallest height | the screens | no | — | 18, in part |
+| M21 | **The work surfaces** of §17, phone first, and the card's shape of §14.2 | on a phone 390 wide every surface opens from the map in one tap, with no sideways scroll; nothing a finger presses is under the kit's smallest height; no surface is a table; a check counts the main buttons of every screen and fails on two; a second card for the same thing is refused by the database (test) | the screens | no | — | 18, in part |
 | M22 | **The currents on the map, and the workshop lane.** A path being made moves; a golden one is gold; motion stops under "less motion". A new look made with OpenMontage is admitted to the factory by a person | the map shows a real path from its hook to its ending; one look made in the workshop renders in the factory from a sheet | the map; `core/look` | rows only | the look is a row: retire it | 26, 27 |
+| M23 | **MB · the state comes back, computed.** A pure function in the media buyer's `src/core` gives every handed video its state (جاهز · بإعلان · موقوف) and the «مظلوم» mark, from the ads' own status and the daily rows it already keeps; the share is a row of the campaign rules. The door "Creative performance v1" returns it. No call to Meta is added | fixed examples: an ad that is on, an ad created and not run yet, all ads off, a video stopped under the share, the same video after its second run (tests); the scene's card changes with no hand touching it | media buyer: `src/core` (a new pure file), the door's builder and contract; scene: the sync, the card | **no** in the media buyer | the door stops sending the field; the card then shows «—» for the state, never an old word | 22–24, with M16 |
+| M24 | **MB · the file stays on Drive.** The upload reads the file from Drive at the moment it is needed, into a temporary file that is removed when Meta confirms; the intake stops keeping its working copy (`src/jobs/creative-intake.ts:99-100`). The copies already on the disk are not deleted by this step: that is Ahmad's word | an upload succeeds with an empty videos folder (test with fakes); the stills are still served; a failed upload leaves no file behind (test) | media buyer: `src/jobs/creative-upload.ts`, `src/jobs/creative-intake.ts`, `src/adapters/drive.ts` | no | a switch keeps the copy as today | — |
+| M25 | **The bank's door: "ready videos for this product in this market".** The ask carries the product, the market and a count; the answer follows the assembler's order; what is handed is held; a hold that leads to no ad is released; a «مظلوم» video is offered once more, and only once. **MB:** the media buyer's builder asks this door where it reads its own bank today | two asks at the same moment never receive the same video (test); a released hold reads «جاهز» again (test); an ask for more than there is gets what there is and the count that is missing; a third offer of a «مظلوم» video is refused by the code (test) | scene: the door, `core/bank-ask`; media buyer: as steps 30 and 31 of `05` | yes, additive (holds), in the scene | the switch of step 30 of `05`: the media buyer reads its old count | 29–31 |
+| M26 | **MB · the stronger tie.** An ad is tied to its video by the video's id on the ad itself, not only by its name. **First** the field that carries it is confirmed in Meta's documentation for the API version in use; this document names none | an ad whose name follows no rule is still tied to its video (test on recorded answers); an ad that cannot be tied is listed, never guessed | media buyer: the sync, `linkAds` (`src/core/video-board.ts:197`) | **yes, in the media buyer:** one added column on the ad | the name-based tie stays as the fallback | — |
 
 **In what order.** M0–M2 first. Then two lines that can be built side by side: reading (M3–M7) and making (M8–M11). They meet in
-M12–M14. Everything after M14 needs real videos in real ads, so it also needs decisions 47 and 50.
+M12–M14. Everything after M14 needs real videos in real ads, so it also needs decisions 47 and 50. M23 and M25 come with M16,
+because they are the same door. M24 stands alone and can be built at any time. M26 is last, and only if untied ads turn out to be
+many.
 
 **What Ahmad sees, and when.** After M5: his libraries, read and numbered, searchable by meaning. After M9: one video rendered
 from a sheet. After M14: ten videos the machine made alone for one product, in his Drive. After M16: their numbers on their
-paths. After M18: the first gold current.
+paths. After M18: the first gold current. After M23: every video's card says where the video really is, from Meta's own ads.
+After M25: the media buyer has no bank of its own.
+
+## 20. The mock-ups, and what was checked on them
+
+### 20.1 `prototype/machine.html`
+
+One file of about 284 KB that works offline: its own content rule forbids every outside request, its fonts are inside it, and it
+saves nothing on the device. Arabic, right to left. **All of its data is invented:** three invented products, no person's name,
+no contact, no amount, no real link. No button in it does anything real.
+
+What it shows:
+
+- **The map:** the products as clusters; inside a product its libraries as lobes and its paths as currents; the heart «البنك 31
+  من 50»; the strip «مين بيملك شو» (§13.1); the line of six stations with the one that is stuck; the line «اليوم».
+- **The bank as cards** (§13.5): the arrow strip, the filter with its counts, one card per video with one number and one state.
+- **One video, from "won" to golden:** the recipe with «ليش هاللقطة؟»; the lock refusing a change that would repeat an existing
+  path, and naming it; «وين الفيديو»; the numbers with their sources; the pattern; the children planned with new pieces.
+- **The rest of the work:** the three counts and the bottleneck; a library; a piece (its five facts, «اسحبها» with a reason,
+  «رجّعها»); an ask; a station; the record.
+- **The show:** about half a minute, from the count of what is possible to a path turning golden, in twelve short lines.
+- **What happens outside the scene** (Ahmad's answer in «بانتظارك», the first numbers, the verdict) is pressed by hand in a box
+  marked «للتجربة بالنموذج بس», so nobody takes it for a button of the real thing.
+- **Motion** has a button, and it follows the device's own "less motion" setting.
+
+### 20.2 What its check script asserted
+
+367 assertions, all passing: 181 at 390 wide (a phone) and 186 at 1280 wide. The script was run on the built file and again on
+the copy in this repository.
+
+| Group | What it walks through |
+|---|---|
+| A | the map, a product, the bank, one video from "won" to golden |
+| B | a ready video to a test request and through its numbers; a planned path moved up; no two paths share a recipe |
+| C | the libraries, a piece, the asks, the day, a station, who owns what, the record |
+| D | the show from start to gold, and stopping it |
+| E | motion: the button, and the device's own setting |
+| F | the keyboard: every screen can be left with Escape, and the keyboard returns to where it was |
+
+And on every screen it opens: everything pressable is at least 44 by 44 and has a name; no Latin word outside an identifier; no
+long number, handle, link or amount; no sideways scroll; gold only on golden things and red only on danger; no console error; no
+outside request.
+
+It found one real fault, now fixed: under "less motion" the first frame was drawn before the layout existed, and the labels
+never appeared.
+
+### 20.3 Its pictures and videos
+
+In `prototype/screenshots/`, 29 pictures.
+
+| On a phone (390 wide) | |
+|---|---|
+| `machine-390-01-products.jpg` · `-02-who-owns-what.jpg` · `-03-product-map.jpg` · `-04-product-card.jpg` | the map, the border, one product, its card |
+| `machine-390-05-bank.jpg` · `-06-bank-stopped.jpg` | the bank as cards, and filtered |
+| `machine-390-07-video-won.jpg` · `-08-recipe-why.jpg` · `-09-lock-refuses.jpg` · `-10-where-the-video-is.jpg` · `-11-numbers.jpg` | one video: its decision, its recipe, the lock, where it is, its numbers |
+| `machine-390-12-golden.jpg` · `-13-pattern.jpg` · `-14-map-after-gold.jpg` | the golden path, its pattern, the map after it |
+| `machine-390-15-possibilities.jpg` · `-16-library.jpg` · `-17-piece.jpg` · `-18-today.jpg` · `-19-station.jpg` | the counts, a library, a piece, the day, a station |
+| `machine-390-20-show-making.jpg` · `-21-show-golden.jpg` | two moments of the show |
+
+Wide (1280): `machine-1280-01-products.jpg` · `-02-bank.jpg` · `-03-video-won.jpg` · `-04-golden-and-children.jpg` ·
+`-05-recipe.jpg` · `-06-where-the-video-is.jpg` · `-07-today.jpg` · `-08-show-golden.jpg`.
+
+Two screen videos of under a minute each, in `prototype/video/`: `machine-390.mp4` and `machine-1280.mp4`. Each plays the show
+from the count to a golden path, then opens the bank, one video, «وين الفيديو» and the recipe with «ليش هاللقطة؟».
+
+### 20.4 `prototype/before-after.html`
+
+One file, offline, with no script at all. Four pairs, each the same information twice: as it arrives today, and as a short card
+(§14): a video of the bank; the bank's daily summary; a product idea (the «نجرّبه؟» card of `09`); a problem. The values are
+invented; the shapes of the "before" are the real ones (§14.3). It shows one amount, an invented supplier's price, because
+Ahmad asked for that fact on the «نجرّبه؟» card.
+
+Its check asserted 36 things, 18 at each of the two sizes, all passing: every card shows exactly one number and exactly one
+state; no card has two main buttons; the details are closed until asked for and open with one tap; the face of a card is 140
+characters at most; four text sizes only; everything pressable is at least 44 by 44; no Latin word outside an identifier; no
+link and no long number; the page does not scroll sideways, while the sheet row of the "before" does, which is its point; no
+console error and no outside request.
+
+Ten pictures: `prototype/screenshots/before-after-390-01-video.jpg` · `-02-bank.jpg` · `-03-hunting.jpg` · `-04-problem.jpg` ·
+`-05-details-open.jpg`, and the same five at 1280.
+
+### 20.5 What the mock-ups are not
+
+- **Nothing is built.** There is no server, no database and no door behind them. Every number and every state is typed in the
+  file; in the design both are computed.
+- **The lists are short.** The largest bank in the mock-up holds 54 videos; a real one holds hundreds. How a real list behaves on
+  a cheap phone is the "done when" of step M21, not something these pages show.
+- **Not everything designed is drawn.** «بدها حدا», the search by meaning and the settings screens are in §17 and §18 only.
+- **Not tried on a real phone, and not with a screen reader.** Both pages were run in a headless browser at the two sizes.
+- **The board's own mock-up was not redrawn.** `prototype/results-board.html` and its pictures are of 10/12, before the
+  short-card rule: its cards still show three facts on their face. `before-after.html` shows the new face.
+
+## 21. What only Ahmad can decide
+
+Each is written out in Arabic with its options in `06-decisions-for-ahmad.md`. This document fixes none of them: where a value
+appears here, it is a setting with a first value, and the first value is marked as a proposal.
+
+| # | The question | Where it arises here |
+|---|---|---|
+| 2 | the bank's target and floor, per product and market | §8.7, §13.2, §18 |
+| 3 · 4 | the size of a batch, the waiting days, and when a video "won" (the media buyer's rules) | §10.1 |
+| 39 | how tight the duplicate lock is | §8.2 |
+| 40 | how many videos a person looks at before they go out | §6.6, §9.3, §12 |
+| 41 | who says that a path is golden: the numbers alone, or the numbers and Ahmad | §10.1, §11.1 |
+| 42 | the cap on generated shots | §6.5, §9.3, ن13 |
+| 43 | other people's footage inside an ad | §5.5, §12, §15.7 |
+| 44 | what the tools may cost a month | §8.7, §15 |
+| 45 | the listening test before a new voice | §12, §15.2 |
+| 46 | must-hear and never words: general, or per product | §6.3, §7.3 |
+| 47 | the test request: per video, or per batch | §9.1, §19 |
+| 48 | where the reference videos are downloaded | §12 |
+| 49 | the shape of a number, and the hook's number in the ad's name | §5.1 |
+| 50 | the first product the machine works on | §19 |
+| 51 | learning between products | §10.3 |
+| 52 | who may press what inside the scene | §11.1 |
+| 61 | «مظلوم»: the share, and whether the second chance goes out by itself | §11.1, §13.4, §18 |
+| 62 | the one number on each kind of card | §14.1, §18 |
+| 63 | how long a handed video is held, and what a "no" to a test means for it | §13.3, §18 |
+
+His standing decisions are not asked again: the AI chooses the paths and makes the videos alone; spend and launching are his;
+the scene acts; the pattern is taken from YUVA and the template is not; the bank lives in the scene; the file stays on Drive;
+every result is a short card; no Sheets.
+
+## 22. What could not be verified, and the sources
+
+**Not verified.** Each of these is a thing a builder must check before leaning on it.
+
+- **The YUVA write-up as an artifact page** could not be opened from this session. Its English copy inside the attached archive,
+  and the build programs themselves, were read in full; §3 and §4 are drawn from those.
+- **Prices marked [S]** in §15 are a vendor's page as quoted by a search tool. Each must be opened and read before money is
+  committed.
+- **No vendor states its accuracy on Syrian speech.** It is measured in step M3 on a test set, and for the voices in the blind
+  test of decision 45.
+- **OpenMontage running unattended on Ahmad's server** was read from its repository's pages, not run. Step M9 and the workshop
+  lane of M22 are where it is first run.
+- **Google's Flow app** had no documented door for programs when this was written (§15.4). That can change; it is checked again
+  before the first generated shot is ordered by a program.
+- **The Sheets and the Telegram group were not read.** Only Ahmad's description of them of 11/12 was. The "before" examples of
+  §14.3 use invented values, and the layout of the daily message is an illustration of what its task is told to write.
+- **The rule of «مظلوم»** comes from the team's own file. It is in no code of this repository today.
+- **No Meta field is named in this document.** Step M26 names its field only after reading Meta's documentation for the API
+  version in use.
+- **The code facts** (every path and line) were read on `main` at commit `78bcd53`. Lines move; the names of the functions are
+  given so that a moved line can be found again.
+- **The team's cheapest phone** is not known. The assumption is a middle or low Android phone of 2021 with 4 GB of memory.
+- **The mock-ups** were not tried on a real phone or with a screen reader (§20.5).
+
+**Sources.**
+
+- Ahmad's own words, relayed on 10/12 and 11/12; each is quoted where it is used (§1.1, §1.2, §13, §14).
+- The team's file "how we make ad videos": the line as it runs today, its rules against repeats, the bank's target, the rule of
+  «مظلوم», and the lessons Ahmad gave.
+- The YUVA build programs and their English description: the evidence column of §3.
+- Ahmad's two files of 11/12: today's Sheets and Telegram topics, and the list of the 54 tasks. `11-from-to-ar.md` is built on
+  them. No customer's name, phone or address was in what was sent, and the old order tabs were not read.
+- This repository's code at `78bcd53`, cited by path and line.
+- The earlier documents of this study, `01` to `09`.
+- The vendors' own pages, named in the Source column of each table of §15, with the mark [D] or [S].
