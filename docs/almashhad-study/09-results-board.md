@@ -293,6 +293,12 @@ a found thing shows all of them.
 | جولة إعلانات | صفحة التشغيل · ابعته لوكيل |
 | ملخص | صفحة التشغيل · ابعته لوكيل |
 
+*From 11/12 (§15):* the row «فكرة منتج» above is the default of the mock-up of 10/12, and the funnel replaces it. An idea
+reaches the board only as a «نجرّبه؟» request, and its decision is the pair «جرّب» · «لا». What «ابعته للتصميم» did is opened by
+«جرّب» itself; pricing is a step of the hunt, before the card reaches him; «اطلب تيست» is the test that «جرّب» prepares; and
+«مش مناسب» is «لا». «حطّه بقائمة التيست» is no longer shown on an idea: the ideas he said «جرّب» to are his test list, and the
+saved view «صيد المنتجات» shows them. The button stays in the catalog for any other kind he wants it on.
+
 The catalog he picks from has eighteen buttons: the fifteen of this table, and «اطلب تكبير», «اطلب توقيف» and «اطلب تواصل», which
 no kind shows by default. A button is offered only where it can still do something: a thing already on the test list does not
 offer «حطّه بقائمة التيست»; a pause or a raise is offered only on a card that names its campaign or ad set (§7); a thing with
