@@ -9,7 +9,9 @@ which paths to make next.
 > (§8.4 and §8.6 here are replaced by file 13 §2: a written question for every video, a five-rung diagnosis of every loss, a
 > confirm step before multiplying, and learning on attributes rather than on single pieces); (3) storage: nothing stays on the
 > server, every piece is its own file on Drive and the scene keeps the map (file 13 §6.1); (4) Flow also generates product
-> shots from a written description, as a kind of its own, and the voice engines are the two he named (file 13 §6.4). The
+> shots from a written description, as a kind of its own, and the voice is settled in file 13 §4 and §6.4 (evening of 11/12:
+> the free Google AI Studio voice, or an open voice model on his own machine; no ElevenLabs, no Microsoft voice and no
+> spending, so the Azure and ElevenLabs rows of §15.2 here are history). The
 > model that understands and explains is his own local model (file 13 §6.5); every number still comes from code.
 
 Mock-up: `prototype/machine.html` (one file, offline, invented data, Arabic, right-to-left; it is downloaded and opened in a
