@@ -56,7 +56,8 @@ export function readUpdate(update: unknown): Seen | null {
   const messageId = int(m.message_id);
   const date = int(m.date);
   if (messageId === null || date === null) return null;
-  const threadId = int(m.message_thread_id) ?? 0;
+  // a thread id is a topic only in a forum, on a message sent to a topic: in an ordinary group a reply carries one too
+  const threadId = chat.is_forum === true && m.is_topic_message === true ? (int(m.message_thread_id) ?? 0) : 0;
   const created = obj(m.forum_topic_created);
   const edited = obj(m.forum_topic_edited);
   const tn = str(created?.name, 80) ?? str(edited?.name, 80);
@@ -99,7 +100,16 @@ export interface TopicOption {
   /** what the owner calls it: his register's name for this topic, else the name Telegram gave it, else «توبيك <number>» */
   name: string;
   group: string;
+  /** the owner approved the group for the bot (a group nobody approved is not shown to Claude at all) */
+  approved: boolean;
   readOn: boolean;
+}
+
+/** A group the bot has seen, for the owner's page (the bot cannot list its groups: only those it saw an update from). */
+export interface GroupOption {
+  chatId: string;
+  title: string;
+  approved: boolean;
 }
 
 /** The id Claude uses for a topic: `<chat>:<thread>` (thread 0 = the group's general topic). */

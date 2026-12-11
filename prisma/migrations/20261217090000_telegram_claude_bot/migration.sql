@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS "TelegramChat" (
     "kind" TEXT NOT NULL,
     "isForum" BOOLEAN NOT NULL DEFAULT false,
     "botStatus" TEXT,
+    "approved" BOOLEAN NOT NULL DEFAULT false,
     "seenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "TelegramChat_pkey" PRIMARY KEY ("chatId")
 );

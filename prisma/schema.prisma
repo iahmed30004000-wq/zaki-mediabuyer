@@ -1785,6 +1785,8 @@ model TelegramChat {
   isForum   Boolean  @default(false)
   /// member · administrator · left · kicked …
   botStatus String?
+  /// the owner lets the bot work in this group (OFF until he does): only then are its topics listed to Claude, readable or sendable
+  approved  Boolean  @default(false)
   seenAt    DateTime @default(now())
 }
 

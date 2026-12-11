@@ -1,7 +1,7 @@
 import { Panel } from "@/components/mb/section";
 import { ClaudeBotPanel } from "@/components/settings/claude-bot-panel";
 import { isDemo } from "@/core/readiness";
-import { botView, topicOptions } from "@/server/claude-bot";
+import { botView, groupOptions, topicOptions } from "@/server/claude-bot";
 import { currentCaller, requirePage } from "@/server/auth";
 import { can } from "@/core/roles";
 
@@ -14,5 +14,6 @@ export default async function TelegramSettingsPage() {
   const me = (await currentCaller())!;
   if (isDemo(process.env) || me.demo) return <Panel className="text-base text-fg-muted">بوت Claude بيبيّن لما يشتغل الموقع على البيانات الحقيقية (مش التجريبية).</Panel>;
   if (!can(me.role, "owner_only")) return <Panel className="text-base text-fg-muted">هاد القسم للمالك بس.</Panel>;
-  return <ClaudeBotPanel bot={await botView()} topics={await topicOptions()} />;
+  const [bot, topics, groups] = await Promise.all([botView(), topicOptions(), groupOptions()]);
+  return <ClaudeBotPanel bot={bot} topics={topics} groups={groups} />;
 }

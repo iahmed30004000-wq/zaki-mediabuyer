@@ -80,10 +80,11 @@ export async function checkAuthRequest(p: Record<string, string | string[] | und
   if (!client.redirectUris.includes(redirectUri)) return { ok: false, why: "عنوان الرجوع مش من اللي سجّله التطبيق" };
   if (one("code_challenge_method") !== "S256" || !isChallenge(one("code_challenge"))) return { ok: false, why: "بدنا PKCE بطريقة S256" };
   const resource = one("resource");
-  if (resource && resource.replace(/\/+$/, "") !== `${(process.env.APP_URL ?? "").replace(/\/+$/, "")}/mcp` && process.env.APP_URL) return { ok: false, why: "المورد (resource) مش /mcp تبع هالموقع" };
+  const appBase = (process.env.APP_URL ?? "").replace(/\/+$/, "");
+  if (resource && process.env.APP_URL && ![`${appBase}/mcp`, `${appBase}/mcp/telegram`].includes(resource.replace(/\/+$/, ""))) return { ok: false, why: "المورد (resource) مش /mcp ولا /mcp/telegram تبع هالموقع" };
   return {
     ok: true,
-    req: { clientDbId: client.id, clientId: client.clientId, clientName: client.name, redirectUri, redirectHost: new URL(redirectUri).host, challenge: one("code_challenge"), scopes: parseScopes(one("scope")), state: one("state") || null },
+    req: { clientDbId: client.id, clientId: client.clientId, clientName: client.name, redirectUri, redirectHost: new URL(redirectUri).host, challenge: one("code_challenge"), scopes: parseScopes(one("scope"), resource), state: one("state") || null },
   };
 }
 

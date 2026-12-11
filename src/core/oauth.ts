@@ -15,9 +15,11 @@ export const REFRESH_TTL_DAYS = 60;
 export const CODE_TTL_S = 600; // an authorization code lives ten minutes and works once
 
 /** `scope` is a space-separated list. Unknown names are dropped; nothing asked = everything an MCP token may hold. */
-export function parseScopes(raw: unknown): McpScope[] {
+export function parseScopes(raw: unknown, resource = ""): McpScope[] {
   const asked = typeof raw === "string" ? raw.split(/[\s,]+/).filter(Boolean) : [];
   const known = [...new Set(asked.filter((s): s is McpScope => (OAUTH_SCOPES as readonly string[]).includes(s)))];
+  // the Telegram connector asked for nothing in particular: it gets the Telegram scope only, never the whole set
+  if (!known.length && resource.replace(/\/+$/, "").endsWith("/mcp/telegram")) return ["mcp:telegram"];
   return known.length ? known : [...OAUTH_SCOPES];
 }
 

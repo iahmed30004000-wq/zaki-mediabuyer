@@ -18,9 +18,11 @@ vi.mock("@/server/auth", () => ({
   },
 }));
 
+import { parseScopes, protectedResourceMetadata, wwwAuthenticate } from "@/core/oauth";
+import { POST as webhook } from "@/app/api/telegram/webhook/claude/route";
 import { readUpdate, visibleText, withMention, findTopic, topicId } from "@/core/tg-claude";
 import { maskPrivate, privacyHits } from "@/gateway/privacy";
-import { clearBot, hookSecretOk, ingest, linkBot, saveToken, setRead, testBot, toolRead, toolSend, toolTopics } from "@/server/claude-bot";
+import { setApproved, clearBot, hookSecretOk, ingest, linkBot, saveToken, setRead, testBot, toolRead, toolSend, toolTopics } from "@/server/claude-bot";
 import { TG_TOOLS } from "@/server/mcp/tg-tools";
 
 type Rows = Record<string, any>[];
@@ -30,7 +32,7 @@ const calls: { url: string; body: Record<string, any> | null }[] = [];
 
 const msg = (over: Record<string, unknown> = {}) => ({
   update_id: 1,
-  message: { message_id: 10, message_thread_id: 7, date: 1_796_000_000, chat: { id: -1001, type: "supergroup", title: "الادارة", is_forum: true }, from: { first_name: "أحمد", last_name: "ك", is_bot: false }, text: "مرحبا", ...over },
+  message: { message_id: 10, message_thread_id: 7, is_topic_message: true, date: 1_796_000_000, chat: { id: -1001, type: "supergroup", title: "الادارة", is_forum: true }, from: { first_name: "أحمد", last_name: "ك", is_bot: false }, text: "مرحبا", ...over },
 });
 
 beforeEach(() => {
@@ -111,10 +113,53 @@ async function ready() {
   await linkBot("u1");
 }
 
+describe("a bot key typed in a chat", () => {
+  it("loses both halves, not only the digits", () => {
+    const t = maskPrivate("المفتاح 123456789:AAHfeHEgCSfGdF-pUuKkX7ZpLqRrTtWwYy9 خلص");
+    expect(t).not.toContain("AAHfe");
+    expect(t).not.toContain("123456789");
+  });
+});
+
+describe("a group the owner did not approve (anybody can add the bot to a group)", () => {
+  it("is not listed to Claude, cannot be read or sent to, and cannot have its topic switched on", async () => {
+    await ready();
+    await ingest(msg());
+    expect(rows("telegramChat")[0]).toMatchObject({ chatId: "-1001", approved: false });
+    expect(((await toolTopics()) as unknown as { data: { topics: unknown[] } }).data.topics).toHaveLength(0);
+    expect((await toolRead({ topic: "-1001:7" })).ok).toBe(false);
+    expect((await toolSend({ topic: "-1001:7", text: "مرحبا" }, "a")).ok).toBe(false);
+    expect(calls.filter((c) => c.url.endsWith("/sendMessage"))).toHaveLength(0);
+    await expect(setRead("-1001", 7, true, "u1")).rejects.toThrow();
+  });
+  it("taking the approval back switches its topics off and forgets what was kept", async () => {
+    await ready();
+    await ingest(msg());
+    await setApproved("-1001", true, "u1");
+    await setRead("-1001", 7, true, "u1");
+    await ingest(msg({ message_id: 11 }));
+    expect(rows("telegramMessage")).toHaveLength(1);
+    await setApproved("-1001", false, "u1");
+    expect(rows("telegramMessage")).toHaveLength(0);
+    expect(rows("telegramTopic")[0]).toMatchObject({ readOn: false });
+    await ingest(msg({ message_id: 12 }));
+    expect(rows("telegramMessage")).toHaveLength(0);
+  });
+  it("a new key is a new bot: the old groups, switches and messages do not carry over", async () => {
+    await ready();
+    await ingest(msg());
+    await setApproved("-1001", true, "u1");
+    await saveToken("987654321:BBHfeHEgCSfGdF-pUuKkX7ZpLqRrTtWwYy9", "u1");
+    expect(rows("telegramChat")).toHaveLength(0);
+    expect(rows("telegramTopic")).toHaveLength(0);
+  });
+});
+
 describe("privacy: a topic that is not switched on is never read", () => {
   it("the topic is known but its messages are not even kept, and tg_read answers why", async () => {
     await ready();
     await ingest(msg());
+    await setApproved("-1001", true, "u1");
     expect(rows("telegramTopic")).toHaveLength(1);
     expect(rows("telegramTopic")[0]).toMatchObject({ chatId: "-1001", threadId: 7, readOn: false });
     expect(rows("telegramMessage")).toHaveLength(0);
@@ -126,6 +171,7 @@ describe("privacy: a topic that is not switched on is never read", () => {
   it("after the owner switches it on, messages are kept (masked) and read back; off again forgets them", async () => {
     await ready();
     await ingest(msg());
+    await setApproved("-1001", true, "u1");
     await setRead("-1001", 7, true, "u1");
     await ingest(msg({ message_id: 11, text: "كلّم الزبون 0944123456", date: 1_796_000_100 }));
     await ingest(msg({ message_id: 12, text: undefined, voice: { duration: 2 }, date: 1_796_000_200 }));
@@ -146,6 +192,7 @@ describe("privacy: a topic that is not switched on is never read", () => {
     await ready();
     await ingest(msg());
     await ingest(msg({ message_thread_id: undefined, message_id: 3 }));
+    await setApproved("-1001", true, "u1");
     const r = await toolTopics();
     expect(r.ok).toBe(true);
     const topics = (r as unknown as { data: { topics: { id: string; read: boolean }[] } }).data.topics;
@@ -160,9 +207,12 @@ describe("privacy: a topic that is not switched on is never read", () => {
   it("removing the bot removes the key and what was kept", async () => {
     await ready();
     await ingest(msg());
+    await setApproved("-1001", true, "u1");
     await setRead("-1001", 7, true, "u1");
     await ingest(msg({ message_id: 11 }));
     await clearBot("u1");
+    expect(rows("telegramChat")).toHaveLength(0);
+    expect(rows("telegramTopic")).toHaveLength(0);
     expect(rows("telegramBot")).toHaveLength(0);
     expect(rows("telegramMessage")).toHaveLength(0);
   });
@@ -172,6 +222,7 @@ describe("sending", () => {
   it("goes through the Claude bot to the topic; the mention is its own last line; a reply carries reply_parameters", async () => {
     await ready();
     await ingest(msg());
+    await setApproved("-1001", true, "u1");
     const r = await toolSend({ topic: "-1001:7", text: "خلصت", mention: "@abdullah_zaki", reply_to: 10 }, "mcp:Claude");
     expect(r.ok).toBe(true);
     const sent = calls.find((c) => c.url.endsWith("/sendMessage"))!;
@@ -183,6 +234,7 @@ describe("sending", () => {
   it("the general topic has no thread id; a text with a phone or a bad mention is refused and nothing is sent", async () => {
     await ready();
     await ingest(msg({ message_thread_id: undefined }));
+    await setApproved("-1001", true, "u1");
     expect((await toolSend({ topic: "-1001:0", text: "تمام" }, "a")).ok).toBe(true);
     expect(calls.find((c) => c.url.endsWith("/sendMessage"))!.body).not.toHaveProperty("message_thread_id");
     calls.length = 0;
@@ -196,10 +248,39 @@ describe("sending", () => {
 describe("the tools", () => {
   it("are three, each in the telegram scope, and findTopic never guesses between two of the same name", () => {
     expect(TG_TOOLS.map((t) => t.name)).toEqual(["tg_topics", "tg_read", "tg_send"]);
-    const a = { chatId: "-1", threadId: 1, name: "المشاكل", group: "أ", readOn: false };
-    const b = { chatId: "-2", threadId: 1, name: "المشاكل", group: "ب", readOn: false };
+    const a = { chatId: "-1", threadId: 1, name: "المشاكل", group: "أ", approved: true, readOn: false };
+    const b = { chatId: "-2", threadId: 1, name: "المشاكل", group: "ب", approved: true, readOn: false };
     expect(findTopic([a, b], "المشاكل").ok).toBe(false);
     expect(findTopic([a, b], topicId("-2", 1))).toEqual({ ok: true, topic: b });
     expect(findTopic([a], "  المشاكل ")).toEqual({ ok: true, topic: a });
+  });
+});
+
+describe("the Telegram connector's sign-in", () => {
+  it("asking for nothing on /mcp/telegram gets the Telegram scope only; on /mcp it is still everything", () => {
+    expect(parseScopes("", "https://mb.example.test/mcp/telegram")).toEqual(["mcp:telegram"]);
+    expect(parseScopes("", "https://mb.example.test/mcp/telegram/")).toEqual(["mcp:telegram"]);
+    expect(parseScopes("", "https://mb.example.test/mcp").length).toBeGreaterThan(1);
+    expect(parseScopes("mcp:read", "https://mb.example.test/mcp/telegram")).toEqual(["mcp:read"]);
+  });
+});
+
+describe("the doors and the webhook", () => {
+  it("the webhook answers 401 without Telegram's secret (and does not store), 200 with it", async () => {
+    await ready();
+    const hook = calls.find((c) => c.url.endsWith("/setWebhook"))!;
+    const post = (secret?: string) => webhook(new Request("https://mb.example.test/api/telegram/webhook/claude", { method: "POST", headers: secret ? { "x-telegram-bot-api-secret-token": secret } : {}, body: JSON.stringify(msg()) }));
+    expect((await post()).status).toBe(401);
+    expect((await post("wrong")).status).toBe(401);
+    expect(rows("telegramChat")).toHaveLength(0);
+    expect((await post(hook.body!.secret_token as string)).status).toBe(200);
+    expect(rows("telegramChat")).toHaveLength(1);
+  });
+  it("the sign-in discovery names the Telegram door, and a thread id outside a forum is not a topic", () => {
+    expect(protectedResourceMetadata("https://mb.example.test", "/mcp/telegram").resource).toBe("https://mb.example.test/mcp/telegram");
+    expect(protectedResourceMetadata("https://mb.example.test").resource).toBe("https://mb.example.test/mcp");
+    expect(wwwAuthenticate("https://mb.example.test", "/mcp/telegram")).toContain("/mcp/telegram");
+    const plain = readUpdate({ update_id: 1, message: { message_id: 5, message_thread_id: 99, date: 1_796_000_000, chat: { id: -2, type: "supergroup", title: "عادي" }, text: "رد" } });
+    expect(plain?.message?.threadId).toBe(0);
   });
 });

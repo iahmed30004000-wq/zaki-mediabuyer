@@ -8,22 +8,23 @@ import { Input } from "@/components/ui/input";
 import { Pill } from "@/components/ui/pill";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
-import { topicId, type TopicOption } from "@/core/tg-claude";
+import { topicId, type GroupOption, type TopicOption } from "@/core/tg-claude";
 import { callJson } from "@/lib/call";
 import type { BotView } from "@/server/claude-bot";
 
 const STEPS = [
   "1. من BotFather ← /mybots ← بوت Claude ← Bot Settings ← Group Privacy ← Turn off (ليشوف رسايل الجروب).",
   "2. ضيف البوت للجروب وخلّيه أدمن (وبالجروبات اللي فيها توبيكات فعّل التوبيكات).",
-  "3. الصق مفتاح البوت تحت واضغط «احفظ»، بعدين «جرّب» وبعدين «اربط».",
+  "3. الصق مفتاح البوت تحت واضغط «احفظ»، بعدين «جرّب» وبعدين «اربط». بعدها وافق على الجروب وفعّل التوبيكات اللي بدك Claude يقراها.",
   "4. بـclaude.ai ← الموصّلات ← ضيف موصّل خاص، والصق الرابط تحت (اسمه Zaki Telegram).",
 ];
 
 /** «بوت Claude»: his key (sealed — only its last four show), a test, the link to the site, the connector's address, and a switch for each topic Claude may read (all OFF until he turns them on). */
-export function ClaudeBotPanel({ bot: initial, topics: initialTopics }: { bot: BotView; topics: TopicOption[] }) {
+export function ClaudeBotPanel({ bot: initial, topics: initialTopics, groups: initialGroups }: { bot: BotView; topics: TopicOption[]; groups: GroupOption[] }) {
   const { toast } = useToast();
   const [bot, setBot] = useState(initial);
   const [topics, setTopics] = useState(initialTopics);
+  const [groups, setGroups] = useState(initialGroups);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const connector = `${new URL(bot.hookUrl).origin}/mcp/telegram`;
@@ -52,16 +53,26 @@ export function ClaudeBotPanel({ bot: initial, topics: initialTopics }: { bot: B
   const remove = () =>
     run("remove", () => callJson("/api/telegram/claude-bot", { method: "DELETE" }), () => {
       setTopics([]);
+      setGroups([]);
       toast("انشال البوت وكل اللي انحفظ من الجروبات", "success");
     });
   async function flip(t: TopicOption, on: boolean) {
     const before = topics;
     setTopics(topics.map((x) => (x === t ? { ...x, readOn: on } : x)));
-    const r = await callJson<{ topics?: TopicOption[]; error?: string }>("/api/telegram/claude-bot/read", { method: "PUT", body: { chatId: t.chatId, threadId: t.threadId, on } });
+    const r = await callJson<{ topics?: TopicOption[]; groups?: GroupOption[]; error?: string }>("/api/telegram/claude-bot/read", { method: "PUT", body: { chatId: t.chatId, threadId: t.threadId, on } });
     if (!r.ok) {
       setTopics(before);
       toast(r.error ?? "ما انحفظ", "error");
     } else if (r.data?.topics) setTopics(r.data.topics);
+  }
+  async function approve(g: GroupOption, on: boolean) {
+    const r = await callJson<{ topics?: TopicOption[]; groups?: GroupOption[]; error?: string }>("/api/telegram/claude-bot/chat", { method: "PUT", body: { chatId: g.chatId, on } });
+    if (!r.ok) {
+      toast(r.error ?? "ما انحفظ", "error");
+      return;
+    }
+    if (r.data?.topics) setTopics(r.data.topics);
+    if (r.data?.groups) setGroups(r.data.groups);
   }
   async function copy() {
     try {
@@ -72,7 +83,6 @@ export function ClaudeBotPanel({ bot: initial, topics: initialTopics }: { bot: B
     }
   }
 
-  const groups = [...new Set(topics.map((t) => t.group))];
   return (
     <div className="space-y-3">
       <Panel>
@@ -124,24 +134,31 @@ export function ClaudeBotPanel({ bot: initial, topics: initialTopics }: { bot: B
       <Panel className="space-y-3">
         <div>
           <h2 className="text-base font-bold text-fg">شو بيقرا Claude</h2>
-          <p className="text-sm text-fg-muted">كل توبيك مطفي من الأصل. اللي بتفعّله بيحفظ رسايله 30 يوم (من لحظة التفعيل، تيليجرام ما بيعطي تاريخ قديم)، والأرقام والإيميلات بتنخفي. إطفاؤه بيمحي اللي انحفظ منه.</p>
+          <p className="text-sm text-fg-muted">أي حدا بيقدر يضيف البوت لجروب، فكل جروب مطفي من الأصل لحد ما توافق عليه، وكل توبيك فيه مطفي كمان. اللي بتفعّله بيحفظ رسايله 30 يوم (من لحظة التفعيل، تيليجرام ما بيعطي تاريخ قديم)، والأرقام والإيميلات بتنخفي. إطفاؤه بيمحي اللي انحفظ. انتبه: أسماء وعناوين الزباين اللي بتنكتب بالجروب ما منقدر نخفيها، فلا تفعّل جروب فيه بيانات زباين.</p>
         </div>
-        {topics.length === 0 ? (
-          <p className="text-base text-fg-muted">لسا ما في توبيكات. اربط البوت، ضيفه للجروب كأدمن، وخلّي حدا يكتب بالتوبيك.</p>
+        {groups.length === 0 ? (
+          <p className="text-base text-fg-muted">لسا ما في جروبات. اربط البوت، ضيفه للجروب كأدمن، وخلّي حدا يكتب فيه.</p>
         ) : (
           groups.map((g) => (
-            <div key={g}>
-              <h3 className="text-base font-semibold text-fg">{g}</h3>
-              <ul className="m-0 list-none divide-y divide-border p-0">
-                {topics
-                  .filter((t) => t.group === g)
-                  .map((t) => (
-                    <li key={topicId(t.chatId, t.threadId)} className="flex items-center justify-between gap-3 py-1">
-                      <span className="text-base text-fg">{t.name}</span>
-                      <Switch checked={t.readOn} onCheckedChange={(on) => void flip(t, on)} label={`قراءة ${t.name}`} />
-                    </li>
-                  ))}
-              </ul>
+            <div key={g.chatId}>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-base font-semibold text-fg">{g.title}</h3>
+                <Switch checked={g.approved} onCheckedChange={(on) => void approve(g, on)} label={`البوت يشتغل بجروب ${g.title}`} />
+              </div>
+              {g.approved ? (
+                <ul className="m-0 list-none divide-y divide-border p-0">
+                  {topics
+                    .filter((t) => t.chatId === g.chatId)
+                    .map((t) => (
+                      <li key={topicId(t.chatId, t.threadId)} className="flex items-center justify-between gap-3 py-1">
+                        <span className="text-base text-fg">{t.name}</span>
+                        <Switch checked={t.readOn} onCheckedChange={(on) => void flip(t, on)} label={`قراءة ${t.name}`} />
+                      </li>
+                    ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-fg-muted">مطفي — Claude ما بيشوفه ولا بيبعتله.</p>
+              )}
             </div>
           ))
         )}

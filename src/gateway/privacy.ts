@@ -61,6 +61,8 @@ export function maskPrivate(text: string): string {
     if (hit === "phone") continue;
     t = t.replace(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`), hit === "email" ? "[إيميل]" : "[مفتاح]");
   }
+  // a Telegram bot key (`123456789:AAH…`): both halves go, not only the digits
+  t = t.replace(/\b\d{6,12}:[A-Za-z0-9_-]{30,}/g, "[مفتاح]");
   t = t.replace(/(?:\+|00)?\d(?:[\s().-]?\d){7,}/g, (m) => (KEEP_AS_DATE.test(m) ? m : "[رقم هاتف]"));
   for (let i = 0; i < 2 && privacyHits(t).length; i++) t = t.replace(/\d{7,}/g, "[رقم هاتف]").replace(/(?:\+|00)\s?\d{3}[\s-]?\d{2,3}[\s-]?\d{3}[\s-]?\d{3,4}/g, "[رقم هاتف]");
   return t;
