@@ -40,7 +40,7 @@ export interface ExecDeps {
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
   /** T9 · D168: a step that tells Telegram goes to the topic its TASK chose (`jobKey`); the bot's key is all it needs */
-  telegram: ((text: string, jobKey: string) => Promise<void>) | null;
+  telegram: ((text: string, jobKey: string, runRef?: string) => Promise<void>) | null;
 }
 
 export function realDeps(): ExecDeps {
@@ -51,7 +51,7 @@ export function realDeps(): ExecDeps {
     resolve: async (host) => (await lookup(host, { all: true })).map((a) => a.address),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => new Date(),
-    telegram: tg ? (text, jobKey) => sendTaskResult(jobKey, text) : null,
+    telegram: tg ? (text, jobKey, runRef) => sendTaskResult(jobKey, text, {}, runRef) : null,
   };
 }
 
@@ -81,7 +81,7 @@ async function tryStep(step: PlanStep, ctx: StepContext, workflowName: string, d
     if (!m.ok) return fail(m.why);
     if (!d.telegram) return fail("تيليجرام مش مربوط");
     try {
-      await d.telegram(m.text, ctx.workflow);
+      await d.telegram(m.text, ctx.workflow, ctx.runRef);
       return { ok: true, note: "انبعتت لتيليجرام" };
     } catch (e) {
       // what the owner must write (a topic, a key) is said as it is and never retried

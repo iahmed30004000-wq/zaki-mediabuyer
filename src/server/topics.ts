@@ -26,7 +26,14 @@ export interface TopicDeps {
   book?: TopicBook;
 }
 
-export type TopicSend = { ok: true; topic: string } | { ok: false; error: string; /** the topic is not set: nothing was sent, and nobody should retry */ missing: boolean; retryable: boolean };
+/** where the message landed: the group, the topic and the id Telegram gave it (a link to it is built from these three, and only from these) */
+export interface TopicPlace {
+  chatId: string;
+  threadId: number;
+  messageId: number | null;
+}
+
+export type TopicSend = ({ ok: true; topic: string } & Partial<TopicPlace>) | { ok: false; error: string; /** the topic is not set: nothing was sent, and nobody should retry */ missing: boolean; retryable: boolean };
 
 /** Why Telegram did not take it, in words (the cause, then its own sentence and status): never the key. */
 const statusWord = (e: unknown): string => {
@@ -47,8 +54,8 @@ export async function sendToTopic(ref: string, text: string, deps: TopicDeps = {
   const refusal = refuseIfPrivate(text);
   if (refusal) return { ok: false, error: refusal, missing: false, retryable: false };
   try {
-    await sendTelegram({ token, chatId: t.chatId, threadId: t.threadId, ...(deps.fetch ? { fetch: deps.fetch } : {}) }, text);
-    return { ok: true, topic: t.name };
+    const sent = await sendTelegram({ token, chatId: t.chatId, threadId: t.threadId, ...(deps.fetch ? { fetch: deps.fetch } : {}) }, text);
+    return { ok: true, topic: t.name, chatId: t.chatId, threadId: t.threadId, messageId: sent?.messageId ?? null };
   } catch (e) {
     return { ok: false, error: statusWord(e), missing: false, retryable: true };
   }
@@ -89,11 +96,19 @@ export class TopicRefusal extends Error {}
  * A task's result (the «تيليجرام» executor of a step): to the topic the TASK chose. A task that chose none says «ناقص» and sends nothing — it is not guessed from its name and it does not fall to another group.
  * Throws `TopicRefusal` for what the owner must fix, and a plain Error (retried) for Telegram not answering.
  */
-export async function sendTaskResult(jobKey: string, text: string, deps: TopicDeps = {}): Promise<void> {
+export async function sendTaskResult(jobKey: string, text: string, deps: TopicDeps = {}, runRef?: string): Promise<void> {
   const wf = await db.workflow.findUnique({ where: { key: jobKey } });
   if (!wf?.resultTopic) throw new TopicRefusal(`ناقص: توبيك نتيجة «${(wf?.name ?? jobKey).slice(0, 60)}» — اختاره من صفحة المهمة`);
   const r = await sendReport(wf.resultTopic, text, deps);
-  if (r.ok) return;
+  if (r.ok) {
+    // D238: the run page links to this message (one row for the run's latest message of this kind)
+    if (runRef && r.chatId !== undefined) {
+      const ref = `s:${jobKey}:${runRef}`;
+      const data = { topic: wf.resultTopic, status: "sent", sentAt: new Date(), nextTryAt: null, lastError: null, chatId: r.chatId, threadId: r.threadId ?? null, messageId: r.messageId ?? null };
+      await db.topicDelivery.upsert({ where: { ref }, create: { ref, ...data }, update: data }).catch(() => undefined);
+    }
+    return;
+  }
   if (r.retryable) throw new Error(r.error);
   throw new TopicRefusal(r.error);
 }

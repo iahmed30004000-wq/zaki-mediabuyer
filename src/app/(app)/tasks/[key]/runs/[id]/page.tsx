@@ -100,15 +100,13 @@ export default async function TaskRunPage({ params: paramsP }: { params: Promise
         {canHand ? <ReassignControl jobKey={job.key} runId={run.id} options={agents} /> : null}
       </section>
 
-      {data.resultHidden ? null : run.report || run.metrics || run.artifacts.length ? (
+      {data.resultHidden ? null : (
         <section className="space-y-3">
           <SectionTitle>النتيجة</SectionTitle>
           {run.summary ? <p className="text-base font-semibold leading-7 text-fg">{run.summary}</p> : null}
-          <ReportView text={run.report} metrics={run.metrics} artifacts={run.artifacts} />
+          <ReportView text={run.report} metrics={run.metrics} artifacts={run.artifacts} telegramUrl={data.telegramUrl} />
         </section>
-      ) : run.summary ? (
-        <p className="text-base font-semibold leading-7 text-fg">{run.summary}</p>
-      ) : null}
+      )}
 
       <div className="flex flex-wrap gap-2">
         {data.resultHidden ? null : (
