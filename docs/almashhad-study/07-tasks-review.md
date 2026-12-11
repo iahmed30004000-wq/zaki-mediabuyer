@@ -194,7 +194,7 @@ after that view is built, when the view itself is the report.
 | Topics filled daily by research | 8 | 1 short list, twice a week |
 | Agent time a week, by the tasks' own expected minutes | about 400 hours | about 150 hours at the same minutes per run. A host that took others in will run longer, so the real figure is higher; it is still less than half |
 
-The 22: night round · pause round · message-campaign watch · Abu Talal's orders · shipping · girls' pulling · evening team message ·
+The 22: night round · pause round · message-campaign watch · the Damascus orders round · shipping · girls' pulling · evening team message ·
 replies quality · team training · OMS lesson · morning brief · end-of-day report · reference links · collecting videos for the bank ·
 production card · Facebook pages · product hunting · market radar · suppliers · influencers · daily site check · sessions check.
 

@@ -1,4 +1,4 @@
-Fonts embedded in index.html, cards.html and results-board.html (as subsets, base64) and their licence.
+Fonts embedded in index.html, cards.html, results-board.html, machine.html and before-after.html (as subsets, base64) and their licence.
 
 1) IBM Plex Sans Arabic (weights 400 and 600, Arabic subset) — from the npm package @fontsource/ibm-plex-sans-arabic 5.3.1
 2) Changa (variable weight, Arabic and Latin subsets) — from the npm package @fontsource-variable/changa 5.3.1

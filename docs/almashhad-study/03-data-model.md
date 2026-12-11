@@ -3,6 +3,14 @@
 This is the model for option C (`02-options.md`): «المشهد» owns the content, reads the numbers, and never touches Meta or a customer.
 It is a design, not a migration: names can change when it is built, the rules below should not.
 
+*Update 11/12 (the production machine and the bank).* `10-production-machine.md` builds on this model and adds to it: pieces
+with stable numbers and their meaning tags (§5 and §6 there), scripts, paths and golden paths with their patterns (§7 to §10),
+and the record of a finished video, which is now the bank itself (§13). The scene keeps the video's name, number, Drive id and
+path, and the id Meta gave it in each ad account. Its state (جاهز · بإعلان · موقوف · مظلوم) is computed by the media buyer from
+Meta's own ads and typed by nobody. The file stays on Drive, in one copy. The locks of this document are unchanged; the machine
+counts the rule against a repeated combination as a fourth lock and tightens it (the same seconds of the same footage are a
+repeat). Where the two documents differ, the later one is the design.
+
 ## 1. Seven rules the model keeps
 
 1. **One home per thing.** A link, a video, a hook, a combination exists in exactly one row, with one id that every agent uses.
