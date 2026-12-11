@@ -3,6 +3,15 @@
 «ماشينة التصنيع»: the part of «المشهد» that turns numbered pieces into finished ad videos, alone, and learns from real orders
 which paths to make next.
 
+> **Note of 11/12, after Ahmad approved the design.** He then asked for a working loop before any screen, and corrected four
+> things. They are designed in `13-loop-build-order-ar.md`, and **where this document differs, file 13 wins**: (1) the build
+> order (§19 here keeps each step's conditions; the order is file 13 §5); (2) how a batch is picked and how the machine learns
+> (§8.4 and §8.6 here are replaced by file 13 §2: a written question for every video, a five-rung diagnosis of every loss, a
+> confirm step before multiplying, and learning on attributes rather than on single pieces); (3) storage: nothing stays on the
+> server, every piece is its own file on Drive and the scene keeps the map (file 13 §6.1); (4) Flow also generates product
+> shots from a written description, as a kind of its own, and the voice engines are the two he named (file 13 §6.4). The
+> model that understands and explains is his own local model (file 13 §6.5); every number still comes from code.
+
 Mock-up: `prototype/machine.html` (one file, offline, invented data, Arabic, right-to-left; it is downloaded and opened in a
 browser). Pictures of it are in `prototype/screenshots/`, listed in §20. Nothing here is built: this is a design, a mock-up and a
 plan. No application code, no task and no setting was changed.
@@ -640,6 +649,10 @@ The same shape can be told as a testimony, to a family, as a contrast with what 
 (`src/core/naming.ts:7`).
 
 ## 8. «المجمّع»: count, rank, never repeat
+
+> **11/12:** §8.4 (what a path is worth) and §8.6 (picking a batch) are replaced by `13-loop-build-order-ar.md` §2. The
+> counts (§8.1), the caps (§8.2), the genes (§8.5), the need (§8.7) and the rule that watching numbers never judge (§8.8)
+> stand; the shrinking formula of §8.3 stands and is applied to attribute values.
 
 ### 8.1 Three numbers, not one
 
