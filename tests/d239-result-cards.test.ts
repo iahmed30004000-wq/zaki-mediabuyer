@@ -78,6 +78,10 @@ describe("log_run keeps cards", () => {
     await expect(call(input({ cards: [card({ facts: [{ label: "تواصل", value: "0791234567" }] })] }))).rejects.toBeInstanceOf(RunRefused);
     expect(runs()).toHaveLength(0);
   });
+  it("a card link with a user name in front of the host is refused, like an artifact link", async () => {
+    await expect(call(input({ cards: [card({ details: "https://trusted.test@evil.test/x" })] }))).rejects.toBeInstanceOf(RunRefused);
+    expect(runs()).toHaveLength(0);
+  });
   it("while the run goes, cards can be sent again; once it has ended they are not rewritten", async () => {
     await call(input());
     await call(input({ cards: [card({ title: "نسخة تانية" })] }));

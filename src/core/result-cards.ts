@@ -5,6 +5,7 @@
  * Rules held here (08 §2 and §8): the kind and the state are from fixed lists · a title has at most 60 characters, a label 20, a value 60, a warning 60 · three facts at most, never four · a missing value is «—», never zero
  * and never a guess · links start with https:// · colour belongs to the page (gold «بدّه قرارك», red «خطر», nothing else) · and nothing here decides anything: a card never asks for a decision itself.
  */
+import { isHttpsUrl } from "./safe-url";
 import { z } from "zod";
 
 export const CARD_KINDS = [
@@ -129,11 +130,7 @@ const isCardState = (v: unknown): v is CardState =>
 const text = (v: unknown, max: number): string | null =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
 const httpsOrNull = (v: unknown): string | null =>
-  typeof v === "string" &&
-  /^https:\/\//i.test(v.trim()) &&
-  v.trim().length <= 300
-    ? v.trim()
-    : null;
+  isHttpsUrl(typeof v === "string" ? v.trim() : v) && (v as string).trim().length <= 300 ? (v as string).trim() : null;
 
 /** Cards as read back from the database (a Json column): whatever is not a card is dropped, never guessed into one. */
 export function readCards(raw: unknown): ResultCard[] {

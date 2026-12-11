@@ -162,6 +162,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
   const refusal = refuseIfPrivate(input.summary, input.report, ...Object.values(input.metrics ?? {}).map(String), ...(input.artifacts ?? []).flatMap((a) => [a.label, a.url, a.text]), ...cardTexts(input.cards ?? []), ...updates.flatMap((u) => [u.note, u.error, u.proof]));
   if (refusal) throw new RunRefused(refusal);
   if (input.metrics && Object.keys(input.metrics).length > 30) throw new RunRefused("metrics: حتى 30 رقم");
+  for (const c of input.cards ?? []) for (const u of [c.details, c.image]) if (u && !isHttpsUrl(u)) throw new RunRefused("cards: الرابط لازم https:// صريح (بلا اسم مستخدم)");
   for (const a of input.artifacts ?? []) if (a.url && !isHttpsUrl(a.url)) throw new RunRefused("artifacts: الرابط لازم https:// صريح (بلا اسم مستخدم)");
 
   const ref = input.ref;

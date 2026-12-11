@@ -44,7 +44,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const me = await currentCaller();
   const now = new Date();
   const today = ammanKey(now);
-  const board = v === "list" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now });
+  const board = v === "list" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now, withTimeline: v === "timeline" });
   const view = v === "list" ? await loadResults({ limit: 60, country, ...(domain ? { domain } : {}), ...(day ? { day } : {}), ...(job ? { jobKey: job } : {}) }) : null;
   const q = (extra: Record<string, string | undefined>) => {
     const all: Record<string, string | undefined> = { v: v === "board" ? undefined : v, domain, day, job, ...extra };
@@ -99,6 +99,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
         </form>
         ) : null}
       </div>
+      {board?.truncated ? <p className="text-base text-fg-muted">في تشغيلات كتير هالأسبوع، فممكن تكون بعض النتايج القديمة ناقصة.</p> : null}
       {board && v === "board" ? <ResultsBoard {...buildBoard(board.tasks, now, { doneShown: 8 })} /> : null}
       {board && v === "timeline" ? (
         <ResultsTimeline

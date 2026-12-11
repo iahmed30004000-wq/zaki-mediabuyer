@@ -397,52 +397,61 @@ const BOARD_RUN_CEILING = 1500;
 export interface BoardData {
   demo: boolean;
   tasks: BoardTask[];
-  /** every run read, for the timeline (summaries only for a role that may read the result) */
+  /** every run read, for the timeline (summaries only for a role that may read the result); empty unless `withTimeline` */
   runs: TimelineRun[];
   days: string[];
   lookbackDays: number;
+  /** the read hit its ceiling: older runs of the week are missing (the timeline's counts are then at least these) */
+  truncated: boolean;
 }
 
 /**
- * Every task once with its latest run, its decision flag, its cards and the lamps of its last seven runs — ONE read of the runs (no report, no numbers: a row's report is up to 6,000 characters), one of the open decisions, one of the open
- * requests. A result is read only by a role that holds the task's area (as everywhere else); a role that may not sees the card without its line and cards.
+ * Every task once with its latest run, its decision flag, its cards and the lamps of its last seven runs. Two small reads of the runs: ONE light read (no report, no numbers, no steps, no cards: a row's report is up to 6,000 characters)
+ * for the lamps and the timeline, and one for the heavy columns of the LATEST run of each task only; plus the live runs on their own (so a long-waiting run is never cut by the ceiling), the open decisions and the open requests.
+ * A result is read only by a role that holds the task's area (as everywhere else); a role that may not sees the card without its line and cards.
  */
-export async function loadBoard(opts: { country?: string | null; domain?: "ads" | "ops"; role: RoleKey | null; now?: Date }): Promise<BoardData> {
+export async function loadBoard(opts: { country?: string | null; domain?: "ads" | "ops"; role: RoleKey | null; now?: Date; withTimeline?: boolean }): Promise<BoardData> {
   const now = opts.now ?? new Date();
   const days = eachDay(addDays(ammanKey(now), -(BOARD_LOOKBACK_DAYS - 1)), ammanKey(now));
-  if (isDemo(process.env)) return { demo: true, tasks: [], runs: [], days, lookbackDays: BOARD_LOOKBACK_DAYS };
+  if (isDemo(process.env)) return { demo: true, tasks: [], runs: [], days, lookbackDays: BOARD_LOOKBACK_DAYS, truncated: false };
   const read = await readJobs(opts.country ? { country: opts.country } : {});
   const jobs = read.jobs.filter((j) => (opts.domain ? j.domain === opts.domain : true));
-  const idOf = new Map(jobs.map((j) => [j.key, [...read.ids].find(([, k]) => k === j.key)?.[0] ?? ""]));
-  const ids = [...idOf.values()].filter(Boolean);
+  const idToKey = read.ids;
+  const ids = jobs.map((j) => [...idToKey].find(([, k]) => k === j.key)?.[0]).filter((x): x is string => !!x);
   const since = new Date(now.getTime() - BOARD_LOOKBACK_DAYS * 86_400_000);
-  const [rows, req, decisions, names] = await Promise.all([
-    ids.length
-      ? db.workflowRun.findMany({
-          where: { workflowId: { in: ids }, OR: [{ startedAt: { gte: since } }, { status: { in: ["queued", "running", "waiting"] } }] },
-          orderBy: { startedAt: "desc" },
-          take: BOARD_RUN_CEILING,
-          select: { id: true, workflowId: true, ref: true, status: true, trigger: true, scheduledFor: true, startedAt: true, heartbeatAt: true, finishedAt: true, endReason: true, summary: true, doneBy: true, nodeStates: true, cards: true },
-        })
-      : Promise.resolve([]),
+  const [recent, live, req, decisions, names] = await Promise.all([
+    ids.length ? db.workflowRun.findMany({ where: { workflowId: { in: ids }, startedAt: { gte: since } }, orderBy: { startedAt: "desc" }, take: BOARD_RUN_CEILING, select: { id: true, workflowId: true, status: true, startedAt: true, summary: true } }) : Promise.resolve([]),
+    ids.length ? db.workflowRun.findMany({ where: { workflowId: { in: ids }, status: { in: ["queued", "running", "waiting"] } }, orderBy: { startedAt: "desc" }, take: 200, select: { id: true, workflowId: true, status: true, startedAt: true, summary: true } }) : Promise.resolve([]),
     openRequests(),
     db.approval.findMany({ where: { status: { in: ["pending", "postponed"] }, workflowKey: { not: null } }, select: { workflowKey: true } }),
     directoryNames().catch(() => ({}) as Names),
   ]);
-  const waits = new Set(decisions.map((d) => d.workflowKey));
-  const byKey = new Map<string, typeof rows>();
-  const keyOfId = new Map([...idOf].map(([k, id]) => [id, k]));
-  for (const r of rows) {
-    const k = keyOfId.get(r.workflowId);
-    if (k) byKey.set(k, [...(byKey.get(k) ?? []), r]);
+  const seen = new Set<string>();
+  const light = [...recent, ...live].filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true))).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+  const byKey = new Map<string, typeof light>();
+  for (const r of light) {
+    const k = idToKey.get(r.workflowId);
+    if (!k) continue;
+    const list = byKey.get(k);
+    if (list) list.push(r);
+    else byKey.set(k, [r]);
   }
+  const latestIds = [...byKey.values()].map((l) => l[0]!.id);
+  const heavy = new Map(
+    (latestIds.length
+      ? await db.workflowRun.findMany({ where: { id: { in: latestIds } }, select: { id: true, ref: true, trigger: true, scheduledFor: true, heartbeatAt: true, finishedAt: true, endReason: true, doneBy: true, nodeStates: true, cards: true } })
+      : []
+    ).map((r) => [r.id, r]),
+  );
+  const waits = new Set(decisions.map((d) => d.workflowKey));
   const timeline: TimelineRun[] = [];
   const tasks: BoardTask[] = jobs.map((j) => {
     const mine = byKey.get(j.key) ?? []; // newest first
     const seeResult = canReadRunResult(opts.role, j.domain);
     const latest = mine[0];
-    const view = latest ? asRun({ ...latest, costUsd: null }, j.key, req.get(`${j.key}:${latest.ref}`) ?? null) : null;
-    for (const r of mine) timeline.push({ id: r.id, jobKey: j.key, jobName: j.name, status: r.status, startedAt: r.startedAt.toISOString(), summary: seeResult ? r.summary : null, href: runHref(j.key, r.id) });
+    const h = latest ? heavy.get(latest.id) : undefined;
+    const view = latest && h ? asRun({ ...latest, ...h, costUsd: null }, j.key, req.get(`${j.key}:${h.ref}`) ?? null) : null;
+    if (opts.withTimeline) for (const r of mine) timeline.push({ id: r.id, jobKey: j.key, jobName: j.name, status: r.status, startedAt: r.startedAt.toISOString(), summary: seeResult ? r.summary : null, href: runHref(j.key, r.id) });
     return {
       key: j.key,
       name: j.name,
@@ -451,14 +460,14 @@ export async function loadBoard(opts: { country?: string | null; domain?: "ads" 
       graceMin: j.graceMin,
       run:
         latest && view
-          ? { id: latest.id, state: stateOfRun(view, j.graph), status: latest.status, startedAt: view.startedAt, finishedAt: view.finishedAt, summary: seeResult ? view.summary : null, who: whoIs(view.doneBy ?? view.assignee ?? j.assigneeKey, names), cards: seeResult ? readCards(latest.cards) : [] }
+          ? { id: latest.id, state: stateOfRun(view, j.graph), status: latest.status, startedAt: view.startedAt, finishedAt: view.finishedAt, summary: seeResult ? view.summary : null, who: whoIs(view.doneBy ?? view.assignee ?? j.assigneeKey, names), cards: seeResult ? readCards(h?.cards) : [] }
           : null,
       openDecision: waits.has(j.key),
       lamps: mine.slice(0, 7).map((r) => runLamp(r)).reverse(),
       href: runHref(j.key, latest?.id ?? null),
     };
   });
-  return { demo: false, tasks, runs: timeline.sort((a, b) => b.startedAt.localeCompare(a.startedAt)), days, lookbackDays: BOARD_LOOKBACK_DAYS };
+  return { demo: false, tasks, runs: opts.withTimeline ? timeline.sort((a, b) => b.startedAt.localeCompare(a.startedAt)) : [], days, lookbackDays: BOARD_LOOKBACK_DAYS, truncated: recent.length >= BOARD_RUN_CEILING };
 }
 
 // ───────────────────────────── the page of a run ─────────────────────────────

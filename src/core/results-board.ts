@@ -191,7 +191,9 @@ export function dayByHour(
   for (const r of runs) {
     if (dayOf(r.startedAt) !== day) continue;
     const h = hourOf(r.startedAt);
-    hours.set(h, [...(hours.get(h) ?? []), r]);
+    const list = hours.get(h);
+    if (list) list.push(r);
+    else hours.set(h, [r]);
   }
   return [...hours.entries()]
     .sort((a, b) => b[0] - a[0])
