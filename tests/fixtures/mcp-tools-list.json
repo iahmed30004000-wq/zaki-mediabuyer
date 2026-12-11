@@ -2884,6 +2884,102 @@
           "idempotentHint": false,
           "openWorldHint": false
         }
+      },
+      {
+        "name": "tg_topics",
+        "title": "توبيكات تيليجرام",
+        "description": "التوبيكات (والجروبات) اللي بوت Claude شافها بتيليجرام: لكل واحد id (`<chat>:<thread>`) واسمه والجروب وهل القراءة مفعّلة (read). القراءة بتفعّلها المالك لكل توبيك من الإعدادات ← متقدّم ← تيليجرام، وافتراضياً مطفية. استعمل id أو الاسم بـ tg_read وtg_send.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "tg_read",
+        "title": "اقرا توبيك تيليجرام",
+        "description": "آخر رسائل توبيك بتيليجرام (من الأقدم للأحدث): اسم المرسل، الوقت، النص، reply_to، id الرسالة. بس توبيك فعّله المالك للقراءة — غير هيك الجواب سبب الرفض ولا رسالة. تنبيه: واجهة بوتات تيليجرام ما بتعطي تاريخ قديم، فالمحفوظ هو اللي وصل للبوت بعد ما انفعّل التوبيك (30 يوم بالكتير)، وما بيظهر فيه اللي بعته البوت نفسه. الأرقام والإيميلات والمفاتيح بتنخفي. الرسالة الصوتية بتطلع «[رسالة صوتية]» بلا نص.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "id التوبيك من tg_topics، أو اسمه"
+            },
+            "since": {
+              "type": "string",
+              "maxLength": 40,
+              "description": "وقت ISO: بس الرسائل بعده"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "عدد الرسائل (الافتراضي 20، الأقصى 50)"
+            }
+          },
+          "required": [
+            "topic"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "tg_send",
+        "title": "ابعت لتوبيك تيليجرام",
+        "description": "ابعت رسالة لتوبيك بتيليجرام بإسم بوت Claude. reply_to = id رسالة بتردّ عليها. mention = @اسم_مستخدم: بينكتب بسطر لحاله بآخر الرسالة. ما بيدخل بيانات زبائن (رقم هاتف، إيميل، مفتاح) — بينرفض. ما في موافقة على صرف أو إنشاء من هون: هاد للكلام بس.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "id التوبيك من tg_topics، أو اسمه"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "reply_to": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "id رسالة بتردّ عليها"
+            },
+            "mention": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 40,
+              "description": "@username — بيروح بسطر لحاله بآخر الرسالة"
+            }
+          },
+          "required": [
+            "topic",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
       }
     ]
   }

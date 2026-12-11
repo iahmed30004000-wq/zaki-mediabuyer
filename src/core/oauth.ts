@@ -63,8 +63,8 @@ export function clientName(raw: unknown): string {
 }
 
 /** The discovery documents (RFC 9728 and RFC 8414) for an origin. */
-export function protectedResourceMetadata(origin: string) {
-  return { resource: `${origin}/mcp`, authorization_servers: [origin], bearer_methods_supported: ["header"], scopes_supported: [...OAUTH_SCOPES], resource_name: "الميديا باير" };
+export function protectedResourceMetadata(origin: string, path = "/mcp") {
+  return { resource: `${origin}${path}`, authorization_servers: [origin], bearer_methods_supported: ["header"], scopes_supported: [...OAUTH_SCOPES], resource_name: "الميديا باير" };
 }
 
 export function authorizationServerMetadata(origin: string) {
@@ -82,4 +82,4 @@ export function authorizationServerMetadata(origin: string) {
 }
 
 /** The `WWW-Authenticate` of a refused /mcp call: it points the client at the resource metadata, which is how it finds the authorization server. */
-export const wwwAuthenticate = (origin: string): string => `Bearer realm="zaki-mediabuyer", resource_metadata="${origin}/.well-known/oauth-protected-resource"`;
+export const wwwAuthenticate = (origin: string, path = "/mcp"): string => `Bearer realm="zaki-mediabuyer", resource_metadata="${origin}/.well-known/oauth-protected-resource${path === "/mcp" ? "" : path}"`;

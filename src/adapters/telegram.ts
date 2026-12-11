@@ -10,6 +10,8 @@ export interface TelegramOptions {
   chatId: string;
   /** T9 · D168: the topic (message_thread_id) of a forum group the message goes to; left out, it goes to the chat itself */
   threadId?: number;
+  /** D237: the message this one answers (Bot API `reply_parameters.message_id`; a message that is gone does not stop the send) */
+  replyTo?: number;
   fetch?: typeof fetch;
 }
 
@@ -45,13 +47,22 @@ export class TelegramError extends Error {
 }
 
 export async function sendTelegram(o: TelegramOptions, text: string): Promise<void> {
-  for (const part of splitMessage(text)) {
+  const parts = splitMessage(text);
+  const first = parts[0];
+  for (const part of parts) {
     let res: Response;
     try {
       res = await (o.fetch ?? fetch)(`https://api.telegram.org/bot${o.token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: o.chatId, ...(o.threadId !== undefined ? { message_thread_id: o.threadId } : {}), text: part, disable_web_page_preview: true }),
+        body: JSON.stringify({
+          chat_id: o.chatId,
+          ...(o.threadId !== undefined ? { message_thread_id: o.threadId } : {}),
+          // only the first part answers the message
+          ...(o.replyTo !== undefined && part === first ? { reply_parameters: { message_id: o.replyTo, allow_sending_without_reply: true } } : {}),
+          text: part,
+          disable_web_page_preview: true,
+        }),
         signal: AbortSignal.timeout(20_000),
       });
     } catch (e) {
@@ -76,11 +87,11 @@ export interface WebhookInfo {
 }
 
 /** Registers where Telegram sends what people write to the bot, with the secret it must send back. Says only yes or no. */
-export async function registerWebhook(o: Pick<TelegramOptions, "token" | "fetch">, url: string, secret: string): Promise<void> {
+export async function registerWebhook(o: Pick<TelegramOptions, "token" | "fetch">, url: string, secret: string, allowedUpdates: readonly string[] = ["message"]): Promise<void> {
   const res = await (o.fetch ?? fetch)(`https://api.telegram.org/bot${o.token}/setWebhook`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ url, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: false }),
+    body: JSON.stringify({ url, secret_token: secret, allowed_updates: allowedUpdates, drop_pending_updates: false }),
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) throw new Error(`Telegram answered ${res.status}`);
@@ -97,4 +108,21 @@ export async function webhookInfo(o: Pick<TelegramOptions, "token" | "fetch">): 
 /** The chats the bot may talk to: the owner's and the ones he listed (`TELEGRAM_ALLOWED_CHAT_IDS`). */
 export function allowedChats(env: Record<string, string | undefined> = process.env): Set<string> {
   return new Set([env.TELEGRAM_OWNER_CHAT_ID, ...(env.TELEGRAM_ALLOWED_CHAT_IDS ?? "").split(",")].map((x) => x?.trim()).filter((x): x is string => !!x));
+}
+
+/** D237: who a bot is (`getMe`) — the name the screen shows after «جرّب». Never throws a message that carries the key. */
+export async function getMe(o: Pick<TelegramOptions, "token" | "fetch">): Promise<{ username: string | null; name: string | null }> {
+  let res: Response;
+  try {
+    res = await (o.fetch ?? fetch)(`https://api.telegram.org/bot${o.token}/getMe`, { signal: AbortSignal.timeout(20_000) });
+  } catch (e) {
+    const err = e as { name?: string; cause?: { code?: string } } | null;
+    throw new TelegramError(0, err?.cause?.code ?? err?.name ?? "network");
+  }
+  if (!res.ok) {
+    const j = (await res.json().catch(() => null)) as { description?: unknown } | null;
+    throw new TelegramError(res.status, typeof j?.description === "string" ? scrubDescription(j.description, [o.token]) : undefined);
+  }
+  const j = (await res.json().catch(() => null)) as { result?: { username?: unknown; first_name?: unknown } } | null;
+  return { username: typeof j?.result?.username === "string" ? j.result.username : null, name: typeof j?.result?.first_name === "string" ? j.result.first_name : null };
 }

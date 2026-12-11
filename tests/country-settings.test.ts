@@ -9,14 +9,14 @@ import { PLACES } from "@/lib/nav";
 
 describe("the settings that are «عام»", () => {
   it("connections, team, notifications (the topics), countries and stores are general; the rest are not", () => {
-    for (const path of ["/settings/connections", "/settings/team", "/settings/notifications", "/settings/advanced/places"]) expect(isGeneralSettings(path)).toBe(true);
+    for (const path of ["/settings/connections", "/settings/team", "/settings/notifications", "/settings/advanced/places", "/settings/advanced/telegram"]) expect(isGeneralSettings(path)).toBe(true);
     expect(isGeneralSettings("/settings/advanced/places/")).toBe(true);
     for (const path of ["/settings", "/rules", "/settings/products", "/settings/look", "/settings/advanced", "/settings/advanced/customize", "/tasks"]) expect(isGeneralSettings(path)).toBe(false);
   });
 
   it("the settings home has two groups: the general ones first (countries and stores too, from «متقدّم»), then the rest; nothing is lost", () => {
     const g = settingsGroups();
-    expect(g.general.map((p) => p.href)).toEqual(["/settings/connections", "/settings/team", "/settings/notifications", "/settings/advanced/places"]);
+    expect(g.general.map((p) => p.href)).toEqual(["/settings/connections", "/settings/team", "/settings/notifications", "/settings/advanced/places", "/settings/advanced/telegram"]);
     expect(g.rest.map((p) => p.href)).toEqual(["/rules", "/settings/products", "/settings/look", "/settings/advanced"]);
     // every page of the home is still in one of the two groups; «متقدّم» still holds countries and stores
     for (const p of SETTINGS_PAGES) expect([...g.general, ...g.rest].map((x) => x.href)).toContain(p.href);

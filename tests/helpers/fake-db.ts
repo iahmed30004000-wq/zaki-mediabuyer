@@ -239,6 +239,11 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     country: makeTable(() => ({ active: true, sortOrder: 0 }), [["key"]], clock),
     store: makeTable(() => ({ omsStoreId: null, active: true }), [["key"]], clock),
     page: makeTable(() => ({ code: null, storeKey: null }), [["metaId"]], clock),
+    /** D237 · «بوت Claude» */
+    telegramBot: makeTable(() => ({ tokenEnc: null, tokenLast4: null, botUsername: null, botName: null, webhookSecretEnc: null, webhookSetAt: null }), [["id"]], clock),
+    telegramChat: makeTable(() => ({ title: null, isForum: false, botStatus: null }), [["chatId"]], clock),
+    telegramTopic: makeTable(() => ({ name: null, readOn: false, readOnAt: null, readOnBy: null }), [["chatId", "threadId"]], clock),
+    telegramMessage: makeTable(() => ({ fromName: null, fromBot: false, text: null, replyTo: null }), [["chatId", "messageId"]], clock),
     topicDelivery: makeTable(() => ({ status: "sending", attempts: 0, nextTryAt: null, lastError: null, sentAt: null }), [["ref"]], clock),
     pushDevice: makeTable(() => ({ userId: null, kind: "fcm_fid", keys: null, label: null, platform: null, lastSeenAt: null, revokedAt: null, failedAt: null }), [["token"]], clock),
     alert: makeTable(() => ({ href: null, sentAt: null, readAt: null }), [], clock),
