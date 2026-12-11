@@ -117,7 +117,7 @@ async function ready() {
 
 describe("a bot key typed in a chat", () => {
   it("loses both halves, not only the digits", () => {
-    const t = maskPrivate("المفتاح 123456789:AAHfeHEgCSfGdF-pUuKkX7ZpLqRrTtWwYy9 خلص");
+    const t = maskPrivate("المفتاح 123456789:AAHfeHEgCSfGdF-pUuKkX7ZpLqRrTtWwYy9 خلص"); // scan-secrets:ignore
     expect(t).not.toContain("AAHfe");
     expect(t).not.toContain("123456789");
   });
@@ -151,7 +151,7 @@ describe("a group the owner did not approve (anybody can add the bot to a group)
     await ready();
     await ingest(msg());
     await setApproved("-1001", true, "u1");
-    await saveToken("987654321:BBHfeHEgCSfGdF-pUuKkX7ZpLqRrTtWwYy9", "u1");
+    await saveToken("987654321:BBHfeHEgCSfGdF-pUuKkX7ZpLqRrTtWwYy9", "u1"); // scan-secrets:ignore
     expect(rows("telegramChat")).toHaveLength(0);
     expect(rows("telegramTopic")).toHaveLength(0);
   });
