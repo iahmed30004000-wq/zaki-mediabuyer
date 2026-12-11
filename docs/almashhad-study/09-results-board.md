@@ -40,6 +40,13 @@ Screenshots, in `prototype/screenshots/`:
 
 This is a design and a mock-up. It changes no code, no task and no setting. Building it waits for Ahmad's decision.
 
+**Added 11/12, on Ahmad's words of that day** (three sections; the board's mock-up was not redrawn): §15 «صيد المنتجات» as one
+funnel with the «نجرّبه؟» card · §16 «المشاكل» as cards with an owner · §17 the short face (one number, one state, the decision
+button) and Telegram as one line with one link. Their before-and-after examples are drawn in `prototype/before-after.html`
+(pictures: `prototype/screenshots/before-after-390-01-video.jpg` to `-05-details-open.jpg`, and the same five at 1280). The
+mock-up and the recordings listed above are of 10/12: where they show three facts and two buttons on a card's face, §17 is the
+rule.
+
 ## 1. What Ahmad asked for, and what the results tab is today
 
 His words (10/12): «النتيجة لازم تكون أنظم وفيها تاريخ وفلاتر وقوائم عرض وأكثر تفاعل وأزرار… بس لازم ينظم.» He approved that a result
@@ -160,7 +167,11 @@ run already share: every 5 seconds while a run is going, every 30 otherwise, and
 `src/components/tasks/live.tsx:21-30`; `src/core/jobs-live.ts:152-154`). The cards of «شغّالة هلق» are drawn from that answer, which
 carries the steps of each going run. The rest of the board is read again when the answer says something changed, at most once in
 30 seconds (`LiveRefresh`, `src/components/tasks/live.tsx:36`; `REFRESH_GAP_MS`, `src/core/jobs-live.ts:168-169`). So a running card
-moves within seconds and the other columns within half a minute. No second timer and no open line to the server are added.
+moves within seconds, and the other columns within half a minute for whatever the live answer carries: a run that begins,
+changes its state or its step, or goes away. Three moves of a card are not in that answer, because only time moved or the run
+had ended: a run that was asked for passes its grace, a slot passes with nothing, and a request is made or answered on a run
+that has ended. For those the board reads itself again at a slow pace of its own, every few minutes (§11, B1). No second timer
+and no open line to the server are added.
 
 It is a new cost all the same, and step B1 counts it. Today's results page itself asks the server nothing after it loads: it mounts
 neither `useLive` nor `LiveRefresh`. Each open board will ask every 5 seconds while any run on the site is queued, running or
@@ -185,7 +196,7 @@ shows the tasks under that country.
 | One state | the site's own word for the run's state (`src/core/jobs.ts:63-75`), or the state of the result from document 08. The mock-up shows «بدها قرارك» (gold) · «خطر» (red) · «واقفة · بدها حدا» · «فاتت» · «شغّالة» · «جديد» · «تغيّر» · «شفناه قبل ×N» · «للعلم» |
 | The result | one line: what the run found or where it stands |
 | Steps | only while it runs or where it stopped: a lamp per step and one sentence («الخطوة 3 من 5: …») |
-| Picture and facts | the card of document 08: one picture when the thing can be seen, three facts at most, each with its source; a missing value is «—» |
+| Picture and facts | the card of document 08, as drawn on 10/12: the kind's drawn shape where a picture would stand, three facts at most, each with its source; a missing value is «—». *From 11/12 the face carries one number and the rest opens behind «التفاصيل» (§17). A real picture is not in the eighteen steps (§11, B8).* |
 | One warning, one change | «السعر مش منشور» · «تغيّر: +4 إعلانات من آخر مرة» |
 | Marks | what somebody already did with it: «بقائمة التيست» · «عند التصميم» · «وافقت» · «مسكّتة لبكرا الصبح» |
 | Buttons | two at most, then «⋯» |
@@ -416,14 +427,14 @@ touches Meta, spends, or approves" (`src/server/run-actions.ts:3-4`). Its first 
 an engine task and a task in «منفّذ» mode are run by the site); no write to Meta and no spend is on any of these paths. The sixth
 action of that route, «سلّمها لغيره», stays on the run's page: it needs a choice of who, and «صفحة التشغيل» opens that page.
 
-### Three gaps in today's code
+### Four gaps in today's code
 
-All three were found while reading the code for this section; the third by the second review of this document, and the
-second door of the close by the third. They are on `main` today. On the site they sit on the run's own page, for whoever may
+All four were found while reading the code for this section: the third by the second review of this document, the second
+door of the close by the third review, and the third door and the fourth gap by the fourth. They are on `main` today. On the site they sit on the run's own page, for whoever may
 control work: a signed-in account of the owner or a manager. The close has a second door, which asks for no role: the agents'
 `log_run` tool takes a `close` flag and calls the same `closeRun` (`src/server/mcp/tools.ts:163-165`). So a token that may log
 a run may close one too (`log_run` asks for the scope `mcp:run`, `src/core/token-scopes.ts:40`; a token with the old full scope
-holds every tool, `:59-60`). None of the three opens anything to somebody who holds neither an account nor a token. They were
+holds every tool, `:59-60`). None of the four opens anything to somebody who holds neither an account nor a token. They were
 read in the code, not tried on the live site, and this study changes no code.
 
 1. **«تخطّى هالخطوة» on a step that waits for the owner's decision.** The guard that keeps such a skip for whoever may give the
@@ -434,7 +445,10 @@ read in the code, not tried on the live site, and this study changes no code.
    the `approval` state only (`tests/owner-run-actions.test.ts:139`).
 2. **«سكّر التشغيل» on a run that waits for an owner-only decision.** `closeRun` has no guard on who may give the decision
    (`src/server/run-actions.ts:133-146`). A manager on the site, or an agent through `log_run` with `close`, closes the run;
-   the decision is cancelled, and the note written on it says that the owner closed the run (`:144`).
+   the decision is cancelled, and the note written on it says that the owner closed the run (`:144`). A third door needs no
+   flag at all: `log_run` lets a token report a waiting run as finished (ok, failed or skipped), because that move is open to
+   an agent (`agentMove`, `src/core/run-state.ts:171-177`). That end closes the run's handovers only
+   (`src/server/workflows.ts:236-239`), so the decision stays open in «بانتظارك», as it does after a cancel.
 3. **«ألغِ التشغيل» on a run that waits for a decision.** `cancelRun` has no such guard either
    (`src/server/run-actions.ts:119-126`): the route hands the caller's role to a skip only
    (`src/app/api/jobs/[key]/runs/[id]/[action]/route.ts:45-47`). A manager cancels the run, and its summary says «ألغاه المالك»
@@ -444,8 +458,16 @@ read in the code, not tried on the live site, and this study changes no code.
    `src/server/approvals.ts:292`). It is still handed to the agents for 48 hours, as a decision that nobody has carried out
    (`listApprovals`, `:210` and `:216`).
 
-The board would put all three buttons one tap closer. So step B6 comes after their fix (§11), and decision 27 asks who may
-close, cancel or skip a run that waits for the owner, and whether an agent may close one.
+4. **A yes or a no to a gate, through a request the gate did not open.** The gate of a run the site drives is answered by
+   any request that names that run and that step (`afterDecision`, `src/server/approvals.ts:287` and `:294-299`; `answerGate`
+   does not ask which request it was, `src/server/approval-gate.ts:42-49`), and a request written through the agents' tool may
+   name both (`src/server/approvals.ts:48-50`). So an agent can put a request of its own beside the gate's, in its own words,
+   and whoever answers it has answered the gate. The gate knows its own request (its `ref`, `src/server/approval-gate.ts:21`);
+   nothing compares the two.
+
+The board would put the three buttons one tap closer, and step B10 adds requests of its own beside the gates'. So B6 and B10
+come after the fix (§11), and decision 27 asks who may close, cancel or skip a run that waits for the owner, and whether an
+agent may close or end one.
 
 ### Links
 
@@ -569,14 +591,15 @@ sentence touch this design, and decision 31 shows him both:
 
 ## 11. Build plan
 
-Thirteen small steps, one pull request each, each with its own way back. The first seven need nothing from the other plans (B6
+Eighteen small steps, one pull request each, each with its own way back. The first seven need nothing from the other plans (B6
 needs the fix described under the table). B8, B9 and B10 stand on two steps of Track 2 in `05-build-plan.md`: T3 (cards on the
-run) and T5 (the "seen before" table). B11, B12 and B13 are the view «المشاهير» of §13. No step changes how an ad is launched,
-paused or judged by the rules, and no step lets the board act on Meta by itself.
+run) and T5 (the "seen before" table). B11, B12 and B13 are the view «المشاهير» of §13. B14, B15 and B16 are the hunting funnel
+of §15, B17 is the problem card of §16, and B18 is the short face of §17. No step changes how an ad is launched, paused or
+judged by the rules, and no step lets the board act on Meta by itself.
 
 Each step waits for its decision in `06-decisions-for-ahmad.md`: B1 for 25 and 26 · B4 for 31 · B6 for 27 · B7 for 30 · B8 for 27
-and 32 · B9 for 27 and 29 · B10 for 27 and 28 · B11 for 35, 36 and 38 · B12 for 34 and 35 · B13 for 37. Decision 33 comes
-after a month of use. (B11 waits for 35 too, because its agent tool records a message sent and a reply, and decision 35 says
+and 32 · B9 for 27 and 29 · B10 for 27 and 28 · B11 for 35, 36 and 38 · B12 for 34 and 35 · B13 for 37 · B14 for 53 and 56 ·
+B15 for 55 and 64 · B16 for 54 and 65 · B17 for 66 · B18 for 62. Decision 33 comes after a month of use. (B11 waits for 35 too, because its agent tool records a message sent and a reply, and decision 35 says
 whether an agent sends or reads either.)
 
 **Before B4, one pull request that changes no code:** the customization sentence of `CLAUDE.md` gains its clause (§9, decision
@@ -591,23 +614,33 @@ ready only on his word.
 | B3 | **Motion** | the movements of §8 as one lane of the kit, beside the existing card motion; every rule under "no preference" and under the owner's switch; measured on the assumed cheapest phone | new `src/components/ui/motion/board-motion.css` and `.ts`; `src/core/motion.ts` (the contract gains the words "waits for you", "arrived" and "moved"; its card states at `:7` have none of them) and the kit's list `src/components/ui/motion/index.ts`, both of which say "Owned by Phase 0 only" in their first lines and are changed as kit parts; a test for the new lane beside `tests/task-card-motion.test.ts`; the board components | no | revert; on one phone, that phone's own "reduce motion" setting stops it at once. The owner's switch can be saved from B4 and gets its control in B5 |
 | B4 | **Filters, search, saved views** | the filter sheet, the search box, the view buttons with their counts, «احفظ العرض». The filter «النوع» and the view «جديد وتغيّر» wait for B8, which brings the kind of a result | `src/app/api/settings/[key]/route.ts` (the board's key joins `EDITABLE`, the list of settings a person may save; owner only, `:55`); `src/server/settings.ts` (the short list of keys that no kept number reads, §9); the board | no (a setting row is written on first save) | revert. A saved view is deleted from «تخصيص السبورة», which arrives with B5; until then, by saving the setting without it through the same route |
 | B5 | **«تخصيص السبورة»** | the sheet of §9, with «رجّع آخر تعديل» and «رجّع الأصل»; a row for it under الإعدادات ← متقدّم ← التخصيص | the board; the row in `src/lib/settings-nav.ts:25` and the screen `src/components/settings/customize-hub.tsx` (the page file only draws it), with `tests/settings-nav.test.ts`, which reads that map; one route for the owner that lists the versions of the board's key and puts one back (`restoreSetting`, `src/server/settings.ts:171`, has no caller in the site today) | no | «رجّع آخر تعديل»; «رجّع الأصل»; revert |
-| B6 | **The run buttons** | أعد المحاولة من هون · تخطّى هالخطوة · سكّر التشغيل · ألغِ التشغيل · تجاهل · شغّلها هلق · شغّلها كمان مرة · صفحة التشغيل · شوف القرار, on the card and under «⋯». The three with no way back ask first. It comes after the fix of the three gaps of §7 | board components only: the routes exist | no | revert; the routes are untouched |
+| B6 | **The run buttons** | أعد المحاولة من هون · تخطّى هالخطوة · سكّر التشغيل · ألغِ التشغيل · تجاهل · شغّلها هلق · شغّلها كمان مرة · صفحة التشغيل · شوف القرار, on the card and under «⋯». The three with no way back ask first. It comes after the fix of the four gaps of §7 | board components only: the routes exist | no | revert; the routes are untouched |
 | B7 | **«سكّتها»** | the timed silence, the mute sheet, «رجّع الصوت». It skips a named list of a run's notices and never the others (see "What each step must keep"). A mute and its end each write one audit line | `prisma/schema.prisma` (one empty-by-default column on the task); `src/server/events.ts` and the eight places that call it, in four files, each already holding the task's row; `src/jobs/topic-feed.ts`; one route | **yes** (one nullable column, additive) | «رجّع الصوت» empties the column; revert leaves the column unused |
 | B8 | **Things on the board, and the two marks** (needs T3 and T5) | a card shows the result card of document 08: the kind's drawn shape where its picture will stand (a real picture is a later step, see "What each step must keep"), three facts with sources, جديد · تغيّر · شفناه قبل. A run with several things becomes a pile; the full screen gains «شو لقت». «حطّه بقائمة التيست» and «مش مناسب», the view «قائمة التيست», the filter «النوع» and the view «جديد وتغيّر» | T5's table gains the two marks; board components; one route, for whoever decision 27 names; optionally `src/components/ui/toast.tsx` (one action, §10) | **yes** (two nullable columns on T5's table and an index on the test-list mark, additive) | «تراجع» and «رجّعه» clear a mark; revert |
-| B9 | **«ابعت …» and «كلّف …»** (needs B8 for the buttons on a thing) | a work button makes one task from the card, once; the note passes the customer-data filter; the Workspace rule gains its one case (decision 29); the push waits a minute so that «تراجع» comes first. «ابعتها للمشهد» in its first stage | a new `src/server/result-actions.ts`; `src/core/workspace-door.ts` with its tests and the contract's note; `src/server/workspace.ts:65-66` (the push's own read, where the minute's wait belongs: `shouldPush` reads no clock); the comment on a card that already went out, which needs the door's `tasks.comment` right (`src/server/workspace-jobs.ts:7`); `src/server/tasks.ts:128` (the closed list of a task's sources gains one word, and `createTask` and `updateTask` refuse the board's link word from every other caller); `prisma/schema.prisma`; one route; the two sheets | **yes** (one index on the task's link, additive; `Task.source` and `Task.linkType` are text and gain one word each) | «تراجع» archives the task before it goes out; a card that already went out stays in Workspace (its door cannot delete) and receives a comment; revert |
-| B10 | **«اطلب …»** (needs B8) | the request buttons: the preview of the decision card, one route that calls `requestApproval` for a signed-in person who holds what the button asks for, what follows a yes for each kind, «تراجع» that withdraws an open request (decision 27), and «اطلب تكبير» calling `proposeRaise` | `src/server/result-actions.ts`; `src/server/approvals.ts` (the branches in `afterDecision`; a narrow door for the withdrawal beside `decideApproval`, whose own check at `:249-250` stays as it is; the list an agent reads); `src/server/mcp/tools.ts` (the agents' tools refuse the board's kinds, to ask, to read and to mark as carried out, and the step of a run the site drives); `src/server/changes.ts` (`approve`, `:229-232`: where the answer of decision 28 for a raise is enforced); `src/meta/client.ts` and `src/meta/write.ts` (one overall limit for the pause that follows a yes); `prisma/schema.prisma`; one route; the card's optional campaign field in T3's shape; `docs/DECISIONS.md` (the new rule: who may withdraw) | **yes** (one nullable column on the decision, written by the board's route only: who asked and, for a pause, the campaign's id; and one nullable column on the change set, the board's mark on a raise. Both additive. `Approval.kind` is text) | withdraw the request; a paused campaign is switched on again by «رجّع» on its change set, which is a new request that waits for approval; revert |
+| B9 | **«ابعت …» and «كلّف …»** (needs B8 for the buttons on a thing) | a work button makes one task from the card, once; the note passes the customer-data filter; the Workspace rule gains its one case (decision 29); the push waits a minute so that «تراجع» comes first. «ابعتها للمشهد» in its first stage | a new `src/server/result-actions.ts`; `src/core/workspace-door.ts` with its tests and the contract's note; `src/server/workspace.ts:65-66` (the push's own read, where the minute's wait belongs: `shouldPush` reads no clock); the comment on a card that already went out, which needs the door's `tasks.comment` right (`src/server/workspace-jobs.ts:7`); `src/server/tasks.ts:128` (the closed list of a task's sources gains one word, and `createTask` refuses the board's link word from every other caller; `updateTask` takes no link, `:41-52`); `prisma/schema.prisma`; one route; the two sheets | **yes** (one index on the task's link, additive; `Task.source` and `Task.linkType` are text and gain one word each) | «تراجع» archives the task before it goes out; a card that already went out stays in Workspace (its door cannot delete) and receives a comment; revert |
+| B10 | **«اطلب …»** (needs B8) | the request buttons: the preview of the decision card, one route that calls `requestApproval` for a signed-in person who holds what the button asks for and may open the board itself (the capability and the place, see the rules of B10 below), what follows a yes for each kind, «تراجع» that withdraws an open request (decision 27), and «اطلب تكبير» calling `proposeRaise` | `src/server/result-actions.ts`; `src/server/approvals.ts` (the branches in `afterDecision`; a narrow door for the withdrawal beside `decideApproval`, whose own check at `:249-250` stays as it is; the list an agent reads); `src/server/mcp/tools.ts` (the agents' tools refuse the board's kinds, to ask, to read and to mark as carried out, and the step of a run the site drives); `src/server/changes.ts` (`approve`, `:229-232`: where the answer of decision 28 for a raise is enforced); `src/meta/client.ts` and `src/meta/write.ts` (one overall limit for the pause that follows a yes); `prisma/schema.prisma`; one route; the card's optional campaign field in T3's shape; `docs/DECISIONS.md` (the new rule: who may withdraw) | **yes** (one nullable column on the decision, written by the board's route only: who asked and, for a pause, the campaign's id; and one nullable column on the change set, the board's mark on a raise. Both additive. `Approval.kind` is text) | withdraw the request; a paused campaign is switched on again by «رجّع» on its change set, which is a new request that waits for approval; revert |
 | B11 | **«المشاهير», read only** (needs B8) | a page is a found thing with its stage, its product and who holds the talk; the saved view «المشاهير» with its six columns, its list (a row a page) and its timeline (a line a contact); the filters of the view; a page opened with its record; the mark «بلا رد من N أيام». The standing task's runs write candidates and what they read, through an agent tool that takes fixed fields only | `prisma/schema.prisma` (T5's table gains the stage, the holder and the page's latest facts; one new table for the lines of the record, with its two indexes); a new pure `src/core/outreach.ts` (the stages, the move each line makes, "late", the orders) with tests; `src/server/results-board.ts`; `src/server/mcp/tools.ts` and `src/core/token-scopes.ts` (one tool behind a scope of its own: a candidate, a message sent, a reply as one of the five choices; no free text, no link, no number); the board's setting (the stages and the days before "late"); the board components | **yes** (nullable columns on T5's table, one index on it by the kind and the stage, and one new table with its two indexes; additive) | delete the saved view; revert leaves the columns and the table unused |
 | B12 | **The buttons of a talk** (needs B9, B10 and B11) | «كلّف بالتواصل» · «سجّل تواصل» · «سجّل الرد» · «مش مناسب» and «رجّعه» · «اطلب اتفاق» · «اطلب تواصل», each offered only in its stages; «تراجع» beside the last move only. The note of a talk's task is the one the code built, and no door changes it | `src/server/result-actions.ts` (the talk's task through B9's route, the two requests through B10's, the record's lines); `src/server/tasks.ts` (the fixed note); `src/core/outreach.ts`; `src/server/approvals.ts` (the two kinds in the branch after a yes); the sheets | no | «تراجع» beside the last move; «رجّعه»; withdraw a request; revert |
 | B13 | **The price of a deal, protected** (only if decision 37 picks it) | one field for the amount of a deal: written on the site by the one who holds the talk, shown to the owner alone on the decision's page; never in a tool's answer, in the stored values of the audit log, in Telegram or in Workspace | `prisma/schema.prisma` (one small table of its own, so that no existing read returns it); a new `src/server/outreach-price.ts` with its guard; `src/app/(app)/inbox/[id]/page.tsx`; tests that the agents' tools, the audit line and the bell never carry it | **yes** (one table, additive) | revert; the table stays unused, and the price is again told to him outside the system |
+| B14 | **«صيد المنتجات»: the one list and its three doors** (needs B8) | every hunting source writes its finds through one agent tool that takes fixed fields only; a find lands on its idea's row, or makes one; the word door, the link door and the idea door refuse a repeat and name what already holds it; the sources are rows of the setting; the list with its filters; «ممكن نفس الفكرة» is answered in the list. Nothing reaches Ahmad yet | `prisma/schema.prisma` (T5's table gains the idea's fields; one table of searched words, unique per source); a new pure `src/core/idea-funnel.ts` (the reducers and the merge) with tests; `src/server/mcp/tools.ts` (the tool); the list's page | **yes** (additive) | the tool is a switch of the setting: off, and the tasks post as they do today |
+| B15 | **The score, the weekly pick, and «نجرّبه؟»** (needs B10 and B14) | a pure function scores an idea from its counted facts with the weights of the setting, and «ليش؟» shows the parts; once a week the strongest ideas he has not answered become requests in «بانتظارك», up to his number; the card with its four facts and its two answers; «لا» folds the idea and remembers it; the bell is one line and a link | `src/core/idea-funnel.ts` (the score, the pick); `src/server/approvals.ts` (a kind for the question, and its branch in `afterDecision`); one job for the weekly pick; the board's view «صيد المنتجات» | no (setting rows) | the pick is a switch: off, and no card is made while the list stays |
+| B16 | **What «جرّب» opens, and the card that walks by itself** (needs B9 and B15) | a yes opens the videos task and the page task, each once, each with its Workspace card under decision 29; when both are done the test is prepared by the site's own change-set steps, paused, and switched on after the settings check, by itself or after a second yes (decision 65); the states عم يتجهّز · بالتيست · the result are computed; a winner offers «ابعته للتصنيع» | `src/server/result-actions.ts`; `src/server/approvals.ts`; the read of the tests page (`src/app/(app)/ads/tests/page.tsx`); a new pure `src/core/idea-state.ts` with tests | no | the switch of decision 65 set to "a second yes"; then revert |
+| B17 | **«المشاكل»** | the mark and the two-state face on a board «المشاكل» of the team's tasks; the look-alike check before a problem is opened; an agent tool that opens a problem with a subject from a short list, and adds a line to an open one; the line «مشاكل مفتوحة» on the home place; the bell for a problem with no owner, or open past his number of days | `src/core/tasks.ts` (the board, the key); `src/server/tasks.ts`; `src/server/mcp/tools.ts`; the home place's page | **yes** (one nullable column for the key, additive) | revert; the board stays an ordinary board of tasks |
+| B18 | **The short face** (needs B8) | a card's face shows one number, one state and one main button; the other facts, the picture and the tags move behind «التفاصيل»; the one number of each kind is a row of the board's setting; the Telegram message becomes one line and a link; a test counts the main buttons of every card and fails on two | the board's card; `src/core/results-board.ts` (which number, per kind); `src/core/notify-plan.ts` and the text the bell sends | no | the setting's earlier version brings the three facts back |
 
-**One fix that does not wait for the board.** The three gaps of §7 are in today's code, with or without a board. Their fix is
+**One fix that does not wait for the board.** The four gaps of §7 are in today's code, with or without a board. Their fix is
 one small pull request: `src/server/run-actions.ts`, the route that calls it, the agents' tool that calls the close
-(`src/server/mcp/tools.ts`) and `tests/owner-run-actions.test.ts`, no migration, way back by revert. The skip guard is keyed on
+(`src/server/mcp/tools.ts`), the place where a run's reported end is written (`src/server/workflows.ts`), the gate's branch
+(`src/server/approvals.ts`), and the tests `tests/owner-run-actions.test.ts` and `tests/p3-server.test.ts`, no migration, way
+back by revert. The skip guard is keyed on
 a decision that is still open for the step, whatever the step's stored state, with a test for a gate the site opened. Closing
 or cancelling a run that waits for an owner-only decision follows decision 27. That guard sits inside `closeRun` and
 `cancelRun`, not in the page's route, so that the agents' tool meets it too, with a test for a close that an agent's token
-asks for. A cancel closes the decision the run waited for, as a close does. And the words written on the run and on the
-decision name whoever pressed, not always the owner. B6 comes after it.
+asks for. The same holds for the door that needs no flag: an end that an agent reports for a run that waits for an
+owner-only decision is refused or allowed by the same answer of decision 27, and when it is allowed it closes the decision as
+a close does. A cancel closes the decision the run waited for, as a close does. The gate's branch answers only the request the
+gate itself opened, with a test for a second request that names the same run and step. And the words written on the run and
+on the decision name whoever pressed, not always the owner. B6 and B10 come after it.
 
 After a month of use there is one more thing to decide, with no code until then: «هلق» keeps its own «لوحة الحالات». Whether two
 boards stay is decision 33.
@@ -623,20 +656,27 @@ each step.
   (`prisma/schema.prisma:1209`; written as a lateral join, so that it never walks the whole table), together with the runs
   that are still queued, running or waiting, however old, as today's «هلق» read takes them (`src/lib/tasks-view.ts:208`),
   and under a ceiling, as that read has one (800 there). The days the board looks back are then applied in memory, to decide
-  whether a task is on the board. So the read is seven rows a task whatever he picks in decision 26: 378 at most for the 54
-  tasks of today's list, because a task that is switched off keeps its card (§6). A window on the start would read about 181
-  rows for every day of it and would drop a run that has waited since before it. The look-back setting has an upper bound
-  all the same.
+  whether a task is on the board. So the newest-seven part is seven rows a task whatever he picks in decision 26: 378 at most
+  for the 54 tasks of today's list, because a task that is switched off keeps its card (§6). The runs that are still open
+  come on top of that number, few on a working day and under their own ceiling (*corrected 11/12: the 378 was written as the
+  whole read*). A window on the start would read about 181 rows for every day of it and would drop a run that has waited since
+  before it. The look-back setting has an upper bound all the same. The board's read does not go through today's helper
+  either (`runsWhere`, `src/lib/tasks-view.ts:172-173`), which adds a read of the open requests to every read of runs: the
+  board reads the open handovers once, below.
 - It selects only what a card, a lamp and the "stuck" verdict use: the run's id, its task, its `ref`, its state, its start and
   end, when it was due, when it last changed and when it last gave a sign of life (the verdict reads those,
   `src/core/watch-plan.ts:199-213`), why it ended, who ran it and the summary line, plus the steps of the runs that are going or
   stopped. Never the report: a run's row carries up to 6,000 characters of it and four JSON columns
   (`prisma/schema.prisma:1177-1183` and `:1203`).
-- One opening of the board is five reads of its own, whatever the number of tasks: the tasks (the fields a card uses, not
+- One opening of the board is six reads of its own, whatever the number of tasks: the tasks (the fields a card uses, not
   whole rows as `src/lib/tasks-view.ts:114` takes them), the runs above, the open handovers with the time each one ends
-  (today's read at `:168` selects three other fields), the open decisions, and the setting. What the page reads around the
-  board today stays: the names (`src/server/directory.ts:36`) and the two reads that count the tasks with no country
-  (`src/server/country-assign.ts:15-18`). B8 adds three reads: the cards of each task's latest run, their rows in T5's table,
+  (today's read at `:168` selects three other fields), the open decisions, the setting, and the names of who ran what
+  (`directoryNames`, `src/server/directory.ts:36`). The names are new for this page (*corrected 11/12: they were counted as
+  a read the page makes already*): today's results page does not read them (`src/app/(app)/tasks/results/page.tsx:38-39`;
+  `loadResults`, `src/lib/tasks-view.ts:371-387`), and the shell's read of the directory asks for the active people only
+  (`src/app/(app)/layout.tsx:38`), which the once-a-request memory keeps apart from the read with everybody in it
+  (`src/server/directory.ts:25-33`). What the page reads around the board today stays: the two reads that count the tasks
+  with no country (`src/server/country-assign.ts:15-18`). B8 adds three reads: the cards of each task's latest run, their rows in T5's table,
   and «قائمة التيست» by its mark. B9 adds one, the tasks' links, and B10 one, the waiting change sets; the open requests of
   B10 come with the open decisions that are read already. Never one read per task, per card or per thing.
 - The runs read is raw SQL: this schema's client has no join of that kind (`prisma/schema.prisma:4-6`). A raw read goes
@@ -657,15 +697,30 @@ each step.
 - The column of a task is the pure function of §3, first line first. "Stuck in the queue" is computed with the watchdog's own
   plan (`src/core/watch-plan.ts:208-213`), never read from a notice.
 - The page gains `<LiveRefresh />`, and «شغّالة هلق» is drawn from the live answer (§3). That is the new cost §3 names, so B1
-  does three things about it. All three are in the two files every live screen shares (`src/server/jobs-live.ts` and
+  does three things about it. The first two are in the two files every live screen shares (`src/server/jobs-live.ts` and
   `src/core/jobs-live.ts`), so they change those screens too, with the test that pins them
-  (`tests/p3-live-roles.test.ts:18-23` and `:29-35`), and no second timer appears. The live read gets a `select` (it takes
+  (`tests/p3-live-roles.test.ts:18-23` and `:29-35`). The live read gets a `select` (it takes
   whole rows today, `src/server/jobs-live.ts:14-26`). The 5-second pace is kept for a run that is running or was just asked
   for; a run that only waits (for the owner's decision, for a handover, at a failed step) is asked about every 30 seconds.
   Today any run that is queued, running or waiting holds the fast pace (`src/server/jobs-live.ts:16`;
-  `src/core/jobs-live.ts:153-154`). And the signature the board compares leaves the heartbeat out: with it
+  `src/core/jobs-live.ts:153-154`).
+- The third thing is the board's alone: the signature it compares leaves the heartbeat out. With it
   (`src/core/jobs-live.ts:165`), every sign of life of any running run makes the whole board read itself again, once in 30
-  seconds (`:169`).
+  seconds (`:169`), and every line a run logs is a sign of life (`src/core/run-log.ts:157`). It is an option the board
+  passes, never a change of the shared signature (*corrected 11/12*): the page of one task and the page of one run follow a
+  run's new lines through that same signature (`src/app/(app)/tasks/[key]/page.tsx:103`;
+  `src/app/(app)/tasks/[key]/runs/[id]/page.tsx:78`), and «هلق», the day and the home place keep theirs as it is. A test
+  pins that the default has not moved.
+- What leaving the heartbeat out costs is named here, not hidden: nothing the board compares changes when only time moves.
+  Three moves of a card are of that kind. A run that was asked for passes its grace (§3). A slot passes with nothing: the
+  «فاتت» run the watchdog writes is written as already ended (`src/jobs/watchdog.ts:113-118`), and an ended run is not in the
+  live answer the screens ask for (the route can add the runs that changed after a moment, `src/server/jobs-live.ts:16`, and
+  no screen asks for that today). And a request that another person made or answered on a run that has ended. The heartbeat
+  never covered these either: with it they only ride on whichever run happens to be speaking, and arrive at no time when none
+  is. So the board has a slow re-read of its own. `LiveRefresh` takes a second pace that the board alone passes, a few
+  minutes, a constant beside `REFRESH_GAP_MS`. It is counted from the board's last read whatever caused it, it waits while the
+  tab is hidden, and it rides on the live answer's own tick (each answer asks whether the slow pace has passed), so no second
+  timer appears. Its price is the board's own reads once per slow pace for each open board, and nothing for a closed one.
 - If the owner picks option ج of decision 25 (each person's last view), that view is kept on the person's device, as «هلق»
   keeps its chosen view (`src/lego/tasks/tasks-screen.tsx:166`). Nothing about a person is stored on the server.
 
@@ -693,11 +748,12 @@ each step.
 - A move is two passes: every card's place is read first, then every animation starts. A card that was just made is never
   measured in order to start its animation.
 - The rules of §8 hold: no layout property, a movement only for a change of the data, a light nobody sees is paused.
-- The measurement is named: the board at its real size (48 cards), each row of §8's table once, the processor slowed to the
+- The measurement is named: the board at its real size (54 cards, since a task that is switched off keeps its card, §6),
+  each row of §8's table once, the processor slowed to the
   assumed phone. Two findings hold the step back: a forced layout for each card, and an animation that needs the main thread
   while nothing changes. The opening of the full screen is measured first.
 - Two heavier cases are measured as well, because the plans create them. Many cards gold at once: plan step T1 sends one
-  advice for each task into «بانتظارك» (`05-build-plan.md`), and if each names its task, 48 halos breathe in one column. And a
+  advice for each task into «بانتظارك» (`05-build-plan.md`), and if each names its task, up to 54 halos breathe in one column. And a
   burst: the board is read again at most once in 30 seconds, so the changes of half a minute land together, each with its
   flight and its flash.
 - The layout sizes the board on a phone, or its height is measured once for each drawing. The mock-up reads and writes it
@@ -740,16 +796,21 @@ each step.
 - The marks route names who may press it: question 2 of decision 27. «مش مناسب» folds a thing for everybody until one of its
   facts changes, so it is not a button for every role that can open the page.
 - With the board travel, for each thing, its name, its kind, its state and its marks: what the search, the pile's count and
-  the views' counts read. Its facts, its warning, its picture and its links are read when the card opens.
+  the views' counts read. Its facts, its warning and its links are read when the card opens, and so is its picture once a
+  later step gives it one (the last rule of B8).
 - «قائمة التيست» is read from T5's table by its mark, newest first, with a ceiling and «عرض الكل», through the index this step
   adds. So a thing stays on the list after its run is no longer its task's latest, and the count on the view's button is
   counted in the database, not over the cards the board holds (§5).
 - A picture is never loaded from the address an agent wrote: that address is only checked for `https://`
   (`08-result-cards.md` §8), a phone would fetch originals of any size from other hosts, and each of those hosts would learn
-  when he opens the board. The only pictures the site keeps today are the ones the owner uploads himself, in the database,
-  under ceilings on their bytes and their count (`src/app/api/world/upload/route.ts:17`; `src/server/world-upload.ts:14-18`);
-  it fetches none, and its image optimizer is off (`next.config.mjs:93-94`). So B8 ships with the kind's drawn shape on the
-  card, and a real picture is in none of these thirteen steps. If he wants one, it is a step of its own, with its own row,
+  when he opens the board. The site keeps two kinds of pictures today. One is what the owner uploads himself, in the
+  database, under ceilings on their bytes and their count (`src/app/api/world/upload/route.ts:17`;
+  `src/server/world-upload.ts:14-18`). The other is the stills that its own worker cuts from the ad videos it takes in
+  (`src/jobs/creative-intake.ts:101-105`, `src/media/probe.ts:65-74`), which it serves to signed-in people who may see the ads
+  (`src/app/api/creatives/[code]/thumb/[n]/route.ts:7-19`). Neither is a picture fetched from an address that somebody wrote.
+  The site does hold a guarded download for an outside address (`src/server/safe-fetch.ts`), and its image optimizer is off
+  (`next.config.mjs:93-94`). So B8 ships with the kind's drawn shape on the card, and a real picture is in none of these
+  eighteen steps. *(Corrected 11/12: this paragraph said that the owner's uploads were the only pictures the site keeps.)* If he wants one, it is a step of its own, with its own row,
   migration and limits: the worker fetches the picture once, only from an address that resolves to a public host and
   without following a redirect, under a ceiling on bytes; it keeps a small copy that it encoded again itself, under a
   ceiling on their count; and the site serves that copy in a fixed box, loaded lazily.
@@ -760,10 +821,15 @@ each step.
 - The task's link gains an index (`@@index([linkType, linkId])`), and the marks «عند …» of a whole board are one query. The
   link holds the thing's key and the button's word, and finding the open task and making it are one transaction (§7).
 - That lookup asks for the board's own word in the task's `source` as well. The board's link word is refused inside
-  `createTask` and `updateTask` themselves (`src/server/tasks.ts:128` and `:148`), not in their callers, because the callers
-  are several: the site's task route (`src/app/api/tasks/route.ts:39-41`), the agents' two task tools
-  (`src/server/mcp/tools.ts:544` and `:560`) and the site assistant's two (`src/server/assistant/tools.ts:408` and `:424`).
-  Only the board's own route passes it (§7).
+  `createTask` itself (`src/server/tasks.ts:128`), not in its callers, because the callers are several: the site's task
+  route (`src/app/api/tasks/route.ts:41`), the agents' task tool (`src/server/mcp/tools.ts:560`), the site assistant's
+  (`src/server/assistant/tools.ts:408`), and three inside the server: the quick line (`src/server/tasks.ts:177`), the task
+  that a new scheduled task opens (`src/server/jobs-create.ts:78`) and a video request (`src/server/video-requests.ts:207`).
+  Only the board's own route passes it (§7). `updateTask` needs no such refusal (*corrected 11/12: this rule named both
+  writers and five callers*): its input is closed and carries no link at all (`TaskUpdateInput`, `src/server/tasks.ts:41-52`),
+  so nobody changes a task's link after it is made: not the site's route (`src/app/api/tasks/[id]/route.ts:26`), not the
+  agents' tool (`src/server/mcp/tools.ts:544`), not the assistant's (`src/server/assistant/tools.ts:424`) and not a video
+  request (`src/server/video-requests.ts:155`). One test pins that the update's input stays without a link.
 - An agent's task takes the country of the card's task, the agent finds it in the list it already reads, and when it marks the
   task done its Workspace card moves first, by the code that exists (§7).
 - No button's request waits for Workspace beyond that one move. The move itself can be three calls of up to 15 seconds each:
@@ -782,6 +848,13 @@ each step.
 
 - A raise asks for `ads.propose`, the capability of the door behind it (`src/app/api/objects/scale/route.ts:15`), whatever
   decision 27 picks for the other requests.
+- The route asks the question the page asks: the capability **and** the place. A page is closed to a role by both
+  (`canOpenPath`, `src/core/roles.ts:180-186`), and a route's usual check looks at the capability alone
+  (`requireCapability`, `src/server/auth.ts:43-48`). The two differ by one role today: seven roles hold «يشوف خريطة المهام»
+  and six of them have the tasks place (`src/core/roles.ts:92` and `:121-131`). The «مشاهد» holds the capability, has no tasks
+  place and never sees the board. A route that asked for the capability alone would still let that role put a decision card
+  before the owner. So "the six" of decision 27 is true of the request route too, whichever option he picks, and one test
+  holds it for each role.
 - The route takes the stored card's id and the button's key, and nothing else. Every field of the request is built on the
   server (§7). It checks again that the button still applies to that card, allows one open request per card and button (a raise
   too), and has a ceiling per person: at the ceiling the button says so and makes nothing.
@@ -873,15 +946,17 @@ rules more:
 **What Ahmad sees, and when.** After B1 he opens «النتائج» and sees every task once, in four columns, on his phone. After B2 and B3 a
 card opens to the full screen with its history, and the board moves. After B4 and B5 it is his: his views, his columns. After B6 and
 B7 the cards have their first buttons. B8–B10 arrive when the result cards of document 08 do. After B11 he opens «المشاهير» and
-sees every page in the column of its stage; after B12 the talk is run from those cards.
+sees every page in the column of its stage; after B12 the talk is run from those cards. After B14 the hunt writes into one
+list instead of the topics; after B15 the first «نجرّبه؟» card reaches him; after B16 a «جرّب» is all a test asks of him. After
+B17 every problem has an owner, and after B18 every card has the short face.
 
 **What the plan costs the running site.** Every merge to `main` redeploys the media buyer (`.github/workflows/release.yml`), so
-thirteen steps are thirteen redeploys on top of those counted in `05-build-plan.md`; the fix of the three gaps and the clause
+eighteen steps are eighteen redeploys on top of those counted in `05-build-plan.md`; the fix of the four gaps and the clause
 of the rule file are two more. The pull requests of this study redeploy it too, though no running code reads their files:
 the merge job reads the changed paths only to hold back deploy files (`.github/workflows/release.yml:71-72`), and no deploy
-is skipped for a merge of documents alone. Six of the thirteen steps carry a migration, all additive: one nullable column in
+is skipped for a merge of documents alone. Eight of the eighteen steps carry a migration, all additive: one nullable column in
 B7, two and an index in B8, one index in B9, two nullable columns in B10, the page's columns with an index and one table in
-B11, and one table in B13. And while a board is open it asks the live question that §3 describes, and reads itself again
+B11, one table in B13, the idea's columns and one table of searched words in B14, and one nullable column in B17. And while a board is open it asks the live question that §3 describes, and reads itself again
 when that answer changes; B1 keeps both small.
 
 ## 12. What the mock-up is, and what was checked
@@ -1115,76 +1190,149 @@ after how many days a page is late and what happens then; where the amount of a 
 of the stages. One question is added there too: where his standing test list is written today. No business value is decided
 in this document.
 
-## 15. «صيد المنتجات»: one card per idea, whatever found it
+**Added 11/12**, for the funnel, the problems and the short face: 53 (the names of an idea's computed states), 54 (who says
+that a test won), 55 (whether a «لا» holds for good or for a time), 56 (what becomes of the Telegram topics, now that a bell is
+one line), 62 (the one number of each kind of card), 64 (how many ideas a week reach him, the weights of the score, and
+whether an idea with a «—» may reach him), 65 (whether «جرّب» is also his yes to the test's launch), 66 (after how many days an
+open problem reaches him, and who may close it) and 67 (whether a card ever carries a real picture). Decisions 53, 55 and 56
+were written on 10/12 for a board of five columns and are rewritten in place, with the date. Decisions 61 and 63 belong to
+the bank and its border and are listed in `10-production-machine.md` §21.
 
-Ahmad's message of 11/12, with a description of how the work is organised today: three Google Sheets and four Telegram groups.
-His words: «ابعتهم بس عشان ياخد فكرة. أنا ما بدي شيتات لأنها معجوقة، بدناش عجقة بأي مكان». What he asked for the board: product
-hunting comes onto it. Every topic of the research group and every tab of the general workbook becomes a **source that feeds
-cards**; an idea walks the same board from «فكرة» to its result; a repeat is stopped by code and not by a column; and his
-decision is a button on the card. This section is that design. It moves no data and deletes no sheet: both wait for his word.
+## 15. «صيد المنتجات»: one funnel, and one question for Ahmad
+
+Two messages from Ahmad on 11/12. The first came with a description of how the work is organised today, three Google Sheets
+and four Telegram groups: «ابعتهم بس عشان ياخد فكرة. أنا ما بدي شيتات لأنها معجوقة، بدناش عجقة بأي مكان». The second came with the
+list of all fifty-four tasks and his question about the hunting ones: «صيد المنتجات، شو هدول كلهم؟ شو ح بعمل فيهم؟». What he asked
+for: **one funnel.** Every source pours into one list of ideas. Only the strongest few a week reach him, each as a card that
+asks «نجرّبه؟» with two buttons, «جرّب» and «لا». «جرّب» opens the videos task, the page and the test. A repeat is stopped by
+code and not by a column. This section is that design. It moves no data and deletes no sheet: both wait for his word.
 
 ### What there is today
 
-Described from his file. No sheet was opened in this study, and the tabs that hold old orders were not looked at.
+Described from his two files. No sheet was opened in this study, and the tabs that hold old orders were not looked at.
 
+- **Fifteen tasks** hunt and research, and every one of them posts into Telegram: the private research group and the management
+  group. Ten of them hunt product ideas (the ad library, Instagram trends, TikTok, three for China, the morning hunt, pricing, the
+  weekly harvest, and the daily hunt that also designs a product). The other five are not ideas: the market and the competitors,
+  the suppliers, and the talk with well-known pages. Those have their own kinds of card on this board already (§6, §13).
 - **One workbook, twenty-five tabs.** Two gather ideas (735 rows from every source; 129 numbered ideas that came from people's
   complaints). Each hunting source has a tab of finds and, beside it, a tab of the words already searched: the Facebook ad
   library (323 finds, 403 advertising pages, 321 words), X, TikTok, Instagram trends, the morning hunt, and three for China
   (reels, Meta, Temu). Then a run log, a rules tab, one source that is switched off, and tabs about materials and suppliers.
-- **One private Telegram group** where the research agent posts each source's finds in a topic of its own, and writes the same
-  rows into the workbook at the same moment.
 - **The same four columns everywhere:** «قرار أحمد», a tick «انجرّب ✓», a bank of words that must not repeat, a run log.
-- **On the site:** the hunting tasks are among the fifty-four (`07-tasks-review.md`), a found idea already has a kind and a
-  key (`08-result-cards.md` §4: «فكرة منتج», keyed by its normalised name), and that kind has its buttons on this board (§6).
-  The site also has a page of tests, each "with its hypothesis, status and result" (`src/app/(app)/ads/tests/page.tsx:7`).
+- **On the site:** a found idea already has a kind and a key (`08-result-cards.md` §4: «فكرة منتج», keyed by its normalised
+  name), and the site has a page of tests, each "with its hypothesis, status and result"
+  (`src/app/(app)/ads/tests/page.tsx:7`).
 
-What goes wrong with it, in his own example of the same night: the bank sheet said «جاهز» on sixty videos that had already been
-used. A cell that somebody types can be wrong and nobody notices. So the rule of this section: **a person presses a decision; a
-fact is computed.** "Was it tested" and "what came of it" are facts.
+What goes wrong with it, in his own words: a lot of talk in topics that never reaches a decision. And in his example of the same
+night: the bank sheet said «جاهز» on sixty videos that had already been used. A cell that somebody types can be wrong and nobody
+notices. So the rule of this section: **a person presses a decision; a fact is computed.**
 
-### The design in six lines
+### The funnel
 
-1. **One card per idea.** The same product seen by three sources is one card that says «شافوها 3 مصادر», not three rows in
-   three tabs.
-2. **A view of the same board.** The saved view «صيد المنتجات» turns the board into one card per idea, in columns that are the
-   idea's stages, exactly as «المشاهير» does for pages (§13). No new place, no tab inside «النتائج».
-3. **Five stages**, his to rename, reorder or hide: فكرة · محتمل للتيست · تصميم · تيست · النتيجة.
-4. **A source is a row of the setting, not a place.** Its name, the task that feeds it, on or off. A card carries the tag of
-   every source that found it.
-5. **Three doors refuse a repeat, in code:** the word that was searched, the link, and the idea itself.
-6. **Two stages are computed.** «تيست» and «النتيجة» come from the site's own tests and numbers. Nobody ticks them.
+```mermaid
+flowchart TD
+  A1["مكتبة الإعلانات"] --> L
+  A2["تيكتوك · ترندات انستا · X"] --> L
+  A3["الصين: ريلز · ميتا · تيمو"] --> L
+  A4["شكاوى الناس · فكرة باليد"] --> L
+  L["One list of ideas<br/>three doors refuse a repeat<br/>the same idea is one row"] --> R["The code ranks it<br/>a score from counted facts"]
+  R -->|"the strongest few a week"| Q["«نجرّبه؟»<br/>the one card that reaches Ahmad"]
+  R -.->|"the rest"| K["stays in the list, silent"]
+  Q -->|"جرّب"| W["Three things open by themselves<br/>the videos task · the page · the test"]
+  Q -->|"لا"| F["Folded<br/>found again, it does not come back"]
+  W --> T["بالتيست, then the result<br/>computed from real orders"]
+```
 
-### The five stages
+1. **One list.** Every source pours into it. The same product seen by three sources is one row that says «شافوها 3 مصادر».
+2. **Three doors refuse a repeat, in code:** the word that was searched, the link, and the idea itself.
+3. **The code ranks.** The score is computed from facts that can be counted, with weights that are his settings. An agent's own
+   opinion of an idea is never the rank (the rule of `08`: no rule acts on an agent's mark).
+4. **Only the strongest few a week reach Ahmad**, each as a «نجرّبه؟» card. How many is his number (decision 64).
+5. **Two buttons:** «جرّب» and «لا». Nothing else is asked of him until there is a result.
+6. **After «جرّب» the card walks by itself.** Preparing, in the test, the result: each is computed, and nobody ticks a box.
 
-| Stage | An idea stands here when | What moves it |
+His first wording of the stages, «الفكرة ← محتمل للتيست ← تصميم ← تيست ← نتيجة», is this same walk: «الفكرة» is the list;
+«محتمل للتيست» is the card that reached him; «تصميم» is the preparing; then the test and its result.
+
+### The «نجرّبه؟» card
+
+The four facts are the ones he named.
+
+| On the face | What it is | Where it comes from |
 |---|---|---|
-| **فكرة** | a source found it and he has not decided | «جرّبه» → «محتمل للتيست». «مش هلق» folds it until a time he picks. «مش مناسب» folds it for good, with a reason |
-| **محتمل للتيست** | he said yes: it is on the standing test list (the mark of step B8) | «ابعته للتصميم» → «تصميم» |
-| **تصميم** | somebody is preparing it. The card shows three lamps: التصميم · العبوة · صفحة الهبوط. Each is a task with its Workspace card, and a lamp turns on when its task is done there | when the three are on, the card offers «اطلب تيست» |
-| **تيست** | his yes to «اطلب تيست» was carried out and the site's tests page holds a test for this product. **Computed.** | the test's numbers, as the media buyer counts them |
-| **النتيجة** | the test was judged. One word on the card: رابح · ما مشي · لسا ما بيّن. **Computed** from confirmed and delivered orders, by the rule he gives in decision 54 | a winner offers «ابعته للتصنيع» |
+| **الدرجة**, the card's one number | the computed score, out of ten | code, from the counted facts below; «ليش؟» opens its parts and their weights |
+| الدليل | how many sources saw it: «4 مصادر» | the finds of the sources, counted. Behind the tap: which sources, how many ads and pages run it and for how long |
+| السعر من علي بابا | the price at the source, with its day. «—» while nobody found it | the pricing step of the hunt. A price is a fact with a source, never a guess |
+| فيديوهات متوفرة؟ | how many reference videos exist for it | the reference links kept for this idea; from the scene's door once the scene exists |
 
-One column for «تصميم» with three lamps, and not three columns, because on a phone eight columns are the clutter he asked to
-lose. Whether he would rather see three columns is in decision 53.
+Its state is the one word «نجرّبه؟». Its decision is the pair «جرّب» · «لا». It is the one card of this study whose face carries
+three small facts beside its number, because Ahmad listed them himself; they stand as one quiet line under the number (§17).
 
-**What is not a column.** Ideas he put aside are not on the board. One line under it says «المطويّة: 512 فكرة» and opens them as a
-list, where «رجّعه» brings one back. The column «فكرة» shows the strongest first and stops at a number of cards that is his
-setting; the rest are behind «وكمان 40». The board never draws seven hundred cards.
+Behind «التفاصيل»: what each source saw; the problem it answers, in one line; ideas that look like it; whether it was seen or
+refused before; and exactly what «جرّب» will open. Picture: `prototype/screenshots/before-after-390-03-hunting.jpg`.
+
+**The card is a decision of the site.** When an idea reaches him the funnel makes a request in «بانتظارك», where every decision
+already lives; the card on the board is that request, and its two buttons are its yes and its no. So it is answered on the site
+and never from Telegram, by the owner only.
+
+### «جرّب» and «لا»: what each really does
+
+**«جرّب»** is his yes. Three things open, each a real thing in the system:
+
+1. **The videos task:** a task for whoever makes the videos (a role named in the setting, not a name in the code), for five
+   videos of this product, with the idea's reference links and its Workspace card. Five is his number of 11/12 and a setting.
+   Once the scene's machine exists (`10-production-machine.md`) the same press is an ask to the scene instead: videos for this
+   product, in this market.
+2. **The page task:** a task for whoever builds the landing page, with the product's facts and their sources.
+3. **The test:** prepared by the media buyer's own steps, as every change to Meta is: a change set, created paused, switched on
+   after the settings check, with the test budget of his standing rules. It is prepared when the videos and the page are done.
+
+His words are «وتيست تلقائي». So the first reading is that «جرّب» is also his yes to that test, at the standing test budget,
+which the confirmation shows him before the press goes through. The other reading is that the test comes back to him once, as
+one more card, «التيست جاهز: أطلقه؟», because days can pass between the press and the launch. Both are built as one switch, and
+which one is on is decision 65. This document does not choose.
+
+**«لا»** refuses the request and folds the idea. An idea he refused and that is found again does not come back as new: its row
+counts one more sighting and says «شفناه قبل · قلت لا». Whether a no holds for good or for a time he picks is decision 55.
+
+### After «جرّب»: the card walks by itself
+
+| State, one word | Means | Its one number | Computed from |
+|---|---|---|---|
+| **عم يتجهّز** | the videos and the page are being made | «3 من 5 فيديوهات» | the two tasks' own states; the scene's bank count for the product once it exists |
+| **التيست جاهز** | only when decision 65 asks for the second yes | — | the two tasks are done and the change set is prepared |
+| **بالتيست** | the test runs | confirmed orders so far; «—» before the first | the site's tests page and the OMS numbers |
+| **رابح · ما مشي · لسا ما بيّن** | the test was judged | confirmed orders | his rule for a test's verdict (decision 54), on confirmed and delivered orders |
+
+A winner shows one button, «ابعته للتصنيع»: a task for whoever runs manufacturing, with the card's facts and their sources. That
+is the last stage of his own list, «تصنيع». Until then Ahmad presses nothing.
+
+**On the board** the saved view «صيد المنتجات» shows four columns, the four states above from «نجرّبه؟» on, with one card per
+idea, exactly as «المشاهير» does for pages (§13). No new place, and no tab inside «النتائج». The list itself is not on the board:
+one line under it says «القائمة: 512 فكرة» and opens it for whoever wants to read, search or filter it (المصدر · الشكل · البلد · من
+إيمتى), and «رجّعه» brings a folded idea back.
 
 ### The sources
 
-| Source | What a find brings to the card, each fact with this source's tag |
+A source is a row of the setting, not a place: its name, the task that feeds it, on or off. A card carries the tag of every
+source that found it.
+
+| Source | What a find brings to the idea's row, each fact with this source's tag |
 |---|---|
 | مكتبة إعلانات فيسبوك | the form, the symptom, the claim, the ingredient, the country, how many ads and pages, the age of the oldest ad |
-| X · ترندات انستا · صيد الصبح | the idea, the problem, the link, a strength mark |
+| X · ترندات انستا · صيد الصبح | the idea, the problem, the link |
 | تيكتوك | the hook, the form of the ad, how it did |
 | الصين (ريلز) · الصين (ميتا) · تيمو | the link, the likes, the price at the source |
 | شكاوى الناس | how many complaints, and one quote with no name on it |
 | يدوي | «فكرة جديدة»: Ahmad or the team adds one by its name, its form and its problem, from short lists |
 
-A source that is switched off stays a row that is off (the one that is stopped today). A new source is a new row. The score an
-agent gives («مؤشر القوة», a mark out of ten) is shown as *that agent's* number, with its name, and «ليش؟» opens what it was
-made of. The site does not turn it into a number of its own.
+A source that is switched off stays a row that is off (the one that is stopped today). A new source is a new row. A mark an
+agent gives an idea («مؤشر القوة») is kept as *that agent's* opinion, with its name, behind the tap. It is no part of the score.
+
+**The ten hunting tasks become one.** `07-tasks-review.md` already merges them into one host with a different source each day.
+The host no longer posts a report anywhere: it writes its finds into the list through a tool that takes fixed fields only, and
+the list does the rest. `11-from-to-ar.md` has the row of each of the fifty-four tasks.
 
 ### The three doors against a repeat
 
@@ -1192,66 +1340,168 @@ made of. The site does not turn it into a number of its own.
    and case folded) under a unique index per source. The agent's tool hands out only words not yet searched, and logging a word
    a second time is refused with the day it was searched and what it found. This replaces the five word-bank tabs.
 2. **The link.** A reel, an ad or a product page is stored by its reduced address: the reducer this study designed for the scene
-   (lock 1, `03-data-model.md`). A repeated link adds nothing and names the card that holds it. Once the scene exists the board
+   (lock 1, `03-data-model.md`). A repeated link adds nothing and names the row that holds it. Once the scene exists the list
    asks the scene's door, so there is one reducer and not two.
 3. **The idea.** The key of «فكرة منتج» is its normalised name. The same name again is **merged**: the new source's tag and
-   facts join the one card, and its counter of sources rises. The same product under another name cannot be caught by a key, so
+   facts join the one row, and its counter of sources rises. The same product under another name cannot be caught by a key, so
    a second net: when two ideas share the form and the main ingredient or symptom, or their names are close after reducing (the
-   measure and its limit are settings), the newer card says «ممكن نفس الفكرة» and shows the two side by side with two buttons,
-   «نفسها: ادمج» and «غير: خلّيهم». The answer is remembered and the pair is never asked again.
+   measure and its limit are settings), the two are shown side by side with «نفسها: ادمج» and «غير: خلّيهم». The answer is
+   remembered and the pair is never asked again.
 
-An idea he folded with «مش مناسب» and that is found again does not come back as new. Its row counts one more sighting and says
-«شفناه قبل · قلت مش مناسب». Only «رجّعه» brings it back. That is the bank that does not repeat, kept by the system and not by
-the agent's memory.
+**«ممكن نفس الفكرة» is not a question for Ahmad.** It is answered in the list by whoever the setting names, and it never becomes a
+card of his. An idea reaches him only after its doubles were settled, so he is never asked the same product twice.
 
-### The card of an idea
+### The score
 
-- **On the board:** the idea's name, its form under it; one word (جديد · شفناه قبل · بدها قرارك · ممكن نفس الفكرة · the stage's
-  name · the result); the problem it answers, in one line; two facts with who said each (الدليل: كم مصدر · القوة); the tags of
-  its sources, two at most and «+2»; two buttons, then «⋯»; the last move and who made it.
-- **Opened:** «وين وصلت», a lamp for each stage; the three facts of the kind (`08-result-cards.md` §4: the evidence, the score,
-  times seen this week); «شو قالت المصادر», one line a source with its day; in «تصميم» the three lamps and who holds each; in
-  «تيست» and «النتيجة» the test's numbers as the media buyer shows them, each with its source and «—» while it is missing, and
-  «شوف التيست»; the record of every move; every button that still applies.
-- **The three views.** The board, as above. The list: one row an idea (آخر حركة · الفكرة · المصادر · القوة · المرحلة). The timeline:
-  every move of every idea under its day (لقاها مصدر · قرار · تصميم · طلب · تيست · نتيجة).
-- **The filters of this view:** المرحلة · المصدر · الشكل · البلد · القوة · شو بدها (قراري · جديد اليوم · ممكن مكرّرة · جاهزة للتيست) ·
-  من إيمتى. The search reads the name, the problem and the ingredient. Saved views keep the mark of this view («جديد اليوم» ·
-  «من الصين» · «الرابحين»).
+The score decides what reaches him, so it is code, and he can read all of it.
 
-### The buttons of an idea, and what each really does
-
-| Button | Class | Offered in | In the system | Way back |
-|---|---|---|---|---|
-| **جرّبه** | مباشر | فكرة | the mark "on the test list" on the idea's row (the «حطّه بقائمة التيست» of §6, in his own word). The card moves to «محتمل للتيست» | «تراجع» |
-| **مش هلق** | مباشر | فكرة | folds the card until one of a short list of times (decision 55). It comes back by itself, or sooner when another source finds it | «رجّعه» |
-| **مش مناسب** | مباشر | every stage before «تيست», and not while a request about it waits | folds the idea with a reason from a short list. The reason is what the card says if it is ever found again | «تراجع», and later «رجّعه» |
-| **ابعته للتصميم** · **ابعته للتسعير** | شغل لحدا | محتمل للتيست | the tasks of §7, each with its Workspace card. The first moves the card to «تصميم» | «تراجع» until the task goes out |
-| **كلّف بالعبوة** · **كلّف بصفحة الهبوط** | شغل لحدا | تصميم | two new entries of the catalog: a task for whoever he names in the setting | the same |
-| **ابعت روابطها للمشهد** | شغل لحدا | every stage | the idea's reference links go to the scene's door, where lock 1 takes them | — |
-| **اطلب تيست** | طلب موافقة | تصميم, when the three lamps are on | the request of §7. His yes lets the media buyer build the test by its own steps; the press launches nothing | «اسحب الطلب» while it waits |
-| **شوف التيست** | بيفتح صفحة | تيست · النتيجة | opens the test on the site's tests page | — |
-| **ابعته للتصنيع** | شغل لحدا | النتيجة, when the word is «رابح» | a task for whoever runs manufacturing, with the card's facts and their sources | «تراجع» until the task goes out |
-| **نفسها: ادمج** · **غير: خلّيهم** | مباشر | a card that says «ممكن نفس الفكرة» | merges the two rows into one (sources and record joined), or remembers that they differ | «افصلهم» |
-
-A supplier, a factory or a printer is not an idea: it is the kind «مورد», which this board already has (§6), and its contact
-details are on no card (rule 4 of §6). Where those contacts live is decision 57.
+- **What goes in:** how many separate sources saw the idea; how many ads and advertising pages run it and for how long; how many
+  complaints name its problem; whether a price at the source is known; how many reference videos exist for it.
+- **What does not:** an agent's opinion; anything about a customer; Meta's own purchase counts of somebody else's ad.
+- **The weights and the scale are settings**, with earlier versions kept. The first values are a proposal for him to change
+  (decision 64). «ليش؟» on the card shows each part, its value, its weight and its source.
+- **The pick.** Once a week, on the day he sets, the strongest ideas that he has not answered become «نجرّبه؟» cards, up to his
+  number. An idea whose price or videos are still «—» can wait for them or come as it is: also decision 64.
 
 ### Telegram
 
-Each topic of the research group becomes what `08-result-cards.md` §5 makes of every task: one message a run, only when
-something is new, with one link.
+One line and one link, and only when a card reaches him (§17):
 
 ```
-صيد الصين · 6 أفكار جديدة، 2 قوية
-• الأقوى: مشدّ ظهر · شافوها 3 مصادر
-• ممكن مكرّرة: 1
-القرار عالسبورة: رابط واحد
+فكرة بدها قرارك: مصباح قراءة بمشبك · افتح البطاقة
 ```
 
-A decision on an idea is pressed on the card. Today his reply inside a Telegram topic is the decision; for anything that
-spends, the repository's rule already says the site only (§6, rule 2). Whether the topics stay as bells or close is decision 56.
+Nothing else comes from the hunt: no daily report, no list of finds, no topic per source. Whether the topics of the research
+group are closed or kept as silent archives is decision 56.
 
 ### Built in three steps
 
-B14, B15 and B16 of §11, after B8–B10: the view read only; the three doors; the buttons and the two computed stages.
+B14, B15 and B16 of §11, after B8–B10: the list with its three doors and its sources; the score, the weekly pick and the
+«نجرّبه؟» request with its two answers; what «جرّب» opens, the computed states and the winner's button.
+
+## 16. «المشاكل»: a card with an owner
+
+Today one Telegram topic of the management group holds the problems and the stuck work. On 11/12 it showed 248 unread
+messages. Ahmad asked for its replacement: a problem card with a state, مفتوحة · انحلّت, and an owner; and only the open ones
+reach him.
+
+### Why the topic fills up
+
+Three of the tasks whose results land there are checks of the agents' own tools: one runs every half hour, one every three
+hours, one every night. Three more are one-time checks that are switched off. Whatever else is written there by hand was not
+read in this study. Nothing in a topic says which message is still open, whose it is, or since when; a problem that comes back
+is a new message; and a solved one is never taken away.
+
+### The design in six lines
+
+1. **A failed run is not a new card.** The board already shows each task once, with its latest run: a check that fails is one
+   card in «فيها مشكلة», however many times it failed, and it leaves that column by itself when its next run passes. So the three
+   checks need nothing new, except to stop posting: a run that found nothing wrong writes nothing anywhere but its own page.
+2. **A problem that is not a run is a team task with a mark.** The site already has the row for it: a title, a state, an
+   assignee, a link to what it is about, and a board (`prisma/schema.prisma:1309-1342`). A problem is a task on a board «المشاكل»
+   in «المهام», the place where "what waits for whom" already lives. No new place, and no new table.
+3. **Two states for the reader:** «مفتوحة» while its task is not done, «انحلّت» when it is. The five columns of a team task
+   (`src/core/tasks.ts:8-14`) stay behind the tap.
+4. **Always an owner.** A problem is opened with its owner: whoever opens it, until it is handed on. A problem with no owner
+   shows «عيّن صاحبها» as its one button, and it is the only kind that reaches Ahmad on the first day.
+5. **One card per problem.** A person opening a problem is first shown the open ones that look like it, and adds a line to one
+   of them instead: «رجعت · 4 مرات». An agent that reports a problem does it through a tool that takes a subject from a short
+   list and a thing, and the same subject and thing again add a line to the open card.
+6. **Closed by its owner,** with «انحلّت». Nothing solved is deleted: it leaves the open list and stays in the record.
+
+**It can start today, with no code.** The owner can already make a board of tasks from a template
+(`src/core/customize.ts:2-3`), and an agent can already open a task (`create_task`, `src/server/mcp/tools.ts:553`). So a board
+«المشاكل» and the habit of opening a task there instead of writing in the topic need nobody's build. What needs one is the rest:
+the two-state face, the key against a second card, the line on the home place and the bell.
+
+### The card
+
+| On the face | |
+|---|---|
+| kind and owner | «مشكلة · صاحبها: مسؤول الشحن». The owner is one of the people the site already knows a task can be given to; never a phone. (The mock-up writes a role, because it holds no person's name) |
+| title | one line, 60 characters at most |
+| the one number | «مفتوحة من 3 أيام» |
+| the one state | مفتوحة · انحلّت |
+| the one button | «انحلّت», for its owner. Or «عيّن صاحبها» when it has none |
+
+Behind «التفاصيل»: what was said about it, every line on the one card; how many times it came back; the record of who opened it,
+who took it and when. Picture: `prototype/screenshots/before-after-390-04-problem.jpg`.
+
+### What reaches Ahmad
+
+- On the home place, one line: «مشاكل مفتوحة: 3». It opens the open cards, oldest first. Solved ones are not there. (The home
+  place is «المكتب» in today's code, `src/lib/nav.ts:50`; the rule file still calls it «الرئيسية».)
+- A problem reaches him by a bell only when it has no owner, or when it has stayed open past a number of days that is his
+  setting (decision 66). The bell is one line and a link (§17).
+- «انحلّت هالأسبوع: 6» is one quiet line that opens the record. Nothing solved is ever deleted.
+
+### What the six tasks become
+
+The three one-time checks are closed (`07-tasks-review.md` §5). The three standing checks stop posting to the topic: when one
+fails, its card is in «فيها مشكلة» on this board; when it passes, nothing is written. `11-from-to-ar.md` has their rows.
+
+### Built in one step
+
+B17 of §11: the mark and the two-state face on the board «المشاكل»; the look-alike check before a problem is opened; the agents'
+tool with its fixed fields; the line on the home place; the bell.
+
+## 17. The short face: one number, one state, the decision button
+
+Ahmad's verdict on today's results, 11/12: «مش منظمة وعشوائية وكلام كثير». His rule, for this board and for the scene alike:
+every result is a short card. One number that matters, one state, the decision button, and the details hidden until he asks.
+No long paragraphs. No second card for the same thing. Every source pours into the same shape. `10-production-machine.md` §14
+states the rule and how it is kept; this section is what it changes on the board.
+
+### What changes on a card of the board
+
+| Part | As drawn on 10/12 (§3, `08-result-cards.md` §2) | From 11/12 |
+|---|---|---|
+| Facts on the face | three, each with its source | **one number**, with its source. The other two are behind «التفاصيل» |
+| State | one chip | unchanged: one word |
+| Buttons on the face | two, then «⋯» | **one main button**, the decision of the card's state. A yes-and-no pair counts as one decision («جرّب» · «لا»). The rest are behind «⋯», as before |
+| Picture, warning, tags, the last move | on the face | behind «التفاصيل». The one exception is a card that is a video: it keeps its still, the one the site's own worker already cuts from the file (§11, B8). No other real picture is in the eighteen steps |
+| Summary line of a run | one line | one line, with a length limit kept by the tool that writes it |
+
+Which number is the one, per kind. Each is a setting, and this table is the proposal (decision 62).
+
+| Kind | Its one number |
+|---|---|
+| فكرة منتج | الدرجة |
+| مورد | أقل طلبية |
+| منافس | إعلانات شغّالة |
+| روابط مرجعية | انضاف اليوم |
+| مشاهير | what her videos brought in confirmed orders; «—» before any |
+| تنبيه مراقبة | the value that crossed its limit |
+| جولة إعلانات | how many wait for him |
+| ملخص | the day's confirmed orders |
+| مشكلة | days open |
+| a run with no thing | — : its state and its hour say it all |
+
+### How it is kept
+
+- **One card per thing** is already the key of `08-result-cards.md` §4 and the table of step T5. The rule adds nothing here.
+- **One shape per kind, whatever the source.** A task does not send a card or a text. It sends facts about a thing through a
+  tool that takes fixed fields only, as the tool of «المشاهير» does (B11), and the code places them on that thing's card.
+- **No paragraph can be written**, because no field of a card's face holds one. The long text of a run stays where it is today,
+  on the run's own page, behind the card.
+- **A check counts** the main buttons of every card and every opened card, and fails on two.
+
+### Telegram is a bell: one line and one link
+
+`08-result-cards.md` §5 allowed a message of seven lines. From 11/12 it is one line: what it is, its one number or state, and
+the link to the card. Silence still means that all is well.
+
+```
+جولة الليل: 2 ناطرينك · افتح البطاقة
+```
+
+### Before and after
+
+The same result twice, drawn in `prototype/before-after.html` with invented values: a hunting report of one long paragraph
+against the «نجرّبه؟» card (`prototype/screenshots/before-after-390-03-hunting.jpg`), and the problems topic against one card
+with its owner (`before-after-390-04-problem.jpg`). The pair for a video of the bank and for the bank's daily message is in
+`10-production-machine.md` §14.3.
+
+**The board's own mock-up was not redrawn.** `prototype/results-board.html`, its pictures and its two videos are of 10/12: their
+cards show three facts and two buttons. Everything else they show (the columns, the views, the filters, the history, the
+motion, the classes of buttons) stands. Redrawing the face is step B18 of §11, on the real page, not one more mock-up.
