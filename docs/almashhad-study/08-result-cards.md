@@ -30,6 +30,11 @@ it draws.
 
 **One card = one thing a person can act on.** Always the same parts, in the same order:
 
+*Added 11/12 (the short face).* Ahmad's rule of that day: one number that matters, one state, the decision button, and the
+details hidden until he asks. So the card's **face** now carries one of the three facts below, chosen per kind by a setting.
+The other two, the warning, the tags and the last change open behind «التفاصيل» (`09-results-board.md` §17;
+`10-production-machine.md` §14). The parts and their limits are unchanged; what changed is how many of them are on the face.
+
 | Part | Rule |
 |---|---|
 | 1. Kind and state | a small icon and the kind in one word (مورد · منافس · فكرة منتج), and one state chip |
@@ -92,6 +97,9 @@ with well-known pages to the media buyer (`09-results-board.md` §13).
 ## 5. In Telegram
 
 Telegram is the bell. **One message per run**, whatever the run found.
+
+*Added 11/12:* the bell is now **one line and one link**, sent only when something needs somebody
+(`09-results-board.md` §17). The longer message below is the shape of 10/12, kept as the record of it.
 
 **As plain text it works from the first day**, because the site's adapter sends text only (`src/adapters/telegram.ts:47`). A run that
 found three suppliers sends this, and nothing else:

@@ -16,6 +16,19 @@ track. Nothing here was started: this study changed no code and no live setting.
   needs one names it. Until Ahmad answers, the setting holds today's value from the code, clearly marked as "not decided yet".
 - Weeks are estimates for steps done one after another, not promises.
 
+**Added 11/12 (the production machine).** Two orders of Ahmad's since this plan was written change what it describes.
+`10-production-machine.md` is where the change is designed, with a plan of its own in small steps, M0 to M26 (§19 there).
+
+- **«المشهد» is no longer a viewer:** it gives actions (§11 there). It still launches, pauses and spends nothing. A test is a
+  request in «بانتظارك» that the media buyer carries out through its own change set, so the bullet above about ads stays true.
+- **The bank lives in the scene and the file stays on Drive** (§13 there). Part E below is that same move, and four steps of
+  the machine's plan give it its detail: M23 (the state of a video computed from Meta's ads, with the «مظلوم» mark), M24 (the
+  media buyer stops keeping a working copy of the file), M25 (the door "ready videos for this product in this market", which
+  is "Bank v1" of step 29 with the hold and the second chance) and M26 (the stronger tie between an ad and its video, after
+  the Meta field is confirmed in the documentation).
+
+Where the two plans name the same step, the later document is the one to build from.
+
 ## What Ahmad sees, and when
 
 | When | What he can open |

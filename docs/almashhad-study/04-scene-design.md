@@ -3,6 +3,11 @@
 The clickable prototype is `prototype/index.html` (one file, offline, invented data). Screenshots at 390 px and 1280 px are in
 `prototype/screenshots/`. This document says what every part means and why it is built this way.
 
+*Update 11/12 (the scene acts).* Ahmad cancelled "viewer only" on 10/12. The scene now gives actions; the brain stays the map
+and the identity, and the work itself is done in cards, lists and panels that open from it. That layer is designed in
+`10-production-machine.md` (§11 the actions and their guards, §13 the bank as video cards, §14 the short card, §17 the screens),
+with a mock-up of its own, `prototype/machine.html`. This document still describes the map, and nothing in it was redrawn.
+
 Ahmad's fixed decisions are taken as given: a 3D brain that turns under a finger; pinch to zoom; the zoom changes the scene itself,
 brain → lobe → cluster → neuron; each level has its own look; the cells move smoothly from one look to the next; sound; legendary.
 
