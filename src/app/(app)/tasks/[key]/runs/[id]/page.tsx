@@ -100,11 +100,12 @@ export default async function TaskRunPage({ params: paramsP }: { params: Promise
         {canHand ? <ReassignControl jobKey={job.key} runId={run.id} options={agents} /> : null}
       </section>
 
-      {data.resultHidden ? null : (
+      {data.resultHidden || (data.live && !run.report && !run.metrics && !run.artifacts.length && !run.summary) ? null : (
         <section className="space-y-3">
           <SectionTitle>النتيجة</SectionTitle>
           {run.summary ? <p className="text-base font-semibold leading-7 text-fg">{run.summary}</p> : null}
-          <ReportView text={run.report} metrics={run.metrics} artifacts={run.artifacts} telegramUrl={data.telegramUrl} />
+          {/* a run that has not ended has not been posted yet: the page does not claim it was not (D238) */}
+          <ReportView text={run.report} metrics={run.metrics} artifacts={run.artifacts} telegramUrl={data.live ? undefined : data.telegramUrl} />
         </section>
       )}
 

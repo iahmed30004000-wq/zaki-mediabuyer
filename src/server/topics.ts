@@ -105,7 +105,7 @@ export async function sendTaskResult(jobKey: string, text: string, deps: TopicDe
     if (runRef && r.chatId !== undefined) {
       const ref = `s:${jobKey}:${runRef}`;
       const data = { topic: wf.resultTopic, status: "sent", sentAt: new Date(), nextTryAt: null, lastError: null, chatId: r.chatId, threadId: r.threadId ?? null, messageId: r.messageId ?? null };
-      await db.topicDelivery.upsert({ where: { ref }, create: { ref, ...data }, update: data }).catch(() => undefined);
+      await db.topicDelivery.upsert({ where: { ref }, create: { ref, ...data }, update: data }).catch(() => undefined); // deliberate: the message is already sent, and a failed note must not make the step send it again (the page then says «ما انبعتت»)
     }
     return;
   }

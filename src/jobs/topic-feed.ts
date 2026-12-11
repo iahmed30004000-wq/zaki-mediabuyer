@@ -75,7 +75,8 @@ async function claim(ref: string, topic: string, now: Date, prior: { status: str
 
 async function settle(refs: string[], status: "sent" | "missing" | "private" | "skipped", now: Date, lastError?: string, place?: { chatId?: string; threadId?: number; messageId?: number | null }): Promise<void> {
   // D238: where the message landed (the run page links to it). A message that carried several things gives every one of them the same link
-  const where = status === "sent" && place?.chatId !== undefined && place.messageId ? { chatId: place.chatId, threadId: place.threadId ?? null, messageId: place.messageId } : {};
+  // (no message id from Telegram = the three are cleared, so an older send's address never stays beside a newer message)
+  const where = status === "sent" && place?.chatId !== undefined ? { chatId: place.chatId, threadId: place.threadId ?? null, messageId: place.messageId ?? null } : {};
   await db.topicDelivery.updateMany({ where: { ref: { in: refs } }, data: { status, nextTryAt: null, lastError: lastError ?? null, ...(status === "sent" ? { sentAt: now } : {}), ...where } });
 }
 
