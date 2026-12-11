@@ -3,17 +3,19 @@
  * `loadResults()` · and the pages of one job and one run. A fixed number of queries whatever the number of jobs (W-20); everything that decides a word, a lamp or a lane is
  * in `src/core/tasks-view.ts` (pure) — this file only reads rows and hands them over. A demo site has the seeded jobs and no run.
  */
+import { readCards, type ResultCard } from "@/core/result-cards";
 import { mergedLines, type MergedLine } from "@/core/job-map";
 import { runDays } from "@/core/week";
 import { cache } from "react";
-import { ammanKey } from "@/core/dates";
+import { addDays, ammanKey, eachDay } from "@/core/dates";
+import type { BoardTask, TimelineRun } from "@/core/results-board";
 import { GENERAL, needsCountry, placementOf, showsIn, type Placement } from "@/core/country-scope";
 import { collapseDayItems, type CollapsedLine } from "@/core/day-collapse";
 import { isDemo, missingGroups, integrationOf } from "@/core/readiness";
 import { assigneeOfExecutor, stepOrder, GraphSchema, SEED_WORKFLOWS, type NodeStates, type WfGraph } from "@/core/workflow";
-import { stepsAreInferred, isLiveRun, isUnconfirmed, isNoProof, stepLamp } from "@/core/run-state";
+import { stepsAreInferred, isLiveRun, isUnconfirmed, isNoProof, stepLamp, runLamp } from "@/core/run-state";
 import {
-  buildAll, buildDayBoard, buildNow, stuckOf, stateOfRun, stepTimeWords, durationWords, runHref, sentenceOf, stripOf, whoOptions, actionsFor,
+  buildAll, buildDayBoard, buildNow, stuckOf, stateOfRun, stepTimeWords, durationWords, runHref, sentenceOf, stripOf, whoOptions, whoIs, actionsFor,
   type AllGroup, type DayBoardData, type NowData, type NowLine, type StuckData, type ViewJob, type ViewRun, type ViewTask, type Names, type AllKind, type CardAction,
 } from "@/core/tasks-view";
 import type { StripStep } from "@/core/light-strip";
@@ -386,6 +388,79 @@ export async function loadResults(opts: { limit?: number; jobKey?: string; domai
   return { demo: false, rows, hidden, hiddenWhy: hidden > 0 && metaOff ? "لأنو ميتا مش مربوطة" : null };
 }
 
+// ───────────────────────────── the results board (D239 · 09 §3) ─────────────────────────────
+
+/** How many days back the board looks for a task's latest run (a task with none in these days is not on the board — it is in «كل المهام»). */
+export const BOARD_LOOKBACK_DAYS = 7;
+const BOARD_RUN_CEILING = 1500;
+
+export interface BoardData {
+  demo: boolean;
+  tasks: BoardTask[];
+  /** every run read, for the timeline (summaries only for a role that may read the result) */
+  runs: TimelineRun[];
+  days: string[];
+  lookbackDays: number;
+}
+
+/**
+ * Every task once with its latest run, its decision flag, its cards and the lamps of its last seven runs — ONE read of the runs (no report, no numbers: a row's report is up to 6,000 characters), one of the open decisions, one of the open
+ * requests. A result is read only by a role that holds the task's area (as everywhere else); a role that may not sees the card without its line and cards.
+ */
+export async function loadBoard(opts: { country?: string | null; domain?: "ads" | "ops"; role: RoleKey | null; now?: Date }): Promise<BoardData> {
+  const now = opts.now ?? new Date();
+  const days = eachDay(addDays(ammanKey(now), -(BOARD_LOOKBACK_DAYS - 1)), ammanKey(now));
+  if (isDemo(process.env)) return { demo: true, tasks: [], runs: [], days, lookbackDays: BOARD_LOOKBACK_DAYS };
+  const read = await readJobs(opts.country ? { country: opts.country } : {});
+  const jobs = read.jobs.filter((j) => (opts.domain ? j.domain === opts.domain : true));
+  const idOf = new Map(jobs.map((j) => [j.key, [...read.ids].find(([, k]) => k === j.key)?.[0] ?? ""]));
+  const ids = [...idOf.values()].filter(Boolean);
+  const since = new Date(now.getTime() - BOARD_LOOKBACK_DAYS * 86_400_000);
+  const [rows, req, decisions, names] = await Promise.all([
+    ids.length
+      ? db.workflowRun.findMany({
+          where: { workflowId: { in: ids }, OR: [{ startedAt: { gte: since } }, { status: { in: ["queued", "running", "waiting"] } }] },
+          orderBy: { startedAt: "desc" },
+          take: BOARD_RUN_CEILING,
+          select: { id: true, workflowId: true, ref: true, status: true, trigger: true, scheduledFor: true, startedAt: true, heartbeatAt: true, finishedAt: true, endReason: true, summary: true, doneBy: true, nodeStates: true, cards: true },
+        })
+      : Promise.resolve([]),
+    openRequests(),
+    db.approval.findMany({ where: { status: { in: ["pending", "postponed"] }, workflowKey: { not: null } }, select: { workflowKey: true } }),
+    directoryNames().catch(() => ({}) as Names),
+  ]);
+  const waits = new Set(decisions.map((d) => d.workflowKey));
+  const byKey = new Map<string, typeof rows>();
+  const keyOfId = new Map([...idOf].map(([k, id]) => [id, k]));
+  for (const r of rows) {
+    const k = keyOfId.get(r.workflowId);
+    if (k) byKey.set(k, [...(byKey.get(k) ?? []), r]);
+  }
+  const timeline: TimelineRun[] = [];
+  const tasks: BoardTask[] = jobs.map((j) => {
+    const mine = byKey.get(j.key) ?? []; // newest first
+    const seeResult = canReadRunResult(opts.role, j.domain);
+    const latest = mine[0];
+    const view = latest ? asRun({ ...latest, costUsd: null }, j.key, req.get(`${j.key}:${latest.ref}`) ?? null) : null;
+    for (const r of mine) timeline.push({ id: r.id, jobKey: j.key, jobName: j.name, status: r.status, startedAt: r.startedAt.toISOString(), summary: seeResult ? r.summary : null, href: runHref(j.key, r.id) });
+    return {
+      key: j.key,
+      name: j.name,
+      number: j.number ?? null,
+      domain: j.domain,
+      graceMin: j.graceMin,
+      run:
+        latest && view
+          ? { id: latest.id, state: stateOfRun(view, j.graph), status: latest.status, startedAt: view.startedAt, finishedAt: view.finishedAt, summary: seeResult ? view.summary : null, who: whoIs(view.doneBy ?? view.assignee ?? j.assigneeKey, names), cards: seeResult ? readCards(latest.cards) : [] }
+          : null,
+      openDecision: waits.has(j.key),
+      lamps: mine.slice(0, 7).map((r) => runLamp(r)).reverse(),
+      href: runHref(j.key, latest?.id ?? null),
+    };
+  });
+  return { demo: false, tasks, runs: timeline.sort((a, b) => b.startedAt.localeCompare(a.startedAt)), days, lookbackDays: BOARD_LOOKBACK_DAYS };
+}
+
 // ───────────────────────────── the page of a run ─────────────────────────────
 
 export interface RunStepView extends StripStep {
@@ -418,6 +493,8 @@ export interface RunPageData {
   duration: string | null;
   /** this role may not read the result of the job (its area is not theirs): the summary, report, numbers and links are empty */
   resultHidden: boolean;
+  /** D239: the run's result as cards (08) — empty when the run sent none, or the role may not read the result */
+  cards: ResultCard[];
   approvals: { id: string; title: string; why: string; numbers: { label: string; value: string }[]; options: { key: string; label: string }[]; amount: number | null; urgency: "red" | "orange" | "yellow"; kind: string | null; source: string; workflowKey: string | null; expiresAt: string | null; postponedUntil: string | null; createdAt: string; nodeId: string | null; analysis: Record<string, unknown> | null }[];
 }
 
@@ -508,6 +585,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
     live: isLiveRun(run.status),
     duration: durationWords(v.startedAt, v.finishedAt),
     resultHidden: !seeResult,
+    cards: seeResult ? readCards(run.cards) : [],
     approvals,
   };
 }

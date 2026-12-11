@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { InboxCard } from "@/components/inbox/inbox-card";
 import { LiveRefresh } from "@/components/tasks/live";
 import { ReportView } from "@/components/tasks/report-view";
+import { ResultCards } from "@/components/tasks/result-cards";
 import { TaskChain } from "@/components/tasks/task-chain";
 import type { PieceState } from "@/components/ui/piece";
 import { ReassignControl, RunButtons } from "@/components/tasks/run-buttons";
@@ -100,11 +101,21 @@ export default async function TaskRunPage({ params: paramsP }: { params: Promise
         {canHand ? <ReassignControl jobKey={job.key} runId={run.id} options={agents} /> : null}
       </section>
 
-      {data.resultHidden ? null : run.report || run.metrics || run.artifacts.length ? (
+      {data.resultHidden ? null : run.report || run.metrics || run.artifacts.length || data.cards.length ? (
         <section className="space-y-3">
           <SectionTitle>النتيجة</SectionTitle>
           {run.summary ? <p className="text-base font-semibold leading-7 text-fg">{run.summary}</p> : null}
-          <ReportView text={run.report} metrics={run.metrics} artifacts={run.artifacts} />
+          {/* D239: a result that came as cards is cards, not one paragraph; the full report waits behind one tap (08 §6) */}
+          {data.cards.length ? <ResultCards cards={data.cards} /> : null}
+          {data.cards.length && run.report ? (
+            <details className="rounded-xl border border-border bg-surface-1 px-4 py-3">
+              <summary className="min-h-11 cursor-pointer text-base font-semibold text-fg">التقرير الكامل</summary>
+              <div className="mt-3">
+                <ReportView text={run.report} metrics={null} artifacts={[]} />
+              </div>
+            </details>
+          ) : null}
+          <ReportView text={data.cards.length ? null : run.report} metrics={run.metrics} artifacts={run.artifacts} />
         </section>
       ) : run.summary ? (
         <p className="text-base font-semibold leading-7 text-fg">{run.summary}</p>

@@ -23,6 +23,7 @@ import { answerExtras, planRun } from "@/core/run-log";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
 import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "@/core/workflow";
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
+import { CardsInput, cardTexts, normalizeCards } from "@/core/result-cards";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
 import { MAX_JOB_RULES, StepMinSchema, sheetChangedSteps, sheetMark, sheetOnlyChange, sheetRefusal } from "@/core/job-sheet";
@@ -110,6 +111,7 @@ export const LogRunInput = z
     report: z.string().trim().max(6000).optional().describe("نص التقرير الكامل للتشغيل (لحد 6000 حرف) — بيظهر بصفحة التقرير"),
     metrics: z.record(z.string(), z.union([z.number().finite(), z.string().max(80)])).optional().describe("أرقام التشغيل {الاسم: القيمة} (حتى 30)"),
     artifacts: z.array(z.object({ label: z.string().trim().min(1).max(80), url: z.string().trim().max(300).regex(/^https:\/\//i, "الرابط لازم يبدأ بـ https://").optional(), text: z.string().trim().max(500).optional() }).strict()).max(10).optional(),
+    cards: CardsInput.optional().describe("نتيجة التشغيل كبطاقات (حتى 10): كل بطاقة شي واحد بيقدر الشخص يتصرّف فيه — kind (supplier|competitor|product_idea|reference_links|influencer|watch_alert|ads_round|summary) + title (60 حرف) + حتى 3 حقائق {label,value,source} + warn اختياري + details رابط https. بلا أرقام هاتف ولا بيانات زباين. تشغيل خلص ما بتتغيّر بطاقاته"),
     node: NodeUpdate.optional().describe("حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error, proof}. " + PROOF_RULE),
     nodes: z.array(NodeUpdate).max(40).optional().describe("حالة عدّة خطوات مرة وحدة"),
     create_if_missing: z.boolean().optional().describe("أنشئ الورك فلو إذا المفتاح جديد (حروف صغيرة وشرطات)"),
@@ -157,7 +159,7 @@ export type LogRunCall = Omit<LogRunInputT, "status"> & { status?: RunStatus };
 export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "worker" | "ui" | "n8n", now = new Date(), opts: { actorKey?: string | null; site?: boolean; endReason?: string } = {}): Promise<LogRunResult> {
   if (!input.ref) throw new RunRefused("ref: لازم ref ثابت لكل تشغيل (نفس الـ ref بيحدّث نفس التشغيل). ابعته بأول نداء، وكرّره بكل تحديث.");
   const updates = [...(input.nodes ?? []), ...(input.node ? [input.node] : [])];
-  const refusal = refuseIfPrivate(input.summary, input.report, ...Object.values(input.metrics ?? {}).map(String), ...(input.artifacts ?? []).flatMap((a) => [a.label, a.url, a.text]), ...updates.flatMap((u) => [u.note, u.error, u.proof]));
+  const refusal = refuseIfPrivate(input.summary, input.report, ...Object.values(input.metrics ?? {}).map(String), ...(input.artifacts ?? []).flatMap((a) => [a.label, a.url, a.text]), ...cardTexts(input.cards ?? []), ...updates.flatMap((u) => [u.note, u.error, u.proof]));
   if (refusal) throw new RunRefused(refusal);
   if (input.metrics && Object.keys(input.metrics).length > 30) throw new RunRefused("metrics: حتى 30 رقم");
   for (const a of input.artifacts ?? []) if (a.url && !isHttpsUrl(a.url)) throw new RunRefused("artifacts: الرابط لازم https:// صريح (بلا اسم مستخدم)");
@@ -230,6 +232,8 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         ...(input.report !== undefined ? { report: input.report } : {}),
         ...(input.metrics ? { metrics: json(input.metrics) } : {}),
         ...(input.artifacts ? { artifacts: json(input.artifacts) } : {}),
+        // D239 (08 §8): the cards of a run that has ended are not rewritten — a request a person made from a card keeps pointing at what that person saw
+        ...(input.cards && !(existing && isTerminalRun(existing.status) && existing.cards) ? { cards: json(normalizeCards(input.cards)) } : {}),
       };
       const run = existing ? await tx.workflowRun.update({ where: { id: existing.id }, data }) : await tx.workflowRun.create({ data: { workflowId: wf.id, ref, source, ...data } });
 

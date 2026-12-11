@@ -1177,6 +1177,8 @@ model WorkflowRun {
   summary    String?
   metrics    Json?
   artifacts  Json?
+  /// D239 · the run's result as cards (docs/almashhad-study/08): at most ten, each checked by src/core/result-cards.ts. Null = the run sent none. Not rewritten once the run has ended.
+  cards      Json?
   /// the live state of each node: { nodeId: { status, at, note } }
   nodeStates Json      @default("{}")
   /// the run's full report (up to 6000 characters), when its job sent one
