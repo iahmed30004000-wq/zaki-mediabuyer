@@ -638,6 +638,100 @@
         },
         "maxItems": 10
       },
+      "cards": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "supplier",
+                "competitor",
+                "product_idea",
+                "reference_links",
+                "influencer",
+                "watch_alert",
+                "ads_round",
+                "summary"
+              ]
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "مفتاح «نفس الشي» (مثلاً supplier:example.com) — نفس المفتاح بيحدّث نفس الشي"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "new",
+                "changed",
+                "seen_before",
+                "needs_decision",
+                "danger",
+                "fyi"
+              ]
+            },
+            "facts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "value": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "source": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 3
+            },
+            "warn": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "changed": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "image": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^https:\\/\\/"
+            },
+            "details": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^https:\\/\\/"
+            }
+          },
+          "required": [
+            "kind",
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 10,
+        "description": "نتيجة التشغيل كبطاقات (حتى 10): كل بطاقة شي واحد بيقدر الشخص يتصرّف فيه — kind (supplier|competitor|product_idea|reference_links|influencer|watch_alert|ads_round|summary) + title (60 حرف) + حتى 3 حقائق {label,value,source} + warn اختياري + details رابط https. بلا أرقام هاتف ولا بيانات زباين. تشغيل خلص ما بتتغيّر بطاقاته"
+      },
       "node": {
         "type": "object",
         "properties": {

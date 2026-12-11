@@ -6,13 +6,16 @@ import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { JobNumber } from "@/components/ui/job-number";
 import { StateWord } from "@/components/ui/state-word";
-import { isKey } from "@/core/dates";
+import { ammanClock, ammanKey, isKey } from "@/core/dates";
+import { buildBoard, dayByHour, weekBars } from "@/core/results-board";
+import { ResultsBoard } from "@/components/tasks/results-board";
+import { ResultsTimeline } from "@/components/tasks/results-timeline";
 import { oldReportAddress } from "@/core/legacy-links";
 import { DOMAIN_AR } from "@/core/jobs";
 import { runWordState } from "@/core/state-word";
-import { loadResults } from "@/lib/tasks-view";
+import { loadBoard, loadResults } from "@/lib/tasks-view";
 import { cn } from "@/lib/utils";
-import { requirePage } from "@/server/auth";
+import { currentCaller, requirePage } from "@/server/auth";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { countUnplaced } from "@/server/country-assign";
 import { selectedCountry } from "@/server/country";
@@ -26,7 +29,7 @@ const when = (iso: string) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZ
  * المهام ← النتائج: what every run said when it finished, and the periodic reports — newest first; filter by job, area and day. A report with nothing in it is not listed: one line at the end
  * counts them and says why. The same result twice in a row is one line with a count. Never a bracket of JSON: a report of the code is read as sentences on its own page.
  */
-export default async function TasksResultsPage({ searchParams: searchParamsP }: { searchParams: Promise<{ r?: string; job?: string; domain?: string; day?: string; country?: string; market?: string }> }) {
+export default async function TasksResultsPage({ searchParams: searchParamsP }: { searchParams: Promise<{ r?: string; v?: string; job?: string; domain?: string; day?: string; country?: string; market?: string }> }) {
   await requirePage("work.view");
   const sp = await searchParamsP;
   // an old address of a report (`/work/reports?r=<id>`) arrives here with its query: it opens that report
@@ -36,19 +39,49 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const day = isKey(sp.day) ? sp.day : undefined;
   const job = /^[a-z0-9][a-z0-9_.-]{0,79}$/i.test(sp.job ?? "") ? sp.job : undefined;
   const [country, unplaced] = await Promise.all([selectedCountry(sp), countUnplaced()]);
-  const view = await loadResults({ limit: 60, country, ...(domain ? { domain } : {}), ...(day ? { day } : {}), ...(job ? { jobKey: job } : {}) });
-  const href = (d: string | undefined) => `/tasks/results?${[d ? `domain=${d}` : "", day ? `day=${day}` : "", job ? `job=${job}` : ""].filter(Boolean).join("&")}`;
+  // D239 (09 §2): three ways to see the same results behind one switch — the board (first), today's list, and the timeline
+  const v: "board" | "list" | "timeline" = sp.v === "list" || sp.v === "timeline" ? sp.v : "board";
+  const me = await currentCaller();
+  const now = new Date();
+  const today = ammanKey(now);
+  const board = v === "list" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now, withTimeline: v === "timeline" });
+  const view = v === "list" ? await loadResults({ limit: 60, country, ...(domain ? { domain } : {}), ...(day ? { day } : {}), ...(job ? { jobKey: job } : {}) }) : null;
+  const q = (extra: Record<string, string | undefined>) => {
+    const all: Record<string, string | undefined> = { v: v === "board" ? undefined : v, domain, day, job, ...extra };
+    const qs = Object.entries(all)
+      .filter(([, x]) => x)
+      .map(([k, x]) => `${k}=${encodeURIComponent(x!)}`)
+      .join("&");
+    return `/tasks/results${qs ? `?${qs}` : ""}`;
+  };
+  const href = (d: string | undefined) => q({ domain: d });
+  const timelineDay = day && board?.days.includes(day) ? day : today;
   const chip = (on: boolean) => cn("h-10 max-md:h-11 px-3 text-sm", on && "border-accent bg-accent text-accent-fg");
   return (
     <div className="space-y-4">
       <CountryStrip count={unplaced} />
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="طريقة العرض">
+        {(
+          [
+            ["board", "سبورة"],
+            ["list", "قائمة"],
+            ["timeline", "خط زمني"],
+          ] as const
+        ).map(([k, label]) => (
+          <Link key={k} href={q({ v: k === "board" ? undefined : k, day: k === "list" || k === "timeline" ? day : undefined, job: k === "list" ? job : undefined })} aria-current={k === v ? "true" : undefined}>
+            <Chip className={chip(k === v)}>{label}</Chip>
+          </Link>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="المجال">
         {([undefined, "ads", "ops"] as const).map((d) => (
           <Link key={d ?? "all"} href={href(d)} aria-current={d === domain ? "true" : undefined}>
             <Chip className={chip(d === domain)}>{d ? DOMAIN_AR[d] : "الكل"}</Chip>
           </Link>
         ))}
+        {v === "list" ? (
         <form method="get" action="/tasks/results" className="ms-auto flex flex-wrap items-center gap-2">
+          <Input type="hidden" name="v" value="list" readOnly />
           {domain ? <Input type="hidden" name="domain" value={domain} readOnly /> : null}
           {job ? <Input type="hidden" name="job" value={job} readOnly /> : null}
           <label className="flex items-center gap-2 text-base text-fg-muted">
@@ -64,8 +97,21 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
             </Link>
           ) : null}
         </form>
+        ) : null}
       </div>
-      {view.rows.length ? (
+      {board?.truncated ? <p className="text-base text-fg-muted">في تشغيلات كتير هالأسبوع، فممكن تكون بعض النتايج القديمة ناقصة.</p> : null}
+      {board && v === "board" ? <ResultsBoard {...buildBoard(board.tasks, now, { doneShown: 8 })} /> : null}
+      {board && v === "timeline" ? (
+        <ResultsTimeline
+          bars={weekBars(board.runs, board.days, (iso) => ammanKey(new Date(iso)))}
+          day={timelineDay}
+          today={today}
+          hours={dayByHour(board.runs, timelineDay, (iso) => ammanKey(new Date(iso)), (iso) => ammanClock(new Date(iso)).hour)}
+          hrefOf={(d) => q({ v: "timeline", day: d })}
+        />
+      ) : null}
+      {view && v === "list" ? (
+        view.rows.length ? (
         <ul className="m-0 list-none divide-y divide-border rounded-2xl border border-border bg-surface-1 p-0">
           {view.rows.map((r) => (
             <li key={r.id}>
@@ -84,8 +130,9 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
         </ul>
       ) : (
         <EmptyState title="ما في نتائج" hint="لما تخلص مهمة وتنقل نتيجتها بتظهر هون." />
-      )}
-      {view.hidden > 0 ? (
+      )
+      ) : null}
+      {view && view.hidden > 0 ? (
         <p className="text-base text-fg-muted">
           {view.hidden} تقرير فاضي مخفيين{view.hiddenWhy ? ` — ${view.hiddenWhy}` : ""}
         </p>

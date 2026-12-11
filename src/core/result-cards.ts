@@ -1,0 +1,195 @@
+/**
+ * D239 · RESULT CARDS (docs/almashhad-study/08-result-cards.md): a run's result as «one card = one thing a person can act on», not one paragraph. A card has a kind, a title, at most three facts (each with where
+ * it came from), at most one warning and a link «التفاصيل». The agent sends them in `log_run` (`cards`, ten at most); this file checks what comes in and says how it reads. Pure.
+ *
+ * Rules held here (08 §2 and §8): the kind and the state are from fixed lists · a title has at most 60 characters, a label 20, a value 60, a warning 60 · three facts at most, never four · a missing value is «—», never zero
+ * and never a guess · links start with https:// · colour belongs to the page (gold «بدّه قرارك», red «خطر», nothing else) · and nothing here decides anything: a card never asks for a decision itself.
+ */
+import { isHttpsUrl } from "./safe-url";
+import { z } from "zod";
+
+export const CARD_KINDS = [
+  "supplier",
+  "competitor",
+  "product_idea",
+  "reference_links",
+  "influencer",
+  "watch_alert",
+  "ads_round",
+  "summary",
+] as const;
+export type CardKind = (typeof CARD_KINDS)[number];
+export const KIND_AR: Record<CardKind, string> = {
+  supplier: "مورد",
+  competitor: "منافس",
+  product_idea: "فكرة منتج",
+  reference_links: "روابط مرجعية",
+  influencer: "مشاهير",
+  watch_alert: "تنبيه مراقبة",
+  ads_round: "جولة إعلانات",
+  summary: "ملخص",
+};
+
+export const CARD_STATES = [
+  "new",
+  "changed",
+  "seen_before",
+  "needs_decision",
+  "danger",
+  "fyi",
+] as const;
+export type CardState = (typeof CARD_STATES)[number];
+/** The six chips of 08 §3. The board writes the gold one «بدها قرارك» (09 §3); this is the one spelling the build uses. */
+export const STATE_AR: Record<CardState, string> = {
+  new: "جديد",
+  changed: "تغيّر",
+  seen_before: "شفناه قبل",
+  needs_decision: "بدها قرارك",
+  danger: "خطر",
+  fyi: "للعلم",
+};
+
+const https = z
+  .string()
+  .trim()
+  .max(300)
+  .regex(/^https:\/\//i, "الرابط لازم يبدأ بـ https://");
+
+export const CardFact = z
+  .object({
+    label: z.string().trim().min(1).max(20),
+    value: z.string().trim().max(60).optional(),
+    source: z.string().trim().max(40).optional(),
+  })
+  .strict();
+
+export const CardInput = z
+  .object({
+    kind: z.enum(CARD_KINDS),
+    key: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .optional()
+      .describe(
+        "مفتاح «نفس الشي» (مثلاً supplier:example.com) — نفس المفتاح بيحدّث نفس الشي",
+      ),
+    title: z.string().trim().min(1).max(60),
+    state: z.enum(CARD_STATES).optional(),
+    facts: z.array(CardFact).max(3).optional(),
+    warn: z.string().trim().max(60).optional(),
+    changed: z.string().trim().max(80).optional(),
+    image: https.optional(),
+    details: https.optional(),
+  })
+  .strict();
+export type CardInputT = z.infer<typeof CardInput>;
+
+export const MAX_CARDS = 10;
+export const CardsInput = z.array(CardInput).max(MAX_CARDS);
+
+/** A card as stored and drawn: every list is there, every missing value is null (shown «—»). */
+export interface ResultCard {
+  kind: CardKind;
+  key: string | null;
+  title: string;
+  state: CardState;
+  facts: { label: string; value: string | null; source: string | null }[];
+  warn: string | null;
+  changed: string | null;
+  image: string | null;
+  details: string | null;
+}
+
+/** What goes into the run's row: the card as the agent sent it, with nothing added (a state it left out is «للعلم» here — the site sets «جديد»/«تغيّر» itself later, from the key). */
+export function normalizeCards(input: readonly CardInputT[]): ResultCard[] {
+  return input.map((c) => ({
+    kind: c.kind,
+    key: c.key ?? null,
+    title: c.title,
+    state: c.state ?? "fyi",
+    facts: (c.facts ?? [])
+      .slice(0, 3)
+      .map((f) => ({
+        label: f.label,
+        value: f.value?.trim() ? f.value.trim() : null,
+        source: f.source?.trim() ? f.source.trim() : null,
+      })),
+    warn: c.warn?.trim() ? c.warn.trim() : null,
+    changed: c.changed?.trim() ? c.changed.trim() : null,
+    image: c.image ?? null,
+    details: c.details ?? null,
+  }));
+}
+
+const isCardKind = (v: unknown): v is CardKind =>
+  typeof v === "string" && (CARD_KINDS as readonly string[]).includes(v);
+const isCardState = (v: unknown): v is CardState =>
+  typeof v === "string" && (CARD_STATES as readonly string[]).includes(v);
+const text = (v: unknown, max: number): string | null =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
+const httpsOrNull = (v: unknown): string | null =>
+  isHttpsUrl(typeof v === "string" ? v.trim() : v) && (v as string).trim().length <= 300 ? (v as string).trim() : null;
+
+/** Cards as read back from the database (a Json column): whatever is not a card is dropped, never guessed into one. */
+export function readCards(raw: unknown): ResultCard[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ResultCard[] = [];
+  for (const c of raw.slice(0, MAX_CARDS)) {
+    if (!c || typeof c !== "object") continue;
+    const o = c as Record<string, unknown>;
+    const title = text(o.title, 60);
+    if (!isCardKind(o.kind) || !title) continue;
+    const facts = (Array.isArray(o.facts) ? o.facts : [])
+      .slice(0, 3)
+      .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
+      .map((f) => ({
+        label: text(f.label, 20) ?? "—",
+        value: text(f.value, 60),
+        source: text(f.source, 40),
+      }));
+    out.push({
+      kind: o.kind,
+      key: text(o.key, 120),
+      title,
+      state: isCardState(o.state) ? o.state : "fyi",
+      facts,
+      warn: text(o.warn, 60),
+      changed: text(o.changed, 80),
+      image: httpsOrNull(o.image),
+      details: httpsOrNull(o.details),
+    });
+  }
+  return out;
+}
+
+/** The strings of cards that must pass the customer-data filter (everything an agent wrote on them, links included). */
+export const cardTexts = (
+  cards: readonly CardInputT[],
+): (string | undefined)[] =>
+  cards.flatMap((c) => [
+    c.key,
+    c.title,
+    c.warn,
+    c.changed,
+    c.image,
+    c.details,
+    ...(c.facts ?? []).flatMap((f) => [f.label, f.value, f.source]),
+  ]);
+
+/** The state that shows on a board card for a run that has several: the one that asks most of the owner (a decision, then a danger, then a change, then new). */
+const URGENCY: Record<CardState, number> = {
+  needs_decision: 5,
+  danger: 4,
+  changed: 3,
+  new: 2,
+  seen_before: 1,
+  fyi: 0,
+};
+export function mostUrgent(cards: readonly ResultCard[]): CardState | null {
+  let best: CardState | null = null;
+  for (const c of cards)
+    if (best === null || URGENCY[c.state] > URGENCY[best]) best = c.state;
+  return best;
+}
