@@ -19,7 +19,8 @@ Drop:
 - the text of documents that can be read again from the repository.
 
 After every compaction, and at the start of every reply after a break, read `docs/STATE.md` first, before any work. That file
-is the reference, not the session's memory. Update it at the end of every step.
+is the reference, not the session's memory. The session that owns the task updates it at the end of every step; reviewers and
+helper agents only read it.
 
 ## ملاحظتين (11/12)
 
