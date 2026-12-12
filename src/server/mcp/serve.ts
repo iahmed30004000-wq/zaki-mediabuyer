@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { MAX_BATCH, countToolCalls, handleRpc, type ToolDef } from "@/core/mcp-rpc";
 import { wwwAuthenticate } from "@/core/oauth";
 import { makeLimiter, originAllowed } from "@/core/rate-limit";
-import { toolAllowed, TOOL_SCOPE } from "@/core/token-scopes";
+import { AGENT_SCOPES, toolAllowed, TOOL_SCOPE } from "@/core/token-scopes";
 import { ContractError, requireToken } from "../api-token";
 import { audit } from "../audit";
 import { appOrigin } from "../env";
@@ -59,7 +59,9 @@ export function makeDoor(door: Door) {
     const one0 = Array.isArray(body) ? null : (body as { id?: unknown; method?: string; params?: { name?: string } });
     if (one0?.method === "tools/call" && typeof one0.params?.name === "string" && door.tools.some((t) => t.name === one0.params!.name) && !toolAllowed(token.scopes, one0.params.name)) {
       const need = TOOL_SCOPE[one0.params.name] ?? "mcp";
-      return NextResponse.json({ jsonrpc: "2.0", id: one0.id ?? null, result: { content: [{ type: "text", text: `هالتوكن ما إله صلاحية لهالأداة (بدها ${need}). المالك بيعطيه إياها من الإعدادات ← الفريق.` }], isError: true } }, { status: 200, headers: NO_STORE });
+      // an agent's own key (D241) opens a short fixed list: the answer says so instead of sending the agent to ask for a scope it can never have
+      const text = AGENT_SCOPES.some((a) => token.scopes.includes(a)) ? "مفتاح هالوكيل بيفتح أدواته بس (طلبات الفيديو، التسليمات، تسجيل التشغيل، الإشعار). هالأداة مش منها." : `هالتوكن ما إله صلاحية لهالأداة (بدها ${need}). المالك بيعطيه إياها من الإعدادات ← الفريق.`;
+      return NextResponse.json({ jsonrpc: "2.0", id: one0.id ?? null, result: { content: [{ type: "text", text }], isError: true } }, { status: 200, headers: NO_STORE });
     }
     const visible = door.tools.filter((t) => toolAllowed(token.scopes, t.name));
     const ctx: McpCtx = { tokenId: token.id, tokenName: token.name, actor: { type: "agent", id: `mcp:${token.name}`.slice(0, 60) }, actorKey: token.actorKey };
@@ -69,7 +71,7 @@ export function makeDoor(door: Door) {
     const reply = await handleRpc(body, visible, ctx, { name: door.name, version: process.env.APP_VERSION ?? "dev", instructions: door.instructions }, {
       maxBatch: MAX_BATCH,
       onToolCall: async ({ name, isError }) => {
-        await audit(ctx.actor, "mcp.call", { type: "tool", id: name.slice(0, 60) }, { after: { tokenId: token.id, error: isError } }).catch(() => undefined);
+        await audit(ctx.actor, "mcp.call", { type: "tool", id: name.slice(0, 60) }, { after: { tokenId: token.id, error: isError, ...(token.actorKey && AGENT_SCOPES.some((a) => token.scopes.includes(a)) ? { agent: token.actorKey } : {}) } }).catch(() => undefined);
       },
     });
 

@@ -71,3 +71,41 @@ export function museExamples(origin: string): MuseExamples {
     end: call({ job: "JOB_KEY", ref: "JOB_KEY-2026-12-02T10:00", status: "ok", summary: "سطر: شو صار" }, 2),
   };
 }
+
+// ───────────────────────────── D241 · Hermes ─────────────────────────────
+
+/** The word that stands where Hermes's key goes — never a real key. */
+export const HERMES_TOKEN_PLACEHOLDER = "mbm_PUT_THE_HERMES_KEY_HERE";
+
+export interface HermesSetup {
+  url: string;
+  /** the block for ~/.hermes/config.yaml */
+  config: string;
+  /** the exact text the Hermes cron runs (English: it is what Hermes reads) */
+  instructions: string;
+  /** how often the cron runs */
+  every: string;
+}
+
+/**
+ * The setup for Hermes (the server agent, Nous Research Hermes Agent): its MCP client reads `mcp_servers` from ~/.hermes/config.yaml, and a cron every two minutes reads the queues, takes a piece of work,
+ * does it on the server and answers with the Drive link as proof. Pure: `origin` is the site's own address; the key is a placeholder.
+ */
+export function hermesSetup(origin: string): HermesSetup {
+  const url = `${origin.replace(/\/+$/, "")}/mcp`;
+  const config = ["mcp_servers:", "  mediabuyer:", `    url: "${url}"`, "    headers:", `      Authorization: "Bearer ${HERMES_TOKEN_PLACEHOLDER}"`].join("\n");
+  const instructions = [
+    "You are Hermes, the server agent of Zaki Media Buyer. Every 2 minutes do the following, then stop. You work ONLY through the MCP server \"mediabuyer\" (config.yaml). Never type into any desktop window.",
+    "1. Call get_video_requests (it returns the requests waiting for you: asked, with_hermes) and get_handoffs (it returns the handoffs assigned to you, hermes).",
+    "2. If both are empty, stop quietly. Do not invent work and do not send any message.",
+    "3. Take the items one at a time, oldest first:",
+    "   a. FIRST claim it: claim_video_request {id} or claim_handoff {id} (keep the `claim` code a handoff gives you). If the answer says someone else took it, skip it.",
+    "   b. Do the work on this server: download the source from the Drive file named in the request, write the scenario, make the voice, do the montage — exactly what the request asks.",
+    "   c. Put every result file on Drive (the folder named in the request) and take the Drive link.",
+    "   d. Complete it with the Drive link as proof: complete_video_request {id, note: \"<one line>: <Drive link>\", new_videos: [{job, v_name, drive_file_id}]} for a video request, or complete_handoff {id, claim, note: \"<one line>: <Drive link>\", run_status: \"ok\"} for a handoff.",
+    "   e. For a handoff, also record the run with log_run, using the job and ref the claim answer gives you: {job, ref, status: \"ok\", scheduled_for, summary, artifacts: [{label: \"Drive\", url: \"<Drive link>\"}]}.",
+    "4. If you cannot finish an item, never leave it silent: create_handoff {workflow, title, need} saying exactly what is missing, and notify {title, urgency: \"orange\"} so the owner sees it. Use notify only for something finished late or stuck.",
+    "5. You hold nine tools only (the ones above). There is nothing here about Meta, money, approvals, rules or customers: do not look for them, and never send a customer's name, phone or address anywhere.",
+  ].join("\n");
+  return { url, config, instructions, every: "*/2 * * * *" };
+}

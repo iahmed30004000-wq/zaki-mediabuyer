@@ -2,6 +2,7 @@ import { FoldCard } from "@/components/settings/fold-card";
 import { AnthropicLink } from "@/components/settings/anthropic-link";
 import { ClaudeCap } from "@/components/settings/claude-cap";
 import { ClaudeLink } from "@/components/settings/claude-link";
+import { HermesLink } from "@/components/settings/hermes-link";
 import { MuseLink } from "@/components/settings/muse-link";
 import { ConnectionsPanel, type SystemExtras } from "@/components/settings/connections-panel";
 import { CouriersPanel } from "@/components/settings/couriers-panel";
@@ -13,7 +14,7 @@ import { CommandLink } from "@/components/settings/command-link";
 import { WorkspaceSetup } from "@/components/settings/workspace-setup";
 import { ReadinessPanel } from "@/components/setup/readiness-panel";
 import { isDemo } from "@/core/readiness";
-import { museExamples } from "@/core/agent-test";
+import { hermesSetup, museExamples } from "@/core/agent-test";
 import { loadReadiness } from "@/lib/readiness-view";
 import { requirePage } from "@/server/auth";
 import { appOrigin } from "@/server/env";
@@ -41,7 +42,7 @@ export default async function ConnectionsPage() {
   return (
     <div className="space-y-4">
       <ConnectionsPanel extras={extras} />
-      <FoldCard id="advanced" title="ربط متقدّم" summary="جاهزية الربط، ربط Claude والاستوديو وميوز، وصلات الوكلاء، شركات الشحن">
+      <FoldCard id="advanced" title="ربط متقدّم" summary="جاهزية الربط، ربط Claude والاستوديو وميوز وهيرمز، وصلات الوكلاء، شركات الشحن">
         <FoldCard id="readiness" title="جاهزية الربط" summary="آخر نداء حقيقي لكل رابط، وشو ناقص بالضبط">
           <ReadinessPanel data={readiness} />
         </FoldCard>
@@ -55,6 +56,11 @@ export default async function ConnectionsPage() {
         {demo ? null : (
           <FoldCard id="muse" title="ربط ميوز" summary="مفتاح لميوز، وكيف يسجّل أول كل مهمة وآخرها، وجرّب الاتصال">
             <MuseLink examples={museExamples(appOrigin())} />
+          </FoldCard>
+        )}
+        {demo ? null : (
+          <FoldCard id="hermes" title="ربط هيرمز" summary="مفتاح لهيرمز (سيرفرك)، كتلة الإعداد، ومهمته كل دقيقتين، وجرّب الاتصال">
+            <HermesLink setup={hermesSetup(appOrigin())} />
           </FoldCard>
         )}
         {demo ? null : (

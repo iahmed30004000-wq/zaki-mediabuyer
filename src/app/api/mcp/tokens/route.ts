@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
-import { MCP_SCOPES, normalizeScopes } from "@/core/token-scopes";
+import { AGENT_KEY_SCOPES, AGENT_SCOPES, MCP_SCOPES, agentKeyProblem, normalizeScopes } from "@/core/token-scopes";
 import { hashToken, newToken } from "@/server/api-token";
 import { loadDirectory } from "@/server/directory";
 import { audit } from "@/server/audit";
@@ -18,7 +18,7 @@ const Body = z.object({ name: z.string().trim().min(1).max(60), kind: z.enum(["m
 export async function GET() {
   try {
     await requireCapability("owner_only");
-    const tokens = await db.apiToken.findMany({ where: { oauthClientId: null, OR: [{ scopes: { has: "mcp" } }, { scopes: { has: "handoff" } }, { scopes: { hasSome: [...MCP_SCOPES] } }] }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, prefix: true, scopes: true, actorKey: true, lastUsedAt: true, revokedAt: true, createdAt: true } });
+    const tokens = await db.apiToken.findMany({ where: { oauthClientId: null, OR: [{ scopes: { has: "mcp" } }, { scopes: { has: "handoff" } }, { scopes: { hasSome: [...MCP_SCOPES, ...AGENT_SCOPES] } }] }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, prefix: true, scopes: true, actorKey: true, lastUsedAt: true, revokedAt: true, createdAt: true } });
     return NextResponse.json({ tokens, url: `${appOrigin()}/mcp`, handoffUrl: `${appOrigin()}/api/v1/handoffs` });
   } catch (e) {
     return errorResponse(e);
@@ -33,14 +33,18 @@ export async function POST(req: Request) {
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new HttpError(400, "اكتب اسم للتوكن (مثلاً «Claude الرئيسي»)");
     const { name, kind } = parsed.data;
-    const scopes = kind === "mcp" ? normalizeScopes(parsed.data.scopes) : ["handoff"];
+    // D241: an agent that has a key of its own (Hermes) gets exactly its scope — whatever the request asked for, and nobody else may hold that scope
+    const own = kind === "mcp" && parsed.data.actorKey ? AGENT_KEY_SCOPES[parsed.data.actorKey] : undefined;
+    const scopes = own ? [...own] : kind === "mcp" ? normalizeScopes(parsed.data.scopes) : ["handoff"];
+    const problem = agentKeyProblem(parsed.data.actorKey, scopes);
+    if (problem) throw new HttpError(400, problem);
     let actorKey: string | null = null;
     if (parsed.data.actorKey) {
       const dir = await loadDirectory();
       if (!dir.some((e) => e.key === parsed.data.actorKey && e.kind === "agent")) throw new HttpError(400, "الوكيل مش بدليل الفريق");
       actorKey = parsed.data.actorKey;
     }
-    if ((await db.apiToken.count({ where: { revokedAt: null, oauthClientId: null, scopes: { hasSome: kind === "mcp" ? ["mcp", ...MCP_SCOPES] : ["handoff"] } } })) >= 10) throw new HttpError(409, "عندك 10 توكنات شغّالة من هالنوع — وقّف واحد قبل ما تعمل جديد");
+    if ((await db.apiToken.count({ where: { revokedAt: null, oauthClientId: null, scopes: { hasSome: kind === "mcp" ? ["mcp", ...MCP_SCOPES, ...AGENT_SCOPES] : ["handoff"] } } })) >= 10) throw new HttpError(409, "عندك 10 توكنات شغّالة من هالنوع — وقّف واحد قبل ما تعمل جديد");
     const token = newToken(kind === "mcp" ? "mbm_" : "mbh_");
     const row = await db.apiToken.create({ data: { name, scopes, actorKey, tokenHash: hashToken(token), prefix: token.slice(0, 10), createdById: caller.id } });
     await audit({ type: "user", id: caller.id }, "mcp.token_create", { type: "api_token", id: row.id }, { after: { name: row.name, kind, scopes, actorKey } });
