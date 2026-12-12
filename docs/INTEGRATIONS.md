@@ -53,6 +53,7 @@ it pulls performance + the request queue, and (later) posts launch requests. Med
 | Drive (MB own tree) | ✅ `intakeDrive` | — | needs service account + `DRIVE_PRODUCTS_FOLDER_ID` (owner, P0.6) |
 | Drive (studio tree) | ✅ **new** `src/jobs/studio-intake.ts` (read only) | ✅ studio already uploads (`drive_sync.py`) | needs owner to share «Zakiai» + `DRIVE_STUDIO_FOLDER_ID` |
 | Studio performance feed | ✅ `/api/vidpattern/ad-performance` (+ alias `/api/v1/vp/performance`) | ✅ `crm.py` calls it | ready once tokens exist |
+| «المشهد» creative performance (every ad, per day) | ✅ `GET /api/v1/vp/creative-performance` (D240, `vp:read`, ≤31 days; contract `docs/CREATIVE_PERFORMANCE_CONTRACT_AR.md`) | — | ready once tokens exist |
 | Studio request queue | ✅ GET queue, claim, result (**result now accepts the studio's body shape**) | ✅ `queue_worker.py` | ready |
 | Studio launch requests | ✅ `POST /api/v1/vp/launch-requests` (+ `GET …/{id}`, `POST …/{id}/cancel`, product facts) — E1, D17; needs deploy + `prisma migrate deploy` | ✅ `launch.py` calls it | verify on production after deploy |
 | Studio product-market / failure-reasons / library | ❌ not served | ✅ studio calls `/product-market`, `/failure-reasons` | **MB work (follow-up)** |

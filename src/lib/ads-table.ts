@@ -20,7 +20,7 @@ import { statusOf, toProduct } from "@/lib/source";
 import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { forViewer } from "@/server/redact";
-import { loadProductMarkets, spendConverter } from "@/server/money";
+import { loadProductMarkets, spendConverter, type SpendConverter } from "@/server/money";
 import { isDemo } from "@/core/readiness";
 import { refusalOf, rulesFrom } from "@/core/rejection";
 
@@ -170,6 +170,33 @@ export function videoMap(assets: { crCode: string; driveFileId: string | null }[
   return out;
 }
 
+/** One stored Meta day of one object as the table counts it (dollars at the owner's rates; a currency with no rate is `fxMissing`, never a zero that looks like spend). `creative-performance` reads its days through the same function. */
+export function insightRowOf(
+  r: { level: string; objectId: string; date: Date; spend: unknown; currency: string | null; source: string | null; impressions: number; linkClicks: number; purchases: number; video3s: number; thruplays: number; conversations: number; frequency: unknown },
+  money: SpendConverter,
+): InsightRow {
+  const dollars = money.usd(r);
+  return {
+    level: r.level as Level,
+    id: r.objectId,
+    day: dayOf(r.date),
+    ...(dollars.usd === null ? { fxMissing: dollars.missing! } : {}),
+    spend: dollars.usd?.toNumber() ?? 0,
+    impressions: r.impressions,
+    clicks: r.linkClicks,
+    purchases: r.purchases,
+    v3s: r.video3s,
+    thru: r.thruplays,
+    conversations: r.conversations,
+    frequency: Number(r.frequency),
+  };
+}
+
+/** One OMS order as the table counts it: the Amman day it was placed, its status, when it matures, and who its refusal reason points at. */
+export function orderRowOf(o: { adId: string | null; adSetId: string | null; campaignId: string | null; createdAtOms: Date; status: string; matureAt: Date; channel: string; rejectionReason: string | null; returnReason: string | null }, refusalRules: ReturnType<typeof rulesFrom>): OrderRow {
+  return { adId: o.adId, adSetId: o.adSetId, campaignId: o.campaignId, day: ammanKey(o.createdAtOms), status: o.status, matureAt: o.matureAt.getTime(), messaging: o.channel !== "website", refusal: refusalOf(o, refusalRules)?.source ?? null };
+}
+
 export async function realSource(range: Range, today: string): Promise<Source> {
   const prevW = previousRange(range);
   const span = [prevW.from, range.from, addDays(today, -6)].sort()[0]!;
@@ -229,24 +256,8 @@ export async function realSource(range: Range, today: string): Promise<Source> {
         ads: s.ads.map((a) => ({ id: a.metaId, name: a.name, status: statusOf(a.status), start: a.startTime?.toISOString() ?? null })),
       })),
     })),
-    insights: insights.map((r) => {
-      const dollars = money.usd(r);
-      return {
-      level: r.level as Level,
-      id: r.objectId,
-      day: dayOf(r.date),
-      ...(dollars.usd === null ? { fxMissing: dollars.missing! } : {}),
-      spend: dollars.usd?.toNumber() ?? 0,
-      impressions: r.impressions,
-      clicks: r.linkClicks,
-      purchases: r.purchases,
-      v3s: r.video3s,
-      thru: r.thruplays,
-      conversations: r.conversations,
-      frequency: Number(r.frequency),
-      };
-    }),
-    orders: orders.map((o) => ({ adId: o.adId, adSetId: o.adSetId, campaignId: o.campaignId, day: ammanKey(o.createdAtOms), status: o.status, matureAt: o.matureAt.getTime(), messaging: o.channel !== "website", refusal: refusalOf(o, refusalRules)?.source ?? null })),
+    insights: insights.map((r) => insightRowOf(r, money)),
+    orders: orders.map((o) => orderRowOf(o, refusalRules)),
   };
 }
 
