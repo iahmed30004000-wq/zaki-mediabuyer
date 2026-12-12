@@ -16,10 +16,7 @@ import { getSetting } from "./settings";
 /** `from`/`to` are YYYY-MM-DD, both included. */
 export async function loadCreativePerformance(from: string, to: string, now = new Date()): Promise<CreativePerformance> {
   const w = orderReadWindow(from, to);
-  const [ads, insights, orders, econ, money, rulesRaw, refusalRaw] = await Promise.all([
-    db.ad.findMany({
-      select: { metaId: true, name: true, creativeCode: true, adSet: { select: { metaId: true, campaign: { select: { metaId: true, productCode: true, parsedMarket: true, account: { select: { market: true } } } } } } },
-    }),
+  const [insights, orders, econ, money, rulesRaw, refusalRaw] = await Promise.all([
     db.insightDaily.findMany({
       where: { level: "ad", date: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) } },
       select: { level: true, objectId: true, date: true, spend: true, currency: true, source: true, impressions: true, linkClicks: true, purchases: true, video3s: true, thruplays: true, conversations: true, frequency: true },
@@ -33,6 +30,14 @@ export async function loadCreativePerformance(from: string, to: string, now = ne
     getSetting("campaign.rules"),
     getSetting("rejection.rules"),
   ]);
+  // only the ads that have a Meta day or an order in the window can have a row: the table is read for those
+  const seen = [...new Set([...insights.map((r) => r.objectId), ...orders.map((o) => o.adId).filter((x): x is string => !!x)])];
+  const ads = seen.length
+    ? await db.ad.findMany({
+        where: { metaId: { in: seen } },
+        select: { metaId: true, name: true, creativeCode: true, adSet: { select: { metaId: true, campaign: { select: { metaId: true, productCode: true, parsedMarket: true, account: { select: { market: true } } } } } } },
+      })
+    : [];
   const refusalRules = rulesFrom(refusalRaw);
   const cpAds: CpAd[] = ads.map((a) => ({
     id: a.metaId,

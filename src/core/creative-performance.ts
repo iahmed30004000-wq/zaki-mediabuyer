@@ -99,6 +99,8 @@ export interface CreativePerformance {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Free text from Meta (an ad's name) is kept when clean and dropped when it looks like a phone, an e-mail or a secret — never cleaned and sent. */
+/** a Meta id or an id of ours: kept only when it looks like one (a stray string could stop the whole answer at the net under the route) */
+const safeId = (v: string | null): string | null => (v && /^[A-Za-z0-9_.-]{1,64}$/.test(v) && privacyHits(v).length === 0 ? v : null);
 const safeCode = (v: string | null): string | null => (v && /^[A-Za-z0-9_.-]{1,40}$/.test(v) && privacyHits(v).length === 0 ? v : null);
 const clean = (text: string): string | null => (text && privacyHits(text).length === 0 ? text.slice(0, 200) : null);
 
@@ -149,7 +151,15 @@ export function buildCreativePerformance(input: BuildInput): CreativePerformance
 
   const rows: CreativeRow[] = [];
   for (const ad of ads) {
-    for (const day of pairs.get(ad.id) ?? []) {
+    const dayList = pairs.get(ad.id);
+    if (!dayList) continue;
+    // the same for every day of the ad: worked out once
+    const id = safeId(ad.id);
+    const adset = safeId(ad.adSetId);
+    const campaign = safeId(ad.campaignId);
+    if (id === null || adset === null || campaign === null) continue;
+    const who = { ad_name: clean(ad.name), creative_code: safeCode(ad.creativeCode), country: safeCode(ad.country), product_code: safeCode(ad.productCode) };
+    for (const day of dayList) {
       const w = { from: day, to: day };
       const c = facts.counted("ad", ad.id, w);
       const m = metricsOf(c, viewOf(c.counts, undefined), null);
@@ -157,13 +167,10 @@ export function buildCreativePerformance(input: BuildInput): CreativePerformance
       const money = c.hasInsights && !k.fxMissing?.length;
       const pixelCost = m.cpaPixel;
       rows.push({
-        ad_id: ad.id,
-        adset_id: ad.adSetId,
-        campaign_id: ad.campaignId,
-        ad_name: clean(ad.name),
-        creative_code: safeCode(ad.creativeCode),
-        country: safeCode(ad.country),
-        product_code: safeCode(ad.productCode),
+        ad_id: id,
+        adset_id: adset,
+        campaign_id: campaign,
+        ...who,
         date: day,
         spend_usd: m.spend,
         meta_spend_usd: money ? r2(k.spend) : null,
@@ -177,7 +184,7 @@ export function buildCreativePerformance(input: BuildInput): CreativePerformance
         confirmed: k.confirmed,
         delivered: k.delivered,
         collected: cash.get(`${ad.id}\u0000${day}`) ?? 0,
-        rate_missing: k.fxMissing?.length ? k.fxMissing.join(",") : null,
+        rate_missing: k.fxMissing?.length ? (/^[A-Za-z0-9_.,-]{1,40}$/.test(k.fxMissing.join(",")) ? k.fxMissing.join(",") : "unknown") : null,
       });
     }
   }

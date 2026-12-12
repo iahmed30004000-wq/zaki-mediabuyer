@@ -247,12 +247,25 @@ describe("GET /api/v1/vp/creative-performance", () => {
   });
   it("refuses a window that is not YYYY-MM-DD, runs backwards, or is longer than 31 days", async () => {
     const t = await mint(["vp:read"]);
-    for (const qs of ["", "since=1/12/2026", "since=2026-12-08&until=2026-12-01", "since=2026-11-01&until=2026-12-05", "until=2026-12-05"]) {
+    for (const qs of ["", "since=1/12/2026", "since=2026-12-08&until=2026-12-01", "since=2026-11-01&until=2026-12-05", "until=2026-12-05", "since=2026-02-31&until=2026-03-05", "since=2026-12-01&until=2026-12-32"]) {
       const res = await call(t, qs);
       expect(res.status, qs).toBe(400);
       expect((await res.json()).code).toBe("invalid_range");
     }
     expect((await call(t, "since=2026-11-05&until=2026-12-05")).status).toBe(200); // 31 days exactly
+  });
+  it("answers 429 with Retry-After after thirty calls a minute for one token", async () => {
+    const t = await mint(["vp:read"]);
+    let last: Response | null = null;
+    for (let i = 0; i < 31; i++) last = await call(t);
+    expect(last!.status).toBe(429);
+    expect(Number(last!.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await last!.json()).code).toBe("rate_limited");
+  });
+  it("skips an ad whose id is not shaped like an id, and names an odd currency «unknown» — the net under the route never becomes the switch of the whole door", () => {
+    const r = build({ ads: [{ ...ADS[0]!, id: "a1 0791234567" }, ADS[1]!], insights: [ins("a1 0791234567", "2026-12-06", 1, 1), ins("a2", "2026-12-07", 0, 0, { fxMissing: "ج ن ه", spend: 0 })], orders: [] });
+    expect(r.rows.map((x) => x.ad_id)).toEqual(["a2"]);
+    expect(r.rows[0]!.rate_missing).toBe("unknown");
   });
   it("does not send an answer that carries a forbidden key or a phone, whatever put it there", async () => {
     const t = await mint(["vp:read"]);
