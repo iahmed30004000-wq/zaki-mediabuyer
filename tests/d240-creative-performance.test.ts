@@ -135,14 +135,18 @@ describe("the products and the judging settings", () => {
     const { products } = build();
     expect(products.find((p) => p.product_code === "TRF01")).toMatchObject({ break_even_usd: 4.5, economics_estimated: true });
     expect(products.find((p) => p.product_code === "TRF01")!.economics_margin_usd).toEqual(expect.any(Number));
-    expect(products.find((p) => p.product_code === "TIN01")).toEqual({ product_code: "TIN01", break_even_usd: null, economics_margin_usd: null, target_order_cost_usd: null, economics_estimated: null });
+    expect(products.find((p) => p.product_code === "TIN01")).toEqual({ product_code: "TIN01", home_market: null, break_even_usd: null, economics_margin_usd: null, target_order_cost_usd: null, economics_estimated: null });
+  });
+  it("says which market the economics are for, and that the owner's settings were never saved", () => {
+    expect(build().products.find((p) => p.product_code === "TRF01")!.home_market).toBe("SY");
+    expect(build({ rulesSaved: false }).judge.rules_saved).toBe(false);
   });
   it("gives no economics while the product's money is unknown", () => {
     const { products } = build({ products: [toProduct({ ...econ, moneyMissing: "EGP" })] });
     expect(products.find((p) => p.product_code === "TRF01")).toMatchObject({ break_even_usd: 4.5, economics_margin_usd: null, target_order_cost_usd: null });
   });
   it("hands over the settings the owner's judgement uses", () => {
-    expect(build().judge).toEqual({ real_cost_factor: 1.2, judge_days: DEFAULT_RULES.judgeDays, ignore_first_day: true, target_cost_usd: 3, adset_pause_days: DEFAULT_RULES.adsetPauseDays, ad_spend_zero_sales_usd: null, ad_spend_one_sale_usd: null, ad_days_above_breakeven: DEFAULT_RULES.ad.daysAboveBreakeven });
+    expect(build().judge).toEqual({ rules_saved: true, real_cost_factor: 1.2, judge_days: DEFAULT_RULES.judgeDays, ignore_first_day: true, target_cost_usd: 3, adset_pause_days: DEFAULT_RULES.adsetPauseDays, ad_spend_zero_sales_usd: null, ad_spend_one_sale_usd: null, ad_days_above_breakeven: DEFAULT_RULES.ad.daysAboveBreakeven });
   });
 });
 
@@ -174,6 +178,34 @@ describe("the numbers are the page «الإعلانات»'s for the same ads and
       const spend = sum(a.id, (r) => r.spend_usd);
       const results = sum(a.id, (r) => r.results);
       if (a.m.cpaPixel !== null) expect(Math.abs(spend / results - a.m.cpaPixel), `${a.id} pixel cost`).toBeLessThan(0.02);
+    }
+  });
+  it("a day with orders and no Meta row is a dash on the page and nulls in the door", () => {
+    const a1 = adRows.find((a) => a.id === "a1")!;
+    const day = parseRange({ d: "custom", from: "2026-12-09", to: "2026-12-09" }, NOW);
+    const one = assembleTable({ demo: false, products: PRODUCTS, campaigns, insights: INSIGHTS, orders: ORDERS.filter((o) => o.adId !== "zz") }, day, NOW, { fx: 0.01, testLimit: 0.2, stepPct: 0.2, target: null, breakeven: () => null, rulesMissing: false });
+    const page = one.rows.flatMap((c) => c.children.flatMap((s) => s.children)).find((a) => a.id === "a1")!;
+    const mine = rowOf(build(), "a1", "2026-12-09")!;
+    expect(page.m.spend).toBeNull();
+    expect(page.m.pixel).toBeNull();
+    expect(mine.spend_usd).toBeNull();
+    expect(mine.results).toBeNull();
+    expect(page.counts?.orders).toBe(mine.orders);
+    expect(page.counts?.confirmed).toBe(mine.confirmed);
+    expect(a1.counts?.orders).toBeGreaterThan(0);
+  });
+  it("one day of the page is one row of the door: spend, Purchase events, orders, confirmed, delivered, cost per pixel Purchase", () => {
+    const day = parseRange({ d: "custom", from: "2026-12-07", to: "2026-12-07" }, NOW);
+    const one = assembleTable({ demo: false, products: PRODUCTS, campaigns, insights: INSIGHTS, orders: ORDERS.filter((o) => o.adId !== "zz") }, day, NOW, { fx: 0.01, testLimit: 0.2, stepPct: 0.2, target: null, breakeven: () => null, rulesMissing: false });
+    for (const a of one.rows.flatMap((c) => c.children.flatMap((s) => s.children))) {
+      const mine = rowOf(build(), a.id, "2026-12-07");
+      if (!mine) continue;
+      expect(mine.spend_usd, `${a.id} spend`).toBe(a.m.spend);
+      expect(mine.results, `${a.id} results`).toBe(a.m.pixel);
+      expect(mine.pixel_cost, `${a.id} pixel cost`).toBe(a.m.cpaPixel);
+      expect(mine.orders, `${a.id} orders`).toBe(a.counts?.orders);
+      expect(mine.confirmed, `${a.id} confirmed`).toBe(a.counts?.confirmed);
+      expect(mine.delivered, `${a.id} delivered`).toBe(a.counts?.delivered);
     }
   });
   it("a hole in the rates is a dash on the page and a null with its currency in the door — for the same ad", () => {
@@ -213,6 +245,10 @@ beforeEach(() => {
     morder("a1", "2026-12-07T10:00:00Z", "confirmed"),
     morder("a1", "2026-12-07T11:00:00Z", "delivered", { isFake: true }),
     morder("a9", "2026-12-07T09:00:00Z", "new", { matureAt: new Date("2027-01-01T00:00:00Z") }),
+    // the edges of the Amman day: 21:30Z on the 5th is 00:30 of the 6th (inside, the first day); 22:00Z on the 8th is the 9th at 01:00 (outside)
+    morder("a1", "2026-12-05T21:30:00Z", "confirmed"),
+    morder("a1", "2026-12-08T22:00:00Z", "confirmed"),
+    morder("a1", "2026-12-05T20:30:00Z", "confirmed"), // 23:30 of the 5th: before the window
   ];
   h.econ = [econ];
   h.settings = { "campaign.rules": { realCostFactor: 1.2, targetCost: 3, breakeven: { TRF01: 4.5 } } };
@@ -226,8 +262,10 @@ describe("GET /api/v1/vp/creative-performance", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = await res.json();
     expect(body).toMatchObject({ system: "mediabuyer", version: "v1", since: "2026-12-06", until: "2026-12-08" });
-    expect(body.rows.map((r: any) => `${r.ad_id}@${r.date}`)).toEqual(["a1@2026-12-06", "a1@2026-12-07", "a9@2026-12-07"]); // 12-20 is outside; the fake order never counts
-    expect(body.rows[0]).toMatchObject({ ad_name: "CR00147_H07_HER_LP1", country: "SY", product_code: "TRF01", results: 2, orders: 1, delivered: 1, collected: 1, spend_usd: 10.1 });
+    expect(body.rows.map((r: any) => `${r.ad_id}@${r.date}`)).toEqual(["a1@2026-12-06", "a1@2026-12-07", "a9@2026-12-07"]);
+    // the order at 21:30Z on the 5th lands on the 6th (Amman 00:30) with the delivered one; the ones outside the window land nowhere
+    expect(body.rows[0]).toMatchObject({ orders: 2, confirmed: 2 }); // 12-20 is outside; the fake order never counts
+    expect(body.rows[0]).toMatchObject({ ad_name: "CR00147_H07_HER_LP1", country: "SY", product_code: "TRF01", results: 2, orders: 2, delivered: 1, collected: 1, spend_usd: 10.1 });
     expect(body.rows.find((r: any) => r.ad_id === "a9")).toMatchObject({ creative_code: null, orders: 1, confirmed: 0, mature_orders: 0 });
     expect(body.products.find((p: any) => p.product_code === "TRF01")).toMatchObject({ break_even_usd: 4.5 });
     expect(body.judge).toMatchObject({ real_cost_factor: 1.2, target_cost_usd: 3 });

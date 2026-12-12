@@ -55,6 +55,7 @@ export async function loadCreativePerformance(from: string, to: string, now = ne
     orders: cpOrders,
     products: econ.map((e) => toProduct(e)),
     rules: readRules(rulesRaw),
+    rulesSaved: rulesRaw !== null && rulesRaw !== undefined,
     from,
     to,
     nowMs: now.getTime(),

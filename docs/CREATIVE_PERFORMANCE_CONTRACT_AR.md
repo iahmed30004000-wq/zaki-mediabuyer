@@ -16,7 +16,7 @@ Authorization: Bearer <توكن فيه vp:read>
 ```
 
 - نفس صلاحية الباب القديم: **`vp:read`**. توكن بصلاحية غيرها (`vp:launch`، `command.read`…) بيرجع `403`، وبلا توكن أو توكن موقوف `401`.
-- `since` و`until` بنفس `parseWindow` للباب القديم: التاريخين داخلين، **أقصاه 31 يوم**، `until` الافتراضي اليوم. غير هيك `400` ورمزه `invalid_range`.
+- `since` و`until` بنفس `parseWindow` للباب القديم: التاريخين داخلين، **أقصاه 31 يوم**، `until` الافتراضي تاريخ اليوم بتوقيت UTC (يعني من 00:00 لـ03:00 بعمّان بيكون أمس) — الأحسن تبعت `until` صريح. غير هيك `400` ورمزه `invalid_range`.
 - 30 طلب بالدقيقة للتوكن (بعدها `429` مع `Retry-After`). تاريخ مش حقيقي (`2026-02-31`) = `400`.
 - الجواب `Cache-Control: no-store`.
 
@@ -68,6 +68,7 @@ Authorization: Bearer <توكن فيه vp:read>
 | الحقل | المعنى |
 |---|---|
 | `product_code` | رمز المنتج (من `ProductEconomics` ومن حملات الصفوف) |
+| `home_market` | سوق المنتج الأساسي اللي اقتصادياته (الهامش والهدف تحت) إلو؛ حملة بسوق تاني ما بتتحكم فيها هالأرقام (متل الصفحة). `null` لو ما إلو صف اقتصاديات |
 | `break_even_usd` | نقطة التعادل اللي كتبها المالك بإعدادات الحكم (أقصى كلفة لطلب **حقيقي**)؛ `null` لحد ما يكتبها — ما بنخمّن |
 | `economics_margin_usd` | هامش الطلب المتوقع قبل الإعلان من اقتصاديات المنتج (`ProductEconomics`)؛ `null` لو فلوس المنتج مش معروفة |
 | `target_order_cost_usd` | كلفة الطلب المستهدفة من اقتصاديات المنتج بمعاملات تقدير ثابتة بالكود (نسبة تأكيد وتسليم وحصة ربح أدنى) — مش من إعدادات المالك؛ `null` متل اللي فوق |
@@ -75,7 +76,7 @@ Authorization: Bearer <توكن فيه vp:read>
 
 ### 3.3 `judge` — إعدادات الحكم (`campaign.rules`)
 
-`real_cost_factor` · `judge_days` · `ignore_first_day` · `target_cost_usd` · `adset_pause_days` · `ad_spend_zero_sales_usd` · `ad_spend_one_sale_usd` · `ad_days_above_breakeven`. أي مبلغ ما كتبه المالك `null`.
+`rules_saved` (`false` = المالك ما حفظ إعداداته، فكل شي تحت هو الافتراضي و`real_cost` على المعامل الافتراضي) · `real_cost_factor` · `judge_days` · `ignore_first_day` · `target_cost_usd` · `adset_pause_days` · `ad_spend_zero_sales_usd` · `ad_spend_one_sale_usd` · `ad_days_above_breakeven`. أي مبلغ ما كتبه المالك `null`.
 
 ## 4. القواعد اللي ما بتنكسر
 

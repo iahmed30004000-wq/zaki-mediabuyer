@@ -70,6 +70,8 @@ export interface CreativeRow {
 
 export interface ProductBreakEven {
   product_code: string;
+  /** the market the economics below are for (the product's home market): another market's campaign is not judged with them, as the page does; null when the product has no economics row */
+  home_market: string | null;
   /** what the owner typed in the judging settings: the most one REAL order may cost; null until he types it */
   break_even_usd: number | null;
   /** from the product's economics: the estimated margin of one order before ads, and the cost per order that keeps the share of profit the owner wants; null while its money is not known */
@@ -80,6 +82,8 @@ export interface ProductBreakEven {
 }
 
 export interface JudgeSettings {
+  /** the owner saved his judging settings; false = every figure below is the process default, and `real_cost` rests on the default factor */
+  rules_saved: boolean;
   real_cost_factor: number;
   judge_days: number;
   ignore_first_day: boolean;
@@ -112,6 +116,8 @@ export interface BuildInput {
   /** every product the site knows (the page's `toProduct`) */
   products: readonly Product[];
   rules: CampaignRules;
+  /** the owner saved `campaign.rules` (default true) */
+  rulesSaved?: boolean;
   /** the window, both days included (YYYY-MM-DD) */
   from: string;
   to: string;
@@ -195,13 +201,14 @@ export function buildCreativePerformance(input: BuildInput): CreativePerformance
   const products: ProductBreakEven[] = codes.map((code) => {
     const p = input.products.find((x) => x.code === code);
     const t = p && !p.moneyMissing ? targetsOf(p) : null;
-    return { product_code: code, break_even_usd: breakevenOf(rules, code), economics_margin_usd: t?.margin ?? null, target_order_cost_usd: t?.tOrder ?? null, economics_estimated: t ? t.estimated : null };
+    return { product_code: code, home_market: p ? safeCode(p.market) : null, break_even_usd: breakevenOf(rules, code), economics_margin_usd: t?.margin ?? null, target_order_cost_usd: t?.tOrder ?? null, economics_estimated: t ? t.estimated : null };
   });
 
   return {
     rows,
     products,
     judge: {
+      rules_saved: input.rulesSaved ?? true,
       real_cost_factor: rules.realCostFactor,
       judge_days: rules.judgeDays,
       ignore_first_day: rules.ignoreFirstDay,
