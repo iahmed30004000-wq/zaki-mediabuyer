@@ -63,7 +63,7 @@ export function GuardsPanel() {
       const res = await safeFetch("/api/guards", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const b = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) return toast(b.error ?? "صار خطأ", "error");
-      toast("انحفظت إعدادات الحرّاس", "success");
+      toast("انحفظت إعدادات الحارس", "success");
       await load();
     } finally {
       setBusy(false);
@@ -72,7 +72,7 @@ export function GuardsPanel() {
 
   return (
     <Panel className="space-y-4">
-      <p className="text-base font-bold text-fg">الحرّاس الساكتين</p>
+      <p className="text-base font-bold text-fg">الحارس الساكت</p>
       <p className="text-base text-fg-muted">
         حارس حملات الرسائل بيشتغل لحاله وما بيحكي إلا لما رقم يتخطّى حدّك، ومرة لما يرجع. بيشتغل بساعات الدوام بس (توقيت عمّان). بدون ساعات دوام مكتوبة ما بيشتغل، والرقم اللي ما كتبت حدّه ما بينحكم عليه.
       </p>

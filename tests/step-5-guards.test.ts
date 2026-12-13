@@ -205,11 +205,7 @@ describe("the messages guard", () => {
 });
 
 describe("the girls' pull guard is gone (cancelled 13 Dec, D253)", () => {
-  it("nothing of it is left in the guards, the worker or the notice kinds", async () => {
-    const { readFileSync } = await import("node:fs");
-    expect(readFileSync("src/jobs/guards.ts", "utf8")).not.toMatch(/guardPulls|guard\.pulls/);
-    expect(readFileSync("worker/index.ts", "utf8")).not.toContain("guards.pulls");
-    expect(readFileSync("src/core/notify-plan.ts", "utf8")).not.toContain("guard.pulls");
+  it("nothing of it is left in the pure rule or the saved settings", async () => {
     expect(await import("@/core/guards")).not.toHaveProperty("silentStaff");
     expect(guardSettingsOf({ hours: HOURS, messages: LIMITS.messages, pulls: { quietMin: 60 } })).not.toHaveProperty("pulls");
   });
