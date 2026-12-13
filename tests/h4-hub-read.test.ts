@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HUB_SCOPES, isHubToken, parseVideoQuery, videoPage, videoRowOut, ammanDayStart, hubReadOf, PLAIN, MAX_PAGE } from "@/core/hub-read";
+import { isMcpToken } from "@/core/token-scopes";
+import { hashToken } from "@/server/api-token";
+
+const T0 = new Date("2026-12-10T10:00:00Z");
+const row = (i: number, extra: Record<string, unknown> = {}) => ({ id: `id${String(i).padStart(3, "0")}`, job: "J1", vName: `AB_V${String(i).padStart(3, "0")}`, productCode: "AB", status: "ready", createdAt: T0, updatedAt: new Date(T0.getTime() + i * 1000), ...extra });
+const q = (s = "") => parseVideoQuery(new URLSearchParams(s)) as Exclude<ReturnType<typeof parseVideoQuery>, string>;
+
+describe("hub-read core", () => {
+  it("a hub token carries hub scopes only and is never an MCP token", () => {
+    expect(isHubToken(["hub:read:videos"])).toBe(true);
+    expect(isHubToken(["hub:read:videos", "mcp"])).toBe(false);
+    expect(isHubToken([])).toBe(false);
+    for (const s of HUB_SCOPES) expect(isMcpToken([s])).toBe(false);
+  });
+  it("the switch is off unless exactly true", () => {
+    expect(hubReadOf(undefined).on).toBe(false);
+    expect(hubReadOf({ on: "yes" }).on).toBe(false);
+    expect(hubReadOf({ on: true }).on).toBe(true);
+  });
+  it("parses the query and refuses a bad one with a sentence", () => {
+    expect(q("status=ready,winner&product=AB&since=2026-12-01&limit=5")).toMatchObject({ statuses: ["ready", "winner"], product: "AB", limit: 5 });
+    expect(q("").limit).toBe(MAX_PAGE);
+    expect(q("limit=9999").limit).toBe(MAX_PAGE);
+    for (const bad of ["status=nope", "product=a b", "since=2026-02-31", "since=yesterday", "limit=0", "limit=abc", "cursor=%%%"]) expect(typeof parseVideoQuery(new URLSearchParams(bad))).toBe("string");
+  });
+  it("a day starts at 00:00 in Amman (UTC+3)", () => {
+    expect(ammanDayStart("2026-12-01")?.toISOString()).toBe("2026-11-30T21:00:00.000Z");
+    expect(ammanDayStart("2026-13-01")).toBeNull();
+  });
+  it("a row leaves with the six contract fields only; the plain pattern and privacy skip the rest", () => {
+    const out = videoRowOut({ ...row(1), driveFileId: "SECRET", notes: "x", metaVideoId: "9" } as never);
+    expect(Object.keys(out!).sort()).toEqual(["createdAt", "job", "number", "productCode", "status", "updatedAt"]);
+    expect(videoRowOut(row(1, { vName: "عربي" }))).toBeNull();
+    expect(videoRowOut(row(1, { status: "weird" }))).toBeNull();
+    expect(videoRowOut(row(1, { vName: "0791234567" }))).toBeNull();
+    expect(PLAIN.test("a".repeat(61))).toBe(false);
+  });
+  it("a page counts what it skipped and gives a cursor only when there is more; the cursor is good for the same filters only", () => {
+    const query = q("limit=2");
+    const p = videoPage(query, [row(1), row(2, { vName: "bad name" }), row(3)], T0);
+    expect(p).toMatchObject({ schema: "hub-read.v1", skipped: 1 });
+    expect(p.items).toHaveLength(1);
+    expect(p.nextCursor).toBeTruthy();
+    expect(videoPage(query, [row(1), row(2)], T0).nextCursor).toBeNull();
+    expect(typeof parseVideoQuery(new URLSearchParams(`limit=2&product=ZZ&cursor=${p.nextCursor}`))).toBe("string");
+    const again = parseVideoQuery(new URLSearchParams(`limit=2&cursor=${p.nextCursor}`));
+    expect(typeof again).toBe("object");
+    expect((again as { cursor: { id: string } }).cursor.id).toBe("id002");
+  });
+});
+
+// ── the doors ────────────────────────────────────────────────────────────────────────────────────────────────────────
+const h = vi.hoisted(() => ({ token: null as null | { id: string; scopes: string[]; revokedAt: Date | null; expiresAt: Date | null; lastUsedAt: Date | null }, on: true, videos: [] as unknown[], lastWhere: null as unknown, seq: 0 }));
+vi.mock("@/server/db", () => ({
+  db: {
+    apiToken: { findUnique: vi.fn(async () => h.token), update: vi.fn(async () => ({})) },
+    videoBankItem: { findMany: vi.fn(async (a: { where: unknown }) => ((h.lastWhere = a.where), h.videos)) },
+  },
+}));
+vi.mock("@/server/settings", () => ({ getSetting: vi.fn(async () => ({ on: h.on })), setSetting: vi.fn() }));
+
+const call = async (path: "videos" | "test-results", qs = "", auth: string | null = "Bearer mbr_x") => {
+  const mod = path === "videos" ? await import("@/app/api/v1/hub/videos/route") : await import("@/app/api/v1/hub/test-results/route");
+  return mod.GET(new Request(`https://x.test/api/v1/hub/${path}${qs}`, { headers: auth ? { authorization: auth } : {} }));
+};
+const tok = (scopes: string[], extra = {}) => ({ id: `t${++h.seq}`, scopes, revokedAt: null, expiresAt: null, lastUsedAt: new Date(), ...extra });
+
+describe("the doors", () => {
+  beforeEach(() => {
+    h.token = tok(["hub:read:videos"]);
+    h.on = true;
+    h.videos = [row(1), row(2)];
+    h.lastWhere = null;
+  });
+  it("no token / unknown / revoked → 401; a token of another door or an MCP token → 403", async () => {
+    expect((await call("videos", "", null)).status).toBe(401);
+    h.token = null;
+    expect((await call("videos")).status).toBe(401);
+    h.token = tok(["hub:read:videos"], { revokedAt: new Date() });
+    expect((await call("videos")).status).toBe(401);
+    h.token = tok(["hub:read:results"]);
+    expect((await call("videos")).status).toBe(403);
+    h.token = tok(["mcp"]);
+    expect((await call("videos")).status).toBe(403);
+    h.token = tok(["handoff", "command.read", "vp:read"]);
+    expect((await call("videos")).status).toBe(403);
+  });
+  it("a hub token opens no other door (its scope is not accepted by the MCP check)", async () => {
+    const { requireToken } = await import("@/server/api-token");
+    h.token = tok(["hub:read:videos"]);
+    for (const s of ["mcp", "handoff", "videos", "command.read", "vp:read", "hub:read:results"] as const) await expect(requireToken(new Request("https://x.test", { headers: { authorization: "Bearer mbr_x" } }), s)).rejects.toMatchObject({ status: 403 });
+  });
+  it("switched off → 404 «hub_off», nothing read", async () => {
+    h.on = false;
+    const r = await call("videos");
+    expect(r.status).toBe(404);
+    expect(((await r.json()) as { code: string }).code).toBe("hub_off");
+    expect(h.lastWhere).toBeNull();
+  });
+  it("answers the page, no-store, the six fields only; a bad query is 400", async () => {
+    const r = await call("videos", "?status=ready&since=2026-12-01");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    const b = (await r.json()) as { schema: string; items: Record<string, unknown>[]; nextCursor: string | null };
+    expect(b.schema).toBe("hub-read.v1");
+    expect(b.items).toHaveLength(2);
+    expect(Object.keys(b.items[0]!).sort()).toEqual(["createdAt", "job", "number", "productCode", "status", "updatedAt"]);
+    expect(h.lastWhere).toMatchObject({ AND: expect.any(Array) });
+    expect((await call("videos", "?status=nope")).status).toBe(400);
+  });
+  it("30 calls a minute for a token, then 429 with Retry-After", async () => {
+    h.token = tok(["hub:read:videos"]);
+    const id = h.token.id;
+    let last = 200;
+    for (let i = 0; i < 31; i++) {
+      h.token = { ...tok(["hub:read:videos"]), id };
+      last = (await call("videos")).status;
+    }
+    expect(last).toBe(429);
+  });
+  it("the results door is not built: scope-checked, then 501 (never an empty answer)", async () => {
+    h.token = tok(["hub:read:results"]);
+    const r = await call("test-results");
+    expect(r.status).toBe(501);
+    expect(((await r.json()) as { code: string }).code).toBe("not_built");
+    h.token = tok(["hub:read:videos"]);
+    expect((await call("test-results")).status).toBe(403);
+    expect(hashToken("a")).toHaveLength(64);
+  });
+});
