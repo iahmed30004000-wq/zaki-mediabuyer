@@ -96,6 +96,8 @@ export interface WatchJob extends SlotJob {
   expectedMin?: number | null;
   /** v7 · 3-A: its doer is an agent the site hears from — when he last spoke, and the hours the owner marked as his sleep (none when he marked none) */
   agentWait?: { lastSeenAt: Date | null; hours: AsleepHours | null };
+  /** v7 · step 4-A: it needs the laptop's browser and its own doer is not the laptop's — `agentWait` is the LAPTOP doer's (or none: nobody has it) and its slots wait «مستنية اللابتوب» */
+  needsLaptop?: boolean;
   /** D130: a task that must start on time and names a fallback doer: its request goes to the fallback when it runs out, so it is never held */
   fallbackOnExpiry?: boolean;
   /** v7 · 3-A: the connection to the routine that wakes this task is refused (nothing is sent until the owner repairs it) */
@@ -176,7 +178,7 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
   for (const r of s.runs) runsOf.set(r.jobKey, [...(runsOf.get(r.jobKey) ?? []), r]);
   const runAt = new Map(s.runs.map((r) => [`${r.jobKey}\u0000${r.ref}`, r]));
   // v7 · 3-A: was this job's doer awake for this moment? `null` = he was (or the task has no doer to wait for): «فاتت» keeps its one meaning
-  const whyOf = (job: WatchJob, slot: Date): WaitWhy | null => waitWhy({ slot, now, agent: !!job.agentWait, lastSeenAt: job.agentWait?.lastSeenAt ?? null, hours: job.agentWait?.hours ?? null, cut: job.routineCut === true });
+  const whyOf = (job: WatchJob, slot: Date): WaitWhy | null => waitWhy({ slot, now, agent: !!job.agentWait, lastSeenAt: job.agentWait?.lastSeenAt ?? null, hours: job.agentWait?.hours ?? null, cut: job.routineCut === true, laptop: job.needsLaptop === true });
   // the agents with something waiting for them while they are silent: ONE notice each, whatever the number of slots
   const silentJobs = new Map<string, Set<string>>();
   const sawSilent = (job: WatchJob, why: WaitWhy) => {

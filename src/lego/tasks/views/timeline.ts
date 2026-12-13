@@ -19,6 +19,7 @@ export const KIND_OF: Record<WordState, NodeKind> = {
   queued: "wait",
   wait_agent: "wait",
   wait_link: "wait",
+  wait_laptop: "wait",
   fail: "zap",
   lost: "zap",
   missed: "missed",

@@ -23,6 +23,8 @@ import { answerExtras, planRun } from "@/core/run-log";
 import { REPAIR_WINDOW_H, pickRepair } from "@/core/slot-repair";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
 import { needsLaptop } from "@/core/laptop-marker";
+import { DEFAULT_HAS, NEEDS, hasSettingOf, scheduleVerdict, type Need } from "@/core/needs";
+import { getSetting } from "./settings";
 import { APPROVAL_ENDS } from "@/core/approval-end";
 import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "@/core/workflow";
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
@@ -386,6 +388,7 @@ export interface WorkflowCard {
   expectedMin: number | null;
   /** v7 · 1-B: the owner's choice of how long a request of this task lives (null = the default) */
   approvalEnds: string | null;
+  needs: string | null;
   /** T9: the key of the Telegram topic its results go to */
   resultTopic: string | null;
   /** T10 · D174 — where the task works: its countries, its store and its pages */
@@ -476,6 +479,7 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       rules: w.rules,
       expectedMin: w.expectedMin,
       approvalEnds: w.approvalEnds,
+      needs: w.needs,
       resultTopic: w.resultTopic,
       countries: w.countries ?? [],
       storeKey: w.storeKey ?? null,
@@ -524,6 +528,8 @@ export const WorkflowPatch = z
     silenceMin: z.number().int().min(SILENCE_MIN_RANGE.min).max(SILENCE_MIN_RANGE.max).nullable().optional(),
     /** v7 · step 2 (D244): back to the starting window of the kind of doer (the settings): grace and silence start again, the typed silence is taken off */
     windowReset: z.literal(true).optional(),
+    /** v7 · step 4-A (D247): what the task needs — the laptop's browser · Muse's browser · the server · nothing; null = it never said */
+    needs: z.enum(NEEDS).nullable().optional(),
     /** v7 · 1-B: how long the request a slot of this task opens lives (src/core/approval-end.ts); null = the default */
     approvalEnds: z.enum(APPROVAL_ENDS).nullable().optional(),
     /** T10 · D174 — where the task works: its countries (codes), its store and its pages (Meta ids); an empty list / null takes it off */
@@ -628,6 +634,9 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   // one of the five executors is in the team from the moment a task is given to it
   const exec = patch.assigneeKey ? executorOf(patch.assigneeKey) : undefined;
   if (exec) await db.actor.createMany({ data: [{ key: exec.key, name: exec.name, kind: "agent", concurrency: exec.concurrency, way: exec.receives === "push" ? "push" : "tools" }], skipDuplicates: true });
+  // v7 · step 4-A: what each doer has (read only when this save can change the answer)
+  const touchesReach = patch.needs !== undefined || patch.schedule !== undefined || patch.flexible !== undefined || patch.assigneeKey !== undefined || patch.executor !== undefined || patch.runsAt !== undefined || patch.kind !== undefined;
+  const hasSaved = touchesReach ? hasSettingOf(await getSetting("agents.has")) : {};
   const actors = patch.executor || patch.assigneeKey || patch.graph ? await db.actor.findMany({ select: { key: true, kind: true, active: true } }) : [];
 
   // one write to a job at a time: the lock makes the check of the base, the version row and the write one step (two saves at once cannot both win)
@@ -646,6 +655,15 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
       if (patch.executor || patch.assigneeKey || patch.graph) {
         const bad = agentDoerRefusal({ executor: patch.executor || patch.assigneeKey ? nextExecutor : undefined, assigneeKey: nextAssignee, graph: patch.graph }, actors);
         if (bad) throw new RunRefused(bad);
+      }
+      // v7 · step 4-A: a to-the-minute schedule is not saved for a doer who cannot reach what the task needs — the three ways out are in the answer
+      if (touchesReach) {
+        const v = scheduleVerdict(
+          { needs: (patch.needs === undefined ? before.needs : patch.needs) as Need | null, assigneeKey: nextAssignee, flexible: patch.flexible ?? before.flexible, timed: !!((patch.schedule !== undefined ? patch.schedule : before.schedule) || (patch.runsAt !== undefined ? patch.runsAt : before.runsAt)) },
+          hasSaved,
+          [...new Set([...Object.keys(DEFAULT_HAS), ...Object.keys(hasSaved)])],
+        );
+        if (!v.ok) throw new RunRefused(v.message);
       }
       const prev = GraphSchema.safeParse(before.graph);
       // D221: an ACTIVE task keeps its sheet — a save that takes a written thing away from it, or switches it on without one, is refused and says what is missing; an old task that already lacked something can still be edited (that is how it gets completed)
@@ -702,6 +720,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.rules !== undefined ? { rules: patch.rules || null } : {}),
           ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
           ...(patch.approvalEnds !== undefined ? { approvalEnds: patch.approvalEnds } : {}),
+          ...(patch.needs !== undefined ? { needs: patch.needs } : {}),
           // v7 · step 2: the task's own window. A reset takes the starting numbers of its kind of doer (the settings) and the typed silence off; a number typed after it (in the same save) wins
           ...(patch.windowReset ? { graceMin: windowStart.graceMin, maxRunMin: windowStart.silenceMin, silenceMin: null } : {}),
           ...(patch.graceMin !== undefined ? { graceMin: patch.graceMin } : {}),

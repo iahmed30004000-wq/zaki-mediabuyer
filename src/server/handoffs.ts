@@ -22,6 +22,9 @@ import { cutLinkFor } from "./reach-guard";
 import { enforceRepeats, loadRuleLikes } from "./run-rules";
 import { isTerminalRun, nodeStatusOnComplete, statusOnComplete } from "@/core/run-state";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
+import { doersWith, hasSettingOf, isNeed, waitsForLaptop } from "@/core/needs";
+import { WAIT_WORDS } from "@/core/presence";
+import { getSetting } from "./settings";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { loadJob } from "./job-map";
@@ -240,7 +243,11 @@ export async function createHandoff(input: HandoffCreateT, actor: Actor, now = n
   }
   const ref = input.run_ref ?? newRunRef(kind, now, randomBytes(3).toString("hex"));
   const steps = graph.nodes.filter((n) => n.type !== "trigger" && !n.disabled).map((n) => ({ id: n.id, label: n.label }));
-  const assignee = input.assignee ?? queueAssignee(wf.assigneeKey);
+  // v7 · step 4-A: a task that needs the laptop's browser while its own doer is not the laptop's: the request goes to the laptop's doer (if the owner named one), and its run waits «مستنية اللابتوب» — the routine is never woken for it
+  const hasSaved = queued ? hasSettingOf(await getSetting("agents.has")) : {};
+  const waitLaptop = queued && waitsForLaptop({ needs: isNeed(wf.needs) ? wf.needs : null, assigneeKey: wf.assigneeKey }, hasSaved);
+  const laptopDoer = waitLaptop ? (doersWith("laptop_browser", Object.keys(hasSaved), hasSaved)[0] ?? null) : null;
+  const assignee = input.assignee ?? laptopDoer ?? queueAssignee(wf.assigneeKey);
   // «الأيام»: what the day of this run adds (or puts in place of the steps) travels with the request
   const day = dayBlock(wf.week, opts.scheduledFor ?? now);
   const row = await db.handoff.create({
@@ -269,7 +276,7 @@ export async function createHandoff(input: HandoffCreateT, actor: Actor, now = n
       ...(queued ? { expiresAt: expiryFor({ scheduledFor: opts.expiresFrom ?? opts.scheduledFor, graceMin: !wf.flexible && wf.lateMin ? wf.lateMin : assignee === "muse" ? Math.max(wf.graceMin, MUSE_CLAIM_MIN) : wf.graceMin, now }) } : {}),
     },
   });
-  const waitingOn = `بانتظار ${assigneeLabel(assignee)}`;
+  const waitingOn = waitLaptop && !input.assignee ? WAIT_WORDS.laptop : `بانتظار ${assigneeLabel(assignee)}`;
   await logRun(
     {
       job: wf.key,

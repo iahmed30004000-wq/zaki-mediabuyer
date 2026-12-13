@@ -1142,6 +1142,8 @@ model Workflow {
   measuredRuns      Int?
   /// v7 · 1-B: how long a request for the owner's decision that one of this task's slots opened lives — day (ends with its day) · next_slot (ends when the next slot opens) · never. Empty = the default (a task that runs every day or more often: its day; a rarer one: no end)
   approvalEnds      String?
+  /// v7 · step 4-A (D247): what the task needs — laptop_browser · muse_browser · server · nothing. Empty = it never said (nothing is checked, as before)
+  needs             String?
   /// T10 · D174 — where the task works: the countries it is for (Country.key), its store (Store.key) and the pages it uses (Page.metaId). Empty / null = not said
   countries         String[] @default([])
   storeKey          String?

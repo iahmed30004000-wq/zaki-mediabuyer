@@ -8,6 +8,9 @@ import { modeOf } from "@/core/job-mode";
 import { DoerPick } from "@/components/tasks/doer-pick";
 import { rowDecisionNodes } from "../row-decisions";
 import { RequestEndPick } from "@/components/tasks/request-end-pick";
+import { doerStartsNone } from "@/core/needs";
+import { Panel } from "@/components/mb/section";
+import { NeedsPick } from "@/components/tasks/needs-pick";
 import { WindowEdit } from "@/components/tasks/window-edit";
 import { DEFAULT_SILENCE_RULE, MEASURED_MIN_RUNS, silenceOf } from "@/core/task-window";
 import { loadSilenceRule } from "@/server/task-window";
@@ -113,6 +116,13 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       <LiveRefresh jobKey={job.key} />
       {/* v7 · 1-B: the decision is on the page of its task: the card's own buttons, no trip to another page */}
       {decisionNodes[job.key] ?? null}
+      {/* v7 · step 4-A: the doer on the task starts none of its steps — it will never run */}
+      {!card.recipe && doerStartsNone({ assigneeKey: job.assigneeKey, nodes: card.graph.nodes }).none ? (
+        <Panel>
+          <p className="text-base font-bold text-fg">تنبيه: المنفّذ المسجّل على المهمة ما بيبدأ ولا خطوة منها</p>
+          <p className="text-base text-fg-muted">كل خطوات المهمة لمنفّذين غيره، فهالمهمة ما رح تشتغل. غيّر المنفّذ على المهمة أو على خطواتها.</p>
+        </Panel>
+      ) : null}
       <LegoRoot>
         <TaskPage
           data={clientData}
@@ -159,6 +169,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
             <div className="flex flex-wrap items-end gap-4">
               {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
               {owner && timing ? <ResultTopicPick jobKey={job.key} value={timing.resultTopic} topics={topics} /> : null}
+              {timing ? <NeedsPick jobKey={job.key} value={card.needs} canEdit={owner && !demo} /> : null}
               {owner && timing ? <RequestEndPick jobKey={job.key} value={card.approvalEnds} /> : null}
             </div>
           ) : null}
