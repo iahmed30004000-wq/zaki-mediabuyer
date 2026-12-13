@@ -280,9 +280,10 @@ export async function HomeCardsSection() {
   const me = await currentCaller();
   if (!me || !can(me.role, "ads.view")) return null;
   const all = homeCardsOf(await getSetting("home.cards"));
-  const today = ammanKey(new Date());
+  const nowAt = new Date();
+  const today = ammanKey(nowAt);
   // «اللي صار اليوم»: on the day it was built for, and after midnight until the new day's morning card exists (so the finished day's figures do not vanish when they become final); then the morning card says it
-  const yesterday = ammanKey(new Date(Date.now() - 86_400_000));
+  const yesterday = ammanKey(new Date(nowAt.getTime() - 86_400_000));
   const eveningFresh = all.evening.day === today || (all.evening.day === yesterday && all.morning.day !== today);
   const evening = eveningFresh ? readCards(all.evening.cards) : [];
   const morning = readCards(all.morning.cards);
