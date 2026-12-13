@@ -188,6 +188,8 @@ export async function recordCardPress(cardId: string, now = new Date()): Promise
   });
 }
 
+const TALLY_ROWS = 5000;
+
 export interface SourceTallyRow {
   sourceKey: string;
   /** the source's own name; null for «—» (cards that came with none) */
@@ -200,9 +202,9 @@ export interface SourceTallyRow {
  * The tally of a task over the last `days` days (it counts arrivals: a card a later call removes keeps its count), built only from cards the viewer may see (a type that needs a capability the viewer lacks does not count). One bounded read; the «—» row (no source) comes
  * back with `name: null`.
  */
-export async function loadSourceTally(workflowId: string, role: RoleKey, now = new Date(), days = 30): Promise<{ rows: SourceTallyRow[]; withoutSource: number }> {
+export async function loadSourceTally(workflowId: string | null, role: RoleKey, now = new Date(), days = 30): Promise<{ rows: SourceTallyRow[]; withoutSource: number; /** the window held more rows than one read takes: the numbers are not complete and must not be shown as if they were */ truncated: boolean }> {
   const since = tallyDay(new Date(now.getTime() - days * 86_400_000));
-  const rows = await db.resultSourceDay.findMany({ where: { workflowId, day: { gte: since } }, take: 5000 });
+  const rows = await db.resultSourceDay.findMany({ where: { ...(workflowId ? { workflowId } : {}), day: { gte: since } }, take: TALLY_ROWS });
   // only the types and sources the rows name are read (not the whole registers)
   const typeKeys = [...new Set(rows.map((r) => r.typeKey).filter(Boolean))];
   const sourceKeys = [...new Set(rows.map((r) => r.sourceKey).filter(Boolean))];
@@ -223,7 +225,7 @@ export async function loadSourceTally(workflowId: string, role: RoleKey, now = n
     by.set(r.sourceKey, g);
   }
   const list = [...by.values()].sort((a, b) => b.cards - a.cards);
-  return { rows: list, withoutSource: withoutSource(list) };
+  return { rows: list, withoutSource: withoutSource(list), truncated: rows.length >= TALLY_ROWS };
 }
 
 const BACKFILL_KEY = "results.backfill";

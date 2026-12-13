@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { z, type ZodType } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
-import { setSetting, type SettingKey } from "@/server/settings";
+import { getSetting, setSetting, type SettingKey } from "@/server/settings";
 import { REJECTION_SOURCES, REASON_CODE_RE } from "@/core/rejection";
 import { relinkCampaigns } from "@/server/market-links";
 import { MARKETS } from "@/core/naming";
 import { cleanOwnerEmail } from "@/core/owner-email";
 import { isDemo } from "@/core/readiness";
 import { rememberDemoSwitch } from "@/server/demo";
+import { loadBook } from "@/server/topics";
+import { topicRows } from "@/core/telegram-topics";
 
 const money = z.number().finite().min(0).max(100_000);
 const code = z.string().regex(/^[A-Z]{3}\d{2}$/);
@@ -41,6 +43,10 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
     accounts: z.record(z.string().regex(/^act_[A-Za-z0-9_]{1,60}$/, "رقم الحساب لازم يبدأ بـ act_"), z.string().regex(/^[A-Z]{2}$/, "رمز البلد حرفين مثل JO")).refine((v) => Object.keys(v).length <= 40, "كتير حسابات"),
     prefixes: z.record(z.string().trim().min(2, "البادئة حرفين على الأقل").max(40), z.string().regex(/^[A-Z]{2}$/, "رمز البلد حرفين مثل JO")).refine((v) => Object.keys(v).length <= 40, "كتير بادئات"),
   }),
+  /** v7 · 9-A2 (D273): the Telegram topic where the owner's own requests are answered (a name or a key of the register; empty = none) */
+  "results.ownerTopic": z.string().trim().max(60),
+  /** v7 · 9-A (D269): the topics (keys of the register) that hold customers' names and phones: never a source, never read */
+  "results.customerTopics": z.array(z.string().trim().min(1).max(60)).max(50).transform((v) => [...new Set(v)]),
   /** «وضع التجربة» — one switch, default off (src/server/demo.ts) */
   "demo.enabled": z.boolean(),
 };
@@ -56,6 +62,15 @@ export async function POST(req: Request, { params: paramsP }: { params: Promise<
     const body = (await req.json().catch(() => null)) as { value?: unknown } | null;
     const parsed = schema.safeParse(body?.value);
     if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "القيمة مش صحيحة");
+    // v7 · 9-A3: a topic named here is one the register knows (a mistyped customer-topic mark would guard nothing): keys only, as the page offers them
+    if (key === "results.customerTopics" || (key === "results.ownerTopic" && parsed.data !== "")) {
+      const known = new Set(topicRows(await loadBook()).map((t) => t.key));
+      // only a key being added is checked: one already stored (and later gone from the register) must not lock the owner out of the list
+      const stored = key === "results.customerTopics" ? new Set(await getSetting("results.customerTopics")) : new Set<string>();
+      const wanted = (key === "results.ownerTopic" ? [parsed.data as string] : (parsed.data as string[])).filter((k) => !stored.has(k));
+      const unknown = wanted.find((k) => !known.has(k));
+      if (unknown !== undefined) throw new HttpError(400, "التوبيك مش بالسجل (الإعدادات ← تيليجرام)");
+    }
     // On the demo nothing is saved — except the demo switch of a production site: it is a real row, and the only way out of the demo (D122).
     // A dev / test server's demo (from its environment) keeps saving nothing.
     const leavingOrEntering = key === "demo.enabled" && process.env.NODE_ENV === "production";

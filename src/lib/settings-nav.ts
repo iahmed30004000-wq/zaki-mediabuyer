@@ -23,6 +23,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
 
 export const ADVANCED_PAGES: readonly SettingsPage[] = [
   { href: "/settings/advanced/customize", title: "التخصيص", line: "لوحات مهام الفريق، حقول بطاقاتها، المحذوفات" },
+  { href: "/settings/advanced/results", title: "أنواع النتائج ومصادرها", line: "سمّي ورتّب وخبّي وادمج أنواع النتائج، ومصادر كل مهمة" },
   { href: "/settings/advanced/places", title: "البلدان والمتاجر", line: "البلدان اللي بنشتغل فيها، متجر كل بلد، وصفحة كل متجر", general: true },
   { href: "/settings/advanced/telegram", title: "تيليجرام", line: "بوت Claude: مفتاحه، ربطه، وأي توبيكات بيقراها Claude", general: true },
   { href: "/settings/advanced/automation", title: "الأتمتة والجدولة", line: "n8n، تنفيذ الخطوات من الموقع، الجدولة" },
