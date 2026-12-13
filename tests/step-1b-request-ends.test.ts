@@ -215,3 +215,28 @@ describe("one open request per task and step", () => {
     expect(approval("ask:ra").status).toBe("superseded");
   });
 });
+
+describe("review fixes — the sweep ends only what is still due; a newer request closes only the same kind", () => {
+  it("a request the owner postponed just before the clock applied is not ended by it (the sweep re-checks the row, not the snapshot)", async () => {
+    const wf = await addJob();
+    await waitingRun(wf, "r1", SLOT);
+    const id = approval("ask:r1").id;
+    // the owner postpones after the clock read the row but before it applied: expiry moved on, and it sleeps
+    await h.db.approval.update({ where: { id }, data: { status: "postponed", postponedUntil: Z(23, 0, 0, 23), expiresAt: Z(21, 0, 0, 24) } });
+    expect(await endApprovalWithRun(id, "time", DAY_END)).toBe("already");
+    expect(approval("ask:r1").status).toBe("postponed");
+    expect(run("r1").status).toBe("waiting");
+  });
+  it("«slotOnly»: a request that no scheduled slot opened is never touched by the old-requests close", async () => {
+    const wf = await addJob();
+    await waitingRun(wf, "m1", SLOT, "manual");
+    expect(await endApprovalWithRun(approval("ask:m1").id, "time", DAY_END, { type: "user", id: "u1" }, { slotOnly: true })).toBe("none");
+    expect(approval("ask:m1").status).toBe("pending");
+  });
+  it("a newer request of ANOTHER kind for the same task and step does not close the older one", async () => {
+    const wf = await addJob();
+    await waitingRun(wf, "r1", SLOT);
+    await requestApproval({ ref: "money", title: "رفع سقف", why: "x", urgency: "red", kind: "cap_raise", workflow: wf.key, run_ref: "r2", node_id: "g" } as never, ACTOR, Z(8));
+    expect(approval("ask:r1").status).toBe("pending");
+  });
+});

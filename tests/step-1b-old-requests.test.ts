@@ -83,11 +83,17 @@ describe("the list", () => {
     rows("approval").length = 0;
     expect((await listOldRequests(AFTER)).count).toBe(0);
   });
+  it("a role that may not decide a request cannot keep it hidden for everyone", async () => {
+    const wf = await addJob();
+    await oldRequest(wf, "a");
+    expect(await keepOldRequests(viewer, AFTER, AFTER)).toBe(0);
+    expect((await listOldRequests(AFTER)).count).toBe(1);
+  });
   it("what the owner kept is not listed again", async () => {
     const wf = await addJob();
     await oldRequest(wf, "a");
     await oldRequest(wf, "b");
-    expect(await keepOldRequests("u1", AFTER, AFTER)).toBe(2);
+    expect(await keepOldRequests(owner, AFTER, AFTER)).toBe(2);
     expect((await listOldRequests(AFTER)).count).toBe(0);
     expect(rows("approval").every((a) => a.status === "pending")).toBe(true); // kept = still open, as they were
   });

@@ -162,7 +162,7 @@ async function tieToRun(row: Approval, input: ApprovalInputT, actor: Actor, now:
       const end = endOfRequest(wf, run.scheduledFor ?? run.startedAt);
       if (end) await db.approval.update({ where: { id: row.id }, data: { expiresAt: end.at } });
     }
-    const older = await db.approval.findMany({ where: { workflowKey: row.workflowKey, nodeId: row.nodeId, status: { in: ["pending", "postponed"] }, id: { not: row.id }, runRef: { not: row.runRef } }, select: { id: true }, take: 20 });
+    const older = await db.approval.findMany({ where: { workflowKey: row.workflowKey, nodeId: row.nodeId, kind: row.kind, status: { in: ["pending", "postponed"] }, id: { not: row.id }, runRef: { not: row.runRef } }, select: { id: true }, take: 20 });
     for (const o of older) await endApprovalWithRun(o.id, "superseded", now, actor);
   } catch (e) {
     console.error("request tie to run failed:", e instanceof Error ? e.message : e);
@@ -221,8 +221,9 @@ export async function refreshApprovals(now = new Date()): Promise<{ expired: num
       await announce({ ...a, status: "pending", notifiedAt: null, expiresAt }, now, `:back:${a.postponedUntil?.getTime() ?? now.getTime()}`);
     }
   }
+  // (a page ends at most 20: the clock does the rest through the same function — each end costs several queries)
   // a postponed one that is still asleep is not expired (it ends after it has come back and nobody answered). v7 · 1-B: ONE function ends a request together with the run it held — the clock calls the same one
-  const dueExpired = await db.approval.findMany({ where: { OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }], expiresAt: { lte: now } }, select: { id: true }, orderBy: { expiresAt: "asc" }, take: 100 });
+  const dueExpired = await db.approval.findMany({ where: { OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }], expiresAt: { lte: now } }, select: { id: true }, orderBy: { expiresAt: "asc" }, take: 20 });
   let expired = 0;
   for (const d of dueExpired) if ((await endApprovalWithRun(d.id, "time", now)) === "ended") expired += 1;
   return { expired, woken };

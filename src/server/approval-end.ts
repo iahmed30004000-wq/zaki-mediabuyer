@@ -30,10 +30,12 @@ async function slotRunOf(a: Pick<Approval, "workflowKey" | "runRef">) {
  * Ends the request `id` (`how`: its time ran out · a newer one came) and the run it held. Returns «ended» when this call ended it, «already» when it was ended (or answered) before — in which case it still
  * makes sure the run it held is not left waiting — and «none» when there is no such request.
  */
-export async function endApprovalWithRun(id: string, how: "time" | "superseded", now: Date, actor: Actor = SYSTEM): Promise<EndResult> {
+export async function endApprovalWithRun(id: string, how: "time" | "superseded", now: Date, actor: Actor = SYSTEM, opts: { slotOnly?: boolean } = {}): Promise<EndResult> {
   const a = await db.approval.findUnique({ where: { id } });
   if (!a) return "none";
   const tied = await slotRunOf(a);
+  // the owner's «close the old ones» never turns a request that no scheduled slot opened into anything: it is left as it is
+  if (opts.slotOnly && !tied) return "none";
   const status: EndedStatus | "expired" | null = isEndedStatus(a.status)
     ? a.status
     : how === "superseded" && tied
@@ -47,8 +49,10 @@ export async function endApprovalWithRun(id: string, how: "time" | "superseded",
 
   let result: EndResult = "already";
   if (OPEN.includes(a.status)) {
+    // the clock and the page end a request only while it is STILL due: one the owner postponed (or whose end moved) a moment ago is not ended. The owner's own close of an old request (no end yet) is not a sweep.
+    const sweep = how === "time" && actor.type === "system" ? { expiresAt: { lte: now }, OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }] } : { status: { in: OPEN } };
     const won = await db.approval.updateMany({
-      where: { id, status: { in: OPEN } },
+      where: { id, ...sweep },
       data: { status, decidedAt: now, ...(status === "expired" ? {} : { decisionNote: ENDED_WORD[status] }) },
     });
     if (won.count) result = "ended";

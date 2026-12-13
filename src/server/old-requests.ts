@@ -10,6 +10,7 @@ import { can } from "@/core/roles";
 import { db } from "./db";
 import { approvalCapability } from "./approvals";
 import { endApprovalWithRun } from "./approval-end";
+import { memo } from "./memo";
 import { getSetting, setSetting } from "./settings";
 
 const OPEN = ["pending", "postponed"];
@@ -24,7 +25,7 @@ export interface OldList {
 export async function listOldRequests(now = new Date()): Promise<OldList> {
   const empty: OldList = { count: 0, drawnAt: now, items: [] };
   const rows = await db.approval.findMany({
-    where: { status: { in: OPEN }, expiresAt: null, workflowKey: { not: null }, runRef: { not: null }, createdAt: { lt: now } },
+    where: { status: { in: OPEN }, expiresAt: null, workflowKey: { not: null }, runRef: { not: null } },
     select: { id: true, workflowKey: true, runRef: true, createdAt: true },
     orderBy: { createdAt: "asc" },
     take: 500,
@@ -33,7 +34,7 @@ export async function listOldRequests(now = new Date()): Promise<OldList> {
   const kept = new Set((await getSetting("approvals.old_kept")) as string[]);
   const live = rows.filter((r) => !kept.has(r.id));
   if (!live.length) return empty;
-  const wfs = await db.workflow.findMany({ where: { key: { in: [...new Set(live.map((r) => r.workflowKey!))] } } });
+  const wfs = await db.workflow.findMany({ where: { key: { in: [...new Set(live.map((r) => r.workflowKey!))] } }, select: { id: true, key: true, schedule: true, approvalEnds: true } });
   const byKey = new Map(wfs.map((w) => [w.key, w]));
   const runs = await db.workflowRun.findMany({ where: { workflowId: { in: wfs.map((w) => w.id) }, ref: { in: [...new Set(live.map((r) => r.runRef!))] }, trigger: "schedule" }, select: { workflowId: true, ref: true, scheduledFor: true, startedAt: true } });
   const slot = new Map(runs.map((r) => [`${r.workflowId}\u0000${r.ref}`, r.scheduledFor ?? r.startedAt]));
@@ -71,17 +72,20 @@ export async function closeOldRequests(caller: { id: string; role: Parameters<ty
       }
       // never one that no slot opened (the list holds only slot requests; this is the second look) and never one the owner already answered
       if (!a.workflowKey || !a.runRef || !OPEN.includes(a.status)) continue;
-      if ((await endApprovalWithRun(a.id, "time", now, { type: "user", id: caller.id })) === "ended") closed += 1;
+      if ((await endApprovalWithRun(a.id, "time", now, { type: "user", id: caller.id }, { slotOnly: true })) === "ended") closed += 1;
     }
   }
   return { closed, refused, left: Math.max(0, list.count - closed - refused) };
 }
 
 /** «خلّيها»: the card stops listing these (they stay open, as they were). */
-export async function keepOldRequests(by: string, until: Date, now = new Date()): Promise<number> {
+export async function keepOldRequests(caller: { id: string; role: Parameters<typeof can>[0] }, until: Date, now = new Date()): Promise<number> {
   const list = await listOldRequests(now);
-  const ids = list.items.filter((r) => r.createdAt.getTime() <= until.getTime()).map((r) => r.id);
-  if (ids.length) await setSetting("approvals.old_kept", remember((await getSetting("approvals.old_kept")) as string[], ids), by);
+  const mine = list.items.filter((r) => r.createdAt.getTime() <= until.getTime()).map((r) => r.id);
+  // only the ones this caller may decide (the same check as closing): a role that may not decide a request cannot hide it from the card for everyone
+  const rows = mine.length ? await db.approval.findMany({ where: { id: { in: mine } } }) : [];
+  const ids = rows.filter((a) => can(caller.role, approvalCapability(a))).map((a) => a.id);
+  if (ids.length) await setSetting("approvals.old_kept", remember((await getSetting("approvals.old_kept")) as string[], ids), caller.id);
   return ids.length;
 }
 
@@ -94,10 +98,13 @@ export interface EndedNote {
 export async function loadEndedNote(now = new Date()): Promise<EndedNote | null> {
   const told = (await getSetting("approvals.ended_told_at")) as string | null;
   const from = new Date(Math.max(told ? new Date(told).getTime() : 0, now.getTime() - 24 * 3_600_000));
-  const rows = await db.workflowRun.findMany({ where: { status: "skipped", endReason: { in: [...NO_DECISION_REASONS] }, finishedAt: { gt: from, lte: now } }, select: { workflowId: true }, orderBy: { finishedAt: "desc" }, take: 20 });
-  if (!rows.length) return null;
-  const wfs = await db.workflow.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.workflowId))] } }, select: { id: true, name: true } });
-  return { count: rows.length, names: wfs.map((w) => w.name).slice(0, 4) };
+  // kept for 30 seconds (the home asks on every load); the key carries when the owner last closed it, so closing it shows at once
+  return memo(`ended-note:${told ?? "-"}:${Math.floor(now.getTime() / 30_000)}`, 30_000, async () => {
+    const rows = await db.workflowRun.findMany({ where: { status: "skipped", endReason: { in: [...NO_DECISION_REASONS] }, finishedAt: { gt: from, lte: now } }, select: { workflowId: true }, orderBy: { finishedAt: "desc" }, take: 20 });
+    if (!rows.length) return null;
+    const wfs = await db.workflow.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.workflowId))] } }, select: { id: true, name: true } });
+    return { count: rows.length, names: wfs.map((w) => w.name).slice(0, 4) };
+  });
 }
 
 export async function markEndedNoteTold(by: string, now = new Date()): Promise<void> {

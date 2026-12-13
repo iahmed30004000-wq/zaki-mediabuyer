@@ -54,14 +54,14 @@ export default async function TasksPage({
   const data = mapTasks(input);
   const real = !!me && !me.demo;
   // v7 · 1-B: the decision is on the row (the card of the one decision each row waits on)
-  const decisions = rowDecisionNodes(data);
+  const { nodes: decisions, data: clientData } = rowDecisionNodes(data);
   return (
     <>
       <LegoRoot>
         <LiveRefresh />
         <Frame>
           <TasksScreen
-            data={data}
+            data={clientData}
             decisions={decisions}
             canControl={real && can(me!.role, "work.control")}
             owner={real && can(me!.role, "owner_only")}

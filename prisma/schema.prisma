@@ -1211,6 +1211,8 @@ model WorkflowRun {
   @@index([status])
   @@index([workflowId, scheduledFor])
   @@index([workflowId, startedAt])
+  /// v7 · 1-B: the skipped runs of a window (the weekly «انتهت بلا قرار» and the morning note)
+  @@index([status, finishedAt])
 }
 
 /// A request for the owner's decision (title, why, numbers, amount, options) — it rings the phone when it is urgent.

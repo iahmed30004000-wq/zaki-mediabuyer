@@ -12,7 +12,7 @@ import { StateWord } from "@/components/ui/state-word";
 import type { HomePlan } from "@/core/home";
 import { unlinkedLine } from "@/core/market-link";
 import { attachDecisions } from "@/core/row-decision";
-import { canOpenPath } from "@/core/roles";
+import { can, canOpenPath } from "@/core/roles";
 import { runWordState } from "@/core/state-word";
 import { loadHomeCompare, readStoredUpcoming } from "@/server/dash-snapshot";
 import { loadHomeTasks, loadResults } from "@/lib/tasks-view";
@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 export async function RequestNotes() {
   const me = await currentCaller();
   if (!me || me.demo || !canOpenPath(me.role, "/inbox")) return null;
-  const [old, ended] = await Promise.all([listOldRequests().catch(() => null), loadEndedNote().catch(() => null)]);
+  const [old, ended] = await Promise.all([listOldRequests().catch(() => null), can(me.role, "owner_only") ? loadEndedNote().catch(() => null) : Promise.resolve(null)]);
   if (!old?.count && !ended) return null;
   return (
     <div className="min-w-0 space-y-3">
