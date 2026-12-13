@@ -7,7 +7,7 @@ import { getSetting, setSetting } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/guards — the working hours and the limits of the two silent guards (v7 · step 5, D250). Owner only. */
+/** GET /api/guards — the working hours and the limits of the messages guard (v7 · step 5, D250). Owner only. */
 export async function GET() {
   try {
     await requireCapability("owner_only");
@@ -23,7 +23,6 @@ const Body = z
   .object({
     hours: z.object({ from: HHMM, until: HHMM }).strict().nullable(),
     messages: z.object({ maxSpendUsd: Limit(1_000_000), maxUnanswered: Limit(100_000), maxFirstReplyMin: Limit(100_000) }).strict(),
-    pulls: z.object({ quietMin: z.number().int().positive().max(1_440).nullable() }).strict(),
   })
   .strict();
 
