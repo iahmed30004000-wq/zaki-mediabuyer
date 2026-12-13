@@ -82,7 +82,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
     if (row && row.key !== key) redirect(`/tasks/${encodeURIComponent(row.key)}`);
   }
   const now = new Date();
-  const [page, me, cards, input, catalog] = await Promise.all([loadJobPage(key, now), currentCaller(), loadWorkflowCards(now), loadTasksInput(now, key), loadPieceCatalog()]);
+  const meForRole = await currentCaller();
+  const [page, me, cards, input, catalog] = await Promise.all([loadJobPage(key, now, meForRole?.role ?? null), Promise.resolve(meForRole), loadWorkflowCards(now), loadTasksInput(now, key), loadPieceCatalog()]);
   if (!page) notFound();
   const card = cards.cards.find((c) => c.key === key);
   if (!card) notFound();

@@ -7,6 +7,7 @@ import { isDemo } from "@/core/readiness";
 import { readReportText } from "@/core/report-body";
 import { isEmptyReportObject } from "@/core/report-empty";
 import { isMoneyKey } from "@/core/redact-money";
+import { runTextFor } from "@/core/run-access";
 import { can } from "@/core/roles";
 import { db } from "./db";
 import { viewerRole } from "./redact";
@@ -68,7 +69,8 @@ export async function loadReports(opts: { limit?: number; jobKey?: string; domai
   // a role sees the reports of the areas it may look at; the general ones (morning, weekly, monthly) carry profit, so they need `money.view`
   const role = await viewerRole();
   const mine = role ? rows.filter((r) => (r.kind === "periodic" ? can(role, "money.view") : can(role, r.domain === "ops" ? "ops.view" : "ads.view"))) : rows;
-  return mine.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+  // the summary line of a run is free text: without `money.view` the sentences with a spend, a cost, a profit or a price figure are left out
+  return mine.map((r) => (r.kind === "run" ? { ...r, summary: runTextFor(role, r.summary) } : r)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
 export interface ReportDetail {
@@ -101,6 +103,6 @@ export async function getReport(id: string): Promise<ReportDetail | null> {
   if (!r) return null;
   if (role && !can(role, r.workflow.domain === "ops" ? "ops.view" : "ads.view")) return null;
   const metrics = r.metrics && typeof r.metrics === "object" && !Array.isArray(r.metrics) ? Object.entries(r.metrics as Record<string, unknown>).filter(([label]) => !role || can(role, "money.view") || !isMoneyKey(label)).map(([label, value]) => ({ label, value: String(value) })) : [];
-  const artifacts = Array.isArray(r.artifacts) ? (r.artifacts as { label?: string; url?: string; text?: string }[]).filter((a) => a?.label).map((a) => ({ label: String(a.label), url: a.url ?? null, text: a.text ?? null })) : [];
-  return { id, title: r.workflow.name, jobKey: r.workflow.key, jobNumber: r.workflow.number, status: r.status, at: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null, summary: r.summary, text: r.report, metrics, artifacts };
+  const artifacts = Array.isArray(r.artifacts) ? (r.artifacts as { label?: string; url?: string; text?: string }[]).filter((a) => a?.label).map((a) => ({ label: String(a.label), url: a.url ?? null, text: a.text ? runTextFor(role, a.text) : null })) : [];
+  return { id, title: r.workflow.name, jobKey: r.workflow.key, jobNumber: r.workflow.number, status: r.status, at: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null, summary: runTextFor(role, r.summary), text: runTextFor(role, r.report), metrics, artifacts };
 }

@@ -47,6 +47,8 @@ export interface Place {
   also?: readonly string[];
   /** A place that is the ads' AND the operations' («لوحة التحكم»): a role that has any one of these in its bar is given it. Used instead of `role`. */
   roles?: readonly PlaceId[];
+  /** Where a role that may not open the place's own address is led instead (the member has no «المهام» list but has its own board): its name and address. */
+  alt?: { href: string; label: string };
 }
 
 /** The four places of every day, in the order of the bar. */
@@ -114,6 +116,8 @@ export const MORE_PLACES: readonly Place[] = [
       { href: "/tasks/day", label: "جدول اليوم" },
       { href: "/tasks/all", label: "كل المهام" },
     ],
+    // a member has no list of the work, only its own board: the bar leads it there (`barFor`)
+    alt: { href: "/tasks/team", label: "مهامي" },
     role: "work",
   },
   { key: "rules", href: "/rules", label: "القواعد", title: "القواعد", question: "شو ممنوع، وشو لازم، وشو بدّه موافقتي؟", icon: ShieldCheck, tabs: [], role: "rules" },
@@ -154,7 +158,9 @@ export function morePlacesFor(roleBar: readonly string[]): Place[] {
  */
 export function barFor(role: RoleKey): { places: Place[]; more: Place[] } {
   const bar = ROLE_PLACES[role];
-  return { places: placesFor(bar).filter((p) => canOpenPath(role, p.href)), more: morePlacesFor(bar).filter((p) => canOpenPath(role, p.href)) };
+  const reach = (p: Place): Place | null => (canOpenPath(role, p.href) ? p : p.alt && canOpenPath(role, p.alt.href) ? { ...p, href: p.alt.href, label: p.alt.label } : null);
+  const open = (list: Place[]): Place[] => list.flatMap((p) => reach(p) ?? []);
+  return { places: open(placesFor(bar)), more: open(morePlacesFor(bar)) };
 }
 
 /** The settings live under the side menu, not in the places. */

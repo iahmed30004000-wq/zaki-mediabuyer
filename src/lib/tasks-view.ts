@@ -24,7 +24,7 @@ import { workdayBounds, workdayOf } from "@/core/timeline";
 import type { JobDomain } from "@/core/jobs";
 import { STATE_WORDS, type WordState } from "@/core/state-word";
 import { fromApproval } from "@/core/inbox";
-import { canReadRunResult, canSeeRunApproval, runMetricsFor } from "@/core/run-access";
+import { canReadRunResult, canSeeRunApproval, cardsFor, runMetricsFor, runTextFor } from "@/core/run-access";
 import type { RoleKey } from "@/core/roles";
 import { db } from "@/server/db";
 import { directoryNames } from "@/server/directory";
@@ -452,7 +452,7 @@ export async function loadBoard(opts: { country?: string | null; domain?: "ads" 
     const latest = mine[0];
     const h = latest ? heavy.get(latest.id) : undefined;
     const view = latest && h ? asRun({ ...latest, ...h, costUsd: null }, j.key, req.get(`${j.key}:${h.ref}`) ?? null) : null;
-    if (opts.withTimeline) for (const r of mine) timeline.push({ id: r.id, jobKey: j.key, jobName: j.name, status: r.status, startedAt: r.startedAt.toISOString(), summary: seeResult ? r.summary : null, href: resultLinkFor(opts.role, j.key, r.id) });
+    if (opts.withTimeline) for (const r of mine) timeline.push({ id: r.id, jobKey: j.key, jobName: j.name, status: r.status, startedAt: r.startedAt.toISOString(), summary: seeResult ? runTextFor(opts.role, r.summary) : null, href: resultLinkFor(opts.role, j.key, r.id) });
     return {
       key: j.key,
       name: j.name,
@@ -461,7 +461,7 @@ export async function loadBoard(opts: { country?: string | null; domain?: "ads" 
       graceMin: j.graceMin,
       run:
         latest && view
-          ? { id: latest.id, state: stateOfRun(view, j.graph), status: latest.status, startedAt: view.startedAt, finishedAt: view.finishedAt, summary: seeResult ? view.summary : null, who: whoIs(view.doneBy ?? view.assignee ?? j.assigneeKey, names), cards: seeResult ? readCards(h?.cards) : [] }
+          ? { id: latest.id, state: stateOfRun(view, j.graph), status: latest.status, startedAt: view.startedAt, finishedAt: view.finishedAt, summary: seeResult ? runTextFor(opts.role, view.summary) : null, who: whoIs(view.doneBy ?? view.assignee ?? j.assigneeKey, names), cards: seeResult ? cardsFor(opts.role, readCards(h?.cards)) : [] }
           : null,
       openDecision: waits.has(j.key),
       lamps: mine.slice(0, 7).map((r) => runLamp(r)).reverse(),
@@ -589,7 +589,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
   const artifacts = Array.isArray(run.artifacts) ? (run.artifacts as { label?: string; url?: string; text?: string }[]).filter((a) => a?.label).map((a) => ({ label: String(a.label), ...(a.url ? { url: a.url } : {}), ...(a.text ? { text: a.text } : {}) })) : [];
   return {
     job: { ...jobView, id: job.id, domainLabel: jobView.domain === "ops" ? "فريق وتشغيل" : "إعلانات" },
-    run: { ...v, summary: seeResult ? v.summary : null, ref: run.ref, metrics: seeResult ? runMetricsFor(role, metrics) : null, artifacts: seeResult ? artifacts : [], report: seeResult ? run.report : null, graphVersion: run.graphVersion },
+    run: { ...v, summary: seeResult ? runTextFor(role, v.summary) : null, ref: run.ref, metrics: seeResult ? runMetricsFor(role, metrics) : null, artifacts: seeResult ? artifacts.map((a) => (a.text ? { ...a, text: runTextFor(role, a.text) ?? "" } : a)) : [], report: seeResult ? runTextFor(role, run.report) : null, graphVersion: run.graphVersion },
     state,
     word: STATE_WORDS[state].word,
     sentence: sentenceOf(forRun, v, names, now),
@@ -600,7 +600,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
     live: isLiveRun(run.status),
     duration: durationWords(v.startedAt, v.finishedAt),
     resultHidden: !seeResult,
-    cards: seeResult ? readCards(run.cards) : [],
+    cards: seeResult ? cardsFor(role, readCards(run.cards)) : [],
     telegramUrl,
     approvals,
   };
@@ -621,13 +621,13 @@ export interface JobRunLine {
 }
 
 /** The last runs of a job (10), each as a small rope, its word, how long it took and its one line. */
-export async function loadJobRuns(job: ViewJob, jobId: string, now = new Date(), limit = 10): Promise<{ runs: JobRunLine[]; live: ViewRun | null; names: Names }> {
+export async function loadJobRuns(job: ViewJob, jobId: string, now = new Date(), limit = 10, role: RoleKey | null = null): Promise<{ runs: JobRunLine[]; live: ViewRun | null; names: Names }> {
   const [rows, names] = await Promise.all([db.workflowRun.findMany({ where: { workflowId: jobId }, orderBy: { startedAt: "desc" }, take: limit }), directoryNames().catch(() => ({}) as Names)]);
   const req = await openRequests();
   const runs = rows.map((r) => asRun(r, job.key, req.get(`${job.key}:${r.ref}`) ?? null));
   const lines: JobRunLine[] = runs.map((r) => {
     const state = stateOfRun(r, job.graph);
-    return { id: r.id, state, steps: stripOf(job, r), word: STATE_WORDS[state].word, startedAt: r.startedAt, duration: durationWords(r.startedAt, r.finishedAt), line: state === "done" ? (r.summary?.split(/\r?\n/)[0]?.slice(0, 90) ?? null) : sentenceOf(job, r, names, now), href: runHref(job.key, r.id), summary: r.summary };
+    return { id: r.id, state, steps: stripOf(job, r), word: STATE_WORDS[state].word, startedAt: r.startedAt, duration: durationWords(r.startedAt, r.finishedAt), line: state === "done" ? (runTextFor(role, r.summary)?.split(/\r?\n/)[0]?.slice(0, 90) ?? null) : sentenceOf(job, r, names, now), href: runHref(job.key, r.id), summary: runTextFor(role, r.summary) };
   });
   const live = runs.find((r) => isLiveRun(r.status)) ?? null;
   return { runs: lines, live, names };
@@ -646,7 +646,7 @@ export interface JobPageData {
 }
 
 /** What the page of a job needs: its view (the same one the old map reads), its last ten runs as small ropes, and — when one is going — that run with its sentence and its buttons. Null: no such job. */
-export async function loadJobPage(key: string, now = new Date()): Promise<JobPageData | null> {
+export async function loadJobPage(key: string, now = new Date(), role: RoleKey | null = null): Promise<JobPageData | null> {
   const { jobs, demo } = await loadJobs(now);
   const job = jobs.find((j) => j.key === key);
   if (!job) return null;
@@ -654,7 +654,7 @@ export async function loadJobPage(key: string, now = new Date()): Promise<JobPag
   if (demo) return { job, view, runs: [], live: null, last: null, names: {} };
   const row = await db.workflow.findUnique({ where: { key }, select: { id: true } });
   if (!row) return null;
-  const { runs, live, names } = await loadJobRuns(view, row.id, now);
+  const { runs, live, names } = await loadJobRuns(view, row.id, now, 10, role);
   const liveRun = live ? { id: live.id, state: stateOfRun(live, view.graph), sentence: sentenceOf(view, live, names, now), steps: stripOf(view, live), actions: actionsFor(stateOfRun(live, view.graph), { recipe: !!job.recipe }) } : null;
   return { job, view, runs, live: liveRun, last: liveRun ? null : (runs[0] ?? null), names };
 }
