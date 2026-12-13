@@ -43,7 +43,6 @@ export const KIND_TABLE: readonly NotifyKindInfo[] = [
   /** v7 · 3-B: the day's cap of requests to Claude for stuck steps is full — one alarm, nothing more opens until tomorrow */
   /** v7 · step 5: the two silent guards speak only when a number crosses the owner's limit, and once when it is back */
   { kind: "guard.messages", label: "حارس حملات الرسائل", example: "صرف حملات الرسائل اليوم: 130 دولار وحدّك 100", pref: "ring", asleep: "hold" },
-  { kind: "guard.pulls", label: "حارس سحب البنات", example: "موظفة ٢ ما سحبت من 60 دقيقة", pref: "site", asleep: "hold" },
   { kind: "stuck.cap", label: "سقف طلبات Claude للخطوات الواقفة", example: "وصل سقف طلبات Claude لهاليوم", pref: "silent", asleep: "hold" },
 ];
 
