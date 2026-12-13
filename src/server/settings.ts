@@ -11,6 +11,7 @@ import { emptyUi, type UiConfig } from "@/core/customize";
 import type { ProductConflict } from "@/core/markets";
 import { DEFAULT_RING, type RingSettings } from "@/core/ring";
 import { DEFAULT_ASLEEP, type AsleepSetting } from "@/core/presence";
+import { DEFAULT_STUCK, type StuckSetting } from "@/core/stuck-rule";
 import { DEFAULT_SILENCE_RULE, DEFAULT_WINDOW_STARTS, type SilenceRule, type WindowStarts } from "@/core/task-window";
 import { DEFAULT_MODE, type NightPermission, type OwnerMode } from "@/core/mode";
 import { DEFAULT_RULES, type CampaignRules } from "@/core/rules-v2";
@@ -60,6 +61,10 @@ export const DEFAULT_SETTINGS = {
   "agents.has": {} as Record<string, string[]>,
   /** v7 · step 3-A (D245): the hours the owner marks as an agent's sleep, by agent key («23:00» ← «07:00», Amman clock). EMPTY until he writes them: nobody is «نايم», as before (src/core/presence.ts) */
   "agents.asleep_hours": DEFAULT_ASLEEP as AsleepSetting,
+  /** v7 · step 3-B (D246): «a stuck step goes to Claude by itself». OFF, with no cap and no way chosen: it only COUNTS what it would open until the owner types his daily cap AND chooses how far a fix goes (src/core/stuck-rule.ts) */
+  "tasks.stuck_to_claude": DEFAULT_STUCK as StuckSetting,
+  /** v7 · step 3-B (D246): the steps («job:node») a person marked «safe to do twice». Empty until he marks one; only the owner's door writes it */
+  "tasks.safe_twice": { keys: [] } as { keys: string[] },
   /** v7 · step 3-A (D245): the connection to the Claude routine was refused (a refusal that sending again cannot change: 400 · 401 · 403 · 404). Set by the sender, cleared when the owner repairs it. While set, nothing is sent and the slots read «مستنية الاتصال» (src/core/routine.ts) */
   "routine.cut": null as { at: string; status: number | null; note: string; fp: string } | null,
   /** Workspace W2: which column of one board each stage of a person's task is (matched once by the owner) */

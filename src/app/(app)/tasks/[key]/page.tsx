@@ -12,6 +12,11 @@ import { doerStartsNone } from "@/core/needs";
 import { Panel } from "@/components/mb/section";
 import { NeedsPick } from "@/components/tasks/needs-pick";
 import { WindowEdit } from "@/components/tasks/window-edit";
+import { ProblemCard } from "@/components/tasks/problem-card";
+import { SafeTwice } from "@/components/tasks/safe-twice";
+import { listProblems } from "@/server/stuck-rule";
+import { safeKey, safeTwiceOf } from "@/core/stuck-rule";
+import { getSetting } from "@/server/settings";
 import { DEFAULT_SILENCE_RULE, MEASURED_MIN_RUNS, silenceOf } from "@/core/task-window";
 import { loadSilenceRule } from "@/server/task-window";
 import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
@@ -111,6 +116,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const measuredOf = card.measuredMin && (card.measuredRuns ?? 0) >= MEASURED_MIN_RUNS ? { min: card.measuredMin, runs: card.measuredRuns! } : null;
   // the card has the item once (its own props): the data that goes to the browser carries no second copy
   const { nodes: decisionNodes, data: clientData } = rowDecisionNodes(data);
+  // v7 · step 3-B: the problems of this task that are not closed, and the steps the owner marked «safe to do twice»
+  const [problems, safeKeys] = demo ? [[], []] : await Promise.all([listProblems({ jobKey: job.key, limit: 5 }).catch(() => []), getSetting("tasks.safe_twice").then((v) => safeTwiceOf(v)).catch(() => [] as string[])]);
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
@@ -123,6 +130,9 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
           <p className="text-base text-fg-muted">كل خطوات المهمة لمنفّذين غيره، فهالمهمة ما رح تشتغل. غيّر المنفّذ على المهمة أو على خطواتها.</p>
         </Panel>
       ) : null}
+      {problems.map((p) => (
+        <ProblemCard key={p.id} p={p} />
+      ))}
       <LegoRoot>
         <TaskPage
           data={clientData}
@@ -174,6 +184,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
             </div>
           ) : null}
           {/* v7 · step 2: the task's own window — its grace and its silence limit, from the kind of its doer and its measured length */}
+          {owner && !demo && !card.recipe ? <SafeTwice jobKey={job.key} steps={card.graph.nodes.filter((n) => n.type !== "trigger" && !n.disabled).map((n) => ({ id: n.id, label: n.label }))} marked={card.graph.nodes.filter((n) => safeKeys.includes(safeKey(job.key, n.id))).map((n) => n.id)} canEdit green={card.permission === "green"} /> : null}
           <WindowEdit jobKey={job.key} graceMin={card.graceMin} silenceMin={silenceNow.min} typedSilence={card.silenceMin} silenceSource={silenceNow.source} canEdit={owner && !demo} />
         </div>
       </details>
