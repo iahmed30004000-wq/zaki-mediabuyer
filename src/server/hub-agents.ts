@@ -3,8 +3,14 @@
  * Off (the default) = no tool changes its answer.
  */
 import { approvalIsMine, hubAgentsOf } from "@/core/hub-agents";
+import { actorOwnsAssignee } from "@/core/handoff";
 import { db } from "./db";
 import { getSetting } from "./settings";
+
+/** With the hub switch on: is this a handoff queue of somebody else? (one rule for the MCP tool and the REST door) */
+export async function isForeignQueue(actorKey: string | null | undefined, asked: string | null | undefined): Promise<boolean> {
+  return !!asked && (await hubAgentsOn()) && !actorOwnsAssignee(actorKey, asked);
+}
 
 export async function hubAgentsOn(): Promise<boolean> {
   return hubAgentsOf(await getSetting("hub.agents")).on;

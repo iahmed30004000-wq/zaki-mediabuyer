@@ -11,6 +11,7 @@ import { z } from "zod";
 import type { Approval } from "@prisma/client";
 import { approvalCapabilityOf, expiryAfterPostpone } from "@/core/approval-rules";
 import { ENDED_STATUSES, ENDED_WORD, endOfRequest, isEndedStatus } from "@/core/approval-end";
+import { ownedWhere } from "@/core/hub-agents";
 import { OWNER_WAIT_WORD } from "@/core/owner-wait";
 import { can } from "@/core/roles";
 import { nextRuns } from "@/core/cron";
@@ -252,17 +253,27 @@ export const APPROVAL_STATUSES = ["pending", "approved", "rejected", "postponed"
  * What Claude reads: the open ones, and what was decided in the last 48 hours that it has not carried out yet (`ack_approval` marks one carried
  * out, and it is not offered again — W-06). A request by id or by status is read as it is, acked or not.
  */
-export async function listApprovals(f: { status?: string[]; ids?: string[]; since?: Date; limit?: number } = {}, nowGiven?: Date): Promise<ApprovalView[]> {
+/** The decisions of one actor: its token asked them, or they hang on a task assigned to it. */
+async function ownedFilter(actorKey: string | null): Promise<Record<string, unknown>> {
+  const flows = await db.workflow.findMany({ where: { OR: ownedWhere(actorKey, "assigneeKey") }, select: { key: true } });
+  return { OR: [...ownedWhere(actorKey, "requestedBy"), ...(flows.length ? [{ workflowKey: { in: flows.map((w) => w.key) } }] : [])] };
+}
+
+export async function listApprovals(f: { /** v7 · H1 (D261): only the decisions this actor key asked, or that hang on a task assigned to it — asked in the query, so the limit applies to the agent's own */ ownedBy?: string | null; status?: string[]; ids?: string[]; since?: Date; limit?: number } = {}, nowGiven?: Date): Promise<ApprovalView[]> {
   const now = nowGiven ?? new Date();
   // D207: a page reads approvals from several places (the red number, the inbox, today's view…): the sweep below runs once per page, not once per read (it is two trips and a write each time)
   await (nowGiven ? refreshApprovals(nowGiven) : refreshedForThisPage());
   const since = f.since ?? new Date(now.getTime() - 48 * 3_600_000);
+  const mine = f.ownedBy !== undefined ? await ownedFilter(f.ownedBy) : null;
   const rows = await db.approval.findMany({
-    where: f.ids?.length
+    where: {
+      ...(mine ? { AND: [mine] } : {}),
+      ...(f.ids?.length
       ? { id: { in: f.ids } }
       : f.status?.length
         ? { status: { in: f.status }, ...(f.since ? { updatedAt: { gte: f.since } } : {}) }
-        : { OR: [{ status: { in: ["pending", "postponed"] } }, { updatedAt: { gte: since }, actedAt: null }] },
+        : { OR: [{ status: { in: ["pending", "postponed"] } }, { updatedAt: { gte: since }, actedAt: null }] }),
+    },
     orderBy: { createdAt: "desc" },
     take: Math.min(f.limit ?? 50, 200),
   });

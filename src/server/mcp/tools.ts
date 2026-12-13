@@ -48,7 +48,7 @@ import { placementOf } from "@/core/country-scope";
 import { LegoRefused, pushCounters, pushDirectory, pushGoals, pushSentenceRules, pushSystems, reportReach, reportText as legoReportText } from "../lego-push";
 import { closeRun } from "../run-actions";
 import { taskIsMine } from "@/core/hub-agents";
-import { hubAgentsOn, ownApprovals } from "../hub-agents";
+import { hubAgentsOn, isForeignQueue, ownApprovals } from "../hub-agents";
 import { PROOF_RULE, RUN_PROOF_REMINDER, STEP_PROOF_LINE, missingProofSentence } from "@/server/proof-rule";
 import { missingStepsSentence } from "@/server/log-rule";
 import { TG_TOOLS } from "./tg-tools";
@@ -408,6 +408,12 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     readOnly: false,
     run: async (a, ctx) => {
       try {
+        // v7 · H1 (D261): a ref that is another agent's is not served back (its content is not this token's)
+        const ref = (a as { ref?: string }).ref;
+        if (ref && (await hubAgentsOn())) {
+          const found = await db.approval.findUnique({ where: { ref } });
+          if (found && !(await ownApprovals(ctx.actorKey, [found])).length) return fail("الـ ref مستخدم، جرّب ref تاني");
+        }
         const r = await requestApproval(a as z.infer<typeof ApprovalInput>, ctx.actor, new Date(), { requestedBy: ctx.actorKey ?? "claude" });
         // what is true now — never «رنّ التلفون»: the notice is queued for his phone, held while he sleeps, or only in the bell (the sender may still fail; the bell has it either way)
         const how = { queued: "انبعت للإشعارات (بيوصل لجواله خلال دقيقة)", held_asleep: "المالك نايم — بيطلع بإشعار «وإنت نايم» لما يصحى", site_only: "بالجرس بالموقع بس (ما في جهاز مربوط أو هيك اختار)", already: "موجود من قبل (نفس الـ ref)" }[r.delivery];
@@ -438,9 +444,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       if (!want.ok) return fail(want.text);
       const since = i.since ? new Date(i.since) : undefined;
       if (since && Number.isNaN(since.getTime())) return fail("since: وقت مش صحيح");
-      const listed = await listApprovals({ status: i.status, ids: i.ids, since, limit: i.limit });
-      // v7 · H1 (D261): with the owner's hub switch on, a token reads only the decisions that are its own
-      const all = (await hubAgentsOn()) ? await ownApprovals(ctx.actorKey, listed) : listed;
+      // v7 · H1 (D261): with the owner's hub switch on, a token reads only the decisions that are its own — asked in the query, so the limit applies to its own rows
+      const all = await listApprovals({ status: i.status, ids: i.ids, since, limit: i.limit, ...((await hubAgentsOn()) ? { ownedBy: ctx.actorKey ?? null } : {}) });
       // T11 · D183: an approval takes its country from its task; one with no task is not a task's and is never hidden
       const split = await splitByJob(all, (x) => x.workflowKey, want.choice);
       const country_unset = split.unset.map((x) => ({ id: x.id, title: x.title, job: x.workflowKey }));
@@ -457,7 +462,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       try {
         if (await hubAgentsOn()) {
           const row = await db.approval.findUnique({ where: { id: (a as { id: string }).id } });
-          if (row && !(await ownApprovals(ctx.actorKey, [row])).length) return fail("هالقرار مش إلك");
+          if (row && !(await ownApprovals(ctx.actorKey, [row])).length) return fail("الطلب مش موجود");
         }
         const r = await ackApproval((a as { id: string }).id, ctx.actor);
         return ok(`تعلّم «${r.title}» — انعمل عليه.`, { approval: r });
@@ -545,7 +550,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       const want = askedCountry(country);
       if (!want.ok) return fail(want.text);
       // v7 · H1 (D261): with the owner's hub switch on, a token reads only the tasks assigned to it (the same rule the handoff queue uses)
-      const listed = (await hubAgentsOn()) ? (await listTasks({ ...f, assignee: undefined, assigneeIn: undefined, limit: 300 })).filter((t) => taskIsMine(ctx.actorKey, t)).slice(0, f.limit ?? 100) : await listTasks(f);
+      const listed = (await hubAgentsOn()) ? (await listTasks({ ...f, assignee: undefined, assigneeIn: undefined, ownedBy: ctx.actorKey ?? null })).filter((t) => taskIsMine(ctx.actorKey, t)) : await listTasks(f);
       // T11 · D183: a task is under one country or «عام»; the ones with none are counted apart, not dropped
       const split = splitOwn(listed, want.choice);
       const country_unset = split.unset.map((t) => ({ id: t.id, title: t.title, why: whyUnset(placementOf(t.countries)), countries: t.countries ?? [] }));
@@ -565,8 +570,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         if (hub) {
           // v7 · H1 (D261): a token moves only its own tasks, and never hands one to somebody else (that is the owner's)
           const row = await db.task.findUnique({ where: { id: i.id }, select: { assignee: true } });
-          if (!row) return fail("المهمة مش موجودة");
-          if (!taskIsMine(ctx.actorKey, row)) return fail("هالمهمة مش إلك");
+          if (!row || !taskIsMine(ctx.actorKey, row)) return fail("المهمة مش موجودة");
           if (i.assignee !== undefined || i.executor !== undefined) return fail("تغيير مسؤول المهمة للمالك بس");
         }
         const t = await updateTask(i, ctx.actor, hub ? { actorKey: ctx.actorKey ?? null } : undefined);
@@ -585,7 +589,14 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     readOnly: false,
     run: async (a, ctx) => {
       try {
-        const t = await createTask(a as z.infer<typeof TaskCreateInput>, ctx.actor, "mcp");
+        const i = a as z.infer<typeof TaskCreateInput>;
+        // v7 · H1 (D261): with the hub switch on a token makes tasks for itself only, and never one that is already «done» (that needs update_task with a proof); handing work to somebody else is the handoff queue or the owner
+        if (await hubAgentsOn()) {
+          if (i.assignee && !taskIsMine(ctx.actorKey, { assignee: i.assignee })) return fail("المهمة بتنعمل لإلك بس — تكليف غيرك بيمرّ بطابور التسليم أو بالمالك");
+          if (i.status === "done" || i.status === "doing") return fail("المهمة بتنعمل جديدة: بعدين حرّكها بـupdate_task (بلّشت، وخلصت مع proof)");
+          i.assignee = i.assignee ?? ctx.actorKey ?? "claude";
+        }
+        const t = await createTask(i, ctx.actor, "mcp");
         return ok(`انعملت مهمة «${t.title}»`, { task: t });
       } catch (e) {
         if (e instanceof TaskRefused) return fail(e.message);
@@ -611,6 +622,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       const q = a as { assignee?: string; status?: (typeof HANDOFF_STATUSES)[number][]; workflow?: string; country?: string };
       const want = askedCountry(q.country);
       if (!want.ok) return fail(want.text);
+      // v7 · H1 (D261): with the hub switch on a token reads only the handoffs given to it
+      if (await isForeignQueue(ctx.actorKey, q.assignee)) return fail("هالطلبات مش إلك");
       const all = await listHandoffs({ assignee: q.assignee ?? ctx.actorKey ?? "claude", status: q.status, workflow: q.workflow });
       // T11 · D183: a handoff takes its country from its task; one on a task with no country is in country_unset (still yours to see, never lost)
       const split = await splitByJob(all, (h) => h.workflowKey, want.choice);

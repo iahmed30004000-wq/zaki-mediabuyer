@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Task } from "@prisma/client";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { parseQuickAdd } from "@/core/tasks";
-import { PROOF_MAX, stampFor } from "@/core/hub-agents";
+import { PROOF_MAX, ownedWhere, stampFor } from "@/core/hub-agents";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { placementOf, showsIn } from "@/core/country-scope";
@@ -119,13 +119,14 @@ function dueOf(s: string | undefined | null): Date | null | undefined {
   return d;
 }
 
-export async function listTasks(f: { /** T11 · D179: only what belongs under this country (or «عام»); what has none is not listed (the strip counts it) */ country?: string | null; status?: string[]; assignee?: string; /** only these people's tasks (a role that sees its own or its team's) */ assigneeIn?: string[]; board?: string; limit?: number; includeArchived?: boolean; /** finished tasks only when they finished this recently */ doneWithinDays?: number } = {}, now = new Date()): Promise<TaskView[]> {
+export async function listTasks(f: { /** v7 · H1 (D261): only the tasks assigned to this actor key (null = an old token = Claude) — asked in the query, so the limit applies to the agent's own */ ownedBy?: string | null; /** T11 · D179: only what belongs under this country (or «عام»); what has none is not listed (the strip counts it) */ country?: string | null; status?: string[]; assignee?: string; /** only these people's tasks (a role that sees its own or its team's) */ assigneeIn?: string[]; board?: string; limit?: number; includeArchived?: boolean; /** finished tasks only when they finished this recently */ doneWithinDays?: number } = {}, now = new Date()): Promise<TaskView[]> {
   const rows = await db.task.findMany({
     where: {
       ...(f.status?.length ? { status: { in: f.status } } : {}),
       ...(f.assignee ? { assignee: f.assignee } : {}),
       ...(f.assigneeIn ? { assignee: { in: f.assigneeIn } } : {}),
       ...(f.board ? { board: f.board } : {}),
+      ...(f.ownedBy !== undefined ? { AND: [{ OR: ownedWhere(f.ownedBy, "assignee") }] } : {}),
       ...(f.includeArchived ? {} : { archivedAt: null }),
       ...(f.doneWithinDays ? { OR: [{ status: { not: "done" } }, { updatedAt: { gte: new Date(now.getTime() - f.doneWithinDays * 86_400_000) } }] } : {}),
     },
@@ -155,8 +156,8 @@ export async function createTask(i: TaskCreateT, actor: Actor, source: "ui" | "m
   return taskView(row);
 }
 
-/** Moves or edits a task. Returns null when there is no such task. */
 /**
+ * Moves or edits a task. Returns null when there is no such task.
  * `agent`: given only for an agent's token while the hub switch is on (v7 · H1, D261) — then «بلّشت» and «خلصت» are stamped and «خلصت» needs a proof. The site's own screens never pass it.
  */
 export async function updateTask(i: TaskUpdateT, actor: Actor, agent?: { actorKey: string | null; now?: Date }): Promise<TaskView | null> {
@@ -170,7 +171,7 @@ export async function updateTask(i: TaskUpdateT, actor: Actor, agent?: { actorKe
     if (!st.ok) throw new TaskRefused(st.message);
     stamp = st;
   } else if (i.proof !== undefined) {
-    throw new TaskRefused("تسجيل الإثبات مطفي — المالك بيشغّله من الإعدادات");
+    throw new TaskRefused("الإثبات بيُكتب من مفتاح وكيل بس، ولما المالك يشغّل «كل وكيل بيشوف مهامو بس»");
   }
   // Workspace W2: a task that is a card moves there first; a move Workspace refuses does not happen here
   if (i.status && before.wsId && i.status !== before.status) await moveCard(before, i.status, actor);

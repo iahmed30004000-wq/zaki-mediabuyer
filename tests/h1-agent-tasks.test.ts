@@ -127,6 +127,50 @@ describe("the tools, switch on: each token sees and moves its own", () => {
     expect(row().startedAt).toBe(started);
     expect(row().doneAt).toBeInstanceOf(Date);
   });
+  it("the limit applies to the agent's own rows: other agents' newer rows never push them out", async () => {
+    const now = new Date();
+    for (let i = 0; i < 350; i++) rows(h.db.task).push({ id: `x${i}`, title: "x", note: null, status: "new", assignee: "muse", executor: null, dueAt: null, priority: "normal", board: "main", linkType: null, linkId: null, source: "ui", archivedAt: null, countries: [], startedAt: null, startedBy: null, doneAt: null, proof: null, createdAt: new Date(now.getTime() + i), updatedAt: now });
+    expect((await call(ctxOf("hermes"), "list_tasks", {})).data.tasks.map((t: any) => t.id)).toEqual(["t-hermes"]);
+    for (let i = 0; i < 60; i++) rows(h.db.approval).push({ id: `ax${i}`, ref: null, title: "x", why: "w", analysis: null, numbers: [], options: [], amount: null, urgency: "orange", status: "pending", source: "mcp", workflowKey: null, requestedBy: "muse", kind: null, expiresAt: null, postponedUntil: null, chosenOption: null, decisionNote: null, decidedBy: null, decidedAt: null, wakeOwner: false, notifiedAt: null, runRef: null, nodeId: null, actedAt: null, createdAt: new Date(now.getTime() + 1000 + i), updatedAt: now });
+    expect((await call(ctxOf("hermes"), "get_approvals", { status: ["pending"] })).data.approvals.map((x: any) => x.id)).toEqual(["a-hermes"]);
+  });
+  it("create_task: only for itself, never already done; an unnamed assignee becomes the token's", async () => {
+    expect((await call(ctxOf("hermes"), "create_task", { title: "هوك جديد", assignee: "muse" })).isError).toBe(true);
+    expect((await call(ctxOf("hermes"), "create_task", { title: "هوك جديد", status: "done" })).isError).toBe(true);
+    const ok = await call(ctxOf("hermes"), "create_task", { title: "هوك جديد" });
+    expect(ok.isError).toBe(false);
+    expect(ok.data.task.assignee).toBe("hermes");
+  });
+  it("get_handoffs refuses another agent's queue; request_approval does not serve back another's ref", async () => {
+    expect((await call(ctxOf("hermes"), "get_handoffs", { assignee: "muse" })).isError).toBe(true);
+    expect((await call(ctxOf("hermes"), "get_handoffs", { assignee: "hermes" })).isError).toBe(false);
+    rows(h.db.approval).find((a) => a.id === "a-hermes")!.ref = "r-1";
+    const r = await call(ctxOf("muse"), "request_approval", { title: "قرار", why: "ليش", urgency: "yellow", ref: "r-1" });
+    expect(r.isError).toBe(true);
+    expect(r.text).not.toContain("قرار هيرمز");
+  });
+  it("a task moved away from done is open again: no end, no proof; «خلصت» again replaces the proof", async () => {
+    const me = ctxOf("hermes");
+    const row = () => rows(h.db.task).find((t) => t.id === "t-hermes")!;
+    await call(me, "update_task", { id: "t-hermes", status: "done", proof: "أول إثبات" });
+    expect(await call(me, "update_task", { id: "t-hermes", status: "done", proof: "إثبات مصحّح" })).toMatchObject({ isError: false });
+    expect(row().proof).toBe("إثبات مصحّح");
+    await call(me, "update_task", { id: "t-hermes", status: "doing" });
+    expect(row()).toMatchObject({ status: "doing", doneAt: null, proof: null });
+  });
+  it("a Claude-kind token reads every claude-* assignee and nobody else's", async () => {
+    rows(h.db.task).push({ ...rows(h.db.task)[0]!, id: "t-claude-laptop", assignee: "claude-laptop" });
+    expect((await call(ctxOf("claude-desktop"), "list_tasks", {})).data.tasks.map((t: any) => t.id).sort()).toEqual(["t-claude", "t-claude-laptop"]);
+  });
+  it("request_approval stores who asked (the token's key)", async () => {
+    const r = await call(ctxOf("muse"), "request_approval", { title: "قرار ميوز", why: "ليش", urgency: "yellow" });
+    expect(r.isError).toBe(false);
+    expect(rows(h.db.approval).find((x) => x.title === "قرار ميوز")!.requestedBy).toBe("muse");
+  });
+  it("the REST queue door and the tool share one rule (source guard)", () => {
+    expect(readFileSync("src/app/api/v1/handoffs/route.ts", "utf8")).toContain("isForeignQueue(actorKey");
+    expect(readFileSync("src/server/mcp/tools.ts", "utf8")).toContain("isForeignQueue(ctx.actorKey");
+  });
   it("request_approval writes who asked (the source guard: the tool passes the token's key)", () => {
     expect(readFileSync("src/server/mcp/tools.ts", "utf8")).toContain('{ requestedBy: ctx.actorKey ?? "claude" }');
     expect(readFileSync("src/server/approvals.ts", "utf8")).toContain("requestedBy: opts.requestedBy ?? null");
