@@ -694,7 +694,11 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
       }
       // v7 · step 4-C: the summary and its source are picked from the site's lists, both or neither
       if (summaryBook) {
-        const bad = summaryPickRefusal(patch.summaryName !== undefined ? patch.summaryName : (before.summaryName ?? null), patch.summarySource !== undefined ? patch.summarySource : (before.summarySource ?? null), summaryBook);
+        // a name or source the task already has stays valid even if the owner took it off the list since (only what is changed is checked)
+        const name = patch.summaryName !== undefined ? patch.summaryName : (before.summaryName ?? null);
+        const source = patch.summarySource !== undefined ? patch.summarySource : (before.summarySource ?? null);
+        const kept = { names: name !== null && name === (before.summaryName ?? null) ? [...summaryBook.names, name] : summaryBook.names, sources: source !== null && source === (before.summarySource ?? null) ? [...summaryBook.sources, source] : summaryBook.sources };
+        const bad = summaryPickRefusal(name, source, kept);
         if (bad) throw new RunRefused(bad);
       }
       // v7 · step 4-A: a to-the-minute schedule is not saved for a doer who cannot reach what the task needs — the three ways out are in the answer

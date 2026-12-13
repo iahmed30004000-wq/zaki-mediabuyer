@@ -27,7 +27,7 @@ vi.mock("@/server/auth", async (orig) => ({
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k in h.settings ? h.settings[k] : null), setSetting: async (k: string, v: unknown) => void (h.settings[k] = v) }));
 
 import { DEFAULT_SUMMARY_BOOK, FLAG_WORD, approvedOf, summaryBookOf, summaryPickRefusal, summaryState, type SummaryTask } from "@/core/summary-source";
-import { SERVER_INSTRUCTIONS, TOOLS, type McpCtx } from "@/server/mcp/tools";
+import { TOOLS, type McpCtx } from "@/server/mcp/tools";
 import { loadSummaryView } from "@/server/summary-source";
 import { WorkflowPatch, updateWorkflow } from "@/server/workflows";
 import { PUT as putApproved } from "@/app/api/summaries/approved/route";
@@ -155,6 +155,13 @@ describe("the edit door: a task's summary and source", () => {
     expect(wf().summaryName).toBe("ملخص جديد");
     await expect(updateWorkflow("count", { summaryName: NAME, summarySource: SRC_A }, owner)).rejects.toThrow(/أسماء الملخصات/);
   });
+  it("a name the owner took off the list later stays valid on the task that has it (only what changes is checked)", async () => {
+    await updateWorkflow("count", { summaryName: NAME, summarySource: SRC_A }, owner);
+    h.settings["summaries.book"] = { names: ["غيره"], sources: [SRC_A, SRC_B] };
+    await updateWorkflow("count", { summarySource: SRC_B }, owner);
+    expect(wf()).toMatchObject({ summaryName: NAME, summarySource: SRC_B });
+    await expect(updateWorkflow("count", { summaryName: "تاني", summarySource: SRC_A }, owner)).rejects.toThrow(/أسماء الملخصات/);
+  });
   it("a save that names no summary never reads the lists", async () => {
     let reads = 0;
     const real = h.settings;
@@ -251,11 +258,22 @@ describe("what an agent reads, and what it cannot write", () => {
     expect(after.jobs.find((j: any) => j.key === "b").summary).toMatchObject({ flag: "not_approved", approved_source: SRC_A });
     expect(after.summary_conflicts).toEqual([]);
   });
+  it("a task merged into another counts for nothing: no flag an agent sees that the site does not", async () => {
+    rows("workflow").find((r) => r.key === "b")!.mergedInto = "a";
+    const out = await call("get_jobs", { all: true });
+    expect(out.summary_conflicts).toEqual([]);
+    expect(out.jobs.find((j: any) => j.key === "a").summary.flag).toBeNull();
+  });
+  it("a task or summary named like an object method is no flag", async () => {
+    rows("workflow").find((r) => r.key === "c")!.summaryName = "constructor";
+    rows("workflow").find((r) => r.key === "c")!.summarySource = SRC_A;
+    const out = await call("get_jobs", { all: true });
+    expect(out.jobs.find((j: any) => j.key === "c").summary).toEqual({ name: "constructor", source: SRC_A, flag: null, approved_source: null });
+  });
   it("no agent tool takes a summary or a source (only the owner's door writes them)", () => {
     const writes = TOOLS.filter((x) => x.name !== "get_jobs").map((x) => JSON.stringify((x as { input?: unknown }).input ?? {}) + x.name);
     expect(writes.length).toBeGreaterThan(5);
     for (const w of writes) expect(w).not.toMatch(/summaryName|summarySource|summaries\./);
-    expect(SERVER_INSTRUCTIONS).toBeTruthy();
   });
 });
 

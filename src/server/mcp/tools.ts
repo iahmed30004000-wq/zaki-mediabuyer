@@ -19,9 +19,7 @@ import { knownTopic, missingTopicSentence, nameKey, topicName, topicRows } from 
 import { loadRejectionView } from "../rejection-read";
 import { loadPlaces } from "../places";
 import { loadBook } from "../topics";
-import { approvedOf, summaryState } from "@/core/summary-source";
-import { summaryTasks } from "../summary-source";
-import { getSetting } from "../settings";
+import { loadSummaryView } from "../summary-source";
 import { dayBlock, dayText } from "@/core/week";
 import { z } from "zod";
 import { MetricRow, StockRow, VideoRow, refuseIfPrivate } from "@/core/push-rows";
@@ -271,7 +269,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     name: "get_jobs",
     title: "شو جدولتي؟",
     description:
-      "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs. ورقة المهمة (T10): rules (قواعدها بنصها) · expected_min (دقايق) · result_topic · countries (رموز البلدان) · store · pages، ولكل خطوة started_by · handoff_to · result_to · expected_min · rules (null = ما انكتب). الملخصات المنشورة: لكل مهمة summary {name, source, flag} (flag = conflict: نفس الملخص من مصدرين · not_approved: مصدرها مش المعتمد)، وبالجواب summary_conflicts وsummary_undeclared (مهام شغّالة بتنشر لنفس توبيك ملخص مكتوب وما حكت عن ملخصها): بلّغ المنسّق، وما بتغيّر شي منهم.",
+      "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs. ورقة المهمة (T10): rules (قواعدها بنصها) · expected_min (دقايق) · result_topic · countries (رموز البلدان) · store · pages، ولكل خطوة started_by · handoff_to · result_to · expected_min · rules (null = ما انكتب). الملخصات المنشورة: لكل مهمة summary {name, source, flag, approved_source} (flag = conflict: نفس الملخص من مصدرين · not_approved: مصدرها مش المعتمد)، وبالجواب summary_conflicts وsummary_undeclared (مهام شغّالة بتنشر لنفس توبيك ملخص مكتوب وما حكت عن ملخصها)، ولو summary_unavailable=true ما انقرت الملخصات (مش معناها ما في تضارب): بلّغ المنسّق، وما بتغيّر شي منهم.",
     input: z
       .object({
         all: z.boolean().optional().describe("true: كل مهام الموقع مش بس مهامك"),
@@ -296,7 +294,10 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       const places = mine.some((c) => c.countries.length || c.storeKey || c.pageKeys.length) ? await loadPlaces().catch(() => null) : null;
       const cutSystems = new Set(ctx.actorKey ? (await db.actorReach.findMany({ where: { actorKey: ctx.actorKey, state: "cut" }, select: { system: true } })).map((r) => r.system) : []);
       // v7 · step 4-C: the summary each task publishes, its source and the one flag; and the tasks that post to the same topic and say nothing about their summary (the daily check reads them)
-      const sums = summaryState(summaryTasks(cards.map((c) => ({ ...c, archivedAt: null, mergedInto: null }))), approvedOf(await getSetting("summaries.approved").catch(() => null)));
+      // the same read the site's screens use (merged, archived and switched-off tasks count for nothing), so an agent never sees a flag the owner does not
+      // when it cannot be read the answer says so (`summary_unavailable`): «no flag» is never guessed
+      const view = await loadSummaryView().catch(() => null);
+      const sums = view ?? { conflicts: [], flags: {} as Record<string, string>, approved: {} as Record<string, string>, undeclared: [] };
       const jobs = mine.map((c) => ({
         key: c.key,
         number: c.number,
@@ -312,7 +313,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         rules: c.rules ?? null,
         expected_min: c.expectedMin ?? null,
         // v7 · 4-C: الملخص اللي بتنشره المهمة ومصدره (null = ما انكتب) والعلامة: conflict = نفس الملخص من مصدرين · not_approved = مصدرها مش المعتمد
-        summary: c.summaryName && c.summarySource ? { name: c.summaryName, source: c.summarySource, flag: sums.flags[c.key] ?? null, approved_source: sums.approved[c.summaryName] ?? null } : null,
+        summary: c.summaryName && c.summarySource ? { name: c.summaryName, source: c.summarySource, flag: Object.hasOwn(sums.flags, c.key) ? sums.flags[c.key]! : null, approved_source: Object.hasOwn(sums.approved, c.summaryName) ? sums.approved[c.summaryName]! : null } : null,
         result_topic: c.resultTopic ? { key: c.resultTopic, name: topicBook ? topicName(topicBook, c.resultTopic) : c.resultTopic } : null,
         // T10 · D174: وين المهمة بتشتغل: بلدانها (رموز)، متجرها، وصفحاتها (رقم ميتا + اسمها) — فاضي/null = ما انكتب
         countries: c.countries,
@@ -360,7 +361,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       }));
       const country_unset = split.unset.map((c) => ({ key: c.key, name: c.name, why: whyUnset(placementOf(c.countries)), countries: c.countries }));
       const unsetNote = country_unset.length ? ` — ${country_unset.length} مهمة بدها تحديد بلد (country_unset)` : "";
-      return ok((jobs.length ? `${jobs.length} مهمة: ${jobs.slice(0, 8).map((j) => `${j.number ?? "—"} ${j.name}${j.enabled ? "" : " (مطفية)"}`).join("، ")}${jobs.length > 8 ? "…" : ""}` : want.choice ? `ما في مهام تحت «${want.choice}».` : "ما في مهام مكلّف فيها وكيلك — جرّب all=true.") + unsetNote, { jobs, country_unset, summary_conflicts: sums.conflicts, summary_undeclared: sums.undeclared });
+      return ok((jobs.length ? `${jobs.length} مهمة: ${jobs.slice(0, 8).map((j) => `${j.number ?? "—"} ${j.name}${j.enabled ? "" : " (مطفية)"}`).join("، ")}${jobs.length > 8 ? "…" : ""}` : want.choice ? `ما في مهام تحت «${want.choice}».` : "ما في مهام مكلّف فيها وكيلك — جرّب all=true.") + unsetNote, { jobs, country_unset, summary_conflicts: sums.conflicts, summary_undeclared: sums.undeclared, ...(view ? {} : { summary_unavailable: true }) });
     },
   },
   {
