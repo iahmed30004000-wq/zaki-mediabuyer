@@ -89,6 +89,8 @@ export const CardInput = z
     sources: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
     /** v7 · 9-A2: more links, https only (the page the thing was found on, the product page…) */
     links: z.array(https).max(3).optional(),
+    /** v7 · 9-A3b: the keys of the decision buttons this card offers, among its type's own (up to three; a key the type does not have is dropped). The agent never sets a button's words or effect */
+    buttons: z.array(z.string().trim().min(1).max(60)).max(3).optional(),
   })
   .strict();
 export type CardInputT = z.infer<typeof CardInput>;

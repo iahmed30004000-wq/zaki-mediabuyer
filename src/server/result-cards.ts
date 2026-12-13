@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { nameKey } from "@/core/telegram-topics";
 import { refuseIfPrivate } from "@/core/refuse-private";
 import { NAME_MAX, displayName, normalizeName, typeVisibleTo } from "@/core/result-types";
+import { pickButtons } from "@/core/result-buttons";
 import { CARD_KINDS, readCards, type CardInputT, type ResultCard } from "@/core/result-cards";
 import { HISTORY_PER_CARD, SOURCE_NAMES_PER_CALL, TYPES_PER_CALL, cardRow, mergeSources, tallyDay, thingKeyOf, withoutSource, type ExistingCard } from "@/core/result-card-rows";
 import type { RoleKey } from "@/core/roles";
@@ -96,9 +97,12 @@ interface WriteOpts {
 export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly ResultCard[], raw: readonly (CardInputT | null)[], names: CardNames): Promise<{ written: number; added: number }> {
   if (!cards.length) return { written: 0, added: 0 };
   const things = cards.map((c, i) => thingKeyOf(o.runId, i, c.key));
-  const found = await tx.resultCard.findMany({ where: { workflowId: o.workflowId, thingKey: { in: [...new Set(things)] } }, select: { id: true, thingKey: true, typeKey: true, filterState: true, history: true, cardDate: true } });
+  const found = await tx.resultCard.findMany({ where: { workflowId: o.workflowId, thingKey: { in: [...new Set(things)] } }, select: { id: true, thingKey: true, typeKey: true, filterState: true, history: true, cardDate: true, buttons: true } });
   const srcRows = found.length ? await tx.resultCardSource.findMany({ where: { cardId: { in: found.map((f) => f.id) } }, select: { cardId: true, sourceKey: true } }) : [];
-  const seen = new Map<string, ExistingCard & { cardDate: Date }>(found.map((f) => [f.thingKey, { id: f.id, typeKey: f.typeKey, filterState: f.filterState, history: f.history, cardDate: f.cardDate, sourceKeys: srcRows.filter((s) => s.cardId === f.id).map((s) => s.sourceKey) }]));
+  const seen = new Map<string, ExistingCard & { cardDate: Date }>(found.map((f) => [f.thingKey, { id: f.id, typeKey: f.typeKey, filterState: f.filterState, history: f.history, cardDate: f.cardDate, sourceKeys: srcRows.filter((s) => s.cardId === f.id).map((s) => s.sourceKey), buttons: f.buttons }]));
+  // the buttons a card names are kept to its type's visible ones: one read, and only when some card names a button
+  const wanted = raw.some((r) => r?.buttons?.length);
+  const typeButtons = wanted ? await tx.resultButton.findMany({ where: { typeKey: { in: [...new Set(names.typeKeys.filter(Boolean))] }, hidden: false }, select: { key: true, typeKey: true, hidden: true, sortOrder: true } }) : [];
   const newSources: { cardId: string; sourceKey: string; workflowId: string; typeKey: string; cardDate: Date }[] = [];
   const follow = new Map<string, string[]>();
   let written = 0;
@@ -107,7 +111,7 @@ export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly Result
     const prev = seen.get(things[i]!) ?? null;
     // a card keeps the type it had unless this call names one
     const typeKey = raw[i]?.type ? names.typeKeys[i]! : (prev?.typeKey || names.typeKeys[i]!);
-    const row = cardRow({ ...c, links: raw[i]?.links ?? [] }, { workflowId: o.workflowId, runId: o.runId, index: i, typeKey, kind: raw[i] ? (raw[i]!.kind ?? "") : c.kind, runFailed: o.runFailed, at: o.at, existing: prev });
+    const row = cardRow({ ...c, links: raw[i]?.links ?? [] }, { workflowId: o.workflowId, runId: o.runId, index: i, typeKey, buttons: raw[i]?.buttons ? pickButtons(raw[i]!.buttons, typeButtons.filter((b) => b.typeKey === typeKey)) : undefined, kind: raw[i] ? (raw[i]!.kind ?? "") : c.kind, runFailed: o.runFailed, at: o.at, existing: prev });
     let id: string;
     if (prev && o.backfill && prev.cardDate > o.at) {
       // an older version of a thing that has a newer one: it only joins the history (newest first, one entry per run); a run already in it changes nothing
@@ -117,7 +121,7 @@ export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly Result
       }
       continue;
     }
-    const data = { ...row, facts: row.facts as unknown as Prisma.InputJsonValue, links: row.links as unknown as Prisma.InputJsonValue, builtBy: (row.builtBy ?? Prisma.DbNull) as unknown as Prisma.InputJsonValue, history: row.history as unknown as Prisma.InputJsonValue };
+    const data = { ...row, facts: row.facts as unknown as Prisma.InputJsonValue, links: row.links as unknown as Prisma.InputJsonValue, buttons: row.buttons as unknown as Prisma.InputJsonValue, builtBy: (row.builtBy ?? Prisma.DbNull) as unknown as Prisma.InputJsonValue, history: row.history as unknown as Prisma.InputJsonValue };
     if (prev) {
       await tx.resultCard.update({ where: { id: prev.id }, data });
       id = prev.id;
@@ -137,7 +141,7 @@ export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly Result
     // the date of every source row follows the card's (an indexed read by source and date stays true): collected here, written once per type below
     if (prev && had.length) (follow.get(typeKey) ?? follow.set(typeKey, []).get(typeKey)!).push(id);
     // a card the call named twice (the same key) is one thing: the second sees what the first wrote
-    seen.set(things[i]!, { id, typeKey, filterState: row.filterState, history: row.history, cardDate: o.at, sourceKeys: [...had.filter((k) => !drop.includes(k)), ...add] });
+    seen.set(things[i]!, { id, typeKey, filterState: row.filterState, history: row.history, buttons: row.buttons, cardDate: o.at, sourceKeys: [...had.filter((k) => !drop.includes(k)), ...add] });
   }
   for (const [typeKey, ids] of [...follow].sort(([a], [b]) => (a < b ? -1 : 1))) await tx.resultCardSource.updateMany({ where: { cardId: { in: ids } }, data: { cardDate: o.at, typeKey } });
   // the new source rows go in one `createMany` per type and source, and the tally counts what was REALLY inserted (a writer that got there first inserted it, and counted it): groups in a fixed order, so two landings cannot lock each other

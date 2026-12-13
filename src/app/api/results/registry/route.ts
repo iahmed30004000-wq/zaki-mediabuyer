@@ -3,6 +3,7 @@ import { AdminCall } from "@/core/result-admin";
 import { isDemo } from "@/core/readiness";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { applyAdmin } from "@/server/result-admin";
+import { loadButtons } from "@/server/result-buttons";
 import { loadSourceTally } from "@/server/result-cards";
 import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
@@ -17,15 +18,16 @@ export async function GET(req: Request) {
     await requireCapability("owner_only");
     // `?tally=skip`: the page asks for the numbers once, not after every edit (they do not change with a rename)
     const skip = new URL(req.url).searchParams.get("tally") === "skip";
-    const [types, sources, tally, ownerTopic, customerTopics, book] = await Promise.all([
+    const [types, sources, buttons, tally, ownerTopic, customerTopics, book] = await Promise.all([
       db.resultType.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: 200 }),
       db.resultSource.findMany({ orderBy: [{ createdAt: "asc" }], take: 300 }),
+      loadButtons(),
       skip ? Promise.resolve(null) : loadSourceTally(null, "OWNER"),
       getSetting("results.ownerTopic"),
       getSetting("results.customerTopics"),
       loadBook(),
     ]);
-    return NextResponse.json({ types, sources, tally, ownerTopic, customerTopics, topics: topicRows(book).map((t) => ({ key: t.key, name: t.name })) });
+    return NextResponse.json({ types, sources, buttons, tally, ownerTopic, customerTopics, topics: topicRows(book).map((t) => ({ key: t.key, name: t.name })) });
   } catch (e) {
     return errorResponse(e);
   }

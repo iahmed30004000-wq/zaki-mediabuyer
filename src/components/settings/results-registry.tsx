@@ -12,13 +12,15 @@ import { Input, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { safeFetch } from "@/lib/call";
 import { SOURCE_KIND_AR, type SourceKind } from "@/core/result-types";
+import { EFFECTS, EFFECT_AR, BUTTONS_PER_TYPE, WORDS_MAX, type Effect } from "@/core/result-buttons";
 
 interface Base { key: string; nameAr: string; hidden: boolean; mergedInto: string | null; status: string }
 interface TypeRow extends Base { sortOrder: number; needs: string; numbersOnly: boolean }
 interface SourceRow extends Base { kind: string; topicKey: string | null }
 interface TallyRow { sourceKey: string; name: string | null; cards: number; pressed: number }
 interface Tally { rows: TallyRow[]; withoutSource: number; truncated: boolean }
-interface Data { types: TypeRow[]; sources: SourceRow[]; tally: Tally | null; ownerTopic: string; customerTopics: string[]; topics: { key: string; name: string }[] }
+interface ButtonRowT { key: string; typeKey: string; words: string; effect: string; hidden: boolean }
+interface Data { types: TypeRow[]; sources: SourceRow[]; buttons: ButtonRowT[]; tally: Tally | null; ownerTopic: string; customerTopics: string[]; topics: { key: string; name: string }[] }
 
 const NEEDS: { value: string; label: string }[] = [
   { value: "", label: "كل اللي بيفتح النتائج" },
@@ -66,6 +68,46 @@ const RowEditor = memo(function RowEditor({ kind, r, targets, flag, busy, extra,
 
 const targetsOf = (rows: Base[], self: string) => rows.filter((r) => r.key !== self && !r.hidden && !r.mergedInto && r.status === "accepted");
 
+/** One button: its words (a name box of its own), the effect's fixed name beside it, and what the person may do with it. */
+const ButtonEditor = memo(function ButtonEditor({ b, busy, onBtn }: { b: ButtonRowT; busy: string | null; onBtn: (id: string, op: Record<string, unknown>, done: string) => void }) {
+  const [w, setW] = useState(b.words);
+  useEffect(() => setW(b.words), [b.words]);
+  return (
+    <li className="space-y-2 px-4 py-3">
+      <p className="text-base text-fg">
+        <span className="font-extrabold">{b.words}</span>
+        <span className="text-fg-muted"> · بيعمل: {EFFECT_AR[b.effect as Effect] ?? "—"}{b.hidden ? " · مخفي" : ""}</span>
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="كلمات الزر"><Input value={w} maxLength={WORDS_MAX} onChange={(e) => setW(e.target.value)} /></Field>
+        <Button size="sm" variant="secondary" disabled={busy !== null || w.trim() === "" || w === b.words} loading={busy === `btn:${b.key}:rename`} onClick={() => onBtn(`btn:${b.key}:rename`, { op: "rename", key: b.key, words: w }, "انغيّرت الكلمات")}>غيّر الكلمات</Button>
+        <Select aria-label="شو بيعمل الزر" disabled={busy !== null} value={b.effect} onChange={(e) => onBtn(`btn:${b.key}:effect`, { op: "effect", key: b.key, effect: e.target.value }, "انحفظ")}>
+          {EFFECTS.map((x) => (
+            <option key={x} value={x}>{EFFECT_AR[x]}</option>
+          ))}
+        </Select>
+        <Button size="sm" variant="secondary" disabled={busy !== null} loading={busy === `btn:${b.key}:hide`} onClick={() => onBtn(`btn:${b.key}:hide`, { op: "hide", key: b.key, hidden: !b.hidden }, b.hidden ? "رجع ظاهر" : "انخبّى")}>{b.hidden ? "أظهرو" : "خبّيه"}</Button>
+      </div>
+    </li>
+  );
+});
+
+/** A new button for one type: words and what it does. */
+function AddButton({ typeKey, busy, onBtn }: { typeKey: string; busy: string | null; onBtn: (id: string, op: Record<string, unknown>, done: string, after?: () => void) => void }) {
+  const [w, setW] = useState("");
+  const [eff, setEff] = useState<Effect>("close_card");
+  return (
+    <div className="flex flex-wrap items-end gap-2 px-4 py-3">
+      <Field label="زر جديد"><Input value={w} maxLength={WORDS_MAX} placeholder="كلمات الزر" onChange={(e) => setW(e.target.value)} /></Field>
+      <Select aria-label="شو بيعمل الزر الجديد" value={eff} disabled={busy !== null} onChange={(e) => setEff(e.target.value as Effect)}>
+        {EFFECTS.map((x) => (
+          <option key={x} value={x}>{EFFECT_AR[x]}</option>
+        ))}
+      </Select>
+      <Button size="sm" disabled={busy !== null || w.trim() === ""} loading={busy === `btn:new:${typeKey}`} onClick={() => onBtn(`btn:new:${typeKey}`, { op: "add", typeKey, words: w, effect: eff }, "انضاف الزر", () => setW(""))}>ضيف الزر</Button>
+    </div>
+  );
+}
 /**
  * «أنواع النتائج ومصادرها» (v7 · 9-A3, D274): the owner renames, hides, merges, accepts and reorders the kinds of result and the places a task found them, and says which Telegram topics are his requests and which hold customers.
  * Merging points one at another and is undone with «فك الدمج»; hiding takes the chip off and leaves the cards. Owner only: for anybody else the panel asks, is refused and says so.
@@ -116,6 +158,7 @@ export function ResultsRegistry() {
       setBusy(null);
     }
   }
+  const onBtn = (id: string, op: Record<string, unknown>, done: string, after?: () => void) => void send(id, "/api/results/buttons", op, done, after);
   const onDo = (kind: "type" | "source", key: string, op: Record<string, unknown>, done: string) => void send(`${kind}:${key}:${String(op.op)}`, "/api/results/registry", { kind, key, do: op }, done);
   const ordered = [...d.types].sort((a, b) => a.sortOrder - b.sortOrder);
   const move = (key: string, by: -1 | 1) => {
@@ -167,6 +210,25 @@ export function ResultsRegistry() {
             <Checkbox checked={t.numbersOnly} disabled={busy !== null} onChange={(e) => onDo("type", t.key, { op: "numbers", on: e.target.checked }, "انحفظ")} label="أرقام وأكواد موظفين بس" />
           </div>
         ))}
+      </Panel>
+
+      <Panel className="space-y-3">
+        <p className="text-base font-bold text-fg">أزرار القرار</p>
+        <p className="text-base text-fg-muted">كل نوع إلو أزرار (حتى {BUTTONS_PER_TYPE}). الكلمات إلك، بس شو بيعمل الزر واحد من خمسة أشياء ثابتة بتنكتب جنب الزر. ولا زر بيصرف ولا بينشر ولا بيغيّر شي على ميتا: أقصاه بيفتح اقتراح بيمرّ على الموافقة.</p>
+        {ordered.map((t) => {
+          const mine = d.buttons.filter((b) => b.typeKey === t.key);
+          return (
+            <div key={`bt${t.key}`} className="space-y-1">
+              <p className="text-base font-bold text-fg">{t.nameAr}</p>
+              <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface-1">
+                {mine.map((b) => (
+                  <ButtonEditor key={b.key} b={b} busy={busy} onBtn={onBtn} />
+                ))}
+                {mine.filter((b) => !b.hidden).length < BUTTONS_PER_TYPE ? <li><AddButton typeKey={t.key} busy={busy} onBtn={onBtn} /></li> : null}
+              </ul>
+            </div>
+          );
+        })}
       </Panel>
 
       <Panel className="space-y-3">

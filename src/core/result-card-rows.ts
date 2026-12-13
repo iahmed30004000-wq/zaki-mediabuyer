@@ -51,6 +51,8 @@ export interface CardRowData {
   image: string | null;
   details: string | null;
   links: string[];
+  /** the keys of the type's buttons this card offers (already kept to the type's visible ones by the server) */
+  buttons: string[];
   builtBy: ResultCard["built_by"];
   history: HistoryEntry[];
   cardDate: Date;
@@ -63,6 +65,8 @@ export interface ExistingCard {
   filterState: string;
   history: unknown;
   sourceKeys: string[];
+  /** the keys of the buttons it offers now (read back; a call that names none keeps them) */
+  buttons?: unknown;
 }
 
 const asHistory = (raw: unknown): HistoryEntry[] =>
@@ -78,7 +82,7 @@ const asHistory = (raw: unknown): HistoryEntry[] =>
  * A card from a run, as the row it becomes. `existing` is the row of the same thing (same task, same key): it keeps its type unless the card names one, its decision (a pressed card stays decided), and its history,
  * newest first — one entry per run (the same run logging again replaces its own entry, it does not add one).
  */
-export function cardRow(c: ResultCard & { links?: readonly string[] }, ctx: { workflowId: string; runId: string; index: number; typeKey: string; /** the kind the agent sent ("" = none) */ kind: string; runFailed: boolean; at: Date; existing: ExistingCard | null }): CardRowData {
+export function cardRow(c: ResultCard & { links?: readonly string[] }, ctx: { workflowId: string; runId: string; index: number; typeKey: string; /** the card's offered buttons, already picked among its type's */ buttons?: readonly string[]; /** the kind the agent sent ("" = none) */ kind: string; runFailed: boolean; at: Date; existing: ExistingCard | null }): CardRowData {
   const prior = ctx.existing ? asHistory(ctx.existing.history) : [];
   const entry: HistoryEntry = { runId: ctx.runId, at: ctx.at.toISOString(), state: c.state, changed: c.changed };
   const history = [entry, ...prior.filter((h) => h.runId !== ctx.runId)].slice(0, HISTORY_PER_CARD);
@@ -97,6 +101,7 @@ export function cardRow(c: ResultCard & { links?: readonly string[] }, ctx: { wo
     image: c.image,
     details: c.details,
     links: [...new Set(c.links ?? [])].slice(0, LINKS_PER_CARD),
+    buttons: [...(ctx.buttons ?? (Array.isArray(ctx.existing?.buttons) ? (ctx.existing!.buttons as unknown[]).filter((k): k is string => typeof k === "string") : []))],
     builtBy: c.built_by,
     history,
     cardDate: ctx.at,
