@@ -47,8 +47,8 @@ export default async function TasksPage({
     loadTasksInput(new Date(), undefined, country),
     loadPieceCatalog(),
     assistantOnNow(),
-    // v7 · 1-A: the weekly counter — null in the demo (a screen shows real rows or «—»)
-    me?.demo ? Promise.resolve(null) : loadMissedWeek().catch(() => null),
+    // v7 · 1-A: the weekly counter — nothing in the demo; «—» when it cannot be counted honestly (null)
+    me?.demo ? Promise.resolve(undefined) : loadMissedWeek().catch(() => null),
   ]);
   const data = mapTasks(input);
   const real = !!me && !me.demo;
@@ -64,10 +64,10 @@ export default async function TasksPage({
             canCreate={!!me && can(me.role, "work.create")}
             initialView={parseView(v)}
             banner={
-              unplaced > 0 || week ? (
+              unplaced > 0 || week !== undefined ? (
                 <>
                   {unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
-                  {week ? <MissedWeekLine week={week} /> : null}
+                  {week !== undefined ? <MissedWeekLine week={week} /> : null}
                 </>
               ) : null
             }

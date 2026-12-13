@@ -13,6 +13,7 @@ import { dueState } from "./tasks";
 import { dayLine, missedMoments, workdayBounds, type LineJob, type LineRun, type MissedMoment } from "./timeline";
 import type { NodeStates, WfGraph } from "./workflow";
 import { jobStanding } from "./alert-digest";
+import { LATE_WORD, isLateRun } from "./slot-repair";
 import { waitingOn as ownerWaitOn } from "./owner-wait";
 
 // ───────────────────────────── the rows the loaders hand in ─────────────────────────────
@@ -517,7 +518,7 @@ export function buildDayBoard(input: BoardInput): DayBoardData {
     const run = d.runId ? runOf.get(d.runId) : undefined;
     const state: WordState = run ? stateOfRun(run, job.graph) : d.state === "missed" ? "missed" : d.state === "unjudged" ? "unjudged" : "next";
     // a finished or running run says what it did; a stuck one says why; a missed slot says nothing came; a moment yet to come says nothing
-    const text = run ? (state === "done" ? oneLine(run.summary) : state === "skipped" ? null : sentenceOf(job, run, names, now)) : state === "missed" ? "ما وصل أي تسجيل" : state === "unjudged" ? (d.reason ?? null) : null;
+    const text = run ? (state === "done" ? (isLateRun(run, job.graceMin) ? [LATE_WORD, oneLine(run.summary)].filter(Boolean).join(" — ") : oneLine(run.summary)) : state === "skipped" ? null : sentenceOf(job, run, names, now)) : state === "missed" ? "ما وصل أي تسجيل" : state === "unjudged" ? (d.reason ?? null) : null;
     rows.push({
       id: run ? run.id : `slot:${d.jobKey}:${d.at}`,
       at: d.at,

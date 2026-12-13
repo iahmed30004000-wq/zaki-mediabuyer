@@ -128,6 +128,9 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
       }
       return t;
     };
+    // the slots the clock will never judge (a muted job's, or older than its look-back) are folded into ONE neutral dot each — the latest — so a busy schedule does not draw hundreds of rows nobody can act on
+    let mutedLast: DayDot | null = null;
+    let oldLast: DayDot | null = null;
     for (const slot of slots) {
       const t = slot.getTime();
       if (!slotWasExpected(t, job.since)) continue;
@@ -142,9 +145,14 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
       } else {
         // ONE VERDICT (v7 · 1-A): the day line never works «فاتت» out for itself — only the clock's own row says so. A past slot with no row reads neutral, with the reason
         const reason = job.muted ? UNJUDGED_WHY[job.mutedWhy ?? "draft"] : now.getTime() - t > WATCH_LOOKBACK_H * HOUR ? UNJUDGED_WHY.old : UNJUDGED_WHY.pending;
-        dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: "unjudged", runId: null, reason });
+        const dot: DayDot = { jobKey: job.key, name: job.name, at: slot.toISOString(), state: "unjudged", runId: null, reason };
+        if (job.muted) mutedLast = dot;
+        else if (reason === UNJUDGED_WHY.old) oldLast = dot;
+        else dots.push(dot);
       }
     }
+    if (mutedLast) dots.push(mutedLast);
+    if (oldLast) dots.push(oldLast);
   }
   const names = new Map(jobs.map((j) => [j.key, j.name]));
   for (const r of inDay) {

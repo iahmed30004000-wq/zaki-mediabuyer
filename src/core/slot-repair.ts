@@ -26,7 +26,8 @@ export interface LateRun {
 
 /** The slot a late run answers, or null (a manual run, or no slot it can be tied to). */
 export function slotOfLateRun(job: SlotJob, run: LateRun): Date | null {
-  if (run.trigger === "manual") return null;
+  // only a scheduled run answers a slot: a manual one or one an event started does not
+  if (run.trigger !== "schedule") return null;
   if (run.scheduledFor) return nearestSlot(job, run.scheduledFor, job.graceMin);
   return slotFor(job, run.startedAt);
 }
@@ -36,7 +37,7 @@ export function slotOfLateRun(job: SlotJob, run: LateRun): Date | null {
  * With no named slot, and a start that is past the grace of every slot (so `slotFor` finds none), the LATEST missed slot before the run's start is the one it owed.
  */
 export function pickRepair(job: SlotJob, run: LateRun, missed: readonly MissedRow[]): MissedRow | null {
-  if (run.trigger === "manual" || !missed.length) return null;
+  if (run.trigger !== "schedule" || !missed.length) return null;
   const slot = slotOfLateRun(job, run);
   if (slot) return missed.find((m) => m.scheduledFor.getTime() === slot.getTime()) ?? null;
   // it names no slot and no slot is near its start: it is the answer the doer owed for the latest missed one

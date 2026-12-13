@@ -144,7 +144,7 @@ export async function closeRun(key: string, runId: string, actor: Actor, now = n
   if (wf.kind === "once") await db.workflow.updateMany({ where: { id: wf.id, finishedAt: null }, data: { finishedAt: now } });
   // a decision this run was waiting for has nothing left to ask
   await db.approval.updateMany({ where: { workflowKey: wf.key, runRef: run.ref, status: { in: ["pending", "postponed"] } }, data: { status: "cancelled", decidedBy: actor.id ?? null, decidedAt: now, decisionNote: "المالك سكّر التشغيل" } });
-  await audit(actor, "run.close", { type: "workflow_run", id: run.id }, { before: { status: run.status }, after: { job: wf.key, status: "skipped", endReason: "owner_closed" } });
+  await audit(actor, "run.close", { type: "workflow_run", id: run.id }, { before: { status: run.status }, after: { job: wf.key, status: "skipped", endReason: "owner_closed", ...(wf.kind === "once" ? { jobFinished: true } : {}) } });
   return { run: runView(await db.workflowRun.findUniqueOrThrow({ where: { id: run.id } })) };
 }
 

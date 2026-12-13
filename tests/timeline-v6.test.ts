@@ -89,7 +89,7 @@ describe("a one-off and a window are on the line (W-14)", () => {
 
   it("a window draws its slots up to its end and none after", () => {
     const win: LineJob = { key: "w", name: "فترة", schedule: "0 * * * *", enabled: true, kind: "window", endsAt: "2026-11-22T06:30:00.000Z" };
-    const l = dayLine([win], [], bounds, at("2026-11-22T20:00:00Z"));
+    const l = dayLine([win], [], bounds, at("2026-11-22T06:40:00Z"));
     const times = l.dots.map((d) => d.at);
     expect(times[0]).toBe("2026-11-22T03:00:00.000Z"); // the working day starts at 06:00 Amman
     expect(times[times.length - 1]).toBe("2026-11-22T06:00:00.000Z");

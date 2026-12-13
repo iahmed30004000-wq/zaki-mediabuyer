@@ -10,6 +10,7 @@ import { dayLine, workdayBounds, workdayOf, type LineJob, type LineRun } from ".
 import { stateOfRun, whoIs, runHref, type Names, type ViewJob, type ViewRun } from "./tasks-view";
 import { wordOf } from "./state-word";
 import { jobStanding } from "./alert-digest";
+import { LATE_WORD, isLateRun } from "./slot-repair";
 
 export const TABLE_STATES = ["done", "broke", "missed", "run", "wait", "next", "skipped", "unjudged", "off"] as const;
 export type TableState = (typeof TABLE_STATES)[number];
@@ -150,7 +151,7 @@ function rowOfRun(job: TableJob, run: ViewRun, planned: string | null, input: Ta
     enabled: job.enabled,
     state,
     // a request nobody took yet waits for whoever it is open for, not for the owner
-    word: word === "queued" ? wordOf("queued", who).word : TABLE_WORD[state],
+    word: word === "queued" ? wordOf("queued", who).word : state === "done" && isLateRun(run, job.graceMin) ? LATE_WORD : TABLE_WORD[state],
     broke: line,
     planned: planned ?? run.scheduledFor,
     started,

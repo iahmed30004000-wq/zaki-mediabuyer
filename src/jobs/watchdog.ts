@@ -188,6 +188,8 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           if (!wf) { skip(); continue; }
           const slot = new Date(a.slot);
           if (await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref: slotRef(slot) } }, select: { id: true } })) { skip(); continue; }
+          // v7 · 1-A: a doer may have logged this very slot under a reference of its own since the plan was made — then there is nothing to miss
+          if (await db.workflowRun.findFirst({ where: { workflowId: wf.id, scheduledFor: slot }, select: { id: true } })) { skip(); continue; }
           const r = await writeMissed(wf, slot, now);
           await audit(ACTOR, "workflow.missed", { type: "workflow", id: wf.key }, { after: { slot: a.slot, run: r.run.id } });
           await emit({ kind: "run.missed", runId: r.run.id, jobKey: wf.key, jobName: wf.name, scheduledFor: slot, who: await whoIs(wf.assigneeKey) }, wf.notifyOn);
