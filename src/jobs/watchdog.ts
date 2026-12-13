@@ -10,7 +10,7 @@
  */
 import { runDays } from "@/core/week";
 import { WATCH_LOOKBACK_H, countActions, silentKey, watchFloor, watchPlan, type WatchAction, type WatchSnapshot } from "@/core/watch-plan";
-import { waitLine, type AsleepHours, type WaitWhy } from "@/core/presence";
+import { AWAKE_WITHIN_MIN, waitLine, type AsleepHours, type WaitWhy } from "@/core/presence";
 import { nextSlotAfter } from "@/core/slot-for";
 import { agoWords } from "@/core/bell";
 import { slotRef } from "@/core/slot-for";
@@ -36,7 +36,6 @@ import { logAskTitle } from "@/server/log-rule";
 import { silenceOf } from "@/core/task-window";
 import { loadSilenceRule } from "@/server/task-window";
 import { loadAsleepHours } from "@/server/presence";
-import { AWAKE_WITHIN_MIN } from "@/core/presence";
 import { getSetting } from "@/server/settings";
 
 export { watchPlan };
@@ -111,7 +110,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     since,
     toldUnlinked: toldRows.map((r) => (r.key ?? "").slice("agent.unlinked:".length)),
     toldSilent: silentRows.map((r) => r.key ?? ""),
-    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: silenceOf(w, rule).min, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin, ...waitFacts({ assigneeKey: w.assigneeKey, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode) }, links, asleep, cut) })),
+    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: silenceOf(w, rule).min, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin, ...(!w.flexible && w.fallbackKey ? { fallbackOnExpiry: true } : {}), ...waitFacts({ assigneeKey: w.assigneeKey, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode) }, links, asleep, cut) })),
     runs,
     handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil, kind: h.kind })),
     approvals: approvals.map((a) => ({ id: a.id, status: a.status, expiresAt: a.expiresAt, postponedUntil: a.postponedUntil })),
@@ -347,7 +346,8 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           if (await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref } }, select: { id: true } })) { skip(); continue; }
           if (await db.workflowRun.findFirst({ where: { workflowId: wf.id, scheduledFor: slot }, select: { id: true } })) { skip(); continue; }
           const h = await createHandoff({ workflow: wf.key, kind: "manual_run", title: `شغّل «${wf.name}» — موعدها ${hhmm(slot)}`.slice(0, 160), run_ref: ref, assignee: queueAssignee(wf.assigneeKey) }, ACTOR, now, { scheduledFor: slot, trigger: "schedule", expiresFrom: now });
-          await holdRequest(h.handoff.id, a.why, nextOf(wf, slot), now);
+          const next = nextOf(wf, slot);
+          await holdRequest(h.handoff.id, a.why, next ? new Date(next.getTime() + wf.graceMin * 60_000) : null, now);
           await audit(ACTOR, "workflow.waiting", { type: "workflow", id: wf.key }, { after: { slot: a.slot, why: a.why, handoff: h.handoff.id } });
           done("wait_slot");
           break;
@@ -368,7 +368,11 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           const run = await db.workflowRun.findUnique({ where: { id: a.runId } });
           const wf = run ? await db.workflow.findFirst({ where: { id: run.workflowId } }) : null;
           if (!run || !wf || run.status !== "queued") { skip(); continue; }
-          await db.handoff.updateMany({ where: { workflowKey: wf.key, runRef: run.ref, status: "open" }, data: { status: "cancelled", doneBy: "auto", doneAt: now, resultNote: `انتخطّت: ${SKIP_REASON[a.why]}` } });
+          // somebody took it a moment ago: it is not a waiting request any more, and it is not ours to close
+          const had = await db.handoff.findFirst({ where: { workflowKey: wf.key, runRef: run.ref, status: { in: ["open", "claimed"] } }, select: { status: true } });
+          if (had?.status === "claimed") { skip(); continue; }
+          const closed = await db.handoff.updateMany({ where: { workflowKey: wf.key, runRef: run.ref, status: "open" }, data: { status: "cancelled", doneBy: "auto", doneAt: now, resultNote: `انتخطّت: ${SKIP_REASON[a.why]}` } });
+          if (had && !closed.count) { skip(); continue; }
           await logRun({ job: wf.key, ref: run.ref, status: "skipped", summary: `انتخطّت: ${SKIP_REASON[a.why]}` }, ACTOR, "worker", now, { site: true, endReason: "skipped_waiting" });
           await audit(ACTOR, "workflow.skipped_waiting", { type: "workflow_run", id: run.id }, { after: { job: wf.key, why: a.why, newer: a.newer } });
           done("skip_waiting");

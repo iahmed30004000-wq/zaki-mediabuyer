@@ -96,6 +96,8 @@ export interface WatchJob extends SlotJob {
   expectedMin?: number | null;
   /** v7 · 3-A: its doer is an agent the site hears from — when he last spoke, and the hours the owner marked as his sleep (none when he marked none) */
   agentWait?: { lastSeenAt: Date | null; hours: AsleepHours | null };
+  /** D130: a task that must start on time and names a fallback doer: its request goes to the fallback when it runs out, so it is never held */
+  fallbackOnExpiry?: boolean;
   /** v7 · 3-A: the connection to the routine that wakes this task is refused (nothing is sent until the owner repairs it) */
   routineCut?: boolean;
 }
@@ -231,7 +233,8 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     const latest = waiting[waiting.length - 1];
     let skipped = 0;
     for (const w of waiting) {
-      sawSilent(job, w.why);
+      // an idle agent the site wakes (the routine) has not spoken since his last run: that is not silence. Only a slot that is past its grace with nobody having answered counts as evidence
+      if (w.late > grace) sawSilent(job, w.why);
       // a long silence of a task that runs every few minutes must not write hundreds of rows in one pass: the oldest few go now, the rest on the next passes (they are still unanswered slots)
       if (w !== latest) {
         if (skipped < SKIP_PER_PASS) out.push({ type: "skip_slot", jobKey: job.key, slot: w.slot.toISOString(), why: w.why });
@@ -301,12 +304,17 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     }
   }
   // the doer is back: a run that still says it waits for him stops saying so
+  const releasing = new Set<string>();
   for (const r of s.runs.filter((x) => x.status === "queued" && waitingSummary(x.summary)).sort((a, b) => a.id.localeCompare(b.id))) {
     const job = byKey.get(r.jobKey);
-    if (job && !whyOf(job, r.scheduledFor ?? r.startedAt)) out.push({ type: "release_hold", runId: r.id });
+    if (job && !whyOf(job, r.scheduledFor ?? r.startedAt)) {
+      releasing.add(r.id);
+      out.push({ type: "release_hold", runId: r.id });
+    }
   }
 
   // ── the requests ──
+  const job0 = (h: WatchHandoff) => byKey.get(h.workflowKey);
   for (const h of [...s.handoffs].sort((a, b) => a.id.localeCompare(b.id))) {
     if (h.status !== "open" && h.status !== "claimed") continue;
     const run = h.runRef ? runAt.get(`${h.workflowKey}\u0000${h.runRef}`) : undefined;
@@ -316,15 +324,22 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     }
     // v7 · 3-A: a run that waits on the owner's decision has two clocks, and both stop: its request neither runs out nor reopens (step 1-B ends it, the owner's answer or its own end)
     if (run?.waitsOnOwner) continue;
+    // a held request with no end whose doer is back gets its usual end (whatever its run says now: the line may have been overwritten)
+    if (h.status === "open" && !h.expiresAt && run && run.status === "queued" && job0(h) && !whyOf(job0(h)!, run.scheduledFor ?? run.startedAt) && !releasing.has(run.id)) {
+      releasing.add(run.id);
+      out.push({ type: "release_hold", runId: run.id });
+    }
     // a request for a doer who was not awake for it never «runs out» while it waits: about to, it is held — to the task's next slot, else until the doer is back
     const job = byKey.get(h.workflowKey);
     const why = job && run && run.status === "queued" && h.status === "open" && !closing.has(run.id) ? whyOf(job, run.scheduledFor ?? run.startedAt) : null;
-    if (job && why && h.expiresAt) {
+    if (job && why && h.expiresAt && !job.fallbackOnExpiry) {
       sawSilent(job, why);
       if (h.expiresAt.getTime() <= t + HOLD_AHEAD_MIN * MIN) {
         const next = run!.scheduledFor ? nextSlotAfter(job, run!.scheduledFor) : null;
-        if (next === null || next.getTime() > h.expiresAt.getTime()) {
-          out.push({ type: "hold_handoff", id: h.id, why, until: next ? next.toISOString() : null });
+        // its end is the next slot's own end (slot + grace): the newer request opens, and closes this one, before this one could run out
+        const until = next ? new Date(next.getTime() + job.graceMin * MIN) : null;
+        if (until === null || until.getTime() > h.expiresAt.getTime()) {
+          out.push({ type: "hold_handoff", id: h.id, why, until: until ? until.toISOString() : null });
           continue;
         }
       }

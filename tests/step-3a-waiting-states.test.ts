@@ -193,7 +193,7 @@ describe("the plan: waiting requests do not pile up, and they do not run out —
 
   it("a waiting request about to run out is HELD to the task's next slot: it does not end as «فاتت»", () => {
     const plan = watchPlan(snap([job()], { runs: [run({ id: "r10", ref: "slot-10", scheduledFor: Z(10, 0) })], handoffs: [handoff("h10", "slot-10", { expiresAt: Z(10, 8) })] }), now);
-    expect(plan.filter((a) => a.type === "hold_handoff")).toEqual([{ type: "hold_handoff", id: "h10", why: "agent", until: Z(11, 0).toISOString() }]);
+    expect(plan.filter((a) => a.type === "hold_handoff")).toEqual([{ type: "hold_handoff", id: "h10", why: "agent", until: Z(11, 15).toISOString() }]);
     expect(kinds(plan)).not.toContain("expire_handoff");
   });
 
@@ -201,6 +201,29 @@ describe("the plan: waiting requests do not pile up, and they do not run out —
     const once = job({ kind: "once", schedule: null, runsAt: Z(10, 0) });
     const plan = watchPlan(snap([once], { runs: [run({ id: "r1", ref: "slot-10", scheduledFor: Z(10, 0) })], handoffs: [handoff("h1", "slot-10", { expiresAt: Z(10, 8) })] }), now);
     expect(plan.filter((a) => a.type === "hold_handoff")).toEqual([{ type: "hold_handoff", id: "h1", why: "agent", until: null }]);
+  });
+
+  it("an idle agent the site wakes (not heard for hours) is NOT announced as silent at the slot that wakes him: only a slot past its grace counts", () => {
+    const idle = job({ agentWait: { lastSeenAt: Z(7, 0), hours: null } });
+    const p = watchPlan(snap([idle]), Z(10, 5));
+    // the 10:00 slot is inside its grace: it is fired for (the routine wakes him), and the older ones wait — but nobody says «ساكت» for the one he is being woken for
+    expect(p.some((a) => a.type === "fire")).toBe(true);
+    expect(kinds(watchPlan(snap([job({ schedule: "0 13 * * *", agentWait: { lastSeenAt: Z(7, 0), hours: null } })]), Z(10, 5)))).not.toContain("agent_silent");
+    // once the slot is past its grace and nobody answered, he is silent
+    expect(kinds(watchPlan(snap([job({ schedule: "0 13 * * *", agentWait: { lastSeenAt: Z(7, 0), hours: null } })]), Z(10, 30)))).toContain("agent_silent");
+  });
+
+  it("a task that must start on time and names a fallback doer is not held: its request goes to the fallback when it runs out (D130)", () => {
+    const j = job({ fallbackOnExpiry: true });
+    const p = watchPlan(snap([j], { runs: [run({ id: "r10", ref: "slot-10", scheduledFor: Z(10, 0) })], handoffs: [handoff("h10", "slot-10", { expiresAt: Z(10, 4) })] }), Z(10, 5));
+    expect(kinds(p)).toContain("expire_handoff");
+    expect(kinds(p)).not.toContain("hold_handoff");
+  });
+
+  it("a request held with no end is given its usual end when its doer is back, whatever its run's line says now", () => {
+    const back = job({ agentWait: { lastSeenAt: Z(10, 3), hours: null }, kind: "once", schedule: null, runsAt: Z(10, 0) });
+    const p = watchPlan(snap([back], { runs: [run({ id: "r1", ref: "slot-10", scheduledFor: Z(10, 0), summary: "بانتظار Claude" })], handoffs: [handoff("h1", "slot-10", { expiresAt: null })] }), Z(10, 5));
+    expect(p.filter((a) => a.type === "release_hold")).toEqual([{ type: "release_hold", runId: "r1" }]);
   });
 
   it("a request whose doer was awake for it still runs out: that is «فاتت»", () => {
@@ -347,6 +370,7 @@ describe("the watchdog with a silent agent", () => {
     // the request of 10:00 would have run out at 10:15 + … : by 10:25 it was held to the next slot (11:00 on the clock, 14:00 in Amman)
     const req = rows("handoff").find((x) => x.status === "open")!;
     expect(req.expiresAt.getTime()).toBeGreaterThanOrEqual(Z(11, 0).getTime());
+    // (the next slot's own end: slot + grace)
     const latest = rows("workflowRun").find((r) => r.status === "queued")!;
     expect(latest.summary).toContain("لحد موعدها الجاي");
 

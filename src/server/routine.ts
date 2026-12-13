@@ -149,6 +149,8 @@ export async function dispatchRoutine(now = new Date(), opts: { handoffId?: stri
       // v7 · 3-A: the address or the key was refused. Not a failure of THIS run: the connection is cut — one alarm, sending pauses, the request keeps its place and waits (it is sent when the owner repairs it)
       await db.routineFire.update({ where, data: { status: "retry", httpStatus: answer.status || null, note: answer.note, nextTryAt: null } });
       const c = { at: now.toISOString(), status: answer.status || null, note: answer.note, fp: connectionPrint(o) };
+      // two dispatches at once (the worker and the owner's press) that both got the refusal: the second finds the cut already written, and raises no second alarm
+      if (cutOf(await getSetting("routine.cut"))?.fp === c.fp) return out;
       await setSetting("routine.cut", c, null);
       const n = cutNotice(c);
       await createNotification({ urgency: n.urgency, audience: "owner", title: n.title, body: n.body, href: n.href, source: "workflow", key: n.key, kind: n.kind });
