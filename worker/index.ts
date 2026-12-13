@@ -33,6 +33,7 @@
  *   cards.morning daily from 09:30 — «اللي صار أمس وبالليل»: yesterday's account figures (the same as the morning report) kept as a card for the media buyer's HOME screen; not on Telegram, not on the results board (v7 · step 6 part 2)
  *   cards.evening daily from 22:15 (after the 22:10 truth run) — «اللي صار اليوم»: today's account figures kept as a card for the media buyer's HOME screen; not on Telegram, not on the results board (v7 · step 6 part 3, D256)
  *   video.pull     at each doer's own clock time (muse · hermes · claude; typed by the owner, empty = none) — the registration of ready videos, once a day per doer (v7 · step 6, D260); waits for «المشهد»'s door 2-و
+ *   team.evening / team.evening.supervisor daily from 22:30 — the team's evening message and the supervisor's note, sent DIRECTLY (owner decision 7); nothing is sent until the replies system opens its per-girl door (v7 · step 6, D257)
  *   cards.production daily at 09:30 — the production card (ready videos per product, who is under the low limit) built by code and put on the results board (v7 · step 6, src/jobs/site-cards.ts)
  *   goals.eval     every hour at :25 — a goal that is behind says so once a day (a notice, or its task is asked for); LEGO · L8
  *   (watchdog)     every minute, no slot row (N-14): the site's one clock — asks for the runs of the jobs it wakes, writes «فاتت» and «انقطعت», src/jobs/watchdog.ts
@@ -76,6 +77,7 @@ import { guardMessages } from "../src/jobs/guards";
 import { buildEveningCard, buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
 import { READY_DOOR_OPEN, registerReady } from "../src/jobs/video-pull";
 import { dueDoers, pullSettingsOf } from "../src/core/video-pull";
+import { sendGirlsEvening, sendSupervisorEvening } from "../src/jobs/team-evening";
 import { productionSettingsOf } from "../src/core/site-cards";
 import { feedTopics } from "../src/jobs/topic-feed";
 import { createNotification } from "../src/server/notify";
@@ -242,6 +244,10 @@ export async function tick(now = new Date()) {
   // the home screen's morning card: built once a day inside the same window, no task needed (a run that fails retries inside the slot)
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12) await runOnce("cards.morning", t.date, async () => ({ ...(await buildMorningCard(now)) }), { retries: JOB_RETRIES["cards.morning"] });
   if ((t.hour === 22 && t.minute >= 15) || t.hour === 23) await runOnce("cards.evening", t.date, async () => ({ ...(await buildEveningCard(now)) }), { retries: JOB_RETRIES["cards.evening"] });
+  if ((t.hour === 22 && t.minute >= 30) || t.hour === 23) {
+    await runOnce("team.evening", t.date, async () => ({ ...(await sendGirlsEvening(now)) }), { retries: JOB_RETRIES["team.evening"] });
+    await runOnce("team.evening.supervisor", t.date, async () => ({ ...(await sendSupervisorEvening(now)) }), { retries: JOB_RETRIES["team.evening.supervisor"] });
+  }
   if (t.minute >= 25) await runOnce("goals.eval", `${t.date}T${t.hour}`, async () => ({ ...(await evaluateGoals(now)) }));
   await runOnce("workspace.sync", five, async () => {
     requireKeys("workspace");

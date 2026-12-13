@@ -475,6 +475,12 @@
         "archived": {
           "type": "boolean",
           "description": "true بيأرشف المهمة (ما بتنحذف)"
+        },
+        "proof": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "إثبات «خلصت»: جملة بسيطة شو انعمل وين (بلا رقم زبون ولا مفتاح) — بيتطلب مع status=done لما المالك يشغّل ربط الوكلاء"
         }
       },
       "required": [

@@ -7,6 +7,7 @@ import { SummaryBook } from "@/components/settings/summary-book";
 import { AgentHas } from "@/components/settings/agent-has";
 import { AgentAsleepHours } from "@/components/settings/agent-asleep-hours";
 import { StuckRulePanel } from "@/components/settings/stuck-rule-panel";
+import { HubAgentsPanel } from "@/components/settings/hub-agents-panel";
 import { TaskWindowStart } from "@/components/settings/task-window-start";
 import { loadEditView } from "@/lib/settings-view";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,7 @@ export default async function AutomationPage() {
       <ProductionCardPanel />
       <VideoPullPanel />
       <StuckRulePanel />
+      <HubAgentsPanel />
     </div>
   );
 }

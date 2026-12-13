@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { Task } from "@prisma/client";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { parseQuickAdd } from "@/core/tasks";
+import { PROOF_MAX, ownedWhere, stampFor } from "@/core/hub-agents";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { placementOf, showsIn } from "@/core/country-scope";
@@ -48,6 +49,7 @@ export const TaskUpdateInput = z
     due_at: when.nullable().optional().describe("null بيشيل الموعد"),
     priority: z.enum(TASK_PRIORITIES).optional(),
     archived: z.boolean().optional().describe("true بيأرشف المهمة (ما بتنحذف)"),
+    proof: text(PROOF_MAX).optional().describe("إثبات «خلصت»: جملة بسيطة شو انعمل وين (بلا رقم زبون ولا مفتاح) — بيتطلب مع status=done لما المالك يشغّل ربط الوكلاء"),
   })
   .strict();
 export type TaskUpdateT = z.infer<typeof TaskUpdateInput>;
@@ -69,6 +71,11 @@ export interface TaskView {
   countries?: string[];
   /** the task is a Workspace card */
   workspace?: boolean;
+  /** v7 · H1 (D261): when an agent said «بلّشت» / «خلصت», who, and its proof (null until then) */
+  startedAt?: string | null;
+  startedBy?: string | null;
+  doneAt?: string | null;
+  proof?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -88,6 +95,10 @@ export const taskView = (t: Task): TaskView => ({
   source: t.source,
   countries: t.countries ?? [],
   ...(t.wsId ? { workspace: true } : {}),
+  startedAt: t.startedAt?.toISOString() ?? null,
+  startedBy: t.startedBy,
+  doneAt: t.doneAt?.toISOString() ?? null,
+  proof: t.proof,
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
 });
@@ -108,13 +119,14 @@ function dueOf(s: string | undefined | null): Date | null | undefined {
   return d;
 }
 
-export async function listTasks(f: { /** T11 · D179: only what belongs under this country (or «عام»); what has none is not listed (the strip counts it) */ country?: string | null; status?: string[]; assignee?: string; /** only these people's tasks (a role that sees its own or its team's) */ assigneeIn?: string[]; board?: string; limit?: number; includeArchived?: boolean; /** finished tasks only when they finished this recently */ doneWithinDays?: number } = {}, now = new Date()): Promise<TaskView[]> {
+export async function listTasks(f: { /** v7 · H1 (D261): only the tasks assigned to this actor key (null = an old token = Claude) — asked in the query, so the limit applies to the agent's own */ ownedBy?: string | null; /** T11 · D179: only what belongs under this country (or «عام»); what has none is not listed (the strip counts it) */ country?: string | null; status?: string[]; assignee?: string; /** only these people's tasks (a role that sees its own or its team's) */ assigneeIn?: string[]; board?: string; limit?: number; includeArchived?: boolean; /** finished tasks only when they finished this recently */ doneWithinDays?: number } = {}, now = new Date()): Promise<TaskView[]> {
   const rows = await db.task.findMany({
     where: {
       ...(f.status?.length ? { status: { in: f.status } } : {}),
       ...(f.assignee ? { assignee: f.assignee } : {}),
       ...(f.assigneeIn ? { assignee: { in: f.assigneeIn } } : {}),
       ...(f.board ? { board: f.board } : {}),
+      ...(f.ownedBy !== undefined ? { AND: [{ OR: ownedWhere(f.ownedBy, "assignee") }] } : {}),
       ...(f.includeArchived ? {} : { archivedAt: null }),
       ...(f.doneWithinDays ? { OR: [{ status: { not: "done" } }, { updatedAt: { gte: new Date(now.getTime() - f.doneWithinDays * 86_400_000) } }] } : {}),
     },
@@ -144,12 +156,23 @@ export async function createTask(i: TaskCreateT, actor: Actor, source: "ui" | "m
   return taskView(row);
 }
 
-/** Moves or edits a task. Returns null when there is no such task. */
-export async function updateTask(i: TaskUpdateT, actor: Actor): Promise<TaskView | null> {
-  const refusal = refuseIfPrivate(i.note);
+/**
+ * Moves or edits a task. Returns null when there is no such task.
+ * `agent`: given only for an agent's token while the hub switch is on (v7 · H1, D261) — then «بلّشت» and «خلصت» are stamped and «خلصت» needs a proof. The site's own screens never pass it.
+ */
+export async function updateTask(i: TaskUpdateT, actor: Actor, agent?: { actorKey: string | null; now?: Date }): Promise<TaskView | null> {
+  const refusal = refuseIfPrivate(i.note, i.proof);
   if (refusal) throw new TaskRefused(refusal);
   const before = await db.task.findUnique({ where: { id: i.id } });
   if (!before) return null;
+  let stamp: ReturnType<typeof stampFor> & { ok: true } = { ok: true, data: {} };
+  if (agent) {
+    const st = stampFor(before, i, agent.actorKey, agent.now ?? new Date());
+    if (!st.ok) throw new TaskRefused(st.message);
+    stamp = st;
+  } else if (i.proof !== undefined) {
+    throw new TaskRefused("الإثبات بيُكتب من مفتاح وكيل بس، ولما المالك يشغّل «كل وكيل بيشوف مهامو بس»");
+  }
   // Workspace W2: a task that is a card moves there first; a move Workspace refuses does not happen here
   if (i.status && before.wsId && i.status !== before.status) await moveCard(before, i.status, actor);
   const row = await db.task.update({
@@ -162,6 +185,7 @@ export async function updateTask(i: TaskUpdateT, actor: Actor): Promise<TaskView
       ...(i.priority ? { priority: i.priority } : {}),
       ...(i.due_at !== undefined ? { dueAt: dueOf(i.due_at) } : {}),
       ...(i.archived === undefined ? {} : { archivedAt: i.archived ? new Date() : null }),
+      ...stamp.data,
     },
   });
   await audit(actor, "task.update", { type: "task", id: row.id }, { before: { status: before.status, assignee: before.assignee, archived: !!before.archivedAt }, after: { status: row.status, assignee: row.assignee, archived: !!row.archivedAt } });
