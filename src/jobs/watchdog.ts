@@ -11,6 +11,7 @@
 import { stoppedForLaptop } from "@/core/stuck-rule";
 import { runDays } from "@/core/week";
 import { WATCH_LOOKBACK_H, countActions, silentKey, watchFloor, watchPlan, type WatchAction, type WatchSnapshot } from "@/core/watch-plan";
+import { HasMap, doersWith, hasSettingOf, isNeed, waitsForLaptop } from "@/core/needs";
 import { AWAKE_WITHIN_MIN, waitLine, type AsleepHours, type WaitWhy } from "@/core/presence";
 import { nextSlotAfter } from "@/core/slot-for";
 import { agoWords } from "@/core/bell";
@@ -61,8 +62,16 @@ async function readSince(now: Date): Promise<Date> {
   return now;
 }
 
-/** v7 · 3-A: the facts that tell whether a task's doer can answer: for an agent the site hears from, his last word and his marked hours; for a task the routine wakes, whether the connection is cut. */
-function waitFacts(w: { assigneeKey: string | null; wake: string }, links: Awaited<ReturnType<typeof loadAgentLinks>>, asleep: Record<string, AsleepHours>, cut: unknown) {
+/**
+ * v7 · 3-A: the facts that tell whether a task's doer can answer: for an agent the site hears from, his last word and his marked hours; for a task the routine wakes, whether the connection is cut.
+ * v7 · 4-A: a task that needs the laptop's browser while its own doer is not the laptop's waits for THE LAPTOP'S DOER (the agent the owner marked as having it; none marked = nobody has it, it waits).
+ */
+function waitFacts(w: { assigneeKey: string | null; wake: string; needs: string | null }, links: Awaited<ReturnType<typeof loadAgentLinks>>, asleep: Record<string, AsleepHours>, cut: unknown, has: HasMap) {
+  if (waitsForLaptop({ needs: isNeed(w.needs) ? w.needs : null, assigneeKey: w.assigneeKey }, has)) {
+    const key = doersWith("laptop_browser", Object.keys(has), has)[0] ?? null;
+    const link = key ? links.get(key) : undefined;
+    return { needsLaptop: true, agentWait: { lastSeenAt: link?.linked ? link.facts.lastSeenAt : null, hours: key ? (asleep[key] ?? null) : null } };
+  }
   const link = w.assigneeKey ? links.get(w.assigneeKey) : undefined;
   const agentWait = link?.linked ? { lastSeenAt: link.facts.lastSeenAt, hours: asleep[link.key] ?? null } : undefined;
   // the routine wakes Claude's tasks the site asks for (wake = site); a refused connection holds exactly those
@@ -90,10 +99,15 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     db.approval.findMany({ where: { status: { in: ["pending", "postponed"] }, expiresAt: { lte: now } }, take: 200 }),
   ]);
   // T4: which agents are connected (one read for all of them), so a job of an agent that never was is not «فاتت» a slot at a time
-  const links = await loadAgentLinks(wfs.filter((w) => w.enabled && !w.finishedAt && !w.mergedInto && !isEngineJob(w) && w.wake !== "site_run" && !w.recipe && w.assigneeKey).map((w) => w.assigneeKey!));
+  // v7 · 3-A: who is awake — his last word (already read with the link), the hours the owner marked as his sleep, and whether the routine's connection is cut: three settings, no query per task
+  const [asleep, cut, hasRaw] = await Promise.all([loadAsleepHours(), getSetting("routine.cut"), getSetting("agents.has")]);
+  const has = hasSettingOf(hasRaw);
+  const watched = wfs.filter((w) => w.enabled && !w.finishedAt && !w.mergedInto && !isEngineJob(w) && w.wake !== "site_run" && !w.recipe && w.assigneeKey);
+  // v7 · 4-A: the laptop's doer is heard from too when some task waits for him (his last word is what the wait reads)
+  const watchedKeys = new Set(watched.map((w) => w.key));
+  const laptopKeys = watched.some((w) => waitsForLaptop({ needs: isNeed(w.needs) ? w.needs : null, assigneeKey: w.assigneeKey }, has)) ? Object.keys(has).filter((k) => has[k]!.includes("laptop_browser")) : [];
+  const links = await loadAgentLinks([...watched.map((w) => w.assigneeKey!), ...laptopKeys]);
   const toldRows = [...links.values()].some((l) => !l.linked) ? await db.notification.findMany({ where: { audience: "owner", key: { startsWith: "agent.unlinked:" } }, select: { key: true } }) : [];
-  // v7 · 3-A: who is awake — his last word (already read with the link), the hours the owner marked as his sleep, and whether the routine's connection is cut: two settings, no query per task
-  const [asleep, cut] = await Promise.all([loadAsleepHours(), getSetting("routine.cut")]);
   const silentRows = [...links.values()].some((l) => l.linked && (!l.facts.lastSeenAt || now.getTime() - l.facts.lastSeenAt.getTime() > AWAKE_WITHIN_MIN * 60_000))
     ? await db.notification.findMany({ where: { audience: "owner", key: { startsWith: "agent.silent:" }, createdAt: { gte: new Date(now.getTime() - 14 * 86_400_000) } }, select: { key: true } })
     : [];
@@ -111,7 +125,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     since,
     toldUnlinked: toldRows.map((r) => (r.key ?? "").slice("agent.unlinked:".length)),
     toldSilent: silentRows.map((r) => r.key ?? ""),
-    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: silenceOf(w, rule).min, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin, ...(!w.flexible && w.fallbackKey ? { fallbackOnExpiry: true } : {}), ...waitFacts({ assigneeKey: w.assigneeKey, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode) }, links, asleep, cut) })),
+    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: silenceOf(w, rule).min, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin, ...(!w.flexible && w.fallbackKey ? { fallbackOnExpiry: true } : {}), ...waitFacts({ assigneeKey: w.assigneeKey, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), needs: watchedKeys.has(w.key) ? w.needs : null }, links, asleep, cut, has) })),
     runs,
     handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil, kind: h.kind })),
     approvals: approvals.map((a) => ({ id: a.id, status: a.status, expiresAt: a.expiresAt, postponedUntil: a.postponedUntil })),
@@ -140,6 +154,7 @@ const SKIP_REASON: Record<WaitWhy, string> = {
   agent: "الوكيل ما كان صاحي ولما رجع كان في موعد أحدث",
   asleep: "الوكيل كان نايم ولما رجع كان في موعد أحدث",
   connection: "الاتصال كان مقطوع ولما رجع كان في موعد أحدث",
+  laptop: "اللابتوب ما كان شغّال ولما رجع كان في موعد أحدث",
 };
 
 /** The slot after `slot` of a task, as the plan reads slots (the task's own schedule, days and end). */

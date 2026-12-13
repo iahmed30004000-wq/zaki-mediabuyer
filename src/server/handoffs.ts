@@ -23,6 +23,9 @@ import { cutLinkFor } from "./reach-guard";
 import { enforceRepeats, loadRuleLikes } from "./run-rules";
 import { isTerminalRun, nodeStatusOnComplete, statusOnComplete } from "@/core/run-state";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
+import { doersWith, hasSettingOf, isNeed, reaches, waitsForLaptop } from "@/core/needs";
+import { WAIT_WORDS } from "@/core/presence";
+import { getSetting } from "./settings";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { loadJob } from "./job-map";
@@ -242,7 +245,13 @@ export async function createHandoff(input: HandoffCreateT, actor: Actor, now = n
   }
   const ref = input.run_ref ?? newRunRef(kind, now, randomBytes(3).toString("hex"));
   const steps = graph.nodes.filter((n) => n.type !== "trigger" && !n.disabled).map((n) => ({ id: n.id, label: n.label }));
-  const assignee = input.assignee ?? queueAssignee(wf.assigneeKey);
+  // v7 · step 4-A: a task that needs the laptop's browser while its own doer is not the laptop's: the request goes to the laptop's doer (if the owner named one), and its run waits «مستنية اللابتوب» — the routine is never woken for it
+  // (the setting is read only for a task that says it needs the laptop; the clock's own request names its doer by the default, and that is the one the laptop's doer replaces)
+  const byDefault = !input.assignee || input.assignee === queueAssignee(wf.assigneeKey);
+  const hasSaved = queued && byDefault && wf.needs === "laptop_browser" ? hasSettingOf(await getSetting("agents.has")) : {};
+  const waitLaptop = queued && byDefault && waitsForLaptop({ needs: isNeed(wf.needs) ? wf.needs : null, assigneeKey: wf.assigneeKey }, hasSaved);
+  const laptopDoer = waitLaptop ? (doersWith("laptop_browser", Object.keys(hasSaved), hasSaved)[0] ?? null) : null;
+  const assignee = laptopDoer ?? input.assignee ?? queueAssignee(wf.assigneeKey);
   // «الأيام»: what the day of this run adds (or puts in place of the steps) travels with the request
   const day = dayBlock(wf.week, opts.scheduledFor ?? now);
   const row = await db.handoff.create({
@@ -271,7 +280,7 @@ export async function createHandoff(input: HandoffCreateT, actor: Actor, now = n
       ...(queued ? { expiresAt: expiryFor({ scheduledFor: opts.expiresFrom ?? opts.scheduledFor, graceMin: !wf.flexible && wf.lateMin ? wf.lateMin : assignee === "muse" ? Math.max(wf.graceMin, MUSE_CLAIM_MIN) : wf.graceMin, now }) } : {}),
     },
   });
-  const waitingOn = `بانتظار ${assigneeLabel(assignee)}`;
+  const waitingOn = waitLaptop ? WAIT_WORDS.laptop : `بانتظار ${assigneeLabel(assignee)}`;
   await logRun(
     {
       job: wf.key,
@@ -358,7 +367,12 @@ export async function claimHandoff(id: string, by: string, actor: Actor, now = n
     throw new HandoffRefused("انتهت مهلة هالتسليم — ما حدا أخدها بوقتها", 409);
   }
   if (!canMove(row.status as HandoffStatus, "claimed") || row.status === "claimed") throw new HandoffRefused(`هالتسليم ${STATUS_AR[row.status as HandoffStatus] ?? row.status} — ما بينفع تاخده`, 409);
-  const wf = await db.workflow.findUnique({ where: { key: row.workflowKey }, select: { maxRunMin: true, graph: true } });
+  const wf = await db.workflow.findUnique({ where: { key: row.workflowKey }, select: { maxRunMin: true, graph: true, needs: true } });
+  // v7 · 4-A: a task that needs the laptop's browser is not taken by an agent that has none (the routine's Claude has tools only): it waits for the laptop's doer
+  // (an older token tied to nobody always acted as Claude)
+  if (!who.owner && isRunKind(row.kind) && wf?.needs === "laptop_browser" && !reaches("laptop_browser", who.actorKey ?? "claude", hasSettingOf(await getSetting("agents.has")))) {
+    throw new HandoffRefused("المهمة بدها متصفح اللابتوب وإنت ما عندك — بتستنى منفّذ اللابتوب", 409);
+  }
   // LEGO · L13: an agent cut from the piece's system does not take it — it is marked and goes down the fallback chain
   if (who.actorKey && row.nodeId && wf) {
     const parsed = GraphSchema.safeParse(wf.graph);
@@ -457,7 +471,9 @@ export async function requestRun(key: string, actor: Actor, now = new Date()): P
   const wf = await loadJob(key);
   if (!wf || wf.archivedAt) throw new HandoffRefused("الورك فلو مش موجود", 404);
   if (!wf.enabled) throw new HandoffRefused("هالورك فلو مطفي — شغّله أول", 409);
-  return createHandoff({ workflow: wf.key, kind: "manual_run", title: `شغّل «${wf.name}» هلق`.slice(0, 160), assignee: queueAssignee(wf.assigneeKey) }, actor, now);
+  // v7 · 4-A: a task that waits for the laptop is not given to its own doer: createHandoff decides (the laptop's doer, and the run says «مستنية اللابتوب»)
+  const laptop = waitsForLaptop({ needs: isNeed(wf.needs) ? wf.needs : null, assigneeKey: wf.assigneeKey }, hasSettingOf(await getSetting("agents.has")));
+  return createHandoff({ workflow: wf.key, kind: "manual_run", title: `شغّل «${wf.name}» هلق`.slice(0, 160), ...(laptop ? {} : { assignee: queueAssignee(wf.assigneeKey) }) }, actor, now);
 }
 
 /** The owner gives it to someone else: back to «open», for that assignee (the old taker's code and lease are void). */

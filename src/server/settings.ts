@@ -57,6 +57,8 @@ export const DEFAULT_SETTINGS = {
   "tasks.window_start": DEFAULT_WINDOW_STARTS as WindowStarts,
   /** v7 · step 2 (D244): how the silence limit follows a task's length: factor × length, between a floor and a ceiling (minutes) */
   "tasks.silence_rule": DEFAULT_SILENCE_RULE as SilenceRule,
+  /** v7 · step 4-A (D247): what each doer has — an agent key → the needs it can meet (laptop_browser · muse_browser · server). Over the built-in ones (src/core/needs.ts); EMPTY until the owner says which agent is the laptop's */
+  "agents.has": {} as Record<string, string[]>,
   /** v7 · step 3-A (D245): the hours the owner marks as an agent's sleep, by agent key («23:00» ← «07:00», Amman clock). EMPTY until he writes them: nobody is «نايم», as before (src/core/presence.ts) */
   "agents.asleep_hours": DEFAULT_ASLEEP as AsleepSetting,
   /** v7 · step 3-B (D246): «a stuck step goes to Claude by itself». OFF, with no cap and no way chosen: it only COUNTS what it would open until the owner types his daily cap AND chooses how far a fix goes (src/core/stuck-rule.ts) */

@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import { fireRoutine, routineFromEnv, type RoutineOptions } from "@/adapters/routine";
 import { keyMs, ammanKey } from "@/core/dates";
 import { createHash } from "node:crypto";
+import { hasSettingOf, isNeed, waitsForLaptop } from "@/core/needs";
 import { cutNotice, cutOf, fireText, isFireUrl, isRefusal, PER_HOUR, readCap, underLimits } from "@/core/routine";
 import { audit, type Actor } from "./audit";
 import { HttpError } from "./auth";
@@ -91,10 +92,16 @@ export async function dispatchRoutine(now = new Date(), opts: { handoffId?: stri
     take: 50,
   });
 
+  const hasSaved = asked.length ? hasSettingOf(await getSetting("agents.has")) : {};
   for (const h of asked) {
     if (!h.runRef || (h.createdBy ?? "").startsWith("agent") || (h.expiresAt && h.expiresAt.getTime() <= now.getTime())) continue;
     const wf = await db.workflow.findUnique({ where: { key: h.workflowKey } });
     if (!wf || !wf.enabled || wf.archivedAt || wf.permission === "black") continue;
+    // v7 · 4-A: a task that needs the laptop's browser is never sent to the routine (it has none): it waits «مستنية اللابتوب» until the laptop's doer pulls it
+    if (waitsForLaptop({ needs: isNeed(wf.needs) ? wf.needs : null, assigneeKey: wf.assigneeKey }, hasSaved)) {
+      if (opts.handoffId) out.note = "المهمة بدها متصفح اللابتوب: ما بتنبعت للروتين، بتستنى منفّذ اللابتوب";
+      continue;
+    }
     // a run is asked of the routine once; «carry on» is a new request about the same run
     const fireKey = h.kind === "manual_run" ? h.runRef : `${h.runRef}#${h.id}`;
     const where = { jobKey_runRef: { jobKey: wf.key, runRef: fireKey } };
