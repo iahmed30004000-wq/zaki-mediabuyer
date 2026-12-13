@@ -143,6 +143,10 @@ export interface DataHealthView {
   /** T4 · D142: the week by channel, and where the orders without an ad id were lost (null in a report written before) */
   byChannel: AttributionHealth["by_channel"] | null;
   losses: AttributionHealth["losses"] | null;
+  /** v7: the orders that came through messaging channels, apart from the ratio (null in a report written before) */
+  messaging: AttributionHealth["messaging"] | null;
+  /** v7: why there may be no CAPI percentage (null in a report written before) */
+  capiState: AttributionHealth["capi_state"] | null;
 }
 
 export async function loadDataHealth(): Promise<DataHealthView | null> {
@@ -161,6 +165,8 @@ export async function loadDataHealth(): Promise<DataHealthView | null> {
     gaps,
     byChannel: h?.by_channel ?? null,
     losses: h?.losses ?? null,
+    messaging: h?.messaging ?? null,
+    capiState: h?.capi_state ?? null,
   };
 }
 

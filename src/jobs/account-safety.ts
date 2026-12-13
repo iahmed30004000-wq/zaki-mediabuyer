@@ -3,10 +3,12 @@
  * Reads what meta.sync and oms.sync stored; never calls Meta itself and never appeals or edits anything by itself.
  */
 import { db } from "@/server/db";
-import { appealDraft, attributionHealth, judgeAccount, shouldAlertRestricted } from "@/core/account-safety";
+import { appealDraft, attributionHealth, capiLine, judgeAccount, messagingLine, shouldAlertRestricted } from "@/core/account-safety";
 import { accountsWithSpend } from "@/server/account-activity";
 import { capiHealth } from "@/core/capi";
-import { diagnoseAttribution } from "@/core/attribution-diagnosis";
+import { diagnoseAttribution, isMessaging } from "@/core/attribution-diagnosis";
+import { resolveCapiSend } from "@/core/capi-switch";
+import { refreshCapiSend } from "@/server/capi-switch";
 import { isEmptyReport } from "@/core/report-empty";
 
 const HOUR = 3_600_000;
@@ -69,6 +71,8 @@ export async function buildAttributionHealth(now = new Date()) {
   const web = new Map<string, number>();
   const byMethod: Record<string, number> = {};
   for (const o of orders) {
+    // the ratio is of landing-page orders: the orders that came through messaging are counted apart (diagnosis.messaging), never as lost
+    if (isMessaging(o.channel)) continue;
     byMethod[o.method] = (byMethod[o.method] ?? 0) + 1;
     if (o.channel === "website" && o.campaignId) web.set(o.campaignId, (web.get(o.campaignId) ?? 0) + 1);
   }
@@ -78,6 +82,7 @@ export async function buildAttributionHealth(now = new Date()) {
     campaigns: [...purchases.entries()].map(([id, p]) => ({ campaign: p.name, metaPurchases: p.n, webOrders: web.get(id) ?? 0 })),
     ordersByMethod: byMethod,
     capiAcceptedPct: capiHealth(counts).acceptedPct,
+    capiState: { sent: counts.sent ?? 0, rejected: counts.rejected ?? 0, pending: counts.pending ?? 0, expired: counts.expired ?? 0, skipped: counts.skipped ?? 0, sending: resolveCapiSend(await refreshCapiSend(), process.env.CAPI_SEND).on },
     capiErrors: errors.filter(Boolean),
     diagnosis: diagnoseAttribution(orders.map((o) => ({ channel: o.channel, method: o.method, adId: o.adId, lpUrl: o.lpUrl }))),
   });
@@ -89,6 +94,6 @@ export async function storeAttributionHealth(now = new Date()) {
   forDate.setUTCHours(0, 0, 0, 0);
   const text = JSON.stringify(h);
   await db.report.upsert({ where: { kind_forDate: { kind: "attribution", forDate } }, create: { kind: "attribution", forDate, text, empty: isEmptyReport("attribution", text) }, update: { text, empty: isEmptyReport("attribution", text) } });
-  if (h.attribution_health === "broken") await db.alert.create({ data: { kind: "attribution", tone: "danger", text: `صحة الإسناد مكسورة: ${h.attributed_pct ?? "—"}% بس من الطلبات واصلة لإعلانها · CAPI ${h.capi_accepted_pct ?? "—"}% مقبول${h.losses?.[0] ? ` · أكتر ضياع (${h.losses[0].count}): ${h.losses[0].say}` : ""}`, href: "/ads/health" } });
+  if (h.attribution_health === "broken") await db.alert.create({ data: { kind: "attribution", tone: "danger", text: [`صحة الإسناد مكسورة: ${h.attributed_pct ?? "—"}% بس من طلبات صفحات الهبوط واصلة لإعلانها`, capiLine(h.capi_accepted_pct, h.capi_state), messagingLine(h.messaging), h.losses?.[0] ? `أكتر ضياع (${h.losses[0].count}): ${h.losses[0].say}` : null].filter(Boolean).join(" · "), href: "/ads/health" } });
   return { health: h.attribution_health, gaps: h.gaps.length };
 }

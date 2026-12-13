@@ -114,7 +114,7 @@ export interface CampaignGapInput {
   webOrders: number;
 }
 
-import type { AttributionDiagnosis } from "./attribution-diagnosis";
+import type { AttributionDiagnosis, MessagingOrders } from "./attribution-diagnosis";
 
 export interface AttributionHealth {
   gaps: { campaign: string; gap_pct: number; likely_cause: string }[];
@@ -122,6 +122,10 @@ export interface AttributionHealth {
   /** share of orders that reached their ad by its id (not by naming or allocation) */
   attributed_pct: number | null;
   capi_accepted_pct: number | null;
+  /** v7: what the site knows about the purchase events of the window, to say WHY there is no percentage (absent in a report written before) */
+  capi_state?: CapiState;
+  /** v7: the orders that came through messaging channels: apart from the ratio (the replies system carries their attribution, not wired yet); absent in a report written before */
+  messaging?: MessagingOrders;
   capi_issues: { error: string; fix: string }[];
   notify: ("replies" | "oms" | "mediabuyer")[];
   /** T4 · D142: the week by channel, and where the orders without an ad id were lost (counts only) — absent in a report written before */
@@ -131,7 +135,36 @@ export interface AttributionHealth {
 
 const TOLERATED_GAP = 20;
 
-export function attributionHealth(i: { campaigns: CampaignGapInput[]; ordersByMethod: Record<string, number>; capiAcceptedPct: number | null; capiErrors: string[]; diagnosis?: AttributionDiagnosis }): AttributionHealth {
+/** What the site knows about the purchase events (the CAPI rows) of the last 7 days, and whether it sends them at all. */
+export interface CapiState {
+  sent: number;
+  rejected: number;
+  pending: number;
+  expired: number;
+  skipped: number;
+  /** is this site sending purchase events to Meta (the owner's switch)? Off = the OMS is the only sender */
+  sending: boolean;
+}
+
+/**
+ * «أحداث الشراء لميتا: N% مقبولة» (the line said «CAPI»: a word the owner does not use), or — when no event was decided in the window — what happened instead, with the reason, never a dash:
+ * «أحداث الشراء لميتا: ما وصل ولا حدث بآخر 7 أيام (الإرسال من الموقع مطفي: الـOMS هو اللي بيرسل)». Pure.
+ */
+export function capiLine(acceptedPct: number | null, s?: CapiState): string {
+  if (acceptedPct !== null) return `أحداث الشراء لميتا: ${acceptedPct}% مقبولة`;
+  if (!s) return "أحداث الشراء لميتا: ما في معلومة عنها بهالتقرير";
+  const total = s.sent + s.rejected + s.pending + s.expired + s.skipped;
+  if (total === 0) return `أحداث الشراء لميتا: ما وصل ولا حدث بآخر 7 أيام (${s.sending ? "الإرسال شغّال بس ما انولد ولا حدث: ما في طلب مؤكد جاهز" : "الإرسال من الموقع مطفي: الـOMS هو اللي بيرسل"})`;
+  const parts = [s.pending ? `${s.pending} بالانتظار` : "", s.expired ? `${s.expired} منتهي` : "", s.skipped ? `${s.skipped} بلا معرّف` : ""].filter(Boolean);
+  return `أحداث الشراء لميتا: ما في حدث انقبل أو انرفض بآخر 7 أيام (${parts.join(" · ")})`;
+}
+
+/** The line about the messaging orders, apart from the ratio. Null when there are none. */
+export function messagingLine(m?: MessagingOrders): string | null {
+  return m && m.total > 0 ? `رسائل — الإسناد عند نظام الردود (مش مربوط لسا): ${m.total} طلب` : null;
+}
+
+export function attributionHealth(i: { campaigns: CampaignGapInput[]; ordersByMethod: Record<string, number>; capiAcceptedPct: number | null; capiErrors: string[]; diagnosis?: AttributionDiagnosis; capiState?: CapiState }): AttributionHealth {
   const gaps = i.campaigns
     .filter((c) => c.webOrders >= 5)
     .map((c) => {
@@ -158,5 +191,5 @@ export function attributionHealth(i: { campaigns: CampaignGapInput[]; ordersByMe
     error,
     fix: /190|token|OAuth/i.test(error) ? "توكن ميتا انتهى أو ناقصه صلاحية — جدّده من الإعدادات" : /7 أيام|too old/i.test(error) ? "الإرسال كل 15 دقيقة لازم يضل شغّال — تأكد إن العامل مش واقف" : /identifier|معرّف/i.test(error) ? "الـ OMS لازم يحفظ fbc و fbp والهاتف مع كل طلب (P0.1)" : "شوف الخطأ بأداة Test Events عند ميتا",
   }));
-  return { gaps, attribution_health: health, attributed_pct, capi_accepted_pct: i.capiAcceptedPct, capi_issues, notify: [...notify], ...(i.diagnosis ? { by_channel: i.diagnosis.byChannel, losses: i.diagnosis.losses } : {}) };
+  return { gaps, attribution_health: health, attributed_pct, capi_accepted_pct: i.capiAcceptedPct, ...(i.capiState ? { capi_state: i.capiState } : {}), capi_issues, notify: [...notify], ...(i.diagnosis ? { by_channel: i.diagnosis.byChannel, losses: i.diagnosis.losses, messaging: i.diagnosis.messaging } : {}) };
 }

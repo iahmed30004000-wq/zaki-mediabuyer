@@ -36,22 +36,21 @@ describe("the week, as the owner's 49.1% looked", () => {
     ...Array.from({ length: 19 }, () => msg()),
   ];
   const d = diagnoseAttribution([...orders, { channel: "website", method: "mcp", adId: null, lpUrl: null }]);
-  it("counts only real orders, and splits them by channel", () => {
-    expect(d).toMatchObject({ total: 100, withAdId: 49, pct: 49 });
+  it("the ratio is of landing-page orders only; the messaging orders are one item of their own (not lost, not «organic»), and the week still shows both channels", () => {
+    expect(d).toMatchObject({ total: 60, withAdId: 28, pct: 46.7, messaging: { total: 40, withAdId: 21 } });
     expect(d.byChannel).toEqual([
       { channel: "website", total: 60, withAdId: 28, pct: 46.7 },
       { channel: "whatsapp", total: 40, withAdId: 21, pct: 52.5 },
     ]);
   });
-  it("puts the 51 lost orders where they were lost, biggest first, each with what has to change", () => {
+  it("puts the 32 lost landing-page orders where they were lost, biggest first, each with what has to change — the messages are not among them", () => {
     expect(d.losses.map((l) => [l.key, l.count, l.place])).toEqual([
       ["oms_not_mapped", 20, "oms"],
-      ["messaging_no_ad", 19, "replies"],
       ["no_params", 8, "pages"],
       ["no_landing", 4, "oms"],
     ]);
     expect(d.losses[0]!.fix).toContain("utm_content");
-    expect(d.losses.reduce((n, l) => n + l.count, 0)).toBe(51);
+    expect(d.losses.reduce((n, l) => n + l.count, 0)).toBe(32);
   });
   it("never carries an address or an id — counts and words only", () => {
     expect(JSON.stringify(d)).not.toMatch(/pages\.zakiai|1202110000/);
