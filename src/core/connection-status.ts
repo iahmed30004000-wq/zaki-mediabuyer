@@ -29,6 +29,7 @@ export const ROW_JOBS: Record<string, readonly string[]> = {
   oms: ["oms.sync"],
   replies: ["replies.sync"],
   workspace: ["workspace.sync"],
+  mashhad: ["video.pull"],
 };
 
 /** What the owner reads for a failure a job stored. Old rows still say «Coolify»: every key is pasted in the site now. */
