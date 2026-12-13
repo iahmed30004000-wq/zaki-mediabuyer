@@ -43,7 +43,7 @@ export interface Place {
   tabs: readonly PlaceTab[];
   /** The place of a role's bar it belongs to (`ROLE_PLACES`). */
   role?: PlaceId;
-  /** Other roots whose pages belong to this place (the dashboard holds `/numbers/…` and `/ads/…`, which keep their addresses). */
+  /** Other roots whose pages belong to this place (`/dashboard` belongs to «النتائج»). */
   also?: readonly string[];
   /** A place that is the ads' AND the operations' («لوحة التحكم»): a role that has any one of these in its bar is given it. Used instead of `role`. */
   roles?: readonly PlaceId[];

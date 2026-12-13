@@ -237,6 +237,12 @@ describe("the old addresses: the table of docs/rebuild-v6/02-screens.md §8 (v6 
     expect(rule("tab", "numbers")?.destination).toBe("/numbers");
     expect(rule("p")?.destination).toBe("/numbers");
     expect(rule("from")?.destination).toBe("/numbers");
+    expect(rule("to")?.destination).toBe("/numbers");
+    // the fold links of D199 (`?open=numbers`, `?open=goals,ads`) open the page that holds that section now
+    const open = (v: string) => list.find((r) => r.source === "/dashboard" && r.has?.[0]?.key === "open" && new RegExp(`^${r.has[0]!.value}$`).test(v))?.destination;
+    expect(open("numbers")).toBe("/numbers");
+    expect(open("goals,ads")).toBe("/ads");
+    expect(open("goals,results")).toBeUndefined();
     expect(list.some((r) => r.source === "/dashboard" && !r.has)).toBe(false);
     expect(pageExists("/dashboard")).toBe(true);
   });

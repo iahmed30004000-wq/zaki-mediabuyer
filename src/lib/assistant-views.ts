@@ -29,7 +29,7 @@ const GLOSS = GLOSSARY as Record<string, Term>;
 const num = (value: number | null | undefined, unit: "$" | "%" | "x" | "" = "") => ({ value: value ?? null, display: fmt(value, unit) });
 
 const qs = (q: RangeQuery) => (q.d === "custom" ? `d=custom&from=${q.from}&to=${q.to}` : `d=${q.d}`);
-export const numbersHref = (q: RangeQuery) => `/?tab=numbers&${qs(q)}`;
+export const numbersHref = (q: RangeQuery) => `/numbers?${qs(q)}`;
 export const adsHref = (q: RangeQuery) => `/ads?${qs(q)}`;
 
 // ───────────────────────────── «الأرقام» ─────────────────────────────

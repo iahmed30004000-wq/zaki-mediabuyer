@@ -53,7 +53,10 @@ export const LEGACY_REDIRECTS = [
   // addresses (`/dashboard?tab=ads`, `?tab=numbers`, a period) open them. `/dashboard` itself stays: the goals, the last results and the tasks' table, under «النتائج». `/`, with a condition first, then the plain one.
   { source: "/dashboard", has: tab("ads"), destination: "/ads", permanent: false },
   { source: "/dashboard", has: tab("numbers"), destination: "/numbers", permanent: false },
+  { source: "/dashboard", has: [{ type: "query", key: "open", value: ".*\\bads\\b.*" }], destination: "/ads", permanent: false },
+  { source: "/dashboard", has: [{ type: "query", key: "open", value: ".*\\bnumbers\\b.*" }], destination: "/numbers", permanent: false },
   { source: "/dashboard", has: [{ type: "query", key: "p" }], destination: "/numbers", permanent: false },
+  { source: "/dashboard", has: [{ type: "query", key: "to" }], destination: "/numbers", permanent: false },
   { source: "/dashboard", has: [{ type: "query", key: "from" }], destination: "/numbers", permanent: false },
   { source: "/", destination: "/office", permanent: false },
   { source: "/settings/rules", destination: "/rules", permanent: false },

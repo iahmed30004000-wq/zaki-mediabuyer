@@ -68,8 +68,8 @@ describe("numbersOutput", () => {
   it("facts are the lines under the answer: label with the scope and the range, the printed value, the raw one, the source link", () => {
     const o = numbersOutput(numbers(), { q, product: { code: "TIN01", name: "قطرة طنين الأذن" }, stats: ["costPerOrder"] });
     expect(o.facts).toEqual([{ label: "تكلفة الطلب الجديد · قطرة طنين الأذن · امبارح (2026-11-14)", value: "5.88$", raw: 5.8764, source: "numbers:d=yesterday" }]);
-    expect(o.sources).toEqual([{ id: "numbers:d=yesterday", label: "الأرقام · امبارح (2026-11-14)", href: "/?tab=numbers&d=yesterday" }]);
-    expect(numbersHref({ d: "custom", from: "2026-11-01", to: "2026-11-07" })).toBe("/?tab=numbers&d=custom&from=2026-11-01&to=2026-11-07");
+    expect(o.sources).toEqual([{ id: "numbers:d=yesterday", label: "الأرقام · امبارح (2026-11-14)", href: "/numbers?d=yesterday" }]);
+    expect(numbersHref({ d: "custom", from: "2026-11-01", to: "2026-11-07" })).toBe("/numbers?d=custom&from=2026-11-01&to=2026-11-07");
   });
 
   it("a key that is not a number of the screen is dropped; repeats are one", () => {
