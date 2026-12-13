@@ -2,6 +2,9 @@
  * The scheduled jobs as the map and the job page read them: each one with its number, badge, schedule in words, branches (numbered,
  * the switched-off struck), and its last result or its next run. Plain data — the pure rules are in src/core/jobs.ts.
  */
+import { canReadRunResult, runTextFor } from "@/core/run-access";
+import type { RoleKey } from "@/core/roles";
+import { viewerRole } from "@/server/redact";
 import { ADVICE_AR, DOMAIN_AR, KIND_AR, branchNumbers, jobCounters, jobStatus, scheduleWords, type JobAdvice, type JobBadge, type JobCounters, type JobDomain, type JobKind } from "@/core/jobs";
 import { waitsOnOwner } from "@/core/owner-wait";
 import { failedForLaptop } from "@/core/laptop-marker";
@@ -67,7 +70,7 @@ export function whoName(key: string | null, names: Readonly<Record<string, strin
 
 const isAdvice = (v: string | null): v is JobAdvice => v === "keep" || v === "merge" || v === "cancel" || v === "lighten" || v === "think";
 
-export function toJobView(c: WorkflowCard, stuck: ReadonlySet<string>, now: Date, names: Readonly<Record<string, string>> = {}): JobView {
+export function toJobView(c: WorkflowCard, stuck: ReadonlySet<string>, now: Date, names: Readonly<Record<string, string>> = {}, role: RoleKey | null = null): JobView {
   const domain: JobDomain = c.domain === "ops" ? "ops" : "ads";
   const kind: JobKind = c.kind === "once" || c.kind === "window" || c.kind === "manual" ? c.kind : "recurring";
   const like = { enabled: c.enabled, kind, schedule: c.schedule, scheduleText: c.scheduleText, runsAt: c.runsAt, endsAt: c.endsAt, finishedAt: c.finishedAt };
@@ -98,7 +101,7 @@ export function toJobView(c: WorkflowCard, stuck: ReadonlySet<string>, now: Date
     recipe: c.recipe,
     version: c.version,
     branches,
-    last: c.lastRun ? { ok: c.lastRun.status === "ok" ? true : c.lastRun.status === "failed" ? false : null, at: c.lastRun.startedAt, summary: c.lastRun.summary } : null,
+    last: c.lastRun ? { ok: c.lastRun.status === "ok" ? true : c.lastRun.status === "failed" ? false : null, at: c.lastRun.startedAt, summary: canReadRunResult(role, c.domain) ? runTextFor(role, c.lastRun.summary) : null } : null,
     next: c.nextRun,
     advice: isAdvice(c.advice) ? { key: c.advice, label: ADVICE_AR[c.advice], text: c.adviceText } : null,
     decision: c.decision,
@@ -117,13 +120,13 @@ export interface JobsData {
 
 /** Every job, numbered ones first in the order of their numbers; the badge counts feed the counters over the map. */
 export async function loadJobs(now = new Date()): Promise<JobsData> {
-  const { cards, demo } = await loadWorkflowCards(now);
+  const [{ cards, demo }, role] = await Promise.all([loadWorkflowCards(now), viewerRole()]);
   const open = demo ? [] : await listHandoffs({ status: ["open", "claimed"], limit: 200 });
   const stuck = new Set(open.map((h) => h.workflowKey));
   const names = await directoryNames().catch(() => ({}) as Record<string, string>);
   const jobs = cards
     .filter((c) => c.source !== "archived")
-    .map((c) => toJobView(c, stuck, now, names))
+    .map((c) => toJobView(c, stuck, now, names, role))
     .sort((a, b) => (a.number ?? 9999) - (b.number ?? 9999) || a.name.localeCompare(b.name));
   return { demo, jobs, counters: jobCounters(jobs.map((j) => j.badge)) };
 }

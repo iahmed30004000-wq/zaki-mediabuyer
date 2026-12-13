@@ -91,6 +91,18 @@ describe("loadRunPage by role", () => {
     expect(d?.approvals).toHaveLength(1);
   });
 
+  it("a VIEWER reads the result of an ads job, but the money inside its text is gone: summary, report, step notes and links' labels (D268)", async () => {
+    const { key, runId } = await seed("ads");
+    await h.db.workflowRun.update({ where: { id: runId }, data: { summary: "خلصنا الفحص. الصرف 100 دولار.", report: "ملخص الأداء\nالربح 120 دولار\nباقي الأمور تمام", nodeStates: { s1: { status: "ok", note: "التكلفة 45", proof: "12 طلب" } }, artifacts: [{ label: "السعر 5 دولار", url: "https://x.test/f" }] } });
+    const d = await loadRunPage(key, runId, "VIEWER", NOW);
+    expect(d?.resultHidden).toBe(false);
+    expect(d?.run.summary).toBe("خلصنا الفحص.");
+    expect(d?.run.report).toContain("باقي الأمور تمام");
+    expect(JSON.stringify(d)).not.toMatch(/120|100 دولار|التكلفة 45|5 دولار/);
+    const owner = await loadRunPage(key, runId, "OWNER", NOW);
+    expect(owner?.run.summary).toContain("100");
+  });
+
   it("OPS_MANAGER opening an ads job: the rope yes, the result and the money no", async () => {
     const { key, runId } = await seed("ads");
     const d = await loadRunPage(key, runId, "OPS_MANAGER", NOW);

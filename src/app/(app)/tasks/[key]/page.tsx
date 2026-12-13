@@ -82,8 +82,9 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
     if (row && row.key !== key) redirect(`/tasks/${encodeURIComponent(row.key)}`);
   }
   const now = new Date();
-  const meForRole = await currentCaller();
-  const [page, me, cards, input, catalog] = await Promise.all([loadJobPage(key, now, meForRole?.role ?? null), Promise.resolve(meForRole), loadWorkflowCards(now), loadTasksInput(now, key), loadPieceCatalog()]);
+  const callerP = currentCaller();
+  // the job page reads a run's free text by the role looking (an unknown caller reads as the least role, never as a job)
+  const [page, me, cards, input, catalog] = await Promise.all([callerP.then((c) => loadJobPage(key, now, c?.role ?? "VIEWER")), callerP, loadWorkflowCards(now), loadTasksInput(now, key), loadPieceCatalog()]);
   if (!page) notFound();
   const card = cards.cards.find((c) => c.key === key);
   if (!card) notFound();

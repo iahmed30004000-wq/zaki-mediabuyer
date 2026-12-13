@@ -2,7 +2,7 @@
  * The server side of the permission filter: what a view model carries to the browser depends on the caller's role. Outside a request (the night round, a test,
  * a job) there is no caller and nothing is stripped — those read the real numbers to decide; only what is built for a screen goes through here.
  */
-import { stripMoney } from "@/core/redact-money";
+import { stripMoney, stripMoneyText } from "@/core/redact-money";
 import { can, type RoleKey } from "@/core/roles";
 import { currentCaller } from "./auth";
 
@@ -26,5 +26,5 @@ export async function forViewer<T>(data: T): Promise<T> {
   }
   // inside a request the money is stripped unless the caller may see it; a job or a test has no request and reads the real numbers
   if (caller && can(caller.role, "money.view")) return data;
-  return stripMoney(data);
+  return stripMoneyText(stripMoney(data));
 }

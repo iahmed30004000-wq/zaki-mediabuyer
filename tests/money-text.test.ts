@@ -2,8 +2,8 @@
  * The Coordinator's decision (13/12): the report text, the summary and the cards of a run are money data — any spend, cost, profit or price figure in them is left out for a role without `money.view`, like the numbers are.
  */
 import { describe, expect, it } from "vitest";
-import { redactMoneyText } from "@/core/redact-money";
-import { cardsFor, runTextFor } from "@/core/run-access";
+import { redactMoneyText, stripMoneyText } from "@/core/redact-money";
+import { cardsFor, nodeStatesFor, runTextFor } from "@/core/run-access";
 import type { ResultCard } from "@/core/result-cards";
 
 describe("redactMoneyText", () => {
@@ -44,5 +44,31 @@ describe("by role", () => {
     expect(v!.facts).toEqual([{ label: "سعر المورد", value: null, source: "موقع" }, { label: "أقل طلبية", value: "500", source: null }]);
     expect(cardsFor("OWNER", [c])[0]).toEqual(c);
     expect(cardsFor(null, [c])[0]).toEqual(c);
+  });
+});
+
+describe("the net is wider than one word", () => {
+  it("costs in the plural, a word with the marks of the voice, a spend said as «إنفاق», and «JD»", () => {
+    expect(redactMoneyText("التكاليف 300")).toBeNull();
+    expect(redactMoneyText("تكلّف 45")).toBeNull();
+    expect(redactMoneyText("إنفاق اليوم 80")).toBeNull();
+    expect(redactMoneyText("السعر 5 JD")).toBeNull();
+    expect(redactMoneyText("المبيعات 12")).toBeNull();
+  });
+  it("a table written one cell per line goes together with its figure; a table row on one line is a sentence", () => {
+    expect(redactMoneyText("النتيجة\nالربح\n340\nانتهى")).toBe("النتيجة\nانتهى");
+    expect(redactMoneyText("| الصرف | 120 |\n| الطلبات | 9 |")).toBe("| الطلبات | 9 |");
+  });
+  it("stripMoneyText walks a view model and cleans only the keys that hold a sentence of a run", () => {
+    const v = { summary: "خلصت. الصرف 5 دولار.", title: "الصرف 5 دولار", steps: [{ note: "الربح 3", status: "ok" }], n: 4 };
+    expect(stripMoneyText(v)).toEqual({ summary: "خلصت.", title: "الصرف 5 دولار", steps: [{ note: "", status: "ok" }], n: 4 });
+  });
+  it("the steps of a run and a card's «تغيّر»: same rule by role", () => {
+    const ns = { a: { status: "failed", error: "السعر 45 غلط", note: "جرّبنا" } };
+    expect(nodeStatesFor("VIEWER", ns)).toEqual({ a: { status: "failed", error: "", note: "جرّبنا" } });
+    expect(nodeStatesFor("OWNER", ns)).toBe(ns);
+    expect(nodeStatesFor(null, ns)).toBe(ns);
+    const [c] = cardsFor("VIEWER", [card({ changed: "السعر تغيّر من 45 لـ 50" })]);
+    expect(c!.changed).toBeNull();
   });
 });

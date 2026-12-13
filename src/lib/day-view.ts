@@ -5,6 +5,8 @@
  * happened, so only what is scheduled shows (the seeded jobs), and the page says it is the demo.
  */
 import { runsBetween } from "@/core/cron";
+import type { RoleKey } from "@/core/roles";
+import { runTextFor } from "@/core/run-access";
 import { ammanKey } from "@/core/dates";
 import {
   approvalItem, countItems, dayBounds, dayState, dayTitle, decisionItem, dueItem, expiryItem, groupItems, handoffItem, runItem, scheduledItems, taskDoneItem, videoItem,
@@ -34,7 +36,7 @@ const CAP = 300;
  * `workday: true` reads the day as the owner lives it — 06:00 to 06:00 on the Amman clock (W-16), so the night round after midnight is part of the evening before — instead of
  * the calendar day (midnight to midnight) the old screens use.
  */
-export async function loadDay(day: string, now = new Date(), opts: { workday?: boolean } = {}): Promise<DayData> {
+export async function loadDay(day: string, now = new Date(), opts: { workday?: boolean; /** the role looking: without `money.view` the money sentences of a run summary are left out (D268); null/absent = no filter */ role?: RoleKey | null } = {}): Promise<DayData> {
   const { from, to } = opts.workday ? workdayOf(day) : dayBounds(day);
   // the working day that `now` belongs to starts on the key of (now − 6 hours): until 06:00 «today» is still yesterday's day
   const state = opts.workday ? dayState(day, new Date(now.getTime() - WORKDAY_START_HOUR * 3_600_000)) : dayState(day, now);
@@ -56,7 +58,7 @@ export async function loadDay(day: string, now = new Date(), opts: { workday?: b
       db.videoBankItem.findMany({ where: { updatedAt: { gte: from, lt: to }, status: { not: "bank" } }, orderBy: { updatedAt: "asc" }, take: CAP }),
       db.handoff.findMany({ where: { status: "done", doneAt: { gte: from, lt: to } }, orderBy: { doneAt: "asc" }, take: CAP }),
     ]);
-    for (const r of runs) done.push(runItem({ name: r.workflow.name, status: r.status, at: iso(r.finishedAt ?? r.startedAt), summary: r.summary, metrics: (r.metrics as Record<string, unknown> | null) ?? null, source: r.source }));
+    for (const r of runs) done.push(runItem({ name: r.workflow.name, status: r.status, at: iso(r.finishedAt ?? r.startedAt), summary: runTextFor(opts.role ?? null, r.summary), metrics: (r.metrics as Record<string, unknown> | null) ?? null, source: r.source }));
     for (const c of changes) done.push(decisionItem({ source: c.source, sentence: c.sentence, at: iso(c.executedAt), spendDeltaDaily: Number(c.spendDeltaDaily), approvedBy: c.approvedBy, writeMode: c.writeMode }));
     for (const a of approvals) {
       const i = approvalItem({ status: a.status, title: a.title, at: iso(a.decidedAt), amount: a.amount === null ? null : Number(a.amount) });

@@ -85,6 +85,17 @@ describe("the live answer", () => {
     expect(calls.length).toBeLessThanOrEqual(5);
   });
 
+  it("a role without money.view gets the live runs with the money gone from the sentence and the steps; the owner and a job get the real ones (D268)", async () => {
+    await fill(1, 5);
+    const run = h.db.workflowRun.rows.find((r: any) => r.status === "running")!;
+    run.nodeStates = { a: { status: "done", at: min(-20).toISOString(), note: "الصرف 80 دولار" }, b: { status: "running", at: min(-10).toISOString(), startedAt: min(-10).toISOString() } };
+    const viewer = await loadLive({ now: NOW, role: "VIEWER" });
+    expect(JSON.stringify(viewer)).not.toContain("80 دولار");
+    const owner = await loadLive({ now: NOW, role: "OWNER" });
+    expect(JSON.stringify(owner)).toContain("80 دولار");
+    expect(JSON.stringify(await loadLive({ now: NOW }))).toContain("80 دولار");
+  });
+
   it("has the shape of the plan: the agents, the runs with their steps, the queue", async () => {
     await fill(2, 5);
     const out = await loadLive({ now: NOW });

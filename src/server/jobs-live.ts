@@ -4,6 +4,8 @@
  * (W-20) — and then `buildLive` (pure) puts the rows together.
  */
 import { buildLive, type LiveOut } from "@/core/jobs-live";
+import { canReadRunResult, nodeStatesFor, runTextFor } from "@/core/run-access";
+import type { RoleKey } from "@/core/roles";
 import { GraphSchema, type WfGraph } from "@/core/workflow";
 import { db } from "./db";
 import { loadAsleepHours } from "./presence";
@@ -12,7 +14,7 @@ const MAX_RUNS = 100;
 /** v7 · 3-A: only what the answer draws — a run row also carries its report (up to 6000 characters), its metrics, artifacts, cards and bag, and a hundred of them went out every few seconds */
 const RUN_COLUMNS = { id: true, workflowId: true, ref: true, status: true, scheduledFor: true, startedAt: true, heartbeatAt: true, finishedAt: true, endReason: true, summary: true, doneBy: true, graphVersion: true, nodeStates: true } as const;
 
-export async function loadLive(opts: { since?: Date | null; now?: Date } = {}): Promise<LiveOut> {
+export async function loadLive(opts: { since?: Date | null; now?: Date; /** the role looking (the route's caller): without `money.view` the money sentences of a summary are left out; null = no filter */ role?: RoleKey | null } = {}): Promise<LiveOut> {
   const now = opts.now ?? new Date();
   const [actors, runs, requests, asleep] = await Promise.all([
     db.actor.findMany({ where: { active: true, kind: "agent" } }),
@@ -39,7 +41,7 @@ export async function loadLive(opts: { since?: Date | null; now?: Date } = {}): 
     asleep,
     actors: actors.map((a) => ({ key: a.key, name: a.name, kind: a.kind, active: a.active, lastSeenAt: a.lastSeenAt })),
     jobs: jobs.map((j) => ({ id: j.id, key: j.key, name: j.name, number: j.number, assigneeKey: j.assigneeKey, version: j.version, graph: GraphSchema.safeParse(j.graph).data ?? empty })),
-    runs: runs.map((r) => ({ id: r.id, workflowId: r.workflowId, ref: r.ref, status: r.status, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, finishedAt: r.finishedAt, endReason: r.endReason, summary: r.summary, doneBy: r.doneBy, graphVersion: r.graphVersion, nodeStates: (r.nodeStates as never) ?? {} })),
+    runs: runs.map((r) => ({ id: r.id, workflowId: r.workflowId, ref: r.ref, status: r.status, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, finishedAt: r.finishedAt, endReason: r.endReason, summary: canReadRunResult(opts.role ?? null, jobById.get(r.workflowId)?.domain ?? "ads") ? runTextFor(opts.role ?? null, r.summary) : null, doneBy: r.doneBy, graphVersion: r.graphVersion, nodeStates: (nodeStatesFor(opts.role ?? null, r.nodeStates as never) as never) ?? {} })),
     versions,
     requests: requests.map((q) => ({ id: q.id, workflowKey: q.workflowKey, assignee: q.assignee, kind: q.kind, createdAt: q.createdAt })),
   });

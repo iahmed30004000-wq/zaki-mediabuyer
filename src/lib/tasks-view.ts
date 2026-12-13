@@ -24,9 +24,10 @@ import { workdayBounds, workdayOf } from "@/core/timeline";
 import type { JobDomain } from "@/core/jobs";
 import { STATE_WORDS, type WordState } from "@/core/state-word";
 import { fromApproval } from "@/core/inbox";
-import { canReadRunResult, canSeeRunApproval, cardsFor, runMetricsFor, runTextFor } from "@/core/run-access";
+import { canReadRunResult, canSeeRunApproval, cardsFor, nodeStatesFor, runMetricsFor, runTextFor } from "@/core/run-access";
 import type { RoleKey } from "@/core/roles";
 import { db } from "@/server/db";
+import { viewerRole } from "@/server/redact";
 import { directoryNames } from "@/server/directory";
 import { loadReports, type ReportRow } from "@/server/reports";
 import { loadAgentLinks } from "@/server/agent-link";
@@ -149,7 +150,7 @@ interface RunRow {
   nodeStates: unknown;
 }
 
-const asRun = (r: RunRow, jobKey: string, assignee: string | null = null): ViewRun => ({
+const asRun = (r: RunRow, jobKey: string, assignee: string | null = null, role: RoleKey | null = null): ViewRun => ({
   id: r.id,
   jobKey,
   status: r.status,
@@ -159,10 +160,10 @@ const asRun = (r: RunRow, jobKey: string, assignee: string | null = null): ViewR
   heartbeatAt: iso(r.heartbeatAt),
   finishedAt: iso(r.finishedAt),
   endReason: r.endReason,
-  summary: r.summary,
+  summary: runTextFor(role, r.summary),
   doneBy: r.doneBy,
   ...(r.costUsd ? { costUsd: Number(r.costUsd) } : {}),
-  nodeStates: (r.nodeStates as NodeStates) ?? {},
+  nodeStates: nodeStatesFor(role, (r.nodeStates as NodeStates) ?? {}),
   assignee,
 });
 
@@ -173,12 +174,12 @@ async function openRequests(): Promise<Map<string, string>> {
 }
 
 export async function runsWhere(where: object, take: number, jobs: { ids: Map<string, string> }): Promise<ViewRun[]> {
-  const [rows, req] = await Promise.all([db.workflowRun.findMany({ where, orderBy: { startedAt: "desc" }, take }), openRequests()]);
+  const [rows, req, role] = await Promise.all([db.workflowRun.findMany({ where, orderBy: { startedAt: "desc" }, take }), openRequests(), viewerRole()]);
   return rows
     .filter((r) => jobs.ids.has(r.workflowId))
     .map((r) => {
       const key = jobs.ids.get(r.workflowId)!;
-      return asRun(r, key, req.get(`${key}:${r.ref}`) ?? null);
+      return asRun(r, key, req.get(`${key}:${r.ref}`) ?? null, role);
     });
 }
 
@@ -451,7 +452,7 @@ export async function loadBoard(opts: { country?: string | null; domain?: "ads" 
     const seeResult = canReadRunResult(opts.role, j.domain);
     const latest = mine[0];
     const h = latest ? heavy.get(latest.id) : undefined;
-    const view = latest && h ? asRun({ ...latest, ...h, costUsd: null }, j.key, req.get(`${j.key}:${h.ref}`) ?? null) : null;
+    const view = latest && h ? asRun({ ...latest, ...h, costUsd: null }, j.key, req.get(`${j.key}:${h.ref}`) ?? null, opts.role) : null;
     if (opts.withTimeline) for (const r of mine) timeline.push({ id: r.id, jobKey: j.key, jobName: j.name, status: r.status, startedAt: r.startedAt.toISOString(), summary: seeResult ? runTextFor(opts.role, r.summary) : null, href: resultLinkFor(opts.role, j.key, r.id) });
     return {
       key: j.key,
@@ -554,7 +555,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
   }));
   // a decision belongs to the inbox: it is drawn here only for a role whose inbox holds its area (the same filter as the inbox itself) AND who may read this job's area — its numbers are the job's numbers
   const approvals = seeResult ? mapped.filter((a) => canSeeRunApproval(role, fromApproval({ ...a, analysis: a.analysis as { text?: string } | null }).domain)) : [];
-  const v = asRun(run, key, req.get(`${key}:${run.ref}`) ?? null);
+  const v = asRun(run, key, req.get(`${key}:${run.ref}`) ?? null, role);
   const states = v.nodeStates;
   const forRun = { ...jobView, graph };
   const state = stateOfRun(v, graph);
@@ -589,7 +590,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
   const artifacts = Array.isArray(run.artifacts) ? (run.artifacts as { label?: string; url?: string; text?: string }[]).filter((a) => a?.label).map((a) => ({ label: String(a.label), ...(a.url ? { url: a.url } : {}), ...(a.text ? { text: a.text } : {}) })) : [];
   return {
     job: { ...jobView, id: job.id, domainLabel: jobView.domain === "ops" ? "فريق وتشغيل" : "إعلانات" },
-    run: { ...v, summary: seeResult ? runTextFor(role, v.summary) : null, ref: run.ref, metrics: seeResult ? runMetricsFor(role, metrics) : null, artifacts: seeResult ? artifacts.map((a) => (a.text ? { ...a, text: runTextFor(role, a.text) ?? "" } : a)) : [], report: seeResult ? runTextFor(role, run.report) : null, graphVersion: run.graphVersion },
+    run: { ...v, summary: seeResult ? runTextFor(role, v.summary) : null, ref: run.ref, metrics: seeResult ? runMetricsFor(role, metrics) : null, artifacts: seeResult ? artifacts.map((a) => ({ ...a, label: runTextFor(role, a.label) ?? "—", ...(a.text ? { text: runTextFor(role, a.text) ?? "" } : {}) })) : [], report: seeResult ? runTextFor(role, run.report) : null, graphVersion: run.graphVersion },
     state,
     word: STATE_WORDS[state].word,
     sentence: sentenceOf(forRun, v, names, now),
@@ -624,7 +625,7 @@ export interface JobRunLine {
 export async function loadJobRuns(job: ViewJob, jobId: string, now = new Date(), limit = 10, role: RoleKey | null = null): Promise<{ runs: JobRunLine[]; live: ViewRun | null; names: Names }> {
   const [rows, names] = await Promise.all([db.workflowRun.findMany({ where: { workflowId: jobId }, orderBy: { startedAt: "desc" }, take: limit }), directoryNames().catch(() => ({}) as Names)]);
   const req = await openRequests();
-  const runs = rows.map((r) => asRun(r, job.key, req.get(`${job.key}:${r.ref}`) ?? null));
+  const runs = rows.map((r) => asRun(r, job.key, req.get(`${job.key}:${r.ref}`) ?? null, role));
   const lines: JobRunLine[] = runs.map((r) => {
     const state = stateOfRun(r, job.graph);
     return { id: r.id, state, steps: stripOf(job, r), word: STATE_WORDS[state].word, startedAt: r.startedAt, duration: durationWords(r.startedAt, r.finishedAt), line: state === "done" ? (runTextFor(role, r.summary)?.split(/\r?\n/)[0]?.slice(0, 90) ?? null) : sentenceOf(job, r, names, now), href: runHref(job.key, r.id), summary: runTextFor(role, r.summary) };

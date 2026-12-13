@@ -3,7 +3,7 @@
  * belong to the area of the job (`ads.view` or `ops.view`), the money numbers to `money.view` — and the decisions that wait on its steps belong to the inbox
  * (`inbox.view`, and only the areas the role's inbox holds). A role of null is a job or a test (it reads the real values), exactly as `viewerRole` says.
  */
-import { isMoneyKey, moneyFact, redactMoneyText } from "./redact-money";
+import { isMoneyKey, moneyFact, redactMoneyText, stripMoneyText } from "./redact-money";
 import type { ResultCard } from "./result-cards";
 import { can, inboxDomainsOf, type RoleKey } from "./roles";
 
@@ -33,6 +33,13 @@ export function cardsFor(role: RoleKey | null, cards: ResultCard[]): ResultCard[
     title: redactMoneyText(c.title) ?? "—",
     warn: redactMoneyText(c.warn),
     details: redactMoneyText(c.details),
+    changed: redactMoneyText(c.changed),
     facts: c.facts.map((f) => (moneyFact(f.label, f.value) ? { ...f, value: null } : f)),
   }));
+}
+
+/** The steps of a run for this role: the note, the proof and the error of a step are free text from the executor — the same rule as the summary. */
+export function nodeStatesFor<T>(role: RoleKey | null, states: T): T {
+  if (!role || can(role, "money.view")) return states;
+  return stripMoneyText(states);
 }
