@@ -75,6 +75,7 @@ import { dispatchDue } from "../src/jobs/notify-dispatch";
 import { guardMessages } from "../src/jobs/guards";
 import { buildEveningCard, buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
 import { sendGirlsEvening, sendSupervisorEvening } from "../src/jobs/team-evening";
+import { runStartWatch } from "../src/jobs/start-watch";
 import { productionSettingsOf } from "../src/core/site-cards";
 import { feedTopics } from "../src/jobs/topic-feed";
 import { createNotification } from "../src/server/notify";
@@ -250,6 +251,8 @@ export async function tick(now = new Date()) {
   });
   // the site's one clock (docs/rebuild-v6/01-model.md §6): every minute, under its own lock, with no row of its own — a failure here never stops the rest of the round
   await runWatchdog(now).catch((e) => console.error("watchdog failed:", e instanceof Error ? e.message : e));
+  // v7 · H2 (D262): the start watchdog — beside the clock, off until the owner switches the hub on AND types N; a failure here never stops the rest of the round
+  await runStartWatch(now).catch((e) => console.error("start watch failed:", e instanceof Error ? e.message : e));
   // A16: what the clock just asked of Claude goes to the routine (once per run; nothing while the owner's switch is off)
   await dispatchRoutine(now).catch((e) => console.error("routine dispatch failed:", e instanceof Error ? e.message : e));
   await dispatchPush(now).catch((e) => console.error("push dispatch failed:", e instanceof Error ? e.message : e));

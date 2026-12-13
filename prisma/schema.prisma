@@ -1358,6 +1358,9 @@ model Task {
   startedBy  String?
   doneAt     DateTime?
   proof      String?
+  /// v7 · H2 (D262): when the start watchdog said «ما بلّشت» / «بلّشت وما خلصت» about this task (once each; never reset)
+  notStartedFlaggedAt DateTime?
+  notDoneFlaggedAt    DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
