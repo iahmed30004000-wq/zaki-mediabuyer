@@ -16,13 +16,13 @@ describe("which slot a run answers (W-16)", () => {
     // 11:02 Amman = 08:02Z; only that run today
     const l = dayLine([hourly], [run("r", "2026-11-22T08:02:00Z")], bounds, at("2026-11-22T09:00:00Z"));
     expect(dotAt(l, "2026-11-22T08:00:00.000Z")).toMatchObject({ state: "done", runId: "r" });
-    expect(dotAt(l, "2026-11-22T07:00:00.000Z")).toMatchObject({ state: "missed", runId: null });
+    expect(dotAt(l, "2026-11-22T07:00:00.000Z")).toMatchObject({ state: "unjudged", runId: null });
   });
 
   it("a run that says its own scheduledFor answers that slot, however late it started", () => {
     const l = dayLine([hourly], [run("r", "2026-11-22T08:40:00Z", "ok", { scheduledFor: "2026-11-22T07:00:00.000Z" })], bounds, at("2026-11-22T09:00:00Z"));
     expect(dotAt(l, "2026-11-22T07:00:00.000Z")).toMatchObject({ state: "done", runId: "r" });
-    expect(dotAt(l, "2026-11-22T08:00:00.000Z")?.state).toBe("missed");
+    expect(dotAt(l, "2026-11-22T08:00:00.000Z")?.state).toBe("unjudged");
   });
 
   it("a scheduledFor with seconds (an agent writes the moment it woke) still answers its slot", () => {
@@ -34,19 +34,19 @@ describe("which slot a run answers (W-16)", () => {
   it("a run later than the job's graceMin answers nothing: it is a manual dot (W-16: not stretched to the nearest slot)", () => {
     const l = dayLine([{ ...hourly, graceMin: 10 }], [run("r", "2026-11-22T08:12:00Z")], bounds, at("2026-11-22T09:00:00Z"));
     expect(l.dots.find((d) => d.runId === "r")).toMatchObject({ state: "manual" });
-    expect(dotAt(l, "2026-11-22T08:00:00.000Z")?.state).toBe("missed");
+    expect(dotAt(l, "2026-11-22T08:00:00.000Z")?.state).toBe("unjudged");
   });
 
   it("a manual run answers no slot even when it started right at one", () => {
     const l = dayLine([hourly], [run("r", "2026-11-22T08:00:00Z", "ok", { trigger: "manual" })], bounds, at("2026-11-22T09:00:00Z"));
-    expect(dotAt(l, "2026-11-22T08:00:00.000Z")?.state).toBe("missed");
+    expect(dotAt(l, "2026-11-22T08:00:00.000Z")?.state).toBe("unjudged");
     expect(l.dots.find((d) => d.runId === "r")?.state).toBe("manual");
   });
 
   it("a slot is «فات» only after the job's own graceMin", () => {
     const j: LineJob = { ...hourly, graceMin: 30 };
     expect(dotAt(dayLine([j], [], bounds, at("2026-11-22T08:20:00Z")), "2026-11-22T08:00:00.000Z")?.state).toBe("coming");
-    expect(dotAt(dayLine([j], [], bounds, at("2026-11-22T08:31:00Z")), "2026-11-22T08:00:00.000Z")?.state).toBe("missed");
+    expect(dotAt(dayLine([j], [], bounds, at("2026-11-22T08:31:00Z")), "2026-11-22T08:00:00.000Z")?.state).toBe("unjudged");
   });
 });
 
@@ -82,7 +82,7 @@ describe("a one-off and a window are on the line (W-14)", () => {
   it("a one-off is a dot at its moment: coming, then done or missed", () => {
     const once: LineJob = { key: "o", name: "مرة", schedule: null, enabled: true, kind: "once", runsAt: "2026-11-22T10:30:00.000Z" };
     expect(dayLine([once], [], bounds, at("2026-11-22T09:00:00Z")).dots).toEqual([expect.objectContaining({ at: "2026-11-22T10:30:00.000Z", state: "coming" })]);
-    expect(dayLine([once], [], bounds, at("2026-11-22T11:00:00Z")).dots[0]!.state).toBe("missed");
+    expect(dayLine([once], [], bounds, at("2026-11-22T11:00:00Z")).dots[0]!.state).toBe("unjudged");
     const ran = dayLine([once], [{ id: "r", jobKey: "o", startedAt: "2026-11-22T10:31:00Z", status: "ok", trigger: "schedule" }], bounds, at("2026-11-22T11:00:00Z"));
     expect(ran.dots[0]).toMatchObject({ state: "done", runId: "r" });
   });

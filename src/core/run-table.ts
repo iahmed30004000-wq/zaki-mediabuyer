@@ -11,11 +11,11 @@ import { stateOfRun, whoIs, runHref, type Names, type ViewJob, type ViewRun } fr
 import { wordOf } from "./state-word";
 import { jobStanding } from "./alert-digest";
 
-export const TABLE_STATES = ["done", "broke", "missed", "run", "wait", "next", "skipped", "off"] as const;
+export const TABLE_STATES = ["done", "broke", "missed", "run", "wait", "next", "skipped", "unjudged", "off"] as const;
 export type TableState = (typeof TABLE_STATES)[number];
 
-export const TABLE_WORD: Record<TableState, string> = { done: "تمت", broke: "تعطّلت", missed: "فاتت", run: "شغّالة", wait: "واقفة بانتظارك", next: "جايّة", skipped: "انتخطت", off: "مطفية" };
-export const TABLE_TONE: Record<TableState, "ok" | "danger" | "warn" | "info" | "neutral"> = { done: "ok", broke: "danger", missed: "warn", run: "info", wait: "warn", next: "neutral", skipped: "neutral", off: "neutral" };
+export const TABLE_WORD: Record<TableState, string> = { done: "تمت", broke: "تعطّلت", missed: "فاتت", run: "شغّالة", wait: "واقفة بانتظارك", next: "جايّة", skipped: "انتخطت", unjudged: "بلا حكم", off: "مطفية" };
+export const TABLE_TONE: Record<TableState, "ok" | "danger" | "warn" | "info" | "neutral"> = { done: "ok", broke: "danger", missed: "warn", run: "info", wait: "warn", next: "neutral", skipped: "neutral", unjudged: "neutral", off: "neutral" };
 /** what «بس المتعطّل» keeps */
 export const PROBLEMS: ReadonlySet<TableState> = new Set<TableState>(["broke", "missed", "wait"]);
 
@@ -169,7 +169,7 @@ export function buildRunTable(input: TableInput): TableRow[] {
   const jobOf = new Map(on.map((j) => [j.key, j]));
   const runs = input.runs.filter((r) => jobOf.has(r.jobKey));
   const runOf = new Map(runs.map((r) => [r.id, r]));
-  const lineJobs: LineJob[] = on.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: true, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null, muted: jobStanding(j) !== "normal" }));
+  const lineJobs: LineJob[] = on.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: true, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null, muted: jobStanding(j) !== "normal", ...(jobStanding(j) !== "normal" ? { mutedWhy: jobStanding(j) as "draft" | "unlinked" } : {}) }));
   const lineRuns: LineRun[] = runs.map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
   const line = dayLine(lineJobs, lineRuns, input.window.bounds, input.now);
 
@@ -181,8 +181,8 @@ export function buildRunTable(input: TableInput): TableRow[] {
       rows.push(rowOfRun(job, run, run.trigger === "manual" ? null : dot.at, input));
       continue;
     }
-    const state: TableState = dot.state === "missed" ? "missed" : "next";
-    rows.push({ ...blank(job, input.names), id: `slot:${job.key}:${dot.at}`, state, word: state === "next" ? `${TABLE_WORD.next} ${clockOf(dot.at)}` : TABLE_WORD.missed, broke: state === "missed" ? missedLine(job.graceMin) : null, planned: dot.at });
+    const state: TableState = dot.state === "missed" ? "missed" : dot.state === "unjudged" ? "unjudged" : "next";
+    rows.push({ ...blank(job, input.names), id: `slot:${job.key}:${dot.at}`, state, word: state === "next" ? `${TABLE_WORD.next} ${clockOf(dot.at)}` : state === "unjudged" ? TABLE_WORD.unjudged : TABLE_WORD.missed, broke: state === "missed" ? missedLine(job.graceMin) : state === "unjudged" ? (dot.reason ?? null) : null, planned: dot.at });
   }
   const when = (r: TableRow) => r.planned ?? r.started ?? "";
   rows.sort((a, b) => when(a).localeCompare(when(b)) || (a.number ?? 9999) - (b.number ?? 9999));

@@ -4,6 +4,8 @@
  * Nothing here reads a database or a clock but the `now` it is given.
  */
 import { waitingText } from "./handoff";
+import { MISSED_DEFAULT_GRACE_MIN } from "./missed-rule";
+import { LATE_WORD, isLateRun } from "./slot-repair";
 import { RUN_STATUSES, TERMINAL_RUN_STATUSES, stepOrder, type NodeState, type NodeStates, type RunStatus } from "./workflow-pure";
 import type { WfGraph, WfNode } from "./workflow";
 
@@ -87,6 +89,8 @@ export interface JobSteps {
   graph: Pick<WfGraph, "nodes" | "edges">;
   /** «Claude الرئيسي» — for «بانتظار …» */
   assigneeName?: string | null;
+  /** v7 · 1-A: the job's grace — a run that began after its slot's grace reads «تمّت · متأخرة» */
+  graceMin?: number;
 }
 
 /** The steps a run walks, in order: no trigger, nothing the owner switched off. */
@@ -151,9 +155,12 @@ export function runSentence(job: JobSteps, run: RunView, now: Date): string {
       return "فاتت: ما وصل أي تسجيل";
     case "skipped":
       return run.endReason === "cancelled" ? "ألغيتها" : run.endReason === "owner_closed" ? "سكّرتها" : run.endReason === "owner_skipped" ? "تخطّيتها" : "انتخطّت";
-    case "ok":
-      if (stepsAreInferred(run)) return "خلصت — Claude سجّل النهاية بس، بلا تفاصيل الخطوات";
-      return trim(run.summary) ? `خلصت — ${trim(run.summary)}` : "خلصت";
+    case "ok": {
+      // v7 · 1-A: a run that came after its slot was «فاتت» repaired the same row: it reads «تمّت · متأخرة», not a second record
+      const lead = isLateRun(run, job.graceMin ?? MISSED_DEFAULT_GRACE_MIN) ? LATE_WORD : "خلصت";
+      if (stepsAreInferred(run)) return `${lead} — Claude سجّل النهاية بس، بلا تفاصيل الخطوات`;
+      return trim(run.summary) ? `${lead} — ${trim(run.summary)}` : lead;
+    }
     default:
       return "";
   }

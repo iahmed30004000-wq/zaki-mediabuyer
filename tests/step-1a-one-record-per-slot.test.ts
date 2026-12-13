@@ -1,0 +1,211 @@
+/**
+ * v7 · STEP 1-A — ONE RECORD PER SLOT, ONE VERDICT (docs/design/BUILD-ORDER.md, step 1-A). Each block is one line of the step's Definition of Done and was written to FAIL before the step
+ * (a late run made a second row and left «فاتت» standing; the day line worked «فاتت» out by itself; a one-time task had no card; the weekly counter did not exist).
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { jobRow } from "./helpers/fake-db";
+
+const h = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import("./helpers/fake-db").makeFakeDb> }));
+vi.mock("@/server/db", async () => {
+  const { makeFakeDb } = await import("./helpers/fake-db");
+  h.db = makeFakeDb();
+  return { db: h.db };
+});
+vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
+vi.mock("@/server/env", () => ({ appOrigin: () => "https://x.test", omsLinked: () => false }));
+vi.mock("@/adapters/telegram", () => ({ sendTelegram: async () => undefined, telegramFromEnv: () => null }));
+
+import { WATCHDOG_SINCE_KEY } from "@/core/health";
+import { runWatchdog, watchPlan, loadSnapshot } from "@/jobs/watchdog";
+import { logRun } from "@/server/workflows";
+import { pickRepair, isLateRun, slotOfLateRun, LATE_WORD, REPAIR_WINDOW_H } from "@/core/slot-repair";
+import { missedWeek } from "@/core/missed-week";
+import { dayLine, UNJUDGED_WHY, type LineJob } from "@/core/timeline";
+import { runSentence } from "@/core/run-state";
+import { actionsFor, buildNow, type ViewJob, type ViewRun } from "@/core/tasks-view";
+import { jobStatus } from "@/core/jobs";
+
+type Rows = Record<string, any>[];
+const rows = (name: "workflow" | "workflowRun" | "handoff" | "notification" | "setting" | "actor"): Rows => (h.db[name] as unknown as { rows: Rows }).rows;
+const Z = (hh: number, mm = 0) => new Date(Date.UTC(2026, 10, 22, hh, mm));
+const OLD = new Date(Date.UTC(2026, 10, 1));
+const SLOT = "2026-11-22T07:00:00.000Z";
+const ACTOR = { type: "agent" as const, id: "claude" };
+
+async function boot() {
+  for (const t of Object.values(h.db)) if (t && typeof t === "object" && "rows" in t) (t as { rows: unknown[] }).rows.length = 0;
+  h.db.lock.held = false;
+  await h.db.setting.create({ data: { key: WATCHDOG_SINCE_KEY, value: { at: OLD.toISOString() } } });
+  await h.db.actor.create({ data: { key: "claude", name: "Claude الرئيسي", lastSeenAt: new Date("2026-11-21T00:00:00Z") } });
+  await h.db.apiToken.create({ data: { name: "claude", tokenHash: "h-claude", prefix: "mb_claude", actorKey: "claude" } });
+  // 10:00 Amman = 07:00Z
+  await h.db.workflow.create({ data: { ...jobRow("daily", ["read", "judge"]), schedule: "0 10 * * *", createdAt: OLD } });
+  await runWatchdog(Z(7, 20)); // the clock writes «فاتت» for the 07:00Z slot
+}
+
+describe("a late run repairs the SAME record of its slot", () => {
+  beforeEach(boot);
+  const missedRow = () => rows("workflowRun")[0]!;
+
+  it("the clock wrote one «فاتت» row and one notice (the starting point)", () => {
+    expect(rows("workflowRun")).toHaveLength(1);
+    expect(missedRow()).toMatchObject({ status: "missed", ref: `slot-${SLOT}` });
+    expect(rows("notification")).toHaveLength(1);
+  });
+
+  it("way 2 — its own reference WITH scheduled_for: one row, «تمّت · متأخرة», the notice withdrawn", async () => {
+    const before = missedRow().id;
+    await logRun({ job: "daily", ref: "mine-1", scheduled_for: SLOT, status: "ok", summary: "خلصت الجولة", started_at: Z(7, 40).toISOString() }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
+    expect(rows("workflowRun")).toHaveLength(1);
+    expect(missedRow()).toMatchObject({ id: before, ref: "mine-1", status: "ok", summary: "خلصت الجولة", endReason: null });
+    expect(missedRow().scheduledFor.toISOString()).toBe(SLOT);
+    expect(isLateRun({ scheduledFor: missedRow().scheduledFor, startedAt: missedRow().startedAt }, 15)).toBe(true);
+    expect(rows("notification")).toHaveLength(0);
+  });
+
+  it("way 3 — its own reference and NO scheduled_for, after the grace: it still answers the slot it owed", async () => {
+    await logRun({ job: "daily", ref: "mine-2", status: "ok", summary: "تمّت" }, ACTOR, "mcp", Z(7, 50), { actorKey: "claude" });
+    expect(rows("workflowRun")).toHaveLength(1);
+    expect(missedRow()).toMatchObject({ ref: "mine-2", status: "ok" });
+    expect(rows("notification")).toHaveLength(0);
+  });
+
+  it("the doer's later words under its own reference land on the same row (no second row, ever)", async () => {
+    await logRun({ job: "daily", ref: "mine-3", scheduled_for: SLOT, status: "running" }, ACTOR, "mcp", Z(7, 41), { actorKey: "claude" });
+    await logRun({ job: "daily", ref: "mine-3", status: "ok", summary: "خلصت" }, ACTOR, "mcp", Z(7, 55), { actorKey: "claude" });
+    expect(rows("workflowRun")).toHaveLength(1);
+    expect(missedRow()).toMatchObject({ ref: "mine-3", status: "ok", summary: "خلصت" });
+  });
+
+  it("a notice the hour's digest already carried is NOT taken back (nothing is un-sent)", async () => {
+    rows("notification")[0]!.sentAt = Z(7, 30);
+    await logRun({ job: "daily", ref: "mine-4", scheduled_for: SLOT, status: "ok" }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
+    expect(rows("workflowRun")).toHaveLength(1);
+    expect(rows("notification")).toHaveLength(1);
+  });
+
+  it("a MANUAL run answers no slot: it is a row of its own and the slot stays «فاتت»", async () => {
+    await logRun({ job: "daily", ref: "manual-1", trigger: "manual", status: "ok" }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
+    expect(rows("workflowRun")).toHaveLength(2);
+    expect(rows("workflowRun").filter((r) => r.status === "missed")).toHaveLength(1);
+  });
+
+  it("the clock's own writes never repair (they are the ones that write «فاتت»)", async () => {
+    await runWatchdog(Z(7, 59));
+    expect(rows("workflowRun")).toHaveLength(1);
+    expect(missedRow().status).toBe("missed");
+  });
+});
+
+describe("a doer's late log closes the request for that slot, whatever reference it uses", () => {
+  beforeEach(boot);
+  it("the request for the slot is closed by task and slot, not by the reference alone", async () => {
+    await h.db.handoff.create({ data: { workflowKey: "daily", runRef: `slot-${SLOT}`, kind: "manual_run", title: "شغّل", assignee: "claude", status: "open", scheduledFor: new Date(SLOT), expiresAt: Z(8, 0) } });
+    await h.db.handoff.create({ data: { workflowKey: "daily", runRef: "slot-other", kind: "manual_run", title: "تانية", assignee: "claude", status: "open", scheduledFor: new Date("2026-11-22T10:00:00.000Z"), expiresAt: Z(12, 0) } });
+    await logRun({ job: "daily", ref: "mine-9", scheduled_for: SLOT, status: "ok" }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
+    const hs = rows("handoff");
+    expect(hs.find((x) => x.title === "شغّل")).toMatchObject({ status: "done", doneBy: "auto" });
+    expect(hs.find((x) => x.title === "تانية")).toMatchObject({ status: "open" });
+  });
+});
+
+describe("pure rules of the repair", () => {
+  const job = { kind: "recurring", schedule: "0 10 * * *", graceMin: 15 };
+  const slot = new Date(SLOT);
+  const missed = [{ id: "m", scheduledFor: slot }];
+  it("names the slot a late run answers (the slot it names, else the nearest to its start, else none)", () => {
+    expect(slotOfLateRun(job, { trigger: "schedule", scheduledFor: new Date("2026-11-22T07:00:40Z"), startedAt: Z(9) })?.toISOString()).toBe(SLOT);
+    expect(slotOfLateRun(job, { trigger: "schedule", startedAt: Z(7, 5) })?.toISOString()).toBe(SLOT);
+    expect(slotOfLateRun(job, { trigger: "schedule", startedAt: Z(7, 50) })).toBeNull();
+    expect(slotOfLateRun(job, { trigger: "manual", startedAt: Z(7, 5) })).toBeNull();
+  });
+  it("picks the row of the slot, the latest missed one when no slot is named, and nothing for a manual run or a run that names another moment", () => {
+    expect(pickRepair(job, { trigger: "schedule", scheduledFor: slot, startedAt: Z(8) }, missed)?.id).toBe("m");
+    expect(pickRepair(job, { trigger: "schedule", startedAt: Z(8) }, missed)?.id).toBe("m");
+    expect(pickRepair(job, { trigger: "manual", startedAt: Z(8) }, missed)).toBeNull();
+    expect(pickRepair(job, { trigger: "schedule", scheduledFor: new Date("2026-11-22T12:00:00Z"), startedAt: Z(8) }, missed)).toBeNull();
+    const later = [...missed, { id: "m2", scheduledFor: new Date("2026-11-21T07:00:00Z") }];
+    expect(pickRepair(job, { trigger: "schedule", startedAt: Z(8) }, later)?.id).toBe("m");
+    expect(pickRepair(job, { trigger: "schedule", startedAt: new Date(slot.getTime() + (REPAIR_WINDOW_H + 1) * 3_600_000) }, missed)).toBeNull();
+  });
+  it("«تمّت · متأخرة» is derived from the times: a run that began after its slot's grace", () => {
+    expect(isLateRun({ scheduledFor: SLOT, startedAt: Z(7, 14) }, 15)).toBe(false);
+    expect(isLateRun({ scheduledFor: SLOT, startedAt: Z(7, 16) }, 15)).toBe(true);
+    expect(isLateRun({ scheduledFor: null, startedAt: Z(9) }, 15)).toBe(false);
+    const view = { graph: { nodes: [{ id: "start", type: "trigger" as const, label: "بداية" }, { id: "a", type: "step" as const, label: "x" }], edges: [{ from: "start", to: "a" }] }, graceMin: 15 };
+    const run = { status: "ok", startedAt: Z(7, 40).toISOString(), scheduledFor: SLOT, summary: "خلصت الجولة", nodeStates: {} };
+    expect(runSentence(view, run as never, Z(8))).toBe(`${LATE_WORD} — خلصت الجولة`);
+    expect(runSentence(view, { ...run, startedAt: Z(7, 2).toISOString() } as never, Z(8))).toBe("خلصت — خلصت الجولة");
+  });
+});
+
+describe("one verdict: the day line never works «فاتت» out for itself", () => {
+  const bounds = { from: new Date("2026-11-22T03:00:00Z"), to: new Date("2026-11-23T03:00:00Z") };
+  const base: LineJob = { key: "a", name: "مهمة", schedule: "0 10 * * *", enabled: true, graceMin: 15, since: "2026-11-01T00:00:00Z" };
+  it("a past slot with no row of the clock reads neutral with its reason; the clock's own row is the only «فاتت»", () => {
+    const soon = dayLine([base], [], bounds, Z(7, 30));
+    expect(soon.dots[0]).toMatchObject({ state: "unjudged", reason: UNJUDGED_WHY.pending });
+    expect(soon.counts.missed).toBe(0);
+    const old = dayLine([base], [], bounds, Z(15));
+    expect(old.dots[0]).toMatchObject({ state: "unjudged", reason: UNJUDGED_WHY.old });
+    const written = dayLine([base], [{ id: "m", jobKey: "a", startedAt: SLOT, status: "missed", trigger: "schedule", scheduledFor: SLOT }], bounds, Z(15));
+    expect(written.dots[0]).toMatchObject({ state: "missed", runId: "m" });
+  });
+  it("a draft's or an unconnected agent's past slot says so (never blank, never «فاتت»)", () => {
+    expect(dayLine([{ ...base, muted: true, mutedWhy: "draft" }], [], bounds, Z(9)).dots[0]).toMatchObject({ state: "unjudged", reason: UNJUDGED_WHY.draft });
+    expect(dayLine([{ ...base, muted: true, mutedWhy: "unlinked" }], [], bounds, Z(9)).dots[0]).toMatchObject({ state: "unjudged", reason: UNJUDGED_WHY.unlinked });
+    // and its coming slots are not drawn: nothing is expected of it
+    expect(dayLine([{ ...base, muted: true, mutedWhy: "draft" }], [], bounds, Z(5)).dots).toEqual([]);
+  });
+  it("a late run is marked on its slot's dot", () => {
+    const l = dayLine([base], [{ id: "r", jobKey: "a", startedAt: Z(7, 40).toISOString(), status: "ok", trigger: "schedule", scheduledFor: SLOT }], bounds, Z(9));
+    expect(l.dots[0]).toMatchObject({ state: "done", late: true });
+  });
+  it("the first tick after a deploy raises no alert for an old slot: nothing before the clock's first look is judged", async () => {
+    await boot();
+    for (const t of Object.values(h.db)) if (t && typeof t === "object" && "rows" in t) (t as { rows: unknown[] }).rows.length = 0;
+    h.db.lock.held = false;
+    await h.db.setting.create({ data: { key: WATCHDOG_SINCE_KEY, value: { at: Z(8, 0).toISOString() } } });
+    await h.db.workflow.create({ data: { ...jobRow("daily", ["read"]), schedule: "0 10 * * *", createdAt: OLD } });
+    await h.db.actor.create({ data: { key: "claude", name: "Claude", lastSeenAt: new Date("2026-11-21T00:00:00Z") } });
+    await h.db.apiToken.create({ data: { name: "claude", tokenHash: "h", prefix: "mb_c", actorKey: "claude" } });
+    const plan = watchPlan(await loadSnapshot(Z(8, 5)), Z(8, 5));
+    expect(plan.filter((a) => a.type === "miss")).toEqual([]);
+  });
+});
+
+describe("a one-time task: ONE card, and a switched-off or closed task never wears «فاتت»", () => {
+  it("the missed card of a one-time task offers «شغّلها هلق» and «سكّرها»", () => {
+    expect(actionsFor("missed", { once: true }).map((a) => [a.key, a.label])).toEqual([["run_now", "شغّلها هلق"], ["close", "سكّرها"]]);
+    expect(actionsFor("missed").map((a) => a.key)).toEqual(["run_now", "dismiss"]);
+  });
+  it("the card says «ما اشتغلت»", () => {
+    const g = { nodes: [{ id: "start", type: "trigger" as const, label: "بداية" }, { id: "a", type: "step" as const, label: "x" }], edges: [{ from: "start", to: "a" }] };
+    const job = { key: "once1", number: 1, name: "مرة وحدة", domain: "ads", kind: "once", schedule: null, scheduleText: null, runsAt: SLOT, endsAt: null, enabled: true, graceMin: 15, assigneeKey: "claude", graph: g } as unknown as ViewJob;
+    const miss = { id: "m", jobKey: "once1", status: "missed", trigger: "schedule", scheduledFor: SLOT, startedAt: SLOT, heartbeatAt: null, finishedAt: SLOT, endReason: "missed", summary: null, doneBy: null, nodeStates: {} } as ViewRun;
+    const d = buildNow({ jobs: [job], runs: [miss], tasks: [], names: {}, now: Z(8, 0) });
+    const card = d.lanes.find((l) => l.key === "missed")!.cards[0]!;
+    expect(card.sentence).toBe("ما اشتغلت: شغّلها هلق أو سكّرها");
+    expect(card.actions.map((a) => a.key)).toEqual(["run_now", "close"]);
+  });
+  it("a switched-off or closed task carries no «فاتت» badge, whatever its last run was", () => {
+    const j = { kind: "recurring", enabled: false, finishedAt: null, endsAt: null };
+    expect(jobStatus(j as never, { status: "missed" }, Z(9)).label).toBe("مطفية");
+    expect(jobStatus({ ...j, enabled: true, finishedAt: "2026-11-22T06:00:00Z" } as never, { status: "missed" }, Z(9)).label).toBe("خلصت");
+    expect(jobStatus({ ...j, enabled: true } as never, { status: "missed" }, Z(9)).label).toBe("فاتت");
+  });
+});
+
+describe("«فاتت هالأسبوع: N · منهم انعملت بعدين: M»", () => {
+  it("counts a slot once, and counts the ones another run answered afterwards (the old behaviour: two rows for one slot)", () => {
+    const r = (jobKey: string, status: string, at: string) => ({ jobKey, status, scheduledFor: at });
+    expect(missedWeek([r("a", "missed", SLOT), r("a", "ok", SLOT), r("b", "missed", SLOT), r("c", "ok", SLOT), r("a", "missed", "2026-11-21T07:00:00Z")])).toEqual({ missed: 3, doneLater: 1 });
+    expect(missedWeek([{ jobKey: "a", status: "missed", scheduledFor: null }])).toEqual({ missed: 0, doneLater: 0 });
+  });
+  it("after the repair of step 1-A the second number stays zero", async () => {
+    await boot();
+    await logRun({ job: "daily", ref: "mine-w", scheduled_for: SLOT, status: "ok" }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
+    const week = missedWeek(rows("workflowRun").map((x) => ({ jobKey: x.workflowId, status: x.status, scheduledFor: x.scheduledFor })));
+    expect(week).toEqual({ missed: 0, doneLater: 0 });
+  });
+});

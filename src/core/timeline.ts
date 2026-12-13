@@ -9,6 +9,8 @@
 import { ammanKey, keyMs } from "./dates";
 import { isMissedSlot, MISSED_DEFAULT_GRACE_MIN, slotWasExpected } from "./missed-rule";
 import { jobSlots, slotOfRun, type SlotJob } from "./slot-for";
+import { isLateRun } from "./slot-repair";
+import { WATCH_LOOKBACK_H } from "./watch-plan";
 
 export const WORKDAY_START_HOUR = 6;
 const HOUR = 3_600_000;
@@ -33,7 +35,16 @@ export function workdayOf(key: string): WorkdayBounds {
   return { key, from, to: new Date(from.getTime() + 24 * HOUR) };
 }
 
-export type DotState = "done" | "failed" | "running" | "missed" | "coming" | "manual";
+/** `unjudged` (v7 · 1-A): a past slot the clock wrote nothing for — older than its look-back, a draft, a task whose agent is not connected. Never «فاتت», never blank: it says why (`DayDot.reason`). */
+export type DotState = "done" | "failed" | "running" | "missed" | "coming" | "manual" | "unjudged";
+
+/** Why a past slot has no verdict of the clock. */
+export const UNJUDGED_WHY = {
+  old: "أقدم من نظر الساعة",
+  draft: "لسا مسوّدة",
+  unlinked: "الوكيل مش مربوط",
+  pending: "الساعة لسا ما حكمت",
+} as const;
 
 export interface LineJob {
   key: string;
@@ -51,6 +62,8 @@ export interface LineJob {
   since?: string | null;
   /** T4: nothing is expected of it — every step is «ناقص» (a draft) or its agent is not connected (src/core/alert-digest.ts): its slots are never «فاتت» */
   muted?: boolean;
+  /** why it is muted — read by the neutral state of its past slots */
+  mutedWhy?: "draft" | "unlinked";
 }
 export interface LineRun {
   id: string;
@@ -68,6 +81,10 @@ export interface DayDot {
   at: string;
   state: DotState;
   runId: string | null;
+  /** v7 · 1-A: only for `unjudged` — why the clock has no word on this slot */
+  reason?: string;
+  /** v7 · 1-A: a run that came after its slot's grace repaired this slot: «تمّت · متأخرة» */
+  late?: true;
 }
 export interface DayLine {
   from: string;
@@ -93,7 +110,7 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
   const inDay = runs.filter((r) => Date.parse(r.startedAt) >= bounds.from.getTime() && Date.parse(r.startedAt) < bounds.to.getTime());
 
   for (const job of jobs) {
-    if (!job.enabled || job.muted) continue;
+    if (!job.enabled) continue;
     const kind = job.kind ?? "recurring";
     if (kind === "manual" || (!job.schedule && kind !== "once")) continue;
     const graceMin = job.graceMin ?? MISSED_DEFAULT_GRACE_MIN;
@@ -117,8 +134,16 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
       const answering = mine.filter((r) => !used.has(r.id) && slotOf(r) === t).sort((a, b) => (RANK[a.status] ?? 3) - (RANK[b.status] ?? 3) || a.startedAt.localeCompare(b.startedAt));
       for (const r of answering) used.add(r.id);
       const hit = answering[0];
-      if (hit) dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: stateOfRun(hit.status), runId: hit.id });
-      else dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: isMissedSlot(t, graceMin, now.getTime()) ? "missed" : "coming", runId: null });
+      if (hit) {
+        dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: stateOfRun(hit.status), runId: hit.id, ...(hit.status === "ok" && isLateRun(hit, graceMin) ? { late: true as const } : {}) });
+      } else if (!isMissedSlot(t, graceMin, now.getTime())) {
+        // nothing is expected of a muted job (a draft, an agent not connected): its coming slots are not drawn
+        if (!job.muted) dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: "coming", runId: null });
+      } else {
+        // ONE VERDICT (v7 · 1-A): the day line never works «فاتت» out for itself — only the clock's own row says so. A past slot with no row reads neutral, with the reason
+        const reason = job.muted ? UNJUDGED_WHY[job.mutedWhy ?? "draft"] : now.getTime() - t > WATCH_LOOKBACK_H * HOUR ? UNJUDGED_WHY.old : UNJUDGED_WHY.pending;
+        dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: "unjudged", runId: null, reason });
+      }
     }
   }
   const names = new Map(jobs.map((j) => [j.key, j.name]));
@@ -128,7 +153,7 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
     dots.push({ jobKey: r.jobKey, name: names.get(r.jobKey) ?? r.jobKey, at: r.startedAt, state, runId: r.id });
   }
   dots.sort((a, b) => a.at.localeCompare(b.at));
-  const counts: Record<DotState, number> = { done: 0, failed: 0, running: 0, missed: 0, coming: 0, manual: 0 };
+  const counts: Record<DotState, number> = { done: 0, failed: 0, running: 0, missed: 0, coming: 0, manual: 0, unjudged: 0 };
   for (const d of dots) counts[d.state]++;
   return { from: bounds.from.toISOString(), to: bounds.to.toISOString(), dots, next: dots.find((d) => d.state === "coming") ?? null, counts };
 }
@@ -152,7 +177,7 @@ export function missedMoments(jobs: readonly LineJob[], runs: readonly LineRun[]
     .map((d) => ({ jobKey: d.jobKey, at: d.at, runId: d.runId }));
 }
 
-export const DOT_AR: Record<DotState, string> = { done: "خلص", failed: "فشل", running: "شغّال", missed: "فات", coming: "جاي", manual: "يدوي" };
+export const DOT_AR: Record<DotState, string> = { done: "خلص", failed: "فشل", running: "شغّال", missed: "فات", coming: "جاي", manual: "يدوي", unjudged: "بلا حكم" };
 
 /** The half hour with the most dots on it — «أزحم وقت». Ties go to the earliest. Null when the day is empty. */
 export function busiestSlot(dots: readonly Pick<DayDot, "at">[], bucketMin = 30): { from: string; count: number } | null {

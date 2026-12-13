@@ -26,7 +26,8 @@ describe("one card a job", () => {
   });
   it("a job with a stopped run and missed moments is one card, not two", () => {
     const jobs = [job("fb-pages", { name: "محتوى صفحات فيسبوك", schedule: "0 * * * *" })];
-    const runs = [run("f", "fb-pages", "failed", { startedAt: at("15:00"), finishedAt: at("15:05") })];
+    // v7 · 1-A: «فاتت» is the clock's own row only — the missed moments here are rows it wrote
+    const runs = [run("f", "fb-pages", "failed", { startedAt: at("15:00"), finishedAt: at("15:05") }), run("m1", "fb-pages", "missed", { scheduledFor: at("13:00"), startedAt: at("13:00"), endReason: "missed" }), run("m2", "fb-pages", "missed", { scheduledFor: at("14:00"), startedAt: at("14:00"), endReason: "missed" })];
     const d = buildNow({ jobs, runs, tasks: [], names, now: NOW });
     const cards = d.lanes.filter((l) => l.key === "stuck" || l.key === "missed").flatMap((l) => l.cards).filter((c) => c.jobKey === "fb-pages");
     expect(cards).toHaveLength(1);

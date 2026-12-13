@@ -140,6 +140,8 @@ export async function closeRun(key: string, runId: string, actor: Actor, now = n
   });
   if (!moved.count) throw new HandoffRefused("حدا غيّر التشغيل قبلك — حدّث الصفحة", 409);
   await closeOpenRequests(wf.key, run.ref, actor, now);
+  // v7 · 1-A: a one-time task that was closed by hand has no next moment to wait for: it is closed once, with the run (the card's «سكّرها»)
+  if (wf.kind === "once") await db.workflow.updateMany({ where: { id: wf.id, finishedAt: null }, data: { finishedAt: now } });
   // a decision this run was waiting for has nothing left to ask
   await db.approval.updateMany({ where: { workflowKey: wf.key, runRef: run.ref, status: { in: ["pending", "postponed"] } }, data: { status: "cancelled", decidedBy: actor.id ?? null, decidedAt: now, decisionNote: "المالك سكّر التشغيل" } });
   await audit(actor, "run.close", { type: "workflow_run", id: run.id }, { before: { status: run.status }, after: { job: wf.key, status: "skipped", endReason: "owner_closed" } });

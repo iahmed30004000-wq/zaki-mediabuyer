@@ -109,8 +109,10 @@ describe("the digest", () => {
 describe("the day line (the screens)", () => {
   const lj = (muted?: boolean): LineJob => ({ key: "a", name: "مهمة", schedule: "0 10 * * *", enabled: true, graceMin: 15, since: "2026-11-01T00:00:00Z", ...(muted ? { muted } : {}) });
   const bounds = { from: new Date("2026-11-22T03:00:00Z"), to: new Date("2026-11-23T03:00:00Z") };
-  it("a normal job's slot with no run is «فات»; a draft's or an unconnected agent's is not on the line at all", () => {
-    expect(dayLine([lj()], [], bounds, now).counts.missed).toBe(1);
-    expect(dayLine([lj(true)], [], bounds, now).dots).toEqual([]);
+  it("ONE VERDICT (v7 · 1-A): a slot with no row of the clock is never «فات» by itself — it reads neutral and says why; a draft's or an unconnected agent's says so too, never blank", () => {
+    expect(dayLine([lj()], [], bounds, now).counts).toMatchObject({ missed: 0, unjudged: 1 });
+    expect(dayLine([lj()], [], bounds, now).dots[0]).toMatchObject({ state: "unjudged", reason: "الساعة لسا ما حكمت" });
+    expect(dayLine([{ ...lj(true), mutedWhy: "draft" }], [], bounds, now).dots).toEqual([expect.objectContaining({ state: "unjudged", reason: "لسا مسوّدة" })]);
+    expect(dayLine([{ ...lj(true), mutedWhy: "unlinked" }], [], bounds, now).dots).toEqual([expect.objectContaining({ state: "unjudged", reason: "الوكيل مش مربوط" })]);
   });
 });
