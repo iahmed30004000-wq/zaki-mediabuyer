@@ -7,10 +7,12 @@ const SECONDARY = /^\/tasks\/(day|all|results|team)(\/|$)/;
 export default async function TasksLayout({ children }: { children: React.ReactNode }) {
   const path = (await headers()).get("x-pathname") ?? "";
   if (!SECONDARY.test(path)) return <>{children}</>;
+  // `/tasks/results` is the place «النتائج» (step 7, D266); the other three are tabs of «المهام»
+  const place = /^\/tasks\/results(\/|$)/.test(path) ? "results" : "tasks";
   return (
     <>
       <div data-tour="views">
-        <PlaceTabs place="tasks" />
+        <PlaceTabs place={place} />
       </div>
       {children}
     </>

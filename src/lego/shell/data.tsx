@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { placeOf, placesFor, type Place } from "@/lib/nav";
+import { morePlacesFor, placeOf, placesFor, type Place } from "@/lib/nav";
 
 /** What the layout tells the shell about the person (read on the server, plain values): the role's places, the number waiting, the capabilities, whether the settings and the sign-out are theirs. */
 export interface ShellData {
@@ -33,10 +33,10 @@ export function useShellData(): ShellData {
   return v;
 }
 
-/** The places this role's bar has, in the bar's order, and whether the settings are open to it. */
-export function useMyPlaces(): { places: readonly Place[]; settings: boolean } {
+/** The places of every day this role's bar has (in the bar's order), the places of «المزيد» it is given (المهام · القواعد), and whether the settings are open to it. */
+export function useMyPlaces(): { places: readonly Place[]; more: readonly Place[]; settings: boolean } {
   const { places, settings } = useShellData();
-  return { places: placesFor(places), settings };
+  return { places: placesFor(places), more: morePlacesFor(places), settings };
 }
 
 /** Does this person's role hold the capability? (No role known = the demo owner: yes.) */

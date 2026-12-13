@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PAGE_GUIDE, guideOf } from "@/lib/guide";
 import { ROLE_PLACES } from "@/core/roles";
-import { ADS_TABS, INBOX_TABS, NUMBERS_TABS, PLACES, SETTINGS, placeOf, placesFor, tabOf } from "@/lib/nav";
+import { ADS_TABS, ALL_PLACES, INBOX_TABS, MORE_PLACES, NUMBERS_TABS, PLACES, SETTINGS, morePlacesFor, placeOf, placesFor, tabOf } from "@/lib/nav";
 import { tabIsActive } from "@/components/ui/tabs";
 
 type Redirect = { source: string; destination: string; permanent: boolean; has?: { type: string; key: string; value: string }[] };
@@ -35,30 +35,32 @@ function target(list: Redirect[], from: string): string | null {
   return null;
 }
 
-describe("the map (LEGO PARITY · P2): المكتب · المهام · القواعد · لوحة التحكم and the settings, the only map", () => {
-  it("has four places in the order of the bar (the «＋» is in the middle of it), and the settings apart", () => {
-    expect(PLACES.map((p) => p.label)).toEqual(["المكتب", "المهام", "القواعد", "لوحة التحكم"]);
-    expect(PLACES.map((p) => p.key)).toEqual(["office", "tasks", "rules", "dashboard"]);
-    expect(PLACES.map((p) => p.href)).toEqual(["/office", "/tasks", "/rules", "/dashboard"]);
+describe("the map (v7 · step 7, D266): الرئيسية · النتائج · الإعلانات · الأرقام for every day, المهام · القواعد · الإعدادات under «المزيد», the only map", () => {
+  it("has four places in the order of the bar (the «＋» is in the middle of it), two more under «المزيد», and the settings apart", () => {
+    expect(PLACES.map((p) => p.label)).toEqual(["الرئيسية", "النتائج", "الإعلانات", "الأرقام"]);
+    expect(PLACES.map((p) => p.key)).toEqual(["office", "results", "ads", "numbers"]);
+    expect(PLACES.map((p) => p.href)).toEqual(["/office", "/tasks/results", "/ads", "/numbers"]);
+    expect(MORE_PLACES.map((p) => p.key)).toEqual(["tasks", "rules"]);
+    expect(MORE_PLACES.map((p) => p.href)).toEqual(["/tasks", "/rules"]);
     expect(SETTINGS.href).toBe("/settings");
   });
 
   it("gives each place its own key and address, a question and a guide", () => {
-    expect(new Set(PLACES.map((p) => p.key)).size).toBe(4);
-    expect(new Set(PLACES.map((p) => p.href)).size).toBe(4);
-    for (const p of PLACES) {
+    expect(new Set(ALL_PLACES.map((p) => p.key)).size).toBe(6);
+    expect(new Set(ALL_PLACES.map((p) => p.href)).size).toBe(6);
+    for (const p of ALL_PLACES) {
       expect(p.question.length).toBeGreaterThan(5);
       expect(PAGE_GUIDE[p.key].what.length).toBeGreaterThan(10);
       expect(PAGE_GUIDE[p.key].next.length).toBeGreaterThan(10);
     }
-    // the decisions list and the settings have a guide too; the places of v5 and v6 («الرئيسية» · «الأرقام» · «الإعلانات») do not any more
+    // the decisions list and the settings have a guide too; the dashboard of v6 is not a place any more (its numbers and ads are places of their own)
     expect(PAGE_GUIDE.inbox.what.length).toBeGreaterThan(10);
     expect(PAGE_GUIDE.settings.what.length).toBeGreaterThan(10);
-    expect(Object.keys(PAGE_GUIDE).sort()).toEqual(["dashboard", "inbox", "office", "rules", "settings", "tasks"]);
+    expect(Object.keys(PAGE_GUIDE).sort()).toEqual(["ads", "inbox", "numbers", "office", "results", "rules", "settings", "tasks"]);
   });
 
   it("every place has at most four tabs and its first tab IS the place", () => {
-    for (const p of PLACES) {
+    for (const p of ALL_PLACES) {
       expect(p.tabs.length).toBeLessThanOrEqual(4);
       if (p.tabs.length) expect(p.tabs[0]!.href).toBe(p.href);
     }
@@ -68,14 +70,16 @@ describe("the map (LEGO PARITY · P2): المكتب · المهام · القو�
   });
 
   it("the tabs are the ones of the plan, and every place and tab is a page that exists (no «قريباً» screens)", () => {
-    const labels = (k: string) => PLACES.find((p) => p.key === k)!.tabs.map((t) => t.label);
-    expect(labels("tasks")).toEqual(["هلق", "جدول اليوم", "كل المهام", "النتائج"]);
-    expect(labels("dashboard")).toEqual(["الأرقام", "الإعلانات"]);
+    const labels = (k: string) => ALL_PLACES.find((p) => p.key === k)!.tabs.map((t) => t.label);
+    expect(labels("tasks")).toEqual(["هلق", "جدول اليوم", "كل المهام"]);
+    expect(labels("results")).toEqual(["النتائج", "الأهداف والتشغيل"]);
+    expect(labels("ads")).toEqual(["الحملات", "الفيديوهات", "الاختبارات"]);
+    expect(labels("numbers")).toEqual(["الخلاصة", "المنتجات", "التأكيد والشحن", "المخزون"]);
     expect(labels("office")).toEqual([]);
     expect(labels("rules")).toEqual([]);
     expect(NUMBERS_TABS.map((t) => t.label)).toEqual(["الخلاصة", "المنتجات", "التأكيد والشحن", "المخزون"]);
     expect(ADS_TABS.map((t) => t.label)).toEqual(["الحملات", "الفيديوهات", "الاختبارات"]);
-    for (const p of PLACES) {
+    for (const p of ALL_PLACES) {
       expect(pageExists(p.href), p.href).toBe(true);
       for (const t of p.tabs) expect(pageExists(t.href.split("?")[0]!), t.href).toBe(true);
     }
@@ -84,8 +88,8 @@ describe("the map (LEGO PARITY · P2): المكتب · المهام · القو�
     for (const a of ["/settings", "/ads/health", "/ads/scale", "/tasks/new", "/tasks/team", "/tasks/:key", "/tasks/:key/edit", "/tasks/:key/runs/:id", "/tasks/results/:id", "/numbers/products/:code", "/numbers/products", "/numbers/ops", "/numbers/stock", "/ads/videos", "/ads/tests"]) expect(pageExists(a), a).toBe(true);
   });
 
-  it("the old roots are redirects, not pages: «/», «/numbers», «/ads» and «/settings/rules» are gone as screens", () => {
-    for (const a of ["/", "/numbers", "/ads", "/settings/rules"]) expect(pageExists(a === "/" ? "" : a), a).toBe(false);
+  it("the old roots are redirects, not pages: «/» and «/settings/rules» are gone as screens (`/numbers` and `/ads` are pages of their own again, step 7)", () => {
+    for (const a of ["/", "/settings/rules"]) expect(pageExists(a === "/" ? "" : a), a).toBe(false);
   });
 
   it("the screens of v5 are gone: no page is left under the old addresses", () => {
@@ -96,14 +100,17 @@ describe("the map (LEGO PARITY · P2): المكتب · المهام · القو�
     expect(placeOf("/").key).toBe("office");
     expect(placeOf("/office").key).toBe("office");
     expect(placeOf("/rules").key).toBe("rules");
-    expect(placeOf("/dashboard").key).toBe("dashboard");
-    // the deeper pages of the numbers and of the ads keep their addresses and belong to the dashboard
-    expect(placeOf("/ads").key).toBe("dashboard");
-    expect(placeOf("/ads/health").key).toBe("dashboard");
+    expect(placeOf("/dashboard").key).toBe("results");
+    expect(placeOf("/tasks/results").key).toBe("results");
+    expect(placeOf("/tasks/results/run%3Ax").key).toBe("results");
+    // the deeper pages of the numbers and of the ads keep their addresses and belong to their own places
+    expect(placeOf("/ads").key).toBe("ads");
+    expect(placeOf("/ads/health").key).toBe("ads");
     expect(placeOf("/tasks/day").key).toBe("tasks");
     expect(placeOf("/tasks/night/runs/r1").key).toBe("tasks");
-    expect(placeOf("/numbers/products/TRF01").key).toBe("dashboard");
-    expect(placeOf("/numbers/stock").key).toBe("dashboard");
+    expect(placeOf("/numbers").key).toBe("numbers");
+    expect(placeOf("/numbers/products/TRF01").key).toBe("numbers");
+    expect(placeOf("/numbers/stock").key).toBe("numbers");
     expect(placeOf("/inbox/later")).toMatchObject({ key: "inbox", title: "بانتظارك" });
     expect(placeOf("/settings/team").key).toBe("settings");
     expect(placeOf("/adsense").key).toBe("office");
@@ -115,28 +122,36 @@ describe("the map (LEGO PARITY · P2): المكتب · المهام · القو�
   it("finds the tab of a path (the longest matching address), or none for a place without tabs", () => {
     expect(tabOf("/tasks")?.href).toBe("/tasks");
     expect(tabOf("/tasks/results/run%3Ax")?.href).toBe("/tasks/results");
+    expect(tabOf("/tasks/results")?.label).toBe("النتائج");
     expect(tabOf("/tasks/night")?.href).toBe("/tasks");
     expect(tabOf("/tasks/team")?.href).toBe("/tasks");
     expect(tabOf("/dashboard")?.href).toBe("/dashboard");
-    expect(tabOf("/numbers/products/TRF01")?.href).toBe("/dashboard");
-    expect(tabOf("/numbers/ops")?.href).toBe("/dashboard");
-    expect(tabOf("/ads/videos")?.href).toBe("/dashboard?tab=ads");
-    expect(tabOf("/ads/health")?.href).toBe("/dashboard?tab=ads");
+    expect(tabOf("/numbers")?.href).toBe("/numbers");
+    expect(tabOf("/numbers/products/TRF01")?.href).toBe("/numbers/products");
+    expect(tabOf("/numbers/ops")?.href).toBe("/numbers/ops");
+    expect(tabOf("/ads/videos")?.href).toBe("/ads/videos");
+    expect(tabOf("/ads/health")?.href).toBe("/ads");
     expect(tabOf("/office")).toBeNull();
     expect(tabOf("/rules")).toBeNull();
     expect(tabOf("/")).toBeNull();
     expect(tabOf("/settings")).toBeNull();
   });
 
-  it("the places of a role's bar: «المكتب» is the home place, «لوحة التحكم» is the ads' and the operations' together (a role that has either is given it), «القواعد» is for the owner and the manager", () => {
-    expect(placesFor(ROLE_PLACES.OWNER).map((p) => p.key)).toEqual(["office", "tasks", "rules", "dashboard"]);
-    expect(placesFor(ROLE_PLACES.MANAGER).map((p) => p.key)).toEqual(["office", "tasks", "rules", "dashboard"]);
-    expect(placesFor(ROLE_PLACES.ADS_MANAGER).map((p) => p.key)).toEqual(["office", "tasks", "dashboard"]);
-    expect(placesFor(ROLE_PLACES.OPS_MANAGER).map((p) => p.key)).toEqual(["office", "tasks", "dashboard"]);
-    expect(placesFor(ROLE_PLACES.TEAM_LEAD).map((p) => p.key)).toEqual(["tasks", "dashboard"]);
-    expect(placesFor(ROLE_PLACES.MEMBER).map((p) => p.key)).toEqual(["tasks"]);
-    expect(placesFor(ROLE_PLACES.ANALYST).map((p) => p.key)).toEqual(["office", "tasks", "dashboard"]);
-    expect(placesFor(ROLE_PLACES.VIEWER).map((p) => p.key)).toEqual(["dashboard"]);
+  it("the places of a role's bar: «الرئيسية» is the home place, «النتائج» and «المهام» are the work place's, «الأرقام» is the ads' and the operations' together (a role that has either is given it), «القواعد» is for the owner and the manager", () => {
+    const bar = (r: keyof typeof ROLE_PLACES) => placesFor(ROLE_PLACES[r]).map((p) => p.key);
+    const more = (r: keyof typeof ROLE_PLACES) => morePlacesFor(ROLE_PLACES[r]).map((p) => p.key);
+    expect(bar("OWNER")).toEqual(["office", "results", "ads", "numbers"]);
+    expect(more("OWNER")).toEqual(["tasks", "rules"]);
+    expect(bar("MANAGER")).toEqual(["office", "results", "ads", "numbers"]);
+    expect(bar("ADS_MANAGER")).toEqual(["office", "results", "ads", "numbers"]);
+    expect(bar("OPS_MANAGER")).toEqual(["office", "results", "numbers"]);
+    expect(bar("TEAM_LEAD")).toEqual(["results", "numbers"]);
+    expect(more("TEAM_LEAD")).toEqual(["tasks"]);
+    expect(bar("MEMBER")).toEqual(["results"]);
+    expect(more("MEMBER")).toEqual(["tasks"]);
+    expect(bar("ANALYST")).toEqual(["office", "results", "ads", "numbers"]);
+    expect(bar("VIEWER")).toEqual(["ads", "numbers"]);
+    expect(more("VIEWER")).toEqual([]);
   });
 
   it("a tab is active on its own address only when it is the first of its place; the others also on their children; a ?view tab needs its query", () => {
@@ -166,7 +181,7 @@ describe("the old addresses: the table of docs/rebuild-v6/02-screens.md §8 (v6 
       ["/ops/stock", "/numbers/stock"],
       ["/products", "/numbers/products"],
       ["/products/TRF01", "/numbers/products/TRF01"],
-      ["/ads/campaigns", "/dashboard?tab=ads"],
+      ["/ads/campaigns", "/ads"],
       ["/p/pg-1a2b3c", "/tasks/team"],
     ];
     for (const [from, to] of table) expect(target(list, from), from).toBe(to);
@@ -178,7 +193,7 @@ describe("the old addresses: the table of docs/rebuild-v6/02-screens.md §8 (v6 
     expect(target(list, "/work/reports?domain=ops&day=2026-11-20")).toBe("/tasks/results?domain=ops&day=2026-11-20");
     expect(target(list, "/work/tasks?board=leak")).toBe("/tasks/team?board=leak");
     expect(target(list, "/products?d=yesterday")).toBe("/numbers/products?d=yesterday");
-    expect(target(list, "/ads/campaigns?open=123")).toBe("/dashboard?tab=ads&open=123");
+    expect(target(list, "/ads/campaigns?open=123")).toBe("/ads?open=123");
   });
 
   it("the longer address comes before the shorter one that would swallow it (`/draw` before the job)", async () => {
@@ -207,20 +222,30 @@ describe("the old addresses: the table of docs/rebuild-v6/02-screens.md §8 (v6 
     for (const a of ["/tasks", "/tasks/day", "/tasks/all", "/tasks/results", "/tasks/results/:id", "/tasks/team", "/tasks/:key", "/tasks/:key/runs/:id", "/tasks/:key/edit"]) expect(pageExists(a), a).toBe(true);
   });
 
-  it("«/ads» is the ads tab of the dashboard (LEGO PARITY · P2): no rule sends it to a product page; the old tabs of the dashboard still lead somewhere, and the plain one comes last", async () => {
+  it("«/ads» is a page of its own again (step 7): only the old tabs of the v4 ads screen redirect, each with its condition, and no plain rule swallows the page", async () => {
     const list = await redirects();
     expect(list.some((r) => r.source === "/ads" && r.has?.some((h) => h.key === "product"))).toBe(false);
-    expect(list.filter((r) => r.source === "/ads").map((r) => r.destination).sort()).toEqual(["/ads/health", "/ads/scale", "/ads/tests", "/dashboard?tab=ads"]);
-    expect(list.filter((r) => r.source === "/ads").at(-1)?.has).toBeUndefined();
+    expect(list.filter((r) => r.source === "/ads").map((r) => r.destination).sort()).toEqual(["/ads/health", "/ads/scale", "/ads/tests"]);
+    expect(list.filter((r) => r.source === "/ads").every((r) => r.has)).toBe(true);
+    expect(list.some((r) => r.source === "/numbers")).toBe(false);
   });
 
-  it("the new roots (D114): «/» → «/office», «/numbers» → «/dashboard?tab=numbers», «/ads» → «/dashboard?tab=ads», «/settings/rules» → «/rules»; the query is carried over", async () => {
+  it("the old dashboard's numbers and ads open their new pages: `/dashboard?tab=ads` → «/ads», `?tab=numbers` or a period → «/numbers»; the plain dashboard stays a page (under «النتائج»)", async () => {
+    const list = await redirects();
+    const rule = (key: string, value?: string) => list.find((r) => r.source === "/dashboard" && r.has?.[0]?.key === key && (value === undefined || r.has[0]!.value === value));
+    expect(rule("tab", "ads")?.destination).toBe("/ads");
+    expect(rule("tab", "numbers")?.destination).toBe("/numbers");
+    expect(rule("p")?.destination).toBe("/numbers");
+    expect(rule("from")?.destination).toBe("/numbers");
+    expect(list.some((r) => r.source === "/dashboard" && !r.has)).toBe(false);
+    expect(pageExists("/dashboard")).toBe(true);
+  });
+
+  it("the roots (D114, step 7): «/» → «/office» and «/settings/rules» → «/rules»; «/numbers» and «/ads» are pages; the query is carried over", async () => {
     const list = await redirects();
     expect(target(list, "/")).toBe("/office");
-    expect(target(list, "/numbers")).toBe("/dashboard?tab=numbers");
-    expect(target(list, "/numbers?p=30&market=JO")).toBe("/dashboard?tab=numbers&p=30&market=JO");
-    expect(target(list, "/ads")).toBe("/dashboard?tab=ads");
-    expect(target(list, "/ads?product=TIN01")).toBe("/dashboard?tab=ads&product=TIN01");
+    expect(target(list, "/numbers")).toBeNull();
+    expect(target(list, "/ads")).toBeNull();
     expect(target(list, "/settings/rules")).toBe("/rules");
     // the old tabs of the dashboard keep their own rule (it has a condition, so it comes before the plain one)
     expect(list.find((r) => r.source === "/" && r.has?.[0]?.value === "numbers")?.destination).toBe("/numbers/products");
@@ -274,7 +299,7 @@ describe("the old addresses: the table of docs/rebuild-v6/02-screens.md §8 (v6 
 describe("the guide of a page", () => {
   it("a key that is no place says the office's guide, and the places keep theirs", () => {
     expect(guideOf("pg-1a2b3c")).toBe(PAGE_GUIDE.office);
-    expect(guideOf("dashboard")).toBe(PAGE_GUIDE.dashboard);
+    for (const k of ["results", "ads", "numbers"] as const) expect(guideOf(k)).toBe(PAGE_GUIDE[k]);
     expect(guideOf("rules")).toBe(PAGE_GUIDE.rules);
     expect(guideOf("tasks")).toBe(PAGE_GUIDE.tasks);
   });

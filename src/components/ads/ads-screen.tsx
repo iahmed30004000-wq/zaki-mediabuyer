@@ -66,7 +66,7 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
     market,
   };
 
-  const here = tab === "tests" ? "/ads/tests" : "/dashboard?tab=ads";
+  const here = tab === "tests" ? "/ads/tests" : "/ads";
   if (searchParams.unplaced === "1") {
     // T11 · D188: each campaign with what the site suggests for it; the owner confirms (nothing is written before)
     const [items, options] = await Promise.all([suggestForCampaigns(noMarket.map((r) => r.id)), countryChoices()]);

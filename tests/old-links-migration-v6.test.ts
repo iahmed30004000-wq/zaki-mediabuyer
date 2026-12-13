@@ -110,9 +110,10 @@ describe("it moves each old address to where its screen went", () => {
     const url = new URL("../next.config.mjs", import.meta.url).href;
     const mod = await import(/* @vite-ignore */ url);
     const list = (await mod.default.redirects()) as { source: string; destination: string; has?: unknown }[];
-    // `/ads/campaigns` is the one whose destination moved after this migration was written (LEGO PARITY · P2, D114: «/ads» became the ads tab of «لوحة التحكم»): the migration still writes «/ads», which redirects there
+    // `/ads/campaigns` is the one whose destination moved after this migration was written (D114 made «/ads» the ads tab of the dashboard; step 7, D266, made it a page of its own): the migration writes «/ads», which is the page
     expect(migrate("Alert", "/ads/campaigns")).toBe("/ads");
-    expect(list.find((x) => x.source === "/ads" && !x.has)?.destination).toBe("/dashboard?tab=ads");
+    expect(list.find((x) => x.source === "/ads/campaigns")?.destination).toBe("/ads");
+    expect(list.some((x) => x.source === "/ads" && !x.has)).toBe(false);
     for (const r of list.filter((x) => /^\/(work|ops|products)(\/|$)/.test(x.source) && !x.has)) {
       const from = r.source.replace(/:(\w+)/g, "x$1");
       const want = r.destination.replace(/:(\w+)/g, "x$1");

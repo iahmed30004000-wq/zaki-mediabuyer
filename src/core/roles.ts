@@ -115,7 +115,7 @@ export const isRoleKey = (v: unknown): v is RoleKey => typeof v === "string" && 
  * address answers «هالصفحة مش من صلاحياتك».
  */
 /**
- * `home` is «المكتب» (/office); `work` is «المهام»; `rules` is «القواعد» (/rules, the owner's and the manager's, like the settings it came from); «لوحة التحكم» (/dashboard) is the one a role that has `ads` or `ops` is given.
+ * `home` is «الرئيسية» (/office); `work` is «النتائج» and «المهام»; `rules` is «القواعد» (/rules, the owner's and the manager's, like the settings it came from); the numbers (`/numbers`) and the ads (`/ads`) are the places a role that has `ops` or `ads` is given.
  */
 export type PlaceId = "home" | "inbox" | "work" | "ads" | "ops" | "rules";
 export const ROLE_PLACES: Record<RoleKey, readonly PlaceId[]> = {
@@ -139,7 +139,7 @@ export const ROLE_START: Record<RoleKey, string> = {
   TEAM_LEAD: "/numbers/ops",
   MEMBER: "/tasks/team",
   ANALYST: "/office",
-  VIEWER: "/dashboard",
+  VIEWER: "/numbers",
 };
 
 /**

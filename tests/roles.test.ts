@@ -72,7 +72,7 @@ describe("where each role lands and what it sees (§3)", () => {
     expect(ROLE_START.TEAM_LEAD).toBe("/numbers/ops");
     expect(ROLE_START.MEMBER).toBe("/tasks/team");
     expect(ROLE_START.OWNER).toBe("/office");
-    expect(ROLE_START.VIEWER).toBe("/dashboard");
+    expect(ROLE_START.VIEWER).toBe("/numbers");
     expect(COLS.filter((r) => !hasHome(r))).toEqual(["TEAM_LEAD", "MEMBER", "VIEWER"]);
     for (const r of COLS) expect(canOpenPath(r, ROLE_START[r]), r).toBe(true);
   });

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { ADVANCED_PAGES, SETTINGS_PAGES, isGeneralSettings, settingsGroups } from "@/lib/settings-nav";
 import { PAGE_GUIDE } from "@/lib/guide";
-import { PLACES } from "@/lib/nav";
+import { ALL_PLACES, PLACES } from "@/lib/nav";
 
 describe("the settings that are «عام»", () => {
   it("connections, team, notifications (the topics), countries and stores are general; the rest are not", () => {
@@ -23,16 +23,16 @@ describe("the settings that are «عام»", () => {
     expect(ADVANCED_PAGES.map((p) => p.href)).toContain("/settings/advanced/places");
   });
 
-  it("still four places and the settings: general is a label, not a place or a tab", () => {
+  it("still four places for every day (and two under «المزيد») and the settings: general is a label, not a place or a tab", () => {
     expect(PLACES).toHaveLength(4);
-    expect(PLACES.flatMap((p) => p.tabs.map((t) => t.label))).not.toContain("عام");
+    expect(ALL_PLACES.flatMap((p) => p.tabs.map((t) => t.label))).not.toContain("عام");
   });
 });
 
 describe("the guide card of every changed screen", () => {
   it("every place and the decisions list tell about the header's country; the ones with a «بدها تحديد بلد» strip tell about it", () => {
-    for (const key of ["office", "inbox", "tasks", "rules", "dashboard", "settings"] as const) expect(PAGE_GUIDE[key].tour.map((s) => s.target)).toContain("country");
-    for (const key of ["office", "inbox", "tasks", "rules", "dashboard"] as const) expect(PAGE_GUIDE[key].tour.map((s) => s.target)).toContain("unplaced");
+    for (const key of ["office", "inbox", "tasks", "rules", "results", "ads", "numbers", "settings"] as const) expect(PAGE_GUIDE[key].tour.map((s) => s.target)).toContain("country");
+    for (const key of ["office", "inbox", "tasks", "rules", "results", "ads", "numbers"] as const) expect(PAGE_GUIDE[key].tour.map((s) => s.target)).toContain("unplaced");
   });
 
   it("the settings guide says what is «عام» and every card still has its three parts, in plain words", () => {
