@@ -56,7 +56,7 @@ describe("slotAction (pure)", () => {
     expect(slotAction({ status: "failed", attempt: 3, startedAt: at(2) }, now, 2).retry).toBe(false);
   });
   it("the jobs that cost a day are the ones with retries", () => {
-    expect(JOB_RETRIES).toEqual({ "db.backup": 2, "report.morning": 2, "plan.week": 2, "report.weekly": 2, "cards.morning": 2, "cards.evening": 2, "cards.production": 2, "team.evening": 2, "team.evening.supervisor": 2, "video.pull": 2 });
+    expect(JOB_RETRIES).toEqual({ "db.backup": 2, "report.morning": 2, "plan.week": 2, "report.weekly": 2, "cards.morning": 2, "cards.evening": 2, "cards.production": 2, "messages.night": 2, "team.evening": 2, "team.evening.supervisor": 2, "video.pull": 2 });
   });
 });
 

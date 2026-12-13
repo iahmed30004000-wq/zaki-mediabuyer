@@ -29,7 +29,7 @@
  *   workflow.timeouts every 5 min — a workflow step «running» past its own timeout goes to the handoff queue (once each)
  *   rules.release  every 5 min — a piece held by a rule's time window goes when the window opens (LEGO · L15)
  *   triggers.poll  every 5 min — jobs that start «لما …»: a task that ended, a number that crossed a limit (LEGO · L14)
- *   guards.messages every 2 h at :30 (even hours) — the silent messages guard (v7 · step 5): inside the owner's working hours only, one notice when a number crosses his limit and one when it is back; no model call (src/jobs/guards.ts). The girls' pull guard was cancelled on 13 Dec (D253)
+ *   messages.night 23:50 — «حملات الرسائل بالليل»: one line per message campaign (page · spend · orders · cost per order), saved as a report and sent nowhere (v7 · step 5 change 2, src/jobs/messages-night.ts)
  *   cards.morning daily from 09:30 — «اللي صار أمس وبالليل»: yesterday's account figures (the same as the morning report) kept as a card for the media buyer's HOME screen; not on Telegram, not on the results board (v7 · step 6 part 2)
  *   cards.evening daily from 22:15 (after the 22:10 truth run) — «اللي صار اليوم»: today's account figures kept as a card for the media buyer's HOME screen; not on Telegram, not on the results board (v7 · step 6 part 3, D256)
  *   video.pull     at each doer's own clock time (muse · hermes · claude; typed by the owner, empty = none) — the registration of ready videos, once a day per doer (v7 · step 6, D260); waits for «المشهد»'s door 2-و
@@ -63,7 +63,7 @@ import { checkAccounts, storeAttributionHealth } from "../src/jobs/account-safet
 import { runNight } from "../src/jobs/night-round";
 import { getRules } from "../src/server/rules";
 import { nightDue } from "../src/core/rulebook";
-import { ammanClock } from "../src/core/dates";
+import { ammanClock, ammanKey } from "../src/core/dates";
 import { storePeriodReport } from "../src/jobs/weekly-report";
 import { storePlan } from "../src/agents/planner";
 import { dailyBackup } from "../src/ops/backup";
@@ -74,7 +74,7 @@ import { storeAnalysis } from "../src/agents/analyst";
 import { weeklyCreativeRequests } from "../src/agents/strategist";
 import { readAlerts, queueAlerts } from "../src/jobs/alerts";
 import { dispatchDue } from "../src/jobs/notify-dispatch";
-import { guardMessages } from "../src/jobs/guards";
+import { messagesNight } from "../src/jobs/messages-night";
 import { buildEveningCard, buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
 import { READY_DOOR_OPEN, registerReady } from "../src/jobs/video-pull";
 import { refreshBankSnapshot } from "../src/server/bank-table";
@@ -237,8 +237,13 @@ export async function tick(now = new Date()) {
   await runOnce("workflow.timeouts", five, () => sweepTimeouts(now));
   await runOnce("rules.release", five, async () => ({ released: await releaseHeldRuns(now) }));
   await runOnce("triggers.poll", five, async () => ({ taskEnded: await pollTaskEnded(now), numbers: await pollNumbers(now), files: await pollFiles(now) }));
-  // v7 · step 5: the silent guards. A slot outside the working hours (or with no limit typed) is a skip with its reason, so the run log says why nothing was said.
-  if (t.hour % 2 === 0 && t.minute >= 30) await runOnce("guards.messages", `${t.date}T${t.hour}`, async () => ({ ...(await guardMessages(now)) }));
+  // v7 · step 5 change 2: the night line of the message campaigns — once a day from 23:50 Amman, no hourly check
+  // the slot is the day's own; if the worker missed 23:50–23:59 the same report is made for the day that ended in the first half hour after midnight
+  if (t.hour === 23 && t.minute >= 50) await runOnce("messages.night", t.date, async () => ({ ...(await messagesNight(now)) }), { retries: JOB_RETRIES["messages.night"] });
+  else if (t.hour === 0 && t.minute < 30) {
+    const ended = ammanKey(new Date(now.getTime() - 3_600_000));
+    await runOnce("messages.night", ended, async () => ({ ...(await messagesNight(now, undefined, ended)) }), { retries: JOB_RETRIES["messages.night"] });
+  }
   // v7 · step 6: the production card, 09:30 Amman (a task named for it in the settings; without one the run says so)
   // the day's slot is taken only once a task is named for it: naming it at 10:00 still gives today's card
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && productionSettingsOf(await getSetting("cards.production")).taskKey) await runOnce("cards.production", t.date, async () => ({ ...(await postProductionCard(now)) }), { retries: JOB_RETRIES["cards.production"] });
