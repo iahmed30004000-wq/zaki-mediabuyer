@@ -19,7 +19,7 @@ they are step 0 and step 9-C below.
 A note that comes after this file goes to the build session of its step, through the coordinator. Where such a note
 changes a step that is marked ready on the owner's word only (G2), a gate or a written rule, the session writes it into its
 pull request as G5 asks (the old sentence, the new one, whose word it is and its date) before it builds on it.
-**Owner decisions of 13 Dec, 16:26 and 16:47, on the 22 tasks: see «Owner decisions of 13 Dec on the 22 tasks» at the end of this file.** Where one differs from a step below, that section wins (steps 5, 6, 15 and the tasks track); the step text is not rewritten, so read both.
+**Owner decisions of 13 Dec, 16:26, 16:47 and 16:57, on the 22 tasks: see «Owner decisions of 13 Dec on the 22 tasks» at the end of this file.** Where one differs from a step below, that section wins (steps 5, 6, 15 and the tasks track); the step text is not rewritten, so read both.
 Nothing in this file is built. This file plans; it changes no code and no written rule.
 
 **Not in this file.** The orders for the other systems (the order system, «المشهد», the production server, the agents, Drive) are in
@@ -281,7 +281,7 @@ text says that its digital source works for «منتجات رقمية».
 **Rule changes:** none (note §7 item 11, decided).
 **Stop (S7), the designer's readings.** (1) "Before any build" holds the build for what can be applied at once: the copy,
 the pure duplicates, the new times, the closed tasks and the merged texts written. What then waits inside this step does
-not hold step 1-A: a merge whose staying task has not run yet (up to a week for the funnel's Friday step and for the cards
+not hold step 1-A: a merge whose staying task has not run yet (up to 9 days for the funnel's ranking day and for the cards
 that run twice a week), the check the day after, the owner's word (the one source of the bank-count summary), the look
 into the two families, and step 4 (the names of the summaries). If he means all of step 0, the first build session waits
 up to a week. (2) As a source of the funnel, the digital hunt takes its turn among the funnel's sources: it no longer runs
@@ -661,7 +661,7 @@ guards that need no new door and report (S4). **Stop (S2):** the limits.
 
 ## Step 6: cards in code
 
-> **Changed on 13 Dec, 16:26 and 16:47 (decisions 7, 11, 12, 14 and 15 at the end of this file):** the team's evening message goes out DIRECTLY at 22:30 with no owner approval; the morning and end-of-day cards live on the media buyer's HOME screen and are sent nowhere; the pull of ready videos is three registrations a day, at the end of each doer's window. The Definition of Done below is read through that section.
+> **Changed on 13 Dec, 16:26, 16:47 and 16:57 (decisions 7, 11, 12, 14 and 15 at the end of this file):** the team's evening message goes out DIRECTLY at 22:30 with no owner approval; the morning and end-of-day cards live on the media buyer's HOME screen and are sent nowhere; the pull of ready videos is three registrations a day, at the end of each doer's window. The Definition of Done below is read through that section.
 
 Tasks track (§9, row 3): the morning card, the end-of-day card, the production card with the bank count, the team's evening message,
 the pull of ready videos, and the courier list.
@@ -1591,7 +1591,7 @@ Each of these needs a step of its own or the coordinator's word to leave it out.
 
 ---
 
-## Owner decisions of 13 Dec on the 22 tasks (16:26 and 16:47)
+## Owner decisions of 13 Dec on the 22 tasks (16:26, 16:47 and 16:57)
 
 Written here from the owner's own message, relayed by the coordinator. Docs only: nothing is built by this section, and **nothing in it touches a money guard**. Each task is built as written below when its step comes. Where a decision differs from a step above, this section wins.
 
@@ -1613,7 +1613,7 @@ Written here from the owner's own message, relayed by the coordinator. Docs only
 | 14 | Ready-video pull | Not every 15 minutes. Each doer's work is registered at the end of their window in the production plan (Muse window end → record what Muse did; Hermes window end → record; Claude window end → record) = 3 times a day. A ready video pulled from Mashhad is registered in the sheet; every piece gets its own number: clip, hook, voice, scenario, final video: production-system videos AND the boys' videos. |
 | 15 | Production card and bank count | Boys' videos: **move (not copy)** into the product's bank folder, named by bank number, a new row in BOTH the Syria and Jordan sheets, added to Mashhad tagged «الشباب»; tested ones marked «تم». Production-system videos: every piece pulled into Mashhad tagged «نظام الإنتاج» with its number, the final video to the bank. The count is read from the sheet. |
 | 16 | Page posts | Claude only (job 60 merged into 44). |
-| 17 | Product hunt (one funnel) | **Corrected 13 Dec, 16:57; this replaces the 16:26 text of row 17.** TWO lanes on every find. «تصنيع» (manufacture): creams, serums, oils, drops, shampoos, near-natural remedies, AND clothes with few variants/SKUs (like the blanket hoodie): ingredients, ratios, method, cost, pack (for clothes: fabric, sizes, colours, cost). «استيراد» (import): devices, tools, accessories, home and kitchen gadgets, trends: exact product, supplier price, shipping, sale price, margin. **Clothes are NOT import.** Every source: all countries and languages except India; the 70% Arabic rule is cancelled; no fixed list of groups or pages (variety is what matters). **No repeats:** every post, link or product read goes into a «seen» log and is never counted as an idea again. Temu/AliExpress: only NEW and trending items (recently listed, sales rising fast); old items already sold cheaply in shops are excluded. **Schedule: a ROLLING 9-day cycle, not weekdays:** day 1 Facebook groups · 2 YouTube · 3 Temu/AliExpress · 4 Meta ad library (moved here from the market radar) · 5 TikTok/Instagram trends · 6 Google search + Google Trends · 7 forums (Reddit, Quora, Arabic forums) · 8 keyword bank (check, add, widen, diversify; every source draws from it and feeds it) · 9 ranking day (all results stay; ranked strongest first per lane); then day 1 again. The Monday/Thursday shortlist is cancelled. After ranking, the strongest manufacture idea gets full R&D and the strongest import idea gets supplier price, shipping, sale price and margin. |
+| 17 | Product hunt (one funnel) | **Corrected 13 Dec, 16:57; this replaces the 16:26 text of row 17.** TWO lanes on every find. «تصنيع» (manufacture): creams, serums, oils, drops, shampoos, near-natural remedies, AND clothes with few variants/SKUs (like the blanket hoodie): ingredients, ratios, method, cost, pack (for clothes: fabric, sizes, colours, cost). «استيراد» (import): devices, tools, accessories, home and kitchen gadgets, trends: exact product, supplier price, shipping, sale price, margin. **Clothes are NOT import.** Every source: all countries and languages except India; the 70% Arabic rule is cancelled; no fixed list of groups or pages (variety is what matters). **No repeats:** every post, link or product read goes into a «seen» log and is never counted as an idea again. Temu/AliExpress: only NEW and trending items (recently listed, sales rising fast); old items already sold cheaply in shops are excluded. **Schedule: a ROLLING 9-day cycle, not weekdays:** day 1 Facebook groups · 2 YouTube · 3 Temu/AliExpress · 4 Meta ad library (moved here from the market radar) · 5 TikTok/Instagram trends · 6 Google search + Google Trends · 7 forums (Reddit, Quora, Arabic forums) · 8 keyword bank (check, add, widen, diversify; every source draws from it and feeds it) · 9 ranking day (all results stay; ranked strongest first per lane); then day 1 again. Task 92's digital-products source takes its day inside the cycle, as the coordinator sets it. The log and the bank are kept by the hunting agents (no site code). The Monday/Thursday shortlist is cancelled. After ranking, the strongest manufacture idea gets full R&D and the strongest import idea gets supplier price, shipping, sale price and margin. |
 | 18 | Market radar | Competitors list + asking them their price + comparison with our prices and offers, in ONE step; the ad-library part moved to 17. Report unchanged. |
 | 19 | Suppliers | Unchanged. |
 | 20 | Influencers | Every day find a fixed number, log each one on the media buyer, the Google Sheet and Telegram; a weekly table: influencer · followers · day found (no repeats) · contact or not · their reply (yes / no / none). |
