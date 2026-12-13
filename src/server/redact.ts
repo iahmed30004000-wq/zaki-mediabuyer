@@ -2,7 +2,7 @@
  * The server side of the permission filter: what a view model carries to the browser depends on the caller's role. Outside a request (the night round, a test,
  * a job) there is no caller and nothing is stripped — those read the real numbers to decide; only what is built for a screen goes through here.
  */
-import { stripMoney } from "@/core/redact-money";
+import { stripMoney, stripMoneyText } from "@/core/redact-money";
 import { can, type RoleKey } from "@/core/roles";
 import { currentCaller } from "./auth";
 
@@ -12,19 +12,23 @@ import { currentCaller } from "./auth";
 export async function viewerRole(): Promise<RoleKey | null> {
   try {
     return (await currentCaller())?.role ?? "MEMBER";
-  } catch {
-    return null;
+  } catch (e) {
+    return outsideRequest(e) ? null : "MEMBER"; // a failure to read the session inside a request never opens the money: it answers the least role
   }
 }
+
+/** Next says «called outside a request scope» when `cookies()` runs in a job or a test: that is the only failure that means «no caller, read the real numbers» */
+const outsideRequest = (e: unknown): boolean => /outside a request scope/i.test(e instanceof Error ? e.message : String(e));
 
 export async function forViewer<T>(data: T): Promise<T> {
   let caller;
   try {
     caller = await currentCaller();
-  } catch {
-    return data; // outside a request: no cookies, no caller
+  } catch (e) {
+    if (outsideRequest(e)) return data; // outside a request: no cookies, no caller
+    return stripMoneyText(stripMoney(data)); // a session that could not be read inside a request: the least role
   }
   // inside a request the money is stripped unless the caller may see it; a job or a test has no request and reads the real numbers
   if (caller && can(caller.role, "money.view")) return data;
-  return stripMoney(data);
+  return stripMoneyText(stripMoney(data));
 }

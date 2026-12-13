@@ -21,6 +21,8 @@ import { isHttpsUrl } from "@/core/safe-url";
 import { actorOwnsAssignee, leaseUntil } from "@/core/handoff";
 import { answerExtras, planRun } from "@/core/run-log";
 import { REPAIR_WINDOW_H, pickRepair } from "@/core/slot-repair";
+import { canReadRunResult, nodeStatesFor, runMetricsFor, runTextFor } from "@/core/run-access";
+import type { RoleKey } from "@/core/roles";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
 import { needsLaptop } from "@/core/laptop-marker";
 import { overlapMessage, overlapsOf } from "@/core/slot-overlap";
@@ -528,9 +530,19 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
   });
 }
 
-export async function runsOf(key: string, f: { status?: string; limit?: number } = {}): Promise<RunView[]> {
-  const rows = await db.workflowRun.findMany({ where: { workflow: { key }, ...(f.status ? { status: f.status } : {}) }, orderBy: { startedAt: "desc" }, take: Math.min(f.limit ?? 30, 100) });
-  return rows.map(runView);
+/** One run as the role looking may read it: the result needs the area of the job; the money text, the numbers and the steps' notes go without `money.view` (D268). Role null = a job or a door with no cookie: all of it. */
+export function runViewFor(role: RoleKey | null, v: RunView, domain: string): RunView {
+  if (!role) return v;
+  if (!canReadRunResult(role, domain)) return { ...v, summary: null, report: null, metrics: null, artifacts: null, nodeStates: nodeStatesFor(role, v.nodeStates) as NodeStates };
+  return { ...v, summary: runTextFor(role, v.summary), report: runTextFor(role, v.report), metrics: runMetricsFor(role, v.metrics) as RunView["metrics"], nodeStates: nodeStatesFor(role, v.nodeStates) as NodeStates, artifacts: v.artifacts?.map((a) => ({ ...a, label: runTextFor(role, a.label) ?? "—", ...(a.text ? { text: runTextFor(role, a.text) ?? "" } : {}) })) ?? null };
+}
+
+export async function runsOf(key: string, f: { status?: string; limit?: number; /** the role looking (a signed-in caller): the result of a run is read only in the areas it may look at, and its free text without the money sentences unless it holds `money.view`; null = a job or a token door: unchanged */ role?: RoleKey | null } = {}): Promise<RunView[]> {
+  const rows = await db.workflowRun.findMany({ where: { workflow: { key }, ...(f.status ? { status: f.status } : {}) }, include: { workflow: { select: { domain: true } } }, orderBy: { startedAt: "desc" }, take: Math.min(f.limit ?? 30, 100) });
+  const role = f.role ?? null;
+  return rows.map((r) => {
+    return runViewFor(role, runView(r), r.workflow.domain);
+  });
 }
 
 export const WorkflowPatch = z

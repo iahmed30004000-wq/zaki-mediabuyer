@@ -81,6 +81,16 @@ describe("the bottom bar (mockup navH + #nav)", () => {
   });
 });
 
+describe("the member's way back", () => {
+  it("the side bar of a member has «مهامي» → its own board, and neither «النتائج» nor the work list", () => {
+    const out = shell({ role: "MEMBER", path: "/tasks/team" })(h(LegoSidebar));
+    expect(out).toContain("مهامي");
+    expect(out).toContain('href="/tasks/team"');
+    expect(out).not.toContain('href="/tasks"');
+    expect(out).not.toContain("النتائج");
+  });
+});
+
 describe("the side bar (from 900 px)", () => {
   it("is the same bar upright: the same places in the same order with the «＋» as the mockup's ink `.btn`, the open one on `.nv on`, the settings at the bottom", () => {
     const out = shell({ path: "/rules", inbox: 2 })(h(LegoSidebar));

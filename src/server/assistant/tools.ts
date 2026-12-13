@@ -34,6 +34,7 @@ import { EdgeSchema, GraphSchema, NodeSchema, stepOrder } from "@/core/workflow"
 import { addAfter, addNode, autoLayout, checkGraph, diffText, ensureLayout, graphDiff, setNode } from "@/core/workflow-edit";
 import { ADS_SORTS, STATS_GUIDE, adsOutput, dayOutput, explainOutput, numbersOutput, summaryOutput, tasksOutput, videosOutput, workflowsOutput, type NumbersLike } from "@/lib/assistant-views";
 import { loadAdsTable, type AdsTableData } from "@/lib/ads-table";
+import type { RoleKey } from "@/core/roles";
 import { loadDay, type DayData } from "@/lib/day-view";
 import { fmt } from "@/lib/format";
 import { loadNumbers } from "@/lib/numbers-view";
@@ -78,7 +79,7 @@ export interface ToolDeps {
   numbers: (q: RangeQuery, now: Date) => Promise<NumbersLike>;
   ads: (q: RangeQuery, now: Date) => Promise<AdsTableData>;
   board: (now: Date) => Promise<BoardData>;
-  day: (day: string, now: Date) => Promise<DayData>;
+  day: (day: string, now: Date, role?: RoleKey | null) => Promise<DayData>;
   tasks: (f: Parameters<typeof listTasks>[0], now: Date) => Promise<TaskView[]>;
   /** the boards of tasks (the owner's own too): key and name */
   boards: () => Promise<{ key: string; label: string }[]>;
@@ -139,7 +140,7 @@ export const defaultDeps: ToolDeps = {
   numbers: (q, now) => loadNumbers(q, now),
   ads: (q, now) => loadAdsTable(q, now),
   board: (now) => loadBoard(now),
-  day: (day, now) => loadDay(day, now),
+  day: (day, now, role) => loadDay(day, now, { role }),
   tasks: (f, now) => listTasks(f, now),
   boards: async () => effectiveBoards(await getUiConfig()).filter((b) => !b.archived).map((b) => ({ key: b.key, label: b.label })),
   workflows: (now) => listWorkflows(now),
@@ -327,7 +328,7 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
         guarded(async () => {
           const day = dayOf((a as { day?: string }).day, ctx.now);
           if (!day) return toolError("اليوم لازم today أو yesterday أو YYYY-MM-DD");
-          return dayOutput(await deps.day(day, ctx.now));
+          return dayOutput(await deps.day(day, ctx.now, ctx.caller.role));
         }),
     },
     {
@@ -355,7 +356,7 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
       status: "عم أقرا الورك فلو…",
       description: "الورك فلو: بدون key = القائمة (المفتاح، شغّال؟، جدولته، آخر حالة). مع key = رسم واحد: خطواته (id · type · label · executor) ووصلاته — اللي بتحتاجه لتقترح خطوة بـ draft_node.",
       input: z.object({ key: z.string().trim().max(60).optional() }).strict(),
-      run: (a, ctx) => guarded(async () => workflowsOutput(await deps.workflows(ctx.now), (a as { key?: string }).key || undefined)),
+      run: (a, ctx) => guarded(async () => workflowsOutput(await deps.workflows(ctx.now), (a as { key?: string }).key || undefined, ctx.caller.role)),
     },
     {
       name: "get_overview",

@@ -2,7 +2,7 @@ import { APP_NAME } from "@/lib/brand";
 import { PrintButton } from "@/components/numbers/print-button";
 import { lineTime, type DayGroup } from "@/core/day";
 import { loadDay, readDay } from "@/lib/day-view";
-import { requirePage } from "@/server/auth";
+import { currentCaller, requirePage } from "@/server/auth";
 import { Table } from "@/components/ui/table";
 
 export const metadata = { title: "الإنجاز — للطباعة" };
@@ -37,8 +37,8 @@ function Section({ title, groups }: { title: string; groups: DayGroup[] }) {
 /** The day laid out for paper and for «حفظ كـ PDF» on a phone: light, plain, one person after another. A session is required. */
 export default async function PrintDayPage({ searchParams: searchParamsP }: { searchParams: Promise<{ day?: string }> }) {
   await requirePage("work.view");
-  const searchParams = await searchParamsP;
-  const data = await loadDay(readDay(searchParams.day));
+  const [searchParams, me] = await Promise.all([searchParamsP, currentCaller()]);
+  const data = await loadDay(readDay(searchParams.day), new Date(), { role: me?.role ?? "VIEWER" });
   const at = new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", dateStyle: "medium", timeStyle: "short" }).format(new Date());
   return (
     <main style={{ colorScheme: "light" }} className="mx-auto min-h-dvh max-w-3xl space-y-5 bg-white p-5 text-black print:max-w-none print:p-0">

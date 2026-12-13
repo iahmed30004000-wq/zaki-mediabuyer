@@ -6,6 +6,8 @@
  *   facts    the lines of «الأرقام اللي جاوبت منها» under the answer,
  *   sources  the screens the numbers live on, as links.
  */
+import { canReadRunResult, runTextFor } from "@/core/run-access";
+import type { RoleKey } from "@/core/roles";
 import { COLUMNS, type Level, type MetricKey } from "@/core/ads-table";
 import { normalizeAr, toolData, toolError, type Fact, type RangeQuery, type SourceRef, type ToolOutput } from "@/core/assistant";
 import type { Range } from "@/core/dates";
@@ -279,7 +281,7 @@ export function tasksOutput(list: TaskView[], boards: { key: string; label: stri
 
 // ───────────────────────────── المهام (الورك فلو بالكود) ─────────────────────────────
 
-export function workflowsOutput(cards: WorkflowCard[], key?: string): ToolOutput {
+export function workflowsOutput(cards: WorkflowCard[], key?: string, role: RoleKey | null = null): ToolOutput {
   const source: SourceRef = { id: key ? `workflow:${key}` : "workflows", label: key ? "المهمة وخطواتها" : "المهام", href: key ? `/tasks/${encodeURIComponent(key)}` : "/tasks/all" };
   if (key) {
     const c = cards.find((x) => x.key === key);
@@ -294,7 +296,7 @@ export function workflowsOutput(cards: WorkflowCard[], key?: string): ToolOutput
         version: c.version,
         nodes: c.graph.nodes.map((n) => ({ id: n.id, type: n.type, label: n.label, executor: n.executor ?? null, permission: n.permission ?? null })),
         edges: c.graph.edges.map((e) => ({ from: e.from, to: e.to, label: e.label ?? null })),
-        last_run: c.lastRun ? { status: c.lastRun.status, at: c.lastRun.startedAt, summary: c.lastRun.summary } : null,
+        last_run: c.lastRun ? { status: c.lastRun.status, at: c.lastRun.startedAt, summary: canReadRunResult(role ?? null, c.domain) ? runTextFor(role, c.lastRun.summary) : null } : null,
       },
       { sources: [source] },
     );

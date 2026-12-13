@@ -9,7 +9,8 @@ import { SectionTitle } from "@/components/ui/section-title";
 import { Stat } from "@/components/ui/stat";
 import { productHref } from "@/core/markets";
 import { funnel, type PersonFlag } from "@/core/ops";
-import { can } from "@/core/roles";
+import { can, type RoleKey } from "@/core/roles";
+import { runTextFor } from "@/core/run-access";
 import { fmt } from "@/lib/format";
 import { loadJobs } from "@/lib/jobs-view";
 import { loadNumbers } from "@/lib/numbers-view";
@@ -176,7 +177,8 @@ export async function OpsOrders() {
 /** The confirmation page: the team, the reasons for rejection, the manager's comment, and the owner's limits for the flags. */
 export async function ConfirmPage() {
   const people = await mayNames();
-  const [team, rules, comment, me] = await Promise.all([loadTeam(7, new Date(), { people }), loadOpsRules(), latestComment(), currentCaller()]);
+  const me = await currentCaller();
+  const [team, rules, comment] = await Promise.all([loadTeam(7, new Date(), { people }), loadOpsRules(), latestComment(me?.role ?? null)]);
   const shown = people ? team.rows : wholeTeam(team);
   return (
     <div className="space-y-6">
@@ -217,12 +219,12 @@ export async function ConfirmPage() {
   );
 }
 
-async function latestComment(): Promise<{ text: string; at: string } | null> {
+async function latestComment(role: RoleKey | null): Promise<{ text: string; at: string } | null> {
   const { db } = await import("@/server/db");
   const { isDemo } = await import("@/core/readiness");
   if (isDemo(process.env)) return null;
   const r = await db.workflowRun.findFirst({ where: { workflow: { key: "manager-comment" }, report: { not: null } }, orderBy: { startedAt: "desc" }, select: { report: true, startedAt: true } });
-  return r?.report ? { text: r.report, at: new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", weekday: "long", hour: "2-digit", minute: "2-digit", hour12: false }).format(r.startedAt) } : null;
+  return r?.report ? { text: runTextFor(role, r.report) ?? "", at: new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", weekday: "long", hour: "2-digit", minute: "2-digit", hour12: false }).format(r.startedAt) } : null;
 }
 
 /** The shipping page: what the shipments check said last (not landed · ready · postponed) and each product's stuck and returned. */

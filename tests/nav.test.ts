@@ -150,7 +150,7 @@ describe("the map (v7 · step 7, D266): الرئيسية · النتائج · ا
     expect(more("TEAM_LEAD")).toEqual(["tasks"]);
     // the member holds no `work.view`: «النتائج» and «المهام» are not its to open, so neither is in its bar (it lands on the team board, `ROLE_START`)
     expect(bar("MEMBER")).toEqual([]);
-    expect(more("MEMBER")).toEqual([]);
+    expect(more("MEMBER")).toEqual(["tasks"]); // «مهامي» → its own board (`alt`)
     expect(bar("ANALYST")).toEqual(["office", "results", "ads", "numbers"]);
     expect(bar("VIEWER")).toEqual(["results", "ads", "numbers"]);
     expect(more("VIEWER")).toEqual([]);
