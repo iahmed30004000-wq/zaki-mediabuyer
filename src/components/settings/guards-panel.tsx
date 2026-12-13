@@ -11,13 +11,12 @@ import { safeFetch } from "@/lib/call";
 interface Loaded {
   hours: { from: string; until: string } | null;
   messages: { maxSpendUsd: number | null; maxUnanswered: number | null; maxFirstReplyMin: number | null };
-  pulls: { quietMin: number | null };
 }
 
 const text = (n: number | null) => (n === null ? "" : String(n));
 
 /**
- * «الحرّاس الساكتين» (v7 · step 5): the working hours and the limits of the two guards that speak only when a number crosses its limit. An empty box = not typed: that number is not judged (never a zero).
+ * «الحرّاس الساكتين» (v7 · step 5): the working hours and the limits of the guard that speaks only when a number crosses its limit. An empty box = not typed: that number is not judged (never a zero).
  * Owner only: for anybody else the panel asks, is refused and shows nothing.
  */
 export function GuardsPanel() {
@@ -28,7 +27,6 @@ export function GuardsPanel() {
   const [spend, setSpend] = useState("");
   const [waiting, setWaiting] = useState("");
   const [reply, setReply] = useState("");
-  const [quiet, setQuiet] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const r = await safeFetch("/api/guards");
@@ -40,7 +38,6 @@ export function GuardsPanel() {
     setSpend(text(x.messages.maxSpendUsd));
     setWaiting(text(x.messages.maxUnanswered));
     setReply(text(x.messages.maxFirstReplyMin));
-    setQuiet(text(x.pulls.quietMin));
   }, []);
   useEffect(() => {
     void load();
@@ -57,17 +54,16 @@ export function GuardsPanel() {
     const s = num(spend);
     const w = num(waiting);
     const r2 = num(reply);
-    const q = num(quiet);
-    if (s === "bad" || w === "bad" || r2 === "bad" || q === "bad") return toast("اكتب أرقام أكبر من صفر، أو فضّي الخانة", "error");
+    if (s === "bad" || w === "bad" || r2 === "bad") return toast("اكتب أرقام أكبر من صفر، أو فضّي الخانة", "error");
     if ((from === "") !== (until === "")) return toast("اكتب بداية الدوام ونهايته، أو فضّي الاتنين", "error");
     if (from && until && from >= until) return toast("بداية الدوام لازم تكون قبل نهايته", "error");
     setBusy(true);
     try {
-      const body = { hours: from ? { from, until } : null, messages: { maxSpendUsd: s, maxUnanswered: w, maxFirstReplyMin: r2 }, pulls: { quietMin: q === null ? null : Math.round(q) } };
+      const body = { hours: from ? { from, until } : null, messages: { maxSpendUsd: s, maxUnanswered: w, maxFirstReplyMin: r2 } };
       const res = await safeFetch("/api/guards", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const b = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) return toast(b.error ?? "صار خطأ", "error");
-      toast("انحفظت إعدادات الحرّاس", "success");
+      toast("انحفظت إعدادات الحارس", "success");
       await load();
     } finally {
       setBusy(false);
@@ -76,9 +72,9 @@ export function GuardsPanel() {
 
   return (
     <Panel className="space-y-4">
-      <p className="text-base font-bold text-fg">الحرّاس الساكتين</p>
+      <p className="text-base font-bold text-fg">الحارس الساكت</p>
       <p className="text-base text-fg-muted">
-        حارس حملات الرسائل وحارس سحب البنات بيشتغلوا لحالهم وما بيحكوا إلا لما رقم يتخطّى حدّك، ومرة لما يرجع. بيشتغلوا بساعات الدوام بس (توقيت عمّان). بدون ساعات دوام مكتوبة ما بيشتغلوا، والرقم اللي ما كتبت حدّه ما بينحكم عليه.
+        حارس حملات الرسائل بيشتغل لحاله وما بيحكي إلا لما رقم يتخطّى حدّك، ومرة لما يرجع. بيشتغل بساعات الدوام بس (توقيت عمّان). بدون ساعات دوام مكتوبة ما بيشتغل، والرقم اللي ما كتبت حدّه ما بينحكم عليه.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="الدوام من">
@@ -100,13 +96,6 @@ export function GuardsPanel() {
           <Input inputMode="numeric" dir="ltr" value={reply} onChange={(e) => setReply(e.target.value)} />
         </Field>
       </div>
-      <p className="text-base font-semibold text-fg">سحب البنات</p>
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="بنت ما سحبت من (دقيقة)">
-          <Input inputMode="numeric" dir="ltr" value={quiet} onChange={(e) => setQuiet(e.target.value)} />
-        </Field>
-      </div>
-      <p className="text-base text-fg-muted">حارس سحب البنات بيستنى باب عدّادات السحب من نظام الطلبات؛ لحد ما يجي، بيضل ساكت.</p>
       <Button size="sm" loading={busy} onClick={() => void save()}>
         احفظ
       </Button>

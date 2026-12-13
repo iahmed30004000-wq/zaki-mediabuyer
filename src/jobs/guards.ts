@@ -1,19 +1,16 @@
 /**
- * THE SILENT GUARDS (v7 · step 5, D250) — the two jobs. Each says nothing until a number crosses a limit the owner typed, then ONE notice, and ONE when it is back (the state of the last run is kept in `guards.state`).
+ * THE SILENT GUARD (v7 · step 5, D250; the girls' pull guard was cancelled on 13 Dec, D253 and D254) — the job. It says nothing until a number crosses a limit the owner typed, then ONE notice, and ONE when it is back (the state of the last run is kept in `guards.state`).
  * No model call. Nothing here writes to Meta or to the order system. See src/core/guards.ts for the rule.
  *
  *   guards.messages  every two hours inside the working hours — today's spend of the message campaigns, and the replies inbox (the numbers of the last `replies.sync`)
- *   guards.pulls     every hour inside the working hours — a staff member who has not pulled an order for an hour; waits for the order system's counters (order 1-هـ): until then it says so and does nothing
  */
 import { ammanClock, ammanKey } from "@/core/dates";
-import { edges, guardSettingsOf, guardStateOf, inWorkingHours, backSentence, crossedSentence, overOf, silentStaff, staffCode, MESSAGE_WORD, type GuardState, type MessageReading, type PullReading } from "@/core/guards";
+import { edges, guardSettingsOf, guardStateOf, inWorkingHours, backSentence, crossedSentence, overOf, MESSAGE_WORD, type GuardState, type MessageReading } from "@/core/guards";
 import { isMessageCampaign } from "@/core/today";
 import { db } from "@/server/db";
 import { spendConverter } from "@/server/money";
 import { createNotification } from "@/server/notify";
 import { getSetting, mutateSetting } from "@/server/settings";
-
-const TOPIC_LINE = "girls_requests";
 
 export type GuardResult = { skipped: string } | { ok: true; crossed: string[]; back: string[]; unread: string[] };
 
@@ -90,31 +87,4 @@ export async function guardMessages(now = new Date()): Promise<GuardResult> {
   }
   await saveState({ messages: [...new Set(over)] });
   return { ok: true, crossed: crossed.map((k) => MESSAGE_WORD[k]), back: back.map((k) => MESSAGE_WORD[k]), unread: unread.map((k) => MESSAGE_WORD[k]) };
-}
-
-/** The order system's counters of who pulled when. Until its door 1-هـ exists this is `null` — the guard does not read around it (S4). */
-export type PullReader = (now: Date) => Promise<PullReading[] | null>;
-export const readPulls: PullReader = async () => null;
-
-export async function guardPulls(now = new Date(), read: PullReader = readPulls): Promise<GuardResult> {
-  const cfg = guardSettingsOf(await getSetting("guards.settings"));
-  if (!cfg.hours) return { skipped: "ساعات الدوام مش مكتوبة بإعدادات الحراس" };
-  if (!inWorkingHours(cfg.hours, now)) return { skipped: "برّا ساعات الدوام" };
-  const quietMin = cfg.pulls.quietMin;
-  if (quietMin === null) return { skipped: "دقايق سكوت السحب مش مكتوبة بإعدادات الحراس" };
-  const readings = await read(now);
-  if (readings === null) return { skipped: "نظام الطلبات ما عنده عدّادات السحب بعد (الأمر 1-هـ): الحارس بيستنى الباب" };
-  const state = guardStateOf(await getSetting("guards.state"));
-  const silent = silentStaff(readings, quietMin, now);
-  const { crossed, back } = edges(state.pulls, silent);
-  const at = `${ammanKey(now)}T${String(ammanClock(now).hour).padStart(2, "0")}`;
-  for (const c of crossed) {
-    const title = `${staffCode(c)} ما سحبت من ${quietMin} دقيقة`;
-    // the supervisor's own message, and one line in the topic (the owner's notice that carries the topic): her CODE only, never her name
-    await createNotification({ urgency: "orange", audience: "supervisor", kind: "guard.pulls", title, href: "/", source: "guards", key: `guard.pull:sup:${c}:${at}` });
-    await createNotification({ urgency: "yellow", audience: "owner", kind: "guard.pulls", title, href: "/", source: "guards", key: `guard.pull:topic:${c}:${at}`, topic: TOPIC_LINE });
-  }
-  for (const c of back) await createNotification({ urgency: "yellow", audience: "owner", kind: "guard.pulls", title: `${staffCode(c)} رجعت تسحب`, href: "/", source: "guards", key: `guard.pull:back:${c}:${at}`, topic: TOPIC_LINE });
-  await saveState({ pulls: silent });
-  return { ok: true, crossed: crossed.map(staffCode), back: back.map(staffCode), unread: [] };
 }
