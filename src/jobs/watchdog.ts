@@ -131,6 +131,9 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
   const res: WatchResult = { applied: {}, skipped: 0, errors: [] };
   const done = (type: string) => (res.applied[type] = (res.applied[type] ?? 0) + 1);
   const skip = () => void res.skipped++;
+  // the silence rule is one setting: read once for the whole pass (the worker has no request scope to cache it), and only when a run is to be lost
+  let rulePromise: ReturnType<typeof loadSilenceRule> | null = null;
+  const silenceRule = () => (rulePromise ??= loadSilenceRule());
 
   for (const a of actions) {
     try {
@@ -206,7 +209,7 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           const wf = run ? await db.workflow.findFirst({ where: { id: run.workflowId } }) : null;
           if (!run || !wf) { skip(); continue; }
           // (the same limit the plan used: the task's own — typed, or following its length — not the one column)
-          const cut = new Date(now.getTime() - silenceOf(wf, await loadSilenceRule()).min * 60_000);
+          const cut = new Date(now.getTime() - silenceOf(wf, await silenceRule()).min * 60_000);
           // a job the site itself runs has nobody to wait for: it failed; one an agent runs is «انقطعت»
           const lost = wf.wake !== "site_run";
           // a quiet burial (a run from before the floor) ends where its news stopped, not today

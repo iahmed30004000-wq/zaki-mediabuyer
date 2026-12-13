@@ -77,7 +77,8 @@ describe("pure: the expected length and the silence limit follow the measured le
     expect(silenceOf({ maxRunMin: 90, measuredMin: 4, measuredRuns: 7 })).toEqual({ min: 30, source: "length" }); // 12 → the floor
     expect(silenceOf({ maxRunMin: 90, measuredMin: 40, measuredRuns: 7 })).toEqual({ min: 120, source: "length" });
     expect(silenceOf({ maxRunMin: 90, measuredMin: 400, measuredRuns: 7 })).toEqual({ min: 360, source: "length" }); // the ceiling
-    expect(silenceOf({ maxRunMin: 90, expectedMin: 10, measuredMin: 400, measuredRuns: 7 })).toEqual({ min: 30, source: "length" }); // the typed length, not the measured
+    // an expected length typed for the sheet does not move the silence limit: nothing changes on deploy for a task that has one but no measured runs
+    expect(silenceOf({ maxRunMin: 90, expectedMin: 10 } as never)).toEqual({ min: 90, source: "start" });
     expect(silenceOf({ maxRunMin: 90, silenceMin: 200, measuredMin: 4, measuredRuns: 7 })).toEqual({ min: 200, source: "typed" });
     expect(silenceOf({ maxRunMin: 90, measuredMin: 40, measuredRuns: 7 }, { factor: 2, floorMin: 10, ceilMin: 50 })).toEqual({ min: 50, source: "length" });
   });

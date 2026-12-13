@@ -725,7 +725,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   if (!done) return null;
   const { before, after } = done;
   if (patch.graph && actor.type === "user") await rememberSlotValues(patch.graph);
-  await audit(actor, "workflow.update", { type: "workflow", id: after.id }, { before: { enabled: before.enabled, schedule: before.schedule, permission: before.permission, version: before.version }, after: { enabled: after.enabled, schedule: after.schedule, permission: after.permission, version: after.version } });
+  await audit(actor, "workflow.update", { type: "workflow", id: after.id }, { before: { enabled: before.enabled, schedule: before.schedule, permission: before.permission, version: before.version, graceMin: before.graceMin, maxRunMin: before.maxRunMin, silenceMin: before.silenceMin }, after: { enabled: after.enabled, schedule: after.schedule, permission: after.permission, version: after.version, graceMin: after.graceMin, maxRunMin: after.maxRunMin, silenceMin: after.silenceMin } });
   return (await listWorkflows(now, { key }))[0] ?? null;
 }
 

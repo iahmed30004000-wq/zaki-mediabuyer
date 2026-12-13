@@ -92,13 +92,14 @@ export interface Silence {
 }
 
 /**
- * The silence limit of a task: a number typed by hand wins; else it follows the task's length (the expected one, typed or measured); else it is the starting number (the `maxRunMin` column — 90
- * until somebody changes it). A task with no measured length therefore judges exactly as it did before.
+ * The silence limit of a task: a number typed by hand wins; else it follows the MEASURED length of the task (factor × it, between a floor and a ceiling); else it is the starting number (the `maxRunMin`
+ * column — 90 until somebody changes it). A task with no measured length therefore judges exactly as it did before, also when somebody typed an expected length for it: a typed expected length is a
+ * statement for the sheet, not a promise of how long a run may stay silent.
  */
-export function silenceOf(j: { silenceMin?: number | null; maxRunMin: number; expectedMin?: number | null; measuredMin?: number | null; measuredRuns?: number | null }, rule: SilenceRule = DEFAULT_SILENCE_RULE): Silence {
+export function silenceOf(j: { silenceMin?: number | null; maxRunMin: number; measuredMin?: number | null; measuredRuns?: number | null }, rule: SilenceRule = DEFAULT_SILENCE_RULE): Silence {
   if (j.silenceMin && j.silenceMin > 0) return { min: j.silenceMin, source: "typed" };
-  const len = expectedOf(j);
-  if (len) return { min: Math.min(rule.ceilMin, Math.max(rule.floorMin, Math.round(len.min * rule.factor))), source: "length" };
+  const len = j.measuredMin && j.measuredMin > 0 && (j.measuredRuns ?? 0) >= MEASURED_MIN_RUNS ? j.measuredMin : null;
+  if (len) return { min: Math.min(rule.ceilMin, Math.max(rule.floorMin, Math.round(len * rule.factor))), source: "length" };
   return { min: j.maxRunMin, source: "start" };
 }
 
