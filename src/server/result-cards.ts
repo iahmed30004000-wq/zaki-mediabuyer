@@ -10,7 +10,7 @@ import { nameKey } from "@/core/telegram-topics";
 import { refuseIfPrivate } from "@/core/refuse-private";
 import { NAME_MAX, displayName, normalizeName, typeVisibleTo } from "@/core/result-types";
 import { CARD_KINDS, readCards, type CardInputT, type ResultCard } from "@/core/result-cards";
-import { SOURCE_NAMES_PER_CALL, TYPES_PER_CALL, cardRow, mergeSources, tallyDay, thingKeyOf, withoutSource, type ExistingCard } from "@/core/result-card-rows";
+import { HISTORY_PER_CARD, SOURCE_NAMES_PER_CALL, TYPES_PER_CALL, cardRow, mergeSources, tallyDay, thingKeyOf, withoutSource, type ExistingCard } from "@/core/result-card-rows";
 import type { RoleKey } from "@/core/roles";
 import { db } from "./db";
 import { ensureSource, ensureType } from "./result-types";
@@ -83,7 +83,7 @@ interface WriteOpts {
   workflowId: string;
   runId: string;
   runFailed: boolean;
-  /** the card's date: when the run started (a run the clock wrote) or now */
+  /** the card's date: the moment it landed (the backfill: when the run started) */
   at: Date;
   /** an older run copied by the backfill: a newer row of the same thing is not overwritten, the older run only joins its history */
   backfill?: boolean;
@@ -110,12 +110,14 @@ export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly Result
     const row = cardRow({ ...c, links: raw[i]?.links ?? [] }, { workflowId: o.workflowId, runId: o.runId, index: i, typeKey, kind: raw[i] ? (raw[i]!.kind ?? "") : c.kind, runFailed: o.runFailed, at: o.at, existing: prev });
     let id: string;
     if (prev && o.backfill && prev.cardDate > o.at) {
-      // an older version of a thing that has a newer one: it only joins the history, newest first
-      const merged = [...(Array.isArray(prev.history) ? (prev.history as { at: string; runId?: string }[]).filter((h) => h.runId !== o.runId) : []), ...row.history].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 20);
-      await tx.resultCard.update({ where: { id: prev.id }, data: { history: merged as unknown as Prisma.InputJsonValue } });
+      // an older version of a thing that has a newer one: it only joins the history (newest first, one entry per run); a run already in it changes nothing
+      if (!(Array.isArray(prev.history) ? (prev.history as { runId?: string }[]) : []).some((h) => h.runId === o.runId)) {
+        const merged = [...row.history].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, HISTORY_PER_CARD);
+        await tx.resultCard.update({ where: { id: prev.id }, data: { history: merged as unknown as Prisma.InputJsonValue } });
+      }
       continue;
     }
-    const data = { ...row, facts: row.facts as unknown as Prisma.InputJsonValue, links: row.links as unknown as Prisma.InputJsonValue, builtBy: (row.builtBy ?? undefined) as unknown as Prisma.InputJsonValue | undefined, history: row.history as unknown as Prisma.InputJsonValue };
+    const data = { ...row, facts: row.facts as unknown as Prisma.InputJsonValue, links: row.links as unknown as Prisma.InputJsonValue, builtBy: (row.builtBy ?? Prisma.DbNull) as unknown as Prisma.InputJsonValue, history: row.history as unknown as Prisma.InputJsonValue };
     if (prev) {
       await tx.resultCard.update({ where: { id: prev.id }, data });
       id = prev.id;
@@ -130,6 +132,8 @@ export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly Result
       newSources.push({ cardId: id, sourceKey: k, workflowId: o.workflowId, typeKey, cardDate: o.at });
     }
     if (drop.length) await tx.resultCardSource.deleteMany({ where: { cardId: id, sourceKey: { in: drop } } });
+    // a «—» row queued by an earlier occurrence of the same thing in this call goes too
+    if (drop.length) for (let k = newSources.length - 1; k >= 0; k--) if (newSources[k]!.cardId === id && drop.includes(newSources[k]!.sourceKey)) newSources.splice(k, 1);
     // the date of every source row follows the card's (an indexed read by source and date stays true): collected here, written once per type below
     if (prev && had.length) (follow.get(typeKey) ?? follow.set(typeKey, []).get(typeKey)!).push(id);
     // a card the call named twice (the same key) is one thing: the second sees what the first wrote

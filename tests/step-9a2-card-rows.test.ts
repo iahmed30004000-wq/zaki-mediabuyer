@@ -170,6 +170,22 @@ describe("log_run writes the rows with the run", () => {
   });
 });
 
+describe("the tally counts arrivals once", () => {
+  it("the same named source sent again counts once; two cards of one call with the same type and source are one add of 2", async () => {
+    await call(input({ cards: [card({ key: "a", kind: "supplier", sources: ["موقع تسوّق"] }), card({ key: "b", kind: "supplier", sources: ["موقع تسوّق"] })] }));
+    expect(days()).toHaveLength(1);
+    expect(days()[0]!.cards).toBe(2);
+    await call(input({ cards: [card({ key: "a", kind: "supplier", sources: ["موقع تسوّق"] })] }));
+    expect(days()[0]!.cards).toBe(2);
+  });
+  it("a pressed card that lands again as «needs_decision» stays decided", async () => {
+    await call(input({ cards: [card({ state: "needs_decision" })] }));
+    await recordCardPress(cardRows()[0]!.id, NOW);
+    await call(input({ ref: "r2", cards: [card({ state: "needs_decision" })] }));
+    expect(cardRows()[0]!.filterState).toBe("decided");
+  });
+});
+
 describe("a press counts once, per source", () => {
   it("the card becomes decided and each of its sources counts one press that day; pressing again counts nothing", async () => {
     await call(input({ cards: [card({ state: "needs_decision", sources: ["موقع تسوّق"] })] }));
@@ -203,6 +219,26 @@ describe("the backfill copies the old cards once", () => {
     expect(await backfillPending()).toBe(false);
     await backfillResultCards(NOW);
     expect(cardRows()).toHaveLength(1);
+  });
+  it("history never doubles: an older run of a thing that has a newer one joins once, a live row reached by the backfill adds nothing, and the same batch twice changes nothing", async () => {
+    const c = (title: string) => ({ kind: "supplier", key: "supplier:a.test", title, state: "fyi", facts: [], warn: null, changed: null, image: null, details: null, built_by: null });
+    await oldRun("run-new", "2026-10-05T00:00:00Z", [c("جديد")]);
+    await oldRun("run-old", "2026-10-01T00:00:00Z", [c("قديم")]);
+    // newest first by id order here: the newer run is written first, the older one then joins its history
+    await backfillResultCards(NOW, 10);
+    const ids = () => cardRows()[0]!.history.map((h: any) => h.runId).sort();
+    expect(cardRows()).toHaveLength(1);
+    expect(ids()).toEqual(["run-new", "run-old"]);
+    // the cursor reset (a crash before it was saved): the same batch again
+    await hh.db.setting.deleteMany({ where: { key: "results.backfill" } });
+    await backfillResultCards(NOW, 10);
+    expect(ids()).toEqual(["run-new", "run-old"]);
+    // a card written live (its date is now) and then reached by the backfill for the same run
+    await call(input({ ref: "live", cards: [card({ key: "supplier:live" })] }));
+    const live = hh.db.workflowRun.rows.find((r: any) => r.ref === "live")!;
+    await hh.db.setting.deleteMany({ where: { key: "results.backfill" } });
+    await backfillResultCards(NOW, 10);
+    expect(cardRows().find((r: any) => r.thingKey === "k:supplier:live")!.history.map((h: any) => h.runId)).toEqual([live.id]);
   });
   it("the owner's-requests topic is empty until he writes it; then the tasks whose results go there are marked once, and a task he already moved is left", async () => {
     await hh.db.workflow.update({ where: { key: "hunt" }, data: { resultTopic: "طلبات المالك" } });

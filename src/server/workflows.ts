@@ -195,10 +195,14 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
   // v7 · 9-A2 (D273): the type and the sources the cards name become keys BEFORE the run is written (a name nobody met is fenced, and created «new» for the owner's eyes only; a task that declares its types takes only those)
   let cardNames: CardNames | null = null;
   if (input.cards?.length) {
-    const declared = (await db.workflow.findUnique({ where: { key: input.job }, select: { resultTypes: true } }))?.resultTypes ?? [];
-    const resolved = await resolveCardNames(input.cards, { resultTypes: declared }, opts.site ? "site" : "agent");
-    if (!resolved.ok) throw new RunRefused(resolved.sentence);
-    cardNames = resolved.names;
+    const wfRow = await db.workflow.findUnique({ where: { key: input.job }, select: { id: true, resultTypes: true } });
+    // the cards of a run that has ended are not rewritten: nothing is resolved (or created) for them either
+    const prior = wfRow ? await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wfRow.id, ref } }, select: { status: true, cards: true } }) : null;
+    if (!(prior && isTerminalRun(prior.status) && prior.cards)) {
+      const resolved = await resolveCardNames(input.cards, { resultTypes: wfRow?.resultTypes ?? [] }, opts.site ? "site" : "agent");
+      if (!resolved.ok) throw new RunRefused(resolved.sentence);
+      cardNames = resolved.names;
+    }
   }
   // LEGO · L13: an agent cut from the system of a piece does not log that piece as running or done — the piece is marked and goes to the fallback (Claude, then the owner), and the agent is told
   if ((source === "mcp" || source === "n8n") && opts.actorKey && updates.some((u) => u.status === "running" || u.status === "done")) {

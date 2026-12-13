@@ -129,7 +129,7 @@ export function tallyAdds(attached: readonly { typeKey: string; sourceKey: strin
 /** The day a tally row belongs to (the site's own day, Amman). */
 export const tallyDay = (d: Date): string => ammanKey(d);
 
-/** Card sources a task's page says: how many of the cards came without any («—»). */
+/** Card sources a task's page says: how many cards ARRIVED without any («—»): the count is of arrivals, a card that later got a source keeps its «—» count (nothing is subtracted). */
 export function withoutSource(rows: readonly { sourceKey: string; cards: number }[]): number {
   return rows.filter((r) => r.sourceKey === "").reduce((n, r) => n + r.cards, 0);
 }

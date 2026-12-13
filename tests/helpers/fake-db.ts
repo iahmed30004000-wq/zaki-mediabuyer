@@ -4,6 +4,7 @@
  * compound keys (`workflowId_ref`, `workflowId_version`), `{ increment }`, and answers `$transaction` by running the function on itself.
  * The real database was used for the same flows by hand (see docs/rebuild-v6/NOTES.md); these tests keep the rules from moving.
  */
+import { Prisma } from "@prisma/client";
 import { vi } from "vitest";
 
 type Row = Record<string, any>;
@@ -24,7 +25,7 @@ function cond(actual: unknown, want: unknown): boolean {
   if (want === null) return actual === null || actual === undefined;
   if (isDate(want)) return isDate(actual) && actual.getTime() === want.getTime();
   // Prisma.DbNull / JsonNull (a class instance, not a plain object): a JSON column that holds no value
-  if (want && typeof want === "object" && !Array.isArray(want) && !isDate(want) && Object.getPrototypeOf(want) !== Object.prototype) return actual === null || actual === undefined;
+  if (want && typeof want === "object" && !Array.isArray(want) && !isDate(want) && (want === Prisma.DbNull || want === Prisma.JsonNull || want === Prisma.AnyNull)) return actual === null || actual === undefined;
   if (want && typeof want === "object" && !Array.isArray(want)) {
     const w = want as Row;
     if ("path" in w && "equals" in w) return jsonAt(actual, w.path as string[]) === w.equals;
