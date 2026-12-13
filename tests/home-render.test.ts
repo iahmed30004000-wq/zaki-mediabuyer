@@ -338,6 +338,12 @@ describe("«اللي صار اليوم» on the home (v7 · step 6 part 3, D256)
     expect(html).toContain("أرقام اليوم لحد هلأ");
     expect(html).not.toContain("أرقام أمس");
   });
+  it("is for the roles that may see the ads only, the end-of-day card too", async () => {
+    state.homeCards = { morning: { day: null, cards: [] }, evening: { day: "2026-11-22", cards: [ev] } };
+    state.me = { id: "u2", role: "MEMBER", demo: false };
+    expect(await HomeCardsSection()).toBeNull();
+    state.me = { id: "owner", role: "OWNER", demo: false };
+  });
   it("an end-of-day card of an older day is not shown (it would pass for today's)", async () => {
     state.homeCards = { morning: { day: "2026-11-22", cards: [mo] }, evening: { day: "2026-11-21", cards: [ev] } };
     const html = await draw();
