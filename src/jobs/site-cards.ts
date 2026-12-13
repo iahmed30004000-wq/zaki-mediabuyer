@@ -3,7 +3,7 @@
  * (`cards.production.taskKey`). With no task named the card is not posted and the run says so: this code never creates or edits a task (G10) — the replaced agent task stays enabled until the card has run beside it.
  */
 import { ammanKey } from "@/core/dates";
-import { BANK_READY_STATUS, MORNING_BUILT_BY, PRODUCTION_BUILT_BY, homeCardsOf, morningCard, productionCard, productionSettingsOf } from "@/core/site-cards";
+import { BANK_READY_STATUS, EVENING_BUILT_BY, MORNING_BUILT_BY, PRODUCTION_BUILT_BY, type HomeCards, eveningCard, homeCardsOf, morningCard, productionCard, productionSettingsOf } from "@/core/site-cards";
 import { omsWord } from "@/core/freshness";
 import { loadSourceFacts } from "@/lib/source-facts";
 import { loadAccountFigures } from "./morning-report";
@@ -46,27 +46,31 @@ export async function postProductionCard(now = new Date()): Promise<CardJobResul
 
 export type HomeCardResult = { stored: true; day: string; products: number };
 
-/**
- * «اللي صار أمس وبالليل»: yesterday's account figures (the same function the morning report reads) as a card kept for the media buyer's HOME screen (owner decision 11, 13 Dec). No task, no results board, no Telegram, no
- * model. The snapshot is the screen's only read; running it again the same day writes nothing new.
- */
-export async function buildMorningCard(now = new Date()): Promise<HomeCardResult> {
+/** Builds one home card for a day's figures and keeps it in `home.cards` under `slot`; the day already kept makes this one read and no write (a retry or a second run costs nothing). */
+async function keepHomeCard(slot: keyof HomeCards, now: Date, figuresOfDay: (day: string) => Date, make: typeof morningCard, builtBy: typeof MORNING_BUILT_BY): Promise<HomeCardResult> {
   const day = ammanKey(now);
-  // already kept for today: a retry or a second run costs one read
-  if (homeCardsOf(await getSetting("home.cards")).morning.day === day) return { stored: true, day, products: 0 };
-  const yesterday = new Date(new Date(`${day}T00:00:00Z`).getTime() - 86_400_000);
-  const f = await loadAccountFigures(yesterday);
+  if (homeCardsOf(await getSetting("home.cards"))[slot].day === day) return { stored: true, day, products: 0 };
+  const f = await loadAccountFigures(figuresOfDay(day));
   const word = omsWord(await loadSourceFacts({ now }));
-  const card = morningCard({ spend: f.accountSpend, hasSpendRows: f.insights.length > 0, hasOrderRows: f.products.length > 0, orders: f.total.orders, confirmed: f.total.confirmed, mature: f.total.mature, estimate: word === "تقدير" });
-  const cards = normalizeCards([card], MORNING_BUILT_BY);
+  const card = make({ spend: f.accountSpend, hasSpendRows: f.insights.length > 0, hasOrderRows: f.products.length > 0, orders: f.total.orders, confirmed: f.total.confirmed, mature: f.total.mature, estimate: word === "تقدير" });
+  const cards = normalizeCards([card], builtBy);
   await mutateSetting(
     "home.cards",
     async (current) => {
       const kept = homeCardsOf(current);
-      if (kept.morning.day === day) return null;
-      return { value: { ...kept, morning: { day, cards } }, result: null };
+      if (kept[slot].day === day) return null;
+      return { value: { ...kept, [slot]: { day, cards } }, result: null };
     },
     null,
   );
   return { stored: true, day, products: f.products.length };
 }
+
+/**
+ * «اللي صار أمس وبالليل»: yesterday's account figures (the same function the morning report reads) as a card kept for the media buyer's HOME screen (owner decision 11, 13 Dec). No task, no results board, no Telegram, no
+ * model. The snapshot is the screen's only read.
+ */
+export const buildMorningCard = (now = new Date()) => keepHomeCard("morning", now, (day) => new Date(new Date(`${day}T00:00:00Z`).getTime() - 86_400_000), morningCard, MORNING_BUILT_BY);
+
+/** «اللي صار اليوم» (owner decision 12, D256): today's figures, built at the end of the day, kept the same way. */
+export const buildEveningCard = (now = new Date()) => keepHomeCard("evening", now, (day) => new Date(`${day}T00:00:00Z`), eveningCard, EVENING_BUILT_BY);
