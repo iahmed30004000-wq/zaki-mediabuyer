@@ -2,7 +2,6 @@ import { CircleDot } from "lucide-react";
 import { Panel } from "@/components/mb/section";
 import { ProductionCardPanel } from "@/components/settings/production-card-panel";
 import { VideoPullPanel } from "@/components/settings/video-pull-panel";
-import { GuardsPanel } from "@/components/settings/guards-panel";
 import { SummaryBook } from "@/components/settings/summary-book";
 import { AgentHas } from "@/components/settings/agent-has";
 import { AgentAsleepHours } from "@/components/settings/agent-asleep-hours";
