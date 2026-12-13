@@ -1942,3 +1942,72 @@ model ResultSource {
 
   @@index([status])
 }
+
+/// v7 · 9-A2 (D273) · a result card as a row of its own (it used to live only inside `WorkflowRun.cards`): can be asked by type, state, date and source without reading every run. One card per thing: a card with a key is the SAME row on later runs (`thingKey`), with what happened under it, newest first (`history`).
+model ResultCard {
+  id          String   @id @default(cuid())
+  workflowId  String
+  /// the run that last wrote it
+  runId       String
+  /// the key the agent gave ("same thing"), or `r:<runId>:<n>` for a card with none
+  thingKey    String
+  /// the card's type (a `ResultType.key`); "" = the task declares none and the kind maps to none
+  typeKey     String   @default("")
+  /// an agent that still sends a kind is accepted: kept as it came ("" = none sent)
+  kind        String   @default("")
+  title       String
+  /// the six states the agents send today: new · changed · seen_before · needs_decision · danger · fyi
+  state       String   @default("fyi")
+  /// worked out by code when the card is written or a button is pressed: waiting (a decision is asked and not made) · decided · problem · other
+  filterState String   @default("other")
+  facts       Json     @default("[]")
+  warn        String?
+  changed     String?
+  image       String?
+  details     String?
+  /// up to three more links, https only
+  links       Json     @default("[]")
+  /// set by the site's own card jobs only
+  builtBy     Json?
+  /// newest first, capped: { runId, at, state, changed }
+  history     Json     @default("[]")
+  /// the card's date (the run that last wrote it)
+  cardDate    DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  sources     ResultCardSource[]
+
+  @@unique([workflowId, thingKey])
+  @@index([typeKey, filterState, cardDate])
+  @@index([workflowId, cardDate])
+  @@index([runId])
+}
+
+/// v7 · 9-A2 (D273) · the sources of a card, one row each (a thing found again from another source keeps every source that brought it). A card with no source has its «—» row (`sourceKey` = ""), so "the cards of this task with no source among these" is one indexed read.
+model ResultCardSource {
+  cardId     String
+  card       ResultCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  sourceKey  String
+  workflowId String
+  typeKey    String     @default("")
+  cardDate   DateTime
+  createdAt  DateTime   @default(now())
+
+  @@id([cardId, sourceKey])
+  @@index([sourceKey, cardDate])
+  @@index([workflowId, cardDate])
+}
+
+/// v7 · 9-A2 (D273) · the tally per task, type, source and day: how many cards a source brought and how many decisions were pressed on them. Written as one atomic add when a card lands or a button is pressed, never by a page read. `sourceKey` "" = cards with no source («—»).
+model ResultSourceDay {
+  workflowId String
+  typeKey    String   @default("")
+  sourceKey  String   @default("")
+  day        String
+  cards      Int      @default(0)
+  pressed    Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@id([workflowId, typeKey, sourceKey, day])
+  @@index([day])
+}

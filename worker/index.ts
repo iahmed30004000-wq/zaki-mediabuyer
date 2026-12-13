@@ -32,6 +32,7 @@
  *   messages.night 23:50 — «حملات الرسائل بالليل»: one line per message campaign (page · spend · orders · cost per order), saved as a report and sent nowhere (v7 · step 5 change 2, src/jobs/messages-night.ts)
  *   cards.morning daily from 09:30 — «اللي صار أمس وبالليل»: yesterday's account figures (the same as the morning report) kept as a card for the media buyer's HOME screen; not on Telegram, not on the results board (v7 · step 6 part 2)
  *   cards.evening daily from 22:15 (after the 22:10 truth run) — «اللي صار اليوم»: today's account figures kept as a card for the media buyer's HOME screen; not on Telegram, not on the results board (v7 · step 6 part 3, D256)
+ *   result.cards   every 10 minutes, until done — the cards inside the runs are copied once into rows of their own, 40 runs a try; also marks the tasks of the owner's-requests topic once (v7 · 9-A2, D273)
  *   work.log       at each doer's own clock time (the video registration's) — one entry per doer per day: what its runs did and what the registration found (owner request 13/12, item 14, D271)
  *   video.pull     at each doer's own clock time (muse · hermes · claude; typed by the owner, empty = none) — the registration of ready videos, once a day per doer (v7 · step 6, D260); waits for «المشهد»'s door 2-و
  *   bank.table     every 3 hours at :20 — the bank table «البنك»: each country's sheet tab (read only) joined with the ads' runs, stored as one row for the home card, the bank tab and Claude (owner request 13/12, D270)
@@ -78,6 +79,7 @@ import { dispatchDue } from "../src/jobs/notify-dispatch";
 import { messagesNight } from "../src/jobs/messages-night";
 import { buildEveningCard, buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
 import { READY_DOOR_OPEN, registerReady } from "../src/jobs/video-pull";
+import { backfillPending, backfillResultCards } from "../src/server/result-cards";
 import { pullSettled, writeWorkLog } from "../src/server/work-log";
 import { refreshBankSnapshot } from "../src/server/bank-table";
 import { dueDoers, pullSettingsOf } from "../src/core/video-pull";
@@ -256,6 +258,8 @@ export async function tick(now = new Date()) {
     // the entry is written once the registration is settled (ok, or failed after its last try), so it carries the registration's result and a retry is never lost
     if (await pullSettled(doer, t.date, READY_DOOR_OPEN, JOB_RETRIES["video.pull"] ?? 0)) await runOnce("work.log", `${t.date}:${doer}`, async () => ({ ...(await writeWorkLog(doer, now)) }), { retries: JOB_RETRIES["work.log"] });
   }
+  // v7 · 9-A2 (D273): the old cards become rows, a small batch each ten minutes until none is left (it remembers where it stopped; a finished one costs one read)
+  if (await backfillPending()) await runOnce("result.cards", `${t.date}T${t.hour}:${Math.floor(t.minute / 10)}`, async () => ({ ...(await backfillResultCards(now)) }), { retries: JOB_RETRIES["result.cards"] });
   // owner request 13/12 (D270): the bank table «البنك», every three hours; the sheet is read only when the owner typed its link, so a site with none typed does no Google call
   if (t.minute >= 20 && t.hour % 3 === 0) await runOnce("bank.table", `${t.date}T${t.hour}`, async () => { const r = await refreshBankSnapshot(now); if (!r.ok) return { skipped: "a try was made in the last ten minutes" }; const s = r.snapshot; if (s.error !== null) throw new JobFailure(s.error, { rows: s.table?.rows.length ?? 0 }); return { ok: true, rows: s.table?.rows.length ?? 0 }; });
   // the home screen's morning card: built once a day inside the same window, no task needed (a run that fails retries inside the slot)

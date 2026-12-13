@@ -65,7 +65,8 @@ export const CardFact = z
 
 export const CardInput = z
   .object({
-    kind: z.enum(CARD_KINDS),
+    /** an agent that still sends a kind is accepted; one that sends none names its `type` (or its task's type is used). Neither: the card reads as a summary */
+    kind: z.enum(CARD_KINDS).optional(),
     key: z
       .string()
       .trim()
@@ -82,6 +83,12 @@ export const CardInput = z
     changed: z.string().trim().max(80).optional(),
     image: https.optional(),
     details: https.optional(),
+    /** v7 · 9-A2: the type of result as the task names it (its own list; a name nobody met becomes a «new» type, owner-only). Left out = the task's first type, else the kind's */
+    type: z.string().trim().min(1).max(40).optional(),
+    /** v7 · 9-A2: where the task found this one thing (a site, a search, a topic), by name, up to three; a name nobody met becomes a «new» source, owner-only */
+    sources: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
+    /** v7 · 9-A2: more links, https only (the page the thing was found on, the product page…) */
+    links: z.array(https).max(3).optional(),
   })
   .strict();
 export type CardInputT = z.infer<typeof CardInput>;
@@ -119,7 +126,7 @@ export interface ResultCard {
 /** What goes into the run's row: the card as the agent sent it, with nothing added (a state it left out is «للعلم» here — the site sets «جديد»/«تغيّر» itself later, from the key). */
 export function normalizeCards(input: readonly CardInputT[], builtBy: CardBuiltBy | null = null): ResultCard[] {
   return input.map((c) => ({
-    kind: c.kind,
+    kind: c.kind ?? "summary",
     key: c.key ?? null,
     title: c.title,
     state: c.state ?? "fyi",
@@ -199,6 +206,9 @@ export const cardTexts = (
     c.changed,
     c.image,
     c.details,
+    c.type,
+    ...(c.sources ?? []),
+    ...(c.links ?? []),
     ...(c.facts ?? []).flatMap((f) => [f.label, f.value, f.source]),
   ]);
 

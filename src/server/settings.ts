@@ -73,6 +73,8 @@ export const DEFAULT_SETTINGS = {
   "summaries.approved": {} as Record<string, string>,
   /** v7 · 9-A (D269): the Telegram topics (keys of the register) the owner marked «فيه بيانات زباين»: never a source of a result, never read. EMPTY until he marks them on the site */
   "results.customerTopics": [] as string[],
+  /** v7 · 9-A2 (D273): the name (or key) of the Telegram topic where the owner's own requests are answered. EMPTY until he writes it: nothing is seeded from it before. The tasks whose results go to it are marked «طلبو المالك» once (`requestedBy`) */
+  "results.ownerTopic": "" as string,
   /** v7 · step 3-A (D245): the hours the owner marks as an agent's sleep, by agent key («23:00» ← «07:00», Amman clock). EMPTY until he writes them: nobody is «نايم», as before (src/core/presence.ts) */
   "agents.asleep_hours": DEFAULT_ASLEEP as AsleepSetting,
   /** v7 · step 3-B (D246): «a stuck step goes to Claude by itself». OFF, with no cap and no way chosen: it only COUNTS what it would open until the owner types his daily cap AND chooses how far a fix goes (src/core/stuck-rule.ts) */
