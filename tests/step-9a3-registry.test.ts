@@ -12,7 +12,7 @@ vi.mock("@/server/db", async () => {
 });
 vi.mock("@/server/audit", () => ({ audit: async (...a: unknown[]) => void hh.audits.push(a) }));
 vi.mock("@/server/topics", () => ({ loadBook: async () => ({}) }));
-vi.mock("@/core/telegram-topics", async (orig) => ({ ...(await orig<typeof import("@/core/telegram-topics")>()), topicRows: () => [{ key: "tp-cust", name: "زباين", threadId: 1, chatId: 1 }] }));
+vi.mock("@/core/telegram-topics", async (orig) => ({ ...(await orig<typeof import("@/core/telegram-topics")>()), topicRows: () => [{ key: "tp-cust", name: "زباين", threadId: 1, chatId: 1 }, { key: "tp-alias", name: "نفس الزباين بمفتاح تاني", threadId: 1, chatId: 1 }, { key: "tp-other", name: "تاني", threadId: 2, chatId: 1 }] }));
 
 import { AdminCall, needsRefusal, orderRefusal } from "@/core/result-admin";
 import { normalizeName } from "@/core/result-types";
@@ -109,9 +109,28 @@ describe("accept, the capability of a type, numbers only, the order", () => {
     expect(r.ok).toBe(false);
     expect(srcRow("st").status).toBe("new");
   });
+  it("a topic source is accepted only when the register knows its topic, and a second key on the same chat and thread as a marked topic is that marked topic", async () => {
+    await hh.db.setting.create({ data: { key: "results.customerTopics", value: ["tp-cust"] } });
+    await src("sa", "ألياس الزباين", { kind: "topic", topicKey: "tp-alias", status: "new" });
+    expect((await applyAdmin({ kind: "source", key: "sa", do: { op: "accept" } }, actor)).ok).toBe(false);
+    await src("su", "توبيك مجهول", { kind: "topic", topicKey: "nowhere", status: "new" });
+    expect((await applyAdmin({ kind: "source", key: "su", do: { op: "accept" } }, actor)).ok).toBe(false);
+    await src("so", "توبيك عادي", { kind: "topic", topicKey: "tp-other", status: "new" });
+    expect((await applyAdmin({ kind: "source", key: "so", do: { op: "accept" } }, actor)).ok).toBe(true);
+  });
+  it("a type that needs a capability is not folded into one that needs another", async () => {
+    await type("m", "تكاليف", { needs: "money.view" });
+    expect((await applyAdmin({ kind: "type", key: "m", do: { op: "merge", into: "a" } }, actor)).ok).toBe(false);
+    expect((await applyAdmin({ kind: "type", key: "a", do: { op: "merge", into: "m" } }, actor)).ok).toBe(true);
+  });
   it("the order names types that exist, once each; the types named take the first places in that order", async () => {
     expect((await applyAdmin({ kind: "type", order: ["c", "a"] }, actor)).ok).toBe(true);
-    expect([typeRow("c").sortOrder, typeRow("a").sortOrder]).toEqual([1, 2]);
+    // the named ones first, then the rest in the order they had: no two share a place
+    expect(["c", "a", "b"].map((k) => typeRow(k).sortOrder)).toEqual([1, 2, 3]);
+    // the same order again changes nothing and logs nothing
+    const n = hh.audits.length;
+    expect(await applyAdmin({ kind: "type", order: ["c", "a", "b"] }, actor)).toEqual({ ok: true, changed: false });
+    expect(hh.audits).toHaveLength(n);
     expect((await applyAdmin({ kind: "type", order: ["c", "c"] }, actor)).ok).toBe(false);
     expect((await applyAdmin({ kind: "type", order: ["nope"] }, actor)).ok).toBe(false);
   });

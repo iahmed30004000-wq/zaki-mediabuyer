@@ -8,6 +8,8 @@ import { MARKETS } from "@/core/naming";
 import { cleanOwnerEmail } from "@/core/owner-email";
 import { isDemo } from "@/core/readiness";
 import { rememberDemoSwitch } from "@/server/demo";
+import { loadBook } from "@/server/topics";
+import { topicRows } from "@/core/telegram-topics";
 
 const money = z.number().finite().min(0).max(100_000);
 const code = z.string().regex(/^[A-Z]{3}\d{2}$/);
@@ -60,6 +62,13 @@ export async function POST(req: Request, { params: paramsP }: { params: Promise<
     const body = (await req.json().catch(() => null)) as { value?: unknown } | null;
     const parsed = schema.safeParse(body?.value);
     if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "القيمة مش صحيحة");
+    // v7 · 9-A3: a topic named here is one the register knows (a mistyped customer-topic mark would guard nothing): keys only, as the page offers them
+    if (key === "results.customerTopics" || (key === "results.ownerTopic" && parsed.data !== "")) {
+      const known = new Set(topicRows(await loadBook()).map((t) => t.key));
+      const wanted = key === "results.ownerTopic" ? [parsed.data as string] : (parsed.data as string[]);
+      const unknown = wanted.find((k) => !known.has(k));
+      if (unknown !== undefined) throw new HttpError(400, "التوبيك مش بالسجل (الإعدادات ← تيليجرام)");
+    }
     // On the demo nothing is saved — except the demo switch of a production site: it is a real row, and the only way out of the demo (D122).
     // A dev / test server's demo (from its environment) keeps saving nothing.
     const leavingOrEntering = key === "demo.enabled" && process.env.NODE_ENV === "production";

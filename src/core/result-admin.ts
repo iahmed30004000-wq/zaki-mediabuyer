@@ -25,14 +25,14 @@ export type RowOpT = z.infer<typeof RowOp>;
 /** What one request says: a row and an operation, or the new order of the types. */
 export const AdminCall = z.union([
   z.object({ kind: z.enum(RESULT_KINDS), key, do: RowOp }).strict(),
-  z.object({ kind: z.literal("type"), order: z.array(key).min(1).max(60) }).strict(),
+  z.object({ kind: z.literal("type"), order: z.array(key).min(1).max(200) }).strict(),
 ]);
 export type AdminCallT = z.infer<typeof AdminCall>;
 
 /** the capability a type's cards need: nothing («everyone who opens the results») or one the site knows */
 export const needsRefusal = (needs: string): string | null => (needs === "" || (CAPABILITIES as readonly string[]).includes(needs) ? null : "هاي صلاحية مش معروفة");
 
-/** a new order: exactly keys that exist, none twice (the rest keep their places after them) */
+/** a new order: exactly keys that exist, none twice (the types it does not name follow, in the order they have) */
 export function orderRefusal(existing: readonly string[], order: readonly string[]): string | null {
   if (new Set(order).size !== order.length) return "في نوع مكرّر بالترتيب";
   if (order.some((k) => !existing.includes(k))) return "في نوع بالترتيب مش موجود";

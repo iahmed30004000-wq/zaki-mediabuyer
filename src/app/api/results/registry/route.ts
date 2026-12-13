@@ -12,13 +12,15 @@ import { topicRows } from "@/core/telegram-topics";
 export const dynamic = "force-dynamic";
 
 /** GET /api/results/registry — the owner reads the types and the sources (every one, hidden and merged too), the tally of the last 30 days per source, and the two topic settings. */
-export async function GET() {
+export async function GET(req: Request) {
   try {
     await requireCapability("owner_only");
+    // `?tally=skip`: the page asks for the numbers once, not after every edit (they do not change with a rename)
+    const skip = new URL(req.url).searchParams.get("tally") === "skip";
     const [types, sources, tally, ownerTopic, customerTopics, book] = await Promise.all([
       db.resultType.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: 200 }),
       db.resultSource.findMany({ orderBy: [{ createdAt: "asc" }], take: 300 }),
-      loadSourceTally(null, "OWNER"),
+      skip ? Promise.resolve(null) : loadSourceTally(null, "OWNER"),
       getSetting("results.ownerTopic"),
       getSetting("results.customerTopics"),
       loadBook(),

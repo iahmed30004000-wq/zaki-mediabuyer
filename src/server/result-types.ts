@@ -52,7 +52,7 @@ export async function ensureType(raw: string, origin: Origin, opts: { needs?: st
 }
 
 /** The register's own key of a topic named by key or by name; a second entry that points at the same chat and thread as a marked topic is that marked topic. null = the register does not know it. */
-function resolveTopic(all: ReturnType<typeof topicRows>, topicKey: string, marked: readonly string[]): string | null {
+export function resolveTopic(all: ReturnType<typeof topicRows>, topicKey: string, marked: readonly string[]): string | null {
   const row = all.find((t) => t.key === topicKey) ?? all.find((t) => nameKey(t.name) === nameKey(topicKey));
   if (!row) return null;
   const same = all.find((t) => marked.includes(t.key) && t.threadId !== null && t.threadId === row.threadId && t.chatId !== null && t.chatId === row.chatId);
