@@ -32,6 +32,7 @@ vi.mock("@/server/money", () => ({
   spendConverter: async () => ({ usd: (r: { spend: number; currency: string | null }) => ({ usd: h.noRate.has(r.currency ?? "") ? null : { toNumber: () => Number(r.spend) } }) }),
 }));
 
+import { JOB_RETRIES } from "@/core/job-slot";
 import { costPerOrder, nightLineText, nightReportText } from "@/core/messages-night";
 import { messagesNight } from "@/jobs/messages-night";
 
@@ -121,6 +122,7 @@ describe("the worker slot and what was removed (source guards)", () => {
     const line = worker.split("\n").find((l) => l.includes('runOnce("messages.night"'))!;
     expect(line).toContain("t.hour === 23 && t.minute >= 50");
     expect(line).toContain('JOB_RETRIES["messages.night"]');
+    expect(JOB_RETRIES["messages.night"]).toBeGreaterThan(0);
     expect(worker).not.toContain("guards.messages");
     expect(worker).not.toContain("guardMessages");
   });
