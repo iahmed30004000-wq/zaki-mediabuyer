@@ -79,7 +79,7 @@ import { guardMessages } from "../src/jobs/guards";
 import { buildEveningCard, buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
 import { READY_DOOR_OPEN, registerReady } from "../src/jobs/video-pull";
 import { writeWorkLog } from "../src/server/work-log";
-import { buildBankSnapshot } from "../src/server/bank-table";
+import { refreshBankSnapshot } from "../src/server/bank-table";
 import { dueDoers, pullSettingsOf } from "../src/core/video-pull";
 import { sendGirlsEvening, sendSupervisorEvening } from "../src/jobs/team-evening";
 import { runStartWatch } from "../src/jobs/start-watch";
@@ -251,7 +251,7 @@ export async function tick(now = new Date()) {
     await runOnce("work.log", `${t.date}:${doer}`, async () => ({ ...(await writeWorkLog(doer, now)) }), { retries: JOB_RETRIES["work.log"] });
   }
   // owner request 13/12 (D270): the bank table «البنك», every three hours; the sheet is read only when the owner typed its link, so a site with none typed does no Google call
-  if (t.minute >= 20 && t.hour % 3 === 0) await runOnce("bank.table", `${t.date}T${t.hour}`, async () => { const s = await buildBankSnapshot(now); if (s.error !== null) throw new JobFailure(s.error, { rows: s.table?.rows.length ?? 0 }); return { ok: true, rows: s.table?.rows.length ?? 0 }; });
+  if (t.minute >= 20 && t.hour % 3 === 0) await runOnce("bank.table", `${t.date}T${t.hour}`, async () => { const r = await refreshBankSnapshot(now); if (!r.ok) return { skipped: "a try was made in the last ten minutes" }; const s = r.snapshot; if (s.error !== null) throw new JobFailure(s.error, { rows: s.table?.rows.length ?? 0 }); return { ok: true, rows: s.table?.rows.length ?? 0 }; });
   // the home screen's morning card: built once a day inside the same window, no task needed (a run that fails retries inside the slot)
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12) await runOnce("cards.morning", t.date, async () => ({ ...(await buildMorningCard(now)) }), { retries: JOB_RETRIES["cards.morning"] });
   if ((t.hour === 22 && t.minute >= 15) || t.hour === 23) await runOnce("cards.evening", t.date, async () => ({ ...(await buildEveningCard(now)) }), { retries: JOB_RETRIES["cards.evening"] });
