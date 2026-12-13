@@ -30,6 +30,8 @@ import { effectiveWake, modeOf } from "@/core/job-mode";
 import { loadAgentLinks } from "@/server/agent-link";
 import { createNotification } from "@/server/notify";
 import { logAskTitle } from "@/server/log-rule";
+import { silenceOf } from "@/core/task-window";
+import { loadSilenceRule } from "@/server/task-window";
 
 export { watchPlan };
 
@@ -56,6 +58,8 @@ async function readSince(now: Date): Promise<Date> {
 /** What the plan needs, in a fixed number of queries: the jobs, the runs that matter, the open requests, the decisions that ran out. */
 export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   const since = await readSince(now);
+  // v7 · step 2: the silence limit of each task follows its length (the stored measured one, or the typed one) — read from the task row, no query per task; the rule is one setting
+  const rule = await loadSilenceRule();
   const wfs = await db.workflow.findMany({ where: { archivedAt: null } });
   const ids = new Map(wfs.map((w) => [w.id, w.key]));
   const recent = new Date(now.getTime() - (WATCH_LOOKBACK_H + 2) * 3_600_000);
@@ -85,7 +89,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   return {
     since,
     toldUnlinked: toldRows.map((r) => (r.key ?? "").slice("agent.unlinked:".length)),
-    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: w.maxRunMin, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin })),
+    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: silenceOf(w, rule).min, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin })),
     runs,
     handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil, kind: h.kind })),
     approvals: approvals.map((a) => ({ id: a.id, status: a.status, expiresAt: a.expiresAt, postponedUntil: a.postponedUntil })),
@@ -201,7 +205,8 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           const run = await db.workflowRun.findUnique({ where: { id: a.runId } });
           const wf = run ? await db.workflow.findFirst({ where: { id: run.workflowId } }) : null;
           if (!run || !wf) { skip(); continue; }
-          const cut = new Date(now.getTime() - wf.maxRunMin * 60_000);
+          // (the same limit the plan used: the task's own — typed, or following its length — not the one column)
+          const cut = new Date(now.getTime() - silenceOf(wf, await loadSilenceRule()).min * 60_000);
           // a job the site itself runs has nobody to wait for: it failed; one an agent runs is «انقطعت»
           const lost = wf.wake !== "site_run";
           // a quiet burial (a run from before the floor) ends where its news stopped, not today

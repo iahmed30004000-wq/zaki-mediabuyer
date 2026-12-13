@@ -5,6 +5,8 @@
  * queue with its words and stops. Nothing here spends, approves or touches Meta; what leaves is words that passed the privacy
  * check, to addresses the owner listed himself.
  */
+import { silenceOf } from "@/core/task-window";
+import { loadSilenceRule } from "@/server/task-window";
 import { randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { TopicRefusal, sendTaskResult, telegramTokenFromEnv } from "./topics";
@@ -186,10 +188,11 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   const now = d.now();
   const ref = opts.ref ?? `site-${now.getTime().toString(36)}-${randomBytes(2).toString("hex")}`;
   const triggers = graph.nodes.filter((n) => n.type === "trigger" && !n.disabled).map((n) => ({ id: n.id, status: "done" as const }));
+  const silenceRule = await loadSilenceRule();
   if (!resumed) await db.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`exec:${wf.key}`}))`;
-      const going = await tx.workflowRun.findFirst({ where: { workflowId: wf.id, status: "running", ref: { not: ref }, updatedAt: { gt: new Date(now.getTime() - wf.maxRunMin * 60_000) } } });
+      const going = await tx.workflowRun.findFirst({ where: { workflowId: wf.id, status: "running", ref: { not: ref }, updatedAt: { gt: new Date(now.getTime() - silenceOf(wf, silenceRule).min * 60_000) } } });
       if (going) throw new ExecRefused("في تشغيل شغّال للمهمة هلق — استنى يخلص أو يوقف", 409);
       await logRun(
         { job: wf.key, ref, status: "running", trigger: opts.trigger ?? "manual", started_at: now.toISOString(), ...(opts.scheduledFor ? { scheduled_for: opts.scheduledFor.toISOString() } : {}), summary: "عم يشتغل من الموقع", ...(triggers.length ? { nodes: triggers } : {}) },

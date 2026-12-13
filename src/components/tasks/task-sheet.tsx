@@ -27,6 +27,7 @@ export function TaskSheet({
   graph,
   rules,
   expectedMin,
+  measured,
   actual,
   edit,
   place,
@@ -34,6 +35,8 @@ export function TaskSheet({
   graph: WfGraph;
   rules: string | null;
   expectedMin: number | null;
+  /** v7 · step 2: the measured length stored on the task (the mean of its last good runs), used when nothing was typed */
+  measured?: { min: number; runs: number } | null;
   actual: SheetActual;
   /** the owner's editor (null for anybody else) */
   edit: SheetEditProps | null;
@@ -62,7 +65,18 @@ export function TaskSheet({
         facts={[
           { label: "البلد والمتجر", value: place?.words ?? null },
           { label: "الصفحات", value: place?.pages.length ? place.pages.join("، ") : null },
-          { label: "المدة المتوقعة للمهمة", value: <Mins value={expectedMin} term="sheetExpected" /> },
+          {
+            label: "المدة المتوقعة للمهمة",
+            value:
+              expectedMin !== null ? (
+                <Mins value={expectedMin} term="sheetExpected" />
+              ) : measured ? (
+                <span className="inline-flex flex-wrap items-baseline justify-end gap-x-2">
+                  <Mins value={measured.min} term="sheetExpected" />
+                  <span className="text-sm font-normal text-fg-muted">مقاسة من {measured.runs} تشغيلات</span>
+                </span>
+              ) : null,
+          },
           {
             label: "مجموع مدة الخطوات",
             value: total.sum === null ? null : (

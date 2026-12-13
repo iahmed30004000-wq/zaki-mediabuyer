@@ -29,6 +29,8 @@ import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
 import { CardsInput, cardTexts, normalizeCards } from "@/core/result-cards";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
+import { recordMeasured, startingColumns, startingWindowFor } from "./task-window";
+import { GRACE_MIN_RANGE, SILENCE_MIN_RANGE } from "@/core/task-window";
 import { MAX_JOB_RULES, StepMinSchema, sheetChangedSteps, sheetMark, sheetOnlyChange, sheetRefusal } from "@/core/job-sheet";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
@@ -307,6 +309,8 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
     const laptop = failed && needsLaptop(out.run.nodeStates as unknown as NodeStates);
     await emit({ kind: failed ? "run.failed" : "run.done", runId: out.run.id, jobKey: out.wf.key, jobName: out.wf.name, scheduledFor: out.run.scheduledFor ?? now, detail: failed ? (bad ?? out.run.summary) : out.run.summary, who: null, ...(laptop ? { laptop: true } : {}) }, out.wf.notifyOn);
   }
+  // v7 · step 2: a run that ended well moves the task's measured length (stored on the task: the clock and the lists read it from there)
+  if (out.run.status === "ok" && out.was !== "ok") await recordMeasured(out.wf.id);
   // D216: a run an agent ended `ok` that still owes a proof (or steps never sent) keeps ONE request open for the doer; the record itself was written as it came
   const states = (out.run.nodeStates as unknown as NodeStates) ?? {};
   if ((source === "mcp" || source === "n8n") && !opts.site) await syncProofRequest(out.run, out.wf, out.currentGraph, opts.actorKey ?? null, actor, now).catch((e) => console.error("proof request failed:", e instanceof Error ? e.message : e));
@@ -366,6 +370,10 @@ export interface WorkflowCard {
   wake: string;
   graceMin: number;
   maxRunMin: number;
+  /** v7 · step 2: the silence limit the owner typed (null = it follows the task's length), and the measured length with how many good runs it is the mean of */
+  silenceMin: number | null;
+  measuredMin: number | null;
+  measuredRuns: number | null;
   assigneeKey: string | null;
   /** the fields the owner edited by hand: the agent's map does not write over them */
   ownerEdited: string[];
@@ -458,6 +466,9 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       wake: w.wake,
       graceMin: w.graceMin,
       maxRunMin: w.maxRunMin,
+      silenceMin: w.silenceMin,
+      measuredMin: w.measuredMin,
+      measuredRuns: w.measuredRuns,
       assigneeKey: w.assigneeKey,
       ownerEdited: w.ownerEdited,
       notifyOn: w.notifyOn,
@@ -507,6 +518,12 @@ export const WorkflowPatch = z
     rules: z.string().trim().max(MAX_JOB_RULES).nullable().optional(),
     /** the minutes the whole task should take, by hand; null takes it off */
     expectedMin: StepMinSchema.nullable().optional(),
+    /** v7 · step 2 (D244): minutes after its time before a slot with no run is «فاتت» — the task's own window (1–360) */
+    graceMin: z.number().int().min(GRACE_MIN_RANGE.min).max(GRACE_MIN_RANGE.max).optional(),
+    /** v7 · step 2 (D244): minutes of silence before a started run is «انقطعت», by hand (5–1440); null = it follows the task's length again */
+    silenceMin: z.number().int().min(SILENCE_MIN_RANGE.min).max(SILENCE_MIN_RANGE.max).nullable().optional(),
+    /** v7 · step 2 (D244): back to the starting window of the kind of doer (the settings): grace and silence start again, the typed silence is taken off */
+    windowReset: z.literal(true).optional(),
     /** v7 · 1-B: how long the request a slot of this task opens lives (src/core/approval-end.ts); null = the default */
     approvalEnds: z.enum(APPROVAL_ENDS).nullable().optional(),
     /** T10 · D174 — where the task works: its countries (codes), its store and its pages (Meta ids); an empty list / null takes it off */
@@ -657,6 +674,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
       const edited: string[] = actor.type === "user" ? ownerEditedFields(patch, before) : [];
       // T10: the steps whose sheet the owner changed by hand are his (a push of the agent's map does not write over them)
       if (actor.type === "user" && patch.graph && prev.success) edited.push(...sheetChangedSteps(prev.data, patch.graph).map(sheetMark));
+      // v7 · step 2: the starting window of this task's kind of doer (read only when a reset is asked)
+      const windowStart = patch.windowReset ? await startingWindowFor(before) : { graceMin: before.graceMin, silenceMin: before.maxRunMin };
       const after = await tx.workflow.update({
         where: { key },
         data: {
@@ -683,6 +702,10 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.rules !== undefined ? { rules: patch.rules || null } : {}),
           ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
           ...(patch.approvalEnds !== undefined ? { approvalEnds: patch.approvalEnds } : {}),
+          // v7 · step 2: the task's own window. A reset takes the starting numbers of its kind of doer (the settings) and the typed silence off; a number typed after it (in the same save) wins
+          ...(patch.windowReset ? { graceMin: windowStart.graceMin, maxRunMin: windowStart.silenceMin, silenceMin: null } : {}),
+          ...(patch.graceMin !== undefined ? { graceMin: patch.graceMin } : {}),
+          ...(patch.silenceMin !== undefined ? { silenceMin: patch.silenceMin } : {}),
           ...(patch.countries !== undefined ? { countries: patch.countries } : {}),
           ...(patch.storeKey !== undefined ? { storeKey: patch.storeKey } : {}),
           ...(patch.pageKeys !== undefined ? { pageKeys: patch.pageKeys } : {}),
@@ -796,9 +819,11 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor, opts:
     key = `wf-${randomBytes(4).toString("hex").slice(0, 6)}`;
     if (!(await db.workflow.findUnique({ where: { key } }))) break;
   }
+  // v7 · step 2: it starts with the window of its kind of doer (the settings)
+  const startWindow = await startingColumns({ assigneeKey });
   // the site gives the number: the next free one, taken under the numbering lock so two jobs made together never share it
   const row = await withNumberLock(async (tx) =>
-    tx.workflow.create({ data: { key, name: input.name, description: input.description ?? copiedSheet.description, rules: copiedSheet.rules, resultTopic: copiedSheet.resultTopic, expectedMin: copiedSheet.expectedMin, executor, assigneeKey, dataSource: "mcp", permission, graph: json(graph), number: await nextJobNumber(tx), ...(input.enabled === undefined ? {} : { enabled: input.enabled }) } }),
+    tx.workflow.create({ data: { ...startWindow, key, name: input.name, description: input.description ?? copiedSheet.description, rules: copiedSheet.rules, resultTopic: copiedSheet.resultTopic, expectedMin: copiedSheet.expectedMin, executor, assigneeKey, dataSource: "mcp", permission, graph: json(graph), number: await nextJobNumber(tx), ...(input.enabled === undefined ? {} : { enabled: input.enabled }) } }),
   );
   await db.workflowVersion.create({ data: { workflowId: row.id, version: 1, graph: json(graph), note, createdBy: actor.id ?? actor.type } });
   await audit(actor, "workflow.create", { type: "workflow", id: row.id }, { after: { key, name: input.name, from: input.copy_of ?? input.template ?? "blank" } });

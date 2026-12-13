@@ -1134,6 +1134,12 @@ model Workflow {
   rules             String?
   /// T10 · D169 — the minutes the whole task should take, by hand; the actual is the average of the last runs that went well
   expectedMin       Int?
+  /// v7 · step 2 (D244): minutes of silence before a started run is «انقطعت», typed by the owner. Empty = it follows the task's length (the expected one, typed or measured), else `maxRunMin` (today's 90)
+  silenceMin        Int?
+  /// v7 · step 2 (D244): the measured length — the mean of the last good runs, written when a run ends well (the clock and the lists read it from here, never one query per task)
+  measuredMin       Float?
+  /// v7 · step 2 (D244): how many good runs `measuredMin` is the mean of
+  measuredRuns      Int?
   /// v7 · 1-B: how long a request for the owner's decision that one of this task's slots opened lives — day (ends with its day) · next_slot (ends when the next slot opens) · never. Empty = the default (a task that runs every day or more often: its day; a rarer one: no end)
   approvalEnds      String?
   /// T10 · D174 — where the task works: the countries it is for (Country.key), its store (Store.key) and the pages it uses (Page.metaId). Empty / null = not said

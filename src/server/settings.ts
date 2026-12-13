@@ -10,6 +10,7 @@ import { DEFAULT_REJECTION_RULES } from "@/core/rejection";
 import { emptyUi, type UiConfig } from "@/core/customize";
 import type { ProductConflict } from "@/core/markets";
 import { DEFAULT_RING, type RingSettings } from "@/core/ring";
+import { DEFAULT_SILENCE_RULE, DEFAULT_WINDOW_STARTS, type SilenceRule, type WindowStarts } from "@/core/task-window";
 import { DEFAULT_MODE, type NightPermission, type OwnerMode } from "@/core/mode";
 import { DEFAULT_RULES, type CampaignRules } from "@/core/rules-v2";
 import { emptyBook, type TopicBook } from "@/core/telegram-topics";
@@ -50,6 +51,10 @@ export const DEFAULT_SETTINGS = {
   "agents.monthly_cap": 80,
   /** audit A16: the most Claude's paid interface may cost the tasks in a month (USD). 0 = no call at all */
   "tasks.claude_cap": 0,
+  /** v7 · step 2 (D244): the window a NEW task starts with, by the kind of its doer — grace (minutes after its time before «فاتت») and silence (minutes before «انقطعت»). Today's numbers until the owner types his own (src/core/task-window.ts) */
+  "tasks.window_start": DEFAULT_WINDOW_STARTS as WindowStarts,
+  /** v7 · step 2 (D244): how the silence limit follows a task's length: factor × length, between a floor and a ceiling (minutes) */
+  "tasks.silence_rule": DEFAULT_SILENCE_RULE as SilenceRule,
   /** Workspace W2: which column of one board each stage of a person's task is (matched once by the owner) */
   "workspace.map": { boardId: null, columns: {} } as { boardId: string | null; columns: Record<string, string> },
   /** D134: the two columns a recurring task's card moves between, picked once by the owner */

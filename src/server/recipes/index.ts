@@ -6,6 +6,8 @@
  * Nothing here touches Meta, spends or approves anything; what is read is the site's own numbers (the stock Claude pushed, the screens' loaders) and nothing about a customer. A run's notices go out
  * the way every notice does (`dispatchNotification`: the owner's switch, the urgency, the links).
  */
+import { silenceOf } from "@/core/task-window";
+import { loadSilenceRule } from "@/server/task-window";
 import { randomBytes } from "node:crypto";
 import { isDemo } from "@/core/readiness";
 import { RECIPE_STEP_IDS, isRecipeName, withTold, type RecipeOutcome, type RecipeName, type StepOutcome } from "@/core/recipes";
@@ -109,11 +111,12 @@ export async function runRecipe(key: string, actor: Actor, deps: RecipeDeps = re
 
   const now = opts.now ?? new Date();
   const ref = opts.ref ?? `site-${now.getTime().toString(36)}-${randomBytes(2).toString("hex")}`;
+  const silenceRule = await loadSilenceRule();
   let runId = "";
   await db.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`exec:${wf.key}`}))`;
-      const going = await tx.workflowRun.findFirst({ where: { workflowId: wf.id, status: "running", ref: { not: ref }, updatedAt: { gt: new Date(now.getTime() - wf.maxRunMin * 60_000) } } });
+      const going = await tx.workflowRun.findFirst({ where: { workflowId: wf.id, status: "running", ref: { not: ref }, updatedAt: { gt: new Date(now.getTime() - silenceOf(wf, silenceRule).min * 60_000) } } });
       if (going) throw new RecipeRefused("في تشغيل شغّال للمهمة هلق — استنى يخلص", 409);
       const started = await logRun(
         { job: wf.key, ref, status: "running", trigger: opts.trigger ?? "manual", started_at: now.toISOString(), ...(opts.scheduledFor ? { scheduled_for: opts.scheduledFor.toISOString() } : {}), summary: "عم يشتغل من الموقع", nodes: [...triggers, { id: ids(0), status: "running" as const }] },

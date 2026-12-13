@@ -5,6 +5,7 @@
  * a job or a branch he switched off is never switched back on by a push, and his decision on a job is never erased. Nothing is deleted:
  * `replace` marks the jobs Claude made that are not in its list as «خلصت». Every text passes the customer-data filter.
  */
+import { startingColumns } from "./task-window";
 import { z } from "zod";
 import { JOB_ADVICE, JOB_DOMAINS, JOB_KINDS, JOB_DECISIONS, stepNumberOf } from "@/core/jobs";
 import { refuseIfPrivate } from "@/core/push-rows";
@@ -345,9 +346,11 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
 
       if (!existing) {
         const graph = newGraph!;
+        // v7 · step 2: it starts with the window of its kind of doer (the settings)
+        const startWindow = await startingColumns({ assigneeKey: carrier });
         const row = await withNumberLock(async (tx) => {
           const number = j.number !== undefined && !(await numberTaken(j.number, null, tx)) ? j.number : await nextJobNumber(tx);
-          const made = await tx.workflow.create({ data: { key: j.key, name: j.name, executor, dataSource: "mcp", permission: "green", enabled: true, source: "mcp", graph: json(graph), assigneeKey: carrier, ...(fields as object), ...finishing, number } });
+          const made = await tx.workflow.create({ data: { ...startWindow, key: j.key, name: j.name, executor, dataSource: "mcp", permission: "green", enabled: true, source: "mcp", graph: json(graph), assigneeKey: carrier, ...(fields as object), ...finishing, number } });
           await tx.workflowVersion.create({ data: { workflowId: made.id, version: 1, graph: json(graph), note: "من خريطة Claude", createdBy: actor.id ?? actor.type } });
           return made;
         });
