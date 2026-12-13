@@ -256,7 +256,8 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     }
     if (run.status === "running") {
       const last = (run.heartbeatAt ?? run.startedAt).getTime();
-      if (t - last > job.maxRunMin * MIN) out.push({ type: "lose", runId: run.id });
+      // v7 · 3-A: a run that asked for the owner's decision is not silent, it is waiting for him: its clocks stop, and it is never «انقطعت»
+      if (t - last > job.maxRunMin * MIN && !run.waitsOnOwner) out.push({ type: "lose", runId: run.id });
     } else if (run.status === "waiting") {
       const minutes = Math.floor((t - run.updatedAt.getTime()) / MIN);
       if (minutes > STUCK_WAITING_MIN) out.push({ type: run.waitsOnOwner ? "owner_wait" : "stuck", runId: run.id, minutes });

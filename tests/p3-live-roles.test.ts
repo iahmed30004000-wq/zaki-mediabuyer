@@ -7,7 +7,7 @@ import { LIVE_POLL_MS, liveSignature, livePollMs, type LiveOut, type LiveRunOut 
 import { ROLES, canOpenPath } from "@/core/roles";
 
 const run = (over: Partial<LiveRunOut> = {}): LiveRunOut => ({
-  id: "r1", jobKey: "night", jobNumber: 1, jobName: "جولة", status: "running", lamp: "run", scheduledFor: null, startedAt: "2026-11-22T10:00:00.000Z", heartbeatAt: null, sentence: "", steps: [
+  id: "r1", jobKey: "night", jobNumber: 1, jobName: "جولة", status: "running", lamp: "run", scheduledFor: null, startedAt: "2026-11-22T10:00:00.000Z", heartbeatAt: null, sentence: "", holding: false, steps: [
     { id: "a", n: 1, no: "1.1", label: "أ", lamp: "done", note: null, startedAt: null, endedAt: null, error: null, inferred: false },
     { id: "b", n: 2, no: "1.2", label: "ب", lamp: "run", note: null, startedAt: null, endedAt: null, error: null, inferred: false },
   ], ...over,

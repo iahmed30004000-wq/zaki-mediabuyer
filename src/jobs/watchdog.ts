@@ -85,7 +85,8 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     // a run still `running` that nobody has written to since before the floor: the plan closes it quietly, so it does not stay «شغّالة» for ever
     db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, status: "running", updatedAt: { lt: floor } }, orderBy: { startedAt: "desc" }, take: 200 }),
     onceIds.length ? db.workflowRun.findMany({ where: { workflowId: { in: onceIds }, status: "ok" }, take: 200 }) : Promise.resolve([]),
-    db.handoff.findMany({ where: { status: { in: ["open", "claimed"] } }, take: 500 }),
+    // newest first: past the limit it is the oldest requests that are left out, never the latest slot
+    db.handoff.findMany({ where: { status: { in: ["open", "claimed"] } }, orderBy: { createdAt: "desc" }, take: 500 }),
     db.approval.findMany({ where: { status: { in: ["pending", "postponed"] }, expiresAt: { lte: now } }, take: 200 }),
   ]);
   // T4: which agents are connected (one read for all of them), so a job of an agent that never was is not «فاتت» a slot at a time
@@ -103,7 +104,8 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     .map((r) => {
       // T6 · D157: a run that waits on the owner's approval is not «واقفة» (src/core/owner-wait.ts) — the drawing the run began with is the job's own, which is what is read here
       const g = graphs.get(r.workflowId);
-      const owner = r.status === "waiting" && waitsOnOwner({ status: r.status, nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} }, g?.success ? g.data : null);
+      // (a run still marked «running» that logged an approval step asked for the owner's decision too: v7 · 3-A — its clocks stop the same way)
+      const owner = (r.status === "waiting" || r.status === "running") && waitsOnOwner({ status: "waiting", nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} }, g?.success ? g.data : null);
       return { id: r.id, jobKey: ids.get(r.workflowId)!, ref: r.ref, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, updatedAt: r.updatedAt, summary: r.summary, ...(owner ? { waitsOnOwner: true } : {}) };
     });
   return {

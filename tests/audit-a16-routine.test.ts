@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 
 type Row = Record<string, any>;
-const s = vi.hoisted(() => ({ jobs: [] as Row[], handoffs: [] as Row[], fires: [] as Row[], logs: [] as Row[], settings: {} as Record<string, unknown>, events: [] as Row[] }));
+const s = vi.hoisted(() => ({ jobs: [] as Row[], handoffs: [] as Row[], fires: [] as Row[], logs: [] as Row[], settings: {} as Record<string, unknown>, events: [] as Row[], notices: [] as Row[] }));
 
 vi.mock("@/server/db", () => {
   const match = (row: Row, where: Row): boolean =>
@@ -55,6 +55,7 @@ vi.mock("@/server/db", () => {
   };
 });
 vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
+vi.mock("@/server/notify", () => ({ createNotification: async (n: Row) => (s.notices.some((x) => x.key === n.key) ? { id: "n", created: false } : (s.notices.push(n), { id: "n", created: true })) }));
 vi.mock("@/server/events", () => ({ emit: async (e: Row) => void s.events.push(e) }));
 vi.mock("@/server/workflows", () => ({ logRun: async (c: Row) => (s.logs.push(c), { run: { id: "run1" } }) }));
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => s.settings[k] ?? { on: false, since: null, switched: [] }, setSetting: async (k: string, v: unknown) => void (s.settings[k] = v) }));
@@ -86,7 +87,7 @@ const asked = (id: string, key: string, over: Row = {}): Row => ({ id, workflowK
 const run = (c: ReturnType<typeof claude>, handoffId?: string) => dispatchRoutine(now, { options: c.options, ...(handoffId ? { handoffId } : {}) });
 
 beforeEach(() => {
-  Object.assign(s, { jobs: [job("a")], handoffs: [asked("h1", "a")], fires: [], logs: [], events: [], settings: { "routine.claude": { on: true, since: "2026-11-30T11:00:00Z", switched: [] } } });
+  Object.assign(s, { jobs: [job("a")], handoffs: [asked("h1", "a")], fires: [], logs: [], events: [], notices: [], settings: { "routine.claude": { on: true, since: "2026-11-30T11:00:00Z", switched: [] } } });
 });
 
 describe("one run, one fire", () => {
@@ -170,14 +171,53 @@ describe("what comes back", () => {
     expect(s.fires[0]).toMatchObject({ status: "sent", attempts: 2 });
   });
 
-  it("a refusal (401) breaks the run with its reason, closes the request and is never sent again", async () => {
+  it("a refusal (401) is a cut connection, not a broken run: ONE alarm, sending pauses, the request keeps its place (v7 · 3-A)", async () => {
     const c = claude(() => new Response("{}", { status: 401 }));
     await run(c);
     await run(c);
+    // sent once, then paused: nothing is tried over and over
     expect(c.sent).toHaveLength(1);
-    expect(s.logs.at(-1)).toMatchObject({ status: "failed", summary: expect.stringContaining("رفض التوكن") });
+    // the run is NOT failed and the request is NOT closed: both wait
+    expect(s.logs.some((l) => l.status === "failed")).toBe(false);
+    expect(s.handoffs[0]).toMatchObject({ status: "open" });
+    expect(s.events).toHaveLength(0);
+    expect(s.fires[0]).toMatchObject({ status: "retry", httpStatus: 401 });
+    // ONE alarm, with the link to the fix
+    expect(s.notices).toHaveLength(1);
+    expect(s.notices[0]).toMatchObject({ kind: "routine.cut", href: "/settings/connections", audience: "owner" });
+    expect(s.settings["routine.cut"]).toMatchObject({ status: 401 });
+    expect(JSON.stringify([s.settings, s.notices, s.fires])).not.toContain("key-example");
+  });
+
+  it("a NEW key repairs it by itself: the paused request is sent, the alarm is not raised twice", async () => {
+    await run(claude(() => new Response("{}", { status: 401 })));
+    const other = claude();
+    other.options.token = "other-key-example";
+    expect(await run(other)).toMatchObject({ sent: 1 });
+    expect(other.sent).toHaveLength(1);
+    expect(s.settings["routine.cut"]).toBeNull();
+    expect(s.fires[0]).toMatchObject({ status: "sent", attempts: 2 });
+    expect(s.notices).toHaveLength(1);
+  });
+
+  it("the owner's «جرّبه مرة تانية» clears the cut for the same address and key", async () => {
+    const bad = claude(() => new Response("{}", { status: 403 }));
+    await run(bad);
+    const { clearCut } = await import("@/server/routine");
+    expect(await clearCut("owner1")).toBe(true);
+    expect(await clearCut("owner1")).toBe(false);
+    const good = claude();
+    expect(await run(good)).toMatchObject({ sent: 1 });
+  });
+
+  it("a limit (429 past the tries) or a server trouble is NOT a cut connection: it still breaks the run with its reason", async () => {
+    const c = claude(() => new Response("{}", { status: 500 }));
+    s.fires = [{ id: "f0", target: "claude", jobKey: "a", runRef: "slot-h1", handoffId: "h1", status: "retry", attempts: 3, nextTryAt: null }];
+    await run(c);
+    expect(s.logs.at(-1)).toMatchObject({ status: "failed" });
     expect(s.handoffs[0]).toMatchObject({ status: "cancelled" });
-    expect(s.events[0]).toMatchObject({ kind: "run.failed" });
+    expect(s.settings["routine.cut"]).toBeUndefined();
+    expect(s.notices).toHaveLength(0);
   });
 
   it("NEGATIVE: an answer that never came is not retried", async () => {

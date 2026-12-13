@@ -69,3 +69,36 @@ export function readCap(raw: string | null | undefined): number | null {
   const t = raw?.trim() ?? "";
   return /^[1-9]\d{0,3}$/.test(t) ? Number(t) : null;
 }
+
+// ───────────────────────────── a refused connection (v7 · step 3-A, D245) ─────────────────────────────
+
+/** The answers that sending again cannot change: the address or the key is wrong, or the routine is off (0 = the address is not Claude's own). A limit (429) or the other side's trouble (5xx) is not one of them. */
+export const REFUSAL_CODES: readonly number[] = [0, 400, 401, 403, 404];
+export const isRefusal = (a: FireAnswer): boolean => a.kind === "failed" && REFUSAL_CODES.includes(a.status);
+
+/** What the site keeps of a refused connection: when, which answer, in words, and the print of the address and key that were refused (never the key itself). */
+export interface RoutineCut {
+  at: string;
+  status: number | null;
+  note: string;
+  /** a short print of the address + key that were refused: when the owner pastes new ones the print differs and the connection is tried again by itself */
+  fp: string;
+}
+
+export function cutOf(raw: unknown): RoutineCut | null {
+  const c = raw as Partial<RoutineCut> | null;
+  if (!c || typeof c !== "object" || typeof c.at !== "string" || Number.isNaN(Date.parse(c.at)) || typeof c.fp !== "string") return null;
+  return { at: c.at, status: typeof c.status === "number" ? c.status : null, note: typeof c.note === "string" ? c.note.slice(0, 200) : "", fp: c.fp };
+}
+
+/** The one alarm of a cut connection. One per cut: its key is the moment it was cut. */
+export function cutNotice(c: Pick<RoutineCut, "at" | "note">): { urgency: "orange"; kind: "routine.cut"; title: string; body: string; href: string; key: string } {
+  return {
+    urgency: "orange",
+    kind: "routine.cut",
+    title: "الاتصال مع منفّذ Claude مقطوع",
+    body: `${c.note || "الموقع ما عاد يوصل لمنفّذ Claude"}. وقفت الإرسالات، ومهام Claude مستنية الاتصال (ما بتنكتب فاتت). صلّحه من الإعدادات ← الربط.`.slice(0, 200),
+    href: "/settings/connections",
+    key: `routine.cut:${c.at}`,
+  };
+}

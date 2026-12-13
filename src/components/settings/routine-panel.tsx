@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Panel } from "@/components/mb/section";
+import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
@@ -16,6 +17,8 @@ interface Status {
   perHour: number;
   today: number;
   dailyCap: number | null;
+  /** the connection was refused (null: it is fine) */
+  cut: { at: string; note: string } | null;
   last: { id: string; name: string; status: string; note: string | null; at: string; sessionUrl: string | null }[];
 }
 
@@ -54,6 +57,19 @@ export function RoutinePanel() {
     }
   }
 
+  async function retry() {
+    setBusy(true);
+    try {
+      const r = await safeFetch("/api/routine", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "retry" }) });
+      const d = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok) toast(d.error ?? "صار خطأ", "error");
+      else toast("رجع الإرسال — اللي كان مستني بينبعت", "success");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!s) return <p className="text-base text-fg-muted">عم نقرا…</p>;
   const rows = [
     { agent: "claude" as const, title: "الموقع يشغّل مهام Claude بمواعيدها", hint: s.linked ? (s.urlOk ? "كل موعد بينبعت للمنفّذ مرة وحدة." : "العنوان مش عنوان منفّذ Claude.") : "الصق العنوان والتوكن فوق بسطر «منفّذ Claude» أول." },
@@ -61,6 +77,17 @@ export function RoutinePanel() {
   ];
   return (
     <Panel className="space-y-3">
+      {s.cut ? (
+        <div className="space-y-2 rounded-lg border border-border p-3">
+          <p className="text-base font-semibold text-fg">الاتصال مع منفّذ Claude مقطوع</p>
+          <p className="text-base text-fg-muted">
+            {s.cut.note || "الموقع ما عاد يوصل للمنفّذ"} · من {when(s.cut.at)}. وقفت الإرسالات، ومهام Claude مستنية الاتصال (ما بتنكتب «فاتت»). الصق العنوان والمفتاح الجديدين فوق وبيرجع الإرسال لحاله، أو لو صلّحته من عند Claude اضغط:
+          </p>
+          <Button size="sm" loading={busy} onClick={() => void retry()}>
+            جرّبه مرة تانية
+          </Button>
+        </div>
+      ) : null}
       {rows.map((r) => (
         <div key={r.agent} className="flex items-center justify-between gap-3">
           <div className="min-w-0">

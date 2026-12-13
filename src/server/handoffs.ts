@@ -307,7 +307,8 @@ export async function listHandoffs(f: HandoffFilter = {}, now = new Date()): Pro
       ...(f.workflow ? { workflowKey: f.workflow } : {}),
       ...(f.assignee ? (f.assignee === "claude" ? { assignee: { startsWith: "claude" } } : { assignee: f.assignee }) : {}),
     },
-    orderBy: { createdAt: "asc" },
+    // newest first, then put in the queue's order below: past the limit it is the oldest that are left out, never the latest slot (v7 · 3-A)
+    orderBy: { createdAt: "desc" },
     take: Math.min(f.limit ?? 50, 200),
   });
   // the queue's order: the more urgent task first, then the one due earlier

@@ -4,7 +4,7 @@
  * thing everywhere.
  */
 import { actorOwnsAssignee } from "./handoff";
-import { AWAKE_WITHIN_MIN, presenceOf, type AsleepSetting, type Presence } from "./presence";
+import { AWAKE_WITHIN_MIN, presenceOf, waitingSummary, type AsleepSetting, type Presence } from "./presence";
 import { runLamp, runSentence, runSteps, stepLamp, isUnconfirmed, isNoProof, type Lamp } from "./run-state";
 import type { NodeStates, WfGraph } from "./workflow";
 
@@ -77,6 +77,8 @@ export interface LiveRunOut {
   startedAt: string;
   heartbeatAt: string | null;
   sentence: string;
+  /** v7 · 3-A: a request that only waits for a doer who cannot answer («مستنية الوكيل» / «مستنية الاتصال»): nothing is moving, so it does not keep the screens on the fast pace */
+  holding: boolean;
   steps: LiveStep[];
 }
 export interface LiveAgent {
@@ -128,6 +130,7 @@ export function buildLive(input: { actors: LiveActor[]; jobs: LiveJob[]; runs: L
       startedAt: r.startedAt.toISOString(),
       heartbeatAt: r.heartbeatAt?.toISOString() ?? null,
       sentence,
+      holding: r.status === "queued" && waitingSummary(r.summary) !== null,
       steps: runSteps(graph).map((n, i) => {
         const s = states[n.id];
         return { id: n.id, n: i + 1, no: job.number === null ? null : `${job.number}.${i + 1}`, label: n.label, lamp: stepLamp(s), note: s?.note ?? null, startedAt: s?.startedAt ?? null, endedAt: s?.endedAt ?? null, error: s?.error ?? null, inferred: s?.inferred === true, unconfirmed: isUnconfirmed(s), noProof: isNoProof(s) };
@@ -152,9 +155,9 @@ export function buildLive(input: { actors: LiveActor[]; jobs: LiveJob[]; runs: L
   return { at: now.toISOString(), agents, runs, queue };
 }
 
-/** How often a screen asks for the live answer: every 5 seconds while a run is going (queued · running · waiting), every 30 otherwise (the query also pauses when the tab is hidden). */
+/** How often a screen asks for the live answer: every 5 seconds while a run is going (queued · running · waiting), every 30 otherwise (the query also pauses when the tab is hidden). A request that only waits for its doer (hours, maybe) is not «going»: v7 · 3-A. */
 export const LIVE_POLL_MS = { busy: 5_000, idle: 30_000 } as const;
-export const livePollMs = (out: Pick<LiveOut, "runs"> | undefined): number => (out && out.runs.length > 0 ? LIVE_POLL_MS.busy : LIVE_POLL_MS.idle);
+export const livePollMs = (out: Pick<LiveOut, "runs"> | undefined): number => (out && out.runs.some((r) => !r.holding) ? LIVE_POLL_MS.busy : LIVE_POLL_MS.idle);
 
 /**
  * A short text that changes exactly when something a screen draws has changed (a run began, moved to another status or step, spoke, or went away; a request was taken). A screen that

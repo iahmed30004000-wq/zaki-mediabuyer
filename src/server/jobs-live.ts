@@ -9,12 +9,14 @@ import { db } from "./db";
 import { loadAsleepHours } from "./presence";
 
 const MAX_RUNS = 100;
+/** v7 · 3-A: only what the answer draws — a run row also carries its report (up to 6000 characters), its metrics, artifacts, cards and bag, and a hundred of them went out every few seconds */
+const RUN_COLUMNS = { id: true, workflowId: true, ref: true, status: true, scheduledFor: true, startedAt: true, heartbeatAt: true, finishedAt: true, endReason: true, summary: true, doneBy: true, graphVersion: true, nodeStates: true } as const;
 
 export async function loadLive(opts: { since?: Date | null; now?: Date } = {}): Promise<LiveOut> {
   const now = opts.now ?? new Date();
   const [actors, runs, requests, asleep] = await Promise.all([
     db.actor.findMany({ where: { active: true, kind: "agent" } }),
-    db.workflowRun.findMany({ where: { OR: [{ status: { in: ["queued", "running", "waiting"] } }, ...(opts.since ? [{ updatedAt: { gt: opts.since } }] : [])] }, orderBy: { startedAt: "desc" }, take: MAX_RUNS }),
+    db.workflowRun.findMany({ where: { OR: [{ status: { in: ["queued", "running", "waiting"] } }, ...(opts.since ? [{ updatedAt: { gt: opts.since } }] : [])] }, orderBy: { startedAt: "desc" }, take: MAX_RUNS, select: RUN_COLUMNS }),
     db.handoff.findMany({ where: { status: "open", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: { createdAt: "asc" }, take: 100 }),
     loadAsleepHours(),
   ]);
