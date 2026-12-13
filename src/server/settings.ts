@@ -12,6 +12,7 @@ import { emptyUi, type UiConfig } from "@/core/customize";
 import type { ProductConflict } from "@/core/markets";
 import { DEFAULT_RING, type RingSettings } from "@/core/ring";
 import { DEFAULT_ASLEEP, type AsleepSetting } from "@/core/presence";
+import { DEFAULT_SUMMARY_BOOK, type SummaryBook } from "@/core/summary-source";
 import { DEFAULT_STUCK, type StuckSetting } from "@/core/stuck-rule";
 import { DEFAULT_SILENCE_RULE, DEFAULT_WINDOW_STARTS, type SilenceRule, type WindowStarts } from "@/core/task-window";
 import { DEFAULT_MODE, type NightPermission, type OwnerMode } from "@/core/mode";
@@ -60,6 +61,10 @@ export const DEFAULT_SETTINGS = {
   "tasks.silence_rule": DEFAULT_SILENCE_RULE as SilenceRule,
   /** v7 · step 4-A (D247): what each doer has — an agent key → the needs it can meet (laptop_browser · muse_browser · server). Over the built-in ones (src/core/needs.ts); EMPTY until the owner says which agent is the laptop's */
   "agents.has": {} as Record<string, string[]>,
+  /** v7 · step 4-C (D249): the lists a task picks its published summary's name and its source from (src/core/summary-source.ts) */
+  "summaries.book": DEFAULT_SUMMARY_BOOK as SummaryBook,
+  /** v7 · step 4-C: the ONE source the owner named for a summary: summary name → source. Only the owner writes it */
+  "summaries.approved": {} as Record<string, string>,
   /** v7 · step 3-A (D245): the hours the owner marks as an agent's sleep, by agent key («23:00» ← «07:00», Amman clock). EMPTY until he writes them: nobody is «نايم», as before (src/core/presence.ts) */
   "agents.asleep_hours": DEFAULT_ASLEEP as AsleepSetting,
   /** v7 · step 3-B (D246): «a stuck step goes to Claude by itself». OFF, with no cap and no way chosen: it only COUNTS what it would open until the owner types his daily cap AND chooses how far a fix goes (src/core/stuck-rule.ts) */

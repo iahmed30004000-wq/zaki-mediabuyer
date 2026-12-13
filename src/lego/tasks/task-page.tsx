@@ -121,6 +121,7 @@ export function TaskPage(p: TaskPageProps) {
   const [saving, setSaving] = useState(false);
   const [hint, setHint] = useState(false);
   const [trig, setTrig] = useState<Trig | null>(x?.trig ?? null);
+  const warned = useRef<string | null>(null);
   const [popped, setPopped] = useState<string | null>(null);
   const els = useRef<Record<number, HTMLElement | null>>({});
 
@@ -244,7 +245,14 @@ export function TaskPage(p: TaskPageProps) {
   const commitStart = async (t: Trig, ev: EventSpec | null) => {
     const r = startPatch(t, ev, { now: new Date(), wasEvent: !!p.event });
     if (!r.ok) return toast(r.error);
-    const o = await patchJob(p.jobKey, r.body, "اتغيّر الوقت");
+    // v7 · 4-B: the same save pressed again after the warning goes through (`overlapOk`)
+    const again = warned.current === JSON.stringify(r.body);
+    const o = await patchJob(p.jobKey, again ? { ...r.body, overlapOk: true } : r.body, "اتغيّر الوقت");
+    if (o.overlap) {
+      warned.current = JSON.stringify(r.body);
+      return toast(`${o.message} — اضغط نفس التغيير مرة تانية لتأكيد الحفظ`);
+    }
+    warned.current = null;
     toast(o.message);
     if (o.ok) {
       setTrig(t);

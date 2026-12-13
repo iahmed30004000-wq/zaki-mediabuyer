@@ -23,6 +23,9 @@ import { answerExtras, planRun } from "@/core/run-log";
 import { REPAIR_WINDOW_H, pickRepair } from "@/core/slot-repair";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
 import { needsLaptop } from "@/core/laptop-marker";
+import { overlapMessage, overlapsOf } from "@/core/slot-overlap";
+import { summaryBookOf, summaryPickRefusal } from "@/core/summary-source";
+import { expectedOf } from "@/core/task-window";
 import { DEFAULT_HAS, NEEDS, hasSettingOf, scheduleVerdict, type Need } from "@/core/needs";
 import { getSetting } from "./settings";
 import { stoppedForLaptop } from "@/core/stuck-rule";
@@ -136,6 +139,13 @@ export class UnknownJob extends Error {
   }
 }
 export class RunRefused extends Error {}
+
+/** v7 · step 4-B: the saved time lands on another task's of the same doer — told BEFORE the save, the owner saves again with `overlapOk` (nothing is refused for good). */
+export class SlotOverlap extends Error {
+  constructor(message: string, readonly names: string[]) {
+    super(message);
+  }
+}
 
 /** Who to write as the one who logged: the token's agent when it has one; the owner when he did it from the site; the site for its own writes. */
 export const doneByOf = (actor: Actor, actorKey?: string | null): string | null => actorKey ?? (actor.type === "system" ? "site" : actor.type === "user" ? "owner" : null);
@@ -403,6 +413,9 @@ export interface WorkflowCard {
   /** v7 · 1-B: the owner's choice of how long a request of this task lives (null = the default) */
   approvalEnds: string | null;
   needs: string | null;
+  /** v7 · step 4-C: the summary it publishes and where its numbers come from (both or neither) */
+  summaryName: string | null;
+  summarySource: string | null;
   /** T9: the key of the Telegram topic its results go to */
   resultTopic: string | null;
   /** T10 · D174 — where the task works: its countries, its store and its pages */
@@ -494,6 +507,8 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       expectedMin: w.expectedMin,
       approvalEnds: w.approvalEnds,
       needs: w.needs,
+      summaryName: w.summaryName ?? null,
+      summarySource: w.summarySource ?? null,
       resultTopic: w.resultTopic,
       countries: w.countries ?? [],
       storeKey: w.storeKey ?? null,
@@ -544,6 +559,11 @@ export const WorkflowPatch = z
     windowReset: z.literal(true).optional(),
     /** v7 · step 4-A (D247): what the task needs — the laptop's browser · Muse's browser · the server · nothing; null = it never said */
     needs: z.enum(NEEDS).nullable().optional(),
+    /** v7 · step 4-C (D249): the summary it publishes and where its numbers come from — from the lists the site keeps, both or neither (null both takes them off). Only the owner's door writes them */
+    summaryName: z.string().trim().min(1).max(60).nullable().optional(),
+    summarySource: z.string().trim().min(1).max(60).nullable().optional(),
+    /** v7 · step 4-B: «احفظ رغم هيك» — the owner saw that this time lands on another task of the same doer and saves it all the same (never stored) */
+    overlapOk: z.boolean().optional(),
     /** v7 · 1-B: how long the request a slot of this task opens lives (src/core/approval-end.ts); null = the default */
     approvalEnds: z.enum(APPROVAL_ENDS).nullable().optional(),
     /** T10 · D174 — where the task works: its countries (codes), its store and its pages (Meta ids); an empty list / null takes it off */
@@ -589,7 +609,7 @@ async function sheetPeopleRefusal(graph: WfGraph, actors?: readonly { key: strin
  * twice is saving once), and the version it replaces is kept; nothing is deleted — archive hides it. No text of the drawing may
  * carry a customer's number or a key: the drawing is read by Claude.
  */
-export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor: Actor, now = new Date()): Promise<WorkflowCard | null> {
+export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor: Actor, now = new Date(), opts: { /** v7 · 4-B: the owner's save from the page tells him first when the time lands on another task of the same doer (copies, splits and pushes do not ask) */ warnOverlap?: boolean } = {}): Promise<WorkflowCard | null> {
   let patch = patchIn;
   // LEGO · L14: an event start piece is written on the start node (its words, its `slots`) and the job has no clock; taking it off clears them
   if (patch.event !== undefined) {
@@ -651,6 +671,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   // v7 · step 4-A: what each doer has (read only when this save can change the answer)
   const touchesReach = patch.needs !== undefined || patch.schedule !== undefined || patch.flexible !== undefined || patch.assigneeKey !== undefined || patch.executor !== undefined || patch.runsAt !== undefined || patch.kind !== undefined;
   const hasSaved = touchesReach ? hasSettingOf(await getSetting("agents.has")) : {};
+  // v7 · step 4-C: the summary lists the task picks from (read only when this save names a summary)
+  const summaryBook = patch.summaryName !== undefined || patch.summarySource !== undefined ? summaryBookOf(await getSetting("summaries.book")) : null;
   const actors = patch.executor || patch.assigneeKey || patch.graph ? await db.actor.findMany({ select: { key: true, kind: true, active: true } }) : [];
 
   // one write to a job at a time: the lock makes the check of the base, the version row and the write one step (two saves at once cannot both win)
@@ -670,6 +692,15 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
         const bad = agentDoerRefusal({ executor: patch.executor || patch.assigneeKey ? nextExecutor : undefined, assigneeKey: nextAssignee, graph: patch.graph }, actors);
         if (bad) throw new RunRefused(bad);
       }
+      // v7 · step 4-C: the summary and its source are picked from the site's lists, both or neither
+      if (summaryBook) {
+        // a name or source the task already has stays valid even if the owner took it off the list since (only what is changed is checked)
+        const name = patch.summaryName !== undefined ? patch.summaryName : (before.summaryName ?? null);
+        const source = patch.summarySource !== undefined ? patch.summarySource : (before.summarySource ?? null);
+        const kept = { names: name !== null && name === (before.summaryName ?? null) ? [...summaryBook.names, name] : summaryBook.names, sources: source !== null && source === (before.summarySource ?? null) ? [...summaryBook.sources, source] : summaryBook.sources };
+        const bad = summaryPickRefusal(name, source, kept);
+        if (bad) throw new RunRefused(bad);
+      }
       // v7 · step 4-A: a to-the-minute schedule is not saved for a doer who cannot reach what the task needs — the three ways out are in the answer
       if (touchesReach) {
         const v = scheduleVerdict(
@@ -678,6 +709,28 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           [...new Set([...Object.keys(DEFAULT_HAS), ...Object.keys(hasSaved)])],
         );
         if (!v.ok) throw new RunRefused(v.message);
+      }
+      // v7 · step 4-B: the owner saves a time that lands on another task of the SAME doer: told first (nothing is refused for good)
+      if (opts.warnOverlap && actor.type === "user" && !patch.overlapOk && nextAssignee && nextAssignee !== "site" && (patch.schedule !== undefined || patch.runsAt !== undefined || patch.kind !== undefined || patch.enabled === true) && (patch.enabled ?? before.enabled)) {
+        const schedule = patch.schedule !== undefined ? patch.schedule : before.schedule;
+        const runsAt = patch.runsAt !== undefined ? patch.runsAt : before.runsAt?.toISOString() ?? null;
+        if (schedule || runsAt) {
+          const rows = await tx.workflow.findMany({
+            where: { assigneeKey: nextAssignee, enabled: true, archivedAt: null, finishedAt: null, mergedInto: null, NOT: { key } },
+            select: { key: true, name: true, schedule: true, runsAt: true, week: true, expectedMin: true, measuredMin: true, measuredRuns: true },
+            orderBy: { key: "asc" },
+            take: 200,
+          });
+          const hits = overlapsOf(
+            { key, name: before.name, schedule, runsAt, days: runDays(patch.week !== undefined ? patch.week : before.week), lengthMin: expectedOf(before)?.min ?? null },
+            rows.map((r) => ({ key: r.key, name: r.name, schedule: r.schedule, runsAt: r.runsAt?.toISOString() ?? null, days: runDays(r.week), lengthMin: expectedOf(r)?.min ?? null })),
+            now,
+          );
+          // a doer who takes several at once has room for as many as he takes: only the ones past that wait
+          const room = (await tx.actor.findUnique({ where: { key: nextAssignee }, select: { concurrency: true } }))?.concurrency ?? executorOf(nextAssignee)?.concurrency ?? 1;
+          const flexible = patch.flexible ?? before.flexible;
+          if (hits.length >= Math.max(1, room)) throw new SlotOverlap(overlapMessage(hits, { flexible }), hits.map((h) => h.name));
+        }
       }
       const prev = GraphSchema.safeParse(before.graph);
       // D221: an ACTIVE task keeps its sheet — a save that takes a written thing away from it, or switches it on without one, is refused and says what is missing; an old task that already lacked something can still be edited (that is how it gets completed)
@@ -735,6 +788,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
           ...(patch.approvalEnds !== undefined ? { approvalEnds: patch.approvalEnds } : {}),
           ...(patch.needs !== undefined ? { needs: patch.needs } : {}),
+          ...(patch.summaryName !== undefined ? { summaryName: patch.summaryName } : {}),
+          ...(patch.summarySource !== undefined ? { summarySource: patch.summarySource } : {}),
           // v7 · step 2: the task's own window. A reset takes the starting numbers of its kind of doer (the settings) and the typed silence off; a number typed after it (in the same save) wins
           ...(patch.windowReset ? { graceMin: windowStart.graceMin, maxRunMin: windowStart.silenceMin, silenceMin: null } : {}),
           ...(patch.graceMin !== undefined ? { graceMin: patch.graceMin } : {}),
