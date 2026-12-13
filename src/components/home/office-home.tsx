@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { RequestNotes, SectionSkeleton, TodayLine, TopStatus } from "@/components/home/home-sections";
+import { RequestNotes, TodayLine, TopStatus } from "@/components/home/home-sections";
 import { InboxCard } from "@/components/inbox/inbox-card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SectionTitle } from "@/components/ui/section-title";
 import type { InboxItem } from "@/core/inbox";
 import { homePlan } from "@/core/home";
@@ -19,7 +20,7 @@ export function DecisionsSection({ items, count, resultsWaiting = null }: { item
   const { shown, more } = splitDecisions(items, count);
   const results = resultsWaitingLine(resultsWaiting);
   return (
-    <section className="min-w-0 space-y-3" aria-label="بانتظار قرارك">
+    <section className="min-w-0 space-y-3" data-tour="decisions" aria-label="بانتظار قرارك">
       <SectionTitle {...(more > 0 ? { href: "/inbox", linkLabel: seeAllWords(Math.max(count, items.length)) } : {})}>بانتظار قرارك</SectionTitle>
       {shown.length ? (
         <div className="grid gap-3 lg:grid-cols-2 lg:[&>*:only-child]:col-span-2">
@@ -45,7 +46,7 @@ export function DecisionsSection({ items, count, resultsWaiting = null }: { item
 /**
  * THE HOME'S SECTIONS (step 8), in the order of the question «شو بدّه مني اليوم؟»: what holds something up first — the old requests, the open problems, the two-sources flag (`RequestNotes`),
  * what needs attention (the red alarms and the stopped runs, `TopStatus` without its line to the decisions), the decisions as cards, then today in one line. Each reads what it read on the
- * dashboard before (the minute summary for the owner, the 4-second memo for the rest); the decisions are the ones the office page already read, so nothing is read twice for them.
+ * dashboard before (the minute summary for the owner, the 4-second memo for the rest); the decisions are the ones the office page already read: the status bar does not read them again for a role without a kept summary, and the kept summary is read once per request. «شوف الكل» and the old requests are counted by what the page read (the old requests and the summary flag are kept 4 s like the rest).
  */
 export async function OfficeHome({ items, count }: { items: readonly InboxItem[]; count: number }) {
   const me = await currentCaller();
@@ -57,7 +58,7 @@ export async function OfficeHome({ items, count }: { items: readonly InboxItem[]
       <Suspense fallback={null}>
         <RequestNotes />
       </Suspense>
-      <Suspense fallback={<SectionSkeleton rows={1} />}>
+      <Suspense fallback={<Skeleton className="h-12 w-full rounded-card" />}>
         <TopStatus plan={plan} decisionsLine={false} />
       </Suspense>
       {mayDecide ? <DecisionsSection items={items} count={count} /> : null}

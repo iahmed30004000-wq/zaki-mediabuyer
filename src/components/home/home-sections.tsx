@@ -46,7 +46,7 @@ export async function RequestNotes() {
   if (!me || me.demo || !canOpenPath(me.role, "/inbox")) return null;
   const owner = can(me.role, "owner_only");
   // v7 · step 4-C: ONE card per summary published from two sources
-  const [old, ended, problems, sums] = await Promise.all([listOldRequests().catch(() => null), owner ? loadEndedNote().catch(() => null) : Promise.resolve(null), owner ? listProblems({ limit: 3 }).catch(() => []) : Promise.resolve([]), loadSummaryView().catch(() => null)]);
+  const [old, ended, problems, sums] = await Promise.all([dashMemo("old-requests", me, "", () => listOldRequests()).catch(() => null), owner ? loadEndedNote().catch(() => null) : Promise.resolve(null), owner ? listProblems({ limit: 3 }).catch(() => []) : Promise.resolve([]), dashMemo("summary-view", me, "", () => loadSummaryView()).catch(() => null)]);
   const conflicts = sums?.conflicts ?? [];
   if (!old?.count && !ended && !problems.length && !conflicts.length) return null;
   return (
@@ -84,10 +84,12 @@ export async function TopStatus({ plan, decisionsLine = true }: { plan: HomePlan
   const me = await currentCaller();
   // T11 · D180: the header's country filters what waits (a decision or a stopped run takes its country from its task); what waits on a task without a country is counted in the strip
   const country = await selectedCountry();
-  const [{ decisions, stuck: stuckAll, urgent, warns, told, quiet, canControl }, waiting] = await Promise.all([loadNeeds(me, plan, { country }), loadNeeds(me, plan, { unplaced: true })]);
+  // step 8: the office draws the decisions from what its page already read, so for a role that has no kept summary the status bar does not read them again for the country; the owner's kept summary has them anyway
+  const statusPlan: HomePlan = !decisionsLine && me?.role !== "OWNER" ? { ...plan, decisions: false } : plan;
+  const [{ decisions, stuck: stuckAll, urgent, warns, told, quiet, canControl }, waiting] = await Promise.all([loadNeeds(me, statusPlan, { country }), loadNeeds(me, plan, { unplaced: true })]);
   const unplaced = waiting.decisions.length + waiting.stuck.length;
   // v7 · 1-B: a run that waits on the owner carries its decision on the row (read from the one read of the open requests)
-  const stuck = me ? attachDecisions(stuckAll, await rowDecisions(me).catch(() => new Map())) : stuckAll;
+  const stuck = me && stuckAll.length ? attachDecisions(stuckAll, await rowDecisions(me).catch(() => new Map())) : stuckAll;
   const alerts = [...urgent, ...warns];
   const attention = stuck.length + alerts.length;
   const red = urgent.length > 0;

@@ -9,10 +9,11 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), usePathname: () => "/office" }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }) }));
-vi.mock("@/components/home/home-sections", () => ({ RequestNotes: () => null, SectionSkeleton: () => null, TodayLine: () => null, TopStatus: () => null }));
-vi.mock("@/server/auth", () => ({ currentCaller: async () => null }));
+vi.mock("@/components/home/home-sections", () => ({ RequestNotes: () => h("i", null, "S-notes"), SectionSkeleton: () => null, TodayLine: () => h("i", null, "S-today"), TopStatus: () => h("i", null, "S-status") }));
+const who = vi.hoisted(() => ({ role: null as string | null }));
+vi.mock("@/server/auth", () => ({ currentCaller: async () => (who.role ? { id: "u", role: who.role, demo: false } : null) }));
 
-import { DecisionsSection } from "@/components/home/office-home";
+import { DecisionsSection, OfficeHome } from "@/components/home/office-home";
 import type { InboxItem } from "@/core/inbox";
 import { HOME_DECISIONS, resultsWaitingLine, seeAllWords, splitDecisions, todayLine } from "@/core/office-home";
 
@@ -57,6 +58,26 @@ describe("the lines", () => {
     expect(todayLine({ total: 0, lines: [] })).toBeNull();
     expect(todayLine({ total: 1, lines: [{ time: "09:30", name: "تقرير" }] })).toBe("اليوم بعد: «تقرير» الساعة 09:30");
     expect(todayLine({ total: 4, lines: [{ time: "09:30", name: "تقرير" }] })).toBe("اليوم بعد: 4 شغلات، أولها «تقرير» الساعة 09:30");
+  });
+});
+
+describe("what each role is given on the home", () => {
+  const home = async (role: string | null) => {
+    who.role = role;
+    return render(await OfficeHome({ items: [item(1)], count: 1 }));
+  };
+  it("a role with the decisions sees the cards, the status and today; one without the inbox sees no decisions section", async () => {
+    for (const r of ["OWNER", "MANAGER", "ADS_MANAGER", "OPS_MANAGER"]) {
+      const out = await home(r);
+      expect(out, r).toContain("قرار 1");
+      expect(out, r).toContain("S-status");
+    }
+    // the team lead and the viewer have no inbox: no decision cards, whatever the page read
+    for (const r of ["TEAM_LEAD", "VIEWER", "MEMBER"]) expect(await home(r), r).not.toContain("قرار 1");
+    // today in one line is for the roles that have tasks (the viewer has none)
+    expect(await home("OWNER")).toContain("S-today");
+    expect(await home("VIEWER")).not.toContain("S-today");
+    expect(await home(null)).toBe("");
   });
 });
 
