@@ -97,6 +97,6 @@ export function morningCard(f: MorningFigures): CardInputT {
       { label: "مؤكد من الطلبات", value: `${f.confirmed} من ${f.orders}`, source: "نظام الطلبات" },
       { label: "تكلفة المؤكد", value: dash(cost), source: "ميتا + نظام الطلبات" },
     ],
-    ...(f.estimate ? { warn: "تقدير: نظام الطلبات ما ردّ من أكتر من 3 ساعات" } : {}),
+    ...(f.estimate ? { warn: "تقدير: نظام الطلبات ما ردّ من فترة" } : {}),
   };
 }

@@ -233,9 +233,9 @@ export async function tick(now = new Date()) {
   if (t.hour % 2 === 0 && t.minute >= 30) await runOnce("guards.messages", `${t.date}T${t.hour}`, async () => ({ ...(await guardMessages(now)) }));
   // v7 · step 6: the production card, 09:30 Amman (a task named for it in the settings; without one the run says so)
   // the day's slot is taken only once a task is named for it: naming it at 10:00 still gives today's card
-  if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && productionSettingsOf(await getSetting("cards.production")).taskKey) await runOnce("cards.production", t.date, async () => ({ ...(await postProductionCard(now)) }));
+  if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && productionSettingsOf(await getSetting("cards.production")).taskKey) await runOnce("cards.production", t.date, async () => ({ ...(await postProductionCard(now)) }), { retries: JOB_RETRIES["cards.production"] });
   // the morning card: the same window and the same rule — the day's slot is taken only once a task is named for it
-  if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && morningSettingsOf(await getSetting("cards.morning")).taskKey) await runOnce("cards.morning", t.date, async () => ({ ...(await postMorningCard(now)) }));
+  if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && morningSettingsOf(await getSetting("cards.morning")).taskKey) await runOnce("cards.morning", t.date, async () => ({ ...(await postMorningCard(now)) }), { retries: JOB_RETRIES["cards.morning"] });
   if (t.minute >= 25) await runOnce("goals.eval", `${t.date}T${t.hour}`, async () => ({ ...(await evaluateGoals(now)) }));
   await runOnce("workspace.sync", five, async () => {
     requireKeys("workspace");
