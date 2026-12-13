@@ -8,7 +8,7 @@ import type { MorningCard as Morning } from "@/lib/today-view";
 import { IconButton } from "@/components/ui/icon-button";
 
 /** The ONE word of each state (docs/rebuild-v6/03-look.md §9). */
-const STATUS: Record<string, string> = { ok: "خلصت", failed: "وقفت", waiting: "واقفة — بدها حدا", owner_wait: "بانتظار قرارك", running: "شغّالة", skipped: "انتخطت", missed: "فاتت", lost: "انقطعت" };
+const STATUS: Record<string, string> = { ok: "خلصت", failed: "وقفت", waiting: "واقفة — بدها حدا", owner_wait: "بانتظار قرارك", laptop: "ما اشتغلت: بدها اللابتوب", running: "شغّالة", skipped: "انتخطت", missed: "فاتت", lost: "انقطعت" };
 
 /**
  * «صباح الخير»: one card for the whole night — what ran, what is waiting for him, what was kept quiet. It stays for twelve

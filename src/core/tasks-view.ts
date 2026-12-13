@@ -14,6 +14,7 @@ import { dayLine, missedMoments, workdayBounds, type LineJob, type LineRun, type
 import type { NodeStates, WfGraph } from "./workflow";
 import { jobStanding } from "./alert-digest";
 import { LATE_WORD, isLateRun } from "./slot-repair";
+import { failedForLaptop } from "./laptop-marker";
 import { waitingOn as ownerWaitOn } from "./owner-wait";
 import type { RowDecision } from "./row-decision";
 
@@ -97,7 +98,7 @@ export function waitingOn(run: Pick<ViewRun, "status" | "nodeStates">, graph?: P
 }
 
 /** The word state of a run — the ONE word the screens use (docs/rebuild-v6/03-look.md §9). */
-export const stateOfRun = (run: Pick<ViewRun, "status" | "nodeStates">, graph?: Pick<WfGraph, "nodes" | "edges"> | null): WordState => runWordState(run.status, waitingOn(run, graph));
+export const stateOfRun = (run: Pick<ViewRun, "status" | "nodeStates">, graph?: Pick<WfGraph, "nodes" | "edges"> | null): WordState => (failedForLaptop(run) ? "laptop" : runWordState(run.status, waitingOn(run, graph)));
 
 /** The lamps of a run's steps, in the order they run: what the light strip draws. A step the site inferred carries the mark, and the strip draws it without a halo. */
 export function stripOf(job: Pick<ViewJob, "graph">, run: Pick<ViewRun, "nodeStates"> | null): StripStep[] {
@@ -296,7 +297,7 @@ export function laneOfRun(run: ViewRun, job: Pick<ViewJob, "graceMin" | "graph">
   if (run.status === "waiting") return stateOfRun(run, job.graph) === "approval" ? "decision" : "stuck";
   if (run.status === "queued") return (now.getTime() - moment(run)) / 60_000 > job.graceMin ? "stuck" : "running";
   if (run.status === "running") return "running";
-  if ((run.status === "failed" || run.status === "lost") && now.getTime() - T(run.finishedAt ?? run.startedAt) <= 24 * HOUR && !isSuperseded(run, runs)) return "stuck";
+  if ((run.status === "failed" || run.status === "lost") && !failedForLaptop(run) && now.getTime() - T(run.finishedAt ?? run.startedAt) <= 24 * HOUR && !isSuperseded(run, runs)) return "stuck";
   if (run.status === "ok" && T(run.finishedAt ?? run.startedAt) >= workday.from && T(run.finishedAt ?? run.startedAt) < workday.to) return "done";
   return null;
 }

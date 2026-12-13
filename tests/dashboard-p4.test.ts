@@ -14,6 +14,7 @@ vi.mock("@/components/home/home-sections", () => ({
   UpcomingSection: () => h("i", null, "S-upcoming"),
   ResultsSection: () => h("i", null, "S-results"),
   SectionSkeleton: () => h("i", null, "S-skel"),
+  RequestNotes: () => null,
 }));
 vi.mock("@/components/home/morning-card", () => ({ MorningCard: () => h("i", null, "S-morning") }));
 

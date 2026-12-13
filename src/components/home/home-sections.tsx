@@ -20,10 +20,29 @@ import { currentCaller } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
 import { dashMemo } from "@/server/dash-memo";
 import { rowDecisions } from "@/server/inbox";
+import { listOldRequests, loadEndedNote } from "@/server/old-requests";
+import { EndedNote, OldRequestsCard } from "@/components/home/request-notes";
 import { loadNeeds } from "@/server/needs";
 import { CountryStrip, waitingWords } from "@/components/tasks/country-strip";
 import { selectedCountry, selectedMarket } from "@/server/country";
 import { cn } from "@/lib/utils";
+
+/**
+ * v7 · 1-B: two quiet notes above the status bar — «طلبات قديمة: N» (the ones made before a request had an end, already past it: closed all at once or kept, never by the deploy) and, once, the morning after,
+ * what ended without a decision. Nothing is drawn when there is nothing, and a role with no inbox gets neither.
+ */
+export async function RequestNotes() {
+  const me = await currentCaller();
+  if (!me || me.demo || !canOpenPath(me.role, "/inbox")) return null;
+  const [old, ended] = await Promise.all([listOldRequests().catch(() => null), loadEndedNote().catch(() => null)]);
+  if (!old?.count && !ended) return null;
+  return (
+    <div className="min-w-0 space-y-3">
+      {old?.count ? <OldRequestsCard count={old.count} drawnAt={old.drawnAt.toISOString()} /> : null}
+      {ended ? <EndedNote count={ended.count} names={ended.names} /> : null}
+    </div>
+  );
+}
 
 /** The loading shape of a section: a title line and a block, so a slow section never moves the others. */
 export function SectionSkeleton({ rows = 2 }: { rows?: number }) {

@@ -11,6 +11,9 @@ export function MissedWeekLine({ week }: { week: MissedWeek | null }) {
       <span>
         منهم انعملت بعدين: <Num value={week ? week.doneLater : null} term="missedWeekDoneLater" />
       </span>
+      <span>
+        انتهت بلا قرار: <Num value={week ? week.endedNoDecision : null} term="endedNoDecisionWeek" />
+      </span>
     </p>
   );
 }

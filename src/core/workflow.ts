@@ -128,7 +128,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
       { id: "judge", type: "condition", label: "فوق نقطة التعادل؟ تحت الهدف؟", executor: "claude_mcp", permission: "green" },
       claude("pause", "إيقاف حسب القواعد", "مدير الإعلانات + سجل الجولة", "yellow", { inputs: "قاعدة الإيقاف", fallback: "تنبيه للمالك إذا ما انفّذ" }),
       claude("scale", "تكبير ضمن السقف", "مدير الإعلانات + سجل الجولة", "yellow", { inputs: "قاعدة التكبير والسقف" }),
-      { id: "gate", type: "approval", label: "أي شي برّا القواعد (رفع السقف…)", executor: "claude_mcp", permission: "red", destination: "الميديا باير ← المهام ← بانتظار موافقتك" },
+      { id: "gate", type: "approval", label: "أي شي برّا القواعد (رفع السقف…)", executor: "claude_mcp", permission: "red", destination: "الميديا باير ← المهام ← بانتظار قرارك" },
       notify("ملخص الجولة ← «صباح الخير»"),
     ]),
   },
@@ -252,7 +252,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     graph: chain([
       { id: "start", type: "trigger", label: "أسبوعياً (حدّد الوقت)", executor: "system", permission: "green" },
       claude("calc", "حساب التعادل من الأرقام الحقيقية", "اقتراح للمالك", "green"),
-      { id: "gate", type: "approval", label: "تغيير نقطة التعادل بالقواعد", executor: "claude_mcp", permission: "red", destination: "الميديا باير ← المهام ← بانتظار موافقتك" },
+      { id: "gate", type: "approval", label: "تغيير نقطة التعادل بالقواعد", executor: "claude_mcp", permission: "red", destination: "الميديا باير ← المهام ← بانتظار قرارك" },
     ]),
   },
   {

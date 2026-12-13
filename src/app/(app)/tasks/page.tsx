@@ -1,8 +1,6 @@
-import { InboxCard } from "@/components/inbox/inbox-card";
 import { LiveRefresh } from "@/components/tasks/live";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
-import type { ReactNode } from "react";
 import { LegoRoot } from "@/lego";
 import { mapTasks } from "@/lego/adapter";
 import { Frame, TasksScreen, parseView } from "@/lego/tasks";
@@ -13,6 +11,7 @@ import {
 import { currentCaller, requirePage } from "@/server/auth";
 import { loadPieceCatalog } from "@/server/lego";
 import { loadTasksInput } from "./load-list";
+import { rowDecisionNodes } from "./row-decisions";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { countUnplaced } from "@/server/country-assign";
 import { selectedCountry } from "@/server/country";
@@ -54,9 +53,8 @@ export default async function TasksPage({
   ]);
   const data = mapTasks(input);
   const real = !!me && !me.demo;
-  // v7 · 1-B: the decision is on the row — its card (compact when the whole request fits, the full one when it names an amount or comes from a red step)
-  const decisions: Record<string, ReactNode> = {};
-  for (const [id, x] of Object.entries(data.extra)) if (x.decision) decisions[id] = <InboxCard item={x.decision.item} compact={x.decision.compact} />;
+  // v7 · 1-B: the decision is on the row (the card of the one decision each row waits on)
+  const decisions = rowDecisionNodes(data);
   return (
     <>
       <LegoRoot>

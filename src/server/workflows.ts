@@ -22,6 +22,7 @@ import { actorOwnsAssignee, leaseUntil } from "@/core/handoff";
 import { answerExtras, planRun } from "@/core/run-log";
 import { REPAIR_WINDOW_H, pickRepair } from "@/core/slot-repair";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
+import { needsLaptop } from "@/core/laptop-marker";
 import { APPROVAL_ENDS } from "@/core/approval-end";
 import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "@/core/workflow";
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
@@ -302,7 +303,9 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
   if ((out.run.status === "failed" || out.run.status === "ok") && out.was !== out.run.status) {
     const failed = out.run.status === "failed";
     const bad = Object.values((out.run.nodeStates as unknown as NodeStates) ?? {}).find((n) => n.status === "failed" && n.error)?.error;
-    await emit({ kind: failed ? "run.failed" : "run.done", runId: out.run.id, jobKey: out.wf.key, jobName: out.wf.name, scheduledFor: out.run.scheduledFor, detail: failed ? (bad ?? out.run.summary) : out.run.summary, who: null }, out.wf.notifyOn);
+    // v7 · 1-B: a run that «failed» only because a step needs the owner's computer is not a failure: one quiet notice a day, in its own word
+    const laptop = failed && needsLaptop(out.run.nodeStates as unknown as NodeStates);
+    await emit({ kind: failed ? "run.failed" : "run.done", runId: out.run.id, jobKey: out.wf.key, jobName: out.wf.name, scheduledFor: out.run.scheduledFor ?? now, detail: failed ? (bad ?? out.run.summary) : out.run.summary, who: null, ...(laptop ? { laptop: true } : {}) }, out.wf.notifyOn);
   }
   // D216: a run an agent ended `ok` that still owes a proof (or steps never sent) keeps ONE request open for the doer; the record itself was written as it came
   const states = (out.run.nodeStates as unknown as NodeStates) ?? {};

@@ -4,6 +4,7 @@
  * Nothing here reads a database or a clock but the `now` it is given.
  */
 import { waitingText } from "./handoff";
+import { LAPTOP_WORD, failedForLaptop } from "./laptop-marker";
 import { OWNER_WAIT_WORD, waitingOn as ownerWaitOn } from "./owner-wait";
 import { MISSED_DEFAULT_GRACE_MIN } from "./missed-rule";
 import { LATE_WORD, isLateRun } from "./slot-repair";
@@ -147,6 +148,8 @@ export function runSentence(job: JobSteps, run: RunView, now: Date): string {
       return `واقفة عند ${cur.n}: ${trim(cur.state.note) || "بانتظار حدا يكمّلها"}`;
     }
     case "failed": {
+      // v7 · 1-B: the routine logged it failed only because a step needs the owner's computer: not a failure
+      if (failedForLaptop(run)) return LAPTOP_WORD;
       const cur = at((s) => s.status === "failed");
       if (!cur) return trim(run.summary) ? `وقفت: ${trim(run.summary)}` : "وقفت بخطأ";
       return `وقفت عند ${cur.n}: ${trim(cur.state.error) || trim(cur.state.note) || cur.node.label}`;

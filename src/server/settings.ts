@@ -105,6 +105,10 @@ export const DEFAULT_SETTINGS = {
   "rejection.rules": DEFAULT_REJECTION_RULES as Record<string, string>,
   /** D218 — the owner's links that place spend in a country when a campaign's name does not: an ad account (`act_…`) → a country, a campaign-name prefix → a country (src/core/market-link.ts) */
   "country.links": { accounts: {}, prefixes: {} } as { accounts: Record<string, string>; prefixes: Record<string, string> },
+  /** v7 · 1-B — the old open requests (made before a request had an end) that the owner chose to keep: «خلّيها» (src/core/old-requests.ts) */
+  "approvals.old_kept": [] as string[],
+  /** v7 · 1-B — when the owner last closed the note «انتهت بلا قرار» on the home (ISO): what ended before it is not told again */
+  "approvals.ended_told_at": null as string | null,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null },
 } as const;
 

@@ -11,13 +11,14 @@ import { stateOfRun, whoIs, runHref, type Names, type ViewJob, type ViewRun } fr
 import { wordOf } from "./state-word";
 import { jobStanding } from "./alert-digest";
 import { OWNER_WAIT_WORD } from "./owner-wait";
+import { LAPTOP_WORD } from "./laptop-marker";
 import { LATE_WORD, isLateRun } from "./slot-repair";
 
-export const TABLE_STATES = ["done", "broke", "missed", "run", "decision", "wait", "next", "skipped", "unjudged", "off"] as const;
+export const TABLE_STATES = ["done", "broke", "missed", "run", "decision", "wait", "next", "skipped", "unjudged", "laptop", "off"] as const;
 export type TableState = (typeof TABLE_STATES)[number];
 
-export const TABLE_WORD: Record<TableState, string> = { done: "تمت", broke: "تعطّلت", missed: "فاتت", run: "شغّالة", decision: OWNER_WAIT_WORD, wait: "واقفة — بدها حدا", next: "جايّة", skipped: "انتخطت", unjudged: "بلا حكم", off: "مطفية" };
-export const TABLE_TONE: Record<TableState, "ok" | "danger" | "warn" | "info" | "neutral"> = { done: "ok", broke: "danger", missed: "warn", run: "info", decision: "warn", wait: "warn", next: "neutral", skipped: "neutral", unjudged: "neutral", off: "neutral" };
+export const TABLE_WORD: Record<TableState, string> = { done: "تمت", broke: "تعطّلت", missed: "فاتت", run: "شغّالة", decision: OWNER_WAIT_WORD, wait: "واقفة — بدها حدا", next: "جايّة", skipped: "انتخطت", unjudged: "بلا حكم", laptop: LAPTOP_WORD, off: "مطفية" };
+export const TABLE_TONE: Record<TableState, "ok" | "danger" | "warn" | "info" | "neutral"> = { done: "ok", broke: "danger", missed: "warn", run: "info", decision: "warn", wait: "warn", next: "neutral", skipped: "neutral", unjudged: "neutral", laptop: "neutral", off: "neutral" };
 /** what «بس المتعطّل» keeps */
 export const PROBLEMS: ReadonlySet<TableState> = new Set<TableState>(["broke", "missed", "decision", "wait"]);
 
@@ -113,7 +114,7 @@ export function brokeLine(job: Pick<ViewJob, "graph">, run: Pick<ViewRun, "statu
     arabicOnly(hit?.[1].error) ??
     arabicOnly(hit?.[1].note) ??
     arabicOnly(run.summary) ??
-    (run.status === "lost" || run.endReason === "lost" ? "انقطع الخبر قبل ما تخلص" : hit?.[1].status === "approval" ? "ناطرة موافقتك" : "ما انكتب سبب بالعربي — افتح التشغيل");
+    (run.status === "lost" || run.endReason === "lost" ? "انقطع الخبر قبل ما تخلص" : hit?.[1].status === "approval" ? OWNER_WAIT_WORD : "ما انكتب سبب بالعربي — افتح التشغيل");
   return step ? `${step}: ${why}` : why;
 }
 
@@ -134,7 +135,7 @@ const minutesBetween = (a: string, b: number) => Math.max(0, Math.floor((b - Dat
 function rowOfRun(job: TableJob, run: ViewRun, planned: string | null, input: TableInput): TableRow {
   const word = stateOfRun(run, job.graph);
   const state: TableState =
-    word === "done" ? "done" : word === "fail" || word === "lost" ? "broke" : word === "missed" ? "missed" : word === "run" ? "run" : word === "approval" ? "decision" : word === "stuck" || word === "queued" ? "wait" : word === "skipped" ? "skipped" : "next";
+    word === "done" ? "done" : word === "fail" || word === "lost" ? "broke" : word === "missed" ? "missed" : word === "run" ? "run" : word === "approval" ? "decision" : word === "stuck" || word === "queued" ? "wait" : word === "skipped" ? "skipped" : word === "laptop" ? "laptop" : "next";
   const who = whoIs(run.assignee ?? run.doneBy ?? job.assigneeKey, input.names);
   const never = state === "missed" || word === "queued";
   const started = never ? null : run.startedAt;

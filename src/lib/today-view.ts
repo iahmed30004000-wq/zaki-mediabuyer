@@ -12,6 +12,7 @@ import { cache } from "react";
 import { mergeMissing, missingRateText } from "@/core/currency";
 import { campaignMarket, marketName, splitKey } from "@/core/markets";
 import { OWNER_WAIT_WORD, waitsOnOwner } from "@/core/owner-wait";
+import { LAPTOP_WORD, failedForLaptop } from "@/core/laptop-marker";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
 import { ammanKey, keyMs } from "@/core/dates";
 import { dayBounds } from "@/core/day";
@@ -243,7 +244,7 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
     currentMode(now),
   ]);
   const stalled = [
-    ...stalledRuns.map((r) => ({ key: `run:${r.id}`, title: r.workflow.name, detail: `${r.status === "failed" ? "فشل" : ownerWaits(r) ? OWNER_WAIT_WORD : "متوقف"}${r.summary ? ` — ${r.summary}` : ""}`, href: "/tasks" })),
+    ...stalledRuns.map((r) => ({ key: `run:${r.id}`, title: r.workflow.name, detail: `${failedForLaptop({ status: r.status, nodeStates: (r.nodeStates as NodeStates | null) ?? {} }) ? LAPTOP_WORD : r.status === "failed" ? "فشل" : ownerWaits(r) ? OWNER_WAIT_WORD : "متوقف"}${r.summary ? ` — ${r.summary}` : ""}`, href: "/tasks" })),
     ...stalledTasks.map((t) => ({ key: `task:${t.id}`, title: t.title, detail: t.assignee ? `عند ${t.assignee}` : "بلا مسؤول", href: "/tasks/team" })),
   ];
   const endOfToday = ordersTo.getTime();
@@ -290,11 +291,12 @@ async function morningOf(now: Date, awake: boolean): Promise<MorningCard | null>
   ]);
   // v7 · 1-B: a run that waits on the owner's decision is not «واقفة»: it is counted and listed on its own, in his word
   const waitsOwner = (r: (typeof runs)[number]) => r.status === "waiting" && ownerWaits(r);
-  const n = (s: string) => runs.filter((r) => r.status === s && !waitsOwner(r)).length;
+  const laptop = (r: (typeof runs)[number]) => failedForLaptop({ status: r.status, nodeStates: (r.nodeStates as NodeStates | null) ?? {} });
+  const n = (s: string) => runs.filter((r) => r.status === s && !waitsOwner(r) && !laptop(r)).length;
   return {
     from: night.from.toISOString(),
     to: night.to.toISOString(),
-    runs: { ok: n("ok"), failed: n("failed"), waiting: n("waiting"), ownerWait: runs.filter(waitsOwner).length, missed: n("missed"), lost: n("lost"), list: runs.slice(-6).map((r) => ({ name: r.workflow.name, status: waitsOwner(r) ? "owner_wait" : r.status, summary: r.summary })) },
+    runs: { ok: n("ok"), failed: n("failed"), waiting: n("waiting"), ownerWait: runs.filter(waitsOwner).length, missed: n("missed"), lost: n("lost"), list: runs.slice(-6).map((r) => ({ name: r.workflow.name, status: waitsOwner(r) ? "owner_wait" : laptop(r) ? "laptop" : r.status, summary: r.summary })) },
     approvalsQueued: queued,
     notifications,
     executed,
