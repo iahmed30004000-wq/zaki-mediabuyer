@@ -40,8 +40,9 @@ const NOW = new Date("2026-12-14T09:00:00Z");
 describe("pure: whose is it", () => {
   it("the switch is off unless the owner turned it on", () => {
     expect(hubAgentsOf(null)).toEqual(DEFAULT_HUB_AGENTS);
-    expect(hubAgentsOf({ on: "yes" })).toEqual({ on: false });
-    expect(hubAgentsOf({ on: true })).toEqual({ on: true });
+    expect(hubAgentsOf({ on: "yes" })).toEqual({ on: false, since: null });
+    expect(hubAgentsOf({ on: true })).toEqual({ on: true, since: null });
+    expect(hubAgentsOf({ on: true, since: "2026-12-14T10:00:00Z" })).toEqual({ on: true, since: "2026-12-14T10:00:00.000Z" });
   });
   it("a task is the agent's when assigned to it (Claude covers every Claude, an old token is Claude); an unassigned task is nobody's", () => {
     expect(taskIsMine("hermes", { assignee: "hermes" })).toBe(true);
@@ -182,9 +183,9 @@ describe("the owner's switch", () => {
     for (const k of Object.keys(h.settings)) delete h.settings[k];
   });
   it("is owner only, off by default, and saves on/off", async () => {
-    expect(await (await GET()).json()).toEqual({ on: false });
+    expect(await (await GET()).json()).toEqual({ on: false, since: null });
     expect((await PUT(new Request("http://x.test", { method: "PUT", body: JSON.stringify({ on: true }) }))).status).toBe(200);
-    expect(h.settings["hub.agents"]).toEqual({ on: true });
+    expect(h.settings["hub.agents"]).toEqual({ on: true, since: expect.any(String) });
     expect((await PUT(new Request("http://x.test", { method: "PUT", body: JSON.stringify({ on: "yes" }) }))).status).toBe(400);
     expect((await PUT(new Request("http://x.test", { method: "PUT", body: JSON.stringify({ on: false, extra: 1 }) }))).status).toBe(400);
   });

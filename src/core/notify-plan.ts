@@ -44,6 +44,9 @@ export const KIND_TABLE: readonly NotifyKindInfo[] = [
   /** v7 · step 5: the silent messages guard speak only when a number crosses the owner's limit, and once when it is back */
   { kind: "guard.messages", label: "حارس حملات الرسائل", example: "صرف حملات الرسائل اليوم: 130 دولار وحدّك 100", pref: "ring", asleep: "hold" },
   { kind: "stuck.cap", label: "سقف طلبات Claude للخطوات الواقفة", example: "وصل سقف طلبات Claude لهاليوم", pref: "silent", asleep: "hold" },
+  /** v7 · H2: a task given to an agent did not start (or was started and not finished) by its time — one notice per task, held while the owner sleeps */
+  { kind: "task.not_started", label: "مهمة وكيل ما بلّشت", example: "«هوكات» ما بلّشت", pref: "silent", asleep: "hold" },
+  { kind: "task.not_done", label: "مهمة وكيل بلّشت وما خلصت", example: "«هوكات» بلّشت وما خلصت", pref: "silent", asleep: "hold" },
 ];
 
 /** Kinds that are the same line on the settings page and the same choice: «run.lost» is «run.failed», the two alike are one row. */
