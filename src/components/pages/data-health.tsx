@@ -1,6 +1,7 @@
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { Num } from "@/components/mb/num";
 import { Panel, Section } from "@/components/mb/section";
+import { capiLine, messagingLine } from "@/core/account-safety";
 import { channelWord } from "@/core/attribution-diagnosis";
 import { loadDataset } from "@/lib/source";
 import { loadDataHealth, loadSafety } from "@/lib/launch-view";
@@ -11,9 +12,9 @@ export async function DataHealth() {
   const sends = health?.capi;
   const metrics = health && sends
     ? [
-        { l: "نسبة الإسناد", v: health.attributedPct, u: "%" as const, ok: health.attributedPct === null || health.attributedPct >= 80, h: "طلبات الـ OMS اللي إلها رقم إعلان" },
+        { l: "نسبة الإسناد", v: health.attributedPct, u: "%" as const, ok: health.attributedPct === null || health.attributedPct >= 80, h: "طلبات صفحات الهبوط اللي إلها رقم إعلان (الرسائل بند لحاله تحت)" },
         { l: "أكبر فرق ميتا/حقيقي", v: health.gapWorst?.gap ?? null, u: "%" as const, ok: !health.gapWorst || Math.abs(health.gapWorst.gap) <= 20, h: health.gapWorst ? health.gapWorst.campaign : "تحت 20% سليم", term: "gap" as const },
-        { l: "طلبات انرسلت لميتا وانقبلت", v: health.capiAcceptedPct, u: "%" as const, ok: health.capiAcceptedPct === null || health.capiAcceptedPct >= 90, h: `آخر 7 أيام · ${sends.sent} انبعت · ${sends.pending} بالانتظار · ${sends.expired} منتهي` },
+        { l: "طلبات انرسلت لميتا وانقبلت", v: health.capiAcceptedPct, u: "%" as const, ok: health.capiAcceptedPct === null || health.capiAcceptedPct >= 90, h: health.capiAcceptedPct === null ? capiLine(null, health.capiState) : `آخر 7 أيام · ${sends.sent} انبعت · ${sends.pending} بالانتظار · ${sends.expired} منتهي` },
         { l: "مرفوض أو بلا معرّف", v: sends.rejected + sends.skipped, u: undefined, ok: sends.rejected === 0, h: `${sends.rejected} رفضته ميتا · ${sends.skipped} ما إلو معرّف` },
       ]
     : [
@@ -35,6 +36,13 @@ export async function DataHealth() {
             </Panel>
           ))}
         </div>
+        {health?.messaging && messagingLine(health.messaging) ? (
+          <Panel className="mt-3">
+            <p className="text-sm text-fg-muted">رسائل — الإسناد عند نظام الردود (مش مربوط لسا)</p>
+            <Num value={health.messaging.total} term="messagingOrders" source="truth" big />
+            <p className="mt-1 text-sm text-fg-muted">طلبات رسائل آخر 7 أيام، برّا النسبة فوق · منهم {health.messaging.withAdId} حاملين رقم إعلان</p>
+          </Panel>
+        ) : null}
       </Section>
 
       {health?.losses?.length ? (

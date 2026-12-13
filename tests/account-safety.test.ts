@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appealDraft, attributionHealth, judgeAccount } from "@/core/account-safety";
+import { appealDraft, attributionHealth, capiLine, judgeAccount, messagingLine } from "@/core/account-safety";
 import { effectiveLevel } from "@/core/autonomy";
 
 describe("account safety (spec S11 / T4.5)", () => {
@@ -44,5 +44,41 @@ describe("attribution health (M09 / T4.4)", () => {
     expect(h.attribution_health).toBe("broken");
     expect(h.notify).toEqual(expect.arrayContaining(["oms", "replies"]));
     expect(h.capi_issues[0]!.fix).toContain("توكن");
+  });
+});
+
+describe("v7 — the messaging orders and the CAPI line", () => {
+  it("«أحداث الشراء لميتا: N% مقبولة» when there is a percentage", () => {
+    expect(capiLine(96.5)).toBe("أحداث الشراء لميتا: 96.5% مقبولة");
+  });
+  it("no percentage: never «—» — it says nothing came and why (the site's sending is off · on but nothing was made · events exist but none was decided)", () => {
+    const none = { sent: 0, rejected: 0, pending: 0, expired: 0, skipped: 0 };
+    const off = capiLine(null, { ...none, sending: false });
+    expect(off).toContain("ما وصل ولا حدث");
+    expect(off).toContain("الـOMS هو اللي بيرسل");
+    expect(off).not.toContain("—");
+    expect(capiLine(null, { ...none, sending: true })).toContain("ما انولد ولا حدث");
+    const waiting = capiLine(null, { ...none, pending: 4, skipped: 2, sending: true });
+    expect(waiting).toContain("4 بالانتظار");
+    expect(waiting).toContain("2 بلا معرّف");
+    expect(waiting).not.toContain("ما وصل ولا حدث");
+    expect(capiLine(null)).not.toContain("—");
+  });
+  it("the messaging line carries the count; nothing when there are none", () => {
+    expect(messagingLine({ total: 1000, withAdId: 3 })).toBe("رسائل — الإسناد عند نظام الردود (مش مربوط لسا): 1000 طلب");
+    expect(messagingLine({ total: 0, withAdId: 0 })).toBeNull();
+    expect(messagingLine(undefined)).toBeNull();
+  });
+  it("the thresholds did not move: the same ratio, on landing-page orders, judges the same way", () => {
+    expect(attributionHealth({ campaigns: [], ordersByMethod: { ad_id: 40, none: 60 }, capiAcceptedPct: 95, capiErrors: [] }).attribution_health).toBe("broken");
+    expect(attributionHealth({ campaigns: [], ordersByMethod: { ad_id: 70, none: 30 }, capiAcceptedPct: 95, capiErrors: [] }).attribution_health).toBe("weak");
+    expect(attributionHealth({ campaigns: [], ordersByMethod: { ad_id: 90, none: 10 }, capiAcceptedPct: 95, capiErrors: [] }).attribution_health).toBe("good");
+  });
+  it("a week of messaging orders only is not an empty report (the count is its content); a week with nothing still is", async () => {
+    const { isEmptyReport } = await import("@/core/report-empty");
+    const rep = (messaging?: { total: number }) => JSON.stringify({ gaps: [], attribution_health: "good", attributed_pct: null, capi_accepted_pct: null, capi_issues: [], notify: [], ...(messaging ? { messaging } : {}) });
+    expect(isEmptyReport("attribution", rep({ total: 30 }))).toBe(false);
+    expect(isEmptyReport("attribution", rep())).toBe(true);
+    expect(isEmptyReport("attribution", rep({ total: 0 }))).toBe(true);
   });
 });

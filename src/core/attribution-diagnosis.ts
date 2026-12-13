@@ -3,6 +3,8 @@
  * ad link (`url_tags`, src/core/templates.ts) → the landing page (Pages) → the OMS (`/orders/attribution`) → here; an order without its ad id was lost at one of four places, and the order row itself says which:
  * what the landing address it carries holds (only the NAMES of its parameters are read, and whether the ad-id one is a number — never a value that is kept), and the channel it came through.
  * Two fixes inside the one number: orders written from a tally Claude pushed (`mcp`) have no tags by nature and are not counted; and the week is split by channel, so «ويب» and «رسائل» are told apart.
+ * A third (v7): the ratio is of LANDING-PAGE orders only. The orders that came through a messaging channel are NOT part of it and are not called lost: their attribution is the replies system's, which is not wired yet
+ * (the site does not know whether a message came from an ad — some messages do: a messages campaign runs). They are one item of their own, with their count; they are not «organic» either.
  */
 const AD_ID = /^\d{6,25}$/;
 
@@ -37,6 +39,9 @@ function paramsOf(lp: string): { names: Set<string>; adValue: string | null } | 
   }
 }
 
+/** An order that came through a messaging channel (anything but the landing pages — an unknown word is kept as it is, not guessed). */
+export const isMessaging = (channel: string): boolean => channel !== "website";
+
 /** Where ONE order that has no ad id was lost. */
 export function lossOf(o: Pick<OrderFacts, "channel" | "lpUrl">): LossKey {
   if (o.channel !== "website") return "messaging_no_ad";
@@ -58,14 +63,22 @@ export interface ChannelShare {
   pct: number | null;
 }
 
+/** The orders that came through a messaging channel (WhatsApp · Messenger · Instagram…): counted, never in the ratio, never «lost». `withAdId` is how many of them carry an ad id anyway (information only). */
+export interface MessagingOrders {
+  total: number;
+  withAdId: number;
+}
+
 export interface AttributionDiagnosis {
-  /** orders counted: not fake, not made from a pushed tally */
+  /** landing-page orders counted: not fake, not made from a pushed tally, not a messaging order */
   total: number;
   withAdId: number;
   pct: number | null;
   /** the week split by channel, biggest first */
   byChannel: ChannelShare[];
-  /** where the orders without an ad id were lost, biggest first (counts only) */
+  /** the messaging orders, apart from everything above (the replies system carries their attribution) */
+  messaging: MessagingOrders;
+  /** where the landing-page orders without an ad id were lost, biggest first (counts only) */
   losses: { key: LossKey; place: LossPlace; count: number; say: string; fix: string }[];
 }
 
@@ -73,15 +86,19 @@ const pct1 = (n: number, d: number): number | null => (d ? Math.round((n / d) * 
 
 /** Orders from a tally Claude pushed (`mcp`) carry no tags by nature; they are not part of how well real orders reach their ad. */
 export function diagnoseAttribution(orders: readonly OrderFacts[]): AttributionDiagnosis {
-  const real = orders.filter((o) => o.method !== "mcp");
+  const counted = orders.filter((o) => o.method !== "mcp");
   const withId = (o: OrderFacts) => o.method === "ad_id";
+  const messages = counted.filter((o) => isMessaging(o.channel));
+  const messaging: MessagingOrders = { total: messages.length, withAdId: messages.filter(withId).length };
+  const real = counted.filter((o) => !isMessaging(o.channel));
   const channels = new Map<string, { total: number; withAdId: number }>();
   const lost = new Map<LossKey, number>();
-  for (const o of real) {
+  // the week by channel keeps the messaging channels (information); only the landing-page orders can be «lost»
+  for (const o of counted) {
     const c = channels.get(o.channel) ?? { total: 0, withAdId: 0 };
     c.total++;
     if (withId(o)) c.withAdId++;
-    else lost.set(lossOf(o), (lost.get(lossOf(o)) ?? 0) + 1);
+    else if (!isMessaging(o.channel)) lost.set(lossOf(o), (lost.get(lossOf(o)) ?? 0) + 1);
     channels.set(o.channel, c);
   }
   const withAdId = real.filter(withId).length;
@@ -89,6 +106,7 @@ export function diagnoseAttribution(orders: readonly OrderFacts[]): AttributionD
     total: real.length,
     withAdId,
     pct: pct1(withAdId, real.length),
+    messaging,
     byChannel: [...channels.entries()].map(([channel, c]) => ({ channel, total: c.total, withAdId: c.withAdId, pct: pct1(c.withAdId, c.total) })).sort((a, b) => b.total - a.total),
     losses: [...lost.entries()].map(([key, count]) => ({ key, place: LOSS[key].place, count, say: LOSS[key].say, fix: LOSS[key].fix })).sort((a, b) => b.count - a.count),
   };
