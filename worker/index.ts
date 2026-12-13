@@ -29,6 +29,7 @@
  *   workflow.timeouts every 5 min — a workflow step «running» past its own timeout goes to the handoff queue (once each)
  *   rules.release  every 5 min — a piece held by a rule's time window goes when the window opens (LEGO · L15)
  *   triggers.poll  every 5 min — jobs that start «لما …»: a task that ended, a number that crossed a limit (LEGO · L14)
+ *   guards.messages every 2 h at :30 (even hours), guards.pulls every hour at :05 — the two silent guards (v7 · step 5): inside the owner's working hours only, one notice when a number crosses his limit and one when it is back; no model call (src/jobs/guards.ts)
  *   goals.eval     every hour at :25 — a goal that is behind says so once a day (a notice, or its task is asked for); LEGO · L8
  *   (watchdog)     every minute, no slot row (N-14): the site's one clock — asks for the runs of the jobs it wakes, writes «فاتت» and «انقطعت», src/jobs/watchdog.ts
  *   db.cleanup     Sunday from 04:00 — the tables that grow are trimmed (30 days of worker slots, 90 of tool-call audit rows, expired codes), src/jobs/cleanup.ts
@@ -67,6 +68,7 @@ import { storeAnalysis } from "../src/agents/analyst";
 import { weeklyCreativeRequests } from "../src/agents/strategist";
 import { readAlerts, queueAlerts } from "../src/jobs/alerts";
 import { dispatchDue } from "../src/jobs/notify-dispatch";
+import { guardMessages, guardPulls } from "../src/jobs/guards";
 import { feedTopics } from "../src/jobs/topic-feed";
 import { createNotification } from "../src/server/notify";
 import { MetaClient } from "../src/meta/client";
@@ -222,6 +224,9 @@ export async function tick(now = new Date()) {
   await runOnce("workflow.timeouts", five, () => sweepTimeouts(now));
   await runOnce("rules.release", five, async () => ({ released: await releaseHeldRuns(now) }));
   await runOnce("triggers.poll", five, async () => ({ taskEnded: await pollTaskEnded(now), numbers: await pollNumbers(now), files: await pollFiles(now) }));
+  // v7 · step 5: the silent guards. A slot outside the working hours (or with no limit typed) is a skip with its reason, so the run log says why nothing was said.
+  if (t.minute >= 5) await runOnce("guards.pulls", `${t.date}T${t.hour}`, async () => ({ ...(await guardPulls(now)) }));
+  if (t.hour % 2 === 0 && t.minute >= 30) await runOnce("guards.messages", `${t.date}T${t.hour}`, async () => ({ ...(await guardMessages(now)) }));
   if (t.minute >= 25) await runOnce("goals.eval", `${t.date}T${t.hour}`, async () => ({ ...(await evaluateGoals(now)) }));
   await runOnce("workspace.sync", five, async () => {
     requireKeys("workspace");
