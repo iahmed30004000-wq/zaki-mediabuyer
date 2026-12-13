@@ -65,7 +65,7 @@ describe("v7 — the messaging orders and the CAPI line", () => {
     expect(capiLine(null)).not.toContain("—");
   });
   it("the messaging line carries the count; nothing when there are none", () => {
-    expect(messagingLine({ total: 1757, withAdId: 3 })).toBe("رسائل — الإسناد عند نظام الردود (مش مربوط لسا): 1757 طلب");
+    expect(messagingLine({ total: 1000, withAdId: 3 })).toBe("رسائل — الإسناد عند نظام الردود (مش مربوط لسا): 1000 طلب");
     expect(messagingLine({ total: 0, withAdId: 0 })).toBeNull();
     expect(messagingLine(undefined)).toBeNull();
   });

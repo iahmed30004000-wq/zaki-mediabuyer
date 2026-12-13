@@ -14,7 +14,7 @@ export async function DataHealth() {
     ? [
         { l: "نسبة الإسناد", v: health.attributedPct, u: "%" as const, ok: health.attributedPct === null || health.attributedPct >= 80, h: "طلبات صفحات الهبوط اللي إلها رقم إعلان (الرسائل بند لحاله تحت)" },
         { l: "أكبر فرق ميتا/حقيقي", v: health.gapWorst?.gap ?? null, u: "%" as const, ok: !health.gapWorst || Math.abs(health.gapWorst.gap) <= 20, h: health.gapWorst ? health.gapWorst.campaign : "تحت 20% سليم", term: "gap" as const },
-        { l: "طلبات انرسلت لميتا وانقبلت", v: health.capiAcceptedPct, u: "%" as const, ok: health.capiAcceptedPct === null || health.capiAcceptedPct >= 90, h: health.capiAcceptedPct === null && health.capiState ? capiLine(null, health.capiState) : `آخر 7 أيام · ${sends.sent} انبعت · ${sends.pending} بالانتظار · ${sends.expired} منتهي` },
+        { l: "طلبات انرسلت لميتا وانقبلت", v: health.capiAcceptedPct, u: "%" as const, ok: health.capiAcceptedPct === null || health.capiAcceptedPct >= 90, h: health.capiAcceptedPct === null ? capiLine(null, health.capiState) : `آخر 7 أيام · ${sends.sent} انبعت · ${sends.pending} بالانتظار · ${sends.expired} منتهي` },
         { l: "مرفوض أو بلا معرّف", v: sends.rejected + sends.skipped, u: undefined, ok: sends.rejected === 0, h: `${sends.rejected} رفضته ميتا · ${sends.skipped} ما إلو معرّف` },
       ]
     : [

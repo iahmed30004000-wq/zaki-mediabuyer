@@ -2,6 +2,8 @@
  * What the launch wizard, the tests tab and the reports' health/safety sections draw: the demo data
  * (MOCK_MODE=1) or the real rows from the database, mapped to plain shapes the client can take.
  */
+import { resolveCapiSend } from "@/core/capi-switch";
+import { refreshCapiSend } from "@/server/capi-switch";
 import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { ACCOUNTS, CREATIVES, PRODUCTS, targetsOf } from "@/lib/mock/data";
@@ -145,8 +147,8 @@ export interface DataHealthView {
   losses: AttributionHealth["losses"] | null;
   /** v7: the orders that came through messaging channels, apart from the ratio (null in a report written before) */
   messaging: AttributionHealth["messaging"] | null;
-  /** v7: why there may be no CAPI percentage (null in a report written before) */
-  capiState: AttributionHealth["capi_state"] | null;
+  /** v7: why there may be no purchase-events percentage — read live (the window's counts and the switch), not from the stored report */
+  capiState: NonNullable<AttributionHealth["capi_state"]>;
 }
 
 export async function loadDataHealth(): Promise<DataHealthView | null> {
@@ -166,7 +168,8 @@ export async function loadDataHealth(): Promise<DataHealthView | null> {
     byChannel: h?.by_channel ?? null,
     losses: h?.losses ?? null,
     messaging: h?.messaging ?? null,
-    capiState: h?.capi_state ?? null,
+    // live, like the percentage beside it (the report may be a day old): the counts of the window and the owner's switch now
+    capiState: { sent: counts.sent ?? 0, rejected: counts.rejected ?? 0, pending: counts.pending ?? 0, expired: counts.expired ?? 0, skipped: counts.skipped ?? 0, sending: resolveCapiSend(await refreshCapiSend(), process.env.CAPI_SEND).on },
   };
 }
 

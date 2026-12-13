@@ -31,12 +31,12 @@ beforeEach(() => {
 });
 
 describe("messaging orders are out of the ratio, with their count", () => {
-  it("1757 messaging orders with no ad referral do not drag the ratio down, are not in the losses, and are counted on their own", async () => {
-    h.orders = [...Array.from({ length: 90 }, () => web("ad_id")), ...Array.from({ length: 10 }, () => web("none", "https://p.test/a")), ...Array.from({ length: 1757 }, () => msg())];
+  it("1000 messaging orders with no ad referral do not drag the ratio down, are not in the losses, and are counted on their own", async () => {
+    h.orders = [...Array.from({ length: 90 }, () => web("ad_id")), ...Array.from({ length: 10 }, () => web("none", "https://p.test/a")), ...Array.from({ length: 1000 }, () => msg())];
     const r = await buildAttributionHealth(new Date("2026-12-13T08:00:00Z"));
     expect(r.attributed_pct).toBe(90);
     expect(r.attribution_health).toBe("good");
-    expect(r.messaging).toEqual({ total: 1757, withAdId: 0 });
+    expect(r.messaging).toEqual({ total: 1000, withAdId: 0 });
     expect(r.losses?.map((l) => l.key)).not.toContain("messaging_no_ad");
     expect(r.losses?.reduce((n, l) => n + l.count, 0)).toBe(10);
   });
@@ -51,16 +51,16 @@ describe("messaging orders are out of the ratio, with their count", () => {
 
 describe("the alert", () => {
   it("names landing-page orders, says why the purchase events have nothing (the OMS is the sender), and gives the messaging count on its own", async () => {
-    h.orders = [...Array.from({ length: 20 }, () => web("ad_id")), ...Array.from({ length: 80 }, () => web("none", "https://p.test/a")), ...Array.from({ length: 1757 }, () => msg())];
+    h.orders = [...Array.from({ length: 20 }, () => web("ad_id")), ...Array.from({ length: 80 }, () => web("none", "https://p.test/a")), ...Array.from({ length: 1000 }, () => msg())];
     await storeAttributionHealth(new Date("2026-12-13T08:00:00Z"));
     const text = h.alerts[0]!.data.text;
     expect(text).toContain("20% بس من طلبات صفحات الهبوط");
     expect(text).toContain("أحداث الشراء لميتا: ما وصل ولا حدث بآخر 7 أيام");
     expect(text).toContain("الـOMS هو اللي بيرسل");
     expect(text).not.toContain("—%");
-    expect(text).toContain("رسائل — الإسناد عند نظام الردود (مش مربوط لسا): 1757 طلب");
+    expect(text).toContain("رسائل — الإسناد عند نظام الردود (مش مربوط لسا): 1000 طلب");
     const saved = JSON.parse(h.reports[0]!.create.text) as Record<string, unknown>;
-    expect(saved).toMatchObject({ attribution_health: "broken", capi_accepted_pct: null, messaging: { total: 1757 } });
+    expect(saved).toMatchObject({ attribution_health: "broken", capi_accepted_pct: null, messaging: { total: 1000 } });
   });
   it("with a CAPI percentage it reads «أحداث الشراء لميتا: N% مقبولة» as before", async () => {
     h.orders = Array.from({ length: 100 }, (_, i) => web(i < 20 ? "ad_id" : "none", "https://p.test/a"));
