@@ -11,6 +11,9 @@ import { RequestEndPick } from "@/components/tasks/request-end-pick";
 import { doerStartsNone } from "@/core/needs";
 import { Panel } from "@/components/mb/section";
 import { NeedsPick } from "@/components/tasks/needs-pick";
+import { SummaryPick } from "@/components/tasks/summary-pick";
+import { SummaryConflictCard, SummaryNotApprovedCard } from "@/components/tasks/summary-flag";
+import { loadSummaryView } from "@/server/summary-source";
 import { WindowEdit } from "@/components/tasks/window-edit";
 import { ProblemCard } from "@/components/tasks/problem-card";
 import { SafeTwice } from "@/components/tasks/safe-twice";
@@ -118,6 +121,11 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const { nodes: decisionNodes, data: clientData } = rowDecisionNodes(data);
   // v7 · step 3-B: the problems of this task that are not closed, and the steps the owner marked «safe to do twice»
   const [problems, safeKeys] = demo ? [[], []] : await Promise.all([listProblems({ jobKey: job.key, limit: 5 }).catch(() => []), getSetting("tasks.safe_twice").then((v) => safeTwiceOf(v)).catch(() => [] as string[])]);
+  // v7 · step 4-C: the flag of the summary this task publishes (one source per summary) and the lists to pick from
+  const sums = demo ? null : await loadSummaryView().catch(() => null);
+  const myFlag = sums?.flags[job.key] ?? null;
+  const myConflict = myFlag === "conflict" && card.summaryName ? (sums?.conflicts.find((c) => c.summary === card.summaryName) ?? null) : null;
+  const myApproved = card.summaryName ? (sums?.approved[card.summaryName] ?? null) : null;
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
@@ -130,6 +138,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
           <p className="text-base text-fg-muted">كل خطوات المهمة لمنفّذين غيره، فهالمهمة ما رح تشتغل. غيّر المنفّذ على المهمة أو على خطواتها.</p>
         </Panel>
       ) : null}
+      {myConflict ? <SummaryConflictCard c={myConflict} owner={owner} /> : null}
+      {myFlag === "not_approved" && card.summaryName && card.summarySource && myApproved ? <SummaryNotApprovedCard jobKey={job.key} summary={card.summaryName} source={card.summarySource} approved={myApproved} owner={owner} /> : null}
       {problems.map((p) => (
         <ProblemCard key={p.id} p={p} />
       ))}
@@ -180,6 +190,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
               {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
               {owner && timing ? <ResultTopicPick jobKey={job.key} value={timing.resultTopic} topics={topics} /> : null}
               {timing ? <NeedsPick jobKey={job.key} value={card.needs} canEdit={owner && !demo} /> : null}
+              {timing && sums ? <SummaryPick jobKey={job.key} name={card.summaryName} source={card.summarySource} names={sums.book.names} sources={sums.book.sources} canEdit={owner} /> : null}
               {owner && timing ? <RequestEndPick jobKey={job.key} value={card.approvalEnds} /> : null}
             </div>
           ) : null}

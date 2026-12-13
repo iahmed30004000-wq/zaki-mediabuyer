@@ -24,6 +24,7 @@ import { REPAIR_WINDOW_H, pickRepair } from "@/core/slot-repair";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
 import { needsLaptop } from "@/core/laptop-marker";
 import { overlapMessage, overlapsOf } from "@/core/slot-overlap";
+import { summaryBookOf, summaryPickRefusal } from "@/core/summary-source";
 import { expectedOf } from "@/core/task-window";
 import { DEFAULT_HAS, NEEDS, hasSettingOf, scheduleVerdict, type Need } from "@/core/needs";
 import { getSetting } from "./settings";
@@ -412,6 +413,9 @@ export interface WorkflowCard {
   /** v7 · 1-B: the owner's choice of how long a request of this task lives (null = the default) */
   approvalEnds: string | null;
   needs: string | null;
+  /** v7 · step 4-C: the summary it publishes and where its numbers come from (both or neither) */
+  summaryName: string | null;
+  summarySource: string | null;
   /** T9: the key of the Telegram topic its results go to */
   resultTopic: string | null;
   /** T10 · D174 — where the task works: its countries, its store and its pages */
@@ -503,6 +507,8 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       expectedMin: w.expectedMin,
       approvalEnds: w.approvalEnds,
       needs: w.needs,
+      summaryName: w.summaryName ?? null,
+      summarySource: w.summarySource ?? null,
       resultTopic: w.resultTopic,
       countries: w.countries ?? [],
       storeKey: w.storeKey ?? null,
@@ -553,6 +559,9 @@ export const WorkflowPatch = z
     windowReset: z.literal(true).optional(),
     /** v7 · step 4-A (D247): what the task needs — the laptop's browser · Muse's browser · the server · nothing; null = it never said */
     needs: z.enum(NEEDS).nullable().optional(),
+    /** v7 · step 4-C (D249): the summary it publishes and where its numbers come from — from the lists the site keeps, both or neither (null both takes them off). Only the owner's door writes them */
+    summaryName: z.string().trim().min(1).max(60).nullable().optional(),
+    summarySource: z.string().trim().min(1).max(60).nullable().optional(),
     /** v7 · step 4-B: «احفظ رغم هيك» — the owner saw that this time lands on another task of the same doer and saves it all the same (never stored) */
     overlapOk: z.boolean().optional(),
     /** v7 · 1-B: how long the request a slot of this task opens lives (src/core/approval-end.ts); null = the default */
@@ -662,6 +671,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   // v7 · step 4-A: what each doer has (read only when this save can change the answer)
   const touchesReach = patch.needs !== undefined || patch.schedule !== undefined || patch.flexible !== undefined || patch.assigneeKey !== undefined || patch.executor !== undefined || patch.runsAt !== undefined || patch.kind !== undefined;
   const hasSaved = touchesReach ? hasSettingOf(await getSetting("agents.has")) : {};
+  // v7 · step 4-C: the summary lists the task picks from (read only when this save names a summary)
+  const summaryBook = patch.summaryName !== undefined || patch.summarySource !== undefined ? summaryBookOf(await getSetting("summaries.book")) : null;
   const actors = patch.executor || patch.assigneeKey || patch.graph ? await db.actor.findMany({ select: { key: true, kind: true, active: true } }) : [];
 
   // one write to a job at a time: the lock makes the check of the base, the version row and the write one step (two saves at once cannot both win)
@@ -679,6 +690,11 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
       const nextExecutor = patch.executor ?? before.executor;
       if (patch.executor || patch.assigneeKey || patch.graph) {
         const bad = agentDoerRefusal({ executor: patch.executor || patch.assigneeKey ? nextExecutor : undefined, assigneeKey: nextAssignee, graph: patch.graph }, actors);
+        if (bad) throw new RunRefused(bad);
+      }
+      // v7 · step 4-C: the summary and its source are picked from the site's lists, both or neither
+      if (summaryBook) {
+        const bad = summaryPickRefusal(patch.summaryName !== undefined ? patch.summaryName : (before.summaryName ?? null), patch.summarySource !== undefined ? patch.summarySource : (before.summarySource ?? null), summaryBook);
         if (bad) throw new RunRefused(bad);
       }
       // v7 · step 4-A: a to-the-minute schedule is not saved for a doer who cannot reach what the task needs — the three ways out are in the answer
@@ -768,6 +784,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
           ...(patch.approvalEnds !== undefined ? { approvalEnds: patch.approvalEnds } : {}),
           ...(patch.needs !== undefined ? { needs: patch.needs } : {}),
+          ...(patch.summaryName !== undefined ? { summaryName: patch.summaryName } : {}),
+          ...(patch.summarySource !== undefined ? { summarySource: patch.summarySource } : {}),
           // v7 · step 2: the task's own window. A reset takes the starting numbers of its kind of doer (the settings) and the typed silence off; a number typed after it (in the same save) wins
           ...(patch.windowReset ? { graceMin: windowStart.graceMin, maxRunMin: windowStart.silenceMin, silenceMin: null } : {}),
           ...(patch.graceMin !== undefined ? { graceMin: patch.graceMin } : {}),

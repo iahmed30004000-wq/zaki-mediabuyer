@@ -1144,6 +1144,9 @@ model Workflow {
   approvalEnds      String?
   /// v7 · step 4-A (D247): what the task needs — laptop_browser · muse_browser · server · nothing. Empty = it never said (nothing is checked, as before)
   needs             String?
+  /// v7 · step 4-C (D249): the summary this task publishes (a name from the site's list) and where its numbers come from (a source from the other list). Both or neither; the owner writes them
+  summaryName       String?
+  summarySource     String?
   /// T10 · D174 — where the task works: the countries it is for (Country.key), its store (Store.key) and the pages it uses (Page.metaId). Empty / null = not said
   countries         String[] @default([])
   storeKey          String?

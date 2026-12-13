@@ -17,6 +17,8 @@ import { countUnplaced } from "@/server/country-assign";
 import { selectedCountry } from "@/server/country";
 import { loadMissedWeek } from "@/server/missed-week";
 import { MissedWeekLine } from "@/components/tasks/missed-week";
+import { SummaryUndeclaredLine } from "@/components/tasks/summary-undeclared";
+import { loadSummaryView } from "@/server/summary-source";
 
 export const metadata = { title: "المهام" };
 export const dynamic = "force-dynamic";
@@ -51,6 +53,9 @@ export default async function TasksPage({
     // v7 · 1-A: the weekly counter — nothing in the demo; «—» when it cannot be counted honestly (null)
     me?.demo ? Promise.resolve(undefined) : loadMissedWeek().catch(() => null),
   ]);
+  // v7 · step 4-C: the tasks that post where a summary is written and say nothing about their own
+  const sums = me?.demo ? null : await loadSummaryView().catch(() => null);
+  const undeclared = sums?.undeclared ?? [];
   const data = mapTasks(input);
   const real = !!me && !me.demo;
   // v7 · 1-B: the decision is on the row (the card of the one decision each row waits on)
@@ -68,10 +73,11 @@ export default async function TasksPage({
             canCreate={!!me && can(me.role, "work.create")}
             initialView={parseView(v)}
             banner={
-              unplaced > 0 || week !== undefined ? (
+              unplaced > 0 || week !== undefined || undeclared.length > 0 ? (
                 <>
                   {unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
                   {week !== undefined ? <MissedWeekLine week={week} /> : null}
+                  <SummaryUndeclaredLine tasks={undeclared} />
                 </>
               ) : null
             }

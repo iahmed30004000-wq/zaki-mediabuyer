@@ -25,6 +25,8 @@ import { ProblemCard } from "@/components/tasks/problem-card";
 import { listProblems } from "@/server/stuck-rule";
 import { EndedNote, OldRequestsCard } from "@/components/home/request-notes";
 import { loadNeeds } from "@/server/needs";
+import { SummaryConflictCard } from "@/components/tasks/summary-flag";
+import { loadSummaryView } from "@/server/summary-source";
 import { CountryStrip, waitingWords } from "@/components/tasks/country-strip";
 import { selectedCountry, selectedMarket } from "@/server/country";
 import { cn } from "@/lib/utils";
@@ -37,14 +39,19 @@ export async function RequestNotes() {
   const me = await currentCaller();
   if (!me || me.demo || !canOpenPath(me.role, "/inbox")) return null;
   const owner = can(me.role, "owner_only");
-  const [old, ended, problems] = await Promise.all([listOldRequests().catch(() => null), owner ? loadEndedNote().catch(() => null) : Promise.resolve(null), owner ? listProblems({ limit: 3 }).catch(() => []) : Promise.resolve([])]);
-  if (!old?.count && !ended && !problems.length) return null;
+  // v7 · step 4-C: ONE card per summary published from two sources
+  const [old, ended, problems, sums] = await Promise.all([listOldRequests().catch(() => null), owner ? loadEndedNote().catch(() => null) : Promise.resolve(null), owner ? listProblems({ limit: 3 }).catch(() => []) : Promise.resolve([]), loadSummaryView().catch(() => null)]);
+  const conflicts = sums?.conflicts ?? [];
+  if (!old?.count && !ended && !problems.length && !conflicts.length) return null;
   return (
     <div className="min-w-0 space-y-3">
       {old?.count ? <OldRequestsCard count={old.count} drawnAt={old.drawnAt.toISOString()} /> : null}
       {ended ? <EndedNote count={ended.count} names={ended.names} /> : null}
       {problems.map((p) => (
         <ProblemCard key={p.id} p={p} name={p.jobKey} />
+      ))}
+      {conflicts.map((c) => (
+        <SummaryConflictCard key={c.summary} c={c} owner={owner} />
       ))}
     </div>
   );
