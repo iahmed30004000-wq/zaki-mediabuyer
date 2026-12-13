@@ -15,6 +15,7 @@ import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { createHandoff, HandoffRefused } from "./handoffs";
 import { requestApproval } from "./approvals";
+import { endApprovalWithRun } from "./approval-end";
 import { createNotification } from "./notify";
 import { getSetting, setSetting } from "./settings";
 
@@ -37,6 +38,8 @@ export interface NoteInput {
   runRef?: string | null;
   /** what the stuck doer logged and its last error — data, capped */
   report?: { logged?: string | null; lastError?: string | null };
+  /** the step stopped for the owner's computer (the marker of 1-B): never stuck */
+  laptop?: boolean;
   now?: Date;
 }
 
@@ -68,7 +71,7 @@ export async function noteStuck(i: NoteInput): Promise<NoteResult> {
   const nodeId = node ? node.id : null;
 
   // the open problem of this task and step (or, for the rule's own attempt, the one whose request this run is)
-  let open = await db.taskProblem.findFirst({ where: { jobKey: wf.key, nodeId, status: { in: ["open", "owner"] } }, orderBy: { openedAt: "desc" } });
+  let open = await db.taskProblem.findFirst({ where: { jobKey: wf.key, nodeId, status: { in: ["open", "owner", "answered"] } }, orderBy: { openedAt: "desc" } });
   if (attempt) {
     const own = await db.taskProblem.findFirst({ where: { handoffId: attempt.id } });
     if (own) open = own;
@@ -84,7 +87,7 @@ export async function noteStuck(i: NoteInput): Promise<NoteResult> {
     cause: i.cause,
     doer: i.doerKey,
     doerAwake: byRule ? true : await awake(i.doerKey, now),
-    laptop: false,
+    laptop: i.laptop === true,
     safeTwice: safe,
     byRule,
     problemWithOwner: open?.status === "owner",
@@ -126,17 +129,20 @@ export async function noteStuck(i: NoteInput): Promise<NoteResult> {
   } catch (e) {
     if (e instanceof HandoffRefused && e.status === 409) {
       // the request is already there (this very step): nothing new
-      await db.taskProblem.update({ where: { id: row.id }, data: { repeats: { increment: 1 } } });
+      await db.taskProblem.delete({ where: { id: row.id } }).catch(() => undefined);
+      await db.stuckDay.updateMany({ where: { day, opened: { gt: 0 } }, data: { opened: { decrement: 1 } } });
       return { did: "joined" };
     }
     await db.taskProblem.delete({ where: { id: row.id } }).catch(() => undefined);
     await db.stuckDay.updateMany({ where: { day, opened: { gt: 0 } }, data: { opened: { decrement: 1 } } });
     throw e;
   }
+  // a request nobody takes ends at the task's own window (its grace, editable on its page) — never an open request for ever; the problem then goes to the owner once
+  await db.handoff.updateMany({ where: { id: made.handoff.id, status: "open", expiresAt: null }, data: { expiresAt: new Date(now.getTime() + Math.max(wf.graceMin, 30) * 60_000) } });
   await db.taskProblem.update({ where: { id: row.id }, data: { handoffId: made.handoff.id } });
   await audit(SITE, "stuck.opened", { type: "task_problem", id: row.id }, { after: { job: wf.key, node: nodeId, cause: i.cause, mode: d.mode } });
   // a step that is not green or not «safe to do twice» is not redone: the owner has the decision too
-  if (d.owner) await putBeforeOwner(row.id, c, key, now);
+  if (d.owner) await putBeforeOwner(row.id, c, key, now, "cause_only");
   return { did: "opened", to: "claude", problemId: row.id };
 }
 
@@ -150,14 +156,20 @@ async function openProblem(c: StuckCase, mode: string | null, key: string, now: 
   }
 }
 
+const WHY_OWNER = {
+  cause_only: "ما بتنعاد لحالها لأنها ما بتتكرر بأمان. Claude عم يدوّر على السبب، وسطر المشكلة بيطلع بصفحة المهمة.",
+  claude_was_doer: "Claude كان هو المنفّذ ووقفت عنده، فما بنطلب منه نفسو. بدها نظرتك.",
+  attempt_failed: "طلبنا من Claude يدوّر على السبب وما قدر (فشل أو ما حدا أخدو). بدها نظرتك.",
+} as const;
+
 /** The step goes to the owner's «بانتظار قرارك», once. */
-async function putBeforeOwner(problemId: string, c: StuckCase, key: string, now: Date): Promise<void> {
+async function putBeforeOwner(problemId: string, c: StuckCase, key: string, now: Date, why: "cause_only" | "claude_was_doer" | "attempt_failed" = "cause_only"): Promise<void> {
   const step = c.nodeLabel ?? "الخطوة";
   const made = await requestApproval(
     {
       ref: `stuck-${hash(key)}`,
       title: `وقفت «${step}» بمهمة «${c.jobName}»`.slice(0, 160),
-      why: "ما بتنعاد لحالها لأنها ما بتتكرر بأمان. Claude عم يدوّر على السبب، وسطر المشكلة بيطلع بصفحة المهمة.".slice(0, 400),
+      why: WHY_OWNER[why].slice(0, 400),
       urgency: "orange",
       kind: "stuck_step",
       options: [
@@ -173,9 +185,12 @@ async function putBeforeOwner(problemId: string, c: StuckCase, key: string, now:
 }
 
 async function toOwner(c: StuckCase, why: "claude_was_doer" | "attempt_failed", key: string, openId: string | null, i: NoteInput, now: Date): Promise<NoteResult> {
-  const row = openId ? await db.taskProblem.update({ where: { id: openId }, data: { status: "owner" } }) : await openProblem(c, null, key, now, "owner");
+  const was = openId ? await db.taskProblem.findUnique({ where: { id: openId } }) : null;
+  if (was?.status === "closed") return { did: "skipped", why: "closed" };
+  const row = was ? await db.taskProblem.update({ where: { id: was.id }, data: { status: "owner" } }) : await openProblem(c, null, key, now, "owner");
   if (!row) return { did: "joined" };
-  await putBeforeOwner(row.id, c, key, now);
+  // one decision for the owner per problem: a cause-only problem already has its own
+  if (!was?.approvalId) await putBeforeOwner(row.id, c, key, now, why);
   await audit(SITE, "stuck.owner", { type: "task_problem", id: row.id }, { after: { job: c.jobKey, node: c.nodeId, why, cause: i.cause } });
   return { did: "opened", to: "owner", problemId: row.id };
 }
@@ -231,6 +246,9 @@ export async function recordAnswer(handoffId: string, raw: ProblemLineT, now = n
 /** The task ran well again: its problems end (the line stays, as history). A run the rule itself asked for does not end it. */
 export async function closeProblems(jobKey: string, ref: string, now = new Date()): Promise<void> {
   if (isAttemptRef(ref)) return;
+  // the decision put before the owner for these problems ends with them (a task that runs well needs no «بانتظار قرارك»)
+  const withCard = await db.taskProblem.findMany({ where: { jobKey, status: { in: ["open", "owner", "answered"] }, approvalId: { not: null } }, select: { approvalId: true } });
+  for (const p of withCard) if (p.approvalId) await endApprovalWithRun(p.approvalId, "time", now, SITE).catch(() => undefined);
   await db.taskProblem.updateMany({ where: { jobKey, status: { in: ["open", "owner", "answered"] } }, data: { status: "closed", closedAt: now } });
 }
 
@@ -281,3 +299,6 @@ export async function markSafeTwice(jobKey: string, nodeId: string, on: boolean,
 
 /** The step that really stopped in a run's states (see `stoppedStep`). */
 export const stoppedStepOf = (states: unknown) => stoppedStep(states as Parameters<typeof stoppedStep>[0]);
+
+/** Is this run reference the shape of the rule's own request (the rule still checks the request itself before it believes it)? */
+export const isAttemptRun = (ref: string | null | undefined): boolean => isAttemptRef(ref);

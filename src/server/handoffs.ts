@@ -432,6 +432,8 @@ export async function completeHandoff(id: string, input: HandoffCompleteT, by: s
   await audit(actor, "handoff.complete", { type: "handoff", id }, { after: { by, runStatus: status ?? "unchanged" } });
   // v7 · 3-B: the one problem line of a request the stuck rule opened (a request of any other kind has no problem to put it on)
   if (input.problem) await import("./stuck-rule").then((m) => m.recordAnswer(id, input.problem!, now)).catch((e) => console.error("problem line failed:", e instanceof Error ? e.message : e));
+  // v7 · 3-B: the rule's own request ended failed by this answer (not through log_run): the problem goes to the owner, once
+  if (status === "failed" && done.runRef) await import("./stuck-rule").then((m) => (m.isAttemptRun(done.runRef) ? m.noteStuck({ jobKey: done.workflowKey, nodeId: done.nodeId, slot: done.runRef!, cause: "failed", doerKey: by, runRef: done.runRef, now }) : null)).catch((e) => console.error("stuck rule failed:", e instanceof Error ? e.message : e));
   // LEGO · L10: the list the piece leaves for the next one (short items, no customer data) is kept with the run
   if (input.items?.length && found?.run) {
     // «ممنوع يتكرر»: what the agent leaves is checked against what was done before inside the period (the repeats go; the rule's own answer happens)

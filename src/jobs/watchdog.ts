@@ -8,6 +8,7 @@
  * runs under an advisory lock so only one worker plans at a time, and there is no row per minute (N-14): the only thing written when nothing is due is
  * the heartbeat (`Setting watchdog.tick`, one row, updated in place).
  */
+import { stoppedForLaptop } from "@/core/stuck-rule";
 import { runDays } from "@/core/week";
 import { WATCH_LOOKBACK_H, countActions, silentKey, watchFloor, watchPlan, type WatchAction, type WatchSnapshot } from "@/core/watch-plan";
 import { AWAKE_WITHIN_MIN, waitLine, type AsleepHours, type WaitWhy } from "@/core/presence";
@@ -280,7 +281,7 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           if (lost) {
             await import("@/server/stuck-rule").then((m) => {
               const failedNode = m.stoppedStepOf(next);
-              return m.noteStuck({ jobKey: wf.key, nodeId: failedNode?.[0] ?? null, slot: run.scheduledFor?.toISOString() ?? run.ref, cause: "silent", doerKey: run.doneBy ?? wf.assigneeKey, runRef: run.ref, report: { lastError: failedNode?.[1]?.error ?? null }, now });
+              return m.noteStuck({ jobKey: wf.key, nodeId: failedNode?.[0] ?? null, slot: run.scheduledFor?.toISOString() ?? run.ref, cause: "silent", laptop: stoppedForLaptop(next as never), doerKey: run.doneBy ?? wf.assigneeKey, runRef: run.ref, report: { lastError: failedNode?.[1]?.error ?? null }, now });
             }).catch((e) => console.error("stuck rule failed:", e instanceof Error ? e.message : e));
           }
           done("lose");

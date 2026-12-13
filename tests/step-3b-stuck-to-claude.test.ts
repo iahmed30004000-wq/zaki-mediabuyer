@@ -222,14 +222,45 @@ describe("on: ONE request to Claude, and the same step joins its open problem", 
   it("the rule's own attempt fails: the problem moves to the owner ONCE, no second request to Claude, and a second failure of the attempt is nothing", async () => {
     await stuck();
     const ref = rows("handoff")[0]!.runRef as string;
-    const again = await stuck({ doerKey: "claude", runRef: ref });
+    // the attempt's own run has its own «slot» (its reference), not the original one
+    const again = await stuck({ doerKey: "claude", runRef: ref, slot: ref });
     expect(again).toMatchObject({ did: "opened", to: "owner" });
     expect(rows("handoff")).toHaveLength(1);
     expect(rows("taskProblem")).toHaveLength(1);
     expect(rows("taskProblem")[0]!.status).toBe("owner");
+    // the cause-only problem already had its decision: still ONE
+    expect(rows("approval")).toHaveLength(1);
     const approvals = rows("approval").length;
     expect((await stuck({ doerKey: "claude", runRef: ref })).did).toBe("skipped");
     expect(rows("approval")).toHaveLength(approvals);
+  });
+
+  it("the step stopped for the owner's computer: never stuck, whichever door it came through", async () => {
+    expect(await stuck({ laptop: true })).toEqual({ did: "skipped", why: "laptop" });
+    expect(rows("taskProblem")).toHaveLength(0);
+  });
+
+  it("an answered problem still counts as open until the task runs well: the step failing again joins it, no new request", async () => {
+    await stuck();
+    await h.db.taskProblem.update({ where: { id: rows("taskProblem")[0]!.id }, data: { status: "answered" } });
+    expect(await stuck({ slot: Z(9, 0).toISOString() })).toEqual({ did: "joined" });
+    expect(rows("handoff")).toHaveLength(1);
+  });
+
+  it("the task runs well again: the decision put before the owner ends with the problem", async () => {
+    await stuck();
+    expect(rows("approval")[0]!.status).toBe("pending");
+    await logRun({ job: "night", ref: "good-9", status: "ok", summary: "تمّت" }, MUSE, "mcp", Z(11, 5), { actorKey: "muse" });
+    expect(rows("approval")[0]!.status).not.toBe("pending");
+  });
+
+  it("the rule's own request ended failed through complete_handoff (not log_run): the problem still goes to the owner", async () => {
+    await stuck();
+    const hand = rows("handoff")[0]!;
+    await h.db.handoff.update({ where: { id: hand.id }, data: { status: "claimed", claimedBy: "claude", claimedAt: NOW, claimNonce: "n9", leaseUntil: Z(11, 0) } });
+    await completeHandoff(hand.id, { claim: "n9", run_status: "failed", note: "ما قدرت" }, "claude", { type: "agent", id: "claude" }, NOW, { actorKey: "claude" });
+    expect(rows("taskProblem")[0]!.status).toBe("owner");
+    expect(rows("handoff")).toHaveLength(1);
   });
 
   it("a run reference an agent writes with the rule's prefix is not the rule's own attempt: it takes the cap and the Claude path like any other", async () => {
@@ -362,11 +393,15 @@ describe("untaken: a request nobody took in time while its doer was awake", () =
     const mine = rows("handoff").find((x) => x.createdBy === "system:stuck-rule")!;
     expect(mine.assignee).toBe("claude");
     // nobody takes the rule's request either: it ends at its time → the problem goes to the owner, once
-    await h.db.handoff.update({ where: { id: mine.id }, data: { status: "open", expiresAt: Z(9, 0) } });
-    await h.db.actor.update({ where: { key: "claude" }, data: { lastSeenAt: Z(9, 58) } });
-    await runWatchdog(Z(10, 5));
+    // (the rule gave its request an end of its own: the task's window, at least half an hour — never an open request for ever)
+    expect(mine.expiresAt).not.toBeNull();
+    expect(mine.expiresAt.getTime()).toBeGreaterThanOrEqual(NOW.getTime() + 30 * 60_000);
+    await h.db.actor.update({ where: { key: "claude" }, data: { lastSeenAt: Z(10, 58) } });
+    await runWatchdog(Z(11, 0));
     expect(rows("handoff").filter((x) => x.kind === "node_failed")).toHaveLength(1);
+    expect(rows("handoff").find((x) => x.id === mine.id)!.status).not.toBe("open");
     expect(rows("taskProblem")).toHaveLength(1);
+    expect(rows("taskProblem")[0]!.status).toBe("owner");
   });
 });
 

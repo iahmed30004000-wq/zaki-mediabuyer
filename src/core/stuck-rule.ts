@@ -11,7 +11,6 @@
  *   it ships OFF                   with conservative starting numbers (a small daily cap, and «propose, wait for the owner's press»): it acts only after the owner turns it on (`ruleOn`)
  */
 import { z } from "zod";
-import { ammanKey } from "./dates";
 import { needsLaptop } from "./laptop-marker";
 
 export type StuckCause = "failed" | "silent" | "untaken";
