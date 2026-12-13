@@ -59,6 +59,8 @@ const PLAIN = /^[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}$/;
 export interface RegistrationPlan {
   /** final videos not yet in the bank, at most MAX_PER_RUN, in the order the door gave them */
   register: ReadyPiece[];
+  /** every valid final video of this reading (at most MAX_PER_RUN), in or not in the bank: the sheets part adds the ones a sheet does not carry yet */
+  finals: ReadyPiece[];
   /** pieces by kind in this reading (every valid one) */
   pieces: Record<PieceKind, number>;
   /** a final video already in the bank */
@@ -70,7 +72,7 @@ export interface RegistrationPlan {
 }
 
 export function planRegistration(reading: readonly unknown[], knownNumbers: ReadonlySet<string>, cap = MAX_PER_RUN, knownProducts?: ReadonlySet<string>): RegistrationPlan {
-  const plan: RegistrationPlan = { register: [], pieces: { clip: 0, hook: 0, voice: 0, scenario: 0, video: 0 }, known: 0, waiting: 0, dropped: 0 };
+  const plan: RegistrationPlan = { register: [], finals: [], pieces: { clip: 0, hook: 0, voice: 0, scenario: 0, video: 0 }, known: 0, waiting: 0, dropped: 0 };
   const seen = new Set<string>();
   for (const r of reading) {
     const o = r && typeof r === "object" ? (r as Record<string, unknown>) : null;
@@ -84,6 +86,7 @@ export function planRegistration(reading: readonly unknown[], knownNumbers: Read
     seen.add(`${kind}:${number}`);
     plan.pieces[kind]++;
     if (kind !== "video") continue;
+    if (plan.finals.length < cap) plan.finals.push({ number, kind, productCode: product });
     if (knownNumbers.has(number)) plan.known++;
     else if (plan.register.length < cap) plan.register.push({ number, kind, productCode: product });
     else plan.waiting++;

@@ -144,10 +144,20 @@ describe("the door of the three times", () => {
 describe("the worker slot (source guard)", () => {
   const worker = readFileSync("worker/index.ts", "utf8");
   it("runs a doer's registration once a day per doer, only for the doers whose time is typed, with retries", () => {
-    const line = worker.split("\n").find((l) => l.includes('runOnce("video.pull"'))!;
-    expect(line).toContain("dueDoers(pullSettingsOf(");
+    const lines = worker.split("\n");
+    const loop = lines.find((l) => l.includes("dueDoers(pullSettingsOf("))!;
+    const line = lines.find((l) => l.includes('runOnce("video.pull"'))!;
+    expect(loop).toContain("for (const doer of");
+    expect(line).toContain("READY_DOOR_OPEN");
     expect(line).toContain("`${t.date}:${doer}`");
     expect(line).toContain('JOB_RETRIES["video.pull"]');
     expect(JOB_RETRIES["video.pull"]).toBeGreaterThan(0);
+  });
+  it("the work-log entry is written for the same doers, door or no door, after the registration", () => {
+    const lines = worker.split("\n");
+    const log = lines.find((l) => l.includes('runOnce("work.log"'))!;
+    expect(log).toContain("`${t.date}:${doer}`");
+    expect(lines.indexOf(log)).toBeGreaterThan(lines.findIndex((l) => l.includes('runOnce("video.pull"')));
+    expect(log).not.toContain("READY_DOOR_OPEN");
   });
 });
