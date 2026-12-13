@@ -9,9 +9,12 @@
  * the heartbeat (`Setting watchdog.tick`, one row, updated in place).
  */
 import { runDays } from "@/core/week";
-import { WATCH_LOOKBACK_H, countActions, watchFloor, watchPlan, type WatchAction, type WatchSnapshot } from "@/core/watch-plan";
+import { WATCH_LOOKBACK_H, countActions, silentKey, watchFloor, watchPlan, type WatchAction, type WatchSnapshot } from "@/core/watch-plan";
+import { AWAKE_WITHIN_MIN, waitLine, type AsleepHours, type WaitWhy } from "@/core/presence";
+import { nextSlotAfter } from "@/core/slot-for";
+import { agoWords } from "@/core/bell";
 import { slotRef } from "@/core/slot-for";
-import { queueAssignee } from "@/core/handoff";
+import { assigneeLabel, queueAssignee } from "@/core/handoff";
 import { WATCHDOG_SINCE_KEY, WATCHDOG_TICK_KEY } from "@/core/health";
 import { waitsOnOwner } from "@/core/owner-wait";
 import { GraphSchema, type NodeStates } from "@/core/workflow";
@@ -32,6 +35,8 @@ import { createNotification } from "@/server/notify";
 import { logAskTitle } from "@/server/log-rule";
 import { silenceOf } from "@/core/task-window";
 import { loadSilenceRule } from "@/server/task-window";
+import { loadAsleepHours } from "@/server/presence";
+import { getSetting } from "@/server/settings";
 
 export { watchPlan };
 
@@ -55,6 +60,15 @@ async function readSince(now: Date): Promise<Date> {
   return now;
 }
 
+/** v7 · 3-A: the facts that tell whether a task's doer can answer: for an agent the site hears from, his last word and his marked hours; for a task the routine wakes, whether the connection is cut. */
+function waitFacts(w: { assigneeKey: string | null; wake: string }, links: Awaited<ReturnType<typeof loadAgentLinks>>, asleep: Record<string, AsleepHours>, cut: unknown) {
+  const link = w.assigneeKey ? links.get(w.assigneeKey) : undefined;
+  const agentWait = link?.linked ? { lastSeenAt: link.facts.lastSeenAt, hours: asleep[link.key] ?? null } : undefined;
+  // the routine wakes Claude's tasks the site asks for (wake = site); a refused connection holds exactly those
+  const routineCut = !!cut && w.assigneeKey === "claude" && w.wake === "site";
+  return { ...(agentWait ? { agentWait } : {}), ...(routineCut ? { routineCut: true } : {}) };
+}
+
 /** What the plan needs, in a fixed number of queries: the jobs, the runs that matter, the open requests, the decisions that ran out. */
 export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   const since = await readSince(now);
@@ -66,16 +80,22 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   const onceIds = wfs.filter((w) => w.kind === "once" && !w.finishedAt && w.enabled).map((w) => w.id);
   const floor = new Date(watchFloor(since, now));
   const [live, ancient, ranOnce, handoffs, approvals] = await Promise.all([
-    db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, OR: [{ status: { in: ["queued", "running", "waiting"] }, updatedAt: { gte: floor } }, { startedAt: { gte: recent } }, { scheduledFor: { gte: recent } }] }, orderBy: { startedAt: "desc" }, take: 2000 }),
+    db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, OR: [{ status: { in: ["queued", "running", "waiting"] }, updatedAt: { gte: floor } }, { startedAt: { gte: recent } }, { scheduledFor: { gte: recent } }, /* v7 · 3-A: a request that waits for its doer may wait through a whole night: it stays in the snapshot until he is back */ { status: "queued", summary: { startsWith: "مستنية ال" } }] }, orderBy: { startedAt: "desc" }, take: 2000 }),
     // a run still `running` that nobody has written to since before the floor: the plan closes it quietly, so it does not stay «شغّالة» for ever
     db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, status: "running", updatedAt: { lt: floor } }, orderBy: { startedAt: "desc" }, take: 200 }),
     onceIds.length ? db.workflowRun.findMany({ where: { workflowId: { in: onceIds }, status: "ok" }, take: 200 }) : Promise.resolve([]),
-    db.handoff.findMany({ where: { status: { in: ["open", "claimed"] } }, take: 500 }),
+    // newest first: past the limit it is the oldest requests that are left out, never the latest slot
+    db.handoff.findMany({ where: { status: { in: ["open", "claimed"] } }, orderBy: { createdAt: "desc" }, take: 500 }),
     db.approval.findMany({ where: { status: { in: ["pending", "postponed"] }, expiresAt: { lte: now } }, take: 200 }),
   ]);
   // T4: which agents are connected (one read for all of them), so a job of an agent that never was is not «فاتت» a slot at a time
   const links = await loadAgentLinks(wfs.filter((w) => w.enabled && !w.finishedAt && !w.mergedInto && !isEngineJob(w) && w.wake !== "site_run" && !w.recipe && w.assigneeKey).map((w) => w.assigneeKey!));
   const toldRows = [...links.values()].some((l) => !l.linked) ? await db.notification.findMany({ where: { audience: "owner", key: { startsWith: "agent.unlinked:" } }, select: { key: true } }) : [];
+  // v7 · 3-A: who is awake — his last word (already read with the link), the hours the owner marked as his sleep, and whether the routine's connection is cut: two settings, no query per task
+  const [asleep, cut] = await Promise.all([loadAsleepHours(), getSetting("routine.cut")]);
+  const silentRows = [...links.values()].some((l) => l.linked && (!l.facts.lastSeenAt || now.getTime() - l.facts.lastSeenAt.getTime() > AWAKE_WITHIN_MIN * 60_000))
+    ? await db.notification.findMany({ where: { audience: "owner", key: { startsWith: "agent.silent:" }, createdAt: { gte: new Date(now.getTime() - 14 * 86_400_000) } }, select: { key: true } })
+    : [];
   const seen = new Set<string>();
   const graphs = new Map(wfs.map((w) => [w.id, GraphSchema.safeParse(w.graph)]));
   const runs = [...live, ...ancient, ...ranOnce]
@@ -84,12 +104,13 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
       // T6 · D157: a run that waits on the owner's approval is not «واقفة» (src/core/owner-wait.ts) — the drawing the run began with is the job's own, which is what is read here
       const g = graphs.get(r.workflowId);
       const owner = r.status === "waiting" && waitsOnOwner({ status: r.status, nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} }, g?.success ? g.data : null);
-      return { id: r.id, jobKey: ids.get(r.workflowId)!, ref: r.ref, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, updatedAt: r.updatedAt, ...(owner ? { waitsOnOwner: true } : {}) };
+      return { id: r.id, jobKey: ids.get(r.workflowId)!, ref: r.ref, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, updatedAt: r.updatedAt, summary: r.summary, ...(owner ? { waitsOnOwner: true } : {}) };
     });
   return {
     since,
     toldUnlinked: toldRows.map((r) => (r.key ?? "").slice("agent.unlinked:".length)),
-    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: silenceOf(w, rule).min, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin })),
+    toldSilent: silentRows.map((r) => r.key ?? ""),
+    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: silenceOf(w, rule).min, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin, ...(!w.flexible && w.fallbackKey ? { fallbackOnExpiry: true } : {}), ...waitFacts({ assigneeKey: w.assigneeKey, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode) }, links, asleep, cut) })),
     runs,
     handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil, kind: h.kind })),
     approvals: approvals.map((a) => ({ id: a.id, status: a.status, expiresAt: a.expiresAt, postponedUntil: a.postponedUntil })),
@@ -113,6 +134,32 @@ async function whoIs(key: string | null | undefined): Promise<string | null> {
 }
 
 type Wf = NonNullable<Awaited<ReturnType<typeof db.workflow.findUnique>>>;
+
+const SKIP_REASON: Record<WaitWhy, string> = {
+  agent: "الوكيل ما كان صاحي ولما رجع كان في موعد أحدث",
+  asleep: "الوكيل كان نايم ولما رجع كان في موعد أحدث",
+  connection: "الاتصال كان مقطوع ولما رجع كان في موعد أحدث",
+};
+
+/** The slot after `slot` of a task, as the plan reads slots (the task's own schedule, days and end). */
+const nextOf = (wf: Wf, slot: Date): Date | null => nextSlotAfter({ kind: wf.kind, schedule: wf.schedule, runsAt: wf.runsAt, endsAt: wf.endsAt, graceMin: wf.graceMin, weekdays: runDays(wf.week) }, slot);
+
+/**
+ * v7 · 3-A: a request for a doer who cannot answer waits — its end moves to the task's next slot (or nowhere: it waits for its doer), and its run says what it waits on. Conditional on the
+ * request still being open, so two passes hold it once.
+ */
+async function holdRequest(id: string, why: WaitWhy, until: Date | null, now: Date): Promise<boolean> {
+  const h = await db.handoff.findUnique({ where: { id }, select: { id: true, workflowKey: true, runRef: true, status: true, assignee: true } });
+  if (!h || h.status !== "open") return false;
+  const r = await db.handoff.updateMany({ where: { id, status: "open" }, data: { expiresAt: until } });
+  if (!r.count) return false;
+  if (h.runRef) {
+    const wf = await db.workflow.findUnique({ where: { key: h.workflowKey }, select: { id: true } });
+    const hours = why === "asleep" ? (await loadAsleepHours())[h.assignee] : undefined;
+    if (wf) await db.workflowRun.updateMany({ where: { workflowId: wf.id, ref: h.runRef, status: "queued" }, data: { summary: waitLine(why, { clock: hours?.to ?? null, nextSlot: until ? hhmm(until) : null }) } });
+  }
+  return true;
+}
 
 /** A run the site writes as ended without the agent's word (missed · lost): through `logRun`, the one writer of runs. */
 async function writeMissed(wf: Wf, slot: Date, now: Date) {
@@ -288,6 +335,85 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           if (!r.created) { skip(); continue; }
           await audit(ACTOR, "agent.unlinked", { type: "actor", id: actor.key }, { after: { why: link.why, jobs: a.jobs } });
           done("unlinked");
+          break;
+        }
+        case "wait_slot": {
+          // v7 · 3-A: the latest slot whose doer was not awake for it: ONE request, held (it waits; it does not run out as «فاتت»)
+          const wf = await db.workflow.findUnique({ where: { key: a.jobKey } });
+          if (!wf || !wf.enabled || wf.archivedAt || !wf.assigneeKey) { skip(); continue; }
+          const slot = new Date(a.slot);
+          const ref = slotRef(slot);
+          if (await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref } }, select: { id: true } })) { skip(); continue; }
+          if (await db.workflowRun.findFirst({ where: { workflowId: wf.id, scheduledFor: slot }, select: { id: true } })) { skip(); continue; }
+          const h = await createHandoff({ workflow: wf.key, kind: "manual_run", title: `شغّل «${wf.name}» — موعدها ${hhmm(slot)}`.slice(0, 160), run_ref: ref, assignee: queueAssignee(wf.assigneeKey) }, ACTOR, now, { scheduledFor: slot, trigger: "schedule", expiresFrom: now });
+          const next = nextOf(wf, slot);
+          await holdRequest(h.handoff.id, a.why, next ? new Date(next.getTime() + wf.graceMin * 60_000) : null, now);
+          await audit(ACTOR, "workflow.waiting", { type: "workflow", id: wf.key }, { after: { slot: a.slot, why: a.why, handoff: h.handoff.id } });
+          done("wait_slot");
+          break;
+        }
+        case "skip_slot": {
+          // an older slot of a task whose doer was not awake: «انتخطّت», with the reason; no request (a pile of them is what the catch-up must not read)
+          const wf = await db.workflow.findUnique({ where: { key: a.jobKey } });
+          if (!wf) { skip(); continue; }
+          const slot = new Date(a.slot);
+          if (await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref: slotRef(slot) } }, select: { id: true } })) { skip(); continue; }
+          if (await db.workflowRun.findFirst({ where: { workflowId: wf.id, scheduledFor: slot }, select: { id: true } })) { skip(); continue; }
+          await logRun({ job: wf.key, ref: slotRef(slot), status: "skipped", trigger: "schedule", started_at: slot.toISOString(), scheduled_for: slot.toISOString(), summary: `انتخطّت: ${SKIP_REASON[a.why]}` }, ACTOR, "worker", now, { site: true, endReason: "skipped_waiting" });
+          done("skip_slot");
+          break;
+        }
+        case "skip_waiting": {
+          // a newer slot of the same task is waiting: this older request closes NOW, not when its doer comes back
+          const run = await db.workflowRun.findUnique({ where: { id: a.runId } });
+          const wf = run ? await db.workflow.findFirst({ where: { id: run.workflowId } }) : null;
+          if (!run || !wf || run.status !== "queued") { skip(); continue; }
+          // somebody took it a moment ago: it is not a waiting request any more, and it is not ours to close
+          const had = await db.handoff.findFirst({ where: { workflowKey: wf.key, runRef: run.ref, status: { in: ["open", "claimed"] } }, select: { status: true } });
+          if (had?.status === "claimed") { skip(); continue; }
+          const closed = await db.handoff.updateMany({ where: { workflowKey: wf.key, runRef: run.ref, status: "open" }, data: { status: "cancelled", doneBy: "auto", doneAt: now, resultNote: `انتخطّت: ${SKIP_REASON[a.why]}` } });
+          if (had && !closed.count) { skip(); continue; }
+          await logRun({ job: wf.key, ref: run.ref, status: "skipped", summary: `انتخطّت: ${SKIP_REASON[a.why]}` }, ACTOR, "worker", now, { site: true, endReason: "skipped_waiting" });
+          await audit(ACTOR, "workflow.skipped_waiting", { type: "workflow_run", id: run.id }, { after: { job: wf.key, why: a.why, newer: a.newer } });
+          done("skip_waiting");
+          break;
+        }
+        case "hold_handoff": {
+          if (!(await holdRequest(a.id, a.why, a.until ? new Date(a.until) : null, now))) { skip(); continue; }
+          done("hold_handoff");
+          break;
+        }
+        case "release_hold": {
+          // the doer is back: the request stops saying it waits, and a request that had no end gets its usual one from now
+          const run = await db.workflowRun.findUnique({ where: { id: a.runId } });
+          const wf = run ? await db.workflow.findFirst({ where: { id: run.workflowId } }) : null;
+          if (!run || !wf || run.status !== "queued") { skip(); continue; }
+          const h = await db.handoff.findFirst({ where: { workflowKey: wf.key, runRef: run.ref, status: "open" }, select: { id: true, assignee: true, expiresAt: true } });
+          const r = await db.workflowRun.updateMany({ where: { id: run.id, status: "queued" }, data: { summary: `بانتظار ${assigneeLabel(h?.assignee ?? queueAssignee(wf.assigneeKey))}` } });
+          if (h && !h.expiresAt) await db.handoff.updateMany({ where: { id: h.id, status: "open", expiresAt: null }, data: { expiresAt: new Date(now.getTime() + wf.graceMin * 60_000) } });
+          if (!r.count) { skip(); continue; }
+          done("release_hold");
+          break;
+        }
+        case "agent_silent": {
+          // ONE notice about the agent for this spell of silence (his last word is the key): not one per slot, not one per task
+          const actor = await db.actor.findUnique({ where: { key: a.agentKey } });
+          if (!actor) { skip(); continue; }
+          const name = actor.name.trim() || actor.key;
+          const since = a.since ? agoWords((now.getTime() - Date.parse(a.since)) / 60_000).replace(/^قبل\s*/, "") : null;
+          const r = await createNotification({
+            urgency: "orange",
+            audience: "owner",
+            title: `${name} ساكت${since ? ` من ${since}` : ""}`.slice(0, 45),
+            body: `${a.jobs === 1 ? "مهمة وحدة" : `${a.jobs} مهمة`} مستنية ${name}. ما بتنكتب «فاتت» ولا بتنعاد وحدة وحدة: أول ما يرجع بينعمل الأحدث بس. التنبيه ما بيتكرر لهالسكوت.`.slice(0, 200),
+            href: "/tasks",
+            source: "workflow",
+            key: silentKey(a.agentKey, a.since),
+            kind: "agent.silent",
+          });
+          if (!r.created) { skip(); continue; }
+          await audit(ACTOR, "agent.silent", { type: "actor", id: actor.key }, { after: { jobs: a.jobs, since: a.since } });
+          done("agent_silent");
           break;
         }
         case "owner_wait": {

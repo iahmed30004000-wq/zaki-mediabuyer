@@ -9,12 +9,14 @@
 import { Prisma } from "@prisma/client";
 import { fireRoutine, routineFromEnv, type RoutineOptions } from "@/adapters/routine";
 import { keyMs, ammanKey } from "@/core/dates";
-import { fireText, isFireUrl, PER_HOUR, readCap, underLimits } from "@/core/routine";
+import { createHash } from "node:crypto";
+import { cutNotice, cutOf, fireText, isFireUrl, isRefusal, PER_HOUR, readCap, underLimits } from "@/core/routine";
 import { audit, type Actor } from "./audit";
 import { HttpError } from "./auth";
 import { db } from "./db";
 import { emit } from "./events";
 import { getSetting, setSetting } from "./settings";
+import { createNotification } from "./notify";
 import { logRun } from "./workflows";
 
 const SITE: Actor = { type: "system", id: "routine" };
@@ -44,6 +46,27 @@ async function counts(now: Date) {
   return { lastHour, today, dailyCap: readCap(process.env.CLAUDE_ROUTINE_DAILY_CAP) };
 }
 
+/** A short print of the address and key in use: said in the setting that holds a cut, so a NEW address or key (the owner repaired it) is told from the one that was refused — the key itself is never stored. */
+export const connectionPrint = (o: RoutineOptions): string => createHash("sha256").update(`${o.url}\n${o.token}`).digest("hex").slice(0, 12);
+
+/** Is the connection cut right now? A cut written for another address or key is old news: the owner repaired it, and it is cleared. */
+async function cutNow(o: RoutineOptions): Promise<ReturnType<typeof cutOf>> {
+  const cut = cutOf(await getSetting("routine.cut"));
+  if (!cut) return null;
+  if (cut.fp === connectionPrint(o)) return cut;
+  await setSetting("routine.cut", null, null);
+  return null;
+}
+
+/** «جرّبه مرة تانية»: the owner says the connection is repaired (the same address and key, fixed on Claude's side). Sending starts again, and what waited goes out. */
+export async function clearCut(userId: string): Promise<boolean> {
+  const was = cutOf(await getSetting("routine.cut"));
+  if (!was) return false;
+  await setSetting("routine.cut", null, userId);
+  await audit({ type: "user", id: userId }, "routine.cut_cleared", { type: "setting", id: "routine.cut" }, { before: { at: was.at, status: was.status } });
+  return true;
+}
+
 const duplicate = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
 export async function dispatchRoutine(now = new Date(), opts: { handoffId?: string; options?: RoutineOptions | null } = {}): Promise<DispatchResult> {
@@ -53,6 +76,9 @@ export async function dispatchRoutine(now = new Date(), opts: { handoffId?: stri
   out.linked = true;
   const clock = await getSetting("routine.claude");
   if (!opts.handoffId && !clock.on) return out;
+  // v7 · 3-A: a refused connection pauses sending — nothing is tried over and over, and what waits for it reads «مستنية الاتصال»
+  const cut = await cutNow(o);
+  if (cut) return { ...out, ...(opts.handoffId ? { note: "الاتصال مع منفّذ Claude مقطوع — الطلب مستنّي لحد ما تصلّحه" } : {}) };
 
   const asked = await db.handoff.findMany({
     where: {
@@ -119,6 +145,19 @@ export async function dispatchRoutine(now = new Date(), opts: { handoffId?: stri
       await tell(wf.id, h.runRef, answer.note);
       out.held++;
       out.note = answer.note;
+    } else if (answer.kind === "failed" && isRefusal(answer)) {
+      // v7 · 3-A: the address or the key was refused. Not a failure of THIS run: the connection is cut — one alarm, sending pauses, the request keeps its place and waits (it is sent when the owner repairs it)
+      await db.routineFire.update({ where, data: { status: "retry", httpStatus: answer.status || null, note: answer.note, nextTryAt: null } });
+      const c = { at: now.toISOString(), status: answer.status || null, note: answer.note, fp: connectionPrint(o) };
+      // two dispatches at once (the worker and the owner's press) that both got the refusal: the second finds the cut already written, and raises no second alarm
+      if (cutOf(await getSetting("routine.cut"))?.fp === c.fp) return out;
+      await setSetting("routine.cut", c, null);
+      const n = cutNotice(c);
+      await createNotification({ urgency: n.urgency, audience: "owner", title: n.title, body: n.body, href: n.href, source: "workflow", key: n.key, kind: n.kind });
+      await audit(SITE, "routine.cut", { type: "setting", id: "routine.cut" }, { after: { status: c.status, note: c.note } });
+      out.held++;
+      out.note = answer.note;
+      return out;
     } else {
       await db.routineFire.update({ where, data: { status: "failed", httpStatus: answer.status || null, note: answer.note, nextTryAt: null } });
       // nothing will come: the run is broken now, with the reason, and the request is closed
@@ -179,6 +218,11 @@ export async function routineStatus(now = new Date()) {
     urlOk: !!o && isFireUrl(o.url),
     claude: { on: claude.on, tasks: claude.switched.length },
     muse: { on: muse.on, tasks: muse.switched.length },
+    /** v7 · 3-A: a refused connection, in words (null when it is fine) */
+    cut: await (async () => {
+      const k = o ? await cutNow(o) : cutOf(await getSetting("routine.cut"));
+      return k ? { at: k.at, note: k.note } : null;
+    })(),
     lastHour: c.lastHour,
     perHour: PER_HOUR,
     today: c.today,

@@ -56,7 +56,7 @@ beforeEach(async () => {
   h.db.lock.held = false;
   await h.db.setting.create({ data: { key: WATCHDOG_SINCE_KEY, value: { at: OLD.toISOString() } } });
   await (h.db as unknown as { user: { create: (a: unknown) => Promise<unknown> } }).user.create({ data: { id: "u-owner", email: "o@x.test", role: "OWNER", active: true } });
-  await h.db.actor.create({ data: { key: "claude", name: "Claude الرئيسي", kind: "agent", lastSeenAt: new Date("2026-11-21T00:00:00Z") } });
+  await h.db.actor.create({ data: { key: "claude", name: "Claude الرئيسي", kind: "agent", lastSeenAt: new Date("2026-12-31T00:00:00Z") } });
   await h.db.actor.create({ data: { key: "muse", name: "ميوز", kind: "agent" } });
   await h.db.apiToken.create({ data: { name: "claude", tokenHash: "h1", prefix: "mb_c", actorKey: "claude" } });
   vi.spyOn(console, "error").mockImplementation(() => undefined);

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isDemo } from "@/core/readiness";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
-import { routineStatus, setClock } from "@/server/routine";
+import { clearCut, dispatchRoutine, routineStatus, setClock } from "@/server/routine";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +27,22 @@ export async function PUT(req: Request) {
     if (!body.success) throw new HttpError(400, "الطلب مش مفهوم");
     const r = await setClock(body.data.agent, body.data.on, caller.id);
     return NextResponse.json({ ok: true, ...r });
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+const Retry = z.object({ action: z.literal("retry") }).strict();
+
+/** POST /api/routine `{ action: "retry" }` — the owner says the refused connection is repaired: sending starts again and what waited goes out (v7 · step 3-A). */
+export async function POST(req: Request) {
+  try {
+    const caller = await requireCapability("owner_only");
+    if (isDemo(process.env) || caller.demo) throw new HttpError(409, "بالوضع التجريبي ما بيتغيّر شي");
+    if (!Retry.safeParse(await req.json().catch(() => null)).success) throw new HttpError(400, "الطلب مش مفهوم");
+    const cleared = await clearCut(caller.id);
+    if (cleared) await dispatchRoutine().catch(() => undefined);
+    return NextResponse.json({ ok: true, cleared });
   } catch (e) {
     return errorResponse(e);
   }

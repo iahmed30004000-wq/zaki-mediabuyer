@@ -46,6 +46,15 @@ export function jobSlots(job: SlotJob, from: Date, to: Date): Date[] {
   }
 }
 
+/** The first slot after `after` — looked for an hour ahead, then a day, then eight days. Null when there is none (a manual task, a one-off already past, a window that ended). */
+export function nextSlotAfter(job: SlotJob, after: Date): Date | null {
+  for (const hours of [1, 24, 192]) {
+    const first = jobSlots(job, after, new Date(after.getTime() + hours * 3_600_000))[0];
+    if (first) return first;
+  }
+  return null;
+}
+
 /**
  * The slot a run that started at `startedAt` answers: the nearest one inside [startedAt − graceMin, startedAt + 5 min] (a tie goes to the
  * earlier one — the run is late for it). Null when there is none: the run is «يدوي بلا موعد».

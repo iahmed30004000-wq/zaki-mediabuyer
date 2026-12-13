@@ -10,6 +10,7 @@ import { DEFAULT_REJECTION_RULES } from "@/core/rejection";
 import { emptyUi, type UiConfig } from "@/core/customize";
 import type { ProductConflict } from "@/core/markets";
 import { DEFAULT_RING, type RingSettings } from "@/core/ring";
+import { DEFAULT_ASLEEP, type AsleepSetting } from "@/core/presence";
 import { DEFAULT_SILENCE_RULE, DEFAULT_WINDOW_STARTS, type SilenceRule, type WindowStarts } from "@/core/task-window";
 import { DEFAULT_MODE, type NightPermission, type OwnerMode } from "@/core/mode";
 import { DEFAULT_RULES, type CampaignRules } from "@/core/rules-v2";
@@ -55,6 +56,10 @@ export const DEFAULT_SETTINGS = {
   "tasks.window_start": DEFAULT_WINDOW_STARTS as WindowStarts,
   /** v7 · step 2 (D244): how the silence limit follows a task's length: factor × length, between a floor and a ceiling (minutes) */
   "tasks.silence_rule": DEFAULT_SILENCE_RULE as SilenceRule,
+  /** v7 · step 3-A (D245): the hours the owner marks as an agent's sleep, by agent key («23:00» ← «07:00», Amman clock). EMPTY until he writes them: nobody is «نايم», as before (src/core/presence.ts) */
+  "agents.asleep_hours": DEFAULT_ASLEEP as AsleepSetting,
+  /** v7 · step 3-A (D245): the connection to the Claude routine was refused (a refusal that sending again cannot change: 400 · 401 · 403 · 404). Set by the sender, cleared when the owner repairs it. While set, nothing is sent and the slots read «مستنية الاتصال» (src/core/routine.ts) */
+  "routine.cut": null as { at: string; status: number | null; note: string; fp: string } | null,
   /** Workspace W2: which column of one board each stage of a person's task is (matched once by the owner) */
   "workspace.map": { boardId: null, columns: {} } as { boardId: string | null; columns: Record<string, string> },
   /** D134: the two columns a recurring task's card moves between, picked once by the owner */

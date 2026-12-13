@@ -96,7 +96,7 @@ describe("the live answer", () => {
     expect(out.queue[0]).toMatchObject({ jobKey: "j1", assignee: "hermes", kind: "manual_run" });
     const run = out.runs.find((r) => r.status === "running" && r.jobKey === "j0")!;
     expect(run).toMatchObject({ jobNumber: 1, jobName: "مهمة 0", lamp: "run" });
-    expect(Object.keys(run).sort()).toEqual(["heartbeatAt", "id", "jobKey", "jobName", "jobNumber", "lamp", "scheduledFor", "sentence", "startedAt", "status", "steps"]);
+    expect(Object.keys(run).sort()).toEqual(["heartbeatAt", "holding", "id", "jobKey", "jobName", "jobNumber", "lamp", "scheduledFor", "sentence", "startedAt", "status", "steps"]);
     expect(run.steps).toHaveLength(3);
     expect(run.steps[0]).toMatchObject({ id: "a", n: 1, no: "1.1", lamp: "done" });
     expect(run.steps[1]).toMatchObject({ id: "b", n: 2, no: "1.2", lamp: "run" });

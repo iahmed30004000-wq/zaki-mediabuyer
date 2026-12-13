@@ -1,5 +1,6 @@
 import { CircleDot } from "lucide-react";
 import { Panel } from "@/components/mb/section";
+import { AgentAsleepHours } from "@/components/settings/agent-asleep-hours";
 import { TaskWindowStart } from "@/components/settings/task-window-start";
 import { loadEditView } from "@/lib/settings-view";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ export default async function AutomationPage() {
       )}
       {/* the owner only: for anybody else the panel asks, is refused, and shows nothing */}
       <TaskWindowStart />
+      <AgentAsleepHours />
     </div>
   );
 }

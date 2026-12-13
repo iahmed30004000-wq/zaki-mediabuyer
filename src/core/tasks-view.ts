@@ -98,7 +98,7 @@ export function waitingOn(run: Pick<ViewRun, "status" | "nodeStates">, graph?: P
 }
 
 /** The word state of a run — the ONE word the screens use (docs/rebuild-v6/03-look.md §9). */
-export const stateOfRun = (run: Pick<ViewRun, "status" | "nodeStates">, graph?: Pick<WfGraph, "nodes" | "edges"> | null): WordState => (failedForLaptop(run) ? "laptop" : runWordState(run.status, waitingOn(run, graph)));
+export const stateOfRun = (run: Pick<ViewRun, "status" | "nodeStates"> & { summary?: string | null }, graph?: Pick<WfGraph, "nodes" | "edges"> | null): WordState => (failedForLaptop(run) ? "laptop" : runWordState(run.status, waitingOn(run, graph), run.summary));
 
 /** The lamps of a run's steps, in the order they run: what the light strip draws. A step the site inferred carries the mark, and the strip draws it without a halo. */
 export function stripOf(job: Pick<ViewJob, "graph">, run: Pick<ViewRun, "nodeStates"> | null): StripStep[] {
