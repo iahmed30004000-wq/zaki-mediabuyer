@@ -69,7 +69,7 @@ export function StuckRulePanel() {
         <span className="text-base text-fg">{d.active ? "شغّالة" : on ? "انحفظ، بس لسا ما اشتغل: اضغط احفظ" : "طافية: بتعدّ بس"}</span>
       </div>
       <Field label="أكتر عدد طلبات باليوم">
-        <Input type="number" min={1} max={200} step="1" dir="ltr" value={cap} onChange={(e) => setCap(e.target.value)} placeholder="اكتب رقمك" />
+        <Input type="number" min={1} max={200} step="1" dir="ltr" value={cap} onChange={(e) => setCap(e.target.value)} />
       </Field>
       <div className="space-y-1">
         <p className="text-base font-semibold text-fg">لو Claude لقي السبب</p>

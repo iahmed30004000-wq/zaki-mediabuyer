@@ -232,6 +232,21 @@ describe("on: ONE request to Claude, and the same step joins its open problem", 
     expect(rows("approval")).toHaveLength(approvals);
   });
 
+  it("a run reference an agent writes with the rule's prefix is not the rule's own attempt: it takes the cap and the Claude path like any other", async () => {
+    const r = await stuck({ runRef: "stuck-forged000001" });
+    expect(r.did).toBe("opened");
+    expect(r).toMatchObject({ to: "claude" });
+    expect(rows("handoff")).toHaveLength(1);
+  });
+
+  it("two stuck steps at once cannot pass the cap together", async () => {
+    await set({ on: true, cap: 1, fix: "propose" });
+    const out = await Promise.all([stuck(), stuck({ nodeId: "b" })]);
+    expect(out.filter((x) => x.did === "opened")).toHaveLength(1);
+    expect(rows("handoff")).toHaveLength(1);
+    expect((await stuckStatus(NOW)).opened).toBe(1);
+  });
+
   it("what the doer wrote carries a phone number: the request still goes, without those words", async () => {
     const r = await stuck({ report: { logged: "كلّم 0791234567 وخلّص", lastError: "فشل مع 0791234567" } });
     expect(r.did).toBe("opened");

@@ -19,6 +19,8 @@ import { createNotification } from "./notify";
 import { getSetting, setSetting } from "./settings";
 
 const SITE: Actor = { type: "system", id: "stuck-rule" };
+/** `Handoff.createdBy` of a request the rule opened (see `actorKey` in handoffs.ts) */
+const RULE_ACTOR_KEY = "system:stuck-rule";
 const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 12);
 /** the run reference of the rule's request: one per stuck step, and the thing its failure is recognised by */
 export const attemptRef = (key: string) => `${ATTEMPT_PREFIX}${hash(key)}`;
@@ -58,16 +60,17 @@ export async function noteStuck(i: NoteInput): Promise<NoteResult> {
   if (!wf || wf.archivedAt) return { did: "skipped", why: "no_job" };
   const setting = stuckSettingOf(await getSetting("tasks.stuck_to_claude"));
   const active = ruleOn(setting);
-  const byRule = isAttemptRef(i.runRef);
+  // the rule's own attempt is recognised by the REQUEST it made (created by the rule's actor), not by a run reference an agent can write
+  const attempt = isAttemptRef(i.runRef) && i.runRef ? await db.handoff.findFirst({ where: { workflowKey: wf.key, runRef: i.runRef, createdBy: RULE_ACTOR_KEY }, select: { id: true } }) : null;
+  const byRule = !!attempt;
   const graph = GraphSchema.safeParse(wf.graph);
   const node = graph.success && i.nodeId ? graph.data.nodes.find((n) => n.id === i.nodeId) : undefined;
   const nodeId = node ? node.id : null;
 
   // the open problem of this task and step (or, for the rule's own attempt, the one whose request this run is)
   let open = await db.taskProblem.findFirst({ where: { jobKey: wf.key, nodeId, status: { in: ["open", "owner"] } }, orderBy: { openedAt: "desc" } });
-  if (byRule && i.runRef) {
-    const h = await db.handoff.findFirst({ where: { workflowKey: wf.key, runRef: i.runRef }, select: { id: true } });
-    const own = h ? await db.taskProblem.findFirst({ where: { handoffId: h.id } }) : null;
+  if (attempt) {
+    const own = await db.taskProblem.findFirst({ where: { handoffId: attempt.id } });
     if (own) open = own;
   }
   const safe = safeTwiceOf(await getSetting("tasks.safe_twice")).includes(safeKey(wf.key, nodeId));
@@ -101,15 +104,15 @@ export async function noteStuck(i: NoteInput): Promise<NoteResult> {
 
   if (d.do === "owner") return toOwner(c, d.why, key, open?.id ?? null, i, now);
 
-  // to Claude: under the owner's daily cap, and when it is full ONE alarm for the day
+  // to Claude: under the owner's daily cap (a slot is taken first, atomically, so two calls at once cannot pass it together); when it is full ONE alarm for the day
   const day = ammanKey(now);
-  const today = await db.stuckDay.findUnique({ where: { day } });
-  if ((today?.opened ?? 0) >= (setting.cap ?? 0)) {
-    if (!today?.capAlarm) await capAlarm(day, setting.cap ?? 0, now);
-    return { did: "capped" };
-  }
   const row = await openProblem(c, d.mode, key, now);
   if (!row) return { did: "joined" };
+  if (!(await reserveSlot(day, setting.cap ?? 0))) {
+    await db.taskProblem.delete({ where: { id: row.id } }).catch(() => undefined);
+    await capAlarm(day, setting.cap ?? 0, now);
+    return { did: "capped" };
+  }
   const fix = setting.fix ?? "propose";
   const built = requestOf(c, d.mode, fix, i.report ?? {});
   const ref = attemptRef(key);
@@ -127,10 +130,10 @@ export async function noteStuck(i: NoteInput): Promise<NoteResult> {
       return { did: "joined" };
     }
     await db.taskProblem.delete({ where: { id: row.id } }).catch(() => undefined);
+    await db.stuckDay.updateMany({ where: { day, opened: { gt: 0 } }, data: { opened: { decrement: 1 } } });
     throw e;
   }
   await db.taskProblem.update({ where: { id: row.id }, data: { handoffId: made.handoff.id } });
-  await db.stuckDay.upsert({ where: { day }, create: { day, opened: 1 }, update: { opened: { increment: 1 } } });
   await audit(SITE, "stuck.opened", { type: "task_problem", id: row.id }, { after: { job: wf.key, node: nodeId, cause: i.cause, mode: d.mode } });
   // a step that is not green or not «safe to do twice» is not redone: the owner has the decision too
   if (d.owner) await putBeforeOwner(row.id, c, key, now);
@@ -154,11 +157,11 @@ async function putBeforeOwner(problemId: string, c: StuckCase, key: string, now:
     {
       ref: `stuck-${hash(key)}`,
       title: `وقفت «${step}» بمهمة «${c.jobName}»`.slice(0, 160),
-      why: "ما بتنعاد لحالها: ما بتتكرر بأمان. لازم قرارك.".slice(0, 400),
+      why: "ما بتنعاد لحالها لأنها ما بتتكرر بأمان. Claude عم يدوّر على السبب، وسطر المشكلة بيطلع بصفحة المهمة.".slice(0, 400),
       urgency: "orange",
       kind: "stuck_step",
       options: [
-        { key: "again", label: "أعيدها" },
+        { key: "seen", label: "شفتها وبتابعها" },
         { key: "leave", label: "خلّيها هيك" },
       ],
       workflow: c.jobKey,
@@ -189,9 +192,16 @@ async function countWould(c: StuckCase, now: Date): Promise<number> {
   return dayCount(next);
 }
 
-/** Above the owner's cap: ONE alarm for the day. */
-async function capAlarm(day: string, cap: number, now: Date): Promise<void> {
+/** Takes one of the day's slots: a single conditional write, so the cap holds under two calls at once. */
+async function reserveSlot(day: string, cap: number): Promise<boolean> {
+  if (cap < 1) return false;
   await db.stuckDay.upsert({ where: { day }, create: { day }, update: {} });
+  const r = await db.stuckDay.updateMany({ where: { day, opened: { lt: cap } }, data: { opened: { increment: 1 } } });
+  return r.count > 0;
+}
+
+/** Above the owner's cap: ONE alarm for the day (the one who flips the flag first sends it). */
+async function capAlarm(day: string, cap: number, now: Date): Promise<void> {
   const r = await db.stuckDay.updateMany({ where: { day, capAlarm: false }, data: { capAlarm: true } });
   if (!r.count) return;
   await createNotification({
