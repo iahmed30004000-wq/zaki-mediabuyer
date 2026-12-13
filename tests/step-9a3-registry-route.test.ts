@@ -1,5 +1,5 @@
 /** v7 · 9-A3 (D274) · the registry route is the owner's: it asks for the owner capability before it reads or parses anything, and the demo writes nothing. */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ owner: true, demo: false, applied: 0 }));
 vi.mock("@/server/auth", async () => {
@@ -23,13 +23,19 @@ import { GET, POST } from "@/app/api/results/registry/route";
 
 const post = (body: unknown) => POST(new Request("http://x/api/results/registry", { method: "POST", body: JSON.stringify(body) }));
 
+afterEach(() => {
+  h.owner = true;
+  h.demo = false;
+});
+
 describe("the registry route", () => {
   it("refuses anybody who is not the owner, for reading and for writing, before it parses a word", async () => {
     h.owner = false;
     expect((await GET(new Request("http://x/api/results/registry"))).status).toBe(403);
     expect((await post({ kind: "type", key: "a", do: { op: "hide", hidden: true } })).status).toBe(403);
+    // a body that is not valid gets the same 403: the capability is asked first
+    expect((await post({ kind: "nonsense" })).status).toBe(403);
     expect(h.applied).toBe(0);
-    h.owner = true;
   });
   it("refuses a request that is not one of the listed operations, and the demo writes nothing", async () => {
     expect((await post({ kind: "type", key: "a", do: { op: "delete" } })).status).toBe(400);

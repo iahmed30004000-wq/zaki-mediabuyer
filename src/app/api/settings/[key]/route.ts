@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z, type ZodType } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
-import { setSetting, type SettingKey } from "@/server/settings";
+import { getSetting, setSetting, type SettingKey } from "@/server/settings";
 import { REJECTION_SOURCES, REASON_CODE_RE } from "@/core/rejection";
 import { relinkCampaigns } from "@/server/market-links";
 import { MARKETS } from "@/core/naming";
@@ -65,7 +65,9 @@ export async function POST(req: Request, { params: paramsP }: { params: Promise<
     // v7 · 9-A3: a topic named here is one the register knows (a mistyped customer-topic mark would guard nothing): keys only, as the page offers them
     if (key === "results.customerTopics" || (key === "results.ownerTopic" && parsed.data !== "")) {
       const known = new Set(topicRows(await loadBook()).map((t) => t.key));
-      const wanted = key === "results.ownerTopic" ? [parsed.data as string] : (parsed.data as string[]);
+      // only a key being added is checked: one already stored (and later gone from the register) must not lock the owner out of the list
+      const stored = key === "results.customerTopics" ? new Set(await getSetting("results.customerTopics")) : new Set<string>();
+      const wanted = (key === "results.ownerTopic" ? [parsed.data as string] : (parsed.data as string[])).filter((k) => !stored.has(k));
       const unknown = wanted.find((k) => !known.has(k));
       if (unknown !== undefined) throw new HttpError(400, "التوبيك مش بالسجل (الإعدادات ← تيليجرام)");
     }

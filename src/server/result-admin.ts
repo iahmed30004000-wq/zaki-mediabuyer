@@ -76,7 +76,12 @@ async function changeRow(kind: ResultKind, key: string, op: RowOpT): Promise<{ d
     case "needs": {
       if (kind !== "type") return { sentence: "الصلاحية للأنواع بس" };
       const refused = needsRefusal(op.needs);
-      return refused ? { sentence: refused } : { data: { needs: op.needs } };
+      if (refused) return { sentence: refused };
+      // the merge rule holds after the merge too: a type folded into this one that needs a capability keeps its need here, and this one, if folded into another, is not changed away from it
+      if (rows.some((r) => r.mergedInto === key && r.needs && r.needs !== op.needs)) return { sentence: "في نوع مدموج فيه بيحتاج صلاحية غير هاي" };
+      const into = row.mergedInto ? rows.find((r) => r.key === row.mergedInto) : undefined;
+      if (into && op.needs && into.needs !== op.needs) return { sentence: "النوع مدموج بنوع صلاحيتو غير هيك" };
+      return { data: { needs: op.needs } };
     }
     case "numbers":
       return kind === "type" ? { data: { numbersOnly: op.on } } : { sentence: "«أرقام بس» للأنواع بس" };

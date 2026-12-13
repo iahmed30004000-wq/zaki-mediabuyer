@@ -123,6 +123,13 @@ describe("accept, the capability of a type, numbers only, the order", () => {
     expect((await applyAdmin({ kind: "type", key: "m", do: { op: "merge", into: "a" } }, actor)).ok).toBe(false);
     expect((await applyAdmin({ kind: "type", key: "a", do: { op: "merge", into: "m" } }, actor)).ok).toBe(true);
   });
+  it("the need of a type cannot be changed away from the ones folded into it, nor from the one it is folded into", async () => {
+    await type("n1", "كلفة أ", { needs: "money.view" });
+    await type("n2", "كلفة ب", { needs: "money.view" });
+    expect((await applyAdmin({ kind: "type", key: "n1", do: { op: "merge", into: "n2" } }, actor)).ok).toBe(true);
+    expect((await applyAdmin({ kind: "type", key: "n2", do: { op: "needs", needs: "" } }, actor)).ok).toBe(false);
+    expect((await applyAdmin({ kind: "type", key: "n1", do: { op: "needs", needs: "" } }, actor)).ok).toBe(true);
+  });
   it("the order names types that exist, once each; the types named take the first places in that order", async () => {
     expect((await applyAdmin({ kind: "type", order: ["c", "a"] }, actor)).ok).toBe(true);
     // the named ones first, then the rest in the order they had: no two share a place
