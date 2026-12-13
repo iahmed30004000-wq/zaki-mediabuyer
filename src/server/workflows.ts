@@ -35,6 +35,7 @@ import { APPROVAL_ENDS } from "@/core/approval-end";
 import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "@/core/workflow";
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
 import { CardsInput, cardTexts, normalizeCards, type CardBuiltBy } from "@/core/result-cards";
+import { resolveCardNames, writeCardRows, type CardNames } from "./result-cards";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
 import { SOURCES_PER_TASK, TYPES_PER_TASK, cleanKeyList } from "@/core/result-types";
@@ -125,7 +126,7 @@ export const LogRunInput = z
     report: z.string().trim().max(6000).optional().describe("نص التقرير الكامل للتشغيل (لحد 6000 حرف) — بيظهر بصفحة التقرير"),
     metrics: z.record(z.string(), z.union([z.number().finite(), z.string().max(80)])).optional().describe("أرقام التشغيل {الاسم: القيمة} (حتى 30)"),
     artifacts: z.array(z.object({ label: z.string().trim().min(1).max(80), url: z.string().trim().max(300).regex(/^https:\/\//i, "الرابط لازم يبدأ بـ https://").optional(), text: z.string().trim().max(500).optional() }).strict()).max(10).optional(),
-    cards: CardsInput.optional().describe("نتيجة التشغيل كبطاقات (حتى 10): كل بطاقة شي واحد بيقدر الشخص يتصرّف فيه — kind (supplier|competitor|product_idea|reference_links|influencer|watch_alert|ads_round|summary) + title (60 حرف) + حتى 3 حقائق {label,value,source} + warn اختياري + details رابط https. بلا أرقام هاتف ولا بيانات زباين. تشغيل خلص ما بتتغيّر بطاقاته"),
+    cards: CardsInput.optional().describe("نتيجة التشغيل كبطاقات (حتى 10): كل بطاقة شي واحد بيقدر الشخص يتصرّف فيه — title (60 حرف) + type اختياري (نوع النتيجة باسمو من أنواع المهمة) + sources اختياري (حتى 3 أسماء مصادر: وين لقيت هالشي) + links اختياري (حتى 3 روابط https) + kind اختياري للقديم (supplier|competitor|product_idea|reference_links|influencer|watch_alert|ads_round|summary) + حتى 3 حقائق {label,value,source} + warn اختياري + details رابط https. بلا أرقام هاتف ولا بيانات زباين. تشغيل خلص ما بتتغيّر بطاقاته"),
     node: NodeUpdate.optional().describe("حالة خطوة وحدة: {id, status: running|done|failed|waiting|handoff|approval|skipped, note, error, proof}. " + PROOF_RULE),
     nodes: z.array(NodeUpdate).max(40).optional().describe("حالة عدّة خطوات مرة وحدة"),
     create_if_missing: z.boolean().optional().describe("أنشئ الورك فلو إذا المفتاح جديد (حروف صغيرة وشرطات)"),
@@ -187,10 +188,22 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
   const refusal = refuseIfPrivate(input.summary, input.report, ...Object.values(input.metrics ?? {}).map(String), ...(input.artifacts ?? []).flatMap((a) => [a.label, a.url, a.text]), ...cardTexts(input.cards ?? []), ...updates.flatMap((u) => [u.note, u.error, u.proof]));
   if (refusal) throw new RunRefused(refusal);
   if (input.metrics && Object.keys(input.metrics).length > 30) throw new RunRefused("metrics: حتى 30 رقم");
-  for (const c of input.cards ?? []) for (const u of [c.details, c.image]) if (u && !isHttpsUrl(u)) throw new RunRefused("cards: الرابط لازم https:// صريح (بلا اسم مستخدم)");
+  for (const c of input.cards ?? []) for (const u of [c.details, c.image, ...(c.links ?? [])]) if (u && !isHttpsUrl(u)) throw new RunRefused("cards: الرابط لازم https:// صريح (بلا اسم مستخدم)");
   for (const a of input.artifacts ?? []) if (a.url && !isHttpsUrl(a.url)) throw new RunRefused("artifacts: الرابط لازم https:// صريح (بلا اسم مستخدم)");
 
   const ref = input.ref;
+  // v7 · 9-A2 (D273): the type and the sources the cards name become keys BEFORE the run is written (a name nobody met is fenced, and created «new» for the owner's eyes only; a task that declares its types takes only those)
+  let cardNames: CardNames | null = null;
+  if (input.cards?.length) {
+    const wfRow = await db.workflow.findUnique({ where: { key: input.job }, select: { id: true, resultTypes: true } });
+    // the cards of a run that has ended are not rewritten: nothing is resolved (or created) for them either
+    const prior = wfRow ? await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wfRow.id, ref } }, select: { status: true, cards: true } }) : null;
+    if (!(prior && isTerminalRun(prior.status) && prior.cards)) {
+      const resolved = await resolveCardNames(input.cards, { resultTypes: wfRow?.resultTypes ?? [] }, opts.site ? "site" : "agent");
+      if (!resolved.ok) throw new RunRefused(resolved.sentence);
+      cardNames = resolved.names;
+    }
+  }
   // LEGO · L13: an agent cut from the system of a piece does not log that piece as running or done — the piece is marked and goes to the fallback (Claude, then the owner), and the agent is told
   if ((source === "mcp" || source === "n8n") && opts.actorKey && updates.some((u) => u.status === "running" || u.status === "done")) {
     const wf0 = await loadJob(input.job);
@@ -254,6 +267,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
 
       // the slot's own reference (the routine is handed it): the late word lands on the «missed» row itself — it reads «تمّت · متأخرة» from the real start, and the notice goes the same way
       const lateOwn = !!existing && existing.status === "missed" && !opts.site;
+      const cardsToWrite = input.cards && !(existing && isTerminalRun(existing.status) && existing.cards) ? normalizeCards(input.cards, opts.site ? (opts.builtBy ?? null) : null) : null;
       const data = {
         ...plan.data,
         ...(lateOwn ? { startedAt: input.started_at ? new Date(input.started_at) : now } : {}),
@@ -263,7 +277,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         ...(input.metrics ? { metrics: json(input.metrics) } : {}),
         ...(input.artifacts ? { artifacts: json(input.artifacts) } : {}),
         // D239 (08 §8): the cards of a run that has ended are not rewritten — a request a person made from a card keeps pointing at what that person saw
-        ...(input.cards && !(existing && isTerminalRun(existing.status) && existing.cards) ? { cards: json(normalizeCards(input.cards, opts.site ? (opts.builtBy ?? null) : null)) } : {}),
+        ...(cardsToWrite ? { cards: json(cardsToWrite) } : {}),
       };
       // v7 · 1-A — ONE RECORD PER SLOT: a run that comes for a slot the site already wrote «فاتت» repairs THAT row (it takes the doer's reference, so its later words land on it too),
       // however it named the slot. The clock's own writes (`site`) never repair: they are the ones that write the «فاتت».
@@ -294,6 +308,10 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         : repaired
           ? await tx.workflowRun.findUniqueOrThrow({ where: { id: repaired.id } })
           : await tx.workflowRun.create({ data: { workflowId: wf.id, ref, source, ...data } });
+      // v7 · 9-A2 (D273): the cards become rows (and their sources, and the tally) in the run's own transaction; an ended run's cards are not rewritten, so no row is either
+      // an empty list replaces the run's cards with none: its rows go with it (the two do not drift)
+      if (cardsToWrite && !cardsToWrite.length) await tx.resultCard.deleteMany({ where: { workflowId: wf.id, runId: run.id } });
+      if (cardsToWrite?.length && cardNames) await writeCardRows(tx, { workflowId: wf.id, runId: run.id, runFailed: run.status === "failed", at: now }, cardsToWrite, input.cards!, cardNames);
       // the notice raised for the miss goes with it, if the hour's digest has not carried it yet (nothing is sent twice, nothing stale is sent)
       const repairedId = repaired?.id ?? (lateOwn ? existing!.id : null);
       if (repairedId) await tx.notification.deleteMany({ where: { audience: "owner", key: `run.missed:${repairedId}`, sentAt: null } });

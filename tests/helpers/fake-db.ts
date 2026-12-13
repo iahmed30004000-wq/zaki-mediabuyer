@@ -4,6 +4,7 @@
  * compound keys (`workflowId_ref`, `workflowId_version`), `{ increment }`, and answers `$transaction` by running the function on itself.
  * The real database was used for the same flows by hand (see docs/rebuild-v6/NOTES.md); these tests keep the rules from moving.
  */
+import { Prisma } from "@prisma/client";
 import { vi } from "vitest";
 
 type Row = Record<string, any>;
@@ -23,6 +24,8 @@ function jsonAt(value: unknown, path: string[]): unknown {
 function cond(actual: unknown, want: unknown): boolean {
   if (want === null) return actual === null || actual === undefined;
   if (isDate(want)) return isDate(actual) && actual.getTime() === want.getTime();
+  // Prisma.DbNull / JsonNull (a class instance, not a plain object): a JSON column that holds no value
+  if (want && typeof want === "object" && !Array.isArray(want) && !isDate(want) && (want === Prisma.DbNull || want === Prisma.JsonNull || want === Prisma.AnyNull)) return actual === null || actual === undefined;
   if (want && typeof want === "object" && !Array.isArray(want)) {
     const w = want as Row;
     if ("path" in w && "equals" in w) return jsonAt(actual, w.path as string[]) === w.equals;
@@ -235,7 +238,7 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
   let tick = 0;
   const clock = () => new Date(start.getTime() + ++tick);
   const db = {
-    workflow: makeTable(() => ({ description: null, schedule: null, executor: "claude_mcp", dataSource: "mcp", permission: "green", enabled: true, version: 1, archivedAt: null, number: null, domain: "ads", kind: "recurring", scheduleText: null, runsAt: null, endsAt: null, finishedAt: null, runsFrom: null, origin: null, touches: [], talksTo: [], note: null, advice: null, adviceText: null, decision: null, decidedAt: null, source: "seed", assigneeKey: null, wake: "self", graceMin: 15, maxRunMin: 90, notifyOn: ["missed", "stuck", "failed"], ownerEdited: [], mergedInto: null, scheduleChangedAt: null, recipe: null, recipeParams: null, mode: "viewer", countries: [], storeKey: null, pageKeys: [], tryAt: null, tryOk: null, tryVersion: null, tryReport: null }), [["key"]], clock),
+    workflow: makeTable(() => ({ description: null, schedule: null, executor: "claude_mcp", dataSource: "mcp", permission: "green", enabled: true, version: 1, archivedAt: null, number: null, domain: "ads", kind: "recurring", scheduleText: null, runsAt: null, endsAt: null, finishedAt: null, runsFrom: null, origin: null, touches: [], talksTo: [], note: null, advice: null, adviceText: null, decision: null, decidedAt: null, source: "seed", assigneeKey: null, wake: "self", graceMin: 15, maxRunMin: 90, notifyOn: ["missed", "stuck", "failed"], ownerEdited: [], mergedInto: null, scheduleChangedAt: null, recipe: null, recipeParams: null, mode: "viewer", countries: [], storeKey: null, pageKeys: [], tryAt: null, tryOk: null, tryVersion: null, tryReport: null, resultTopic: null, resultTypes: [], resultSources: [], requestedBy: "schedule" }), [["key"]], clock),
     workflowRun: makeTable(() => ({ trigger: "schedule", source: "mcp", finishedAt: null, summary: null, metrics: null, artifacts: null, nodeStates: {}, report: null, scheduledFor: null, doneBy: null, heartbeatAt: null, graphVersion: null, endReason: null }), [["workflowId", "ref"]], clock),
     workflowVersion: makeTable(() => ({ note: null, createdBy: null }), [["workflowId", "version"]], clock),
     handoff: makeTable(() => ({ runRef: null, nodeId: null, context: {}, assignee: "claude", status: "open", claimedBy: null, claimedAt: null, result: null, resultNote: null, doneBy: null, doneAt: null, createdBy: null, scheduledFor: null, expiresAt: null, leaseUntil: null, claimNonce: null }), [], clock),
@@ -249,6 +252,10 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     /** v7 · 9-A (D269) */
     resultType: makeTable(() => ({ sortOrder: 0, hidden: false, mergedInto: null, needs: "", numbersOnly: false, status: "accepted", origin: "seed" }), [["key"]], clock),
     resultSource: makeTable(() => ({ kind: "site", topicKey: null, hidden: false, mergedInto: null, status: "accepted", origin: "person" }), [["key"]], clock),
+    /** v7 · 9-A2 (D273) */
+    resultCard: makeTable(() => ({ typeKey: "", kind: "", state: "fyi", filterState: "other", facts: [], warn: null, changed: null, image: null, details: null, links: [], builtBy: null, history: [] }), [["workflowId", "thingKey"]], clock),
+    resultCardSource: makeTable(() => ({ typeKey: "" }), [["cardId", "sourceKey"]], clock),
+    resultSourceDay: makeTable(() => ({ typeKey: "", sourceKey: "", cards: 0, pressed: 0 }), [["workflowId", "typeKey", "sourceKey", "day"]], clock),
     store: makeTable(() => ({ omsStoreId: null, active: true }), [["key"]], clock),
     page: makeTable(() => ({ code: null, storeKey: null }), [["metaId"]], clock),
     /** D237 · «بوت Claude» */

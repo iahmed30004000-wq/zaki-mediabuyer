@@ -762,16 +762,38 @@
                     "type": "string",
                     "maxLength": 300,
                     "pattern": "^https:\\/\\/"
+                  },
+                  "type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "maxItems": 3
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 300,
+                      "pattern": "^https:\\/\\/"
+                    },
+                    "maxItems": 3
                   }
                 },
                 "required": [
-                  "kind",
                   "title"
                 ],
                 "additionalProperties": false
               },
               "maxItems": 10,
-              "description": "نتيجة التشغيل كبطاقات (حتى 10): كل بطاقة شي واحد بيقدر الشخص يتصرّف فيه — kind (supplier|competitor|product_idea|reference_links|influencer|watch_alert|ads_round|summary) + title (60 حرف) + حتى 3 حقائق {label,value,source} + warn اختياري + details رابط https. بلا أرقام هاتف ولا بيانات زباين. تشغيل خلص ما بتتغيّر بطاقاته"
+              "description": "نتيجة التشغيل كبطاقات (حتى 10): كل بطاقة شي واحد بيقدر الشخص يتصرّف فيه — title (60 حرف) + type اختياري (نوع النتيجة باسمو من أنواع المهمة) + sources اختياري (حتى 3 أسماء مصادر: وين لقيت هالشي) + links اختياري (حتى 3 روابط https) + kind اختياري للقديم (supplier|competitor|product_idea|reference_links|influencer|watch_alert|ads_round|summary) + حتى 3 حقائق {label,value,source} + warn اختياري + details رابط https. بلا أرقام هاتف ولا بيانات زباين. تشغيل خلص ما بتتغيّر بطاقاته"
             },
             "node": {
               "type": "object",
