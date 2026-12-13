@@ -4,6 +4,7 @@
  */
 import { RATE_PER_MIN, hubReadOf, type VideoQuery, type VideoRowIn } from "@/core/hub-read";
 import { makeLimiter } from "@/core/rate-limit";
+import { ContractError } from "./api-token";
 import { db } from "./db";
 import { getSetting } from "./settings";
 
@@ -28,4 +29,12 @@ export async function loadVideoRows(q: VideoQuery): Promise<VideoRowIn[]> {
     take: q.limit + 1,
     select: { id: true, job: true, vName: true, productCode: true, status: true, createdAt: true, updatedAt: true },
   });
+}
+
+/**
+ * Contract §1: plain http is refused with NO redirect to https (a redirect would carry the key on the first call). The proxy in front says which it was in `x-forwarded-proto`;
+ * where it says nothing (local development) the call is let through.
+ */
+export function refuseHttp(req: Request): void {
+  if ((req.headers.get("x-forwarded-proto") ?? "").split(",")[0]!.trim().toLowerCase() === "http") throw new ContractError(400, "https_only", "الباب https بس");
 }

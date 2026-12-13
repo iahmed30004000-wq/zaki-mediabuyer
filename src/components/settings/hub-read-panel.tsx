@@ -16,6 +16,7 @@ interface Row {
   lastUsedAt: string | null;
   revokedAt: string | null;
   expiresAt: string | null;
+  live: boolean;
 }
 interface State {
   on: boolean;
@@ -59,7 +60,8 @@ export function HubReadPanel() {
     }
   }
   const copy = (text: string, done: string) => navigator.clipboard.writeText(text).then(() => toast(done, "success")).catch(() => undefined);
-  const live = s.tokens.filter((t) => !t.revokedAt && (!t.expiresAt || new Date(t.expiresAt).getTime() > Date.now()));
+  const live = s.tokens.filter((t) => t.live);
+  const daysOk = days === "" || (/^\d{1,3}$/.test(days) && Number(days) >= 1 && Number(days) <= 365);
 
   return (
     <Panel className="space-y-4">
@@ -107,7 +109,7 @@ export function HubReadPanel() {
           className="flex flex-wrap items-center gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            const d = await call("/api/hub-read/tokens", { method: "POST", body: JSON.stringify({ name, doors: ["hub:read:videos"], ...(/^\d{1,3}$/.test(days) && Number(days) >= 1 ? { days: Number(days) } : {}) }) });
+            const d = await call("/api/hub-read/tokens", { method: "POST", body: JSON.stringify({ name, doors: ["hub:read:videos"], ...(days === "" ? {} : { days: Number(days) }) }) });
             if (d?.token) {
               setFresh(d.token);
               setName("");
@@ -117,7 +119,8 @@ export function HubReadPanel() {
         >
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم النظام (مثلاً المشهد)" className="w-56" aria-label="اسم النظام" />
           <Input value={days} onChange={(e) => setDays(e.target.value)} placeholder="ينتهي بعد كم يوم (فاضي = ما بينتهي)" inputMode="numeric" className="w-64" aria-label="ينتهي بعد كم يوم" />
-          <Button size="sm" type="submit" disabled={busy || !name.trim()}>
+          {daysOk ? null : <span className="text-sm text-danger">اكتب عدد أيام من 1 لـ 365، أو خلّيه فاضي</span>}
+          <Button size="sm" type="submit" disabled={busy || !name.trim() || !daysOk}>
             اعمل مفتاح
           </Button>
         </form>

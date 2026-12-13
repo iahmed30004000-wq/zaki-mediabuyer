@@ -128,7 +128,7 @@ export interface VideoRowOut {
 export function videoRowOut(r: VideoRowIn): VideoRowOut | null {
   if (!PLAIN.test(r.job) || !PLAIN.test(r.vName) || !PLAIN.test(r.productCode)) return null;
   // a number that reads like a phone or a secret never leaves, even if it is plain letters and digits
-  if (privacyHits(`${r.job} ${r.vName} ${r.productCode}`).length) return null;
+  if ([r.job, r.vName, r.productCode].some((f) => privacyHits(f).length)) return null;
   if (!(VIDEO_STATUSES as readonly string[]).includes(r.status)) return null;
   return { job: r.job, number: r.vName, productCode: r.productCode, status: r.status as VideoStatus, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() };
 }

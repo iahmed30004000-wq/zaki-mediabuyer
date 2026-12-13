@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ContractError, contractResponse, requireToken } from "@/server/api-token";
-import { hubLimit, hubReadOn } from "@/server/hub-read";
+import { hubLimit, hubReadOn, refuseHttp } from "@/server/hub-read";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request) {
   try {
+    refuseHttp(req);
     const token = await requireToken(req, "hub:read:results");
     const rl = hubLimit(token.id);
     if (!rl.ok) return NextResponse.json({ code: "rate_limited", message: `كتير نداءات — جرّب بعد ${rl.retryAfterS} ثانية` }, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(rl.retryAfterS) } });

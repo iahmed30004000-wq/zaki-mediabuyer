@@ -15,7 +15,8 @@ export async function GET() {
     await requireCapability("owner_only");
     const tokens = await db.apiToken.findMany({ where: { scopes: { hasSome: [...HUB_SCOPES] } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, scopes: true, prefix: true, lastUsedAt: true, revokedAt: true, expiresAt: true, createdAt: true } });
     const o = appOrigin();
-    return NextResponse.json({ ...hubReadOf(await getSetting("hub.read")), tokens, urls: { videos: `${o}/api/v1/hub/videos`, results: `${o}/api/v1/hub/test-results` } });
+    const now = Date.now();
+    return NextResponse.json({ ...hubReadOf(await getSetting("hub.read")), tokens: tokens.map((t) => ({ ...t, live: !t.revokedAt && (!t.expiresAt || t.expiresAt.getTime() > now) })), urls: { videos: `${o}/api/v1/hub/videos`, results: `${o}/api/v1/hub/test-results` } });
   } catch (e) {
     return errorResponse(e);
   }

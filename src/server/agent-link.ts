@@ -5,7 +5,7 @@
  */
 import { agentLink, type AgentFacts, type AgentLink } from "@/core/alert-digest";
 import { EXECUTORS } from "@/core/executors";
-import { HUB_SCOPES } from "@/core/hub-read";
+import { isHubToken } from "@/core/hub-read";
 import { db } from "./db";
 
 /** The assignee keys the site waits on for a `log_run`. */
@@ -25,14 +25,15 @@ export async function loadAgentLinks(keys: readonly string[]): Promise<Map<strin
   const asClaude = want.includes(OLD_TOKEN_AGENT);
   const [actors, tokens, runs] = await Promise.all([
     db.actor.findMany({ where: { key: { in: want }, kind: "agent" } }),
-    db.apiToken.findMany({ where: { revokedAt: null, OR: [{ actorKey: { in: want } }, ...(asClaude ? [{ actorKey: null, NOT: { scopes: { hasSome: [...HUB_SCOPES] } } }] : [])] }, select: { actorKey: true, lastUsedAt: true } }),
+    db.apiToken.findMany({ where: { revokedAt: null, OR: [{ actorKey: { in: want } }, ...(asClaude ? [{ actorKey: null }] : [])] }, select: { actorKey: true, scopes: true, lastUsedAt: true } }),
     // a run the agent wrote itself: not the «missed» the site wrote in its name, not a request still waiting in the queue
     db.workflowRun.groupBy({ by: ["doneBy"], where: { status: { notIn: ["missed", "queued"] }, OR: [{ doneBy: { in: want } }, ...(asClaude ? [{ doneBy: null, source: "mcp" }] : [])] }, _count: { _all: true } }),
   ]);
   const of = (t: { actorKey: string | null }) => t.actorKey ?? OLD_TOKEN_AGENT;
   const logged = new Map(runs.map((r) => [(r.doneBy as string | null) ?? OLD_TOKEN_AGENT, (r as { _count?: { _all?: number } })._count?._all ?? 0]));
   for (const a of actors) {
-    const mine = tokens.filter((t) => of(t) === a.key);
+    // a key made for ANOTHER system (the hub doors, H4) is tied to nobody too, but it is not Claude's
+    const mine = tokens.filter((t) => of(t) === a.key && !isHubToken(t.scopes ?? []));
     const used = mine.map((t) => t.lastUsedAt).filter((d): d is Date => !!d).sort((x, y) => y.getTime() - x.getTime())[0] ?? null;
     const seen = [a.lastSeenAt, used].filter((d): d is Date => !!d).sort((x, y) => y.getTime() - x.getTime())[0] ?? null;
     const facts = { hasToken: mine.length > 0, lastSeenAt: seen, loggedRuns: logged.get(a.key) ?? 0 };

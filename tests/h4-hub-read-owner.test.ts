@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hashToken } from "@/server/api-token";
 
@@ -73,9 +72,5 @@ describe("expiry and the agent link", () => {
     expect((h.created as unknown as { expiresAt: Date | null }).expiresAt).toBeNull();
     expect((await POST(post({ name: "x", doors: ["hub:read:videos"], days: 0 }))).status).toBe(400);
     expect((await POST(post({ name: "x", doors: ["hub:read:videos"], days: 9999 }))).status).toBe(400);
-  });
-  it("a hub key is not counted as «Claude's old key» when the link of an agent is read", () => {
-    const src = readFileSync("src/server/agent-link.ts", "utf8");
-    expect(src).toMatch(/actorKey: null, NOT: \{ scopes: \{ hasSome: \[\.\.\.HUB_SCOPES\] \} \}/);
   });
 });

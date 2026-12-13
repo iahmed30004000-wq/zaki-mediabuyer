@@ -160,3 +160,41 @@ describe("the door is reachable with a key and no cookie", () => {
     expect((await call("videos")).status).toBe(401);
   });
 });
+
+describe("https only, and paging end to end", () => {
+  it("plain http is refused (400, no redirect) before the key is even looked at; https or no header goes on", async () => {
+    const mod = await import("@/app/api/v1/hub/videos/route");
+    h.token = tok(["hub:read:videos"]);
+    const get = (proto: string | null) => mod.GET(new Request("https://x.test/api/v1/hub/videos", { headers: { authorization: "Bearer mbr_x", ...(proto ? { "x-forwarded-proto": proto } : {}) } }));
+    const r = await get("http");
+    expect(r.status).toBe(400);
+    expect(r.headers.get("location")).toBeNull();
+    expect(((await r.json()) as { code: string }).code).toBe("https_only");
+    expect((await get("https")).status).toBe(200);
+    expect((await get(null)).status).toBe(200);
+  });
+  it("digits split across the fields never read as a phone number", () => {
+    expect(videoRowOut(row(1, { job: "J2026", vName: "AB_V001" }))).not.toBeNull();
+  });
+  it("every row shows up exactly once across pages, even with equal updatedAt", async () => {
+    const all = Array.from({ length: 7 }, (_, i) => row(i + 1, { updatedAt: new Date(T0.getTime() + Math.floor(i / 3) * 1000) }));
+    const { db } = await import("@/server/db");
+    (db.videoBankItem.findMany as unknown as { mockImplementation: (f: unknown) => void }).mockImplementation(async (a: { where: { AND?: { OR?: { updatedAt: Date | { gt: Date }; id?: { gt: string } }[] }[] }; take: number }) => {
+      const cur = a.where.AND?.find((c) => c.OR)?.OR;
+      const after = cur ? { at: (cur[0]!.updatedAt as { gt: Date }).gt, id: cur[1]!.id!.gt } : null;
+      const sorted = [...all].sort((x, y) => x.updatedAt.getTime() - y.updatedAt.getTime() || x.id.localeCompare(y.id));
+      return sorted.filter((r) => !after || r.updatedAt > after.at || (r.updatedAt.getTime() === after.at.getTime() && r.id > after.id)).slice(0, a.take);
+    });
+    h.token = tok(["hub:read:videos"]);
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let n = 0; n < 6; n++) {
+      h.token = { ...tok(["hub:read:videos"]), id: `pg${n}` };
+      const b = (await (await call("videos", `?limit=3${cursor ? `&cursor=${cursor}` : ""}`)).json()) as { items: { number: string }[]; nextCursor: string | null };
+      seen.push(...b.items.map((i) => i.number));
+      cursor = b.nextCursor;
+      if (!cursor) break;
+    }
+    expect(seen).toEqual(all.map((r) => r.vName));
+  });
+});

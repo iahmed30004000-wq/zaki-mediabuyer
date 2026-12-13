@@ -16,8 +16,8 @@ export async function POST(req: Request) {
     const caller = await requireCapability("owner_only");
     if (caller.demo) throw new HttpError(403, "بلا تسجيل دخول ما بينعمل توكن");
     const parsed = Body.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) throw new HttpError(400, "اكتب اسم النظام واختار الباب");
-    if ((await db.apiToken.count({ where: { revokedAt: null, scopes: { hasSome: [...HUB_SCOPES] } } })) >= MAX_LIVE_TOKENS) throw new HttpError(409, `عندك ${MAX_LIVE_TOKENS} توكنات شغّالة — وقّف واحد قبل ما تعمل جديد`);
+    if (!parsed.success) throw new HttpError(400, parsed.error.issues.some((i) => i.path[0] === "days") ? "عدد الأيام لازم يكون رقم صحيح من 1 لـ 365" : "اكتب اسم النظام واختار الباب");
+    if ((await db.apiToken.count({ where: { revokedAt: null, scopes: { hasSome: [...HUB_SCOPES] }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } })) >= MAX_LIVE_TOKENS) throw new HttpError(409, `عندك ${MAX_LIVE_TOKENS} توكنات شغّالة — وقّف واحد قبل ما تعمل جديد`);
     const token = newToken(HUB_PREFIX);
     const scopes = [...new Set(parsed.data.doors)];
     const row = await db.apiToken.create({ data: { name: parsed.data.name, scopes, tokenHash: hashToken(token), prefix: token.slice(0, 10), createdById: caller.id, expiresAt: parsed.data.days ? new Date(Date.now() + parsed.data.days * 86_400_000) : null } });
