@@ -62,7 +62,7 @@ import { checkAccounts, storeAttributionHealth } from "../src/jobs/account-safet
 import { runNight } from "../src/jobs/night-round";
 import { getRules } from "../src/server/rules";
 import { nightDue } from "../src/core/rulebook";
-import { ammanClock } from "../src/core/dates";
+import { ammanClock, ammanKey } from "../src/core/dates";
 import { storePeriodReport } from "../src/jobs/weekly-report";
 import { storePlan } from "../src/agents/planner";
 import { dailyBackup } from "../src/ops/backup";
@@ -236,7 +236,12 @@ export async function tick(now = new Date()) {
   await runOnce("rules.release", five, async () => ({ released: await releaseHeldRuns(now) }));
   await runOnce("triggers.poll", five, async () => ({ taskEnded: await pollTaskEnded(now), numbers: await pollNumbers(now), files: await pollFiles(now) }));
   // v7 · step 5 change 2: the night line of the message campaigns — once a day from 23:50 Amman, no hourly check
+  // the slot is the day's own; if the worker missed 23:50–23:59 the same report is made for the day that ended in the first half hour after midnight
   if (t.hour === 23 && t.minute >= 50) await runOnce("messages.night", t.date, async () => ({ ...(await messagesNight(now)) }), { retries: JOB_RETRIES["messages.night"] });
+  else if (t.hour === 0 && t.minute < 30) {
+    const ended = ammanKey(new Date(now.getTime() - 3_600_000));
+    await runOnce("messages.night", ended, async () => ({ ...(await messagesNight(now, undefined, ended)) }), { retries: JOB_RETRIES["messages.night"] });
+  }
   // v7 · step 6: the production card, 09:30 Amman (a task named for it in the settings; without one the run says so)
   // the day's slot is taken only once a task is named for it: naming it at 10:00 still gives today's card
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && productionSettingsOf(await getSetting("cards.production")).taskKey) await runOnce("cards.production", t.date, async () => ({ ...(await postProductionCard(now)) }), { retries: JOB_RETRIES["cards.production"] });

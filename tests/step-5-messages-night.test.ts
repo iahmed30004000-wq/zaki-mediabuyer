@@ -34,7 +34,7 @@ vi.mock("@/server/money", () => ({
 
 import { JOB_RETRIES } from "@/core/job-slot";
 import { costPerOrder, nightLineText, nightReportText } from "@/core/messages-night";
-import { messagesNight } from "@/jobs/messages-night";
+import { MAX_NIGHT_CAMPAIGNS, messagesNight } from "@/jobs/messages-night";
 
 // 21:30 UTC on the 21st is already 00:30 on the 22nd in Amman (UTC+3): only the Amman day finds the rows below
 const NIGHT = new Date(Date.UTC(2026, 10, 21, 21, 30));
@@ -64,9 +64,10 @@ describe("pure: the line", () => {
 describe("the job", () => {
   beforeEach(() => {
     h.campaigns = [
-      { id: "c1", metaId: "m1", name: "SY_MSG_a", parsedObjective: "MSG" },
+      { id: "c1", metaId: "m1", name: "SY_MSG_a", parsedObjective: "MSG", status: "ACTIVE" },
       { id: "c2", metaId: "m2", name: "SY_SALES_b", parsedObjective: "SALES" },
-      { id: "c3", metaId: "m3", name: "JO_MSG_c", parsedObjective: "MSG" },
+      { id: "c3", metaId: "m3", name: "JO_MSG_c", parsedObjective: "MSG", status: "ACTIVE" },
+      { id: "c4", metaId: "m4", name: "SY_MSG_old", parsedObjective: "MSG", status: "PAUSED" },
     ];
     h.adSets = [
       { campaignId: "c1", pageCode: "PA" },
@@ -83,7 +84,7 @@ describe("the job", () => {
   });
   it("with no door of the replies system the orders are «—» and the run says so; the spend and the page are there", async () => {
     const r = await messagesNight(NIGHT);
-    expect(r).toEqual({ saved: true, campaigns: 2, ordersDoor: false, empty: false });
+    expect(r).toEqual({ saved: true, campaigns: 2, ordersDoor: false, empty: false, readFailed: 0, cut: 0 });
     const text = h.reports.get("messages_night:2026-11-22")!.text as string;
     expect(text).toContain("صفحة أ · صرف 42.50$ · طلبات — · تكلفة الطلب —");
     expect(text).toContain("الصفحة مش معروفة");
@@ -95,17 +96,48 @@ describe("the job", () => {
     expect(h.reports.has("messages_night:2026-11-22")).toBe(true);
     expect(h.reports.get("messages_night:2026-11-22")!.text).toContain("الصفحة مش معروفة · صرف — ·");
   });
-  it("orders from a door fill the line, once per campaign with the pages it runs on", async () => {
+  it("orders from a door fill the line, once per distinct page", async () => {
     const asked: [string[], string][] = [];
     const r = await messagesNight(NIGHT, async (pages, day) => (asked.push([[...pages], day]), 5));
     expect(r.ordersDoor).toBe(true);
     expect(asked).toEqual([[["PA"], "2026-11-22"]]);
     expect(h.reports.get("messages_night:2026-11-22")!.text).toContain("صفحة أ · صرف 42.50$ · طلبات 5 · تكلفة الطلب 8.50$");
   });
-  it("a read that fails leaves that campaign's orders «—» and the report is still written", async () => {
+  it("a read that fails leaves that campaign's orders «—», is counted, and the report is still written", async () => {
     const r = await messagesNight(NIGHT, async () => { throw new Error("door down"); });
-    expect(r).toMatchObject({ saved: true, ordersDoor: false });
+    expect(r).toMatchObject({ saved: true, ordersDoor: false, readFailed: 1 });
     expect(h.reports.get("messages_night:2026-11-22")!.text).toContain("صفحة أ · صرف 42.50$ · طلبات — ·");
+  });
+  it("two campaigns on the same page make one read; a hung read times out to «—» and never holds the run", async () => {
+    h.campaigns.push({ id: "c5", metaId: "m5", name: "SY_MSG_e", parsedObjective: "MSG", status: "ACTIVE" });
+    h.adSets.push({ campaignId: "c5", pageCode: "PA" });
+    let calls = 0;
+    await messagesNight(NIGHT, async () => (calls++, 4));
+    expect(calls).toBe(1);
+    vi.useFakeTimers();
+    try {
+      const p = messagesNight(NIGHT, () => new Promise<number>(() => {}));
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(await p).toMatchObject({ saved: true, ordersDoor: false, readFailed: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("a paused campaign with no spend that day gets no line; a cut is counted in a last line, never silent", async () => {
+    await messagesNight(NIGHT);
+    expect(h.reports.get("messages_night:2026-11-22")!.text).not.toContain("old");
+    h.campaigns = Array.from({ length: MAX_NIGHT_CAMPAIGNS + 3 }, (_, i) => ({ id: `x${String(i).padStart(3, "0")}`, metaId: `mx${i}`, name: "SY_MSG_x", parsedObjective: "MSG", status: "ACTIVE" }));
+    h.adSets = [];
+    const r = await messagesNight(NIGHT);
+    expect(r).toMatchObject({ campaigns: MAX_NIGHT_CAMPAIGNS, cut: 3 });
+    expect(h.reports.get("messages_night:2026-11-22")!.text).toContain("+3 حملات ما انعرضت");
+  });
+  it("the catch-up after midnight writes the report of the day that ended", async () => {
+    const after = new Date(Date.UTC(2026, 10, 21, 21, 10)); // 00:10 on the 22nd Amman; the day that ended is the 21st
+    h.insights = [{ objectId: "m1", date: new Date("2026-11-21T00:00:00Z"), spend: 7, currency: "USD", source: "api" }];
+    await messagesNight(after, undefined, "2026-11-21");
+    expect(h.reports.get("messages_night:2026-11-21")!.text).toContain("صرف 7.00$");
+    expect(h.reports.has("messages_night:2026-11-22")).toBe(false);
   });
   it("a campaign with no spend row has «—» for spend; running again the same night keeps one report", async () => {
     h.insights = [];
@@ -127,6 +159,7 @@ describe("the worker slot and what was removed (source guards)", () => {
     const line = worker.split("\n").find((l) => l.includes('runOnce("messages.night"'))!;
     expect(line).toContain("t.hour === 23 && t.minute >= 50");
     expect(line).toContain('JOB_RETRIES["messages.night"]');
+    expect(worker).toContain("t.hour === 0 && t.minute < 30"); // the catch-up for a missed window
     expect(JOB_RETRIES["messages.night"]).toBeGreaterThan(0);
     expect(worker).not.toContain("guards.messages");
     expect(worker).not.toContain("guardMessages");

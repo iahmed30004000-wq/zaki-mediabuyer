@@ -28,10 +28,10 @@ export function nightLineText(l: NightLine): string {
 }
 
 /** The whole night report: a heading, one line per campaign, and where the orders come from. With no message campaign there is nothing to say (the report is kept, marked empty, and never listed). */
-export function nightReportText(lines: readonly NightLine[], dateAr: string): { text: string; empty: boolean } {
+export function nightReportText(lines: readonly NightLine[], dateAr: string, cut = 0): { text: string; empty: boolean } {
   if (!lines.length) return { text: `حملات الرسائل — ${dateAr}\nما في حملات رسائل بهاليوم.`, empty: true };
   return {
-    text: [`حملات الرسائل — ${dateAr}`, ...lines.map((l, i) => `${i + 1}) ${nightLineText(l)}`), "الطلبات من تحليلات نظام الردود للصفحة، مش من نظام الطلبات: هاد تقرير بس."].join("\n"),
+    text: [`حملات الرسائل — ${dateAr}`, ...lines.map((l, i) => `${i + 1}) ${nightLineText(l)}`), ...(cut > 0 ? [`+${cut} حملات ما انعرضت`] : []), "الصرف لحد آخر سحب من إدارة الإعلانات (ممكن يكون ناقص آخر ساعة).", "الطلبات من عدّ نظام الردود للصفحة (تحليلاتو هو)، مش من نظام الطلبات: هاد تقرير بس."].join("\n"),
     empty: false,
   };
 }
