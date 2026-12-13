@@ -31,6 +31,7 @@ vi.mock("@/server/auth", async () => {
 
 import { GET } from "@/app/api/jobs/live/route";
 import { loadLive } from "@/server/jobs-live";
+import { runViewFor } from "@/server/workflows";
 
 type Rows = Record<string, any>[];
 const NOW = new Date("2026-11-22T10:00:00.000Z");
@@ -83,6 +84,35 @@ describe("the live answer", () => {
     expect(out.runs.length).toBeGreaterThan(30);
     expect(calls.length).toBe(few);
     expect(calls.length).toBeLessThanOrEqual(5);
+  });
+
+  it("a role without money.view gets the live runs with the money gone from the sentence and the steps; the owner and a job get the real ones (D268)", async () => {
+    await fill(1, 5);
+    const run = h.db.workflowRun.rows.find((r: any) => r.status === "running")!;
+    run.nodeStates = { a: { status: "done", at: min(-20).toISOString(), note: "الصرف 80 دولار" }, b: { status: "running", at: min(-10).toISOString(), startedAt: min(-10).toISOString() } };
+    const viewer = await loadLive({ now: NOW, role: "VIEWER" });
+    expect(JSON.stringify(viewer)).not.toContain("80 دولار");
+    const owner = await loadLive({ now: NOW, role: "OWNER" });
+    expect(JSON.stringify(owner)).toContain("80 دولار");
+    expect(JSON.stringify(await loadLive({ now: NOW }))).toContain("80 دولار");
+  });
+
+  it("a waiting line keeps its words but not an agent's money after them; the whole run through the workflow door loses the money by role (D268)", async () => {
+    await fill(1, 5);
+    const q = h.db.workflowRun.rows.find((r: any) => r.status === "queued")!;
+    q.summary = "مستنية الوكيل · لحد 07:00\nالصرف 90 دولار";
+    const viewer = await loadLive({ now: NOW, role: "VIEWER" });
+    expect(JSON.stringify(viewer)).not.toContain("90 دولار");
+    expect(viewer.runs.find((r) => r.id === q.id)?.holding).toBe(true);
+    expect(JSON.stringify(await loadLive({ now: NOW }))).toContain("90 دولار");
+    const v: any = { id: "r", summary: "الصرف 5 دولار. خلص.", report: "الربح 9 دولار", metrics: { spend: 5 }, artifacts: [{ label: "السعر 5 دولار", url: "https://x.test" }], nodeStates: { a: { status: "ok", note: "التكلفة 3" } } };
+    const out: any = runViewFor("VIEWER", v, "ads");
+    expect(JSON.stringify(out)).not.toMatch(/5 دولار|9 دولار|التكلفة 3/);
+    expect(out.summary).toBe("خلص.");
+    const away: any = runViewFor("OPS_MANAGER", v, "ads");
+    expect(away.summary).toBeNull();
+    expect(JSON.stringify(away.nodeStates)).not.toContain("التكلفة 3");
+    expect(runViewFor(null, v, "ads")).toBe(v);
   });
 
   it("has the shape of the plan: the agents, the runs with their steps, the queue", async () => {

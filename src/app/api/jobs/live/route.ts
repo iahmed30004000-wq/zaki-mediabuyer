@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request) {
   try {
-    await requireCapability("work.view");
+    const caller = await requireCapability("work.view");
     const now = new Date();
     if (isDemo(process.env)) return NextResponse.json({ at: now.toISOString(), agents: [], runs: [], queue: [] });
     const raw = new URL(req.url).searchParams.get("since");
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
       since = new Date(raw);
       if (Number.isNaN(since.getTime())) throw new HttpError(400, "since: وقت مش صحيح (ISO)");
     }
-    return NextResponse.json(await loadLive({ since, now }));
+    return NextResponse.json(await loadLive({ since, now, role: caller.role }));
   } catch (e) {
     return errorResponse(e);
   }

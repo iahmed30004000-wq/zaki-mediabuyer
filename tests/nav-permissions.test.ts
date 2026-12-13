@@ -14,9 +14,13 @@ describe("the bar follows the permissions", () => {
       for (const p of [...bar.places, ...bar.more]) expect(canOpenPath(role, p.href), `${role} → ${p.href}`).toBe(true);
     });
   }
-  it("the member is given neither «النتائج» nor «المهام» (it may not read them): only what it can open", () => {
+  it("the member is not given «النتائج» (it may not read it) and reaches its own board from «⋯»: «مهامي» → /tasks/team, never the list of the work", () => {
     expect(barFor("MEMBER").places.map((p) => p.key)).toEqual([]);
-    expect(barFor("MEMBER").more.map((p) => p.key)).toEqual([]);
+    const more = barFor("MEMBER").more;
+    expect(more.map((p) => [p.key, p.label, p.href])).toEqual([["tasks", "مهامي", "/tasks/team"]]);
+  });
+  it("the others keep the place's own name and address", () => {
+    for (const r of ["OWNER", "MANAGER", "ADS_MANAGER", "OPS_MANAGER", "TEAM_LEAD", "ANALYST"] as const) expect(barFor(r).more.find((p) => p.key === "tasks"), r).toMatchObject({ label: "المهام", href: "/tasks" });
   });
   it("the viewer reads «النتائج»: in its bar, after nothing it cannot open", () => {
     const v = barFor("VIEWER");

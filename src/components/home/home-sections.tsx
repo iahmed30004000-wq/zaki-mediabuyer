@@ -21,6 +21,7 @@ import { attachDecisions } from "@/core/row-decision";
 import { can, canOpenPath } from "@/core/roles";
 import { runWordState } from "@/core/state-word";
 import { loadHomeCompare, readStoredUpcoming } from "@/server/dash-snapshot";
+import { cardsFor } from "@/core/run-access";
 import { loadHomeTasks, loadResults } from "@/lib/tasks-view";
 import { currentCaller } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
@@ -304,8 +305,8 @@ export async function HomeCardsSection() {
   // «اللي صار اليوم»: on the day it was built for, and after midnight until the new day's morning card exists (so the finished day's figures do not vanish when they become final); then the morning card says it
   const yesterday = ammanKey(new Date(nowAt.getTime() - 86_400_000));
   const eveningFresh = all.evening.day === today || (all.evening.day === yesterday && all.morning.day !== today);
-  const evening = eveningFresh ? readCards(all.evening.cards) : [];
-  const morning = readCards(all.morning.cards);
+  const evening = eveningFresh ? cardsFor(me.role, readCards(all.evening.cards)) : [];
+  const morning = cardsFor(me.role, readCards(all.morning.cards));
   const showMorning = !!all.morning.day && morning.length > 0;
   if (!evening.length && !showMorning) return null;
   return (
