@@ -3,21 +3,32 @@
  * (`cards.production.taskKey`). With no task named the card is not posted and the run says so: this code never creates or edits a task (G10) — the replaced agent task stays enabled until the card has run beside it.
  */
 import { ammanKey } from "@/core/dates";
-import { BANK_READY_STATUS, PRODUCTION_BUILT_BY, productionCard, productionSettingsOf } from "@/core/site-cards";
+import { BANK_READY_STATUS, MORNING_BUILT_BY, PRODUCTION_BUILT_BY, homeCardsOf, morningCard, productionCard, productionSettingsOf } from "@/core/site-cards";
+import { omsWord } from "@/core/freshness";
+import { loadSourceFacts } from "@/lib/source-facts";
+import { loadAccountFigures } from "./morning-report";
 import { db } from "@/server/db";
-import { getSetting } from "@/server/settings";
+import { getSetting, mutateSetting } from "@/server/settings";
+import { normalizeCards } from "@/core/result-cards";
 import { logRun } from "@/server/workflows";
 import { productLabels } from "@/core/product-name";
 
 export type CardJobResult = { skipped: string } | { posted: true; run: string; products: number };
 
+/** The task the owner named for a card, or the reason the card is not posted (a missing, archived, merged or switched-off task never gets one). */
+async function cardTask(taskKey: string | null, what: string): Promise<{ key: string } | { skipped: string }> {
+  if (!taskKey) return { skipped: `ما في مهمة مسمّاة لبطاقة ${what} (الإعدادات)` };
+  const wf = await db.workflow.findUnique({ where: { key: taskKey }, select: { key: true, enabled: true, archivedAt: true, mergedInto: true } });
+  if (!wf) return { skipped: `المهمة المسمّاة لبطاقة ${what} مش موجودة` };
+  if (wf.archivedAt || wf.mergedInto) return { skipped: `المهمة المسمّاة لبطاقة ${what} مؤرشفة أو مدموجة` };
+  if (!wf.enabled) return { skipped: `المهمة المسمّاة لبطاقة ${what} مطفية` };
+  return { key: wf.key };
+}
+
 export async function postProductionCard(now = new Date()): Promise<CardJobResult> {
   const cfg = productionSettingsOf(await getSetting("cards.production"));
-  if (!cfg.taskKey) return { skipped: "ما في مهمة مسمّاة لبطاقة الإنتاج (الإعدادات)" };
-  const wf = await db.workflow.findUnique({ where: { key: cfg.taskKey }, select: { key: true, enabled: true, archivedAt: true, mergedInto: true } });
-  if (!wf) return { skipped: "المهمة المسمّاة لبطاقة الإنتاج مش موجودة" };
-  if (wf.archivedAt || wf.mergedInto) return { skipped: "المهمة المسمّاة لبطاقة الإنتاج مؤرشفة أو مدموجة" };
-  if (!wf.enabled) return { skipped: "المهمة المسمّاة لبطاقة الإنتاج مطفية" };
+  const wf = await cardTask(cfg.taskKey, "الإنتاج");
+  if ("skipped" in wf) return wf;
   // every product the bank knows, ready or not: a product with NO ready video is the one most under the limit
   const [all, ready] = await Promise.all([db.videoBankItem.groupBy({ by: ["productCode"], _count: { _all: true } }), db.videoBankItem.groupBy({ by: ["productCode"], where: { status: BANK_READY_STATUS }, _count: { _all: true } })]);
   const readyBy = new Map(ready.map((g) => [g.productCode, g._count._all]));
@@ -31,4 +42,31 @@ export async function postProductionCard(now = new Date()): Promise<CardJobResul
   const card = productionCard(rows, cfg.lowLimit);
   await logRun({ job: wf.key, ref, status: "ok", summary: `بطاقة الإنتاج: ${rows.reduce((n, r) => n + r.ready, 0)} جاهز`, cards: [card] }, { type: "system", id: "site-cards" }, "worker", now, { site: true, builtBy: PRODUCTION_BUILT_BY });
   return { posted: true, run: ref, products: rows.length };
+}
+
+export type HomeCardResult = { stored: true; day: string; products: number };
+
+/**
+ * «اللي صار أمس وبالليل»: yesterday's account figures (the same function the morning report reads) as a card kept for the media buyer's HOME screen (owner decision 11, 13 Dec). No task, no results board, no Telegram, no
+ * model. The snapshot is the screen's only read; running it again the same day writes nothing new.
+ */
+export async function buildMorningCard(now = new Date()): Promise<HomeCardResult> {
+  const day = ammanKey(now);
+  // already kept for today: a retry or a second run costs one read
+  if (homeCardsOf(await getSetting("home.cards")).morning.day === day) return { stored: true, day, products: 0 };
+  const yesterday = new Date(new Date(`${day}T00:00:00Z`).getTime() - 86_400_000);
+  const f = await loadAccountFigures(yesterday);
+  const word = omsWord(await loadSourceFacts({ now }));
+  const card = morningCard({ spend: f.accountSpend, hasSpendRows: f.insights.length > 0, hasOrderRows: f.products.length > 0, orders: f.total.orders, confirmed: f.total.confirmed, mature: f.total.mature, estimate: word === "تقدير" });
+  const cards = normalizeCards([card], MORNING_BUILT_BY);
+  await mutateSetting(
+    "home.cards",
+    async (current) => {
+      const kept = homeCardsOf(current);
+      if (kept.morning.day === day) return null;
+      return { value: { ...kept, morning: { day, cards } }, result: null };
+    },
+    null,
+  );
+  return { stored: true, day, products: f.products.length };
 }

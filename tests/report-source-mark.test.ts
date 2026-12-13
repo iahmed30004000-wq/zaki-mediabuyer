@@ -25,7 +25,8 @@ vi.mock("@/server/db", () => ({
 }));
 
 import { summaryText, SET_KEYS, type NumbersSet } from "@/core/numbers";
-import { buildMorningReport } from "@/jobs/morning-report";
+import { buildMorningReport, loadAccountFigures } from "@/jobs/morning-report";
+import { morningCard } from "@/core/site-cards";
 
 const set = (over: Partial<NumbersSet> = {}): NumbersSet => ({ ...Object.fromEntries(SET_KEYS.map((k) => [k, null])), ...over }) as NumbersSet;
 const FRESH = { now: "2026-11-22T12:00:00.000Z", metaLinked: true, spendYesterday: true, omsLinked: true, omsLastPullAt: "2026-11-22T11:30:00.000Z", productsWithoutBreakeven: 0, unmappedFolders: 0, productsWithoutName: 0, stockFresh: true };
@@ -63,5 +64,16 @@ describe("the Telegram summary", () => {
     const totals = set({ spend: 100, ordersIn: 40 });
     expect(summaryText("آخر 7 أيام", totals, [], "تقدير — نظام الطلبات ما ردّ من 9 ساعات (أكتر من 3 ساعات)").split("\n").slice(0, 2)).toEqual(["📊 أرقام آخر 7 أيام", "المصدر: تقدير — نظام الطلبات ما ردّ من 9 ساعات (أكتر من 3 ساعات)"]);
     expect(summaryText("آخر 7 أيام", totals, []).split("\n")[1]).toMatch(/^المجموع:/);
+  });
+});
+
+describe("the morning card and the report read one set of figures (v7 · step 6 part 2)", () => {
+  it("the card's orders and confirmed are the report's first line, from the same function", async () => {
+    const day = new Date("2026-11-21T00:00:00Z");
+    const f = await loadAccountFigures(day);
+    const card = morningCard({ spend: f.accountSpend, hasSpendRows: f.insights.length > 0, hasOrderRows: f.products.length > 0, orders: f.total.orders, confirmed: f.total.confirmed, mature: f.total.mature, estimate: false });
+    const first = (await buildMorningReport(day)).split("\n").find((l) => l.startsWith("1) "))!;
+    expect(card.facts![1]!.value).toBe(`${f.total.confirmed} من ${f.total.orders}`);
+    expect(first).toContain(`طلبات ${f.total.orders} · مؤكد ${f.total.confirmed}`);
   });
 });
