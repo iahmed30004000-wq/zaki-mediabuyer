@@ -25,7 +25,7 @@ import type { JobDomain } from "@/core/jobs";
 import { STATE_WORDS, type WordState } from "@/core/state-word";
 import { fromApproval } from "@/core/inbox";
 import { canReadRunResult, canSeeRunApproval, cardsFor, nodeStatesFor, runMetricsFor, runTextFor } from "@/core/run-access";
-import type { RoleKey } from "@/core/roles";
+import { can, type RoleKey } from "@/core/roles";
 import { db } from "@/server/db";
 import { viewerRole } from "@/server/redact";
 import { directoryNames } from "@/server/directory";
@@ -162,7 +162,7 @@ const asRun = (r: RunRow, jobKey: string, assignee: string | null = null, role: 
   endReason: r.endReason,
   summary: runTextFor(role, r.summary),
   doneBy: r.doneBy,
-  ...(r.costUsd ? { costUsd: Number(r.costUsd) } : {}),
+  ...(r.costUsd && (!role || can(role, "money.view")) ? { costUsd: Number(r.costUsd) } : {}),
   nodeStates: nodeStatesFor(role, (r.nodeStates as NodeStates) ?? {}),
   assignee,
 });
@@ -173,8 +173,9 @@ async function openRequests(): Promise<Map<string, string>> {
   return new Map(rows.map((h) => [`${h.workflowKey}:${h.runRef}`, h.assignee]));
 }
 
-export async function runsWhere(where: object, take: number, jobs: { ids: Map<string, string> }): Promise<ViewRun[]> {
-  const [rows, req, role] = await Promise.all([db.workflowRun.findMany({ where, orderBy: { startedAt: "desc" }, take }), openRequests(), viewerRole()]);
+/** `role`: given (a role, or null for a job that reads everything) → used as it is; left out → the role of the request looking (a screen). A caller that saves what it reads (a step's report) must pass null, never leave it out. */
+export async function runsWhere(where: object, take: number, jobs: { ids: Map<string, string> }, roleIn?: RoleKey | null): Promise<ViewRun[]> {
+  const [rows, req, role] = await Promise.all([db.workflowRun.findMany({ where, orderBy: { startedAt: "desc" }, take }), openRequests(), roleIn === undefined ? viewerRole() : Promise.resolve(roleIn)]);
   return rows
     .filter((r) => jobs.ids.has(r.workflowId))
     .map((r) => {

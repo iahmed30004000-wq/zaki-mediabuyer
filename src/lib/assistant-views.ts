@@ -6,7 +6,7 @@
  *   facts    the lines of «الأرقام اللي جاوبت منها» under the answer,
  *   sources  the screens the numbers live on, as links.
  */
-import { runTextFor } from "@/core/run-access";
+import { canReadRunResult, runTextFor } from "@/core/run-access";
 import type { RoleKey } from "@/core/roles";
 import { COLUMNS, type Level, type MetricKey } from "@/core/ads-table";
 import { normalizeAr, toolData, toolError, type Fact, type RangeQuery, type SourceRef, type ToolOutput } from "@/core/assistant";
@@ -296,7 +296,7 @@ export function workflowsOutput(cards: WorkflowCard[], key?: string, role: RoleK
         version: c.version,
         nodes: c.graph.nodes.map((n) => ({ id: n.id, type: n.type, label: n.label, executor: n.executor ?? null, permission: n.permission ?? null })),
         edges: c.graph.edges.map((e) => ({ from: e.from, to: e.to, label: e.label ?? null })),
-        last_run: c.lastRun ? { status: c.lastRun.status, at: c.lastRun.startedAt, summary: runTextFor(role, c.lastRun.summary) } : null,
+        last_run: c.lastRun ? { status: c.lastRun.status, at: c.lastRun.startedAt, summary: canReadRunResult(role ?? null, c.domain) ? runTextFor(role, c.lastRun.summary) : null } : null,
       },
       { sources: [source] },
     );

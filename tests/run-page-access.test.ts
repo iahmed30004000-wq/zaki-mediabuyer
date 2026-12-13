@@ -18,7 +18,7 @@ vi.mock("@/server/directory", () => ({ directoryNames: async () => ({ claude: "�
 vi.mock("@/lib/day-view", () => ({ loadDay: async () => null }));
 vi.mock("@/lib/jobs-view", () => ({ loadJobs: async () => [] }));
 
-import { loadRunPage } from "@/lib/tasks-view";
+import { loadRunPage, runsWhere } from "@/lib/tasks-view";
 
 const NOW = new Date("2026-11-22T10:00:00.000Z");
 const METRICS = { spend: 100, revenue: 300, net_profit: 120, profit_margin: 0.4 };
@@ -101,6 +101,18 @@ describe("loadRunPage by role", () => {
     expect(JSON.stringify(d)).not.toMatch(/120|100 دولار|التكلفة 45|5 دولار/);
     const owner = await loadRunPage(key, runId, "OWNER", NOW);
     expect(owner?.run.summary).toContain("100");
+  });
+
+  it("runsWhere: a job that saves what it reads passes null and gets the real text; a given role gets its own (D268, the review's blocker)", async () => {
+    const { runId } = await seed("ads");
+    const run = h.db.workflowRun.rows.find((r: any) => r.id === runId)!;
+    const ids = new Map<string, string>([[run.workflowId, "ads-job"]]);
+    const asJob = await runsWhere({}, 10, { ids }, null);
+    expect(asJob[0]?.summary).toBe("صرفنا 100 وربحنا 120");
+    const asViewer = await runsWhere({}, 10, { ids }, "VIEWER");
+    expect(asViewer[0]?.summary ?? "").not.toContain("120");
+    const asOwner = await runsWhere({}, 10, { ids }, "OWNER");
+    expect(asOwner[0]?.summary).toContain("120");
   });
 
   it("OPS_MANAGER opening an ads job: the rope yes, the result and the money no", async () => {

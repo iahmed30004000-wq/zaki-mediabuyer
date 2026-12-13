@@ -25,7 +25,10 @@ export function stripMoney<T>(v: T): T {
  * BEST EFFORT, by a word list in Arabic and English (the marks of the voice, the shadda and the stretch are ignored before matching): a text with a figure and no clear money word is kept.
  * Pure: the same rule for the report page, the board, the run page, the timeline, the home and the assistant.
  */
-const MONEY_WORD = /صرف|مصروف|مصاريف|تكلف|تكاليف|كلفة|كلف|ربح|أرباح|ارباح|خسار|سعر|أسعار|اسعار|ثمن|مصاري|ميزاني|إيراد|ايراد|عائد|هامش|تعادل|إنفاق|انفاق|أنفق|انفق|مبيعات|عمول|مبلغ|دولار|دينار|ليرة|ريال|درهم|\$|€|\bjd\b|usd|jod|sar|aed|eur|spend|spent|cost|profit|margin|price|revenue|sales|roas|roi|cpa|cpm|cpc|budget|break-?even/i;
+const MONEY_AR = /صرف|مصروف|مصاريف|تكلف|تكاليف|كلفة|كلف|ربح|أرباح|ارباح|خسار|سعر|أسعار|اسعار|ثمن|مصاري|ميزاني|إيراد|ايراد|عائد|هامش|تعادل|إنفاق|انفاق|أنفق|انفق|مبيعات|عمول|مبلغ|دولار|دينار|ليرة|ريال|درهم|\$|€/;
+/** the short Latin words stand alone («costume», «Europe», «Android» are not money) */
+const MONEY_EN = /\b(?:jd|usd|jod|sar|aed|eur|spend|spent|cost|profit|margin|price|revenue|sales|roas|roi|cpa|cpm|cpc|budget|break-?even)s?\b/i;
+const MONEY_WORD = { test: (t: string): boolean => MONEY_AR.test(t) || MONEY_EN.test(t) };
 const FIGURE = /[0-9\u0660-\u0669\u06F0-\u06F9]/;
 /** the marks of the voice and the stretch: «تكلّف» is «تكلف» */
 const plain = (s: string): string => s.replace(/[\u064B-\u065F\u0670\u0640]/g, "");
@@ -41,9 +44,12 @@ export function redactMoneyText(text: string | null | undefined): string | null 
   // a label with its figure on the next line (a table, one cell per line): both go
   const gone = new Set<number>();
   lines.forEach((l, i) => {
-    if (!FIGURE.test(l) && hasMoneyWord(l) && onlyFigure(lines[i + 1] ?? "")) {
+    if (FIGURE.test(l) || !hasMoneyWord(l)) return;
+    let n = i + 1;
+    while (n < lines.length && (lines[n] ?? "").trim() === "") n++; // a blank line between the label and its figure
+    if (onlyFigure(lines[n] ?? "")) {
       gone.add(i);
-      gone.add(i + 1);
+      gone.add(n);
     }
   });
   const kept = lines.map((line, i) =>
@@ -64,14 +70,22 @@ export function redactMoneyText(text: string | null | undefined): string | null 
 export const moneyFact = (label: string, value: string | null): boolean => value !== null && FIGURE.test(value) && (hasMoneyWord(label) || hasMoneyWord(value));
 
 /** The keys that hold a sentence of a run (`summary`, a step's `note`/`error`/`proof`, a card's `changed`…): what `stripMoneyText` reads. */
-const TEXT_KEYS = new Set(["summary", "detail", "note", "error", "proof", "report", "changed"]);
+const TEXT_KEYS = new Set(["summary", "detail", "note", "error", "proof", "report", "changed", "text"]);
+
+/** a `detail` reads «فشل — <summary>»: the status word stays, only what follows the dash is run text */
+function textOf(key: string, x: string): string {
+  const at = key === "detail" ? x.indexOf(" — ") : -1;
+  if (at < 0) return redactMoneyText(x) ?? "";
+  const rest = redactMoneyText(x.slice(at + 3));
+  return rest ? `${x.slice(0, at)} — ${rest}` : x.slice(0, at);
+}
 
 /** The view model with the money sentences left out of every run text in it (by key, deep): the same net as `stripMoney` but for sentences. */
 export function stripMoneyText<T>(v: T): T {
   if (Array.isArray(v)) return v.map((x) => stripMoneyText(x)) as unknown as T;
   if (v && typeof v === "object" && !(v instanceof Date)) {
     const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v as Record<string, unknown>)) out[k] = TEXT_KEYS.has(k) && typeof x === "string" ? (redactMoneyText(x) ?? "") : stripMoneyText(x);
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) out[k] = TEXT_KEYS.has(k) && typeof x === "string" ? textOf(k, x) : stripMoneyText(x);
     return out as T;
   }
   return v;

@@ -72,3 +72,25 @@ describe("the net is wider than one word", () => {
     expect(c!.changed).toBeNull();
   });
 });
+
+describe("the alert text and a whole run through the workflow door (D268)", () => {
+  it("an alert's `text` is run text too", () => {
+    expect(stripMoneyText({ alerts: [{ text: "الصرف 80 دولار اليوم. والطلبات تمام.", level: "warn" }] })).toEqual({ alerts: [{ text: "والطلبات تمام.", level: "warn" }] });
+  });
+});
+
+describe("round two of the review (D268)", () => {
+  it("short Latin words stand alone: «Android», «Europe», «costume» are not money", () => {
+    expect(redactMoneyText("نسخة Android جاهزة 3")).toBe("نسخة Android جاهزة 3");
+    expect(redactMoneyText("Europe launch 2")).toBe("Europe launch 2");
+    expect(redactMoneyText("the costs 40")).toBeNull();
+    expect(redactMoneyText("Price 12")).toBeNull();
+  });
+  it("a blank line between a label and its figure does not save the figure", () => {
+    expect(redactMoneyText("نتيجة\nالربح\n\n340\nانتهى")).toBe("نتيجة\n\nانتهى");
+  });
+  it("a stalled row's detail keeps its status word and loses only the money after the dash", () => {
+    expect(stripMoneyText({ detail: "فشل — الصرف 5 دولار. جرّبنا مرة تانية." })).toEqual({ detail: "فشل — جرّبنا مرة تانية." });
+    expect(stripMoneyText({ detail: "فشل — الصرف 5 دولار." })).toEqual({ detail: "فشل" });
+  });
+});
