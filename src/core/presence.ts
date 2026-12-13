@@ -35,14 +35,15 @@ export function asleepOf(raw: unknown): AsleepSetting {
   if (!raw || typeof raw !== "object") return out;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const h = v as Partial<AsleepHours> | null;
-    if (k && h && isHM(h.from) && isHM(h.to) && h.from !== h.to) out[k] = { from: h.from, to: h.to };
+    if (k && k !== "__proto__" && h && isHM(h.from) && isHM(h.to) && h.from !== h.to) out[k] = { from: h.from, to: h.to };
   }
   return out;
 }
 
 /** «HH:MM» on the Amman clock. */
+const CLOCK = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", hour: "2-digit", minute: "2-digit", hour12: false });
 export function ammanClock(now: Date): string {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(now).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(CLOCK.formatToParts(now).map((x) => [x.type, x.value]));
   return `${p.hour === "24" ? "00" : p.hour}:${p.minute}`;
 }
 
@@ -80,7 +81,7 @@ export interface WaitFacts {
   agent: boolean;
   lastSeenAt: Date | null;
   hours?: AsleepHours | null;
-  /** the connection to the routine is refused (src/server/routine-cut.ts) */
+  /** the connection to the routine is refused (src/server/routine.ts) */
   cut: boolean;
 }
 

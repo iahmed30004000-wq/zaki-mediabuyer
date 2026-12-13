@@ -81,7 +81,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   const onceIds = wfs.filter((w) => w.kind === "once" && !w.finishedAt && w.enabled).map((w) => w.id);
   const floor = new Date(watchFloor(since, now));
   const [live, ancient, ranOnce, handoffs, approvals] = await Promise.all([
-    db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, OR: [{ status: { in: ["queued", "running", "waiting"] }, updatedAt: { gte: floor } }, { startedAt: { gte: recent } }, { scheduledFor: { gte: recent } }] }, orderBy: { startedAt: "desc" }, take: 2000 }),
+    db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, OR: [{ status: { in: ["queued", "running", "waiting"] }, updatedAt: { gte: floor } }, { startedAt: { gte: recent } }, { scheduledFor: { gte: recent } }, /* v7 · 3-A: a request that waits for its doer may wait through a whole night: it stays in the snapshot until he is back */ { status: "queued", summary: { startsWith: "مستنية ال" } }] }, orderBy: { startedAt: "desc" }, take: 2000 }),
     // a run still `running` that nobody has written to since before the floor: the plan closes it quietly, so it does not stay «شغّالة» for ever
     db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, status: "running", updatedAt: { lt: floor } }, orderBy: { startedAt: "desc" }, take: 200 }),
     onceIds.length ? db.workflowRun.findMany({ where: { workflowId: { in: onceIds }, status: "ok" }, take: 200 }) : Promise.resolve([]),
@@ -104,8 +104,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     .map((r) => {
       // T6 · D157: a run that waits on the owner's approval is not «واقفة» (src/core/owner-wait.ts) — the drawing the run began with is the job's own, which is what is read here
       const g = graphs.get(r.workflowId);
-      // (a run still marked «running» that logged an approval step asked for the owner's decision too: v7 · 3-A — its clocks stop the same way)
-      const owner = (r.status === "waiting" || r.status === "running") && waitsOnOwner({ status: "waiting", nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} }, g?.success ? g.data : null);
+      const owner = r.status === "waiting" && waitsOnOwner({ status: r.status, nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} }, g?.success ? g.data : null);
       return { id: r.id, jobKey: ids.get(r.workflowId)!, ref: r.ref, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, updatedAt: r.updatedAt, summary: r.summary, ...(owner ? { waitsOnOwner: true } : {}) };
     });
   return {

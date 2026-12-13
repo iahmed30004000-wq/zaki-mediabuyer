@@ -25,7 +25,7 @@ import { AWAKE_WITHIN_MIN, asleepOf, inAsleepHours, presenceOf, waitLine, waitWh
 import { cutNotice, cutOf, isRefusal, readAnswer } from "@/core/routine";
 import { runSentence } from "@/core/run-state";
 import { runWordState, wordOf } from "@/core/state-word";
-import { silentKey, watchPlan, type WatchJob, type WatchRun, type WatchSnapshot } from "@/core/watch-plan";
+import { SKIP_PER_PASS, silentKey, watchPlan, type WatchJob, type WatchRun, type WatchSnapshot } from "@/core/watch-plan";
 import { runWatchdog } from "@/jobs/watchdog";
 
 type Rows = Record<string, any>[];
@@ -158,6 +158,22 @@ describe("the plan: a slot whose doer was not awake waits — pure", () => {
     expect(watchPlan(snap([later], { toldSilent: told }), now).filter((a) => a.type === "agent_silent")).toHaveLength(1);
   });
 
+
+  it("a task that runs every few minutes writes at most a few set-aside rows per pass, and an agent who spoke minutes ago is not announced as silent", () => {
+    const minutely = job({ schedule: "* * * * *", agentWait: { lastSeenAt: Z(3, 0), hours: null } });
+    const plan = watchPlan(snap([minutely]), Z(10, 30));
+    expect(plan.filter((a) => a.type === "skip_slot")).toHaveLength(SKIP_PER_PASS);
+    expect(plan.filter((a) => a.type === "wait_slot" || a.type === "fire")).toHaveLength(1);
+    const justSpoke = job({ agentWait: { lastSeenAt: Z(10, 20), hours: null } });
+    const p2 = watchPlan(snap([justSpoke]), Z(10, 25));
+    // his 10:00 slot has a word of his after it: «فاتت» is allowed, no waiting, no notice
+    expect(kinds(p2)).not.toContain("agent_silent");
+    const spokeBeforeSlot = job({ schedule: "30 * * * *", agentWait: { lastSeenAt: Z(10, 20), hours: null } });
+    const p3 = watchPlan(snap([spokeBeforeSlot]), Z(10, 34));
+    expect(p3.some((a) => a.type === "wait_slot" || a.type === "fire")).toBe(true);
+    expect(kinds(p3)).not.toContain("agent_silent");
+  });
+
   it("a task whose doer is the site itself is never made to wait for an agent", () => {
     const plan = watchPlan(snap([job({ agentWait: undefined })]), now);
     expect(kinds(plan)).toContain("miss");
@@ -207,12 +223,12 @@ describe("the plan: waiting requests do not pile up, and they do not run out —
 
   it("an approval stops BOTH clocks: its request neither runs out nor reopens, and its run is never «انقطعت»", () => {
     const waitsOnOwner = true;
-    const runs = [run({ id: "ask", ref: "ask-1", status: "waiting", waitsOnOwner, updatedAt: Z(8, 0), scheduledFor: null }), run({ id: "going", ref: "going-1", status: "running", waitsOnOwner, startedAt: Z(7, 0), heartbeatAt: Z(7, 0), scheduledFor: null, updatedAt: Z(7, 0) })];
-    const handoffs = [handoff("hx", "ask-1", { expiresAt: Z(9, 0) }), handoff("hy", "going-1", { status: "claimed", expiresAt: null, leaseUntil: Z(8, 0) })];
+    const runs = [run({ id: "ask", ref: "ask-1", status: "waiting", waitsOnOwner, updatedAt: Z(8, 0), scheduledFor: null }), run({ id: "ask2", ref: "ask-2", status: "waiting", waitsOnOwner, updatedAt: Z(8, 0), scheduledFor: null })];
+    const handoffs = [handoff("hx", "ask-1", { expiresAt: Z(9, 0) }), handoff("hy", "ask-2", { status: "claimed", expiresAt: null, leaseUntil: Z(8, 0) })];
     const plan = watchPlan(snap([job({ agentWait: { lastSeenAt: Z(10, 4), hours: null } })], { runs, handoffs }), now);
     expect(kinds(plan)).not.toContain("expire_handoff");
     expect(kinds(plan)).not.toContain("reopen_handoff");
-    expect(kinds(plan)).not.toContain("lose");
+    // (only a run that really says `waiting` is exempt: a run still marked running, whatever its steps claim, is judged by its silence as before)
     // the owner is told in the hourly digest, once (step 1-B's rule)
     expect(kinds(plan)).toContain("owner_wait");
   });

@@ -28,7 +28,7 @@
  * was made, the day its schedule last changed — and never more than the last 6 hours. The same goes for the runs: a run whose last word is older than
  * that (a zombie from before the watchdog, or from a long outage) is not «lost» or «stuck» now — nothing is told about the past.
  */
-import { waitWhy, waitingSummary, type AsleepHours, type WaitWhy } from "./presence";
+import { AWAKE_WITHIN_MIN, waitWhy, waitingSummary, type AsleepHours, type WaitWhy } from "./presence";
 import { jobSlots, nextSlotAfter, slotOfRun, type SlotJob } from "./slot-for";
 
 export const WATCH_LOOKBACK_H = 6;
@@ -67,6 +67,8 @@ export type WatchAction =
 
 /** A waiting request about to run out is held this long before it would have (the watchdog passes every minute; a reader that ends requests must never get there first). */
 export const HOLD_AHEAD_MIN = 5;
+/** the most older waiting slots of one task set aside in one pass */
+export const SKIP_PER_PASS = 20;
 
 /** The key of the one notice about a silent agent: one per spell of silence (his last word is what tells one spell from the next). */
 export const silentKey = (agentKey: string, lastSeenAt: Date | string | null): string => `agent.silent:${agentKey}:${lastSeenAt ? new Date(lastSeenAt).toISOString() : "never"}`;
@@ -177,6 +179,9 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
   const silentJobs = new Map<string, Set<string>>();
   const sawSilent = (job: WatchJob, why: WaitWhy) => {
     if (why !== "agent" || !job.assigneeKey) return;
+    // an agent who spoke a minute ago is awake: his slot waits, but nobody is told he is silent
+    const seen = job.agentWait?.lastSeenAt;
+    if (seen && now.getTime() - seen.getTime() <= AWAKE_WITHIN_MIN * 60_000) return;
     silentJobs.set(job.assigneeKey, (silentJobs.get(job.assigneeKey) ?? new Set()).add(job.key));
   };
   // the newest waiting slot of each job (this pass's, or an open request's): every older waiting one closes
@@ -224,9 +229,15 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     }
     waiting.sort((a, b) => a.slot.getTime() - b.slot.getTime());
     const latest = waiting[waiting.length - 1];
+    let skipped = 0;
     for (const w of waiting) {
       sawSilent(job, w.why);
-      if (w !== latest) out.push({ type: "skip_slot", jobKey: job.key, slot: w.slot.toISOString(), why: w.why });
+      // a long silence of a task that runs every few minutes must not write hundreds of rows in one pass: the oldest few go now, the rest on the next passes (they are still unanswered slots)
+      if (w !== latest) {
+        if (skipped < SKIP_PER_PASS) out.push({ type: "skip_slot", jobKey: job.key, slot: w.slot.toISOString(), why: w.why });
+        skipped++;
+      }
+      if (w !== latest) continue;
       // the latest, still inside its grace, is asked for the usual way (the site's own steps run, the routine is fired); only then does it wait
       else if (!asks && job.wake !== "self" && w.late <= grace) out.push({ type: "fire", jobKey: job.key, slot: w.slot.toISOString() });
       else out.push({ type: "wait_slot", jobKey: job.key, slot: w.slot.toISOString(), why: w.why });
@@ -256,8 +267,7 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     }
     if (run.status === "running") {
       const last = (run.heartbeatAt ?? run.startedAt).getTime();
-      // v7 · 3-A: a run that asked for the owner's decision is not silent, it is waiting for him: its clocks stop, and it is never «انقطعت»
-      if (t - last > job.maxRunMin * MIN && !run.waitsOnOwner) out.push({ type: "lose", runId: run.id });
+      if (t - last > job.maxRunMin * MIN) out.push({ type: "lose", runId: run.id });
     } else if (run.status === "waiting") {
       const minutes = Math.floor((t - run.updatedAt.getTime()) / MIN);
       if (minutes > STUCK_WAITING_MIN) out.push({ type: run.waitsOnOwner ? "owner_wait" : "stuck", runId: run.id, minutes });
@@ -291,9 +301,9 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     }
   }
   // the doer is back: a run that still says it waits for him stops saying so
-  for (const r of [...s.runs].sort((a, b) => a.id.localeCompare(b.id))) {
+  for (const r of s.runs.filter((x) => x.status === "queued" && waitingSummary(x.summary)).sort((a, b) => a.id.localeCompare(b.id))) {
     const job = byKey.get(r.jobKey);
-    if (job && r.status === "queued" && waitingSummary(r.summary) && !whyOf(job, r.scheduledFor ?? r.startedAt)) out.push({ type: "release_hold", runId: r.id });
+    if (job && !whyOf(job, r.scheduledFor ?? r.startedAt)) out.push({ type: "release_hold", runId: r.id });
   }
 
   // ── the requests ──
@@ -311,10 +321,12 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     const why = job && run && run.status === "queued" && h.status === "open" && !closing.has(run.id) ? whyOf(job, run.scheduledFor ?? run.startedAt) : null;
     if (job && why && h.expiresAt) {
       sawSilent(job, why);
-      const next = run!.scheduledFor ? nextSlotAfter(job, run!.scheduledFor) : null;
-      if (h.expiresAt.getTime() <= t + HOLD_AHEAD_MIN * MIN && (next === null || next.getTime() > h.expiresAt.getTime())) {
-        out.push({ type: "hold_handoff", id: h.id, why, until: next ? next.toISOString() : null });
-        continue;
+      if (h.expiresAt.getTime() <= t + HOLD_AHEAD_MIN * MIN) {
+        const next = run!.scheduledFor ? nextSlotAfter(job, run!.scheduledFor) : null;
+        if (next === null || next.getTime() > h.expiresAt.getTime()) {
+          out.push({ type: "hold_handoff", id: h.id, why, until: next ? next.toISOString() : null });
+          continue;
+        }
       }
     }
     if (h.status === "open" && h.expiresAt && h.expiresAt.getTime() <= t) out.push({ type: "expire_handoff", id: h.id });
