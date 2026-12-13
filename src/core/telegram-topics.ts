@@ -45,6 +45,9 @@ export const TOPIC_CATALOG: readonly TopicDef[] = [
   { key: "clip_bank", name: "بنك المقاطع", group: "clips" },
   { key: "confirm_team", name: "فريق التأكيد", group: "sehha" },
   { key: "girls_requests", name: "طلبات البنات", group: "management" },
+  // v7 · step 6 (D257): where the site sends the team's evening message and the supervisor's note (names are the builder's; the owner writes the numbers, and may rename them)
+  { key: "team_evening", name: "رسالة المسا للفريق", group: "management" },
+  { key: "team_supervisor", name: "ملاحظة المشرفة", group: "management" },
 ];
 
 /** The topics the code sends to by itself (what each kind of message means). */
@@ -53,6 +56,8 @@ export const TOPIC = {
   approvals: "approvals",
   reports: "reports",
   problems: "problems",
+  teamEvening: "team_evening",
+  teamSupervisor: "team_supervisor",
 } as const;
 
 // ───────────────────────────── the owner's data ─────────────────────────────

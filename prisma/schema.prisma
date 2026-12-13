@@ -1247,6 +1247,8 @@ model Approval {
   /// mcp · workflow · user
   source         String    @default("mcp")
   workflowKey    String?
+  /// v7 · H1 (D261): the actor key of the agent whose token asked (empty for older rows and the site's own)
+  requestedBy    String?
   /// what kind of decision it is (cap_raise · manufacturing · …) — the owner marks kinds «يصحّيني»
   kind           String?
   expiresAt      DateTime?
@@ -1351,6 +1353,11 @@ model Task {
   wsId       String?   @unique
   wsSyncedAt DateTime?
   wsError    String?
+  /// v7 · H1 (D261): when an agent said «بلّشت» and who (an actor key), when it said «خلصت», and the proof it gave (a plain sentence; never a customer's number or a key)
+  startedAt  DateTime?
+  startedBy  String?
+  doneAt     DateTime?
+  proof      String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
