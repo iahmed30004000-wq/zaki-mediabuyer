@@ -9,12 +9,15 @@ import { actorOwnsAssignee } from "./handoff";
 export interface HubAgentsSettings {
   /** the owner's switch: off by default */
   on: boolean;
+  /** when the owner switched it on (ISO) — what waits for «بلّشت» (H2) is judged from this moment, never from before anybody could say it */
+  since: string | null;
 }
-export const DEFAULT_HUB_AGENTS: HubAgentsSettings = { on: false };
+export const DEFAULT_HUB_AGENTS: HubAgentsSettings = { on: false, since: null };
 
 export function hubAgentsOf(raw: unknown): HubAgentsSettings {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  return { on: o.on === true };
+  const since = typeof o.since === "string" && !Number.isNaN(new Date(o.since).getTime()) ? new Date(o.since).toISOString() : null;
+  return { on: o.on === true, since: o.on === true ? since : null };
 }
 
 /** A task is an agent's when it is assigned to it; a task assigned to nobody is nobody's (the owner's screens see it, a token does not). */
