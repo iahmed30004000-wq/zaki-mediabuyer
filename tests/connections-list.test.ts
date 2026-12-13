@@ -58,7 +58,7 @@ describe("the filter that opens first", () => {
 describe("the groups", () => {
   it("«أساسي» is the six in the owner's order and «اختياري» the rest; the missing ones first in each, the owner's order inside", () => {
     expect(ESSENTIAL).toEqual(["meta", "oms", "workspace", "telegram", "drive", "replies"]);
-    expect(OPTIONAL).toEqual(["firebase", "n8n", "routine", "model_internal", "model_external", "web", "hermes"]);
+    expect(OPTIONAL).toEqual(["firebase", "n8n", "routine", "model_internal", "model_external", "web", "hermes", "mashhad"]);
     const rows = [ok("meta"), ok("oms"), missing("workspace"), ok("telegram"), wrong("drive"), missing("replies"), ok("firebase"), missing("n8n"), ok("routine"), missing("web"), ok("hermes")];
     const g = groupSystems(rows);
     expect(g.essential.map((r) => r.key)).toEqual(["drive", "workspace", "replies", "meta", "oms", "telegram"]); // wrong, then missing, then linked

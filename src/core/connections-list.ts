@@ -10,7 +10,7 @@ import { DEFAULT_API_VERSION, EXPIRED_VERSIONS, SUPPORTED_VERSIONS, effectiveVer
 /** The systems the site cannot do without, in the owner's order. */
 export const ESSENTIAL: readonly string[] = ["meta", "oms", "workspace", "telegram", "drive", "replies"];
 /** The ones that can wait, in the owner's order. A system that is in neither list is shown after these (never dropped). */
-export const OPTIONAL: readonly string[] = ["firebase", "n8n", "routine", "model_internal", "model_external", "web", "hermes"];
+export const OPTIONAL: readonly string[] = ["firebase", "n8n", "routine", "model_internal", "model_external", "web", "hermes", "mashhad"];
 
 export type Filter = "all" | "missing" | "linked";
 export const FILTERS: readonly { value: Filter; label: string }[] = [
