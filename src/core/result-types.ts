@@ -7,13 +7,16 @@
  * it cannot be a reserved word (the owner's own words and the names of the places) nor the name of a hidden or merged row · it is plain text, capped, never markup, never a link · there is a cap on how many
  * rows can exist, and past it a name is refused with a sentence. A row that arrives from an agent's own task starts «new», visible to the owner only. Pure: no database, no clock.
  */
-import { can, type Capability, type RoleKey } from "./roles";
+import { CAPABILITIES, can, type Capability, type RoleKey } from "./roles";
 
 // ───────────────────────────── the numbers (written in the pull request) ─────────────────────────────
 
 /** how many types / sources can exist (the seed's eight and a handful the owner makes included) */
 export const MAX_TYPES = 40;
 export const MAX_SOURCES = 60;
+/** rows an agent made that the owner has not accepted yet: past this a new agent name is refused, so one agent cannot fill every place with junk */
+export const MAX_NEW_TYPES = 8;
+export const MAX_NEW_SOURCES = 15;
 /** a name: at most this many characters, as the owner reads it */
 export const NAME_MAX = 40;
 /** a task may name this many types, and declare this many sources */
@@ -47,9 +50,10 @@ const LOOKALIKE: Record<string, string> = {
   а: "a", е: "e", о: "o", р: "p", с: "c", у: "y", х: "x", і: "i", ј: "j", ѕ: "s", ԁ: "d", ԛ: "q", ԝ: "w", һ: "h", к: "k", м: "m", т: "t", в: "b", н: "h",
   α: "a", ο: "o", ρ: "p", ν: "v", ι: "i", κ: "k", τ: "t", υ: "u", χ: "x", ε: "e",
 };
-const INVISIBLE = /[­͏؜ᅟᅠ឴឵᠎​-‏‪-‮⁠-⁯ㅤ︀-️﻿]/g;
-const MARKS = /[ً-ٰٟـ]/g;
-const ARABIC_DIGITS = /[٠-٩۰-۹]/g;
+/** invisible characters of every kind: ignored when drawn, the format and control ones, the braille blank, the tag characters, the variation selectors */
+const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\u2800\u00AD\u034F\u061C\u115F\u1160\u3164]/gu;
+const MARKS = /[\u064B-\u065F\u0670\u0640]/g;
+const ARABIC_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
 
 /** the name as it is shown: one space between words, no invisible characters, the letters as typed */
 export function displayName(raw: string): string {
@@ -59,10 +63,16 @@ export function displayName(raw: string): string {
 /** the name as it is compared: no spaces, no marks of the voice, one spelling of the letters people mix, look-alikes taken to the Latin one, lower case */
 export function normalizeName(raw: string): string {
   return displayName(raw)
+    .normalize("NFKD") // an accent on a Latin letter is its own mark, then taken off
     .replace(MARKS, "")
+    .replace(/\p{M}/gu, "") // accents on Latin letters
     .replace(/[أإآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
+    .replace(/[ىیی]/g, "ي") // alef maqsura, Persian and Urdu ye
+    .replace(/ک/g, "ك") // Persian kaf
+    .replace(/[ةہھۀ]/g, "ه")
+    .replace(/ڤ/g, "ف")
+    .replace(/ں/g, "ن")
+    .replace(/ے/g, "ي")
     .replace(/[ؤ]/g, "و")
     .replace(/[ئ]/g, "ي")
     .replace(ARABIC_DIGITS, (d) => String(d.charCodeAt(0) & 0xf))
@@ -76,14 +86,18 @@ export const isReservedName = (raw: string): boolean => RESERVED_NORM.has(normal
 
 // ───────────────────────────── the fence ─────────────────────────────
 
+export type Origin = "seed" | "person" | "agent";
+
 export interface NameRow {
   key: string;
+  /** accepted · new — only for the cap on rows an agent made (the owner has not looked at them yet) */
+  status?: string;
   nameNorm: string;
   hidden: boolean;
   mergedInto: string | null;
 }
 
-export type Fenced = { ok: true; name: string; norm: string; /** a row of that name already exists and is in use: the card goes under it */ existing: NameRow | null } | { ok: false; reason: "empty" | "long" | "markup" | "link" | "reserved" | "retired" | "cap"; sentence: string };
+export type Fenced = { ok: true; name: string; norm: string; /** a row of that name already exists and is in use: the card goes under it */ existing: NameRow | null } | { ok: false; reason: "empty" | "long" | "markup" | "link" | "reserved" | "retired" | "cap" | "too_many_new"; sentence: string };
 
 const WHAT = { type: "نوع نتيجة", source: "مصدر" } as const;
 
@@ -91,14 +105,14 @@ const WHAT = { type: "نوع نتيجة", source: "مصدر" } as const;
  * May a name that nobody has met become a row? `rows` are the rows that exist now (hidden and merged included), `cap` how many may exist.
  * A name that already exists and is in use is not new: it comes back as `existing` and nothing is created. A name of a hidden or merged row is refused: the owner retired it, an agent does not bring it back.
  */
-export function fenceName(raw: string, rows: readonly NameRow[], kind: "type" | "source"): Fenced {
+export function fenceName(raw: string, rows: readonly NameRow[], kind: "type" | "source", origin: Origin = "person"): Fenced {
   const what = WHAT[kind];
   const cap = kind === "type" ? MAX_TYPES : MAX_SOURCES;
   const name = displayName(raw);
   if (!name) return { ok: false, reason: "empty", sentence: `اسم ${what} فاضي` };
   if (name.length > NAME_MAX) return { ok: false, reason: "long", sentence: `اسم ${what} أطول من ${NAME_MAX} حرف` };
   if (/[<>`{}\\]/.test(name)) return { ok: false, reason: "markup", sentence: `اسم ${what} نص عادي بلا رموز` };
-  if (/https?:|www\.|:\/\/|\.[a-z]{2,}(\/|$)/i.test(name)) return { ok: false, reason: "link", sentence: `اسم ${what} ما بيكون رابط` };
+  if (/https?:|www\.|:\/\/|[\w-]\.[a-z]{2,}\b/i.test(name)) return { ok: false, reason: "link", sentence: `اسم ${what} ما بيكون رابط` };
   const norm = normalizeName(name);
   if (!norm) return { ok: false, reason: "empty", sentence: `اسم ${what} فاضي` };
   if (RESERVED_NORM.has(norm)) return { ok: false, reason: "reserved", sentence: `«${name}» كلمة محجوزة بالموقع، اختار اسم تاني لل${what}` };
@@ -107,11 +121,12 @@ export function fenceName(raw: string, rows: readonly NameRow[], kind: "type" | 
     if (hit.hidden || hit.mergedInto) return { ok: false, reason: "retired", sentence: `«${name}» ${what} المالك وقّفه أو دمجه، ما برجع لحاله` };
     return { ok: true, name, norm, existing: hit };
   }
-  if (rows.length >= cap) return { ok: false, reason: "cap", sentence: `وصلنا الحد الأقصى (${cap}) من ${kind === "type" ? "أنواع النتائج" : "المصادر"}: «${name}» ما انضاف، المالك بيدمج أو بيحذف من الإعدادات` };
+  // the cap counts the rows in use: a hidden or merged row still holds its name (it stays refused) but gives its place back, so the owner frees room by hiding or merging
+  if (rows.filter((r) => !r.hidden && !r.mergedInto).length >= cap) return { ok: false, reason: "cap", sentence: `وصلنا الحد الأقصى (${cap}) من ${kind === "type" ? "أنواع النتائج" : "المصادر"}: «${name}» ما انضاف، المالك بيخفي أو بيدمج من الإعدادات` };
+  const newCap = kind === "type" ? MAX_NEW_TYPES : MAX_NEW_SOURCES;
+  if (origin === "agent" && rows.filter((r) => r.status === "new").length >= newCap) return { ok: false, reason: "too_many_new", sentence: `في ${newCap} ${kind === "type" ? "أنواع" : "مصادر"} جديدة لسا ما قبلها المالك: «${name}» ما انضاف لحد ما يقبلها أو يمسحها` };
   return { ok: true, name, norm, existing: null };
 }
-
-export type Origin = "seed" | "person" | "agent";
 
 /**
  * How a row that appears by itself starts. One that comes from an agent's own task (its key pushed the task or logged the run) starts «new»: the owner sees it, nobody else, with one button («سكّرها»);
@@ -134,9 +149,12 @@ export interface TypeView {
 
 /** a type is read by the owner when it is new; by anyone else only once accepted, and only with the capability its cards need */
 export function typeVisibleTo(role: RoleKey | null, t: Pick<TypeView, "needs" | "status">): boolean {
-  if (role === null) return true; // a job or a door with no cookie: the code of the site
+  // null = the code of the site (a job, the migration, a test). A screen or a door that answers a person passes that person's role, never null: `tests/result-types.test.ts` pins who may pass it
+  if (role === null) return true;
   if (t.status === "new") return role === "OWNER";
-  return !t.needs || can(role, t.needs as Capability);
+  if (!t.needs) return true;
+  // a stored capability that is not one the site knows (a typo, a renamed one) reads as «nobody»: it never opens a type, and never breaks the board
+  return (CAPABILITIES as readonly string[]).includes(t.needs) && can(role, t.needs as Capability);
 }
 
 /** follow a merge to the type that stands: a chain is followed, a loop stops where it began (never an endless walk) */

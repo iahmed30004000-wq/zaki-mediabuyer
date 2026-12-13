@@ -660,6 +660,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     patch = { ...patch, resultTopic: row.key };
   }
   // v7 · 9-A (D269): a task names types and sources that exist, are accepted (a «new» one joins no list until the owner accepts it) and are not hidden or merged
+  if ((patch.resultTypes !== undefined || patch.resultSources !== undefined || patch.requestedBy !== undefined) && actor.type !== "user") throw new RunRefused("نوع النتيجة ومصادرها ومين طلب المهمة بيكتبها شخص مسجّل بس، مش وكيل");
   if (patch.resultTypes !== undefined || patch.resultSources !== undefined) {
     const [types, sources] = await Promise.all([
       patch.resultTypes?.length ? db.resultType.findMany({ where: { key: { in: patch.resultTypes } }, select: { key: true, status: true, hidden: true, mergedInto: true } }) : [],
@@ -844,7 +845,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   if (!done) return null;
   const { before, after } = done;
   if (patch.graph && actor.type === "user") await rememberSlotValues(patch.graph);
-  await audit(actor, "workflow.update", { type: "workflow", id: after.id }, { before: { enabled: before.enabled, schedule: before.schedule, permission: before.permission, version: before.version, graceMin: before.graceMin, maxRunMin: before.maxRunMin, silenceMin: before.silenceMin }, after: { enabled: after.enabled, schedule: after.schedule, permission: after.permission, version: after.version, graceMin: after.graceMin, maxRunMin: after.maxRunMin, silenceMin: after.silenceMin } });
+  await audit(actor, "workflow.update", { type: "workflow", id: after.id }, { before: { enabled: before.enabled, schedule: before.schedule, permission: before.permission, version: before.version, graceMin: before.graceMin, maxRunMin: before.maxRunMin, silenceMin: before.silenceMin, resultTypes: before.resultTypes, resultSources: before.resultSources, requestedBy: before.requestedBy }, after: { enabled: after.enabled, schedule: after.schedule, permission: after.permission, version: after.version, graceMin: after.graceMin, maxRunMin: after.maxRunMin, silenceMin: after.silenceMin, resultTypes: after.resultTypes, resultSources: after.resultSources, requestedBy: after.requestedBy } });
   return (await listWorkflows(now, { key }))[0] ?? null;
 }
 
@@ -897,7 +898,7 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor, opts:
   let executor = "claude_mcp";
   let copiedAssignee: string | null = null;
   /** D221: a copy carries the sheet of its source (rules, result topic, minutes, description), so a copy of a complete task is complete */
-  let copiedSheet: { description: string | null; rules: string | null; resultTopic: string | null; expectedMin: number | null } = { description: null, rules: null, resultTopic: null, expectedMin: null };
+  let copiedSheet: { description: string | null; rules: string | null; resultTopic: string | null; expectedMin: number | null; resultTypes: string[]; resultSources: string[]; requestedBy: string } = { description: null, rules: null, resultTopic: null, expectedMin: null, resultTypes: [], resultSources: [], requestedBy: "schedule" };
   let permission = "green";
   let note: string;
   if (input.graph) {
@@ -914,7 +915,7 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor, opts:
     graph = GraphSchema.parse(src.graph);
     executor = src.executor;
     copiedAssignee = src.assigneeKey;
-    copiedSheet = { description: src.description, rules: src.rules, resultTopic: src.resultTopic, expectedMin: src.expectedMin };
+    copiedSheet = { description: src.description, rules: src.rules, resultTopic: src.resultTopic, expectedMin: src.expectedMin, resultTypes: src.resultTypes ?? [], resultSources: src.resultSources ?? [], requestedBy: src.requestedBy ?? "schedule" };
     permission = src.permission;
     note = `نسخة من «${src.name}»`;
   } else {
@@ -942,7 +943,7 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor, opts:
   const startWindow = await startingColumns({ assigneeKey });
   // the site gives the number: the next free one, taken under the numbering lock so two jobs made together never share it
   const row = await withNumberLock(async (tx) =>
-    tx.workflow.create({ data: { ...startWindow, key, name: input.name, description: input.description ?? copiedSheet.description, rules: copiedSheet.rules, resultTopic: copiedSheet.resultTopic, expectedMin: copiedSheet.expectedMin, executor, assigneeKey, dataSource: "mcp", permission, graph: json(graph), number: await nextJobNumber(tx), ...(input.enabled === undefined ? {} : { enabled: input.enabled }) } }),
+    tx.workflow.create({ data: { ...startWindow, key, name: input.name, description: input.description ?? copiedSheet.description, rules: copiedSheet.rules, resultTopic: copiedSheet.resultTopic, expectedMin: copiedSheet.expectedMin, resultTypes: copiedSheet.resultTypes, resultSources: copiedSheet.resultSources, requestedBy: copiedSheet.requestedBy, executor, assigneeKey, dataSource: "mcp", permission, graph: json(graph), number: await nextJobNumber(tx), ...(input.enabled === undefined ? {} : { enabled: input.enabled }) } }),
   );
   await db.workflowVersion.create({ data: { workflowId: row.id, version: 1, graph: json(graph), note, createdBy: actor.id ?? actor.type } });
   await audit(actor, "workflow.create", { type: "workflow", id: row.id }, { after: { key, name: input.name, from: input.copy_of ?? input.template ?? "blank" } });
