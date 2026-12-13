@@ -85,6 +85,31 @@ describe("pure: the plan", () => {
     expect(types(watchPlan(snap([job()], [claimed("o", { status: "open" })]), Z(10, 30)))).toContain("miss");
     expect(types(watchPlan(snap([job()], [claimed("o", { assignee: "muse" })]), Z(10, 30)))).toContain("miss");
   });
+  it("a task the doer wakes himself takes nothing from the queue: his late slot stays «فاتت»", () => {
+    expect(types(watchPlan(snap([job({ wake: "self" })], [claimed()]), Z(10, 30)))).toContain("miss");
+  });
+  it("a task with no doer of its own (or the site's) goes to Claude's queue: Claude full = it waits", () => {
+    expect(types(watchPlan(snap([job({ assigneeKey: null, agentWait: undefined })], [claimed()]), Z(10, 30)))).toContain("wait_slot");
+    expect(types(watchPlan(snap([job({ assigneeKey: "site", agentWait: undefined })], [claimed()]), Z(10, 30)))).toContain("wait_slot");
+  });
+  it("he takes two at once: full only with two held", () => {
+    const two = [claimed("o1"), claimed("o2")];
+    expect(types(watchPlan(snap([job({ doerConcurrency: 2 })], two), Z(10, 30)))).toContain("wait_slot");
+    expect(types(watchPlan(snap([job({ doerConcurrency: 2 })], [claimed("o1")]), Z(10, 30)))).not.toContain("wait_slot");
+  });
+  it("a claimed request whose lease ran out, or whose run ended, holds nobody", () => {
+    expect(types(watchPlan(snap([job()], [claimed("o", { leaseUntil: Z(10, 0) })]), Z(10, 30)))).toContain("miss");
+    const ended: WatchRun = { id: "r9", jobKey: "other", ref: "ref-other", status: "ok", trigger: "manual", scheduledFor: null, startedAt: Z(9, 0), heartbeatAt: null, updatedAt: Z(10, 0) };
+    expect(types(watchPlan({ ...snap([job()], [claimed()]), runs: [ended] }, Z(10, 30)))).toContain("miss");
+  });
+  it("a request asked for by hand (no slot) keeps D130: not this wait", () => {
+    const r: WatchRun = { id: "r1", jobKey: "hourly", ref: "manual-x", status: "queued", trigger: "manual", scheduledFor: null, startedAt: Z(10, 0), heartbeatAt: null, updatedAt: Z(10, 0), summary: "بالدور — المنفّذ مشغول" };
+    const mine: WatchHandoff = { id: "mine", workflowKey: "hourly", runRef: "manual-x", status: "open", expiresAt: Z(16, 0), leaseUntil: null, kind: "manual_run", assignee: "claude" };
+    const plan = watchPlan({ ...snap([job({ schedule: null, kind: "manual" })], [claimed(), mine]), runs: [r] }, Z(10, 30));
+    expect(plan.some((a) => a.type === "hold_handoff")).toBe(false);
+    // and D130's own line, read as a wait here only while the doer is full for a slot — with no slot it is released to «بانتظار»
+    expect(plan.some((a) => a.type === "release_hold")).toBe(true);
+  });
   it("the request that waits for its turn is held to the next slot instead of running out, and is released when he has room", () => {
     const r: WatchRun = { id: "r1", jobKey: "hourly", ref: "slot-x", status: "queued", trigger: "schedule", scheduledFor: Z(10, 0), startedAt: Z(10, 0), heartbeatAt: null, updatedAt: Z(10, 0), summary: "بالدور" };
     const mine: WatchHandoff = { id: "mine", workflowKey: "hourly", runRef: "slot-x", status: "open", expiresAt: Z(10, 33), leaseUntil: null, kind: "manual_run", assignee: "claude" };
@@ -116,7 +141,6 @@ describe("the clock: a busy doer's slot waits its turn", () => {
   it("he was heard a minute ago but is full: ONE request for the latest slot saying «بالدور», the older ones «انتخطّت», not one «فاتت»", async () => {
     const out = await runWatchdog(Z(10, 30));
     expect(out.errors).toEqual([]);
-    const all = rows("workflowRun").filter((r) => r.jobKey ? r.jobKey === "hourly" : true);
     expect(rows("workflowRun").filter((r) => r.status === "missed")).toHaveLength(0);
     const queued = rows("workflowRun").filter((r) => r.status === "queued");
     expect(queued).toHaveLength(1);
@@ -124,7 +148,6 @@ describe("the clock: a busy doer's slot waits its turn", () => {
     expect(rows("handoff").filter((x) => x.status === "open" && x.workflowKey === "hourly")).toHaveLength(1);
     expect(rows("workflowRun").filter((r) => r.status === "skipped").every((r) => String(r.summary).startsWith("انتخطّت"))).toBe(true);
     expect(rows("notification").filter((n) => n.kind === "agent.silent")).toHaveLength(0);
-    void all;
   });
   it("he has room again: the request stops saying «بالدور»", async () => {
     await runWatchdog(Z(10, 30));
@@ -144,7 +167,7 @@ describe("pure: a slot on top of another", () => {
     expect(overlapsOf(T({ key: "a" }), [T({ key: "b", schedule: "30 9 * * *" })], now)).toEqual([]);
   });
   it("a slot that starts inside the other's length is on top (either way round)", () => {
-    expect(overlapsOf(T({ key: "a" }), [T({ key: "b", schedule: "30 9 * * *" })].map((x) => ({ ...x })), now)).toEqual([]);
+    expect(overlapsOf(T({ key: "a" }), [T({ key: "b", schedule: "30 9 * * *" })], now)).toEqual([]);
     expect(overlapsOf(T({ key: "a", lengthMin: 45 }), [T({ key: "b", schedule: "30 9 * * *" })], now).map((x) => x.key)).toEqual(["b"]);
     expect(overlapsOf(T({ key: "a" }), [T({ key: "b", schedule: "30 8 * * *", lengthMin: 45 })], now).map((x) => x.key)).toEqual(["b"]);
     expect(overlapsOf(T({ key: "a" }), [T({ key: "b", schedule: "30 8 * * *", lengthMin: 20 })], now)).toEqual([]);
@@ -157,6 +180,16 @@ describe("pure: a slot on top of another", () => {
     expect(overlapsOf(T({ key: "a", schedule: null }), [T({ key: "b" })], now)).toEqual([]);
     expect(slotsAhead({ schedule: "not a cron", runsAt: null }, now)).toEqual([]);
     expect(OVERLAP_DAYS).toBeGreaterThan(0);
+  });
+  it("a task that must start on time is told the truth; a doer who takes two at once has room for one more", () => {
+    expect(overlapMessage([T({ key: "b", name: "ب" })], { flexible: false })).toContain("للبديل");
+    expect(overlapMessage([T({ key: "b", name: "ب" })])).toContain("بالدور");
+  });
+  it("the end of one is not on top of the start of the next; a frequent task is looked at across the horizon, on its days", () => {
+    expect(overlapsOf(T({ key: "a", lengthMin: 30 }), [T({ key: "b", schedule: "30 9 * * *" })], now)).toEqual([]);
+    expect(overlapsOf(T({ key: "a", lengthMin: 31 }), [T({ key: "b", schedule: "30 9 * * *" })], now).map((x) => x.key)).toEqual(["b"]);
+    expect(overlapsOf(T({ key: "a", schedule: "*/10 * * * *" }), [T({ key: "b", schedule: "0 9 * * *" })], now).map((x) => x.key)).toEqual(["b"]);
+    expect(overlapsOf(T({ key: "a", schedule: "*/10 * * * *", days: [] }), [T({ key: "b", schedule: "0 9 * * *" })], now)).toEqual([]);
   });
   it("the sentence names them and does not call it a refusal", () => {
     const m = overlapMessage([T({ key: "b", name: "تقرير الصبح" })]);
@@ -198,6 +231,18 @@ describe("the save: the owner is told before it lands on another slot of the sam
   it("its own measured length counts: a 90-minute task at 08:00 is on top of one at 09:00", async () => {
     await h.db.workflow.update({ where: { key: "a" }, data: { expectedMin: 90 } });
     await expect(save("a", { schedule: "0 8 * * *" })).rejects.toBeInstanceOf(SlotOverlap);
+  });
+  it("a doer who takes two at once is not warned for one on top; a task that must start on time is told it will not wait", async () => {
+    await h.db.actor.create({ data: { key: "claude", name: "Claude", kind: "agent", concurrency: 2 } });
+    await save("a", { schedule: "0 9 * * *" });
+    expect(sched("a")).toBe("0 9 * * *");
+    await h.db.actor.update({ where: { key: "claude" }, data: { concurrency: 1 } });
+    await h.db.workflow.update({ where: { key: "a" }, data: { schedule: "0 8 * * *" } });
+    await expect(save("a", { schedule: "0 9 * * *", flexible: false })).rejects.toThrow(/للبديل/);
+  });
+  it("switching a paused task back on is checked too", async () => {
+    await h.db.workflow.update({ where: { key: "a" }, data: { enabled: false, schedule: "0 9 * * *" } });
+    await expect(save("a", { enabled: true })).rejects.toBeInstanceOf(SlotOverlap);
   });
   it("the system and the agents are never held by it (only the owner's save is told)", async () => {
     await save("a", { schedule: "0 9 * * *" }, { type: "system", id: "x" });

@@ -29,6 +29,7 @@
  * that (a zombie from before the watchdog, or from a long outage) is not «lost» or «stuck» now — nothing is told about the past.
  */
 import { isRunKind } from "./executors";
+import { queueAssignee } from "./handoff";
 import { AWAKE_WITHIN_MIN, waitWhy, waitingSummary, type AsleepHours, type WaitWhy } from "./presence";
 import { jobSlots, nextSlotAfter, slotOfRun, type SlotJob } from "./slot-for";
 
@@ -186,9 +187,17 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
   // v7 · 3-A: was this job's doer awake for this moment? `null` = he was (or the task has no doer to wait for): «فاتت» keeps its one meaning
   // v7 · 4-B: whole runs each doer holds now (from the requests already read: no query) — a task that bends and whose doer is FULL waits its turn («بالدور»)
   const holding = new Map<string, number>();
-  for (const h of s.handoffs) if (h.status === "claimed" && h.assignee && isRunKind(h.kind ?? "manual_run")) holding.set(h.assignee, (holding.get(h.assignee) ?? 0) + 1);
-  const busyOf = (job: WatchJob): boolean => job.flexible !== false && !!job.assigneeKey && job.assigneeKey !== "site" && (holding.get(job.assigneeKey) ?? 0) >= Math.max(1, job.doerConcurrency ?? 1);
-  const whyOf = (job: WatchJob, slot: Date): WaitWhy | null => waitWhy({ slot, now, agent: !!job.agentWait, lastSeenAt: job.agentWait?.lastSeenAt ?? null, hours: job.agentWait?.hours ?? null, cut: job.routineCut === true, laptop: job.needsLaptop === true, busy: busyOf(job) });
+  // (a request whose run has ended, or whose lease has run out, is not held by anybody: this pass closes or reopens it)
+  for (const h of s.handoffs) {
+    if (h.status !== "claimed" || !h.assignee || !isRunKind(h.kind ?? "manual_run") || (h.leaseUntil && h.leaseUntil.getTime() <= t)) continue;
+    const held = h.runRef ? runAt.get(`${h.workflowKey}\u0000${h.runRef}`) : undefined;
+    if (held && isEnded(held.status)) continue;
+    holding.set(h.assignee, (holding.get(h.assignee) ?? 0) + 1);
+  }
+  // the doer a request of this task goes to (the site's own tasks and tasks with no doer go to Claude's queue); a task the doer wakes himself needs no turn
+  const busyOf = (job: WatchJob): boolean => job.flexible !== false && job.wake !== "self" && (holding.get(queueAssignee(job.assigneeKey)) ?? 0) >= Math.max(1, job.doerConcurrency ?? 1);
+  // `scheduled` false: a request asked for by hand has no slot — it keeps D130 (waits for a busy doer until the end of its day), not this wait
+  const whyOf = (job: WatchJob, slot: Date, scheduled = true): WaitWhy | null => waitWhy({ slot, now, agent: !!job.agentWait, lastSeenAt: job.agentWait?.lastSeenAt ?? null, hours: job.agentWait?.hours ?? null, cut: job.routineCut === true, laptop: job.needsLaptop === true, busy: scheduled && busyOf(job) });
   // the agents with something waiting for them while they are silent: ONE notice each, whatever the number of slots
   const silentJobs = new Map<string, Set<string>>();
   const sawSilent = (job: WatchJob, why: WaitWhy) => {
@@ -291,7 +300,7 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
       const since = (asksForLog(job) ? run.startedAt : (run.scheduledFor ?? run.startedAt)).getTime();
       const minutes = Math.floor((t - since) / MIN);
       // a scheduled request that is about to end is «missed» in this very pass, not «stuck»; and a request for a doer who was not awake for it is not stuck: it waits, and the agent is told about once (below)
-      if (t - since > job.graceMin * MIN && !expiring.has(`${run.jobKey}\u0000${run.ref}`) && !whyOf(job, run.scheduledFor ?? run.startedAt)) out.push({ type: "stuck", runId: run.id, minutes });
+      if (t - since > job.graceMin * MIN && !expiring.has(`${run.jobKey}\u0000${run.ref}`) && !whyOf(job, run.scheduledFor ?? run.startedAt, !!run.scheduledFor)) out.push({ type: "stuck", runId: run.id, minutes });
     }
   }
 
@@ -319,7 +328,7 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
   const releasing = new Set<string>();
   for (const r of s.runs.filter((x) => x.status === "queued" && waitingSummary(x.summary)).sort((a, b) => a.id.localeCompare(b.id))) {
     const job = byKey.get(r.jobKey);
-    if (job && !whyOf(job, r.scheduledFor ?? r.startedAt)) {
+    if (job && !whyOf(job, r.scheduledFor ?? r.startedAt, !!r.scheduledFor)) {
       releasing.add(r.id);
       out.push({ type: "release_hold", runId: r.id });
     }
@@ -337,13 +346,13 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     // v7 · 3-A: a run that waits on the owner's decision has two clocks, and both stop: its request neither runs out nor reopens (step 1-B ends it, the owner's answer or its own end)
     if (run?.waitsOnOwner) continue;
     // a held request with no end whose doer is back gets its usual end (whatever its run says now: the line may have been overwritten)
-    if (h.status === "open" && !h.expiresAt && run && run.status === "queued" && job0(h) && !whyOf(job0(h)!, run.scheduledFor ?? run.startedAt) && !releasing.has(run.id)) {
+    if (h.status === "open" && !h.expiresAt && run && run.status === "queued" && job0(h) && !whyOf(job0(h)!, run.scheduledFor ?? run.startedAt, !!run.scheduledFor) && !releasing.has(run.id)) {
       releasing.add(run.id);
       out.push({ type: "release_hold", runId: run.id });
     }
     // a request for a doer who was not awake for it never «runs out» while it waits: about to, it is held — to the task's next slot, else until the doer is back
     const job = byKey.get(h.workflowKey);
-    const why = job && run && run.status === "queued" && h.status === "open" && !closing.has(run.id) ? whyOf(job, run.scheduledFor ?? run.startedAt) : null;
+    const why = job && run && run.status === "queued" && h.status === "open" && !closing.has(run.id) ? whyOf(job, run.scheduledFor ?? run.startedAt, !!run.scheduledFor) : null;
     if (job && why && h.expiresAt && !job.fallbackOnExpiry) {
       sawSilent(job, why);
       if (h.expiresAt.getTime() <= t + HOLD_AHEAD_MIN * MIN) {

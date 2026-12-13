@@ -168,6 +168,7 @@ export function ChangeTimeSheet({ jobKey, open, onClose, current = null, onceAt 
       if (!r.ok) return toast(r.error ?? "صار خطأ", "error");
       if (r.data?.demo) return toast("بالوضع التجريبي ما تغيّر شي", "info");
       toast("اتغيّر الوقت", "success");
+      setWarn(null);
       onClose();
       router.refresh();
     } finally {
@@ -175,7 +176,7 @@ export function ChangeTimeSheet({ jobKey, open, onClose, current = null, onceAt 
     }
   };
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+    <Sheet open={open} onOpenChange={(o) => { if (!o) { setWarn(null); onClose(); } }}>
       <SheetContent>
         <SheetHeader>
           <SheetTitle>غيّر الوقت</SheetTitle>
@@ -195,7 +196,7 @@ export function ChangeTimeSheet({ jobKey, open, onClose, current = null, onceAt 
               { value: "manual", label: "بكبسة مني" },
             ]}
           />
-          {mode === "manual" ? <p className="text-base text-fg-muted">ما بتشتغل لحالها: بتشتغل لما تضغط «شغّلها هلق».</p> : mode === "event" ? <EventFields value={ev} onChange={setEv} /> : <WhenFields when={when} onChange={(w) => { setWarn(null); setWhen(w); }} today={today} />}
+          {mode === "manual" ? <p className="text-base text-fg-muted">ما بتشتغل لحالها: بتشتغل لما تضغط «شغّلها هلق».</p> : mode === "event" ? <EventFields value={ev} onChange={(e) => { setWarn(null); setEv(e); }} /> : <WhenFields when={when} onChange={(w) => { setWarn(null); setWhen(w); }} today={today} />}
           {warn ? <p className="text-base font-semibold text-fg">{warn}</p> : null}
         </SheetBody>
         <SheetFooter className="justify-stretch">

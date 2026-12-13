@@ -140,7 +140,7 @@ export class UnknownJob extends Error {
 export class RunRefused extends Error {}
 
 /** v7 · step 4-B: the saved time lands on another task's of the same doer — told BEFORE the save, the owner saves again with `overlapOk` (nothing is refused for good). */
-export class SlotOverlap extends RunRefused {
+export class SlotOverlap extends Error {
   constructor(message: string, readonly names: string[]) {
     super(message);
   }
@@ -691,13 +691,14 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
         if (!v.ok) throw new RunRefused(v.message);
       }
       // v7 · step 4-B: the owner saves a time that lands on another task of the SAME doer: told first (nothing is refused for good)
-      if (opts.warnOverlap && actor.type === "user" && !patch.overlapOk && nextAssignee && nextAssignee !== "site" && (patch.schedule !== undefined || patch.runsAt !== undefined || patch.kind !== undefined) && (patch.enabled ?? before.enabled)) {
+      if (opts.warnOverlap && actor.type === "user" && !patch.overlapOk && nextAssignee && nextAssignee !== "site" && (patch.schedule !== undefined || patch.runsAt !== undefined || patch.kind !== undefined || patch.enabled === true) && (patch.enabled ?? before.enabled)) {
         const schedule = patch.schedule !== undefined ? patch.schedule : before.schedule;
         const runsAt = patch.runsAt !== undefined ? patch.runsAt : before.runsAt?.toISOString() ?? null;
         if (schedule || runsAt) {
           const rows = await tx.workflow.findMany({
             where: { assigneeKey: nextAssignee, enabled: true, archivedAt: null, finishedAt: null, mergedInto: null, NOT: { key } },
             select: { key: true, name: true, schedule: true, runsAt: true, week: true, expectedMin: true, measuredMin: true, measuredRuns: true },
+            orderBy: { key: "asc" },
             take: 200,
           });
           const hits = overlapsOf(
@@ -705,7 +706,10 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
             rows.map((r) => ({ key: r.key, name: r.name, schedule: r.schedule, runsAt: r.runsAt?.toISOString() ?? null, days: runDays(r.week), lengthMin: expectedOf(r)?.min ?? null })),
             now,
           );
-          if (hits.length) throw new SlotOverlap(overlapMessage(hits), hits.map((h) => h.name));
+          // a doer who takes several at once has room for as many as he takes: only the ones past that wait
+          const room = (await tx.actor.findUnique({ where: { key: nextAssignee }, select: { concurrency: true } }))?.concurrency ?? executorOf(nextAssignee)?.concurrency ?? 1;
+          const flexible = patch.flexible ?? before.flexible;
+          if (hits.length >= Math.max(1, room)) throw new SlotOverlap(overlapMessage(hits, { flexible }), hits.map((h) => h.name));
         }
       }
       const prev = GraphSchema.safeParse(before.graph);

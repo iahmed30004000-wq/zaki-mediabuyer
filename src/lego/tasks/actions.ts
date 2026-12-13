@@ -46,8 +46,10 @@ interface Wf {
 }
 
 /** One PATCH of `/api/workflow/:key` (a name, a start, the archive, a new drawing with `baseVersion`): what to tell the owner, and the key when the answer carries one. */
-export async function patchJob(jobKey: string, body: Record<string, unknown>, done: string): Promise<Outcome & { status?: number }> {
-  const r = await callJson<Wf>(`/api/workflow/${encodeURIComponent(jobKey)}`, { method: "PATCH", body });
+export async function patchJob(jobKey: string, body: Record<string, unknown>, done: string): Promise<Outcome & { status?: number; /** the time lands on another task of the same doer: nothing was saved, the same save again (`overlapOk`) goes through */ overlap?: boolean }> {
+  const r = await callJson<Wf & { overlap?: string[] }>(`/api/workflow/${encodeURIComponent(jobKey)}`, { method: "PATCH", body });
+  // v7 · 4-B: told before the save, not a clash with somebody else's edit
+  if (!r.ok && r.status === 409 && r.data?.overlap) return { ok: false, message: r.error ?? "هالموعد فوق موعد تاني", refresh: false, status: 409, overlap: true };
   if (!r.ok) return { ok: false, message: r.status === 409 ? "حدا عدّلها قبلك — حدّث الصفحة" : (r.error ?? "صار خطأ"), refresh: false, status: r.status };
   if (r.data?.demo) return { ...DEMO, ok: false };
   return { ok: true, message: done, refresh: true };
