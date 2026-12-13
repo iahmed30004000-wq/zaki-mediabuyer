@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     await requireCapability("owner_only");
-    const tokens = await db.apiToken.findMany({ where: { scopes: { hasSome: [...HUB_SCOPES] } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, scopes: true, prefix: true, lastUsedAt: true, revokedAt: true, createdAt: true } });
+    const tokens = await db.apiToken.findMany({ where: { scopes: { hasSome: [...HUB_SCOPES] } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, scopes: true, prefix: true, lastUsedAt: true, revokedAt: true, expiresAt: true, createdAt: true } });
     const o = appOrigin();
     return NextResponse.json({ ...hubReadOf(await getSetting("hub.read")), tokens, urls: { videos: `${o}/api/v1/hub/videos`, results: `${o}/api/v1/hub/test-results` } });
   } catch (e) {

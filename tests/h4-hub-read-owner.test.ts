@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hashToken } from "@/server/api-token";
 
@@ -57,5 +58,24 @@ describe("owner doors of the hub", () => {
     const { GET } = await import("@/app/api/studio/tokens/route");
     await GET();
     expect(JSON.stringify(h.studioWhere)).toContain("hub:read:videos");
+  });
+});
+
+describe("expiry and the agent link", () => {
+  it("an owner-chosen number of days becomes expiresAt; empty = never", async () => {
+    const { POST } = await import("@/app/api/hub-read/tokens/route");
+    h.created = null;
+    await POST(post({ name: "x", doors: ["hub:read:videos"], days: 30 }));
+    const at = (h.created as unknown as { expiresAt: Date }).expiresAt.getTime() - Date.now();
+    expect(at).toBeGreaterThan(29.9 * 86_400_000);
+    expect(at).toBeLessThan(30.1 * 86_400_000);
+    await POST(post({ name: "x", doors: ["hub:read:videos"] }));
+    expect((h.created as unknown as { expiresAt: Date | null }).expiresAt).toBeNull();
+    expect((await POST(post({ name: "x", doors: ["hub:read:videos"], days: 0 }))).status).toBe(400);
+    expect((await POST(post({ name: "x", doors: ["hub:read:videos"], days: 9999 }))).status).toBe(400);
+  });
+  it("a hub key is not counted as «Claude's old key» when the link of an agent is read", () => {
+    const src = readFileSync("src/server/agent-link.ts", "utf8");
+    expect(src).toMatch(/actorKey: null, NOT: \{ scopes: \{ hasSome: \[\.\.\.HUB_SCOPES\] \} \}/);
   });
 });

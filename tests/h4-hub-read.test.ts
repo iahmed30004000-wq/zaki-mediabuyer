@@ -130,3 +130,33 @@ describe("the doors", () => {
     expect(hashToken("a")).toHaveLength(64);
   });
 });
+
+describe("the door is reachable with a key and no cookie", () => {
+  it("the middleware lets /api/v1/hub/* through without a session (the route checks the key), and still shuts the owner's routes", async () => {
+    const { NextRequest } = await import("next/server");
+    const { middleware } = await import("@/middleware");
+    const { TOKEN_ROUTES } = await import("@/core/auth-guards");
+    const res = await middleware(new NextRequest("https://mediabuyer.example.com/api/v1/hub/videos", { headers: { authorization: "Bearer mbr_x" } }));
+    expect(res.status).toBe(200);
+    expect((await middleware(new NextRequest("https://mediabuyer.example.com/api/v1/hub/test-results"))).status).toBe(200);
+    expect((await middleware(new NextRequest("https://mediabuyer.example.com/api/hub-read"))).status).toBe(401);
+    expect((await middleware(new NextRequest("https://mediabuyer.example.com/api/hub-read/tokens", { method: "POST" }))).status).toBe(401);
+    expect(TOKEN_ROUTES.some((r) => r.test("/api/v1/hub/videos"))).toBe(true);
+    expect(TOKEN_ROUTES.some((r) => r.test("/api/hub-read"))).toBe(false);
+  });
+  it("one limit for both doors: a token with both scopes gets 30 a minute in all", async () => {
+    h.token = tok(["hub:read:videos", "hub:read:results"]);
+    const id = h.token.id;
+    let blocked = 0;
+    for (let i = 0; i < 32; i++) {
+      h.token = { ...tok(["hub:read:videos", "hub:read:results"]), id };
+      const r = await call(i % 2 ? "videos" : "test-results");
+      if (r.status === 429) blocked++;
+    }
+    expect(blocked).toBe(2);
+  });
+  it("an expired key is refused", async () => {
+    h.token = tok(["hub:read:videos"], { expiresAt: new Date(Date.now() - 1000) });
+    expect((await call("videos")).status).toBe(401);
+  });
+});

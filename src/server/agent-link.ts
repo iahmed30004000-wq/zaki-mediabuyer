@@ -5,6 +5,7 @@
  */
 import { agentLink, type AgentFacts, type AgentLink } from "@/core/alert-digest";
 import { EXECUTORS } from "@/core/executors";
+import { HUB_SCOPES } from "@/core/hub-read";
 import { db } from "./db";
 
 /** The assignee keys the site waits on for a `log_run`. */
@@ -24,7 +25,7 @@ export async function loadAgentLinks(keys: readonly string[]): Promise<Map<strin
   const asClaude = want.includes(OLD_TOKEN_AGENT);
   const [actors, tokens, runs] = await Promise.all([
     db.actor.findMany({ where: { key: { in: want }, kind: "agent" } }),
-    db.apiToken.findMany({ where: { revokedAt: null, OR: [{ actorKey: { in: want } }, ...(asClaude ? [{ actorKey: null }] : [])] }, select: { actorKey: true, lastUsedAt: true } }),
+    db.apiToken.findMany({ where: { revokedAt: null, OR: [{ actorKey: { in: want } }, ...(asClaude ? [{ actorKey: null, NOT: { scopes: { hasSome: [...HUB_SCOPES] } } }] : [])] }, select: { actorKey: true, lastUsedAt: true } }),
     // a run the agent wrote itself: not the «missed» the site wrote in its name, not a request still waiting in the queue
     db.workflowRun.groupBy({ by: ["doneBy"], where: { status: { notIn: ["missed", "queued"] }, OR: [{ doneBy: { in: want } }, ...(asClaude ? [{ doneBy: null, source: "mcp" }] : [])] }, _count: { _all: true } }),
   ]);

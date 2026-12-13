@@ -8,7 +8,7 @@ import { db } from "@/server/db";
 
 export const dynamic = "force-dynamic";
 
-const Body = z.object({ name: z.string().trim().min(1).max(60), doors: z.array(z.enum(HUB_SCOPES)).min(1).max(HUB_SCOPES.length) }).strict();
+const Body = z.object({ name: z.string().trim().min(1).max(60), doors: z.array(z.enum(HUB_SCOPES)).min(1).max(HUB_SCOPES.length), days: z.number().int().min(1).max(365).optional() }).strict();
 
 /** POST /api/hub-read/tokens — a token for ONE other system (its own prefix, only the doors the owner ticks). The whole token is in THIS answer only; the database keeps its sha256. Owner only. */
 export async function POST(req: Request) {
@@ -20,8 +20,8 @@ export async function POST(req: Request) {
     if ((await db.apiToken.count({ where: { revokedAt: null, scopes: { hasSome: [...HUB_SCOPES] } } })) >= MAX_LIVE_TOKENS) throw new HttpError(409, `عندك ${MAX_LIVE_TOKENS} توكنات شغّالة — وقّف واحد قبل ما تعمل جديد`);
     const token = newToken(HUB_PREFIX);
     const scopes = [...new Set(parsed.data.doors)];
-    const row = await db.apiToken.create({ data: { name: parsed.data.name, scopes, tokenHash: hashToken(token), prefix: token.slice(0, 10), createdById: caller.id } });
-    await audit({ type: "user", id: caller.id }, "hub.token_create", { type: "api_token", id: row.id }, { after: { name: row.name, scopes: row.scopes } });
+    const row = await db.apiToken.create({ data: { name: parsed.data.name, scopes, tokenHash: hashToken(token), prefix: token.slice(0, 10), createdById: caller.id, expiresAt: parsed.data.days ? new Date(Date.now() + parsed.data.days * 86_400_000) : null } });
+    await audit({ type: "user", id: caller.id }, "hub.token_create", { type: "api_token", id: row.id }, { after: { name: row.name, scopes: row.scopes, days: parsed.data.days ?? null } });
     return NextResponse.json({ id: row.id, token });
   } catch (e) {
     return errorResponse(e);

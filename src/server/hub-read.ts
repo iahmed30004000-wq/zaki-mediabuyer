@@ -2,9 +2,13 @@
  * The hub's doors for other systems (H4, D265): the switch and the bank-of-videos read. Reads only; the row is cut to the contract's field list in
  * `src/core/hub-read.ts` and the page is checked once more before it leaves (`assertSafe`).
  */
-import { hubReadOf, type VideoQuery, type VideoRowIn } from "@/core/hub-read";
+import { RATE_PER_MIN, hubReadOf, type VideoQuery, type VideoRowIn } from "@/core/hub-read";
+import { makeLimiter } from "@/core/rate-limit";
 import { db } from "./db";
 import { getSetting } from "./settings";
+
+/** ONE limiter for every door of the hub: a token that carries both doors still gets RATE_PER_MIN a minute in all (contract §1). */
+export const hubLimit = makeLimiter(RATE_PER_MIN, 60_000);
 
 export const hubReadOn = async (): Promise<boolean> => hubReadOf(await getSetting("hub.read")).on;
 

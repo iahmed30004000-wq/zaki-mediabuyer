@@ -15,6 +15,7 @@ interface Row {
   prefix: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
+  expiresAt: string | null;
 }
 interface State {
   on: boolean;
@@ -33,6 +34,7 @@ export function HubReadPanel() {
   const [s, setS] = useState<State | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [days, setDays] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -57,7 +59,7 @@ export function HubReadPanel() {
     }
   }
   const copy = (text: string, done: string) => navigator.clipboard.writeText(text).then(() => toast(done, "success")).catch(() => undefined);
-  const live = s.tokens.filter((t) => !t.revokedAt);
+  const live = s.tokens.filter((t) => !t.revokedAt && (!t.expiresAt || new Date(t.expiresAt).getTime() > Date.now()));
 
   return (
     <Panel className="space-y-4">
@@ -80,7 +82,7 @@ export function HubReadPanel() {
             <KeyRound className="size-4 text-fg-muted" />
             <span className="text-fg">{t.name}</span>
             <span dir="ltr" className="tabular-nums text-sm text-fg-muted">{t.prefix}…</span>
-            <span className="ms-auto text-sm text-fg-muted">آخر استعمال: {when(t.lastUsedAt)}</span>
+            <span className="ms-auto text-sm text-fg-muted">{t.expiresAt ? `بينتهي: ${when(t.expiresAt)} · ` : ""}آخر استعمال: {when(t.lastUsedAt)}</span>
             <Button size="sm" variant="ghost" confirm="بتوقّف هالمفتاح فوراً والنظام ما بيقدر يقرا بعدها. تكمّل؟" onClick={async () => (await call(`/api/hub-read/tokens/${t.id}`, { method: "DELETE" })) && load()}>
               وقّفه
             </Button>
@@ -105,7 +107,7 @@ export function HubReadPanel() {
           className="flex flex-wrap items-center gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            const d = await call("/api/hub-read/tokens", { method: "POST", body: JSON.stringify({ name, doors: ["hub:read:videos"] }) });
+            const d = await call("/api/hub-read/tokens", { method: "POST", body: JSON.stringify({ name, doors: ["hub:read:videos"], ...(/^\d{1,3}$/.test(days) && Number(days) >= 1 ? { days: Number(days) } : {}) }) });
             if (d?.token) {
               setFresh(d.token);
               setName("");
@@ -114,6 +116,7 @@ export function HubReadPanel() {
           }}
         >
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم النظام (مثلاً المشهد)" className="w-56" aria-label="اسم النظام" />
+          <Input value={days} onChange={(e) => setDays(e.target.value)} placeholder="ينتهي بعد كم يوم (فاضي = ما بينتهي)" inputMode="numeric" className="w-64" aria-label="ينتهي بعد كم يوم" />
           <Button size="sm" type="submit" disabled={busy || !name.trim()}>
             اعمل مفتاح
           </Button>

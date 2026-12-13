@@ -1,12 +1,9 @@
 import { NextResponse } from "next/server";
-import { RATE_PER_MIN } from "@/core/hub-read";
-import { makeLimiter } from "@/core/rate-limit";
 import { ContractError, contractResponse, requireToken } from "@/server/api-token";
-import { hubReadOn } from "@/server/hub-read";
+import { hubLimit, hubReadOn } from "@/server/hub-read";
 
 export const dynamic = "force-dynamic";
 
-const limit = makeLimiter(RATE_PER_MIN, 60_000);
 
 /**
  * GET /api/v1/hub/test-results — the second door of `hub-read.v1` (contract §4): a verdict per (video, country). The scope exists and the token can be made,
@@ -16,7 +13,7 @@ const limit = makeLimiter(RATE_PER_MIN, 60_000);
 export async function GET(req: Request) {
   try {
     const token = await requireToken(req, "hub:read:results");
-    const rl = limit(token.id);
+    const rl = hubLimit(token.id);
     if (!rl.ok) return NextResponse.json({ code: "rate_limited", message: `كتير نداءات — جرّب بعد ${rl.retryAfterS} ثانية` }, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(rl.retryAfterS) } });
     if (!(await hubReadOn())) throw new ContractError(404, "hub_off", "باب القراءة مطفي عند الميديا باير");
     throw new ContractError(501, "not_built", "باب نتائج التيست لسا ما انبنى عند الميديا باير");

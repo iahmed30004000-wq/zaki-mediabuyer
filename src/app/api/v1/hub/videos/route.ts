@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
 import { assertSafe } from "@/core/command-snapshot";
-import { RATE_PER_MIN, parseVideoQuery, videoPage } from "@/core/hub-read";
-import { makeLimiter } from "@/core/rate-limit";
+import { parseVideoQuery, videoPage } from "@/core/hub-read";
 import { ContractError, contractResponse, requireToken } from "@/server/api-token";
-import { hubReadOn, loadVideoRows } from "@/server/hub-read";
+import { hubLimit, hubReadOn, loadVideoRows } from "@/server/hub-read";
 
 export const dynamic = "force-dynamic";
 
-const limit = makeLimiter(RATE_PER_MIN, 60_000);
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /**
@@ -17,7 +15,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 export async function GET(req: Request) {
   try {
     const token = await requireToken(req, "hub:read:videos");
-    const rl = limit(token.id);
+    const rl = hubLimit(token.id);
     if (!rl.ok) return NextResponse.json({ code: "rate_limited", message: `كتير نداءات — جرّب بعد ${rl.retryAfterS} ثانية` }, { status: 429, headers: { ...NO_STORE, "Retry-After": String(rl.retryAfterS) } });
     if (!(await hubReadOn())) throw new ContractError(404, "hub_off", "باب القراءة مطفي عند الميديا باير");
     const q = parseVideoQuery(new URL(req.url).searchParams);
