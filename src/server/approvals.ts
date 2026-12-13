@@ -69,6 +69,8 @@ export interface ApprovalView {
   status: string;
   source: string;
   workflowKey: string | null;
+  /** v7 · H1 (D261): the actor key of the agent whose token asked (null for older rows and the site's own) */
+  requestedBy?: string | null;
   runRef: string | null;
   nodeId: string | null;
   /** the agent carried the decision out (ack_approval) */
@@ -97,6 +99,7 @@ export function approvalView(a: Approval): ApprovalView {
     status: a.status,
     source: a.source,
     workflowKey: a.workflowKey,
+    requestedBy: a.requestedBy,
     runRef: a.runRef,
     nodeId: a.nodeId,
     actedAt: a.actedAt?.toISOString() ?? null,
@@ -174,7 +177,7 @@ async function tieToRun(row: Approval, input: ApprovalInputT, actor: Actor, now:
 }
 
 /** Creates (or finds, by `ref`) a request for the owner's decision. Throws Refused when the text carries private data. */
-export async function requestApproval(input: ApprovalInputT, actor: Actor, now = new Date()): Promise<{ approval: ApprovalView; created: boolean; delivery: DeliveryWord | "already" }> {
+export async function requestApproval(input: ApprovalInputT, actor: Actor, now = new Date(), opts: { requestedBy?: string | null } = {}): Promise<{ approval: ApprovalView; created: boolean; delivery: DeliveryWord | "already" }> {
   if (input.ref) {
     const found = await db.approval.findUnique({ where: { ref: input.ref } });
     if (found) return { approval: approvalView(found), created: false, delivery: "already" };
@@ -197,6 +200,7 @@ export async function requestApproval(input: ApprovalInputT, actor: Actor, now =
       kind: input.kind ?? null,
       source: actor.type === "agent" ? "mcp" : "user",
       workflowKey: input.workflow ?? null,
+      requestedBy: opts.requestedBy ?? null,
       runRef: input.run_ref ?? null,
       nodeId: input.node_id ?? null,
       expiresAt: input.expires_in_min ? new Date(now.getTime() + input.expires_in_min * 60_000) : null,

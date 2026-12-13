@@ -47,6 +47,8 @@ import { COUNTRY_ARG_HINT, askedCountry, placementWord, splitByJob, splitOwn, sp
 import { placementOf } from "@/core/country-scope";
 import { LegoRefused, pushCounters, pushDirectory, pushGoals, pushSentenceRules, pushSystems, reportReach, reportText as legoReportText } from "../lego-push";
 import { closeRun } from "../run-actions";
+import { taskIsMine } from "@/core/hub-agents";
+import { hubAgentsOn, ownApprovals } from "../hub-agents";
 import { PROOF_RULE, RUN_PROOF_REMINDER, STEP_PROOF_LINE, missingProofSentence } from "@/server/proof-rule";
 import { missingStepsSentence } from "@/server/log-rule";
 import { TG_TOOLS } from "./tg-tools";
@@ -406,7 +408,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     readOnly: false,
     run: async (a, ctx) => {
       try {
-        const r = await requestApproval(a as z.infer<typeof ApprovalInput>, ctx.actor);
+        const r = await requestApproval(a as z.infer<typeof ApprovalInput>, ctx.actor, new Date(), { requestedBy: ctx.actorKey ?? "claude" });
         // what is true now — never «رنّ التلفون»: the notice is queued for his phone, held while he sleeps, or only in the bell (the sender may still fail; the bell has it either way)
         const how = { queued: "انبعت للإشعارات (بيوصل لجواله خلال دقيقة)", held_asleep: "المالك نايم — بيطلع بإشعار «وإنت نايم» لما يصحى", site_only: "بالجرس بالموقع بس (ما في جهاز مربوط أو هيك اختار)", already: "موجود من قبل (نفس الـ ref)" }[r.delivery];
         return ok(`${r.created ? "انبعت" : "الطلب موجود"}: «${r.approval.title}» — ${how}. رقمه ${r.approval.id}`, { approval: r.approval, delivery: r.delivery });
@@ -430,13 +432,15 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       })
       .strict(),
     readOnly: true,
-    run: async (a) => {
+    run: async (a, ctx) => {
       const i = a as { status?: string[]; ids?: string[]; since?: string; limit?: number; country?: string };
       const want = askedCountry(i.country);
       if (!want.ok) return fail(want.text);
       const since = i.since ? new Date(i.since) : undefined;
       if (since && Number.isNaN(since.getTime())) return fail("since: وقت مش صحيح");
-      const all = await listApprovals({ status: i.status, ids: i.ids, since, limit: i.limit });
+      const listed = await listApprovals({ status: i.status, ids: i.ids, since, limit: i.limit });
+      // v7 · H1 (D261): with the owner's hub switch on, a token reads only the decisions that are its own
+      const all = (await hubAgentsOn()) ? await ownApprovals(ctx.actorKey, listed) : listed;
       // T11 · D183: an approval takes its country from its task; one with no task is not a task's and is never hidden
       const split = await splitByJob(all, (x) => x.workflowKey, want.choice);
       const country_unset = split.unset.map((x) => ({ id: x.id, title: x.title, job: x.workflowKey }));
@@ -451,6 +455,10 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     readOnly: false,
     run: async (a, ctx) => {
       try {
+        if (await hubAgentsOn()) {
+          const row = await db.approval.findUnique({ where: { id: (a as { id: string }).id } });
+          if (row && !(await ownApprovals(ctx.actorKey, [row])).length) return fail("هالقرار مش إلك");
+        }
         const r = await ackApproval((a as { id: string }).id, ctx.actor);
         return ok(`تعلّم «${r.title}» — انعمل عليه.`, { approval: r });
       } catch (e) {
@@ -532,12 +540,14 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     description: "اقرا المهام: بالحالة (new · doing · waiting_approval · stalled · done)، المسؤول، اللوحة. المهام المؤرشفة ما بتطلع. country (T11): بلد واحد أو all = عام: بس اللي تحته، واللي بلا بلد بـ country_unset.",
     input: z.object({ status: z.array(z.enum(TASK_STATUSES)).max(5).optional(), assignee: z.string().trim().min(1).max(40).optional(), board: z.string().trim().min(1).max(40).optional(), limit: z.number().int().min(1).max(300).optional(), country: countryArg }).strict(),
     readOnly: true,
-    run: async (a) => {
+    run: async (a, ctx) => {
       const { country, ...f } = a as Parameters<typeof listTasks>[0] & { country?: string };
       const want = askedCountry(country);
       if (!want.ok) return fail(want.text);
+      // v7 · H1 (D261): with the owner's hub switch on, a token reads only the tasks assigned to it (the same rule the handoff queue uses)
+      const listed = (await hubAgentsOn()) ? (await listTasks({ ...f, assignee: undefined, assigneeIn: undefined, limit: 300 })).filter((t) => taskIsMine(ctx.actorKey, t)).slice(0, f.limit ?? 100) : await listTasks(f);
       // T11 · D183: a task is under one country or «عام»; the ones with none are counted apart, not dropped
-      const split = splitOwn(await listTasks(f), want.choice);
+      const split = splitOwn(listed, want.choice);
       const country_unset = split.unset.map((t) => ({ id: t.id, title: t.title, why: whyUnset(placementOf(t.countries)), countries: t.countries ?? [] }));
       return ok(`${split.shown.length} مهمة${country_unset.length ? ` — ${country_unset.length} بدها تحديد بلد (country_unset)` : ""}`, { tasks: split.shown, country_unset });
     },
@@ -550,7 +560,16 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     readOnly: false,
     run: async (a, ctx) => {
       try {
-        const t = await updateTask(a as z.infer<typeof TaskUpdateInput>, ctx.actor);
+        const i = a as z.infer<typeof TaskUpdateInput>;
+        const hub = await hubAgentsOn();
+        if (hub) {
+          // v7 · H1 (D261): a token moves only its own tasks, and never hands one to somebody else (that is the owner's)
+          const row = await db.task.findUnique({ where: { id: i.id }, select: { assignee: true } });
+          if (!row) return fail("المهمة مش موجودة");
+          if (!taskIsMine(ctx.actorKey, row)) return fail("هالمهمة مش إلك");
+          if (i.assignee !== undefined || i.executor !== undefined) return fail("تغيير مسؤول المهمة للمالك بس");
+        }
+        const t = await updateTask(i, ctx.actor, hub ? { actorKey: ctx.actorKey ?? null } : undefined);
         return t ? ok(`تحدّثت «${t.title}» — ${t.status}`, { task: t }) : fail("المهمة مش موجودة");
       } catch (e) {
         if (e instanceof TaskRefused) return fail(e.message);
@@ -718,6 +737,7 @@ export const SERVER_INSTRUCTIONS = [
   "طلبات الفيديوهات (هوكات · سيناريو · تيست · فيديو تعبان): get_video_requests ← claim_video_request ← complete_video_request (مع new_videos لما يطلع فيديو جاهز).",
   "خريطة مهامك: الموقع هو الساعة والسجل — اقرا جدولتك بـ get_jobs (فيها wake: self بتصحى لحالك، site الموقع بيطلبها منك بالطابور فاقرا get_handoffs كل 10 دقايق)، وابعت push_jobs (replace=true) بعد أي تغيير بجدولتك؛ الجواب بيقلك أي مهمة طفّاها المالك. اقرا enabled بجواب log_run كمان. بأول كل تشغيل ابعت scheduled_for (موعده) ليتربط بموعده — وإلا الموقع بيكتب «فاتت» لو ما وصل تسجيل خلال المهلة.",
   "ليغو (المكتب والقطع): مهامك بتجي خطواتها كقطع — get_jobs بيعطيك لكل خطوة piece وslots وsentence وinstruction (اللي بتنفّذه). وصلاتك: report_reach (وين بتوصل وين لأ) بصفّك إنت بس. المخطّط بيحمّل بيانات المالك بـ push_systems (أنظمته وأغراضها) وpush_directory (فريقه ووصلاته) وpush_sentence_rules (قواعده جمل) وpush_goals (أهدافه) وpush_counters (أرقام العدّادات). كلهم: dry_run=true للتجربة، وبنفس key ما بيتكرر شي، وأي بيانات زبون بترفض البعتة كلها. push_jobs بيقبل القطع بالفروع: {piece, slots, otherwise?, doer?}. ورقة المهمة (كلها اختيارية): على المهمة rules · expected_min · result_topic (اسم توبيك من سجل تيليجرام) · countries (رموز مثل SY JO) · store (مفتاح المتجر) · pages (أرقام صفحات ميتا) — كلها من إعدادات «البلدان والمتاجر»، ومجهول بينرفض هالحقل بس، وعلى الفرع started_by · handoff_to · result_to · expected_min · rules؛ dry_run=true بيقلك شو رح يتكتب وشو رح ينرفض وليش. الشكل الكامل بـ docs/lego/parity/T10/FILL_FORMAT.md.",
+  "ربط الوكلاء (H1): لما المالك يشغّله، list_tasks وget_approvals وack_approval وupdate_task بتخص مهامك وقراراتك بس (مهمة غيرك أو تغيير مسؤول المهمة بيتّرفض)، وupdate_task مع status=doing بيكتب «بلّشت»، ومع status=done لازم proof: جملة بسيطة شو انعمل وين، بلا رقم زبون ولا مفتاح.",
   "البلدان (T11): كل مهمة وقاعدة تحت بلد أو بلدين (SY+JO للمهمة اللي بتشتغل مرة وحدة للبلدين) أو «عام» (all). get_jobs · get_rules · get_handoffs · get_approvals · list_tasks بياخدوا country (SY · JO… أو all): بترجع بس اللي تحته، واللي بلا بلد (ما انكتب أو «عام» مخلوط ببلد) بيجي بـ country_unset ولا بينشطب ولا بيتخمّن؛ قاعدة all بتنطبق دايماً. بدون country كل شي متل قبل. log_run بياخد country كمان: بينسجّل دايماً، وجوابه فيه country (بلد المهمة وتحذير لو غير). المهمة اللي بلدين (SY+JO) بيرجع country فيها SY+JO، والتشغيل تحت أي واحد منهم مقبول.",
   `الدليل (D214): ${PROOF_RULE} جواب log_run بيقلك missing_proof (الخطوات اللي إجت بلا دليل) — ابعتها مرة تانية مع proof؛ التسجيل بينحفظ ولا بينرفض.`,
   "التسجيل إلزامي (D216): كل تشغيل لازم log_run بـref وscheduled_for. موعد فات بلا تسجيل: الموقع بيفتحلك طلب «سجّل تشغيلة» (get_handoffs) وبيبعتلك إشعار. تشغيل ok وفيه خطوات ما انبعتت: الجواب فيه missing_steps. خطوة done بلا دليل: بتنعلّم «بلا دليل» وبيبقى طلب «ابعت الدليل» مفتوح لحد ما يوصل.",

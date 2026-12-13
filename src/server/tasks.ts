@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { Task } from "@prisma/client";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { parseQuickAdd } from "@/core/tasks";
+import { PROOF_MAX, stampFor } from "@/core/hub-agents";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { placementOf, showsIn } from "@/core/country-scope";
@@ -48,6 +49,7 @@ export const TaskUpdateInput = z
     due_at: when.nullable().optional().describe("null بيشيل الموعد"),
     priority: z.enum(TASK_PRIORITIES).optional(),
     archived: z.boolean().optional().describe("true بيأرشف المهمة (ما بتنحذف)"),
+    proof: text(PROOF_MAX).optional().describe("إثبات «خلصت»: جملة بسيطة شو انعمل وين (بلا رقم زبون ولا مفتاح) — بيتطلب مع status=done لما المالك يشغّل ربط الوكلاء"),
   })
   .strict();
 export type TaskUpdateT = z.infer<typeof TaskUpdateInput>;
@@ -69,6 +71,11 @@ export interface TaskView {
   countries?: string[];
   /** the task is a Workspace card */
   workspace?: boolean;
+  /** v7 · H1 (D261): when an agent said «بلّشت» / «خلصت», who, and its proof (null until then) */
+  startedAt?: string | null;
+  startedBy?: string | null;
+  doneAt?: string | null;
+  proof?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -88,6 +95,10 @@ export const taskView = (t: Task): TaskView => ({
   source: t.source,
   countries: t.countries ?? [],
   ...(t.wsId ? { workspace: true } : {}),
+  startedAt: t.startedAt?.toISOString() ?? null,
+  startedBy: t.startedBy,
+  doneAt: t.doneAt?.toISOString() ?? null,
+  proof: t.proof,
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
 });
@@ -145,11 +156,22 @@ export async function createTask(i: TaskCreateT, actor: Actor, source: "ui" | "m
 }
 
 /** Moves or edits a task. Returns null when there is no such task. */
-export async function updateTask(i: TaskUpdateT, actor: Actor): Promise<TaskView | null> {
-  const refusal = refuseIfPrivate(i.note);
+/**
+ * `agent`: given only for an agent's token while the hub switch is on (v7 · H1, D261) — then «بلّشت» and «خلصت» are stamped and «خلصت» needs a proof. The site's own screens never pass it.
+ */
+export async function updateTask(i: TaskUpdateT, actor: Actor, agent?: { actorKey: string | null; now?: Date }): Promise<TaskView | null> {
+  const refusal = refuseIfPrivate(i.note, i.proof);
   if (refusal) throw new TaskRefused(refusal);
   const before = await db.task.findUnique({ where: { id: i.id } });
   if (!before) return null;
+  let stamp: ReturnType<typeof stampFor> & { ok: true } = { ok: true, data: {} };
+  if (agent) {
+    const st = stampFor(before, i, agent.actorKey, agent.now ?? new Date());
+    if (!st.ok) throw new TaskRefused(st.message);
+    stamp = st;
+  } else if (i.proof !== undefined) {
+    throw new TaskRefused("تسجيل الإثبات مطفي — المالك بيشغّله من الإعدادات");
+  }
   // Workspace W2: a task that is a card moves there first; a move Workspace refuses does not happen here
   if (i.status && before.wsId && i.status !== before.status) await moveCard(before, i.status, actor);
   const row = await db.task.update({
@@ -162,6 +184,7 @@ export async function updateTask(i: TaskUpdateT, actor: Actor): Promise<TaskView
       ...(i.priority ? { priority: i.priority } : {}),
       ...(i.due_at !== undefined ? { dueAt: dueOf(i.due_at) } : {}),
       ...(i.archived === undefined ? {} : { archivedAt: i.archived ? new Date() : null }),
+      ...stamp.data,
     },
   });
   await audit(actor, "task.update", { type: "task", id: row.id }, { before: { status: before.status, assignee: before.assignee, archived: !!before.archivedAt }, after: { status: row.status, assignee: row.assignee, archived: !!row.archivedAt } });
