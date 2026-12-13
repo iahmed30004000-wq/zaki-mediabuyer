@@ -41,7 +41,7 @@ export function redactMoneyText(text: string | null | undefined): string | null 
   // a label with its figure on the next line (a table, one cell per line): both go
   const gone = new Set<number>();
   lines.forEach((l, i) => {
-    if (hasMoneyWord(l) && !FIGURE.test(l) && onlyFigure(lines[i + 1] ?? "")) {
+    if (!FIGURE.test(l) && hasMoneyWord(l) && onlyFigure(lines[i + 1] ?? "")) {
       gone.add(i);
       gone.add(i + 1);
     }

@@ -6,6 +6,7 @@
 import { buildLive, type LiveOut } from "@/core/jobs-live";
 import { canReadRunResult, nodeStatesFor, runTextFor } from "@/core/run-access";
 import type { RoleKey } from "@/core/roles";
+import { waitingSummary } from "@/core/presence";
 import { GraphSchema, type WfGraph } from "@/core/workflow";
 import { db } from "./db";
 import { loadAsleepHours } from "./presence";
@@ -41,7 +42,7 @@ export async function loadLive(opts: { since?: Date | null; now?: Date; /** the 
     asleep,
     actors: actors.map((a) => ({ key: a.key, name: a.name, kind: a.kind, active: a.active, lastSeenAt: a.lastSeenAt })),
     jobs: jobs.map((j) => ({ id: j.id, key: j.key, name: j.name, number: j.number, assigneeKey: j.assigneeKey, version: j.version, graph: GraphSchema.safeParse(j.graph).data ?? empty })),
-    runs: runs.map((r) => ({ id: r.id, workflowId: r.workflowId, ref: r.ref, status: r.status, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, finishedAt: r.finishedAt, endReason: r.endReason, summary: canReadRunResult(opts.role ?? null, jobById.get(r.workflowId)?.domain ?? "ads") ? runTextFor(opts.role ?? null, r.summary) : null, doneBy: r.doneBy, graphVersion: r.graphVersion, nodeStates: (nodeStatesFor(opts.role ?? null, r.nodeStates as never) as never) ?? {} })),
+    runs: runs.map((r) => ({ id: r.id, workflowId: r.workflowId, ref: r.ref, status: r.status, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, finishedAt: r.finishedAt, endReason: r.endReason, summary: waitingSummary(r.summary) !== null || canReadRunResult(opts.role ?? null, jobById.get(r.workflowId)?.domain ?? "ads") ? (waitingSummary(r.summary) !== null ? r.summary : runTextFor(opts.role ?? null, r.summary)) : null, doneBy: r.doneBy, graphVersion: r.graphVersion, nodeStates: (nodeStatesFor(opts.role ?? null, r.nodeStates as never) as never) ?? {} })),
     versions,
     requests: requests.map((q) => ({ id: q.id, workflowKey: q.workflowKey, assignee: q.assignee, kind: q.kind, createdAt: q.createdAt })),
   });

@@ -462,7 +462,7 @@ export async function loadBoard(opts: { country?: string | null; domain?: "ads" 
       graceMin: j.graceMin,
       run:
         latest && view
-          ? { id: latest.id, state: stateOfRun(view, j.graph), status: latest.status, startedAt: view.startedAt, finishedAt: view.finishedAt, summary: seeResult ? runTextFor(opts.role, view.summary) : null, who: whoIs(view.doneBy ?? view.assignee ?? j.assigneeKey, names), cards: seeResult ? cardsFor(opts.role, readCards(h?.cards)) : [] }
+          ? { id: latest.id, state: stateOfRun(view, j.graph), status: latest.status, startedAt: view.startedAt, finishedAt: view.finishedAt, summary: seeResult ? view.summary : null, who: whoIs(view.doneBy ?? view.assignee ?? j.assigneeKey, names), cards: seeResult ? cardsFor(opts.role, readCards(h?.cards)) : [] }
           : null,
       openDecision: waits.has(j.key),
       lamps: mine.slice(0, 7).map((r) => runLamp(r)).reverse(),
