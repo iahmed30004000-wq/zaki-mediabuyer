@@ -52,6 +52,8 @@ export type HomeCardResult = { stored: true; day: string; products: number };
  */
 export async function buildMorningCard(now = new Date()): Promise<HomeCardResult> {
   const day = ammanKey(now);
+  // already kept for today: a retry or a second run costs one read
+  if (homeCardsOf(await getSetting("home.cards")).morning.day === day) return { stored: true, day, products: 0 };
   const yesterday = new Date(new Date(`${day}T00:00:00Z`).getTime() - 86_400_000);
   const f = await loadAccountFigures(yesterday);
   const word = omsWord(await loadSourceFacts({ now }));
@@ -60,9 +62,9 @@ export async function buildMorningCard(now = new Date()): Promise<HomeCardResult
   await mutateSetting(
     "home.cards",
     async (current) => {
-      const now = homeCardsOf(current);
-      if (now.morning.day === day) return null;
-      return { value: { ...now, morning: { day, cards } }, result: null };
+      const kept = homeCardsOf(current);
+      if (kept.morning.day === day) return null;
+      return { value: { ...kept, morning: { day, cards } }, result: null };
     },
     null,
   );

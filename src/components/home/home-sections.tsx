@@ -276,12 +276,15 @@ export async function ResultsSection() {
  * card exists, and a card from an older day is said to be old, never passed off as today's.
  */
 export async function HomeCardsSection() {
+  // the card carries the ads' own numbers (spend, cost of a confirmed order): it is for the roles that may see the ads
+  const me = await currentCaller();
+  if (!me || !can(me.role, "ads.view")) return null;
   const kept = homeCardsOf(await getSetting("home.cards")).morning;
   const cards = readCards(kept.cards);
   if (!kept.day || !cards.length) return null;
   return (
     <section className="space-y-3" aria-label="اللي صار أمس وبالليل">
-      <SectionTitle>اللي صار أمس وبالليل</SectionTitle>
+      <SectionTitle>اللي صار أمس وبالليل (كل الحسابات)</SectionTitle>
       {kept.day !== ammanKey(new Date()) ? <p className="m-0 text-sm text-fg-muted">هاي أرقام الصبح اللي قبل، لسا ما انبنت بطاقة اليوم.</p> : null}
       <div className="space-y-3">
         {cards.map((c, i) => (
