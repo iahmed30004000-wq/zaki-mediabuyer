@@ -1,6 +1,6 @@
 /**
- * v7 · step 5 (D250) — the two silent guards. The pure rule (hours, limits, one crossing and one return, the staff code), the jobs (quiet outside the hours and with no limit typed, one notice per crossing, one on the return, a number
- * that cannot be read judges nothing), the pulls guard waiting for its door, and the owner-only door of the settings.
+ * v7 · step 5 (D250) — the silent messages guard. The pure rule (hours, limits, one crossing and one return), the jobs (quiet outside the hours and with no limit typed, one notice per crossing, one on the return, a number
+ * that cannot be read judges nothing), and the owner-only door of the settings. The girls' pull guard was cancelled on 13 Dec (D253, D254): a test says its pieces are gone.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -35,8 +35,8 @@ vi.mock("@/server/auth", async (orig) => ({
   },
 }));
 
-import { DEFAULT_GUARDS, edges, guardSettingsOf, guardStateOf, inWorkingHours, overOf, silentStaff, staffCode } from "@/core/guards";
-import { guardMessages, guardPulls } from "@/jobs/guards";
+import { DEFAULT_GUARDS, edges, guardSettingsOf, guardStateOf, inWorkingHours, overOf } from "@/core/guards";
+import { guardMessages } from "@/jobs/guards";
 import { GET, PUT } from "@/app/api/guards/route";
 
 // Amman is UTC+3 in November: 12:00 UTC = 15:00 there, 04:00 UTC = 07:00
@@ -44,18 +44,16 @@ const IN = new Date(Date.UTC(2026, 10, 22, 9, 0));
 const BEFORE = new Date(Date.UTC(2026, 10, 22, 4, 0));
 const DAY = new Date(Date.UTC(2026, 10, 22));
 const HOURS = { from: "10:00", until: "18:00" };
-const LIMITS = { hours: HOURS, messages: { maxSpendUsd: 100, maxUnanswered: 20, maxFirstReplyMin: 15 }, pulls: { quietMin: 60 } };
+const LIMITS = { hours: HOURS, messages: { maxSpendUsd: 100, maxUnanswered: 20, maxFirstReplyMin: 15 } };
 
 describe("pure: settings and hours", () => {
   it("nothing typed = nothing judged; a bad value is «not typed»", () => {
     expect(guardSettingsOf(null)).toEqual(DEFAULT_GUARDS);
     expect(DEFAULT_GUARDS.hours).toBeNull();
-    expect(DEFAULT_GUARDS.pulls.quietMin).toBeNull();
     expect(DEFAULT_GUARDS.messages).toEqual({ maxSpendUsd: null, maxUnanswered: null, maxFirstReplyMin: null });
-    const s = guardSettingsOf({ hours: { from: "18:00", until: "10:00" }, messages: { maxSpendUsd: -5, maxUnanswered: "x", maxFirstReplyMin: 0 }, pulls: { quietMin: 0 } });
+    const s = guardSettingsOf({ hours: { from: "18:00", until: "10:00" }, messages: { maxSpendUsd: -5, maxUnanswered: "x", maxFirstReplyMin: 0 } });
     expect(s.hours).toBeNull();
     expect(s.messages).toEqual({ maxSpendUsd: null, maxUnanswered: null, maxFirstReplyMin: null });
-    expect(s.pulls.quietMin).toBeNull();
     expect(guardSettingsOf(LIMITS)).toEqual(LIMITS);
   });
   it("working hours are the Amman clock, both ends in; none typed = never", () => {
@@ -68,7 +66,7 @@ describe("pure: settings and hours", () => {
   });
 });
 
-describe("pure: crossing, return, and who is silent", () => {
+describe("pure: crossing and return", () => {
   it("a number over its limit; one that cannot be read or has no limit is judged by nothing", () => {
     expect(overOf([{ key: "spend", value: 101, limit: 100 }, { key: "unanswered", value: null, limit: 5 }, { key: "first_reply", value: 99, limit: null }])).toEqual(["spend"]);
     expect(overOf([{ key: "spend", value: 100, limit: 100 }])).toEqual([]);
@@ -78,17 +76,9 @@ describe("pure: crossing, return, and who is silent", () => {
     expect(edges(["spend"], ["spend"])).toEqual({ crossed: [], back: [] });
     expect(edges(["spend"], [])).toEqual({ crossed: [], back: ["spend"] });
   });
-  it("a staff member is silent only when the door said BOTH when she last pulled and that orders wait", () => {
-    const t = (min: number) => new Date(IN.getTime() - min * 60_000);
-    expect(silentStaff([{ code: 2, lastPullAt: t(61), waiting: 3 }, { code: 1, lastPullAt: t(59), waiting: 3 }, { code: 3, lastPullAt: t(90), waiting: 0 }, { code: 4, lastPullAt: null, waiting: 5 }, { code: 5, lastPullAt: t(120), waiting: null }], 60, IN)).toEqual([2]);
-  });
-  it("she is named by a code, never a name", () => {
-    expect(staffCode(2)).toBe("موظفة ٢");
-    expect(staffCode(12)).toBe("موظفة ١٢");
-  });
   it("the saved state keeps only what it knows", () => {
-    expect(guardStateOf({ messages: ["spend", "junk"], pulls: [3, 3, "x", -1] })).toEqual({ messages: ["spend"], pulls: [3] });
-    expect(guardStateOf(null)).toEqual({ messages: [], pulls: [] });
+    expect(guardStateOf({ messages: ["spend", "junk"], pulls: [3, 3, "x", -1] })).toEqual({ messages: ["spend"] });
+    expect(guardStateOf(null)).toEqual({ messages: [] });
   });
 });
 
@@ -214,41 +204,10 @@ describe("the messages guard", () => {
   });
 });
 
-describe("the pulls guard", () => {
-  beforeEach(async () => {
-    await reset();
-    h.settings["guards.settings"] = LIMITS;
-  });
-  it("with no door of the order system it says so and does nothing else (S4)", async () => {
-    const r = await guardPulls(IN);
-    expect(r).toMatchObject({ skipped: expect.stringContaining("1-هـ") });
-    expect(h.notices).toEqual([]);
-  });
-  it("no minutes typed = nobody is judged", async () => {
-    h.settings["guards.settings"] = { ...LIMITS, pulls: { quietMin: null } };
-    expect(await guardPulls(IN, async () => [{ code: 1, lastPullAt: new Date(IN.getTime() - 999 * 60_000), waiting: 9 }])).toMatchObject({ skipped: expect.stringContaining("دقايق") });
-    expect(h.notices).toEqual([]);
-  });
-  it("quiet outside the hours and with no hours typed", async () => {
-    expect(await guardPulls(BEFORE, async () => [])).toMatchObject({ skipped: expect.stringContaining("برّا") });
-    h.settings["guards.settings"] = DEFAULT_GUARDS;
-    expect(await guardPulls(IN, async () => [])).toMatchObject({ skipped: expect.stringContaining("ساعات الدوام") });
-  });
-  it("a staff member silent for an hour: one message to the supervisor and one line in the topic, by CODE; then nothing; then once when she is back", async () => {
-    const old = new Date(IN.getTime() - 70 * 60_000);
-    const read = async () => [{ code: 2, lastPullAt: old, waiting: 4 }];
-    await guardPulls(IN, read);
-    expect(h.notices).toHaveLength(2);
-    const sup = h.notices.find((n) => n.audience === "supervisor")!;
-    const line = h.notices.find((n) => n.audience === "owner")!;
-    expect(sup.title).toBe("موظفة ٢ ما سحبت من 60 دقيقة");
-    expect(line).toMatchObject({ topic: "girls_requests" });
-    expect(JSON.stringify(h.notices)).not.toMatch(/name|اسم/);
-    await guardPulls(new Date(IN.getTime() + 60_000), read);
-    expect(h.notices).toHaveLength(2);
-    await guardPulls(new Date(IN.getTime() + 2 * 60_000), async () => [{ code: 2, lastPullAt: IN, waiting: 4 }]);
-    expect(h.notices).toHaveLength(3);
-    expect(h.notices[2]!.title).toBe("موظفة ٢ رجعت تسحب");
+describe("the girls' pull guard is gone (cancelled 13 Dec, D253)", () => {
+  it("nothing of it is left in the pure rule or the saved settings", async () => {
+    expect(await import("@/core/guards")).not.toHaveProperty("silentStaff");
+    expect(guardSettingsOf({ hours: HOURS, messages: LIMITS.messages, pulls: { quietMin: 60 } })).not.toHaveProperty("pulls");
   });
 });
 
@@ -265,13 +224,12 @@ describe("the door of the settings", () => {
     expect(h.settings).toEqual({});
   });
   it("saves what the owner typed; an empty limit stays empty; junk is refused", async () => {
-    expect((await put({ hours: HOURS, messages: { maxSpendUsd: null, maxUnanswered: 20, maxFirstReplyMin: null }, pulls: { quietMin: 45 } })).status).toBe(200);
-    expect(h.settings["guards.settings"]).toEqual({ hours: HOURS, messages: { maxSpendUsd: null, maxUnanswered: 20, maxFirstReplyMin: null }, pulls: { quietMin: 45 } });
-    expect(await (await GET()).json()).toMatchObject({ pulls: { quietMin: 45 } });
+    expect((await put({ hours: HOURS, messages: { maxSpendUsd: null, maxUnanswered: 20, maxFirstReplyMin: null } })).status).toBe(200);
+    expect(h.settings["guards.settings"]).toEqual({ hours: HOURS, messages: { maxSpendUsd: null, maxUnanswered: 20, maxFirstReplyMin: null } });
     expect((await put({ ...LIMITS, hours: { from: "18:00", until: "10:00" } })).status).toBe(400);
     expect((await put({ ...LIMITS, messages: { ...LIMITS.messages, maxSpendUsd: 0 } })).status).toBe(400);
     expect((await put({ ...LIMITS, extra: 1 })).status).toBe(400);
-    expect((await put({ hours: null, messages: LIMITS.messages, pulls: { quietMin: null } })).status).toBe(200);
-    expect(h.settings["guards.settings"]).toMatchObject({ pulls: { quietMin: null } });
+    expect((await put({ hours: null, messages: LIMITS.messages })).status).toBe(200);
+    expect((await put({ hours: null, messages: LIMITS.messages, pulls: { quietMin: 45 } })).status).toBe(400);
   });
 });
