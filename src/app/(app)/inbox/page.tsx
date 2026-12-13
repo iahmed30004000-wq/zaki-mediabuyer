@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const DOMAINS: readonly (InboxDomain | "all")[] = ["all", "ads", "ops", "work"];
 
 /**
- * بانتظارك ← بدها قرارك: every decision that waits, as the same card — what Claude asked, every change to Meta, a job nobody can finish.
+ * بانتظارك ← بانتظار قرارك: every decision that waits, as the same card — what Claude asked, every change to Meta, a job nobody can finish.
  * Red first, then the one that runs out soonest, then the newest. Approved on the site only, never from Telegram.
  */
 export default async function InboxPage({ searchParams: searchParamsP }: { searchParams: Promise<{ domain?: string; unplaced?: string; country?: string; market?: string }> }) {

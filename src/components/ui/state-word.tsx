@@ -11,7 +11,7 @@ const TONE: Record<WordTone, string> = {
 };
 
 /**
- * A state: its lamp AND its word, in the same colour («خلصت» green · «شغّالة» blue · «بدها موافقتك» orange · «وقفت» red). The word is the one of
+ * A state: its lamp AND its word, in the same colour («خلصت» green · «شغّالة» blue · «بانتظار قرارك» orange · «وقفت» red). The word is the one of
  * `core/state-word.ts`, the same in every screen. `who` completes «بانتظار …».
  */
 export function StateWord({ state, who, className }: { state: WordState; who?: string | null; className?: string }) {

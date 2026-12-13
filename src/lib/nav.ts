@@ -1,6 +1,6 @@
 /**
  * THE MAP (LEGO PARITY · P2) — the only one. Four places and the settings, in the order of the bar (the «＋» sits in the middle of it):
- *   المكتب        «شو صاير هلق، وشو بدّه مني؟»           /office      the office (who works now) and «ناطرين قرارك»
+ *   المكتب        «شو صاير هلق، وشو بدّه مني؟»           /office      the office (who works now) and «بانتظار قرارك»
  *   المهام        «مين عم يشتغل شو، ووين وصل؟»           /tasks       هلق · جدول اليوم · كل المهام · النتائج
  *   ＋             (the add button, not a place)
  *   القواعد       «شو ممنوع، وشو لازم، وشو بدّه موافقتي؟»  /rules       the caps, the rules as sentences, the standing orders
@@ -99,7 +99,7 @@ export const ADS_TABS: readonly PlaceTab[] = [
 
 /** The tabs of the decisions list (`/inbox`): it is under no place, it opens from the home. */
 export const INBOX_TABS: readonly PlaceTab[] = [
-  { href: "/inbox", label: "بدها قرارك" },
+  { href: "/inbox", label: "بانتظار قرارك" },
   { href: "/inbox/later", label: "مؤجّلة" },
   { href: "/inbox/done", label: "قررتها" },
 ];

@@ -51,7 +51,7 @@ export interface JobLike {
   finishedAt: string | null;
 }
 
-export type BadgeKey = "paused" | "finished" | "failed" | "stuck" | "once" | "window" | "manual" | "on" | "running" | "queued" | "missed";
+export type BadgeKey = "paused" | "finished" | "failed" | "stuck" | "once" | "window" | "manual" | "on" | "running" | "queued" | "missed" | "decision";
 export type BadgeTone = "ok" | "warn" | "info" | "danger" | "neutral";
 export interface JobBadge {
   key: BadgeKey;
@@ -72,6 +72,8 @@ const BADGES: Record<BadgeKey, JobBadge> = {
   running: { key: "running", label: "شغّالة", tone: "info" },
   queued: { key: "queued", label: "بانتظار حدا ياخدها", tone: "warn" },
   missed: { key: "missed", label: "فاتت", tone: "neutral" },
+  // v7 · 1-B: the run waits on the owner's decision — his own word, never «واقفة»
+  decision: { key: "decision", label: "بانتظار قرارك", tone: "warn" },
 };
 
 /**
@@ -79,13 +81,14 @@ const BADGES: Record<BadgeKey, JobBadge> = {
  * («شغّالة») → the request of its last run waits in the queue («بانتظار <مين>», orange — not a stop) → its last run stopped or was lost → its last run waits and a
  * request is open → its last slot was missed → one-off → window → on request → «مفعّلة». `who` completes «بانتظار …».
  */
-export function jobStatus(job: JobLike, lastRun: { status: string } | null, now: Date, hasOpenHandoff = false, who?: string | null): JobBadge {
+export function jobStatus(job: JobLike, lastRun: { status: string; owner?: boolean } | null, now: Date, hasOpenHandoff = false, who?: string | null): JobBadge {
   if (!job.enabled) return BADGES.paused;
   if (job.finishedAt || (job.kind === "window" && job.endsAt && Date.parse(job.endsAt) <= now.getTime())) return BADGES.finished;
   if (lastRun?.status === "running") return BADGES.running;
   if (lastRun?.status === "queued") return { ...BADGES.queued, label: who?.trim() ? `بانتظار ${who.trim()}` : BADGES.queued.label };
   if (lastRun?.status === "failed") return BADGES.failed;
   if (lastRun?.status === "lost") return { ...BADGES.failed, label: "انقطعت" };
+  if (lastRun?.status === "waiting" && lastRun.owner) return BADGES.decision;
   if (lastRun?.status === "waiting" && hasOpenHandoff) return BADGES.stuck;
   if (lastRun?.status === "missed") return BADGES.missed;
   if (job.kind === "once") return BADGES.once;
@@ -107,9 +110,9 @@ export interface JobCounters {
 
 /** The counters over the map: a count of the badges, grouped in five (on or running · a problem · coming · on request · off or finished). A request that waits in the queue is not a problem. */
 export function jobCounters(badges: readonly JobBadge[]): JobCounters {
-  const by: Record<BadgeKey, number> = { paused: 0, finished: 0, failed: 0, stuck: 0, once: 0, window: 0, manual: 0, on: 0, running: 0, queued: 0, missed: 0 };
+  const by: Record<BadgeKey, number> = { paused: 0, finished: 0, failed: 0, stuck: 0, once: 0, window: 0, manual: 0, on: 0, running: 0, queued: 0, missed: 0, decision: 0 };
   for (const b of badges) by[b.key]++;
-  return { total: badges.length, running: by.on + by.running + by.queued, problem: by.failed + by.stuck + by.missed, upcoming: by.once + by.window, manual: by.manual, off: by.paused + by.finished, byBadge: by };
+  return { total: badges.length, running: by.on + by.running + by.queued + by.decision, problem: by.failed + by.stuck + by.missed, upcoming: by.once + by.window, manual: by.manual, off: by.paused + by.finished, byBadge: by };
 }
 
 /**

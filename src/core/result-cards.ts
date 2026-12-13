@@ -39,12 +39,12 @@ export const CARD_STATES = [
   "fyi",
 ] as const;
 export type CardState = (typeof CARD_STATES)[number];
-/** The six chips of 08 §3. The board writes the gold one «بدها قرارك» (09 §3); this is the one spelling the build uses. */
+/** The six chips of 08 §3. The board writes the gold one «بانتظار قرارك» (09 §3); this is the one spelling the build uses. */
 export const STATE_AR: Record<CardState, string> = {
   new: "جديد",
   changed: "تغيّر",
   seen_before: "شفناه قبل",
-  needs_decision: "بدها قرارك",
+  needs_decision: "بانتظار قرارك",
   danger: "خطر",
   fyi: "للعلم",
 };

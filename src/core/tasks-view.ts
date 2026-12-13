@@ -159,10 +159,12 @@ export function actionsFor(state: WordState, opts: { recipe?: boolean; once?: bo
 
 // ───────────────────────────── «هلق»: the lanes ─────────────────────────────
 
-export const LANE_KEYS = ["stuck", "missed", "running", "upcoming", "team", "done"] as const;
+export const LANE_KEYS = ["decision", "stuck", "missed", "running", "upcoming", "team", "done"] as const;
 export type LaneKey = (typeof LANE_KEYS)[number];
 
 export const LANE_TITLES: Record<LaneKey, { title: string; lamp: Lamp }> = {
+  // v7 · 1-B: what waits for the owner's decision is its own lane, in his word — never sorted with the stuck ones
+  decision: { title: "بانتظار قرارك", lamp: "wait" },
   stuck: { title: "واقفة — بدها حدا", lamp: "wait" },
   missed: { title: "فاتت وما اشتغلت", lamp: "missed" },
   running: { title: "شغّالة", lamp: "run" },
@@ -287,8 +289,8 @@ export interface NowInput {
 }
 
 /** Which lane a run belongs in (the ONE rule «هلق» and the home share, so the two never disagree): واقفة · شغّالة · خلصت اليوم — or none. «فاتت» is not a run's lane: it is a moment's (`missedMoments`, src/core/timeline.ts: the one rule of src/core/missed-rule.ts). */
-export function laneOfRun(run: ViewRun, job: Pick<ViewJob, "graceMin">, runs: readonly ViewRun[], now: Date, workday: { from: number; to: number }): "stuck" | "running" | "done" | null {
-  if (run.status === "waiting") return "stuck";
+export function laneOfRun(run: ViewRun, job: Pick<ViewJob, "graceMin" | "graph">, runs: readonly ViewRun[], now: Date, workday: { from: number; to: number }): "decision" | "stuck" | "running" | "done" | null {
+  if (run.status === "waiting") return stateOfRun(run, job.graph) === "approval" ? "decision" : "stuck";
   if (run.status === "queued") return (now.getTime() - moment(run)) / 60_000 > job.graceMin ? "stuck" : "running";
   if (run.status === "running") return "running";
   if ((run.status === "failed" || run.status === "lost") && now.getTime() - T(run.finishedAt ?? run.startedAt) <= 24 * HOUR && !isSuperseded(run, runs)) return "stuck";
@@ -347,7 +349,7 @@ export interface StuckData {
  * home and the tasks screen can never say two different things.
  */
 export function stuckOf(now: Pick<NowData, "lanes">): StuckData {
-  const cards = now.lanes.filter((l) => l.key === "stuck" || l.key === "missed").flatMap((l) => l.cards);
+  const cards = now.lanes.filter((l) => l.key === "decision" || l.key === "stuck" || l.key === "missed").flatMap((l) => l.cards);
   return { cards, total: cards.length };
 }
 
@@ -367,6 +369,7 @@ export function buildNow(input: NowInput): NowData {
   const workday = { from: bounds.from.getTime(), to: bounds.to.getTime() };
   const runs = input.runs.filter((r) => jobOf.has(r.jobKey));
 
+  const decision: NowCard[] = [];
   const stuck: NowCard[] = [];
   const running: NowCard[] = [];
   const done: ViewRun[] = [];
@@ -374,7 +377,8 @@ export function buildNow(input: NowInput): NowData {
   for (const r of runs) {
     const job = jobOf.get(r.jobKey)!;
     const lane = laneOfRun(r, job, runs, now, workday);
-    if (lane === "stuck") stuck.push(cardOf(job, r, names, now));
+    if (lane === "decision") decision.push(cardOf(job, r, names, now));
+    else if (lane === "stuck") stuck.push(cardOf(job, r, names, now));
     else if (lane === "running") running.push(cardOf(job, r, names, now));
     else if (lane === "done") done.push(r);
   }
@@ -387,6 +391,8 @@ export function buildNow(input: NowInput): NowData {
   stuck.splice(0, stuck.length, ...one.stuck);
   missed.splice(0, missed.length, ...one.missed);
   stuck.sort(byAtAsc);
+  // one card a task for its decisions too: the latest asks, the others are the same question again
+  const decisionOne = [...new Map([...decision].sort(byAtAsc).map((c) => [c.jobKey, c] as const)).values()];
   missed.sort(byAtAsc);
   running.sort((a, b) => T(b.at) - T(a.at));
 
@@ -408,6 +414,7 @@ export function buildNow(input: NowInput): NowData {
     .map(({ t, due }) => ({ id: t.id, title: t.title, who: whoIs(t.assignee, names), due, dueAt: t.dueAt, href: "/tasks/team" }));
 
   const all: NowLane[] = [
+    lane("decision", decisionOne.length, decisionOne, [], []),
     lane("stuck", stuck.length, stuck, [], []),
     lane("missed", missed.length, missed, [], []),
     lane("running", running.length, running, [], []),
@@ -478,7 +485,7 @@ export interface DayBoardData {
 export const FOLD_OVER = 4;
 
 const COUNT_ORDER: WordState[] = ["done", "missed", "run", "approval", "stuck", "queued", "fail", "lost", "skipped", "next"];
-const COUNT_WORD: Partial<Record<WordState, string>> = { queued: "بانتظار", approval: "بدها موافقتك", stuck: "واقفة" };
+const COUNT_WORD: Partial<Record<WordState, string>> = { queued: "بانتظار", approval: "بانتظار قرارك", stuck: "واقفة" };
 const wordForCount = (s: WordState): string => COUNT_WORD[s] ?? STATE_WORDS[s].word;
 
 /** «خلصت 6 · فاتت 1 · شغّالة 1 · جاية 4»: only the states that have something, in a fixed order, with the words of the dictionary. */

@@ -105,17 +105,26 @@ describe("«هلق» — the lanes", () => {
     expect(d.needs).toBe(0);
   });
 
-  it("waiting, a request nobody took after its grace, and a failure that nothing later answered are all «واقفة — بدها حدا»", () => {
+  it("a run that waits on the owner's decision has its OWN lane «بانتظار قرارك» — never sorted with the stuck ones", () => {
+    const runs = [run("w", "night", "waiting", { nodeStates: { a: { status: "approval", at: at("16:30") } } })];
+    const d = buildNow({ jobs, runs, tasks: [], names, now: NOW });
+    expect(d.lanes.map((l) => l.key)).toEqual(["decision"]);
+    expect(d.lanes[0]!.title).toBe("بانتظار قرارك");
+    expect(d.lanes[0]!.cards[0]!.state).toBe("approval");
+    expect(d.lanes[0]!.cards[0]!.sentence).not.toContain("واقفة");
+    expect(d.needs).toBe(0);
+  });
+
+  it("a request nobody took after its grace, and a failure that nothing later answered are «واقفة — بدها حدا»", () => {
     const runs = [
-      run("w", "night", "waiting", { nodeStates: { a: { status: "approval", at: at("16:30") } } }),
       run("q-late", "team", "queued", { scheduledFor: at("16:00"), assignee: "claude" }), // 60 minutes, the grace is 15
       run("f", "stock", "failed", { finishedAt: at("15:00"), startedAt: at("14:50") }),
     ];
     const d = buildNow({ jobs, runs, tasks: [], names, now: NOW });
     const stuck = d.lanes.find((l) => l.key === "stuck")!;
-    expect(stuck.total).toBe(3);
-    expect(stuck.cards.map((c) => c.state).sort()).toEqual(["approval", "fail", "queued"].sort());
-    expect(d.needs).toBe(3);
+    expect(stuck.total).toBe(2);
+    expect(stuck.cards.map((c) => c.state).sort()).toEqual(["fail", "queued"].sort());
+    expect(d.needs).toBe(2);
     // each card carries its own rope and its buttons
     const failed = stuck.cards.find((c) => c.state === "fail")!;
     expect(failed.actions.map((a) => a.key)).toContain("retry");

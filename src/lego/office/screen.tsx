@@ -256,7 +256,7 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
         onClose={() => setOpenKey(null)}
         onChanged={() => setOpenKey(null)}
       />
-      <OfficeSheet open={!!asking} title="ناطرين قرارك" onClose={() => setAskId(null)}>
+      <OfficeSheet open={!!asking} title="بانتظار قرارك" onClose={() => setAskId(null)}>
         <div className="chain">{asking ? <AskCard ask={asking} full onDecided={() => setAskId(null)} /> : null}</div>
       </OfficeSheet>
       {canEdit ? <LegoNewDeskSheet open={adding} onClose={() => setAdding(false)} takenKeys={all.map((d) => d.key)} /> : null}

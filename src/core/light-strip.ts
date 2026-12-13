@@ -75,7 +75,7 @@ export function stripItems(steps: readonly StripStep[], opts: { fold?: boolean }
 /** Does this strip need the folded version on a phone? (More than `STRIP_FOLD_OVER` steps.) */
 export const needsFold = (steps: readonly unknown[]): boolean => steps.length > STRIP_FOLD_OVER;
 
-const LAMP_WORD: Record<Lamp, string> = { off: "لسا", run: "شغّالة", done: "خلصت", wait: "بدها موافقتك", fail: "وقفت", missed: "فاتت" };
+const LAMP_WORD: Record<Lamp, string> = { off: "لسا", run: "شغّالة", done: "خلصت", wait: "بانتظار", fail: "وقفت", missed: "فاتت" };
 
 /**
  * The accessible text of a strip when the caller has not got the run's own sentence: «5 خطوات: 3 خلصت، وخطوة شغّالة». The strip normally carries the

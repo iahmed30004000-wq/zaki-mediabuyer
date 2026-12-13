@@ -214,7 +214,7 @@ async function readNowRows(now: Date, taskKeys: string[] | null): Promise<NowRow
   return { now, names, jobs, runs, tasks: tasks.map(asTask) };
 }
 
-/** D197: the same rows seen under one country (or only what has none): filtered in memory, so «ناطرين قرارك» and the «بدها تحديد بلد» line do not read the database twice. */
+/** D197: the same rows seen under one country (or only what has none): filtered in memory, so «بانتظار قرارك» and the «بدها تحديد بلد» line do not read the database twice. */
 function nowOf(rows: NowRows, opts: { country: string | null; unplaced: boolean }): NowData & { demo: boolean } {
   const { now, names } = rows;
   const jobs = rows.jobs.demo ? rows.jobs : opts.unplaced ? inScope(rows.jobs, needsCountry) : opts.country ? inCountry(rows.jobs, opts.country) : rows.jobs;
@@ -242,7 +242,7 @@ export interface HomeTasks {
   upcoming: { total: number; lines: NowLine[] };
 }
 
-/** D197: the rows are read ONCE per request for a scope of people; «ناطرين قرارك» (a country) and the «بدها تحديد بلد» line (no country) each filter them in memory */
+/** D197: the rows are read ONCE per request for a scope of people; «بانتظار قرارك» (a country) and the «بدها تحديد بلد» line (no country) each filter them in memory */
 const homeRowsOf = cache((scope: string): Promise<NowRows> => readNowRows(new Date(), scope === "*" ? null : scope === "" ? [] : scope.split(",")));
 
 const homeTasksOf = cache(async (scope: string, country: string, unplaced: boolean): Promise<HomeTasks> => {

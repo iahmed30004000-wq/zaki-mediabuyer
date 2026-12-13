@@ -61,7 +61,7 @@ export interface ResLine {
 }
 export type ResMap = Record<number, ResLine[]>;
 
-const HOW: Record<DryStep["how"], string> = { site: "الموقع بينفّذها", handoff: "بتنسلّم", approval: "بدها موافقتك", trigger: "البداية" };
+const HOW: Record<DryStep["how"], string> = { site: "الموقع بينفّذها", handoff: "بتنسلّم", approval: "بانتظار قرارك", trigger: "البداية" };
 const LINK: Record<string, string> = { ok: "الوصلة شغّالة", limited: "الوصلة بحدود", cut: "الوصلة مقطوعة", unknown: "ما حدا بلّغ عن الوصلة" };
 
 /** The answer of the dry run on the SAVED job (`/api/workflow/:key/try`), one entry per piece in order (the start step is left out). */

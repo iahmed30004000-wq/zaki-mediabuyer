@@ -79,7 +79,7 @@ describe("the request becomes one notice, and the agent hears what is true", () 
     const n = rows("notification");
     expect(n).toHaveLength(1);
     expect(n[0]).toMatchObject({ kind: "approval.new", urgency: "red", audience: "owner", key: `approval:${r.approval.id}`, source: "approval", sentAt: null });
-    expect(n[0]!.title).toBe("بدّها قرارك: تكبير «حرير 3» +20%");
+    expect(n[0]!.title).toBe("بانتظار قرارك: تكبير «حرير 3» +20%");
     expect(n[0]!.href).toBe(`/inbox/${encodeURIComponent(`approval:${r.approval.id}`)}`);
     expect(n[0]!.body).toContain("الموافقة من الموقع بس");
     // the request itself is not marked «notified»: nobody was
@@ -92,7 +92,7 @@ describe("the request becomes one notice, and the agent hears what is true", () 
     const r = await ask({ amount: 20 });
     expect(r.delivery).toBe("queued");
     expect(pushed.list).toHaveLength(1);
-    expect(pushed.list[0]!.title).toContain("بدّها قرارك: تكبير «حرير 3» +20%");
+    expect(pushed.list[0]!.title).toContain("بانتظار قرارك: تكبير «حرير 3» +20%");
     expect(pushed.list[0]!.href).toBe(`/inbox/${encodeURIComponent(`approval:${r.approval.id}`)}`);
     expect(rows("notification")[0]).toMatchObject({ channels: ["push"], ring: true });
     expect(rows("approval")[0]!.notifiedAt).toEqual(NOW);

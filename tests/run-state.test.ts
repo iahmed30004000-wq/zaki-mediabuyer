@@ -105,7 +105,7 @@ describe("the sentence under the rope", () => {
   });
 
   it("waiting: on a gate, or on somebody", () => {
-    expect(runSentence(j, run({ status: "waiting", nodeStates: { b: st("approval") } }), now)).toBe("واقفة عند 2: بانتظار موافقتك");
+    expect(runSentence(j, run({ status: "waiting", nodeStates: { b: st("approval") } }), now)).toBe("بانتظار قرارك عند 2: خطوة b");
     expect(runSentence(j, run({ status: "waiting", nodeStates: { c: st("handoff", { note: "بدها ربط" }) } }), now)).toBe("واقفة عند 3: بدها ربط");
   });
 

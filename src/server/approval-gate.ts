@@ -3,6 +3,7 @@
  * on it, and the owner's answer resumes or stops the chain — as the piece says in «وإذا رفضت». Nothing here approves anything by itself, and nothing runs past the piece before the owner has answered.
  */
 import type { Approval } from "@prisma/client";
+import { OWNER_WAIT_WORD } from "@/core/owner-wait";
 import { IF_REFUSED } from "@/core/pieces";
 import type { WfNode } from "@/core/workflow";
 import { db } from "./db";
@@ -20,7 +21,7 @@ export async function openApprovalGate(wf: { key: string; name: string }, node: 
     {
       ref: `gate:${runRef}:${node.id}`,
       title: node.label.slice(0, 160),
-      why: `مهمة «${wf.name}» واقفة هون وما بتكمّل قبل ما توافق`.slice(0, 400),
+      why: `مهمة «${wf.name}» بانتظار قرارك هون وما بتكمّل قبل ما تقرّر`.slice(0, 400),
       urgency: "orange",
       kind: "task_gate",
       analysis: { decision: node.label.slice(0, 600), if_yes: "المهمة بتكمّل من الخطوة اللي بعدها", if_no: `${refusalOf(node)}`.slice(0, 600) },
@@ -31,7 +32,7 @@ export async function openApprovalGate(wf: { key: string; name: string }, node: 
     actor,
     now,
   );
-  await logRun({ job: wf.key, ref: runRef, status: "waiting", node: { id: node.id, status: "waiting", note: "بانتظار موافقتك" } }, actor, "ui", now, { site: true });
+  await logRun({ job: wf.key, ref: runRef, status: "waiting", node: { id: node.id, status: "approval", note: OWNER_WAIT_WORD } }, actor, "ui", now, { site: true });
   return { id: r.approval.id };
 }
 

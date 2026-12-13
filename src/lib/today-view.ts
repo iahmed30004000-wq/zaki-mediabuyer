@@ -299,7 +299,7 @@ async function loadMorningRaw(now = new Date()): Promise<MorningCard | null> {
 }
 
 /** loadToday for a screen: without `money.view` no profit, margin, product cost or break-even leaves the server (docs/rebuild/05-permissions.md §3). */
-/** D197: the home asked for this twice in one request («ناطرين قرارك» and the «بدها تحديد بلد» line), each time reading the orders, the campaigns, the ads and the spend; a call with no arguments is read once per request */
+/** D197: the home asked for this twice in one request («بانتظار قرارك» and the «بدها تحديد بلد» line), each time reading the orders, the campaigns, the ads and the spend; a call with no arguments is read once per request */
 const todayOfRequest = cache(async () => forViewer(await loadTodayRaw()));
 export const loadToday = async (...a: Parameters<typeof loadTodayRaw>) => (a.length ? forViewer(await loadTodayRaw(...a)) : todayOfRequest());
 

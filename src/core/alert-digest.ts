@@ -110,7 +110,7 @@ export interface DigestItem {
   title: string;
 }
 
-const VERB_TAIL = /\s+(فاتت|فشلت|انقطعت|بانتظار المالك)(\s+\d{1,2}:\d{2})?$/;
+const VERB_TAIL = /\s+(فاتت|فشلت|انقطعت|بانتظار قرارك)(\s+\d{1,2}:\d{2})?$/;
 /** The job's name out of a title built by `titleOf` («<name> <verb> [hh:mm]»). */
 export const jobNameOf = (title: string): string => title.replace(VERB_TAIL, "").trim() || title.trim();
 
@@ -180,7 +180,7 @@ export function planDigest<T extends DigestRow>(rows: readonly T[], lastAt: Date
   const plain = rows.filter((r) => !isDigestKind(r.kind));
   if (!mine.length) return { digest: [], wait: [], plain, single: null };
   if (!digestDue(lastAt, now)) return { digest: [], wait: mine, plain, single: null };
-  // a row that is only «بانتظار المالك» is never sent alone: it is a line of the digest, even when it is the only one (T6 · D157)
+  // a row that is only «بانتظار قرارك» is never sent alone: it is a line of the digest, even when it is the only one (T6 · D157)
   if (mine.length === 1 && DIGEST_GROUP[mine[0]!.kind ?? ""] !== "owner") return { digest: [], wait: [], plain, single: mine[0]! };
   return { digest: mine, wait: [], plain, single: null };
 }

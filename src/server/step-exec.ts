@@ -19,6 +19,7 @@ import { loadJob } from "./job-map";
 import { ADAPTERS, adapterMissing, adapterSupports } from "./piece-adapters";
 import { cleanBag, type Bag } from "@/core/run-bag";
 import { openApprovalGate } from "./approval-gate";
+import { OWNER_WAIT_WORD } from "@/core/owner-wait";
 import type { Breach } from "@/core/run-rules";
 import type { RuleLike } from "@/core/sentence-rules";
 import { applyBreach, enforceRepeats, timeCheck } from "./run-rules";
@@ -285,7 +286,7 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   if (next?.node.piece === "approve") {
     await openApprovalGate(wf, next.node, ref, actor, d.now());
     await audit(actor, "workflow.execute", { type: "workflow", id: key }, { after: { ref, ran: ran.length, gate: next.node.id } });
-    return { ref, status: "waiting", ran, handedOver: { id: next.node.id, label: next.node.label, why: "بانتظار موافقتك" } };
+    return { ref, status: "waiting", ran, handedOver: { id: next.node.id, label: next.node.label, why: OWNER_WAIT_WORD } };
   }
   if (next) {
     const why = next.reason ?? "بدها حدا";

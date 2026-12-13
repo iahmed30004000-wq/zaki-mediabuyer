@@ -6,6 +6,7 @@ import { LiveRefresh } from "@/components/tasks/live";
 import { JobModeBar } from "@/components/tasks/job-mode-bar";
 import { modeOf } from "@/core/job-mode";
 import { DoerPick } from "@/components/tasks/doer-pick";
+import { RequestEndPick } from "@/components/tasks/request-end-pick";
 import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
 import { topicRows } from "@/core/telegram-topics";
 import { loadBook } from "@/server/topics";
@@ -146,6 +147,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
             <div className="flex flex-wrap items-end gap-4">
               {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
               {owner && timing ? <ResultTopicPick jobKey={job.key} value={timing.resultTopic} topics={topics} /> : null}
+              {owner && timing ? <RequestEndPick jobKey={job.key} value={card.approvalEnds} /> : null}
             </div>
           ) : null}
         </div>

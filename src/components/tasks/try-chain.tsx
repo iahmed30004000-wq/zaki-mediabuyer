@@ -8,7 +8,7 @@ import { callJson } from "@/lib/call";
 import { cn } from "@/lib/utils";
 import type { DryStep } from "@/core/piece-run";
 
-const HOW: Record<DryStep["how"], string> = { site: "الموقع بينفّذها", handoff: "بتنسلّم", approval: "بدها موافقتك", trigger: "البداية" };
+const HOW: Record<DryStep["how"], string> = { site: "الموقع بينفّذها", handoff: "بتنسلّم", approval: "بانتظار قرارك", trigger: "البداية" };
 const LINK: Record<string, string> = { ok: "الوصلة شغّالة", limited: "الوصلة بحدود", cut: "الوصلة مقطوعة", unknown: "ما حدا بلّغ عن الوصلة" };
 
 

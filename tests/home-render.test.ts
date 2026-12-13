@@ -60,7 +60,7 @@ beforeEach(() => {
   state.office = undefined;
 });
 
-describe("the status bar and «ناطرين قرارك» (D199)", () => {
+describe("the status bar and «بانتظار قرارك» (D199)", () => {
   it("nothing wrong: ONE line that says so, no bar to open and no card; the decisions line still leads to the inbox", async () => {
     const out = render(await TopStatus({ plan: homePlan("OWNER") }));
     expect(out).toContain("ما في شي بدّه انتباه ✓");
@@ -78,7 +78,7 @@ describe("the status bar and «ناطرين قرارك» (D199)", () => {
     expect(out).toContain("<details");
     expect(out).toContain("تنبيهات المخزون"); // the stopped run's card is inside the bar
     expect(out).toContain("الاختبارات أخدت"); // a red alert is never cut off
-    expect(out).toMatch(/ناطرين قرارك[^]*>4</); // the decisions: one line with their number
+    expect(out).toMatch(/بانتظار قرارك[^]*>4</); // the decisions: one line with their number
     expect(out).not.toContain("قرار رقم 1"); // the cards are the inbox's, not spread on the dashboard
     expect(out).toContain("كل القرارات");
   });
@@ -134,7 +134,7 @@ describe("the status bar and «ناطرين قرارك» (D199)", () => {
     state.me = { id: "u3", role: "ANALYST", demo: false };
     state.tasks.stuck = { cards: stuckCards(), total: 1 };
     const out = render(await TopStatus({ plan: homePlan("ANALYST") }));
-    expect(out).not.toContain("ناطرين قرارك");
+    expect(out).not.toContain("بانتظار قرارك");
     expect(out).not.toContain("أعد المحاولة");
     expect(out).toContain("شوف التشغيل");
   });

@@ -34,7 +34,7 @@ type Search = NumbersSearch &
   RunTableQuery & { tab?: string; open?: string } & DashSearch;
 
 /**
- * لوحة التحكم (D199): the FIRST screen is short — the status bar, «ناطرين قرارك», four small numbers, the next three moments (`DashboardTop`) — and everything else is folded and NOT read until it is opened: the
+ * لوحة التحكم (D199): the FIRST screen is short — the status bar, «بانتظار قرارك», four small numbers, the next three moments (`DashboardTop`) — and everything else is folded and NOT read until it is opened: the
  * goals, the last results, the tasks' table, «الأرقام بالتفصيل والمنتجات» and «الإعلانات والحملات». A fold is `?open=…` (src/core/dash-folds.ts), so the page works with no script, the back button and a shared link
  * keep what was open, and the old addresses still open what they opened (`?tab=ads`, a period, a chip of the table). Nothing was taken off the page: it moved into a fold.
  */

@@ -19,6 +19,7 @@ import type { Prisma } from "@prisma/client";
 import { audit, type Actor } from "@/server/audit";
 import { db } from "@/server/db";
 import { emit } from "@/server/events";
+import { endApprovalWithRun } from "@/server/approval-end";
 import { HandoffRefused, createHandoff, expireHandoff } from "@/server/handoffs";
 import { RecipeRefused, runRecipe } from "@/server/recipes";
 import { ExecRefused, executeWorkflow, realDeps } from "@/server/step-exec";
@@ -66,7 +67,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     db.workflowRun.findMany({ where: { workflowId: { in: [...ids.keys()] }, status: "running", updatedAt: { lt: floor } }, orderBy: { startedAt: "desc" }, take: 200 }),
     onceIds.length ? db.workflowRun.findMany({ where: { workflowId: { in: onceIds }, status: "ok" }, take: 200 }) : Promise.resolve([]),
     db.handoff.findMany({ where: { status: { in: ["open", "claimed"] } }, take: 500 }),
-    db.approval.findMany({ where: { status: { in: ["pending", "postponed"] }, expiresAt: { lt: now } }, take: 200 }),
+    db.approval.findMany({ where: { status: { in: ["pending", "postponed"] }, expiresAt: { lte: now } }, take: 200 }),
   ]);
   // T4: which agents are connected (one read for all of them), so a job of an agent that never was is not «فاتت» a slot at a time
   const links = await loadAgentLinks(wfs.filter((w) => w.enabled && !w.finishedAt && !w.mergedInto && !isEngineJob(w) && w.wake !== "site_run" && !w.recipe && w.assigneeKey).map((w) => w.assigneeKey!));
@@ -262,8 +263,9 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           break;
         }
         case "expire_approval": {
-          const r = await db.approval.updateMany({ where: { id: a.id, OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }], expiresAt: { lt: now } }, data: { status: "expired" } });
-          if (!r.count) { skip(); continue; }
+          // v7 · 1-B: the SAME function the pages call — a request and the run it held end together, and twice is safe
+          const r = await endApprovalWithRun(a.id, "time", now, ACTOR);
+          if (r !== "ended") { skip(); continue; }
           done("expire_approval");
           break;
         }
@@ -281,7 +283,7 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           break;
         }
         case "owner_wait": {
-          // T6 · D157: the owner is the one who has to press — told once per run as «بانتظار المالك», and only ever inside the hourly digest
+          // T6 · D157: the owner is the one who has to press — told once per run as «بانتظار قرارك», and only ever inside the hourly digest
           const run = await db.workflowRun.findUnique({ where: { id: a.runId } });
           const wf = run ? await db.workflow.findFirst({ where: { id: run.workflowId } }) : null;
           if (!run || !wf || run.status !== "waiting") { skip(); continue; }

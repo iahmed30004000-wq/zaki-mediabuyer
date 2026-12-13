@@ -10,7 +10,7 @@ export type WordTone = "ok" | "info" | "warn" | "danger" | "muted";
 export const WORD_STATES = [
   "done", //      ok      — خلصت
   "run", //       running — شغّالة
-  "approval", //  waiting on the owner — بدها موافقتك
+  "approval", //  waiting on the owner — بانتظار قرارك
   "stuck", //     waiting on a step that failed — واقفة — بدها حدا
   "fail", //      failed — وقفت
   "missed", //    the time came, nothing started — فاتت
@@ -33,7 +33,7 @@ export interface WordSpec {
 export const STATE_WORDS: Record<WordState, WordSpec> = {
   done: { lamp: "done", word: "خلصت", tone: "ok" },
   run: { lamp: "run", word: "شغّالة", tone: "info" },
-  approval: { lamp: "wait", word: "بدها موافقتك", tone: "warn" },
+  approval: { lamp: "wait", word: "بانتظار قرارك", tone: "warn" },
   stuck: { lamp: "wait", word: "واقفة — بدها حدا", tone: "warn" },
   fail: { lamp: "fail", word: "وقفت", tone: "danger" },
   missed: { lamp: "missed", word: "فاتت", tone: "muted" },

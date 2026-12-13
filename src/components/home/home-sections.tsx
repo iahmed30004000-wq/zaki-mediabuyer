@@ -38,7 +38,7 @@ export function SectionSkeleton({ rows = 2 }: { rows?: number }) {
 /**
  * THE FIRST TWO LINES OF «لوحة التحكم» (D199). ONE status bar — «N شغلات بدها انتباه» — that opens on what is wrong: the runs that stopped or were missed, then the alerts that ask something of him (red first, nothing cut off), then the
  * informational ones as «للعلم». A shut ad account that spent nothing is not one of them: it is one grey folded line, «حسابات معطّلة (N)». With nothing wrong the bar says so in one line. Under it ONE line
- * «ناطرين قرارك N» that goes to the decisions (the cards are the inbox's, the same press). Everything is read once (`loadNeeds`), so the count and the inbox never disagree.
+ * «بانتظار قرارك N» that goes to the decisions (the cards are the inbox's, the same press). Everything is read once (`loadNeeds`), so the count and the inbox never disagree.
  */
 export async function TopStatus({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
@@ -91,12 +91,12 @@ export async function TopStatus({ plan }: { plan: HomePlan }) {
   );
 }
 
-/** «ناطرين قرارك N»: one line to the decisions. The cards are the inbox's. */
+/** «بانتظار قرارك N»: one line to the decisions. The cards are the inbox's. */
 function DecisionsLine({ count }: { count: number }) {
   return (
-    <Link href="/inbox" className="flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-card border border-border bg-surface-1 px-4 py-2 hover:bg-surface-2" aria-label="ناطرين قرارك">
+    <Link href="/inbox" className="flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-card border border-border bg-surface-1 px-4 py-2 hover:bg-surface-2" aria-label="بانتظار قرارك">
       <span className="inline-flex min-w-0 items-center gap-2 text-base font-bold text-fg">
-        ناطرين قرارك
+        بانتظار قرارك
         {count > 0 ? <span className="rounded-full bg-warn px-2.5 py-0.5 font-display text-base font-bold tabular-nums text-warn-fg">{count}</span> : <span className="text-base font-normal text-fg-muted">ما في قرار ✓</span>}
       </span>
       <span className="shrink-0 text-base font-semibold text-info">{count > 0 ? "كل القرارات" : "بانتظارك"}</span>

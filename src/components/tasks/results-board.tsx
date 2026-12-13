@@ -110,7 +110,7 @@ function TaskCard({ c }: { c: BoardCard }) {
 }
 
 /**
- * The board (09 §3): four columns — «بدها قرارك» first. On a phone ONE column at a time with four counters on top (each a button with the column's name and its count); from 1024 px the columns stand side by side.
+ * The board (09 §3): four columns — «بانتظار قرارك» first. On a phone ONE column at a time with four counters on top (each a button with the column's name and its count); from 1024 px the columns stand side by side.
  * Nothing is hidden silently: «خلصت» says how many more there are.
  */
 export function ResultsBoard({

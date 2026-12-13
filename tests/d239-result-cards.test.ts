@@ -208,7 +208,7 @@ describe("the board as read and as drawn", () => {
   it("the board shows four counters with their counts and the columns by name; nothing at all says so", () => {
     const b = buildBoard([task({ key: "x", name: "صيد المنتجات", openDecision: true, run: { state: "approval", status: "waiting", cards: readCards([card({ state: "needs_decision" }), card()]) } }), task({ key: "y", name: "جولة" })], NOW);
     const out = render(h(ResultsBoard, b));
-    for (const w of ["بدها قرارك", "فيها مشكلة", "شغّالة هلق", "خلصت"]) expect(out).toContain(w);
+    for (const w of ["بانتظار قرارك", "فيها مشكلة", "شغّالة هلق", "خلصت"]) expect(out).toContain(w);
     expect(out).toContain("صيد المنتجات");
     expect(out).toContain("2 بطاقات");
     expect(render(h(ResultsBoard, buildBoard([], NOW)))).toContain("ما في مهام");

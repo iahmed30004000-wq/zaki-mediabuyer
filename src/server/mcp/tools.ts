@@ -411,7 +411,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
   {
     name: "get_approvals",
     title: "اقرا قرارات المالك",
-    description: "اقرا الطلبات المفتوحة وقرارات آخر 48 ساعة اللي ما نفّذتها لسا: approved (موافق) · rejected (رفض) · postponed (مأجّل لـ postponed_until) · cancelled (ألغاه) · expired (انتهى بلا جواب) · pending (لسا). نفّذ جوّا القواعد بس على اللي انوافق عليه، ولا تعيد طلب انرفض. بعد ما تنفّذ قرار ابعت ack_approval عشان ما يرجع يتعرض عليك.",
+    description: "اقرا الطلبات المفتوحة وقرارات آخر 48 ساعة اللي ما نفّذتها لسا: approved (موافق) · rejected (رفض) · postponed (مأجّل لـ postponed_until) · cancelled (ألغاه) · expired (انتهى بلا جواب) · ended_day · ended_time · superseded (انتهى بلا قرار أو إجا طلب أجدد: اعتبره رفض وما تنفّذ شي) · pending (لسا). نفّذ جوّا القواعد بس على اللي انوافق عليه، ولا تعيد طلب انرفض. بعد ما تنفّذ قرار ابعت ack_approval عشان ما يرجع يتعرض عليك.",
     input: z
       .object({
         status: z.array(z.enum(APPROVAL_STATUSES)).max(6).optional(),

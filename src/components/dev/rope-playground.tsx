@@ -24,7 +24,7 @@ const SENTENCE = (lamps: readonly Lamp[]): { text: string; word: WordState } => 
   const failed = lamps.indexOf("fail");
   if (failed !== -1) return { text: `وقفت عند ${failed + 1}: ما قدرنا نكمّل ${DEMO_STEPS[failed]!.title}`, word: "fail" };
   const waiting = lamps.indexOf("wait");
-  if (waiting !== -1) return { text: `واقفة عند ${waiting + 1}: بانتظار موافقتك`, word: "approval" };
+  if (waiting !== -1) return { text: `واقفة عند ${waiting + 1}: بانتظار قرارك`, word: "approval" };
   const running = lamps.indexOf("run");
   if (running !== -1) return { text: `هلق عند الخطوة ${running + 1} من ${total} — ${DEMO_STEPS[running]!.title}`, word: "run" };
   if (lamps.every((l) => l === "done")) return { text: "خلصت", word: "done" };
@@ -53,7 +53,7 @@ export function RopePlayground() {
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => move("next")}>التالية</Button>
           <Button variant="secondary" onClick={() => move("hold")}>
-            بدها موافقتك
+            بانتظار قرارك
           </Button>
           <Button variant="danger" onClick={() => move("fail")}>
             وقّفها

@@ -1,7 +1,7 @@
 /**
  * A RUN THAT WAITS FOR THE OWNER IS NOT «واقفة» (T6 · D157) — pure. A job that logs `waiting` while the step it waits on is the owner's approval («موافقة أحمد») is doing exactly
  * what it should: nobody is late, nobody broke anything, the owner is the one who has to press. Called «واقفة — بدها حدا» it rang the phone every time, like a job that fell over.
- * So the site tells the two apart: a run that waits on the OWNER is «بانتظار المالك» — shown as such, counted in the hourly digest — and only a run that waits on a step
+ * So the site tells the two apart (v7 · 1-B: the owner's own word, D242): a run that waits on the OWNER is «بانتظار قرارك» — shown as such, counted in the hourly digest — and only a run that waits on a step
  * that nobody took (a handoff, a failed step, no word at all) is «واقفة».
  *
  * The step it waits on is told from what the run itself said and from the drawing of the job:
@@ -14,7 +14,7 @@ import { stepOrder, type NodeStates } from "./workflow-pure";
 import type { WfGraph } from "./workflow";
 
 /** The word of a run that waits on the owner. */
-export const OWNER_WAIT_WORD = "بانتظار المالك";
+export const OWNER_WAIT_WORD = "بانتظار قرارك";
 
 export type WaitOn = "owner" | "step";
 

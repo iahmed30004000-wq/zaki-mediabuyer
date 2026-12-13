@@ -502,7 +502,7 @@ export function TasksBoard({ initial, canEdit, nowIso, custom, lockedBoard, defa
             </h3>
             {c.key === "waiting_approval" ? (
               <p className="px-1 text-sm leading-5 text-fg-muted">
-                قرارات الإعلانات والصرف فوق، بـ «بانتظار موافقتك» — هون المهام اللي بتستنى موافقة غير هيك.
+                قرارات الإعلانات والصرف فوق، بـ «بانتظار قرارك» — هون المهام اللي بتستنى موافقة غير هيك.
               </p>
             ) : null}
             {grouped[c.key].map((t) => (

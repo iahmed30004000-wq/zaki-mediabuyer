@@ -5,7 +5,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { INBOX_TABS, PLACES, type PlaceKey } from "@/lib/nav";
 import { useInboxCount } from "./shell-context";
 
-/** The tabs of a place (from src/lib/nav.ts), as links under the page header; the place's layout puts it first. «بدها قرارك» (the decisions list) carries the open count. */
+/** The tabs of a place (from src/lib/nav.ts), as links under the page header; the place's layout puts it first. «بانتظار قرارك» (the decisions list) carries the open count. */
 export function PlaceTabs({ place }: { place: PlaceKey | "inbox" }) {
   usePathname();
   const inbox = useInboxCount();

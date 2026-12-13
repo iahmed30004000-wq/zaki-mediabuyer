@@ -83,7 +83,7 @@ export function RingScreen({ approval, ringing, overlay, onLater }: { approval: 
             {ringing ? <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-accent/50 motion-reduce:animate-none" /> : null}
             <Phone className={cn("relative size-9", ringing && "animate-wiggle motion-reduce:animate-none")} />
           </span>
-          <p className="text-sm font-semibold text-fg-muted">{ringing ? "بدي موافقتك هلأ" : open ? "بانتظار موافقتك" : "انجاوب على هالطلب"}</p>
+          <p className="text-sm font-semibold text-fg-muted">{ringing ? "بدي موافقتك هلأ" : open ? "بانتظار قرارك" : "انجاوب على هالطلب"}</p>
         </div>
 
         {open ? (
