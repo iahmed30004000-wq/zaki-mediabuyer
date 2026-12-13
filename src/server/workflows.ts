@@ -35,6 +35,7 @@ import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
 import { CardsInput, cardTexts, normalizeCards, type CardBuiltBy } from "@/core/result-cards";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
+import { SOURCES_PER_TASK, TYPES_PER_TASK, cleanKeyList } from "@/core/result-types";
 import { recordMeasured, startingColumns, startingWindowFor } from "./task-window";
 import { GRACE_MIN_RANGE, SILENCE_MIN_RANGE } from "@/core/task-window";
 import { MAX_JOB_RULES, StepMinSchema, sheetChangedSteps, sheetMark, sheetOnlyChange, sheetRefusal } from "@/core/job-sheet";
@@ -420,6 +421,10 @@ export interface WorkflowCard {
   summarySource: string | null;
   /** T9: the key of the Telegram topic its results go to */
   resultTopic: string | null;
+  /** v7 · 9-A (D269): the types its results come under, the sources it may use (keys), and who asked for it (schedule · owner) */
+  resultTypes: string[];
+  resultSources: string[];
+  requestedBy: string;
   /** T10 · D174 — where the task works: its countries, its store and its pages */
   countries: string[];
   storeKey: string | null;
@@ -512,6 +517,9 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       summaryName: w.summaryName ?? null,
       summarySource: w.summarySource ?? null,
       resultTopic: w.resultTopic,
+      resultTypes: w.resultTypes ?? [],
+      resultSources: w.resultSources ?? [],
+      requestedBy: w.requestedBy ?? "schedule",
       countries: w.countries ?? [],
       storeKey: w.storeKey ?? null,
       pageKeys: w.pageKeys ?? [],
@@ -549,6 +557,11 @@ export const WorkflowPatch = z
     brain: z.enum(["server", "claude_api"]).optional(),
     /** T9 · D168: the Telegram topic this task's results go to (a topic of the register, by key or name); null takes it off */
     resultTopic: z.string().trim().min(1).max(60).nullable().optional(),
+    /** v7 · 9-A (D269): the types its results come under (keys of `ResultType`, at most three) and the sources it may use (keys of `ResultSource`); only the owner's door writes them, no tool of the agents does */
+    resultTypes: z.array(z.string().trim().min(1).max(40)).max(TYPES_PER_TASK).optional(),
+    resultSources: z.array(z.string().trim().min(1).max(40)).max(SOURCES_PER_TASK).optional(),
+    /** v7 · 9-A (D269): who asked for the task: the owner himself or a schedule (9-B's filter «طلباتي») */
+    requestedBy: z.enum(["schedule", "owner"]).optional(),
     /** T10 · D169 — the task sheet: the rules special to this task, in full (≤8000); null takes them off */
     rules: z.string().trim().max(MAX_JOB_RULES).nullable().optional(),
     /** the minutes the whole task should take, by hand; null takes it off */
@@ -645,6 +658,19 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     const row = topicRows(await loadBook()).find((t) => t.key === patch.resultTopic || nameKey(t.name) === nameKey(patch.resultTopic!));
     if (!row) throw new RunRefused(`«${patch.resultTopic.slice(0, 40)}» مش توبيك معروف — شوف الإعدادات ← الإشعارات ← تيليجرام`);
     patch = { ...patch, resultTopic: row.key };
+  }
+  // v7 · 9-A (D269): a task names types and sources that exist, are accepted (a «new» one joins no list until the owner accepts it) and are not hidden or merged
+  if (patch.resultTypes !== undefined || patch.resultSources !== undefined) {
+    const [types, sources] = await Promise.all([
+      patch.resultTypes?.length ? db.resultType.findMany({ where: { key: { in: patch.resultTypes } }, select: { key: true, status: true, hidden: true, mergedInto: true } }) : [],
+      patch.resultSources?.length ? db.resultSource.findMany({ where: { key: { in: patch.resultSources } }, select: { key: true, status: true, hidden: true, mergedInto: true } }) : [],
+    ]);
+    const bad = (want: readonly string[] | undefined, have: readonly { key: string; status: string; hidden: boolean; mergedInto: string | null }[]) => (want ?? []).find((k) => !have.some((r) => r.key === k && r.status === "accepted" && !r.hidden && !r.mergedInto));
+    const t = bad(patch.resultTypes, types);
+    if (t) throw new RunRefused(`resultTypes: «${t.slice(0, 40)}» مش نوع نتيجة مقبول (جديد أو مخفي أو مدموج أو مش موجود)`);
+    const sr = bad(patch.resultSources, sources);
+    if (sr) throw new RunRefused(`resultSources: «${sr.slice(0, 40)}» مش مصدر مقبول (جديد أو مخفي أو مدموج أو مش موجود)`);
+    patch = { ...patch, ...(patch.resultTypes ? { resultTypes: cleanKeyList(patch.resultTypes, TYPES_PER_TASK) } : {}), ...(patch.resultSources ? { resultSources: cleanKeyList(patch.resultSources, SOURCES_PER_TASK) } : {}) };
   }
   // T10 · D174: the countries, the store and the pages are ones the site knows (cleaned: codes upper-cased, no duplicates); anything else is refused with the sentence that says where to add it
   if (patch.countries !== undefined || patch.storeKey !== undefined || patch.pageKeys !== undefined) {
@@ -786,6 +812,9 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
           ...(patch.brain !== undefined ? { brain: patch.brain } : {}),
           ...(patch.resultTopic !== undefined ? { resultTopic: patch.resultTopic } : {}),
+          ...(patch.resultTypes !== undefined ? { resultTypes: patch.resultTypes } : {}),
+          ...(patch.resultSources !== undefined ? { resultSources: patch.resultSources } : {}),
+          ...(patch.requestedBy !== undefined ? { requestedBy: patch.requestedBy } : {}),
           ...(patch.rules !== undefined ? { rules: patch.rules || null } : {}),
           ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
           ...(patch.approvalEnds !== undefined ? { approvalEnds: patch.approvalEnds } : {}),

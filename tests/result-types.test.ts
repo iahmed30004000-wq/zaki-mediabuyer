@@ -1,0 +1,232 @@
+/**
+ * v7 · 9-A1 (D269) — RESULT TYPES AND SOURCES AS DATA. The pure fence (names compared after the look-alikes, spaces and marks are gone; reserved words; the cap; «new» for an agent's row; who sees a type; merges that
+ * never loop), the one road a name becomes a row (`ensureType` / `ensureSource`), the owner-only task fields (a task names accepted types and sources, never an agent's tool), the topic marked «فيه بيانات زباين»
+ * (a test on the mark, not on the seed) and the additive migration with the eight kinds seeded under the names the owner reads today.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { jobRow } from "./helpers/fake-db";
+
+const h = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import("./helpers/fake-db").makeFakeDb>, settings: {} as Record<string, unknown> }));
+vi.mock("@/server/db", async () => {
+  const { makeFakeDb } = await import("./helpers/fake-db");
+  h.db = makeFakeDb(new Date());
+  return { db: h.db };
+});
+vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
+vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k in h.settings ? h.settings[k] : k === "results.customerTopics" ? [] : null), setSetting: async () => 1 }));
+
+import { KIND_AR, CARD_KINDS } from "@/core/result-cards";
+import { PushJobsInput } from "@/server/jobs";
+import {
+  MAX_SOURCES, MAX_TYPES, NAME_MAX, RESERVED_NAMES, SEED_TYPES, chipTypes, cleanKeyList, displayName, fenceName, isReservedName, mergeRefusal, newTypeKey, normalizeName, sourceRefusal, standingType, startStatus, typeVisibleTo,
+  type TypeView,
+} from "@/core/result-types";
+import { PLACES } from "@/lib/nav";
+import { ensureSource, ensureType } from "@/server/result-types";
+import { updateWorkflow } from "@/server/workflows";
+
+const row = (key: string, name: string, o: Partial<{ hidden: boolean; mergedInto: string | null }> = {}) => ({ key, nameNorm: normalizeName(name), hidden: false, mergedInto: null, ...o });
+const tv = (key: string, o: Partial<TypeView> = {}): TypeView => ({ key, nameAr: key, sortOrder: 0, hidden: false, mergedInto: null, needs: "", numbersOnly: false, status: "accepted", ...o });
+
+describe("comparing names", () => {
+  it("spaces, the marks of the voice, the spellings people mix and invisible characters do not make a different name", () => {
+    expect(normalizeName("  فكرة   منتج ")).toBe(normalizeName("فكرة منتج"));
+    expect(normalizeName("فِكْرَة مُنتَج")).toBe(normalizeName("فكرة منتج"));
+    expect(normalizeName("جولة إعلانات")).toBe(normalizeName("جوله اعلانات"));
+    expect(normalizeName("مورّد​")).toBe(normalizeName("مورد"));
+    expect(normalizeName("مو‮رد")).toBe(normalizeName("مورد"));
+    expect(normalizeName("تقرير ٢٠٢٦")).toBe(normalizeName("تقرير 2026"));
+  });
+  it("a Cyrillic or Greek look-alike is the Latin letter", () => {
+    expect(normalizeName("Sаles")).toBe(normalizeName("Sales")); // Cyrillic а
+    expect(normalizeName("Ηot")).not.toBe("");
+    expect(normalizeName("ѕale")).toBe(normalizeName("sale"));
+  });
+  it("the shown name keeps the letters, drops the invisible ones and the double spaces", () => {
+    expect(displayName("  موردين​   وصناع ")).toBe("موردين وصناع");
+  });
+});
+
+describe("the fence of a name nobody has met", () => {
+  it("a plain new name passes, carrying its norm", () => {
+    const f = fenceName(" محلات  الجملة ", [], "type");
+    expect(f).toMatchObject({ ok: true, name: "محلات الجملة", existing: null });
+  });
+  it("empty, too long, markup and a link are refused, each with a sentence", () => {
+    for (const bad of ["", "   ", "​", "x".repeat(NAME_MAX + 1), "<b>موردين</b>", "موردين {x}", "https://x.test", "www.shop.com", "shop.com/a"]) {
+      const f = fenceName(bad, [], "type");
+      expect(f.ok, bad).toBe(false);
+      if (!f.ok) expect(f.sentence.length).toBeGreaterThan(5);
+    }
+  });
+  it("a reserved word is refused whatever its spelling — the owner's own words and the name of every place", () => {
+    for (const w of ["الكل", "طلباتي", "بانتظار قرارك", "بإنتظار قرارك", "ال كل", "الــكل"]) expect(fenceName(w, [], "type")).toMatchObject({ ok: false, reason: "reserved" });
+    for (const p of PLACES) expect(isReservedName(p.label), p.label).toBe(true);
+    expect(RESERVED_NAMES).toContain("المزيد");
+  });
+  it("a name that exists comes back as the same row; a hidden or merged name is refused; a look-alike of an existing name is the same row", () => {
+    const rows = [row("a", "موردين"), row("b", "منافسين", { hidden: true }), row("c", "مشاهير", { mergedInto: "a" })];
+    expect(fenceName("موردين", rows, "type")).toMatchObject({ ok: true, existing: { key: "a" } });
+    expect(fenceName("مُورّدين", rows, "type")).toMatchObject({ ok: true, existing: { key: "a" } });
+    expect(fenceName("منافسين", rows, "type")).toMatchObject({ ok: false, reason: "retired" });
+    expect(fenceName("مشاهير", rows, "type")).toMatchObject({ ok: false, reason: "retired" });
+  });
+  it("past the cap a new name is refused with a sentence; a name that exists still resolves", () => {
+    const rows = Array.from({ length: MAX_TYPES }, (_, i) => row(`k${i}`, `نوع ${i}`));
+    expect(fenceName("نوع جديد كلياً", rows, "type")).toMatchObject({ ok: false, reason: "cap" });
+    expect(fenceName("نوع 3", rows, "type")).toMatchObject({ ok: true, existing: { key: "k3" } });
+    const src = Array.from({ length: MAX_SOURCES }, (_, i) => row(`s${i}`, `مصدر ${i}`));
+    expect(fenceName("مصدر جديد كلياً", src, "source")).toMatchObject({ ok: false, reason: "cap" });
+  });
+  it("an agent's row starts «new»; a person's starts accepted", () => {
+    expect(startStatus("agent")).toBe("new");
+    expect(startStatus("person")).toBe("accepted");
+    expect(startStatus("seed")).toBe("accepted");
+  });
+  it("a key made by code looks the same every time", () => {
+    expect(newTypeKey(new Uint8Array([1, 171, 255, 0]))).toBe("t-01abff00");
+  });
+});
+
+describe("who sees a type, the chips, merges", () => {
+  it("a «new» type is the owner's eyes only; a type that needs money is not read by a role without money.view", () => {
+    expect(typeVisibleTo("OWNER", tv("a", { status: "new" }))).toBe(true);
+    for (const r of ["MANAGER", "ADS_MANAGER", "VIEWER", "MEMBER"] as const) expect(typeVisibleTo(r, tv("a", { status: "new" })), r).toBe(false);
+    expect(typeVisibleTo("VIEWER", tv("m", { needs: "money.view" }))).toBe(false);
+    expect(typeVisibleTo("ANALYST", tv("m", { needs: "money.view" }))).toBe(true);
+    expect(typeVisibleTo("VIEWER", tv("p"))).toBe(true);
+    expect(typeVisibleTo(null, tv("m", { needs: "money.view", status: "new" }))).toBe(true);
+  });
+  it("the chips: not hidden, not merged, in the owner's order, only what the role may see", () => {
+    const types = [tv("c", { sortOrder: 3 }), tv("a", { sortOrder: 1 }), tv("h", { hidden: true }), tv("m", { mergedInto: "a" }), tv("n", { status: "new", sortOrder: 2 }), tv("$", { sortOrder: 2, needs: "money.view" })];
+    expect(chipTypes(types, "OWNER").map((t) => t.key)).toEqual(["a", "$", "n", "c"]);
+    expect(chipTypes(types, "VIEWER").map((t) => t.key)).toEqual(["a", "c"]);
+  });
+  it("a merge points at the type that stands, follows a chain, and never walks a loop for ever", () => {
+    const rows = [{ key: "a", mergedInto: "b" }, { key: "b", mergedInto: "c" }, { key: "c", mergedInto: null }];
+    expect(standingType(rows, "a")?.key).toBe("c");
+    expect(standingType([{ key: "x", mergedInto: "y" }, { key: "y", mergedInto: "x" }], "x")).not.toBeUndefined();
+    expect(mergeRefusal(rows, "c", "a")).toMatch(/لفّة/);
+    expect(mergeRefusal(rows, "a", "a")).toMatch(/بنفسو/);
+    expect(mergeRefusal(rows, "a", "zzz")).toMatch(/مش موجود/);
+    expect(mergeRefusal(rows, "a", "c")).toBeNull();
+  });
+  it("a task's own list: keys, no repeats, at most the cap, in order", () => {
+    expect(cleanKeyList(["a", "b", "a", "", "c", "d"], 3)).toEqual(["a", "b", "c"]);
+    expect(cleanKeyList(null, 3)).toEqual([]);
+  });
+});
+
+describe("a source, and the topic marked «فيه بيانات زباين»", () => {
+  it("a topic marked so is never a source, by its key; a source is of a known kind; a topic is named only for a topic source", () => {
+    expect(sourceRefusal("topic", "t1", ["t1"])).toMatch(/بيانات زباين/);
+    expect(sourceRefusal("topic", "t2", ["t1"])).toBeNull();
+    expect(sourceRefusal("topic", null, [])).toMatch(/لازم/);
+    expect(sourceRefusal("site", "t2", [])).toMatch(/بس/);
+    expect(sourceRefusal("telepathy", null, [])).toMatch(/مش معروف/);
+    expect(sourceRefusal("search", null, ["t1"])).toBeNull();
+  });
+  it("the mark, end to end: ensureSource refuses a marked topic and writes nothing; unmarking lets it in", async () => {
+    h.settings["results.customerTopics"] = ["orders-topic"];
+    const refused = await ensureSource("طلبات الزباين", "person", { kind: "topic", topicKey: "orders-topic" });
+    expect(refused).toMatchObject({ ok: false });
+    expect(h.db.resultSource.rows).toHaveLength(0);
+    h.settings["results.customerTopics"] = [];
+    expect(await ensureSource("توبيك الأفكار", "person", { kind: "topic", topicKey: "ideas-topic" })).toMatchObject({ ok: true, created: true });
+  });
+});
+
+describe("ensureType / ensureSource: the one road a name becomes a row", () => {
+  beforeEach(() => {
+    h.db.resultType.rows.length = 0;
+    h.db.resultSource.rows.length = 0;
+    h.settings = {};
+  });
+
+  it("a type nobody has met becomes a row placed last; the same name again (even spelled differently) is the same row", async () => {
+    await h.db.resultType.create({ data: { key: "supplier", nameAr: "مورد", nameNorm: normalizeName("مورد"), sortOrder: 5 } });
+    const a = await ensureType("محلات الجملة", "person");
+    expect(a).toMatchObject({ ok: true, created: true, status: "accepted" });
+    const made = h.db.resultType.rows.find((r: any) => r.key === (a as any).key)!;
+    expect(made).toMatchObject({ nameAr: "محلات الجملة", sortOrder: 6, origin: "person", status: "accepted" });
+    expect(made.key).toMatch(/^t-[0-9a-f]{8}$/);
+    const b = await ensureType("محلّات  الجمله", "agent");
+    expect(b).toMatchObject({ ok: true, created: false, key: (a as any).key });
+    expect(h.db.resultType.rows).toHaveLength(2);
+  });
+  it("from an agent's own task it starts «new»", async () => {
+    const a = await ensureType("نوع جديد من وكيل", "agent");
+    expect(a).toMatchObject({ ok: true, created: true, status: "new" });
+    expect(h.db.resultType.rows[0]).toMatchObject({ status: "new", origin: "agent" });
+  });
+  it("a reserved or a retired name makes no row and says why", async () => {
+    await h.db.resultType.create({ data: { key: "old", nameAr: "قديم", nameNorm: normalizeName("قديم"), hidden: true } });
+    expect(await ensureType("الكل", "agent")).toMatchObject({ ok: false });
+    expect(await ensureType("قديم", "agent")).toMatchObject({ ok: false });
+    expect(h.db.resultType.rows).toHaveLength(1);
+  });
+  it("a name that carries a phone number or an e-mail is refused by the same filter as any text an agent sends", async () => {
+    expect(await ensureType("موردين 0791234567", "agent")).toMatchObject({ ok: false });
+    expect(await ensureSource("اسم@example.com", "agent")).toMatchObject({ ok: false });
+    expect(h.db.resultType.rows).toHaveLength(0);
+    expect(h.db.resultSource.rows).toHaveLength(0);
+  });
+  it("past the cap: a sentence, no row", async () => {
+    for (let i = 0; i < MAX_TYPES; i++) await h.db.resultType.create({ data: { key: `k${i}`, nameAr: `نوع ${i}`, nameNorm: normalizeName(`نوع ${i}`), sortOrder: i } });
+    const r = await ensureType("نوع زيادة", "agent");
+    expect(r).toMatchObject({ ok: false });
+    expect(h.db.resultType.rows).toHaveLength(MAX_TYPES);
+  });
+  it("a source: made the same way, «new» from an agent, accepted from a person", async () => {
+    expect(await ensureSource("أعلى إعلانات تيك توك", "agent", { kind: "site" })).toMatchObject({ ok: true, created: true, status: "new" });
+    expect(await ensureSource("بحث إنستغرام", "person", { kind: "search" })).toMatchObject({ ok: true, created: true, status: "accepted" });
+    expect(await ensureSource("أعلى إعلانات تيك توك", "agent", { kind: "site" })).toMatchObject({ ok: true, created: false });
+    expect(h.db.resultSource.rows.map((r: any) => r.status)).toEqual(["new", "accepted"]);
+  });
+});
+
+describe("the task's own fields (the owner's door)", () => {
+  const owner = { type: "user", id: "owner" } as const;
+  beforeEach(async () => {
+    for (const t of [h.db.workflow, h.db.resultType, h.db.resultSource]) t.rows.length = 0;
+    await h.db.workflow.create({ data: jobRow("hunt", ["a"], {}) });
+    await h.db.resultType.create({ data: { key: "supplier", nameAr: "مورد", nameNorm: normalizeName("مورد") } });
+    await h.db.resultType.create({ data: { key: "fresh", nameAr: "جديد من وكيل", nameNorm: normalizeName("جديد من وكيل"), status: "new" } });
+    await h.db.resultType.create({ data: { key: "gone", nameAr: "مخفي", nameNorm: normalizeName("مخفي"), hidden: true } });
+    await h.db.resultSource.create({ data: { key: "s-ok", nameAr: "مصدر", nameNorm: normalizeName("مصدر") } });
+    await h.db.resultSource.create({ data: { key: "s-new", nameAr: "مصدر جديد من وكيل", nameNorm: normalizeName("مصدر جديد من وكيل"), status: "new" } });
+  });
+
+  it("a task names accepted types and sources, and who asked for it", async () => {
+    await updateWorkflow("hunt", { resultTypes: ["supplier"], resultSources: ["s-ok"], requestedBy: "owner" }, owner as never);
+    expect(h.db.workflow.rows[0]).toMatchObject({ resultTypes: ["supplier"], resultSources: ["s-ok"], requestedBy: "owner" });
+  });
+  it("a «new», hidden or unknown type or source joins no task's list: nothing is written", async () => {
+    for (const bad of [{ resultTypes: ["fresh"] }, { resultTypes: ["gone"] }, { resultTypes: ["nope"] }, { resultSources: ["s-new"] }, { resultSources: ["nope"] }]) {
+      await expect(updateWorkflow("hunt", bad, owner as never)).rejects.toThrow(/مش (نوع نتيجة|مصدر) مقبول/);
+    }
+    expect(h.db.workflow.rows[0]?.resultTypes ?? []).toEqual([]);
+  });
+  it("no tool of the agents sets them: push_jobs has no such field, and its jobs are strict (a field it does not know is refused)", () => {
+    const job = { key: "hunt", name: "مهمة", number: 1, domain: "ads", kind: "recurring", branches: [{ id: "a", label: "خطوة" }] };
+    expect(PushJobsInput.safeParse({ jobs: [job] }).success).toBe(true);
+    for (const field of ["resultTypes", "resultSources", "requestedBy", "result_types", "result_sources"]) expect(PushJobsInput.safeParse({ jobs: [{ ...job, [field]: ["supplier"] }] }).success, field).toBe(false);
+  });
+});
+
+describe("the eight kinds of before, and the migration", () => {
+  const sql = readFileSync("prisma/migrations/20261227090000_result_types_data/migration.sql", "utf8");
+  it("the seed is the eight kinds under the names the owner reads today", () => {
+    expect(SEED_TYPES.map((t) => t.key)).toEqual([...CARD_KINDS]);
+    for (const t of SEED_TYPES) expect(t.nameAr).toBe(KIND_AR[t.key as keyof typeof KIND_AR]);
+  });
+  it("the migration inserts exactly those, with the norm the code computes", () => {
+    for (const t of SEED_TYPES) expect(sql).toContain(`('${t.key}', '${t.nameAr}', '${normalizeName(t.nameAr)}',`);
+    expect((sql.match(/\('[a-z_]+', '/g) ?? []).length).toBe(SEED_TYPES.length);
+  });
+  it("it is additive: new tables and columns with defaults, nothing dropped or rewritten", () => {
+    expect(sql).not.toMatch(/DROP|DELETE|TRUNCATE|UPDATE\s+"/i);
+    expect(sql).toMatch(/ADD COLUMN "requestedBy" TEXT NOT NULL DEFAULT 'schedule'/);
+  });
+});
