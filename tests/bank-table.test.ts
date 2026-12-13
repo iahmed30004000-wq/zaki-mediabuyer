@@ -6,12 +6,13 @@ const typed = (over: Partial<BankSettings> = {}): BankSettings => ({
   ...DEFAULT_BANK,
   sheets: { SY: "sheetid-sy-xx", JO: "sheetid-jo-xx" },
   words: { fresh: ["جديد"], running: ["شغّال"], done: ["تم"] },
-  wrongedLimit: 2,
-  successLimit: 10,
-  pixelFactor: 2,
+  wrongedLimit: 1.5,
+  successLimit: 7.5,
+  pixelFactor: 3,
+  wrongedTimes: 2,
   ...over,
 });
-const run = (over: Partial<AdRun> = {}): AdRun => ({ country: "SY", product: "AA", number: 1, active: false, spendUsd: 20, purchases: 4, ...over });
+const run = (over: Partial<AdRun> = {}): AdRun => ({ country: "SY", product: "AA", number: 1, active: false, spendUsd: 15, purchases: 6, ...over });
 const vid = (over: Partial<SheetVideo> = {}): SheetVideo => ({ country: "SY", product: "AA", number: 1, status: "تم", ...over });
 
 describe("names and numbers", () => {
@@ -39,7 +40,7 @@ describe("names and numbers", () => {
     expect(s.wrongedLimit).toBeNull();
     expect(s.successLimit).toBeNull();
     expect(s.pixelFactor).toBeNull();
-    expect(s.wrongedTimes).toBe(2);
+    expect(s.wrongedTimes).toBeNull();
     expect(s.sheets).toEqual({ SY: "id", JO: null });
     expect(s.archived).toEqual({ AA: [[10, 20]] });
     expect(s.words.fresh).toEqual(["جديد"]);
@@ -51,10 +52,10 @@ describe("one run", () => {
   it("spent under the wronged limit = wronged; over it, the cost per REAL order against the success limit", () => {
     const s = typed();
     expect(judgeRun(run({ spendUsd: 1 }), s)).toBe("wronged");
-    expect(judgeRun(run({ spendUsd: 20, purchases: 4 }), s)).toBe("won"); // 4 pixel purchases / 2 = 2 real orders, 10 each = at the limit
-    expect(judgeRun(run({ spendUsd: 21, purchases: 4 }), s)).toBe("failed");
-    expect(judgeRun(run({ spendUsd: 20, purchases: 0 }), s)).toBe("failed");
-    expect(judgeRun(run({ spendUsd: 20, purchases: null }), s)).toBe("failed");
+    expect(judgeRun(run({ spendUsd: 15, purchases: 6 }), s)).toBe("won"); // 6 pixel purchases / 3 = 2 real orders, 7.5 each = at the limit
+    expect(judgeRun(run({ spendUsd: 16, purchases: 6 }), s)).toBe("failed");
+    expect(judgeRun(run({ spendUsd: 15, purchases: 0 }), s)).toBe("failed");
+    expect(judgeRun(run({ spendUsd: 15, purchases: null }), s)).toBeNull(); // no purchases counted is not zero real orders
   });
   it("a limit that is not typed judges nothing: null, never a guess", () => {
     expect(judgeRun(run(), typed({ wrongedLimit: null }))).toBeNull();
@@ -81,6 +82,29 @@ describe("one video", () => {
   });
   it("the number of wronged runs that closes a video is the owner's", () => {
     expect(videoState("تم", [run({ spendUsd: 1 }), run({ spendUsd: 1 })], typed({ wrongedTimes: 3 }))).toBe("up");
+  });
+  it("not typed: a wronged video is not placed, and the table says which setting is empty", () => {
+    expect(videoState("تم", [run({ spendUsd: 1 })], typed({ wrongedTimes: null }))).toBe("unknown");
+    expect(videoState("جديد", [], typed({ wrongedTimes: null }))).toBe("up");
+    const t = buildBankTable([vid()], [run({ spendUsd: 1 })], typed({ wrongedTimes: null }));
+    expect(t.missing).toContain("wrongedTimes");
+  });
+  it("the last finished run is the LATEST by time, whatever the order the rows arrive in", () => {
+    const won = run({ at: 200 });
+    const wronged = run({ spendUsd: 1, at: 100 });
+    expect(videoState("تم", [won, wronged], s)).toBe("won");
+    expect(videoState("تم", [wronged, won], s)).toBe("won");
+    expect(videoState("تم", [run({ at: 100 }), run({ spendUsd: 1, at: 200 })], s)).toBe("up");
+  });
+  it("a finished run that cannot be judged is not placed (not «up»)", () => {
+    expect(videoState("جديد", [run({ purchases: null })], s)).toBe("unknown");
+    expect(videoState("جديد", [run()], typed({ successLimit: null }))).toBe("unknown");
+  });
+  it("what the settings let the table tell comes from the settings, not from the rows", () => {
+    const t = buildBankTable([vid({ status: "جديد" })], [], typed({ wrongedLimit: null, wrongedTimes: null, successLimit: null }));
+    expect(t.known).toEqual({ running: true, up: true, won: false, failed: false, wrongedTwice: false });
+    expect(buildBankTable([], [], typed({ words: { fresh: [], running: [], done: [] } })).known.up).toBe(false);
+    expect(buildBankTable([], [], DEFAULT_BANK).known).toEqual({ running: false, up: false, won: false, failed: false, wrongedTwice: false });
   });
   it("done: how it ended comes from the last finished run", () => {
     expect(videoState("تم", [run()], s)).toBe("won");
@@ -186,6 +210,10 @@ describe("the stored copy", () => {
   it("what Claude reads is numbers only: product, country, counts: no sheet link, no id", () => {
     const out = tableForReader(afterTry(EMPTY_SNAPSHOT, { table }, "2026-12-14T06:00:00.000Z"));
     expect(out.rows).toEqual([{ country: "SY", product: "AA", can_go_up: 1, running: 0, won: 0, failed: 0, wronged_twice: 0, not_placed: 0 }]);
+    expect(out).toMatchObject({ ads_not_in_the_bank: 0, bank_rows_left_out: 0, archived_rows: 0 });
+    // a column the settings do not let the table tell is null for Claude too, never 0
+    const noLimits = tableForReader(afterTry(EMPTY_SNAPSHOT, { table: buildBankTable([vid({ status: "جديد" })], [], typed({ wrongedLimit: null })) }, "2026-12-14T06:00:00.000Z"));
+    expect(noLimits.rows[0]).toMatchObject({ can_go_up: 1, won: null, failed: null, wronged_twice: null });
     expect(JSON.stringify(out)).not.toMatch(/sheet|http|docs\.google/i);
   });
 });

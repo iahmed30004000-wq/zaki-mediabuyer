@@ -37,13 +37,13 @@ const numOrNull = (s: string): number | null | "bad" => (s.trim() === "" ? null 
 export function BankPanel() {
   const { toast } = useToast();
   const [loaded, setLoaded] = useState(false);
-  const [v, setV] = useState({ sy: "", jo: "", number: "", product: "", status: "", fresh: "", running: "", done: "", wronged: "", success: "", factor: "", times: "2", archived: "" });
+  const [v, setV] = useState({ sy: "", jo: "", number: "", product: "", status: "", fresh: "", running: "", done: "", wronged: "", success: "", factor: "", times: "", archived: "" });
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const r = await safeFetch("/api/bank");
     if (!r.ok) return;
     const s = (await r.json()) as BankSettings;
-    setV({ sy: s.sheets.SY ?? "", jo: s.sheets.JO ?? "", number: s.columns.number, product: s.columns.product, status: s.columns.status, fresh: s.words.fresh.join("، "), running: s.words.running.join("، "), done: s.words.done.join("، "), wronged: s.wrongedLimit === null ? "" : String(s.wrongedLimit), success: s.successLimit === null ? "" : String(s.successLimit), factor: s.pixelFactor === null ? "" : String(s.pixelFactor), times: String(s.wrongedTimes), archived: rangesText(s.archived) });
+    setV({ sy: s.sheets.SY ?? "", jo: s.sheets.JO ?? "", number: s.columns.number, product: s.columns.product, status: s.columns.status, fresh: s.words.fresh.join("، "), running: s.words.running.join("، "), done: s.words.done.join("، "), wronged: s.wrongedLimit === null ? "" : String(s.wrongedLimit), success: s.successLimit === null ? "" : String(s.successLimit), factor: s.pixelFactor === null ? "" : String(s.pixelFactor), times: s.wrongedTimes === null ? "" : String(s.wrongedTimes), archived: rangesText(s.archived) });
     setLoaded(true);
   }, []);
   useEffect(() => {
@@ -57,8 +57,8 @@ export function BankPanel() {
     const s = numOrNull(v.success);
     const f = numOrNull(v.factor);
     if (w === "bad" || s === "bad" || f === "bad") return toast("الحدود والمعامل أرقام أكبر من صفر، أو فضّي الخانة", "error");
-    const t = Number(v.times);
-    if (!Number.isInteger(t) || t < 1 || t > 10) return toast("عدد مرات الظلم رقم صحيح من 1 لـ10", "error");
+    const t = v.times.trim() === "" ? null : Number(v.times);
+    if (t !== null && (!Number.isInteger(t) || t < 1 || t > 10)) return toast("عدد مرات الظلم رقم صحيح من 1 لـ10، أو فضّي الخانة", "error");
     const a = ranges(v.archived);
     if (a.bad) return toast(`السطر «${a.bad}» مش مفهوم. اكتبو هيك: AA: 1-40, 90`, "error");
     setBusy(true);

@@ -28,14 +28,6 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
   const searchParams = await searchParamsP;
   const flow = searchParams.view === "flow";
   const table = searchParams.view === "table";
-  // T11 · D182: a video takes its product's market; the header's country picks the products (and «عام» is every market). A product whose market nobody knows is counted in the strip and listed by `?unplaced=1`.
-  const [choice, homes] = await Promise.all([selectedCountry(searchParams), productHomeMarkets()]);
-  const unplacedMode = searchParams.unplaced === "1";
-  const keep = (code: string) => {
-    const w = marketShows(homes.get(code) ?? null, choice);
-    return unplacedMode ? w === "unplaced" : w === "shown";
-  };
-  const here = flow ? "/ads/videos?view=flow" : table ? "/ads/videos?view=table" : "/ads/videos";
   const switcher = (
     <div className="flex gap-2" data-tour="tabs">
       <ButtonLink href="/ads/videos" size="sm" variant={flow || table ? "ghost" : "secondary"}>
@@ -58,6 +50,14 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
       </div>
     );
   }
+  // T11 · D182: a video takes its product's market; the header's country picks the products (and «عام» is every market). A product whose market nobody knows is counted in the strip and listed by `?unplaced=1`.
+  const [choice, homes] = await Promise.all([selectedCountry(searchParams), productHomeMarkets()]);
+  const unplacedMode = searchParams.unplaced === "1";
+  const keep = (code: string) => {
+    const w = marketShows(homes.get(code) ?? null, choice);
+    return unplacedMode ? w === "unplaced" : w === "shown";
+  };
+  const here = flow ? "/ads/videos?view=flow" : "/ads/videos";
   if (!flow) {
     const [whole, me] = await Promise.all([loadBoard(), currentCaller()]);
     const board = boardOf(whole, keep);

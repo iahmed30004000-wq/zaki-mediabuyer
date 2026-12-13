@@ -28,7 +28,7 @@ const Body = z
     wrongedLimit: Num,
     successLimit: Num,
     pixelFactor: Num,
-    wrongedTimes: z.number().int().min(1).max(10),
+    wrongedTimes: z.number().int().min(1).max(10).nullable(),
   })
   .strict();
 
@@ -40,8 +40,10 @@ export async function PUT(req: Request) {
     const b = Body.safeParse(await req.json().catch(() => null));
     if (!b.success) throw new HttpError(400, "الاختيار مش مضبوط");
     const d = b.data;
-    for (const c of BANK_COUNTRIES) if (d.sheets[c] && !/^[A-Za-z0-9_-]{10,100}!.{1,80}$/.test(d.sheets[c]!) ) throw new HttpError(400, "الشيت بالشكل «المعرّف!اسم التبويب»");
+    for (const c of BANK_COUNTRIES) if (d.sheets[c] && !/^[A-Za-z0-9_-]{10,100}![^:]{1,80}$/.test(d.sheets[c]!) ) throw new HttpError(400, "الشيت بالشكل «المعرّف!اسم التبويب»");
     for (const [code, ranges] of Object.entries(d.archived)) for (const [a, z2] of ranges) if (a > z2) throw new HttpError(400, `مدى «${code}» مقلوب`);
+    const upper = Object.keys(d.archived).map((k) => k.toUpperCase());
+    if (new Set(upper).size !== upper.length) throw new HttpError(400, "رمز منتج مكرّر بالمدى");
     const next = bankOf({ ...d, archived: Object.fromEntries(Object.entries(d.archived).map(([k, v]) => [k.toUpperCase(), v])) });
     await setSetting("bank.table", next, caller.id);
     return NextResponse.json({ ok: true, ...next });

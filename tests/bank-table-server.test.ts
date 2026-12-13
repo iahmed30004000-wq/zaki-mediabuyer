@@ -5,15 +5,20 @@ import { DEFAULT_BANK, EMPTY_SNAPSHOT } from "@/core/bank-table";
 const h = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   stored: null as unknown,
-  ads: [] as { metaId: string; name: string; status: string; adSet: { campaign: { name: string } } }[],
+  ads: [] as { metaId: string; name: string; status: string; adSet: { campaign: { name: string } }; startTime?: Date | null; createdAt?: Date }[],
   insights: [] as { objectId: string; currency: string | null; source: string | null; _sum: { spend: number; purchases: number } }[],
   sheets: {} as Record<string, Record<string, string>[] | Error>,
   drive: true,
+  products: ["AA"] as string[],
+  atRead: undefined as unknown,
+  reads: 0,
+  truncated: false,
 }));
 
 vi.mock("@/server/db", () => ({
   db: {
     ad: { findMany: async () => h.ads },
+    productEconomics: { findMany: async () => h.products.map((p) => ({ productCode: p })) },
     insightDaily: { groupBy: async (a: { where: { objectId: { in: string[] } } }) => h.insights.filter((i) => a.where.objectId.in.includes(i.objectId)) },
     setting: {
       upsert: async (a: { update: { value: unknown } }) => {
@@ -31,9 +36,11 @@ vi.mock("@/adapters/sheets", async () => {
   return {
     ...real,
     readRowsPaged: async (_o: unknown, ref: string) => {
+      h.atRead = h.stored;
       const r = h.sheets[ref];
       if (r instanceof Error) throw r;
-      return { headers: [], rows: r ?? [], truncated: false };
+      h.reads++;
+      return { headers: [], rows: r ?? [], truncated: h.truncated };
     },
   };
 });
@@ -41,8 +48,8 @@ vi.mock("@/adapters/sheets", async () => {
 import { buildBankSnapshot, loadAdRuns, readBankSnapshot, refreshBankSnapshot } from "@/server/bank-table";
 
 const now = new Date("2026-12-14T06:00:00Z");
-const typed = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_BANK, sheets: { SY: "sy-sheet-id-xx!bank", JO: null }, words: { fresh: ["جديد"], running: ["شغّال"], done: ["تم"] }, wrongedLimit: 2, successLimit: 10, pixelFactor: 2, ...over });
-const ad = (metaId: string, name: string, status = "PAUSED", campaign = "AA") => ({ metaId, name, status, adSet: { campaign: { name: campaign } } });
+const typed = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_BANK, sheets: { SY: "sy-sheet-id-xx!bank", JO: null }, words: { fresh: ["جديد"], running: ["شغّال"], done: ["تم"] }, wrongedLimit: 1.5, successLimit: 7.5, pixelFactor: 3, wrongedTimes: 2, ...over });
+const ad = (metaId: string, name: string, status = "PAUSED", campaign = "AA", createdAt = new Date("2026-01-01T00:00:00Z")) => ({ metaId, name, status, createdAt, startTime: null, adSet: { campaign: { name: campaign } } });
 
 describe("the bank table's worker run", () => {
   beforeEach(() => {
@@ -52,6 +59,9 @@ describe("the bank table's worker run", () => {
     h.insights = [];
     h.sheets = {};
     h.drive = true;
+    h.products = ["AA"];
+    h.reads = 0;
+    h.truncated = false;
   });
 
   it("one ad is one run: its whole life's spend and purchases, the country from the name, active from Meta's status", async () => {
@@ -63,8 +73,8 @@ describe("the bank table's worker run", () => {
     ];
     const { runs } = await loadAdRuns();
     expect(runs).toEqual([
-      { country: "SY", product: "AA", number: 3, active: true, spendUsd: 12, purchases: 3 },
-      { country: "JO", product: "AA", number: 4, active: false, spendUsd: 1, purchases: 0 },
+      { country: "SY", product: "AA", number: 3, active: true, spendUsd: 12, purchases: 3, at: expect.any(Number) },
+      { country: "JO", product: "AA", number: 4, active: false, spendUsd: 1, purchases: 0, at: expect.any(Number) },
     ]);
   });
 
@@ -83,7 +93,7 @@ describe("the bank table's worker run", () => {
     h.settings["bank.table"] = typed();
     h.sheets["sy-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "جديد" }, { الرقم: "AA_V002", المنتج: "AA", الحالة: "تم" }];
     h.ads = [ad("9", "AA_V002")];
-    h.insights = [{ objectId: "9", currency: "USD", source: "meta", _sum: { spend: 20, purchases: 4 } }];
+    h.insights = [{ objectId: "9", currency: "USD", source: "meta", _sum: { spend: 15, purchases: 6 } }];
     const s = await buildBankSnapshot(now);
     expect(s).toMatchObject({ builtAt: now.toISOString(), error: null });
     expect(s.table!.rows).toEqual([{ country: "SY", product: "AA", up: 1, running: 0, won: 1, failed: 0, wrongedTwice: 0, unknown: 0 }]);
@@ -111,11 +121,52 @@ describe("the bank table's worker run", () => {
     expect(s.table).toBeNull();
   });
 
-  it("no sheet typed: no Google call, an empty table that says the sheet is missing", async () => {
+  it("a product code the site does not know (a name or a number in that cell) is left out and counted", async () => {
+    h.settings["bank.table"] = typed();
+    h.sheets["sy-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "جديد" }, { الرقم: "7", المنتج: "Ahmad", الحالة: "جديد" }];
+    const s = await buildBankSnapshot(now);
+    expect(s.table!.rows.map((r) => r.product)).toEqual(["AA"]);
+    expect(s.table!.skipped).toBe(1);
+  });
+
+  it("a sheet bigger than the cap fails the try with a sentence and keeps no table", async () => {
+    h.settings["bank.table"] = typed();
+    h.sheets["sy-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "جديد" }];
+    h.truncated = true;
+    const s = await buildBankSnapshot(now);
+    expect(s.error).toMatch(/أكبر من الحد/);
+    expect(s.table).toBeNull();
+  });
+
+  it("an account with more ads than the bound fails the try with a sentence", async () => {
+    h.settings["bank.table"] = typed();
+    h.sheets["sy-sheet-id-xx!bank"] = [];
+    h.ads = Array.from({ length: 20_001 }, (_, i) => ad(String(i), "AA_V001"));
+    const s = await buildBankSnapshot(now);
+    expect(s.error).toMatch(/أكبر من الحد/);
+  });
+
+  it("the sheet rows it could not place reach the stored copy (counted, not dropped silently)", async () => {
+    h.settings["bank.table"] = typed();
+    h.sheets["sy-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "جديد" }, { المنتج: "AA", الحالة: "جديد" }];
+    const s = await buildBankSnapshot(now);
+    expect(s.table!.skipped).toBe(1);
+  });
+
+  it("a try is claimed before the sheets are read (a second tap meets it)", async () => {
+    h.settings["bank.table"] = typed();
+    h.sheets["sy-sheet-id-xx!bank"] = [];
+    await buildBankSnapshot(now);
+    expect((h.atRead as { triedAt: string }).triedAt).toBe(now.toISOString());
+  });
+
+  it("no sheet typed: no Google call, no query over the ads, an empty table that says the sheet is missing", async () => {
+    h.ads = [ad("1", "AA_V001")];
     h.drive = false;
     const s = await buildBankSnapshot(now);
     expect(s.error).toBeNull();
     expect(s.table).toMatchObject({ rows: [], missing: expect.arrayContaining(["sheet"]) });
+    expect(h.reads).toBe(0);
   });
 
   it("«حدّث الآن» tries once per ten minutes", async () => {

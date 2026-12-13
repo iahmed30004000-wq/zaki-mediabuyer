@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PAGE_ROWS, SheetsError, readRowsPaged } from "@/adapters/sheets";
 
 const key = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } }).privateKey;
-function sheetOf(total: number, failAt: number | null = null) {
+function sheetOf(total: number, failAt: number | null = null, gap: [number, number] | null = null) {
   const urls: string[] = [];
   const f = (async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
@@ -16,7 +16,7 @@ function sheetOf(total: number, failAt: number | null = null) {
     const to = Number(m[2]);
     if (failAt !== null && from >= failAt) return new Response("{}", { status: 429 });
     const rows: string[][] = [];
-    for (let r = from; r <= Math.min(to, total + 1); r++) rows.push(r === 1 ? ["الرقم", "المنتج", "الحالة"] : [`AA_V${r - 1}`, "AA", "جديد"]);
+    for (let r = from; r <= Math.min(to, total + 1); r++) if (!gap || r < gap[0] || r > gap[1]) rows.push(r === 1 ? ["الرقم", "المنتج", "الحالة"] : [`AA_V${r - 1}`, "AA", "جديد"]);
     return new Response(JSON.stringify({ values: rows }));
   }) as typeof fetch;
   return { urls, o: { account: { client_email: "sa@x.test", private_key: key }, fetch: f } as never };
@@ -30,7 +30,7 @@ describe("the paged reader", () => {
     expect(r.rows).toHaveLength(450);
     expect(r.rows[0]).toEqual({ الرقم: "AA_V1", المنتج: "AA", الحالة: "جديد" });
     expect(r.truncated).toBe(false);
-    expect(s.urls).toHaveLength(3);
+    expect(s.urls).toHaveLength(4); // the last page is empty: that is how the end is known
     expect(s.urls[1]).toContain(`!A${PAGE_ROWS + 1}:L${PAGE_ROWS * 2}`);
   });
   it("stops at the cap and says so", async () => {
@@ -38,11 +38,25 @@ describe("the paged reader", () => {
     expect(r.rows).toHaveLength(300);
     expect(r.truncated).toBe(true);
   });
+  it("a tab of exactly the cap is read whole (not «too big»); one more real row is", async () => {
+    expect((await readRowsPaged(sheetOf(300).o, `${ID}!بنك`, 300)).truncated).toBe(false);
+    expect((await readRowsPaged(sheetOf(301).o, `${ID}!بنك`, 300)).truncated).toBe(true);
+  });
   it("a page that fails ends the read with the error", async () => {
     await expect(readRowsPaged(sheetOf(450, 201).o, `${ID}!بنك`, 5000)).rejects.toBeInstanceOf(SheetsError);
   });
   it("an empty tab is empty", async () => {
     expect(await readRowsPaged(sheetOf(0).o, `${ID}!بنك`, 100)).toMatchObject({ rows: [] });
+  });
+  it("blank rows in the middle do not end the read (the API leaves them out of a short page)", async () => {
+    const r = await readRowsPaged(sheetOf(450, null, [150, 230]).o, `${ID}!بنك`, 5000);
+    expect(r.rows).toHaveLength(450 - 81);
+    expect(r.rows.at(-1)).toMatchObject({ الرقم: "AA_V450" });
+  });
+  it("a tab name with a space is quoted in the range", async () => {
+    const s = sheetOf(3);
+    await readRowsPaged(s.o, `${ID}!بنك الفيديوهات`, 100);
+    expect(s.urls[0]).toContain("'بنك الفيديوهات'!A1:L200");
   });
   it("a ref with no tab, or with a range, is refused", async () => {
     await expect(readRowsPaged(sheetOf(1).o, ID, 10)).rejects.toBeInstanceOf(SheetsError);

@@ -43,7 +43,8 @@ export async function readBankSnapshot(): Promise<BankSnapshot> {
 export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> {
   const ads = await db.ad.findMany({
     where: { name: { contains: "_V", mode: "insensitive" } },
-    select: { metaId: true, name: true, status: true, adSet: { select: { campaign: { select: { name: true } } } } },
+    select: { metaId: true, name: true, status: true, startTime: true, createdAt: true, adSet: { select: { campaign: { select: { name: true } } } } },
+    orderBy: { id: "asc" },
     take: MAX_ADS + 1,
   });
   const capped = ads.length > MAX_ADS;
@@ -65,7 +66,7 @@ export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> 
   for (const a of mine) {
     const v = adVideo(a.name)!;
     const s = sums.get(a.metaId);
-    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), product: v.product, number: v.number, active: a.status === "ACTIVE", spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null });
+    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), product: v.product, number: v.number, active: a.status === "ACTIVE", spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, at: (a.startTime ?? a.createdAt).getTime() });
   }
   return { runs, capped };
 }
@@ -94,21 +95,34 @@ async function loadSheets(): Promise<{ videos: SheetVideo[]; skipped: number } |
   return { videos, skipped };
 }
 
+/** The stored copy with only the time of this try changed: said BEFORE the sheets are read, so a second tap or a worker run meeting it sees a try is on its way. */
+async function claimTry(prev: BankSnapshot, now: Date): Promise<void> {
+  const claimed = { ...prev, triedAt: now.toISOString() };
+  await db.setting.upsert({ where: { key: "bank.snapshot" }, create: { key: "bank.snapshot", value: claimed as never, version: 1, updatedBy: null }, update: { value: claimed as never } });
+}
+
 /** One try: read, join, store. A failure keeps the last good table and stores the sentence. Returns the copy it stored. */
 export async function buildBankSnapshot(now: Date): Promise<BankSnapshot> {
   const prev = await readBankSnapshot();
   const s = bankOf(await getSetting("bank.table"));
   let next: BankSnapshot;
   try {
-    const sheet = await loadSheets();
-    if ("error" in sheet) next = afterTry(prev, { error: sheet.error }, now.toISOString());
+    // nothing typed: no Google call and no query over the ads either; the table says the sheet is missing
+    if (!BANK_COUNTRIES.some((c) => s.sheets[c])) next = afterTry(prev, { table: buildBankTable([], [], s) }, now.toISOString());
     else {
-      const { runs, capped } = await loadAdRuns();
-      if (capped) next = afterTry(prev, { error: "حسابات الإعلانات أكبر من الحد: الجدول ما انبنى" }, now.toISOString());
+      await claimTry(prev, now);
+      const sheet = await loadSheets();
+      if ("error" in sheet) next = afterTry(prev, { error: sheet.error }, now.toISOString());
       else {
-        const table = buildBankTable(sheet.videos, runs, s);
-        table.skipped = sheet.skipped;
-        next = afterTry(prev, { table }, now.toISOString());
+        // a product code on a sheet is only a code if the site knows it (a product of the owner's, or one an ad name carries): a first name or a number in that cell is left out and counted
+        const { runs, capped } = await loadAdRuns();
+        if (capped) next = afterTry(prev, { error: "حسابات الإعلانات أكبر من الحد: الجدول ما انبنى" }, now.toISOString());
+        else {
+          const known = new Set([...(await db.productEconomics.findMany({ select: { productCode: true } })).map((p) => p.productCode.toUpperCase()), ...runs.map((r) => r.product)]);
+          const videos = sheet.videos.filter((v) => known.has(v.product));
+          const table = buildBankTable(videos, runs, s, sheet.skipped + (sheet.videos.length - videos.length));
+          next = afterTry(prev, { table }, now.toISOString());
+        }
       }
     }
   } catch {

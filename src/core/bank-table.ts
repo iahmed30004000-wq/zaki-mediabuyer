@@ -52,8 +52,8 @@ export interface BankSettings {
   successLimit: number | null;
   /** real orders = the pixel's purchases ÷ this. null = not typed */
   pixelFactor: number | null;
-  /** a video wronged this many times never returns. The owner's rule says «twice» */
-  wrongedTimes: number;
+  /** a video wronged this many times never returns (the owner's rule). null = not typed */
+  wrongedTimes: number | null;
 }
 
 export const DEFAULT_BANK: BankSettings = {
@@ -64,7 +64,7 @@ export const DEFAULT_BANK: BankSettings = {
   wrongedLimit: null,
   successLimit: null,
   pixelFactor: null,
-  wrongedTimes: 2,
+  wrongedTimes: null,
 };
 
 const num = (v: unknown, min: number, max: number): number | null => (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : null);
@@ -98,7 +98,7 @@ export function bankOf(raw: unknown): BankSettings {
     wrongedLimit: num(o.wrongedLimit, 0.01, 1_000_000),
     successLimit: num(o.successLimit, 0.01, 1_000_000),
     pixelFactor: num(o.pixelFactor, 0.01, 1000),
-    wrongedTimes: Math.trunc(num(o.wrongedTimes, 1, 10) ?? DEFAULT_BANK.wrongedTimes),
+    wrongedTimes: num(o.wrongedTimes, 1, 10) === null ? null : Math.trunc(num(o.wrongedTimes, 1, 10)!),
   };
 }
 
@@ -148,6 +148,8 @@ export interface AdRun {
   spendUsd: number | null;
   /** the pixel's Purchase events over its whole life · null = none counted */
   purchases: number | null;
+  /** when the run began (ms): the order of the runs of one video, so «the last finished run decides» is the same on every build; null = unknown */
+  at?: number | null;
 }
 
 export type VideoState = "up" | "running" | "won" | "failed" | "wronged_twice" | "unknown";
@@ -165,7 +167,7 @@ export interface BankRow {
   unknown: number;
 }
 
-export type BankMissing = "sheet" | "words" | "wrongedLimit" | "successLimit" | "pixelFactor";
+export type BankMissing = "sheet" | "words" | "wrongedLimit" | "successLimit" | "pixelFactor" | "wrongedTimes";
 
 export interface BankTable {
   rows: BankRow[];
@@ -177,6 +179,8 @@ export interface BankTable {
   archived: number;
   /** sheet rows with no number or no product */
   skipped: number;
+  /** which columns the settings let the table tell: a column the owner has not set up shows «—», never 0 */
+  known: { up: boolean; running: boolean; won: boolean; failed: boolean; wrongedTwice: boolean };
 }
 
 const inArchive = (s: BankSettings, product: string, n: number): boolean => (s.archived[product] ?? []).some(([a, b]) => n >= a && n <= b);
@@ -186,7 +190,8 @@ export function judgeRun(run: AdRun, s: BankSettings): "wronged" | "won" | "fail
   if (s.wrongedLimit === null || run.spendUsd === null) return null;
   if (run.spendUsd < s.wrongedLimit) return "wronged";
   if (s.successLimit === null || s.pixelFactor === null) return null;
-  const real = (run.purchases ?? 0) / s.pixelFactor;
+  if (run.purchases === null) return null; // no purchases counted is not zero real orders
+  const real = run.purchases / s.pixelFactor;
   if (real <= 0) return "failed"; // it spent past the wronged limit and no real order came
   return run.spendUsd / real <= s.successLimit ? "won" : "failed";
 }
@@ -197,10 +202,12 @@ export function videoState(sheetWord: string, runs: readonly AdRun[], s: BankSet
   const k = wordKey(sheetWord);
   const has = (list: string[]) => list.some((w) => wordKey(w) === k);
   if (has(s.words.running)) return "running";
-  const finished = runs.filter((r) => !r.active);
+  const finished = runs.filter((r) => !r.active).map((r, i) => ({ r, i })).sort((a, b) => (a.r.at ?? -Infinity) - (b.r.at ?? -Infinity) || a.i - b.i).map((x) => x.r);
   const verdicts = finished.map((r) => judgeRun(r, s));
+  if (verdicts.some((v) => v === null)) return "unknown"; // a finished run that cannot be judged with the numbers typed so far: not «up», not counted
   const wronged = verdicts.filter((v) => v === "wronged").length;
-  if (wronged >= s.wrongedTimes) return "wronged_twice"; // never returns
+  if (wronged > 0 && s.wrongedTimes === null) return "unknown"; // how many times closes a video is the owner's number: not typed, not guessed
+  if (s.wrongedTimes !== null && wronged >= s.wrongedTimes) return "wronged_twice"; // never returns
   if (has(s.words.fresh)) return "up";
   if (has(s.words.done)) {
     // the last finished run decides how it ended; a wronged one with room left can go up again
@@ -213,12 +220,17 @@ export function videoState(sheetWord: string, runs: readonly AdRun[], s: BankSet
 }
 
 /** The whole table: one row per product per country of the sheets, the counts from the sheet's videos joined with the ads' runs by `product + number + country`. */
-export function buildBankTable(sheet: readonly SheetVideo[], runs: readonly AdRun[], s: BankSettings): BankTable {
+export function buildBankTable(sheet: readonly SheetVideo[], runs: readonly AdRun[], s: BankSettings, skipped = 0): BankTable {
   const missing = new Set<BankMissing>();
   if (!s.sheets.SY && !s.sheets.JO) missing.add("sheet");
   if (!s.words.fresh.length && !s.words.running.length && !s.words.done.length) missing.add("words");
   const byKey = new Map<string, AdRun[]>();
-  for (const r of runs) byKey.set(`${r.country}|${r.product}|${r.number}`, [...(byKey.get(`${r.country}|${r.product}|${r.number}`) ?? []), r]);
+  for (const r of runs) {
+    const k = `${r.country}|${r.product}|${r.number}`;
+    const list = byKey.get(k);
+    if (list) list.push(r);
+    else byKey.set(k, [r]);
+  }
   const rows = new Map<string, BankRow>();
   const seen = new Set<string>();
   let archived = 0;
@@ -245,6 +257,7 @@ export function buildBankTable(sheet: readonly SheetVideo[], runs: readonly AdRu
       // an unknown that is only waiting for a number the owner has not typed says which
       if (mine.some((r) => !r.active) || wordsSaysDone(v.status, s)) {
         if (s.wrongedLimit === null) missing.add("wrongedLimit");
+        else if (s.wrongedTimes === null) missing.add("wrongedTimes");
         else if (s.successLimit === null) missing.add("successLimit");
         else if (s.pixelFactor === null) missing.add("pixelFactor");
       }
@@ -257,7 +270,21 @@ export function buildBankTable(sheet: readonly SheetVideo[], runs: readonly AdRu
     missing: [...missing],
     unplacedAds,
     archived,
-    skipped: 0,
+    skipped,
+    known: knownOf(s),
+  };
+}
+
+/** What the settings let the table say, from the settings alone (not from the rows): an empty one never turns into a 0. */
+export function knownOf(s: BankSettings): BankTable["known"] {
+  const sheet = !!(s.sheets.SY || s.sheets.JO);
+  const judge = s.wrongedLimit !== null && s.successLimit !== null && s.pixelFactor !== null;
+  return {
+    running: sheet,
+    up: sheet && s.words.fresh.length > 0,
+    won: sheet && s.words.done.length > 0 && judge,
+    failed: sheet && s.words.done.length > 0 && judge,
+    wrongedTwice: sheet && s.wrongedLimit !== null && s.wrongedTimes !== null,
   };
 }
 
@@ -323,13 +350,15 @@ export function snapshotOf(raw: unknown): BankSnapshot {
           return { country: r.country as BankCountry, product: r.product as string, up: c("up"), running: c("running"), won: c("won"), failed: c("failed"), wrongedTwice: c("wrongedTwice"), unknown: c("unknown") };
         })
     : [];
-  const missing = Array.isArray(t?.missing) ? (t!.missing as unknown[]).filter((m): m is BankMissing => ["sheet", "words", "wrongedLimit", "successLimit", "pixelFactor"].includes(m as string)) : [];
+  const missing = Array.isArray(t?.missing) ? (t!.missing as unknown[]).filter((m): m is BankMissing => ["sheet", "words", "wrongedLimit", "successLimit", "pixelFactor", "wrongedTimes"].includes(m as string)) : [];
+  const knownRaw = t?.known && typeof t.known === "object" ? (t.known as Record<string, unknown>) : {};
+  const kn = (k: string) => knownRaw[k] === true; // a copy without it shows «—» until the next build
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.trunc(v) : 0);
   return {
     builtAt: iso(o.builtAt),
     triedAt: iso(o.triedAt),
     error: typeof o.error === "string" ? o.error.slice(0, 200) : null,
-    table: t ? { rows, missing, unplacedAds: n(t.unplacedAds), archived: n(t.archived), skipped: n(t.skipped) } : null,
+    table: t ? { rows, missing, unplacedAds: n(t.unplacedAds), archived: n(t.archived), skipped: n(t.skipped), known: { up: kn("up"), running: kn("running"), won: kn("won"), failed: kn("failed"), wrongedTwice: kn("wrongedTwice") } } : null,
   };
 }
 
@@ -348,15 +377,21 @@ export const MISSING_AR: Record<BankMissing, string> = {
   wrongedLimit: "حد «المظلوم»",
   successLimit: "حد «النجاح»",
   pixelFactor: "معامل البكسل للطلب الحقيقي",
+  wrongedTimes: "عدد مرات الظلم اللي بيسكّر الفيديو",
 };
 
 /** the table for a reader that is not the owner's screen (Claude): numbers only, product and country, never a sheet link */
-export function tableForReader(s: BankSnapshot): { built_at: string | null; old: boolean; error: string | null; missing: BankMissing[]; rows: { country: BankCountry; product: string; can_go_up: number; running: number; won: number; failed: number; wronged_twice: number; not_placed: number }[] } {
+export function tableForReader(s: BankSnapshot): { built_at: string | null; old: boolean; error: string | null; missing: BankMissing[]; ads_not_in_the_bank: number; bank_rows_left_out: number; archived_rows: number; rows: { country: BankCountry; product: string; can_go_up: number | null; running: number | null; won: number | null; failed: number | null; wronged_twice: number | null; not_placed: number }[] } {
+  const k = s.table?.known;
+  const v = (on: boolean | undefined, n: number) => (on ? n : null); // a column the settings do not let the table tell is null, never 0
   return {
     built_at: s.builtAt,
     old: s.error !== null,
     error: s.error,
     missing: s.table?.missing ?? [],
-    rows: (s.table?.rows ?? []).map((r) => ({ country: r.country, product: r.product, can_go_up: r.up, running: r.running, won: r.won, failed: r.failed, wronged_twice: r.wrongedTwice, not_placed: r.unknown })),
+    ads_not_in_the_bank: s.table?.unplacedAds ?? 0,
+    bank_rows_left_out: s.table?.skipped ?? 0,
+    archived_rows: s.table?.archived ?? 0,
+    rows: (s.table?.rows ?? []).map((r) => ({ country: r.country, product: r.product, can_go_up: v(k?.up, r.up), running: v(k?.running, r.running), won: v(k?.won, r.won), failed: v(k?.failed, r.failed), wronged_twice: v(k?.wrongedTwice, r.wrongedTwice), not_placed: r.unknown })),
   };
 }
