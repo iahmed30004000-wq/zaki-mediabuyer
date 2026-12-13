@@ -6,15 +6,17 @@
 import { buildLive, type LiveOut } from "@/core/jobs-live";
 import { GraphSchema, type WfGraph } from "@/core/workflow";
 import { db } from "./db";
+import { loadAsleepHours } from "./presence";
 
 const MAX_RUNS = 100;
 
 export async function loadLive(opts: { since?: Date | null; now?: Date } = {}): Promise<LiveOut> {
   const now = opts.now ?? new Date();
-  const [actors, runs, requests] = await Promise.all([
+  const [actors, runs, requests, asleep] = await Promise.all([
     db.actor.findMany({ where: { active: true, kind: "agent" } }),
     db.workflowRun.findMany({ where: { OR: [{ status: { in: ["queued", "running", "waiting"] } }, ...(opts.since ? [{ updatedAt: { gt: opts.since } }] : [])] }, orderBy: { startedAt: "desc" }, take: MAX_RUNS }),
     db.handoff.findMany({ where: { status: "open", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: { createdAt: "asc" }, take: 100 }),
+    loadAsleepHours(),
   ]);
   const ids = [...new Set(runs.map((r) => r.workflowId))];
   const jobs = ids.length ? await db.workflow.findMany({ where: { id: { in: ids } } }) : [];
@@ -32,6 +34,7 @@ export async function loadLive(opts: { since?: Date | null; now?: Date } = {}): 
   const empty: WfGraph = { nodes: [], edges: [] };
   return buildLive({
     now,
+    asleep,
     actors: actors.map((a) => ({ key: a.key, name: a.name, kind: a.kind, active: a.active, lastSeenAt: a.lastSeenAt })),
     jobs: jobs.map((j) => ({ id: j.id, key: j.key, name: j.name, number: j.number, assigneeKey: j.assigneeKey, version: j.version, graph: GraphSchema.safeParse(j.graph).data ?? empty })),
     runs: runs.map((r) => ({ id: r.id, workflowId: r.workflowId, ref: r.ref, status: r.status, scheduledFor: r.scheduledFor, startedAt: r.startedAt, heartbeatAt: r.heartbeatAt, finishedAt: r.finishedAt, endReason: r.endReason, summary: r.summary, doneBy: r.doneBy, graphVersion: r.graphVersion, nodeStates: (r.nodeStates as never) ?? {} })),

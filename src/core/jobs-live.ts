@@ -4,11 +4,11 @@
  * thing everywhere.
  */
 import { actorOwnsAssignee } from "./handoff";
+import { AWAKE_WITHIN_MIN, presenceOf, type AsleepSetting, type Presence } from "./presence";
 import { runLamp, runSentence, runSteps, stepLamp, isUnconfirmed, isNoProof, type Lamp } from "./run-state";
 import type { NodeStates, WfGraph } from "./workflow";
 
-/** An agent that spoke within this many minutes is «صاحي»; later it is «ساكت». */
-export const AWAKE_WITHIN_MIN = 15;
+export { AWAKE_WITHIN_MIN };
 
 export interface LiveActor {
   key: string;
@@ -82,9 +82,11 @@ export interface LiveRunOut {
 export interface LiveAgent {
   key: string;
   name: string;
-  state: "running" | "awake" | "silent";
+  state: Presence;
   lastSeenAt: string | null;
   queued: number;
+  /** «07:00»: when his marked hours end, said only while he is «نايم» */
+  asleepUntil: string | null;
 }
 export interface LiveOut {
   at: string;
@@ -99,7 +101,7 @@ export function graphOfRun(run: Pick<LiveRun, "graphVersion">, job: Pick<LiveJob
   return versions.get(`${jobId}:${run.graphVersion}`) ?? job.graph;
 }
 
-export function buildLive(input: { actors: LiveActor[]; jobs: LiveJob[]; runs: LiveRun[]; versions: ReadonlyMap<string, WfGraph>; requests: LiveRequest[]; now: Date }): LiveOut {
+export function buildLive(input: { actors: LiveActor[]; jobs: LiveJob[]; runs: LiveRun[]; versions: ReadonlyMap<string, WfGraph>; requests: LiveRequest[]; now: Date; /** the hours the owner marked as an agent's sleep (empty: nobody is «نايم») */ asleep?: AsleepSetting }): LiveOut {
   const { now } = input;
   const nameOf = new Map(input.actors.map((a) => [a.key, a.name]));
   const jobById = new Map(input.jobs.map((j) => [j.id, j]));
@@ -142,8 +144,9 @@ export function buildLive(input: { actors: LiveActor[]; jobs: LiveJob[]; runs: L
         const owner = r.doneBy ?? jobById.get(r.workflowId)?.assigneeKey ?? "claude";
         return actorOwnsAssignee(a.key, owner) && actorOwnsAssignee(owner, a.key);
       });
-      const seen = a.lastSeenAt && now.getTime() - a.lastSeenAt.getTime() <= AWAKE_WITHIN_MIN * 60_000;
-      return { key: a.key, name: a.name, state: going ? ("running" as const) : seen ? ("awake" as const) : ("silent" as const), lastSeenAt: a.lastSeenAt?.toISOString() ?? null, queued: input.requests.filter((q) => actorOwnsAssignee(a.key, q.assignee) && actorOwnsAssignee(q.assignee, a.key)).length };
+      const hours = input.asleep?.[a.key] ?? null;
+      const state = presenceOf({ going, lastSeenAt: a.lastSeenAt, hours, now });
+      return { key: a.key, name: a.name, state, lastSeenAt: a.lastSeenAt?.toISOString() ?? null, queued: input.requests.filter((q) => actorOwnsAssignee(a.key, q.assignee) && actorOwnsAssignee(q.assignee, a.key)).length, asleepUntil: state === "asleep" ? (hours?.to ?? null) : null };
     })
     .sort((x, y) => x.key.localeCompare(y.key));
   return { at: now.toISOString(), agents, runs, queue };
