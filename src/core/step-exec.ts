@@ -183,7 +183,7 @@ export function planWorkflow(graph: WfGraph, cfg: SiteConfig, pieces?: PlanOpts 
       const wasGated = gated;
       if (node.piece === "approve") gated = true;
       if (node.type === "condition") return { node, mode: "handoff", reason: "شرط — الموقع ما بيحكم، بدها قرار" };
-      if (node.type === "approval") return { node, mode: "handoff", reason: "بوّابة موافقة — بدها موافقتك" };
+      if (node.type === "approval") return { node, mode: "handoff", reason: "بوّابة موافقة — بانتظار قرارك" };
       if (node.type === "wait") return { node, mode: "handoff", reason: "انتظار — بدها حدا يكمّل بعده" };
       // LEGO · L9: a piece is carried out by its own doer — the site when it has an adapter for it, else the agent or person it is for (a link reported cut sends it to the fallback)
       const piece = pieces && !isSiteExecutor(node.executor) ? planPiece(node, { ...pieces, gated: wasGated }, pieces.names) : null;

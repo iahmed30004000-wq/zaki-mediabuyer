@@ -3,6 +3,8 @@
  * the switched-off struck), and its last result or its next run. Plain data — the pure rules are in src/core/jobs.ts.
  */
 import { ADVICE_AR, DOMAIN_AR, KIND_AR, branchNumbers, jobCounters, jobStatus, scheduleWords, type JobAdvice, type JobBadge, type JobCounters, type JobDomain, type JobKind } from "@/core/jobs";
+import { waitsOnOwner } from "@/core/owner-wait";
+import { failedForLaptop } from "@/core/laptop-marker";
 import { EXECUTOR_AR, stepOrder, type Executor, type WfGraph } from "@/core/workflow";
 import { directoryNames } from "@/server/directory";
 import { listHandoffs } from "@/server/handoffs";
@@ -83,7 +85,7 @@ export function toJobView(c: WorkflowCard, stuck: ReadonlySet<string>, now: Date
     kindLabel: KIND_AR[kind],
     description: c.description,
     enabled: c.enabled,
-    badge: jobStatus(like, c.lastRun, now, stuck.has(c.key), whoName(c.assigneeKey, names)),
+    badge: jobStatus(like, c.lastRun ? { status: c.lastRun.status, owner: waitsOnOwner(c.lastRun, c.graph), laptop: failedForLaptop(c.lastRun) } : null, now, stuck.has(c.key), whoName(c.assigneeKey, names)),
     words: scheduleWords({ schedule: c.schedule, scheduleText: c.scheduleText, kind, runsAt: c.runsAt }, now),
     runner: EXECUTOR_AR[c.executor as Executor] ?? c.executor,
     assigneeKey: c.assigneeKey,

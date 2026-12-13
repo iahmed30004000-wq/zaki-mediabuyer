@@ -235,7 +235,7 @@ export function NotificationsPanel({ prefs: initial, devices, missing, problem =
 
       <Panel className="space-y-3" id="kinds">
         <h2 className="text-base font-extrabold text-fg">إنت بتختار شو يرنّ</h2>
-        <PushPreview title="بدّها قرارك: تكبير «حرير 3» +20%" body="من 50$ لـ 60$ باليوم. اضغط تفتح القرار." />
+        <PushPreview title="بانتظار قرارك: تكبير «حرير 3» +20%" body="من 50$ لـ 60$ باليوم. اضغط تفتح القرار." />
         <ul className="m-0 list-none divide-y divide-border p-0">
           {KIND_TABLE.map((k) => {
             const value = prefs[k.kind] ?? defaultPref({ kind: k.kind, urgency: "red" });

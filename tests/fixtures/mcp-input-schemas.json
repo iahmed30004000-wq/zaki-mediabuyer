@@ -2020,10 +2020,13 @@
             "rejected",
             "postponed",
             "cancelled",
-            "expired"
+            "expired",
+            "ended_day",
+            "ended_time",
+            "superseded"
           ]
         },
-        "maxItems": 6
+        "maxItems": 9
       },
       "ids": {
         "type": "array",

@@ -216,7 +216,7 @@ export function KitShowcase() {
         <Card>
           <CardBody className="space-y-4">
             <LightStrip steps={strip("done", "done", "run", "off", "off")} label="هلق عند الخطوة 3 من 5" />
-            <LightStrip steps={strip("done", "done", "done", "wait", "off")} label="واقفة عند 4: بانتظار موافقتك" big />
+            <LightStrip steps={strip("done", "done", "done", "wait", "off")} label="واقفة عند 4: بانتظار قرارك" big />
             <LightStrip steps={strip("done", "done", "fail", "off")} label="وقفت عند 3" />
             <LightStrip steps={[{ id: "a", lamp: "done", inferred: true }, { id: "b", lamp: "done", inferred: true }, { id: "c", lamp: "done", inferred: true }]} label="خلصت — Claude سجّل النهاية بس، بلا تفاصيل الخطوات" />
             <LightStrip steps={LONG} label="هلق عند الخطوة 12 من 16" />
@@ -308,7 +308,7 @@ export function KitShowcase() {
             </StepBlocks>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <AgentChip name="Claude الرئيسي" doing="عم يقرا المخزون" state="run" />
-              <AgentChip name="وكيل الفيديو" doing="بانتظار موافقتك" state="wait" />
+              <AgentChip name="وكيل الفيديو" doing="بانتظار قرارك" state="wait" />
               <AgentChip name="وكيل الأرقام" state="off" />
             </div>
           </CardBody>
@@ -334,7 +334,7 @@ export function KitShowcase() {
             </CardBody>
           </Card>
         </div>
-        <PushPreview title="بدها موافقتك" body="كبّر «منتج أ» 20%؟ الصرف هيصير أكتر بـ 15$ باليوم." time="09:12" />
+        <PushPreview title="بانتظار قرارك" body="كبّر «منتج أ» 20%؟ الصرف هيصير أكتر بـ 15$ باليوم." time="09:12" />
       </section>
 
       <section className="space-y-3">

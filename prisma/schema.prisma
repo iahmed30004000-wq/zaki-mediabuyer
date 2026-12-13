@@ -1134,6 +1134,8 @@ model Workflow {
   rules             String?
   /// T10 · D169 — the minutes the whole task should take, by hand; the actual is the average of the last runs that went well
   expectedMin       Int?
+  /// v7 · 1-B: how long a request for the owner's decision that one of this task's slots opened lives — day (ends with its day) · next_slot (ends when the next slot opens) · never. Empty = the default (a task that runs every day or more often: its day; a rarer one: no end)
+  approvalEnds      String?
   /// T10 · D174 — where the task works: the countries it is for (Country.key), its store (Store.key) and the pages it uses (Page.metaId). Empty / null = not said
   countries         String[] @default([])
   storeKey          String?
@@ -1209,6 +1211,8 @@ model WorkflowRun {
   @@index([status])
   @@index([workflowId, scheduledFor])
   @@index([workflowId, startedAt])
+  /// v7 · 1-B: the skipped runs of a window (the weekly «انتهت بلا قرار» and the morning note)
+  @@index([status, finishedAt])
 }
 
 /// A request for the owner's decision (title, why, numbers, amount, options) — it rings the phone when it is urgent.
@@ -1227,7 +1231,7 @@ model Approval {
   amount         Decimal?  @db.Decimal(12, 2)
   /// red rings · orange: a notification with a sound · yellow: silent, shown in اليوم
   urgency        String    @default("orange")
-  /// pending · approved · rejected · postponed · cancelled · expired
+  /// pending · approved · rejected · postponed · cancelled · expired · ended_day · ended_time · superseded (v7 · 1-B)
   status         String    @default("pending")
   /// mcp · workflow · user
   source         String    @default("mcp")

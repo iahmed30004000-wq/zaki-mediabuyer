@@ -28,7 +28,7 @@ export interface NotifyKindInfo {
 }
 
 export const KIND_TABLE: readonly NotifyKindInfo[] = [
-  { kind: "approval.new", label: "قرار بدّه منك", example: "بدّها قرارك: تكبير «حرير 3» +20%", pref: "ring", asleep: "wake" },
+  { kind: "approval.new", label: "قرار بدّه منك", example: "بانتظار قرارك: تكبير «حرير 3» +20%", pref: "ring", asleep: "wake" },
   { kind: "run.stuck", label: "مهمة واقفة", example: "جولة الليل واقفة", pref: "ring", asleep: "hold" },
   { kind: "run.missed", label: "مهمة فاتت", example: "جولة الفريق فاتت 14:00", pref: "ring", asleep: "hold" },
   { kind: "run.failed", label: "مهمة فشلت أو انقطعت", example: "جولة الليل فشلت", pref: "ring", asleep: "hold" },

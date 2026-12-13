@@ -14,7 +14,9 @@ import { dayLine, missedMoments, workdayBounds, type LineJob, type LineRun, type
 import type { NodeStates, WfGraph } from "./workflow";
 import { jobStanding } from "./alert-digest";
 import { LATE_WORD, isLateRun } from "./slot-repair";
+import { failedForLaptop } from "./laptop-marker";
 import { waitingOn as ownerWaitOn } from "./owner-wait";
+import type { RowDecision } from "./row-decision";
 
 // ───────────────────────────── the rows the loaders hand in ─────────────────────────────
 
@@ -96,7 +98,7 @@ export function waitingOn(run: Pick<ViewRun, "status" | "nodeStates">, graph?: P
 }
 
 /** The word state of a run — the ONE word the screens use (docs/rebuild-v6/03-look.md §9). */
-export const stateOfRun = (run: Pick<ViewRun, "status" | "nodeStates">, graph?: Pick<WfGraph, "nodes" | "edges"> | null): WordState => runWordState(run.status, waitingOn(run, graph));
+export const stateOfRun = (run: Pick<ViewRun, "status" | "nodeStates">, graph?: Pick<WfGraph, "nodes" | "edges"> | null): WordState => (failedForLaptop(run) ? "laptop" : runWordState(run.status, waitingOn(run, graph)));
 
 /** The lamps of a run's steps, in the order they run: what the light strip draws. A step the site inferred carries the mark, and the strip draws it without a halo. */
 export function stripOf(job: Pick<ViewJob, "graph">, run: Pick<ViewRun, "nodeStates"> | null): StripStep[] {
@@ -159,10 +161,12 @@ export function actionsFor(state: WordState, opts: { recipe?: boolean; once?: bo
 
 // ───────────────────────────── «هلق»: the lanes ─────────────────────────────
 
-export const LANE_KEYS = ["stuck", "missed", "running", "upcoming", "team", "done"] as const;
+export const LANE_KEYS = ["decision", "stuck", "missed", "running", "upcoming", "team", "done"] as const;
 export type LaneKey = (typeof LANE_KEYS)[number];
 
 export const LANE_TITLES: Record<LaneKey, { title: string; lamp: Lamp }> = {
+  // v7 · 1-B: what waits for the owner's decision is its own lane, in his word — never sorted with the stuck ones
+  decision: { title: "بانتظار قرارك", lamp: "wait" },
   stuck: { title: "واقفة — بدها حدا", lamp: "wait" },
   missed: { title: "فاتت وما اشتغلت", lamp: "missed" },
   running: { title: "شغّالة", lamp: "run" },
@@ -194,6 +198,8 @@ export interface NowCard {
   more: number;
   /** a request for Claude is open on the step where the run stopped (the card says «Claude استلم» only then) */
   claudeHandoff?: boolean;
+  /** v7 · 1-B: the decision this card waits on, with its buttons (the loader attaches it; the pure builder never does) */
+  decision?: RowDecision;
 }
 
 export interface NowLine {
@@ -275,7 +281,7 @@ function cardOf(job: ViewJob, run: ViewRun, names: Names, now: Date, more = 0): 
 
 /** The jobs and runs as `dayLine` reads them: the one place that builds them, for the board and for the lanes, so they lay the same day out. */
 const lineJobsOf = (jobs: readonly ViewJob[]): LineJob[] => jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null, muted: jobStanding(j) !== "normal", ...(jobStanding(j) !== "normal" ? { mutedWhy: jobStanding(j) as "draft" | "unlinked" } : {}) }));
-const lineRunsOf = (runs: readonly ViewRun[], jobOf: ReadonlyMap<string, unknown>): LineRun[] => runs.filter((r) => jobOf.has(r.jobKey)).map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
+const lineRunsOf = (runs: readonly ViewRun[], jobOf: ReadonlyMap<string, unknown>): LineRun[] => runs.filter((r) => jobOf.has(r.jobKey)).map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, ...(failedForLaptop(r) ? { laptop: true } : {}) }));
 
 export interface NowInput {
   jobs: readonly ViewJob[];
@@ -287,11 +293,11 @@ export interface NowInput {
 }
 
 /** Which lane a run belongs in (the ONE rule «هلق» and the home share, so the two never disagree): واقفة · شغّالة · خلصت اليوم — or none. «فاتت» is not a run's lane: it is a moment's (`missedMoments`, src/core/timeline.ts: the one rule of src/core/missed-rule.ts). */
-export function laneOfRun(run: ViewRun, job: Pick<ViewJob, "graceMin">, runs: readonly ViewRun[], now: Date, workday: { from: number; to: number }): "stuck" | "running" | "done" | null {
-  if (run.status === "waiting") return "stuck";
+export function laneOfRun(run: ViewRun, job: Pick<ViewJob, "graceMin" | "graph">, runs: readonly ViewRun[], now: Date, workday: { from: number; to: number }): "decision" | "stuck" | "running" | "done" | null {
+  if (run.status === "waiting") return stateOfRun(run, job.graph) === "approval" ? "decision" : "stuck";
   if (run.status === "queued") return (now.getTime() - moment(run)) / 60_000 > job.graceMin ? "stuck" : "running";
   if (run.status === "running") return "running";
-  if ((run.status === "failed" || run.status === "lost") && now.getTime() - T(run.finishedAt ?? run.startedAt) <= 24 * HOUR && !isSuperseded(run, runs)) return "stuck";
+  if ((run.status === "failed" || run.status === "lost") && !failedForLaptop(run) && now.getTime() - T(run.finishedAt ?? run.startedAt) <= 24 * HOUR && !isSuperseded(run, runs)) return "stuck";
   if (run.status === "ok" && T(run.finishedAt ?? run.startedAt) >= workday.from && T(run.finishedAt ?? run.startedAt) < workday.to) return "done";
   return null;
 }
@@ -347,7 +353,7 @@ export interface StuckData {
  * home and the tasks screen can never say two different things.
  */
 export function stuckOf(now: Pick<NowData, "lanes">): StuckData {
-  const cards = now.lanes.filter((l) => l.key === "stuck" || l.key === "missed").flatMap((l) => l.cards);
+  const cards = now.lanes.filter((l) => l.key === "decision" || l.key === "stuck" || l.key === "missed").flatMap((l) => l.cards);
   return { cards, total: cards.length };
 }
 
@@ -367,6 +373,7 @@ export function buildNow(input: NowInput): NowData {
   const workday = { from: bounds.from.getTime(), to: bounds.to.getTime() };
   const runs = input.runs.filter((r) => jobOf.has(r.jobKey));
 
+  const decision: NowCard[] = [];
   const stuck: NowCard[] = [];
   const running: NowCard[] = [];
   const done: ViewRun[] = [];
@@ -374,7 +381,8 @@ export function buildNow(input: NowInput): NowData {
   for (const r of runs) {
     const job = jobOf.get(r.jobKey)!;
     const lane = laneOfRun(r, job, runs, now, workday);
-    if (lane === "stuck") stuck.push(cardOf(job, r, names, now));
+    if (lane === "decision") decision.push(cardOf(job, r, names, now));
+    else if (lane === "stuck") stuck.push(cardOf(job, r, names, now));
     else if (lane === "running") running.push(cardOf(job, r, names, now));
     else if (lane === "done") done.push(r);
   }
@@ -387,6 +395,8 @@ export function buildNow(input: NowInput): NowData {
   stuck.splice(0, stuck.length, ...one.stuck);
   missed.splice(0, missed.length, ...one.missed);
   stuck.sort(byAtAsc);
+  // one card a task for its decisions too: the latest asks, the others are the same question again
+  const decisionOne = [...new Map([...decision].sort(byAtAsc).map((c) => [c.jobKey, c] as const)).values()];
   missed.sort(byAtAsc);
   running.sort((a, b) => T(b.at) - T(a.at));
 
@@ -408,6 +418,7 @@ export function buildNow(input: NowInput): NowData {
     .map(({ t, due }) => ({ id: t.id, title: t.title, who: whoIs(t.assignee, names), due, dueAt: t.dueAt, href: "/tasks/team" }));
 
   const all: NowLane[] = [
+    lane("decision", decisionOne.length, decisionOne, [], []),
     lane("stuck", stuck.length, stuck, [], []),
     lane("missed", missed.length, missed, [], []),
     lane("running", running.length, running, [], []),
@@ -478,7 +489,7 @@ export interface DayBoardData {
 export const FOLD_OVER = 4;
 
 const COUNT_ORDER: WordState[] = ["done", "missed", "run", "approval", "stuck", "queued", "fail", "lost", "skipped", "next"];
-const COUNT_WORD: Partial<Record<WordState, string>> = { queued: "بانتظار", approval: "بدها موافقتك", stuck: "واقفة" };
+const COUNT_WORD: Partial<Record<WordState, string>> = { queued: "بانتظار", approval: "بانتظار قرارك", stuck: "واقفة" };
 const wordForCount = (s: WordState): string => COUNT_WORD[s] ?? STATE_WORDS[s].word;
 
 /** «خلصت 6 · فاتت 1 · شغّالة 1 · جاية 4»: only the states that have something, in a fixed order, with the words of the dictionary. */

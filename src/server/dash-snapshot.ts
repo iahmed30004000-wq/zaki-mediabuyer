@@ -49,7 +49,7 @@ export interface DashSnapshot {
   needsAt?: string;
 }
 
-/** what the owner's «ناطرين قرارك» and attention bar stand on, without the per-request part (`canControl`) */
+/** what the owner's «بانتظار قرارك» and attention bar stand on, without the per-request part (`canControl`) */
 export type StoredNeeds = Omit<Needs, "canControl">;
 
 export const needsKey = (o: { country?: string | null; unplaced?: boolean }): string => `${o.country ?? ""}|${o.unplaced ? 1 : 0}`;

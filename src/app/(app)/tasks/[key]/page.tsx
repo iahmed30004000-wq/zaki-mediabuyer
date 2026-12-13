@@ -6,6 +6,8 @@ import { LiveRefresh } from "@/components/tasks/live";
 import { JobModeBar } from "@/components/tasks/job-mode-bar";
 import { modeOf } from "@/core/job-mode";
 import { DoerPick } from "@/components/tasks/doer-pick";
+import { rowDecisionNodes } from "../row-decisions";
+import { RequestEndPick } from "@/components/tasks/request-end-pick";
 import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
 import { topicRows } from "@/core/telegram-topics";
 import { loadBook } from "@/server/topics";
@@ -98,12 +100,16 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const places = demo ? null : await loadPlaces().catch(() => null);
   const place = places ? { words: placeWords({ countries: card.countries, storeKey: card.storeKey }, places), pages: card.pageKeys.map((k) => places.pages.find((p) => p.metaId === k)?.name ?? k), pick: owner ? { jobKey: job.key, countries: card.countries, storeKey: card.storeKey, pageKeys: card.pageKeys, book: places } : null } : undefined;
   const orders = demo ? [] : await listOrders({ job: { key: job.key, domain: job.domain } });
+  // the card has the item once (its own props): the data that goes to the browser carries no second copy
+  const { nodes: decisionNodes, data: clientData } = rowDecisionNodes(data);
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
+      {/* v7 · 1-B: the decision is on the page of its task: the card's own buttons, no trip to another page */}
+      {decisionNodes[job.key] ?? null}
       <LegoRoot>
         <TaskPage
-          data={data}
+          data={clientData}
           jobKey={job.key}
           name={job.name}
           enabled={job.enabled}
@@ -146,6 +152,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
             <div className="flex flex-wrap items-end gap-4">
               {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
               {owner && timing ? <ResultTopicPick jobKey={job.key} value={timing.resultTopic} topics={topics} /> : null}
+              {owner && timing ? <RequestEndPick jobKey={job.key} value={card.approvalEnds} /> : null}
             </div>
           ) : null}
         </div>

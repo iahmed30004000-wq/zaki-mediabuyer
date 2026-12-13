@@ -6,7 +6,7 @@ describe("one word for each state (03-look §9)", () => {
   it("the words of the table, each with its lamp", () => {
     expect(STATE_WORDS.done).toMatchObject({ lamp: "done", word: "خلصت" });
     expect(STATE_WORDS.run).toMatchObject({ lamp: "run", word: "شغّالة" });
-    expect(STATE_WORDS.approval).toMatchObject({ lamp: "wait", word: "بدها موافقتك" });
+    expect(STATE_WORDS.approval).toMatchObject({ lamp: "wait", word: "بانتظار قرارك" });
     expect(STATE_WORDS.stuck).toMatchObject({ lamp: "wait", word: "واقفة — بدها حدا" });
     expect(STATE_WORDS.fail).toMatchObject({ lamp: "fail", word: "وقفت" });
     expect(STATE_WORDS.missed).toMatchObject({ lamp: "missed", word: "فاتت" });

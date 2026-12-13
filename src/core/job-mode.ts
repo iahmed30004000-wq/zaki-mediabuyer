@@ -77,7 +77,7 @@ export function tryPassed(steps: readonly TryStep[]): boolean {
 export function trySummary(steps: readonly TryStep[]): string {
   if (!steps.length) return "ما في خطوات تتجرّب";
   const n = (k: TryKind) => steps.filter((s) => s.kind === k).length;
-  const parts = [n("read") ? `${n("read")} قراءة نجحت` : "", n("failed") ? `${n("failed")} فشلت` : "", n("missing") ? `${n("missing")} ناقص فيها شي` : "", n("would") ? `${n("would")} كتابة ما انعملت` : "", n("queue") ? `${n("queue")} لوكيل أو شخص` : "", n("approval") ? `${n("approval")} بدها موافقتك` : ""].filter(Boolean);
+  const parts = [n("read") ? `${n("read")} قراءة نجحت` : "", n("failed") ? `${n("failed")} فشلت` : "", n("missing") ? `${n("missing")} ناقص فيها شي` : "", n("would") ? `${n("would")} كتابة ما انعملت` : "", n("queue") ? `${n("queue")} لوكيل أو شخص` : "", n("approval") ? `${n("approval")} بانتظار قرارك` : ""].filter(Boolean);
   return `${tryPassed(steps) ? "نجحت التجربة" : "ما نجحت التجربة"}: ${parts.join(" · ") || "كلها بعد خطوة بدها حدا"}`;
 }
 

@@ -170,7 +170,7 @@ export function LegoDeskSheet({ desk, actor, st, asks, logoUrl, canEdit, onClose
 
         {asks.length ? (
           <div className="blk">
-            <h3>ناطرين قرارك</h3>
+            <h3>بانتظار قرارك</h3>
             <div className="chain">
               {asks.map((a) => (
                 <AskCard key={a.id} ask={a} full onDecided={onChanged} />

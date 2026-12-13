@@ -1,5 +1,5 @@
 /**
- * «لوحة التحكم» (LEGO PARITY · P4, rebuilt in D199): the FIRST screen is the status bar, «ناطرين قرارك», four small numbers and the next three moments, in that order; the rest is folded and not read until opened.
+ * «لوحة التحكم» (LEGO PARITY · P4, rebuilt in D199): the FIRST screen is the status bar, «بانتظار قرارك», four small numbers and the next three moments, in that order; the rest is folded and not read until opened.
  * The async sections are stood in by markers: this holds the order, what a role is given, and the wiring of the page (nothing taken off it — everything moved into a fold).
  */
 import { readFileSync } from "node:fs";
@@ -14,6 +14,7 @@ vi.mock("@/components/home/home-sections", () => ({
   UpcomingSection: () => h("i", null, "S-upcoming"),
   ResultsSection: () => h("i", null, "S-results"),
   SectionSkeleton: () => h("i", null, "S-skel"),
+  RequestNotes: () => null,
 }));
 vi.mock("@/components/home/morning-card", () => ({ MorningCard: () => h("i", null, "S-morning") }));
 
@@ -76,6 +77,6 @@ describe("the page", () => {
   it("the status bar is the first section, called by its own words", () => {
     const sections = read("src/components/home/home-sections.tsx");
     expect(sections).toContain('aria-label="شو بدّه انتباهك"');
-    expect(sections).toContain('aria-label="ناطرين قرارك"');
+    expect(sections).toContain('aria-label="بانتظار قرارك"');
   });
 });

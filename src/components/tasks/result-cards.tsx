@@ -10,7 +10,7 @@ import {
 } from "@/core/result-cards";
 import { cn } from "@/lib/utils";
 
-/** Colour follows the site's rule (08 §2): gold-ish «بدها قرارك» is the warn tone, red only for «خطر», the rest is quiet. */
+/** Colour follows the site's rule (08 §2): gold-ish «بانتظار قرارك» is the warn tone, red only for «خطر», the rest is quiet. */
 const TONE: Record<CardState, PillTone> = {
   new: "info",
   changed: "info",

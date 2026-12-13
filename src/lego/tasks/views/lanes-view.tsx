@@ -22,7 +22,7 @@ export function LanesView({ data, q }: { data: TasksMapped; q: string }) {
         const mood: Mood = l.stuck ? "bad" : l.run ? "work" : "";
         const name = l.key === NOBODY ? "بلا مسؤول" : (a?.n ?? l.key);
         const calm = a?.k === "person" ? "ما إله مهام هلق." : "ما إلها مهام هلق.";
-        const sub = [l.rows.length ? tks(l.rows.length) : calm, l.run ? `${l.run} شغّالة هلق` : null, l.stuck ? `${l.stuck} بدها حدا` : null].filter(Boolean).join(" · ");
+        const sub = [l.rows.length ? tks(l.rows.length) : calm, l.run ? `${l.run} شغّالة هلق` : null, l.decision ? `${l.decision} بانتظار قرارك` : null, l.stuck ? `${l.stuck} بدها حدا` : null].filter(Boolean).join(" · ");
         return (
           <section key={l.key} className={`tkv-lane${l.rows.length ? "" : " nil"}`} data-doer={l.key}>
             <header className="tkv-lh">

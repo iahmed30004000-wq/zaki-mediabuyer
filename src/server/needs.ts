@@ -1,6 +1,6 @@
 /**
  * EVERYTHING THAT WAITS FOR HIM, READ ONCE (audit fix A4, D119): the decisions, the runs that stopped or were missed, and the alerts that ask something.
- * The dashboard's «ناطرين قرارك» (its number and its first three) and the page «بانتظارك» both stand on this, so the count and the page never disagree.
+ * The dashboard's «بانتظار قرارك» (its number and its first three) and the page «بانتظارك» both stand on this, so the count and the page never disagree.
  */
 import { cache } from "react";
 import { isQuietAccountAlert } from "@/core/account-safety";

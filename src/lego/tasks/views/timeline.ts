@@ -23,6 +23,7 @@ export const KIND_OF: Record<WordState, NodeKind> = {
   next: "next",
   skipped: "skipped",
   unjudged: "skipped",
+  laptop: "skipped",
   job_on: "next",
   job_off: "skipped",
 };

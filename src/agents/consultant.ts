@@ -42,7 +42,7 @@ export async function consultFacts(now = new Date()): Promise<string[]> {
     }
   }
   const pending = await db.changeSet.findMany({ where: { state: { in: ["pending_approval", "simulated"] } }, select: { sentence: true, spendDeltaDaily: true }, take: 10 });
-  if (pending.length) lines.push(`بانتظار المالك: ${pending.length} تغيير (${pending.map((p) => `${p.sentence.slice(0, 80)} [${Number(p.spendDeltaDaily) >= 0 ? "+" : ""}${Number(p.spendDeltaDaily)}$/يوم]`).join(" | ")})`);
+  if (pending.length) lines.push(`بانتظار قرارك: ${pending.length} تغيير (${pending.map((p) => `${p.sentence.slice(0, 80)} [${Number(p.spendDeltaDaily) >= 0 ? "+" : ""}${Number(p.spendDeltaDaily)}$/يوم]`).join(" | ")})`);
   const auto = await db.changeSet.findMany({ where: { source: "rule", state: "executed", executedAt: { gte: new Date(now.getTime() - 86_400_000) } }, select: { sentence: true }, take: 8 });
   for (const a of auto) lines.push(`قرار أمان آخر 24 ساعة: ${a.sentence.slice(0, 160)}`);
   const alerts = await db.alert.findMany({ where: { readAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { text: true } });

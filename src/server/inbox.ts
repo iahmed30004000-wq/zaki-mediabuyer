@@ -3,8 +3,11 @@
  * decision into one `InboxItem` (src/core/inbox.ts). The ACTIONS stay on the endpoints that already do them
  * (/api/changes/[id], /api/approvals/[id], /api/handoffs/[id]) — nothing new can spend money.
  */
+import { ENDED_STATUSES, ENDED_WORD } from "@/core/approval-end";
 import { cache } from "react";
-import { handoffNeedsOwner, fromAdvice, fromApproval, fromOrder, fromChange, fromHandoff, inboxFor, sortInbox, splitItemId, type InboxDomain, type InboxItem } from "@/core/inbox";
+import { GraphSchema } from "@/core/workflow";
+import { fitsRow, type RowDecision } from "@/core/row-decision";
+import { handoffNeedsOwner, itemId, fromAdvice, fromApproval, fromOrder, fromChange, fromHandoff, inboxFor, sortInbox, splitItemId, type InboxDomain, type InboxItem } from "@/core/inbox";
 import { isDemo } from "@/core/readiness";
 import { trialSentence } from "@/core/reached-meta";
 import { can } from "@/core/roles";
@@ -68,6 +71,37 @@ export async function loadInbox(caller: Caller, opts: { limit?: number; domain?:
   return opts.limit ? sorted.slice(0, opts.limit) : sorted;
 }
 
+/**
+ * v7 · 1-B — THE DECISION IS ON THE ROW: for each task that has an open request, the decision (the same card's item) and whether its compact form is enough (src/core/row-decision.ts). It reads ONLY the open requests (the tasks page does not
+ * need the other four reads of the inbox: change sets, handoffs, advice, orders), plus one query for the drawings of the tasks that have one — never one read per row.
+ */
+const rowSources = cache(async () => {
+  const approvals = demo() ? [] : await listApprovals({ status: ["pending"], limit: 200 });
+  const tied = approvals.filter((a) => a.workflowKey && a.runRef);
+  if (!tied.length) return { tied, red: new Set<string>() };
+  const wfs = await db.workflow.findMany({ where: { key: { in: [...new Set(tied.map((a) => a.workflowKey!))] } }, select: { key: true, graph: true } });
+  const red = new Set<string>();
+  for (const w of wfs) {
+    const g = GraphSchema.safeParse(w.graph);
+    if (g.success) for (const n of g.data.nodes) if (n.permission === "red") red.add(`${w.key}:${n.id}`);
+  }
+  return { tied, red };
+});
+
+export async function rowDecisions(caller: Caller): Promise<Map<string, RowDecision>> {
+  if (demo()) return new Map();
+  const { tied, red } = await rowSources();
+  const byId = new Map(tied.map((a) => [itemId("approval", a.id), a]));
+  const items = inboxFor(tied.map((a) => fromApproval(approvalIn(a))), caller.role).sort((a, b) => b.at.localeCompare(a.at));
+  const out = new Map<string, RowDecision>();
+  for (const item of items) {
+    const a = byId.get(item.id)!;
+    // the newest request of a task is the one its row shows (one open request per task and step)
+    if (!out.has(a.workflowKey!)) out.set(a.workflowKey!, { item, compact: fitsRow(item, !!a.nodeId && red.has(`${a.workflowKey}:${a.nodeId}`)) });
+  }
+  return out;
+}
+
 type CountryOpts = { country?: string | null; unplaced?: boolean };
 const countryOf = async (o: CountryOpts) => (o.country || o.unplaced ? await jobPlacements() : null);
 
@@ -112,6 +146,10 @@ const OUTCOME: Record<string, { text: string; tone: DoneItem["tone"] }> = {
   rolled_back: { text: "انرجع", tone: "neutral" },
   executing: { text: "عم يتنفّذ", tone: "neutral" },
   failed: { text: "فشل", tone: "danger" },
+  // v7 · 1-B: a request that ended with no decision says its own word (never the raw status), and it is nobody's decision
+  ended_day: { text: ENDED_WORD.ended_day, tone: "neutral" },
+  ended_time: { text: ENDED_WORD.ended_time, tone: "neutral" },
+  superseded: { text: ENDED_WORD.superseded, tone: "neutral" },
 };
 
 /** The last 30 days of decisions: the owner's answers and what the rules did by themselves. */
@@ -119,7 +157,7 @@ export async function loadInboxDone(_caller: Caller, opts: { days?: number; auto
   const since = new Date(Date.now() - (opts.days ?? 30) * 86_400_000);
   const [changes, approvals] = await Promise.all([
     loadChanges(),
-    demo() ? Promise.resolve([]) : listApprovals({ status: ["approved", "rejected", "cancelled", "expired"], since, limit: 200 }),
+    demo() ? Promise.resolve([]) : listApprovals({ status: ["approved", "rejected", "cancelled", "expired", ...ENDED_STATUSES], since, limit: 200 }),
   ]);
   const fromChanges: DoneItem[] = changes
     .filter((c) => c.state !== "pending_approval")
@@ -132,7 +170,7 @@ export async function loadInboxDone(_caller: Caller, opts: { days?: number; auto
     });
   const fromApprovals: DoneItem[] = approvals.map((a) => {
     const o = OUTCOME[a.status] ?? { text: a.status, tone: "neutral" as const };
-    return { id: `approval:${a.id}`, ...(a.workflowKey ? { jobKey: a.workflowKey } : {}), title: a.title, outcome: o.text, tone: o.tone, by: a.decidedBy ?? "إنت", at: a.decidedAt ?? a.createdAt, auto: false, canRollback: false, href: `/inbox/${encodeURIComponent(`approval:${a.id}`)}` };
+    return { id: `approval:${a.id}`, ...(a.workflowKey ? { jobKey: a.workflowKey } : {}), title: a.title, outcome: o.text, tone: o.tone, by: a.decidedBy ?? ((ENDED_STATUSES as readonly string[]).includes(a.status) ? "الموقع" : "إنت"), at: a.decidedAt ?? a.createdAt, auto: false, canRollback: false, href: `/inbox/${encodeURIComponent(`approval:${a.id}`)}` };
   });
   const places = await countryOf(opts);
   const split = places ? splitByTask([...fromChanges, ...fromApprovals], (d) => d.jobKey, places, opts.country ?? "") : null;

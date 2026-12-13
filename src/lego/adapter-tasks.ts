@@ -25,6 +25,7 @@ import type { DirEntry } from "@/core/directory";
 import { bestActor, type DoerActor } from "@/core/doer";
 import { SITE_KEY } from "@/core/job-draft";
 import type { OfficeReach } from "@/core/office";
+import type { RowDecision } from "@/core/row-decision";
 import { isPieceKey } from "@/core/pieces";
 import { gapSteps, taskGaps } from "@/core/task-gaps";
 import { isLiveRun } from "@/core/run-state";
@@ -52,6 +53,8 @@ export interface TasksAdapterInput {
   at?: Date;
   /** the team as the piece catalog knows it (who thinks, the order of the desks): when given it decides who carries a piece out, else the directory does */
   doerActors?: readonly DoerActor[];
+  /** v7 · 1-B: the open decision of each task (by its key): a card that waits on the owner carries it with its buttons */
+  decisions?: ReadonlyMap<string, RowDecision>;
 }
 
 /** The pieces of a job in the order they run (the start piece is not one of them). */
@@ -94,7 +97,7 @@ export function mapTasks(input: TasksAdapterInput): TasksMapped {
     const p = nodes.map(pieceOfNode);
     const run = pickRun(job.key, input.runs);
     const open = !!(run && cards.get(run.id)?.claudeHandoff);
-    const lv = missedOverride(liveOfRun(nodes, run, at, open), job.key, run, day, at);
+    const lv = missedOverride(liveOfRun(nodes, run, at, open, job.graph.edges), job.key, run, day, at);
     const start = startOfJob(job, eventOfNode(job.graph.nodes.find((n) => n.type === "trigger")), at);
     const avs: string[] = [];
     const share = new Map<string, number>();
@@ -124,6 +127,7 @@ export function mapTasks(input: TasksAdapterInput): TasksMapped {
       zap: lv.zap,
       claudeHandoff: lv.claudeHandoff,
       waitOn: lv.waitOn === "owner" ? OWNER_KEY : lv.waitOn === "step" ? (run?.assignee ?? null) : null,
+      ...(lv.state === "approval" && input.decisions?.get(job.key) ? { decision: input.decisions.get(job.key)! } : {}),
       at: run ? (run.finishedAt ?? run.startedAt) : null,
       on: job.enabled,
       recipe: !!job.recipe,

@@ -12,6 +12,7 @@ import type { PieceState } from "@/components/ui/piece";
 import type { Lamp as LampState } from "@/core/run-state";
 import type { NowCard } from "@/core/tasks-view";
 import { cn } from "@/lib/utils";
+import { InboxCard } from "@/components/inbox/inbox-card";
 import { RunButtons } from "./run-buttons";
 
 /**
@@ -95,7 +96,9 @@ export function RunCard({ card, canControl }: { card: RunCardData; canControl: b
           {card.more > 0 ? <span className="text-fg-muted"> · و {card.more} قبلها</span> : null}
         </span>
       </Link>
-      <RunButtons jobKey={card.jobKey} runId={card.runId} actions={card.actions} canControl={canControl} />
+      {/* v7 · 1-B: the decision is on the row — the card's own buttons, the same door; the row keeps «سكّر التشغيل» */}
+      {card.decision ? <InboxCard item={card.decision.item} compact={card.decision.compact} /> : null}
+      <RunButtons jobKey={card.jobKey} runId={card.runId} actions={card.decision ? card.actions.filter((a) => a.key !== "open") : card.actions} canControl={canControl} />
     </article>
   );
 }

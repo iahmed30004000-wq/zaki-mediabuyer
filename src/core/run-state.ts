@@ -4,6 +4,8 @@
  * Nothing here reads a database or a clock but the `now` it is given.
  */
 import { waitingText } from "./handoff";
+import { LAPTOP_WORD, failedForLaptop } from "./laptop-marker";
+import { OWNER_WAIT_WORD, waitingOn as ownerWaitOn } from "./owner-wait";
 import { MISSED_DEFAULT_GRACE_MIN } from "./missed-rule";
 import { LATE_WORD, isLateRun } from "./slot-repair";
 import { RUN_STATUSES, TERMINAL_RUN_STATUSES, stepOrder, type NodeState, type NodeStates, type RunStatus } from "./workflow-pure";
@@ -136,12 +138,18 @@ export function runSentence(job: JobSteps, run: RunView, now: Date): string {
       return `هلق عند ${place(cur)} — ${cur.node.label}`;
     }
     case "waiting": {
+      // v7 · 1-B: a run that waits on the owner's decision says so in his word, and never «واقفة» (that word is for a wait on a step nobody took)
       const cur = at((s) => s.status === "approval" || s.status === "handoff");
+      if (ownerWaitOn(run, job.graph) === "owner") {
+        const mine = at((s) => s.status === "approval") ?? cur;
+        return mine ? `${OWNER_WAIT_WORD} عند ${mine.n}: ${mine.node.label}` : OWNER_WAIT_WORD;
+      }
       if (!cur) return "واقفة — بانتظار حدا يكمّلها";
-      const why = cur.state.status === "approval" ? "بانتظار موافقتك" : trim(cur.state.note) || "بانتظار حدا يكمّلها";
-      return `واقفة عند ${cur.n}: ${why}`;
+      return `واقفة عند ${cur.n}: ${trim(cur.state.note) || "بانتظار حدا يكمّلها"}`;
     }
     case "failed": {
+      // v7 · 1-B: the routine logged it failed only because a step needs the owner's computer: not a failure
+      if (failedForLaptop(run)) return LAPTOP_WORD;
       const cur = at((s) => s.status === "failed");
       if (!cur) return trim(run.summary) ? `وقفت: ${trim(run.summary)}` : "وقفت بخطأ";
       return `وقفت عند ${cur.n}: ${trim(cur.state.error) || trim(cur.state.note) || cur.node.label}`;

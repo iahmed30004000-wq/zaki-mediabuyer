@@ -8,6 +8,7 @@
  */
 import { waitingText } from "./handoff";
 import { OWNER_WAIT_WORD } from "./owner-wait";
+import { LAPTOP_WORD, laptopNoticeKey } from "./laptop-marker";
 
 export const RUN_EVENTS = ["run.missed", "run.lost", "run.stuck", "run.owner_wait", "run.failed", "run.done"] as const;
 /** The events the engine knows by name; the others (stock · report · backup · worker · sync · approval · agent) are wired by the phases that own them. */
@@ -56,6 +57,8 @@ export interface RunEventFacts {
   /** a line from the run (the summary or the error of the step that failed), already free of customer data */
   detail?: string | null;
   queued?: boolean;
+  /** v7 · 1-B: the run «failed» only because a step needs the owner's computer: one quiet notice a day, not a failure */
+  laptop?: boolean;
 }
 
 /** Does the job want this event? `done` is only for jobs that ask for it; the others are on unless the owner took them off. */
@@ -101,8 +104,9 @@ export function runEventRow(f: RunEventFacts): EventRow {
       };
     case "run.owner_wait":
       // T6 · D157: not a fault — the owner has to press; it only ever goes out inside the hourly digest (src/core/alert-digest.ts)
-      return { urgency: "yellow", title: titleOf(f.jobName, OWNER_WAIT_WORD), body: cut(`بانتظار موافقتك ${waitingText(f.minutes ?? 0)}. اضغط تشوف شو بدها.`, 200), href, key };
+      return { urgency: "yellow", title: titleOf(f.jobName, OWNER_WAIT_WORD), body: cut(`${OWNER_WAIT_WORD} ${waitingText(f.minutes ?? 0)}. اضغط تشوف شو بدها.`, 200), href, key };
     case "run.failed":
+      if (f.laptop) return { urgency: "yellow", title: titleOf(f.jobName, LAPTOP_WORD), body: cut("خطوة بدها كمبيوترك (المتصفح أو واتساب). ما انعملت ولا انبعت شي. شغّلها من جهازك لما تقدر.", 200), href, key: laptopNoticeKey(f.scheduledFor ?? new Date()) };
       return { urgency: "orange", title: titleOf(f.jobName, "فشلت"), body: cut(`${f.detail ? `${f.detail}. ` : ""}اضغط تشوف الخطوة اللي وقفت وتعيدها.`, 200), href, key };
     case "run.done":
       return { urgency: "yellow", title: titleOf(f.jobName, "خلصت"), body: cut(f.detail ?? "خلصت بلا مشاكل.", 200), href, key };

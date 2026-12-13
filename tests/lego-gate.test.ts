@@ -50,8 +50,9 @@ describe("the gate", () => {
     expect(rows(h.db.approval)[0]).toMatchObject({ status: "pending", workflowKey: "job", nodeId: "g", runRef: r.ref, kind: "task_gate" });
     expect(rows(h.db.approval)[0]!.options).toEqual([{ key: "approve", label: "موافق" }, { key: "reject", label: "رفض" }]);
     expect(rows(h.db.workflowRun)[0]).toMatchObject({ status: "waiting" });
-    expect((rows(h.db.workflowRun)[0]!.nodeStates as any).g.status).toBe("waiting");
-    expect(h.notices.filter((n) => n.title.startsWith("بدّها قرارك"))).toHaveLength(1);
+    // v7 · 1-B: the run SAYS what it waits on — the owner's decision — on the step itself
+    expect((rows(h.db.workflowRun)[0]!.nodeStates as any).g.status).toBe("approval");
+    expect(h.notices.filter((n) => n.title.startsWith("بانتظار قرارك"))).toHaveLength(1);
     expect(rows(h.db.handoff)).toHaveLength(0);
   });
 

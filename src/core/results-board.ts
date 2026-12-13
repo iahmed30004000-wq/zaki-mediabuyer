@@ -3,7 +3,7 @@
  * src/lib/tasks-view.ts (`loadBoard`). Nothing here guesses: a task with no run in the days the board looks back over is not on the board (it is in «كل المهام»).
  *
  * ONE ORDER DECIDES THE COLUMN, the first line that fits wins (09 §3):
- *   1. a decision is open about the task, or its latest run waits for the owner → «بدها قرارك», whatever the run is doing
+ *   1. a decision is open about the task, or its latest run waits for the owner → «بانتظار قرارك», whatever the run is doing
  *   2. a danger alert on its cards, or a run that failed / was lost / stopped at a step / missed its slot / waits in the queue past its grace → «فيها مشكلة»
  *   3. a run that is going, or waits to be taken inside its grace → «شغّالة هلق»
  *   4. otherwise → «خلصت»
@@ -16,7 +16,7 @@ import type { WordState } from "./state-word";
 export const COLUMNS = ["decision", "problem", "running", "done"] as const;
 export type BoardColumn = (typeof COLUMNS)[number];
 export const COLUMN_AR: Record<BoardColumn, string> = {
-  decision: "بدها قرارك",
+  decision: "بانتظار قرارك",
   problem: "فيها مشكلة",
   running: "شغّالة هلق",
   done: "خلصت",
@@ -88,7 +88,7 @@ const RANK: Partial<Record<CardState, number>> = {
 };
 
 /**
- * Order inside a column (09 §3): a danger first, then the longest wait, in «بدها قرارك»; danger first, then the newest, in «فيها مشكلة»; the earliest start first in «شغّالة هلق»; the newest first in «خلصت».
+ * Order inside a column (09 §3): a danger first, then the longest wait, in «بانتظار قرارك»; danger first, then the newest, in «فيها مشكلة»; the earliest start first in «شغّالة هلق»; the newest first in «خلصت».
  */
 export function buildBoard(
   tasks: readonly BoardTask[],

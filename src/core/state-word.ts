@@ -2,6 +2,7 @@
  * ONE WORD FOR EACH STATE (docs/rebuild-v6/03-look.md §9). The same lamp and the same word in every screen: «خلصت» is never «تمت» somewhere else.
  * `StateWord` draws it; this file decides it. «موقوفة» and «متوقفة» are gone (they differ by one letter) — `fail` is «وقفت».
  */
+import { LAPTOP_WORD } from "./laptop-marker";
 import type { Lamp } from "./run-state";
 
 /** The colour of the word: a STATE, nothing else. */
@@ -10,8 +11,9 @@ export type WordTone = "ok" | "info" | "warn" | "danger" | "muted";
 export const WORD_STATES = [
   "done", //      ok      — خلصت
   "run", //       running — شغّالة
-  "approval", //  waiting on the owner — بدها موافقتك
+  "approval", //  waiting on the owner — بانتظار قرارك
   "stuck", //     waiting on a step that failed — واقفة — بدها حدا
+  "laptop", //    a step needs the owner's computer (the routine logged it failed with its marker) — ما اشتغلت: بدها اللابتوب (v7 · 1-B)
   "fail", //      failed — وقفت
   "missed", //    the time came, nothing started — فاتت
   "lost", //      the news stopped — انقطعت
@@ -33,8 +35,9 @@ export interface WordSpec {
 export const STATE_WORDS: Record<WordState, WordSpec> = {
   done: { lamp: "done", word: "خلصت", tone: "ok" },
   run: { lamp: "run", word: "شغّالة", tone: "info" },
-  approval: { lamp: "wait", word: "بدها موافقتك", tone: "warn" },
+  approval: { lamp: "wait", word: "بانتظار قرارك", tone: "warn" },
   stuck: { lamp: "wait", word: "واقفة — بدها حدا", tone: "warn" },
+  laptop: { lamp: "off", word: LAPTOP_WORD, tone: "muted" },
   fail: { lamp: "fail", word: "وقفت", tone: "danger" },
   missed: { lamp: "missed", word: "فاتت", tone: "muted" },
   lost: { lamp: "fail", word: "انقطعت", tone: "danger" },

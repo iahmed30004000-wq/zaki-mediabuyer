@@ -335,13 +335,13 @@ describe("a one-time task: ONE card, and a switched-off or closed task never wea
 describe("«فاتت هالأسبوع: N · منهم انعملت بعدين: M»", () => {
   it("counts a slot once, and counts the ones another run answered afterwards (the old behaviour: two rows for one slot)", () => {
     const r = (jobKey: string, status: string, at: string) => ({ jobKey, status, scheduledFor: at });
-    expect(missedWeek([r("a", "missed", SLOT), r("a", "ok", SLOT), r("b", "missed", SLOT), r("c", "ok", SLOT), r("a", "missed", "2026-11-21T07:00:00Z")])).toEqual({ missed: 3, doneLater: 1 });
-    expect(missedWeek([{ jobKey: "a", status: "missed", scheduledFor: null }])).toEqual({ missed: 0, doneLater: 0 });
+    expect(missedWeek([r("a", "missed", SLOT), r("a", "ok", SLOT), r("b", "missed", SLOT), r("c", "ok", SLOT), r("a", "missed", "2026-11-21T07:00:00Z")])).toEqual({ missed: 3, doneLater: 1, endedNoDecision: 0 });
+    expect(missedWeek([{ jobKey: "a", status: "missed", scheduledFor: null }])).toEqual({ missed: 0, doneLater: 0, endedNoDecision: 0 });
   });
   it("after the repair of step 1-A the second number stays zero", async () => {
     await boot();
     await logRun({ job: "daily", ref: "mine-w", scheduled_for: SLOT, status: "ok" }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
     const week = missedWeek(rows("workflowRun").map((x) => ({ jobKey: x.workflowId, status: x.status, scheduledFor: x.scheduledFor })));
-    expect(week).toEqual({ missed: 0, doneLater: 0 });
+    expect(week).toEqual({ missed: 0, doneLater: 0, endedNoDecision: 0 });
   });
 });

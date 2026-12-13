@@ -49,7 +49,7 @@ function Counter({ label, n, tone }: { label: string; n: number; tone: "ok" | "w
 const busy = (r: Room) => r.desks.filter((d) => d.state === "working" || d.state === "waiting" || d.cut).length;
 
 /**
- * THE OFFICE (docs/lego/SPEC.md · L5, 2.5): the wall (title, clock, window), three counters (working · waiting · cut off), «ناطرين قرارك» (the decision cards, drawn by the page), then a room per group — the agents
+ * THE OFFICE (docs/lego/SPEC.md · L5, 2.5): the wall (title, clock, window), three counters (working · waiting · cut off), «بانتظار قرارك» (the decision cards, drawn by the page), then a room per group — the agents
  * two desks to a row, the people three. A tap on a desk opens its sheet. With more than twelve desks the rooms fold (the ones with something going on stay open), the silent desks sit at the end, and a search appears.
  * Pull down at the top to refresh. Everything is what the site saw; with nobody in the directory it says how to start.
  */

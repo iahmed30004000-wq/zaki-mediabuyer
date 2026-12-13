@@ -11,6 +11,9 @@ import { memo } from "@/server/memo";
 import { cache } from "react";
 import { mergeMissing, missingRateText } from "@/core/currency";
 import { campaignMarket, marketName, splitKey } from "@/core/markets";
+import { OWNER_WAIT_WORD, waitsOnOwner } from "@/core/owner-wait";
+import { LAPTOP_WORD, failedForLaptop } from "@/core/laptop-marker";
+import { GraphSchema, type NodeStates } from "@/core/workflow";
 import { ammanKey, keyMs } from "@/core/dates";
 import { dayBounds } from "@/core/day";
 import { lastNight } from "@/core/mode";
@@ -38,7 +41,7 @@ export interface MorningCard {
   from: string;
   to: string;
   /** `missed` (the time came and nothing started) and `lost` (the news stopped) are runs that did not happen as planned (v6 · P5) */
-  runs: { ok: number; failed: number; waiting: number; missed: number; lost: number; list: { name: string; status: string; summary: string | null }[] };
+  runs: { ok: number; failed: number; waiting: number; ownerWait: number; missed: number; lost: number; list: { name: string; status: string; summary: string | null }[] };
   approvalsQueued: number;
   notifications: { title: string; urgency: string }[];
   executed: number;
@@ -235,13 +238,13 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
 
   const [approvals, stalledRuns, stalledTasks, tasks, mode] = await Promise.all([
     listApprovals({ status: ["pending", "postponed"] }, now),
-    db.workflowRun.findMany({ where: { status: { in: ["failed", "waiting"] }, startedAt: { gte: new Date(now.getTime() - DAY) } }, include: { workflow: { select: { name: true } } }, orderBy: { startedAt: "desc" }, take: 6 }),
+    db.workflowRun.findMany({ where: { status: { in: ["failed", "waiting"] }, startedAt: { gte: new Date(now.getTime() - DAY) } }, include: { workflow: { select: { name: true, graph: true } } }, orderBy: { startedAt: "desc" }, take: 6 }),
     listTasks({ status: ["stalled"], limit: 6 }),
     listTasks({ status: ["new", "doing", "waiting_approval"], limit: 40 }),
     currentMode(now),
   ]);
   const stalled = [
-    ...stalledRuns.map((r) => ({ key: `run:${r.id}`, title: r.workflow.name, detail: `${r.status === "failed" ? "فشل" : "متوقف"}${r.summary ? ` — ${r.summary}` : ""}`, href: "/tasks" })),
+    ...stalledRuns.map((r) => ({ key: `run:${r.id}`, title: r.workflow.name, detail: `${failedForLaptop({ status: r.status, nodeStates: (r.nodeStates as NodeStates | null) ?? {} }) ? LAPTOP_WORD : r.status === "failed" ? "فشل" : ownerWaits(r) ? OWNER_WAIT_WORD : "متوقف"}${r.summary ? ` — ${r.summary}` : ""}`, href: "/tasks" })),
     ...stalledTasks.map((t) => ({ key: `task:${t.id}`, title: t.title, detail: t.assignee ? `عند ${t.assignee}` : "بلا مسؤول", href: "/tasks/team" })),
   ];
   const endOfToday = ordersTo.getTime();
@@ -268,6 +271,12 @@ function rulesMissing(r: CampaignRules): number {
   return [r.targetCost, r.ad.spendZeroSales, r.scale.maxCost, r.scale.capRunning].filter((v) => v === null).length + (Object.keys(r.breakeven).length ? 0 : 1);
 }
 
+/** Does this stored run wait on the owner's decision (what it logged itself, or the step it stands at in its task's drawing)? */
+function ownerWaits(r: { status: string; nodeStates: unknown; workflow: { graph: unknown } }): boolean {
+  const g = GraphSchema.safeParse(r.workflow.graph);
+  return waitsOnOwner({ status: r.status, nodeStates: (r.nodeStates as NodeStates | null) ?? {} }, g.success ? g.data : null);
+}
+
 /** «صباح الخير»: what ran, what waited and what went out of the way while he slept — for twelve hours after he wakes. */
 async function morningOf(now: Date, awake: boolean): Promise<MorningCard | null> {
   if (!awake) return null;
@@ -275,16 +284,19 @@ async function morningOf(now: Date, awake: boolean): Promise<MorningCard | null>
   if (!night || now.getTime() - night.to.getTime() > 12 * 3_600_000) return null;
   const between = { gte: night.from, lte: night.to };
   const [runs, queued, notifications, executed] = await Promise.all([
-    db.workflowRun.findMany({ where: { startedAt: between }, include: { workflow: { select: { name: true } } }, orderBy: { startedAt: "asc" }, take: 40 }),
+    db.workflowRun.findMany({ where: { startedAt: between }, include: { workflow: { select: { name: true, graph: true } } }, orderBy: { startedAt: "asc" }, take: 40 }),
     db.approval.count({ where: { createdAt: between, status: { in: ["pending", "postponed"] } } }),
     db.notification.findMany({ where: { createdAt: between, urgency: { not: "yellow" } }, orderBy: { createdAt: "desc" }, take: 8, select: { title: true, urgency: true } }),
     db.changeSet.count({ where: { executedAt: between, source: "rule" } }),
   ]);
-  const n = (s: string) => runs.filter((r) => r.status === s).length;
+  // v7 · 1-B: a run that waits on the owner's decision is not «واقفة»: it is counted and listed on its own, in his word
+  const waitsOwner = (r: (typeof runs)[number]) => r.status === "waiting" && ownerWaits(r);
+  const laptop = (r: (typeof runs)[number]) => failedForLaptop({ status: r.status, nodeStates: (r.nodeStates as NodeStates | null) ?? {} });
+  const n = (s: string) => runs.filter((r) => r.status === s && !waitsOwner(r) && !laptop(r)).length;
   return {
     from: night.from.toISOString(),
     to: night.to.toISOString(),
-    runs: { ok: n("ok"), failed: n("failed"), waiting: n("waiting"), missed: n("missed"), lost: n("lost"), list: runs.slice(-6).map((r) => ({ name: r.workflow.name, status: r.status, summary: r.summary })) },
+    runs: { ok: n("ok"), failed: n("failed"), waiting: n("waiting"), ownerWait: runs.filter(waitsOwner).length, missed: n("missed"), lost: n("lost"), list: runs.slice(-6).map((r) => ({ name: r.workflow.name, status: waitsOwner(r) ? "owner_wait" : laptop(r) ? "laptop" : r.status, summary: r.summary })) },
     approvalsQueued: queued,
     notifications,
     executed,
@@ -299,7 +311,7 @@ async function loadMorningRaw(now = new Date()): Promise<MorningCard | null> {
 }
 
 /** loadToday for a screen: without `money.view` no profit, margin, product cost or break-even leaves the server (docs/rebuild/05-permissions.md §3). */
-/** D197: the home asked for this twice in one request («ناطرين قرارك» and the «بدها تحديد بلد» line), each time reading the orders, the campaigns, the ads and the spend; a call with no arguments is read once per request */
+/** D197: the home asked for this twice in one request («بانتظار قرارك» and the «بدها تحديد بلد» line), each time reading the orders, the campaigns, the ads and the spend; a call with no arguments is read once per request */
 const todayOfRequest = cache(async () => forViewer(await loadTodayRaw()));
 export const loadToday = async (...a: Parameters<typeof loadTodayRaw>) => (a.length ? forViewer(await loadTodayRaw(...a)) : todayOfRequest());
 

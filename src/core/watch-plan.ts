@@ -8,7 +8,7 @@
  *   miss             the slot is older than graceMin and nothing answered it: a run `missed`
  *   lose             a run `running` whose last word is older than maxRunMin: `lost` (one from before the floor is closed quietly — see below)
  *   stuck            waiting more than 30 minutes, or queued past graceMin: a notification, once per run
- *   owner_wait       waiting more than 30 minutes on the OWNER's approval: «بانتظار المالك», a notice that only goes out in the hourly digest — never as «واقفة»
+ *   owner_wait       waiting more than 30 minutes on the OWNER's approval: «بانتظار قرارك», a notice that only goes out in the hourly digest — never as «واقفة»
  *   reopen_handoff   somebody took a request and went silent past its lease: it is open again
  *   expire_handoff   nobody took it by its end: it ends, and the run it held up is missed
  *   close_handoff    the run it was for already ended: nothing left to ask
@@ -227,8 +227,8 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
 
   // ── the owner's decisions that ran out (a postponed one that is still asleep is not expired: it ends after it came back) ──
   for (const a of [...s.approvals].sort((x, y) => x.id.localeCompare(y.id))) {
-    if (a.status === "pending" && a.expiresAt && a.expiresAt.getTime() < t) out.push({ type: "expire_approval", id: a.id });
-    else if (a.status === "postponed" && !a.postponedUntil && a.expiresAt && a.expiresAt.getTime() < t) out.push({ type: "expire_approval", id: a.id });
+    if (a.status === "pending" && a.expiresAt && a.expiresAt.getTime() <= t) out.push({ type: "expire_approval", id: a.id });
+    else if (a.status === "postponed" && !a.postponedUntil && a.expiresAt && a.expiresAt.getTime() <= t) out.push({ type: "expire_approval", id: a.id });
   }
   return out;
 }

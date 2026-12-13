@@ -1,4 +1,4 @@
-import { missedWeek, type MissedWeek } from "@/core/missed-week";
+import { NO_DECISION_REASONS, missedWeek, type MissedWeek } from "@/core/missed-week";
 import { db } from "./db";
 import { memo } from "./memo";
 
@@ -19,6 +19,8 @@ export async function loadMissedWeek(now = new Date()): Promise<MissedWeek | nul
     if (missed.length > CAP) return null;
     const slots = [...new Set(missed.map((m) => m.scheduledFor!.getTime()))].map((t) => new Date(t));
     const answers = slots.length ? await db.workflowRun.findMany({ where: { workflowId: { in: [...new Set(missed.map((m) => m.workflowId))] }, scheduledFor: { in: slots }, status: { in: ["ok", "failed", "running", "waiting", "lost"] } }, select: { workflowId: true, status: true, scheduledFor: true }, take: CAP * 2 }) : [];
-    return missedWeek([...missed, ...answers].map((r) => ({ jobKey: r.workflowId, status: r.status, scheduledFor: r.scheduledFor })));
+    // v7 · 1-B: the slots that ended with no decision (their own line): a count of skipped runs with that reason — one thin read
+    const endedNoDecision = await db.workflowRun.count({ where: { status: "skipped", endReason: { in: [...NO_DECISION_REASONS] }, finishedAt: { gte: from, lte: new Date(at) } } });
+    return missedWeek([...missed, ...answers].map((r) => ({ jobKey: r.workflowId, status: r.status, scheduledFor: r.scheduledFor })), endedNoDecision);
   });
 }

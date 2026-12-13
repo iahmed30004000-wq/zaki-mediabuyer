@@ -487,7 +487,7 @@ function freshNode(s: DraftStep, id: string, executor: Executor): WfNode {
     executor: s.verb === "ask" ? "person" : executor,
     ...(type === "step" ? { dataSource: s.verb === "ask" ? ("manual" as const) : ("mcp" as const) } : {}),
     permission: PERMISSION_OF[s.verb],
-    ...(type === "approval" ? { destination: "المهام ← بدها موافقتك" } : {}),
+    ...(type === "approval" ? { destination: "المهام ← بانتظار قرارك" } : {}),
   };
 }
 

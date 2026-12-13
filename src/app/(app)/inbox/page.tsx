@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const DOMAINS: readonly (InboxDomain | "all")[] = ["all", "ads", "ops", "work"];
 
 /**
- * بانتظارك ← بدها قرارك: every decision that waits, as the same card — what Claude asked, every change to Meta, a job nobody can finish.
+ * بانتظارك ← بانتظار قرارك: every decision that waits, as the same card — what Claude asked, every change to Meta, a job nobody can finish.
  * Red first, then the one that runs out soonest, then the newest. Approved on the site only, never from Telegram.
  */
 export default async function InboxPage({ searchParams: searchParamsP }: { searchParams: Promise<{ domain?: string; unplaced?: string; country?: string; market?: string }> }) {
@@ -34,7 +34,8 @@ export default async function InboxPage({ searchParams: searchParamsP }: { searc
   const [needs, waiting] = await Promise.all([caller && plan ? loadNeeds(caller, plan, unplacedMode ? { unplaced: true } : { country }) : null, caller && plan && !unplacedMode ? loadNeeds(caller, plan, { unplaced: true }) : null]);
   const unplaced = waiting ? waiting.decisions.length + waiting.stuck.length : 0;
   const items = (needs?.decisions ?? []).filter((i) => !domain || i.domain === domain);
-  const stuck = !domain || domain === "work" ? (needs?.stuck ?? []) : [];
+  // v7 · 1-B: a run that waits on a decision is already a decision card above — it is not a second row here
+  const stuck = !domain || domain === "work" ? (needs?.stuck ?? []).filter((c) => c.state !== "approval") : [];
   const alerts = !domain ? [...(needs?.urgent ?? []), ...(needs?.warns ?? [])] : [];
   const nothing = !items.length && !stuck.length && !alerts.length;
   return (

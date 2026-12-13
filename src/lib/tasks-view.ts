@@ -214,7 +214,7 @@ async function readNowRows(now: Date, taskKeys: string[] | null): Promise<NowRow
   return { now, names, jobs, runs, tasks: tasks.map(asTask) };
 }
 
-/** D197: the same rows seen under one country (or only what has none): filtered in memory, so «ناطرين قرارك» and the «بدها تحديد بلد» line do not read the database twice. */
+/** D197: the same rows seen under one country (or only what has none): filtered in memory, so «بانتظار قرارك» and the «بدها تحديد بلد» line do not read the database twice. */
 function nowOf(rows: NowRows, opts: { country: string | null; unplaced: boolean }): NowData & { demo: boolean } {
   const { now, names } = rows;
   const jobs = rows.jobs.demo ? rows.jobs : opts.unplaced ? inScope(rows.jobs, needsCountry) : opts.country ? inCountry(rows.jobs, opts.country) : rows.jobs;
@@ -242,7 +242,7 @@ export interface HomeTasks {
   upcoming: { total: number; lines: NowLine[] };
 }
 
-/** D197: the rows are read ONCE per request for a scope of people; «ناطرين قرارك» (a country) and the «بدها تحديد بلد» line (no country) each filter them in memory */
+/** D197: the rows are read ONCE per request for a scope of people; «بانتظار قرارك» (a country) and the «بدها تحديد بلد» line (no country) each filter them in memory */
 const homeRowsOf = cache((scope: string): Promise<NowRows> => readNowRows(new Date(), scope === "*" ? null : scope === "" ? [] : scope.split(",")));
 
 const homeTasksOf = cache(async (scope: string, country: string, unplaced: boolean): Promise<HomeTasks> => {
@@ -557,7 +557,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
   const v = asRun(run, key, req.get(`${key}:${run.ref}`) ?? null);
   const states = v.nodeStates;
   const forRun = { ...jobView, graph };
-  const state = stateOfRun(v);
+  const state = stateOfRun(v, graph);
   const approvalOf = new Map(approvals.filter((a) => a.nodeId).map((a) => [a.nodeId as string, a.id]));
   const order = stepOrder(graph).filter((n) => n.type !== "trigger" && !n.disabled);
   const known = new Set(order.map((n) => n.id));
@@ -626,7 +626,7 @@ export async function loadJobRuns(job: ViewJob, jobId: string, now = new Date(),
   const req = await openRequests();
   const runs = rows.map((r) => asRun(r, job.key, req.get(`${job.key}:${r.ref}`) ?? null));
   const lines: JobRunLine[] = runs.map((r) => {
-    const state = stateOfRun(r);
+    const state = stateOfRun(r, job.graph);
     return { id: r.id, state, steps: stripOf(job, r), word: STATE_WORDS[state].word, startedAt: r.startedAt, duration: durationWords(r.startedAt, r.finishedAt), line: state === "done" ? (r.summary?.split(/\r?\n/)[0]?.slice(0, 90) ?? null) : sentenceOf(job, r, names, now), href: runHref(job.key, r.id), summary: r.summary };
   });
   const live = runs.find((r) => isLiveRun(r.status)) ?? null;
@@ -655,7 +655,7 @@ export async function loadJobPage(key: string, now = new Date()): Promise<JobPag
   const row = await db.workflow.findUnique({ where: { key }, select: { id: true } });
   if (!row) return null;
   const { runs, live, names } = await loadJobRuns(view, row.id, now);
-  const liveRun = live ? { id: live.id, state: stateOfRun(live), sentence: sentenceOf(view, live, names, now), steps: stripOf(view, live), actions: actionsFor(stateOfRun(live), { recipe: !!job.recipe }) } : null;
+  const liveRun = live ? { id: live.id, state: stateOfRun(live, view.graph), sentence: sentenceOf(view, live, names, now), steps: stripOf(view, live), actions: actionsFor(stateOfRun(live, view.graph), { recipe: !!job.recipe }) } : null;
   return { job, view, runs, live: liveRun, last: liveRun ? null : (runs[0] ?? null), names };
 }
 

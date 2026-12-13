@@ -1,5 +1,5 @@
 /**
- * T6 · B3 (D157): a job that logs `waiting` while the step it waits on is the owner's approval («موافقة أحمد») is NOT «واقفة»: it is «بانتظار المالك», it never rings as a stuck job,
+ * T6 · B3 (D157): a job that logs `waiting` while the step it waits on is the owner's approval («موافقة أحمد») is NOT «واقفة»: it is «بانتظار قرارك», it never rings as a stuck job,
  * and it shows up only inside the hourly digest. The rule is pure (src/core/owner-wait.ts); the watchdog plans «owner_wait» instead of «stuck» for it (src/core/watch-plan.ts), and the
  * dispatcher puts it in the digest even when it is alone (src/core/alert-digest.ts). The database is the in-memory stand-in (tests/helpers/fake-db.ts); nothing is sent.
  */
@@ -52,11 +52,11 @@ describe("what a waiting run waits on — pure", () => {
     for (const status of ["running", "ok", "failed", "queued", "missed"]) expect(waitingOn({ status, nodeStates: {} }, graph)).toBeNull();
   });
 
-  it("the step it stands at is the owner's approval: «بانتظار المالك», not «واقفة»", () => {
+  it("the step it stands at is the owner's approval: «بانتظار قرارك», not «واقفة»", () => {
     // the agent logged `waiting` and said only that «read» is done: the next step of the drawing is the approval
     expect(waitingOn({ status: "waiting", nodeStates: { read: st("done") } }, graph)).toBe("owner");
     expect(waitsOnOwner({ status: "waiting", nodeStates: {} }, { nodes: graph.nodes.filter((n) => n.id !== "read"), edges: [{ from: "start", to: "gate" }, { from: "gate", to: "post" }] })).toBe(true);
-    expect(OWNER_WAIT_WORD).toBe("بانتظار المالك");
+    expect(OWNER_WAIT_WORD).toBe("بانتظار قرارك");
   });
 
   it("a step the agent logged as «approval» is the owner's even with no drawing", () => {
@@ -77,7 +77,7 @@ describe("what a waiting run waits on — pure", () => {
     expect(waitingOn({ status: "waiting", nodeStates: { read: st("done") } }, off)).toBe("step");
   });
 
-  it("the screens say the same: the run's word is «بدها موافقتك», never «واقفة — بدها حدا»", () => {
+  it("the screens say the same: the run's word is «بانتظار قرارك», never «واقفة — بدها حدا»", () => {
     expect(stateOfRun({ status: "waiting", nodeStates: { read: st("done") } }, graph)).toBe("approval");
     expect(stateOfRun({ status: "waiting", nodeStates: { read: st("running") } }, graph)).toBe("stuck");
   });
@@ -102,10 +102,10 @@ describe("the plan", () => {
 });
 
 describe("the notice and the digest", () => {
-  it("the notice is yellow, says «بانتظار المالك», and is not a «واقفة»", () => {
+  it("the notice is yellow, says «بانتظار قرارك», and is not a «واقفة»", () => {
     const r = runEventRow({ kind: "run.owner_wait", runId: "r1", jobKey: "j", jobName: "جولة الإعلانات", minutes: 40 });
     expect(r.urgency).toBe("yellow");
-    expect(r.title).toBe("جولة الإعلانات بانتظار المالك");
+    expect(r.title).toBe("جولة الإعلانات بانتظار قرارك");
     expect(r.title).not.toContain("واقفة");
     expect(r.key).toBe("run.owner_wait:r1");
   });
@@ -115,17 +115,17 @@ describe("the notice and the digest", () => {
     expect(isDigestKind("run.owner_wait")).toBe(true);
     expect(isDigestKind("run.stuck")).toBe(false);
     const d = buildDigest([
-      { kind: "run.owner_wait", href: "/tasks/a", title: "جولة أ بانتظار المالك" },
-      { kind: "run.owner_wait", href: "/tasks/b", title: "جولة ب بانتظار المالك" },
+      { kind: "run.owner_wait", href: "/tasks/a", title: "جولة أ بانتظار قرارك" },
+      { kind: "run.owner_wait", href: "/tasks/b", title: "جولة ب بانتظار قرارك" },
       { kind: "run.missed", href: "/tasks/c", title: "جولة ج فاتت 14:00" },
     ]);
     expect(d).toMatchObject({ owner: 2, noLog: 1, failed: 0 });
-    expect(d.title).toBe("1 ما وصل تسجيلها · 2 بانتظار المالك");
-    expect(d.body).toContain("بانتظار المالك: جولة أ، جولة ب");
+    expect(d.title).toBe("1 ما وصل تسجيلها · 2 بانتظار قرارك");
+    expect(d.body).toContain("بانتظار قرارك: جولة أ، جولة ب");
   });
 
   it("alone, it is never sent as its own message: it waits for the hour, then goes as a digest of one (the others still go as one)", () => {
-    const row = { id: "n1", kind: "run.owner_wait", href: "/tasks/a", title: "جولة أ بانتظار المالك" };
+    const row = { id: "n1", kind: "run.owner_wait", href: "/tasks/a", title: "جولة أ بانتظار قرارك" };
     const last = new Date("2026-12-02T09:30:00Z");
     expect(planDigest([row], last, new Date("2026-12-02T09:45:00Z"))).toMatchObject({ digest: [], wait: [row], single: null });
     expect(planDigest([row], null, new Date("2026-12-02T10:00:00Z"))).toMatchObject({ digest: [row], wait: [], single: null });
@@ -153,7 +153,7 @@ describe("the watchdog", () => {
     rows("workflowRun").find((r) => r.id === run.id)!.updatedAt = Z(9, 0);
   }
 
-  it("a job waiting on «موافقة أحمد» is not told as stuck: one «بانتظار المالك» notice, yellow, and nothing else — however many passes", async () => {
+  it("a job waiting on «موافقة أحمد» is not told as stuck: one «بانتظار قرارك» notice, yellow, and nothing else — however many passes", async () => {
     await waiting("approvals", { read: st("done") }, true);
     const first = await runWatchdog(Z(9, 41));
     expect(first.applied).toEqual({ owner_wait: 1 });
@@ -161,7 +161,7 @@ describe("the watchdog", () => {
     const n = rows("notification");
     expect(n).toHaveLength(1);
     expect(n[0]).toMatchObject({ kind: "run.owner_wait", urgency: "yellow", sentAt: null });
-    expect(n[0]!.title).toContain("بانتظار المالك");
+    expect(n[0]!.title).toContain("بانتظار قرارك");
     expect(n.filter((x) => x.kind === "run.stuck")).toHaveLength(0);
   });
 

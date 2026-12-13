@@ -74,7 +74,7 @@ const PEOPLE: DeskView[] = ([
   person("mustafa", "مصطفى", "office", "ما في شغل هلق", { tone: 4 }),
 ]).map(painted);
 
-const BOSS: DeskView = painted(desk({ key: "ahmad", name: "أحمد", kind: "owner", tone: 1, state: "waiting", line: "ناطرين قرارك" }));
+const BOSS: DeskView = painted(desk({ key: "ahmad", name: "أحمد", kind: "owner", tone: 1, state: "waiting", line: "بانتظار قرارك" }));
 
 export const FIXTURE_OFFICE: OfficeView = {
   at: PARITY_NOW,

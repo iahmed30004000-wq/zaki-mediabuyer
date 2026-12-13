@@ -22,6 +22,8 @@ import { actorOwnsAssignee, leaseUntil } from "@/core/handoff";
 import { answerExtras, planRun } from "@/core/run-log";
 import { REPAIR_WINDOW_H, pickRepair } from "@/core/slot-repair";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
+import { needsLaptop } from "@/core/laptop-marker";
+import { APPROVAL_ENDS } from "@/core/approval-end";
 import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "@/core/workflow";
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
 import { CardsInput, cardTexts, normalizeCards } from "@/core/result-cards";
@@ -301,7 +303,9 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
   if ((out.run.status === "failed" || out.run.status === "ok") && out.was !== out.run.status) {
     const failed = out.run.status === "failed";
     const bad = Object.values((out.run.nodeStates as unknown as NodeStates) ?? {}).find((n) => n.status === "failed" && n.error)?.error;
-    await emit({ kind: failed ? "run.failed" : "run.done", runId: out.run.id, jobKey: out.wf.key, jobName: out.wf.name, scheduledFor: out.run.scheduledFor, detail: failed ? (bad ?? out.run.summary) : out.run.summary, who: null }, out.wf.notifyOn);
+    // v7 · 1-B: a run that «failed» only because a step needs the owner's computer is not a failure: one quiet notice a day, in its own word
+    const laptop = failed && needsLaptop(out.run.nodeStates as unknown as NodeStates);
+    await emit({ kind: failed ? "run.failed" : "run.done", runId: out.run.id, jobKey: out.wf.key, jobName: out.wf.name, scheduledFor: out.run.scheduledFor ?? now, detail: failed ? (bad ?? out.run.summary) : out.run.summary, who: null, ...(laptop ? { laptop: true } : {}) }, out.wf.notifyOn);
   }
   // D216: a run an agent ended `ok` that still owes a proof (or steps never sent) keeps ONE request open for the doer; the record itself was written as it came
   const states = (out.run.nodeStates as unknown as NodeStates) ?? {};
@@ -372,6 +376,8 @@ export interface WorkflowCard {
   /** T10 · D169 — the task sheet: the rules special to this task (full text) and the minutes it should take (by hand); null = not written */
   rules: string | null;
   expectedMin: number | null;
+  /** v7 · 1-B: the owner's choice of how long a request of this task lives (null = the default) */
+  approvalEnds: string | null;
   /** T9: the key of the Telegram topic its results go to */
   resultTopic: string | null;
   /** T10 · D174 — where the task works: its countries, its store and its pages */
@@ -458,6 +464,7 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       recipe: w.recipe,
       rules: w.rules,
       expectedMin: w.expectedMin,
+      approvalEnds: w.approvalEnds,
       resultTopic: w.resultTopic,
       countries: w.countries ?? [],
       storeKey: w.storeKey ?? null,
@@ -500,6 +507,8 @@ export const WorkflowPatch = z
     rules: z.string().trim().max(MAX_JOB_RULES).nullable().optional(),
     /** the minutes the whole task should take, by hand; null takes it off */
     expectedMin: StepMinSchema.nullable().optional(),
+    /** v7 · 1-B: how long the request a slot of this task opens lives (src/core/approval-end.ts); null = the default */
+    approvalEnds: z.enum(APPROVAL_ENDS).nullable().optional(),
     /** T10 · D174 — where the task works: its countries (codes), its store and its pages (Meta ids); an empty list / null takes it off */
     countries: z.array(z.string().trim().min(1).max(8)).max(MAX_PLACES_PER_TASK).optional(),
     storeKey: z.string().trim().min(1).max(40).nullable().optional(),
@@ -673,6 +682,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.resultTopic !== undefined ? { resultTopic: patch.resultTopic } : {}),
           ...(patch.rules !== undefined ? { rules: patch.rules || null } : {}),
           ...(patch.expectedMin !== undefined ? { expectedMin: patch.expectedMin } : {}),
+          ...(patch.approvalEnds !== undefined ? { approvalEnds: patch.approvalEnds } : {}),
           ...(patch.countries !== undefined ? { countries: patch.countries } : {}),
           ...(patch.storeKey !== undefined ? { storeKey: patch.storeKey } : {}),
           ...(patch.pageKeys !== undefined ? { pageKeys: patch.pageKeys } : {}),

@@ -6,7 +6,7 @@ import { addDays, ammanClock, ammanKey } from "@/core/dates";
 import { isLiveRun, stepLamp, type Lamp } from "@/core/run-state";
 import type { WordState } from "@/core/state-word";
 import { stateOfRun, type ViewRun } from "@/core/tasks-view";
-import type { WfNode } from "@/core/workflow";
+import type { WfGraph, WfNode } from "@/core/workflow";
 import type { Live } from "../types";
 import { currentIndex } from "./card-motion";
 
@@ -57,10 +57,11 @@ export interface CardLive {
  * The card's live state: `run` while a step runs, `wait` while the run waits (a decision of the owner, a step that stopped, a request nobody took yet), `ok` / `stop` with the time once it ended, `none` when it
  * never ran. `claudeHandoff` is true ONLY when a request for Claude is really open for the run (`run.assignee`), and then — and only then — the piece that stopped sparks.
  */
-export function liveOfRun(nodes: readonly Pick<WfNode, "id" | "disabled" | "type">[], run: ViewRun | null, now: Date, claudeOpen = false): CardLive {
+export function liveOfRun(nodes: readonly Pick<WfNode, "id" | "disabled" | "type">[], run: ViewRun | null, now: Date, claudeOpen = false, edges: WfGraph["edges"] = []): CardLive {
   const lamps = lampsOf(nodes, run);
   if (!run) return { live: { s: "none" }, state: null, cur: null, zap: null, claudeHandoff: false, waitOn: null, lamps };
-  const state = stateOfRun(run);
+  // v7 · 1-B: the drawing is given when the caller has it, so a run that waits on the owner reads the same with or without it
+  const state = stateOfRun(run, { nodes: nodes as WfGraph["nodes"], edges });
   const claudeHandoff = claudeOpen || run.assignee === "claude";
   const idx = currentIndex(lamps.map((lamp) => ({ lamp })));
   const firstOpen = lamps.findIndex((l, i) => l !== "done" && !nodes[i]!.disabled);

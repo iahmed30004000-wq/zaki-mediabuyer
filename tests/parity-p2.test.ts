@@ -41,6 +41,9 @@ describe("the screens moved", () => {
     const tasks = read("tasks/page.tsx");
     expect(tasks).not.toContain("<Office");
     expect(tasks).not.toContain("<InboxCard");
+    // v7 · 1-B: the list draws the decision a ROW waits on (its own card), never the office's list of decisions
+    expect(tasks).toContain("rowDecisionNodes(");
+    expect(read("tasks/row-decisions.tsx")).toContain("x.decision");
   });
 
   it("«القواعد» is the page that was «الإعدادات ← القواعد», and asks for the same capability", () => {

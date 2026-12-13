@@ -11,6 +11,7 @@ import {
 import { currentCaller, requirePage } from "@/server/auth";
 import { loadPieceCatalog } from "@/server/lego";
 import { loadTasksInput } from "./load-list";
+import { rowDecisionNodes } from "./row-decisions";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { countUnplaced } from "@/server/country-assign";
 import { selectedCountry } from "@/server/country";
@@ -52,13 +53,16 @@ export default async function TasksPage({
   ]);
   const data = mapTasks(input);
   const real = !!me && !me.demo;
+  // v7 · 1-B: the decision is on the row (the card of the one decision each row waits on)
+  const { nodes: decisions, data: clientData } = rowDecisionNodes(data);
   return (
     <>
       <LegoRoot>
         <LiveRefresh />
         <Frame>
           <TasksScreen
-            data={data}
+            data={clientData}
+            decisions={decisions}
             canControl={real && can(me!.role, "work.control")}
             owner={real && can(me!.role, "owner_only")}
             canCreate={!!me && can(me.role, "work.create")}

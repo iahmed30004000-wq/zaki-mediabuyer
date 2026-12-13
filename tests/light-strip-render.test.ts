@@ -68,9 +68,9 @@ describe("the light strip as drawn", () => {
 describe("a lamp and its word", () => {
   it("a lamp alone is hidden from a screen reader unless it is given a label", () => {
     expect(renderToStaticMarkup(createElement(Lamp, { state: "done" }))).toContain('aria-hidden="true"');
-    const named = renderToStaticMarkup(createElement(Lamp, { state: "wait", label: "بدها موافقتك" }));
+    const named = renderToStaticMarkup(createElement(Lamp, { state: "wait", label: "بانتظار قرارك" }));
     expect(named).toContain('role="img"');
-    expect(named).toContain('aria-label="بدها موافقتك"');
+    expect(named).toContain('aria-label="بانتظار قرارك"');
   });
 
   it("the unlit lamp is quiet, the missed one is a dotted ring, the one that needs you blinks", () => {
@@ -81,7 +81,7 @@ describe("a lamp and its word", () => {
 
   it("a state word is the lamp and the word, in one colour", () => {
     const out = renderToStaticMarkup(createElement(StateWord, { state: "approval" }));
-    expect(out).toContain("بدها موافقتك");
+    expect(out).toContain("بانتظار قرارك");
     expect(out).toContain("text-warn");
     expect(out).toContain("bg-warn");
     expect(renderToStaticMarkup(createElement(StateWord, { state: "queued", who: "Claude الرئيسي" }))).toContain("بانتظار Claude الرئيسي");

@@ -11,17 +11,38 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StateWord } from "@/components/ui/state-word";
 import type { HomePlan } from "@/core/home";
 import { unlinkedLine } from "@/core/market-link";
-import { canOpenPath } from "@/core/roles";
+import { attachDecisions } from "@/core/row-decision";
+import { can, canOpenPath } from "@/core/roles";
 import { runWordState } from "@/core/state-word";
 import { loadHomeCompare, readStoredUpcoming } from "@/server/dash-snapshot";
 import { loadHomeTasks, loadResults } from "@/lib/tasks-view";
 import { currentCaller } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
 import { dashMemo } from "@/server/dash-memo";
+import { rowDecisions } from "@/server/inbox";
+import { listOldRequests, loadEndedNote } from "@/server/old-requests";
+import { EndedNote, OldRequestsCard } from "@/components/home/request-notes";
 import { loadNeeds } from "@/server/needs";
 import { CountryStrip, waitingWords } from "@/components/tasks/country-strip";
 import { selectedCountry, selectedMarket } from "@/server/country";
 import { cn } from "@/lib/utils";
+
+/**
+ * v7 · 1-B: two quiet notes above the status bar — «طلبات قديمة: N» (the ones made before a request had an end, already past it: closed all at once or kept, never by the deploy) and, once, the morning after,
+ * what ended without a decision. Nothing is drawn when there is nothing, and a role with no inbox gets neither.
+ */
+export async function RequestNotes() {
+  const me = await currentCaller();
+  if (!me || me.demo || !canOpenPath(me.role, "/inbox")) return null;
+  const [old, ended] = await Promise.all([listOldRequests().catch(() => null), can(me.role, "owner_only") ? loadEndedNote().catch(() => null) : Promise.resolve(null)]);
+  if (!old?.count && !ended) return null;
+  return (
+    <div className="min-w-0 space-y-3">
+      {old?.count ? <OldRequestsCard count={old.count} drawnAt={old.drawnAt.toISOString()} /> : null}
+      {ended ? <EndedNote count={ended.count} names={ended.names} /> : null}
+    </div>
+  );
+}
 
 /** The loading shape of a section: a title line and a block, so a slow section never moves the others. */
 export function SectionSkeleton({ rows = 2 }: { rows?: number }) {
@@ -38,14 +59,16 @@ export function SectionSkeleton({ rows = 2 }: { rows?: number }) {
 /**
  * THE FIRST TWO LINES OF «لوحة التحكم» (D199). ONE status bar — «N شغلات بدها انتباه» — that opens on what is wrong: the runs that stopped or were missed, then the alerts that ask something of him (red first, nothing cut off), then the
  * informational ones as «للعلم». A shut ad account that spent nothing is not one of them: it is one grey folded line, «حسابات معطّلة (N)». With nothing wrong the bar says so in one line. Under it ONE line
- * «ناطرين قرارك N» that goes to the decisions (the cards are the inbox's, the same press). Everything is read once (`loadNeeds`), so the count and the inbox never disagree.
+ * «بانتظار قرارك N» that goes to the decisions (the cards are the inbox's, the same press). Everything is read once (`loadNeeds`), so the count and the inbox never disagree.
  */
 export async function TopStatus({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
   // T11 · D180: the header's country filters what waits (a decision or a stopped run takes its country from its task); what waits on a task without a country is counted in the strip
   const country = await selectedCountry();
-  const [{ decisions, stuck, urgent, warns, told, quiet, canControl }, waiting] = await Promise.all([loadNeeds(me, plan, { country }), loadNeeds(me, plan, { unplaced: true })]);
+  const [{ decisions, stuck: stuckAll, urgent, warns, told, quiet, canControl }, waiting] = await Promise.all([loadNeeds(me, plan, { country }), loadNeeds(me, plan, { unplaced: true })]);
   const unplaced = waiting.decisions.length + waiting.stuck.length;
+  // v7 · 1-B: a run that waits on the owner carries its decision on the row (read from the one read of the open requests)
+  const stuck = me ? attachDecisions(stuckAll, await rowDecisions(me).catch(() => new Map())) : stuckAll;
   const alerts = [...urgent, ...warns];
   const attention = stuck.length + alerts.length;
   const red = urgent.length > 0;
@@ -91,12 +114,12 @@ export async function TopStatus({ plan }: { plan: HomePlan }) {
   );
 }
 
-/** «ناطرين قرارك N»: one line to the decisions. The cards are the inbox's. */
+/** «بانتظار قرارك N»: one line to the decisions. The cards are the inbox's. */
 function DecisionsLine({ count }: { count: number }) {
   return (
-    <Link href="/inbox" className="flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-card border border-border bg-surface-1 px-4 py-2 hover:bg-surface-2" aria-label="ناطرين قرارك">
+    <Link href="/inbox" className="flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-card border border-border bg-surface-1 px-4 py-2 hover:bg-surface-2" aria-label="بانتظار قرارك">
       <span className="inline-flex min-w-0 items-center gap-2 text-base font-bold text-fg">
-        ناطرين قرارك
+        بانتظار قرارك
         {count > 0 ? <span className="rounded-full bg-warn px-2.5 py-0.5 font-display text-base font-bold tabular-nums text-warn-fg">{count}</span> : <span className="text-base font-normal text-fg-muted">ما في قرار ✓</span>}
       </span>
       <span className="shrink-0 text-base font-semibold text-info">{count > 0 ? "كل القرارات" : "بانتظارك"}</span>

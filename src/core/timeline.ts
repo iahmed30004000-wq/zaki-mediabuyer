@@ -36,7 +36,7 @@ export function workdayOf(key: string): WorkdayBounds {
 }
 
 /** `unjudged` (v7 · 1-A): a past slot the clock wrote nothing for — older than its look-back, a draft, a task whose agent is not connected. Never «فاتت», never blank: it says why (`DayDot.reason`). */
-export type DotState = "done" | "failed" | "running" | "missed" | "coming" | "manual" | "unjudged";
+export type DotState = "done" | "failed" | "running" | "missed" | "coming" | "manual" | "unjudged" | "laptop";
 
 /** Why a past slot has no verdict of the clock. */
 export const UNJUDGED_WHY = {
@@ -73,6 +73,8 @@ export interface LineRun {
   trigger: string;
   /** the slot the run answers, when it says so (ISO) */
   scheduledFor?: string | null;
+  /** v7 · 1-B: logged failed only because a step needs the owner's computer (src/core/laptop-marker.ts): not a failed run */
+  laptop?: boolean;
 }
 export interface DayDot {
   jobKey: string;
@@ -95,7 +97,7 @@ export interface DayLine {
   counts: Record<DotState, number>;
 }
 
-const stateOfRun = (status: string): DotState => (status === "failed" || status === "lost" ? "failed" : status === "running" || status === "waiting" ? "running" : status === "missed" ? "missed" : status === "queued" ? "coming" : "done");
+const stateOfRun = (status: string, laptop = false): DotState => (status === "failed" && laptop ? "laptop" : status === "failed" || status === "lost" ? "failed" : status === "running" || status === "waiting" ? "running" : status === "missed" ? "missed" : status === "queued" ? "coming" : "done");
 /** When two runs answer one slot (a «missed» row and the run that came late), the one that really ran is the dot. */
 const RANK: Record<string, number> = { ok: 0, failed: 1, lost: 1, running: 2, waiting: 2, skipped: 3, queued: 4, missed: 5 };
 
@@ -138,7 +140,7 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
       for (const r of answering) used.add(r.id);
       const hit = answering[0];
       if (hit) {
-        dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: stateOfRun(hit.status), runId: hit.id, ...(hit.status === "ok" && isLateRun(hit, graceMin) ? { late: true as const } : {}) });
+        dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: stateOfRun(hit.status, hit.laptop), runId: hit.id, ...(hit.status === "ok" && isLateRun(hit, graceMin) ? { late: true as const } : {}) });
       } else if (!isMissedSlot(t, graceMin, now.getTime())) {
         // nothing is expected of a muted job (a draft, an agent not connected): its coming slots are not drawn
         if (!job.muted) dots.push({ jobKey: job.key, name: job.name, at: slot.toISOString(), state: "coming", runId: null });
@@ -157,11 +159,11 @@ export function dayLine(jobs: readonly LineJob[], runs: readonly LineRun[], boun
   const names = new Map(jobs.map((j) => [j.key, j.name]));
   for (const r of inDay) {
     if (used.has(r.id)) continue;
-    const state = r.status === "failed" || r.status === "lost" ? "failed" : r.status === "running" || r.status === "waiting" ? "running" : r.status === "missed" ? "missed" : "manual";
+    const state = r.status === "failed" && r.laptop ? "laptop" : r.status === "failed" || r.status === "lost" ? "failed" : r.status === "running" || r.status === "waiting" ? "running" : r.status === "missed" ? "missed" : "manual";
     dots.push({ jobKey: r.jobKey, name: names.get(r.jobKey) ?? r.jobKey, at: r.startedAt, state, runId: r.id });
   }
   dots.sort((a, b) => a.at.localeCompare(b.at));
-  const counts: Record<DotState, number> = { done: 0, failed: 0, running: 0, missed: 0, coming: 0, manual: 0, unjudged: 0 };
+  const counts: Record<DotState, number> = { done: 0, failed: 0, running: 0, missed: 0, coming: 0, manual: 0, unjudged: 0, laptop: 0 };
   for (const d of dots) counts[d.state]++;
   return { from: bounds.from.toISOString(), to: bounds.to.toISOString(), dots, next: dots.find((d) => d.state === "coming") ?? null, counts };
 }
@@ -184,7 +186,7 @@ export function missedMoments(jobs: readonly LineJob[], runs: readonly LineRun[]
     .map((d) => ({ jobKey: d.jobKey, at: d.at, runId: d.runId }));
 }
 
-export const DOT_AR: Record<DotState, string> = { done: "خلص", failed: "فشل", running: "شغّال", missed: "فات", coming: "جاي", manual: "يدوي", unjudged: "بلا حكم" };
+export const DOT_AR: Record<DotState, string> = { done: "خلص", failed: "فشل", running: "شغّال", missed: "فات", coming: "جاي", manual: "يدوي", unjudged: "بلا حكم", laptop: "بدها اللابتوب" };
 
 /** The half hour with the most dots on it — «أزحم وقت». Ties go to the earliest. Null when the day is empty. */
 export function busiestSlot(dots: readonly Pick<DayDot, "at">[], bucketMin = 30): { from: string; count: number } | null {

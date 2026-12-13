@@ -90,7 +90,7 @@ export function planPiece(node: Pick<WfNode, "type" | "piece" | "slots" | "execu
     }
     return { mode: "handoff", assignee: jobDoer, doer, reason: node.permission !== "green" && !(node.permission === "yellow" && opts.gated) ? "الصلاحية مش خضراء — الموقع بينفّذ الأخضر بس" : `الموقع لسا ما بينفّذ «${def.key}» بنفسه — بتروح للوكيل` };
   }
-  if (doer.kind === "person") return { mode: "handoff", assignee: doer.key, doer, reason: node.type === "approval" ? "بوّابة موافقة — بدها موافقتك" : "بدها شخص" };
+  if (doer.kind === "person") return { mode: "handoff", assignee: doer.key, doer, reason: node.type === "approval" ? "بوّابة موافقة — بانتظار قرارك" : "بدها شخص" };
   const cut = opts.doers ? cutFor(doer, { slots: node.slots }, opts.doers.reach) : null;
   if (cut) return { mode: "handoff", assignee: fallbackAssignee(doer.key), doer, cut, reason: cutReason(names(doer.key), names(cut)) };
   return { mode: "handoff", assignee: queueAssignee(doer.key), doer, reason: "منفّذها وكيل" };

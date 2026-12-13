@@ -72,10 +72,10 @@ describe("the rows", () => {
       ["done", "تمت", 12],
       ["broke", "تعطّلت", 90],
       ["run", "شغّالة", 320],
-      ["wait", "واقفة بانتظارك", null],
+      ["decision", "بانتظار قرارك", null],
     ]);
     expect(rows[1]!.broke).toBe("قراءة الطلبات: نظام الطلبات ما رد");
-    expect(rows[3]!.broke).toBe("قراءة الطلبات: ناطرة موافقتك");
+    expect(rows[3]!.broke).toBe("قراءة الطلبات: بانتظار قرارك");
     expect(rows[0]!.href).toBe("/tasks/a/runs/ok");
     expect(filterRows(rows, { state: "problems" }).map((r) => r.id)).toEqual(["bad", "hold"]);
     expect(filterRows(rows, { job: "zzz" })).toEqual([]);
