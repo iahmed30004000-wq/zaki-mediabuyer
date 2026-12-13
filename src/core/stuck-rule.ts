@@ -8,7 +8,7 @@
  *   never a chain · never a pile   a request this rule opened never starts the rule again; the same step stuck again while its problem is open JOINS it
  *   no new power                   a step that is not green, or not marked «safe to do twice», is never done again by the hand-off: the request asks for the CAUSE only, and the step goes to the owner
  *   what a fix may not change      money · anything on Meta · ad rules and caps · «مين بينفّذ» · keys and connections (each has its own approval path) — said in the request, and a fix that does is the owner's
- *   it ships OFF                   until the owner types his cap AND chooses how far a fix goes (`ruleOn`)
+ *   it ships OFF                   with conservative starting numbers (a small daily cap, and «propose, wait for the owner's press»): it acts only after the owner turns it on (`ruleOn`)
  */
 import { z } from "zod";
 import { ammanKey } from "./dates";
@@ -32,22 +32,23 @@ export const FIX_WAY_WORD: Record<FixWay, string> = {
 
 export interface StuckSetting {
   on: boolean;
-  /** requests a day (the owner's number); null until he types it */
+  /** requests a day: starts small, the owner changes it */
   cap: number | null;
-  /** null until he chooses */
+  /** how far a fix goes: starts at «propose, the fix waits for his press» */
   fix: FixWay | null;
 }
-export const DEFAULT_STUCK: StuckSetting = { on: false, cap: null, fix: null };
+/** The coordinator's starting values (12:14): OFF, a small cap, and the careful way. Switching it on is the owner's. */
+export const DEFAULT_STUCK: StuckSetting = { on: false, cap: 5, fix: "propose" };
 export const CAP_RANGE = { min: 1, max: 200 } as const;
 
 export function stuckSettingOf(raw: unknown): StuckSetting {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<StuckSetting>;
-  const cap = typeof r.cap === "number" && Number.isInteger(r.cap) && r.cap >= CAP_RANGE.min && r.cap <= CAP_RANGE.max ? r.cap : null;
-  const fix = (FIX_WAYS as readonly unknown[]).includes(r.fix) ? (r.fix as FixWay) : null;
+  const cap = typeof r.cap === "number" && Number.isInteger(r.cap) && r.cap >= CAP_RANGE.min && r.cap <= CAP_RANGE.max ? r.cap : DEFAULT_STUCK.cap;
+  const fix = (FIX_WAYS as readonly unknown[]).includes(r.fix) ? (r.fix as FixWay) : DEFAULT_STUCK.fix;
   return { on: r.on === true, cap, fix };
 }
 
-/** The rule acts only with all three: switched on, a cap typed, a way chosen. Anything less and it only COUNTS. */
+/** The rule acts only when it is switched on (with a cap and a way, which start at the defaults). Off, it only COUNTS. */
 export const ruleOn = (s: StuckSetting): boolean => s.on && s.cap !== null && s.fix !== null;
 
 // ───────────────────────────── the stuck step ─────────────────────────────

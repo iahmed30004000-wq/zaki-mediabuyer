@@ -1865,6 +1865,7 @@ model TaskProblem {
 
   @@index([jobKey, nodeId, status])
   @@index([status, openedAt])
+  @@index([handoffId])
 }
 
 /// v7 · step 3-B (D246) · one row a day (Amman): the stuck steps the rule would have opened a request for while it was off, and how many it really opened (against the owner's cap)

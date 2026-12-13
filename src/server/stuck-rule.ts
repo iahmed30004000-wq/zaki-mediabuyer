@@ -97,15 +97,15 @@ export async function noteStuck(i: NoteInput): Promise<NoteResult> {
     return { did: "joined" };
   }
 
-  if (!active) return { did: "counted", count: await countWould(key, now) };
+  if (!active) return { did: "counted", count: await countWould(c, now) };
 
   if (d.do === "owner") return toOwner(c, d.why, key, open?.id ?? null, i, now);
 
   // to Claude: under the owner's daily cap, and when it is full ONE alarm for the day
   const day = ammanKey(now);
-  const used = (await db.stuckDay.findUnique({ where: { day } }))?.opened ?? 0;
-  if (used >= (setting.cap ?? 0)) {
-    await capAlarm(day, setting.cap ?? 0, now);
+  const today = await db.stuckDay.findUnique({ where: { day } });
+  if ((today?.opened ?? 0) >= (setting.cap ?? 0)) {
+    if (!today?.capAlarm) await capAlarm(day, setting.cap ?? 0, now);
     return { did: "capped" };
   }
   const row = await openProblem(c, d.mode, key, now);
@@ -177,17 +177,16 @@ async function toOwner(c: StuckCase, why: "claude_was_doer" | "attempt_failed", 
   return { did: "opened", to: "owner", problemId: row.id };
 }
 
-/** While the rule is off: the day's row of what it would have opened. A key already on the row is not added again. */
-async function countWould(key: string, now: Date): Promise<number> {
+/** While the rule is off: the day's row of what it would have opened — one entry per task and step (`stuck:job:node`), so a task failing every few minutes does not grow the row. */
+async function countWould(c: StuckCase, now: Date): Promise<number> {
   const day = ammanKey(now);
+  const key = `stuck:${c.jobKey}:${c.nodeId ?? "-"}`;
   const row = await db.stuckDay.findUnique({ where: { day } });
   const keys = Array.isArray(row?.wouldKeys) ? (row!.wouldKeys as string[]) : [];
-  if (!keys.includes(key) && keys.length < DAY_KEYS_MAX) {
-    const next = [...keys, key];
-    await db.stuckDay.upsert({ where: { day }, create: { day, wouldKeys: next }, update: { wouldKeys: next } });
-    return dayCount(next);
-  }
-  return dayCount(keys);
+  if (keys.includes(key) || keys.length >= DAY_KEYS_MAX) return dayCount(keys);
+  const next = [...keys, key];
+  await db.stuckDay.upsert({ where: { day }, create: { day, wouldKeys: next }, update: { wouldKeys: next } });
+  return dayCount(next);
 }
 
 /** Above the owner's cap: ONE alarm for the day. */

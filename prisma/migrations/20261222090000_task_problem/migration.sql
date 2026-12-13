@@ -24,6 +24,7 @@ CREATE TABLE "TaskProblem" (
 CREATE UNIQUE INDEX "TaskProblem_key_key" ON "TaskProblem"("key");
 CREATE INDEX "TaskProblem_jobKey_nodeId_status_idx" ON "TaskProblem"("jobKey", "nodeId", "status");
 CREATE INDEX "TaskProblem_status_openedAt_idx" ON "TaskProblem"("status", "openedAt");
+CREATE INDEX "TaskProblem_handoffId_idx" ON "TaskProblem"("handoffId");
 
 CREATE TABLE "StuckDay" (
     "day" TEXT NOT NULL,

@@ -94,14 +94,15 @@ describe("the problem line and the setting", () => {
     expect(ProblemLine.safeParse({ problem: "وقفت", cause: "المفتاح", fix: "جدّدناه", who: "أحمد", extra: 1 }).success).toBe(false);
     expect(ProblemLine.safeParse({ problem: "x".repeat(201), cause: "a", fix: "b", who: "c" }).success).toBe(false);
   });
-  it("ships off with no number and no way: it acts only with all three", () => {
-    expect(stuckSettingOf(undefined)).toEqual({ on: false, cap: null, fix: null });
-    expect(ruleOn(stuckSettingOf({ on: true }))).toBe(false);
-    expect(ruleOn(stuckSettingOf({ on: true, cap: 5 }))).toBe(false);
-    expect(ruleOn(stuckSettingOf({ on: true, cap: 0, fix: "claude" }))).toBe(false);
-    expect(ruleOn(stuckSettingOf({ on: true, cap: 5, fix: "propose" }))).toBe(true);
+  it("ships OFF with a small cap and the careful way (the fix waits for the owner's press): it acts only once he switches it on", () => {
+    expect(stuckSettingOf(undefined)).toEqual({ on: false, cap: 5, fix: "propose" });
+    expect(ruleOn(stuckSettingOf(undefined))).toBe(false);
+    expect(ruleOn(stuckSettingOf({ on: true }))).toBe(true);
+    expect(ruleOn(stuckSettingOf({ on: true, cap: 7, fix: "claude" }))).toBe(true);
+    expect(stuckSettingOf({ on: true, cap: 0 }).cap).toBe(5);
+    expect(stuckSettingOf({ on: true, cap: 9999 }).cap).toBe(5);
+    expect(stuckSettingOf({ on: true, fix: "x" }).fix).toBe("propose");
     expect(ruleOn(stuckSettingOf({ on: false, cap: 5, fix: "propose" }))).toBe(false);
-    expect(stuckSettingOf({ on: true, cap: 5, fix: "x" }).fix).toBeNull();
   });
   it("the day's count folds a repeat of the same task and step", () => {
     const k = (slot: string, node = "a") => stuckKey({ jobKey: "night", nodeId: node, slot });
@@ -138,11 +139,9 @@ describe("while it is off it only counts — one row a day", () => {
     expect(rows("stuckDay")).toHaveLength(1);
     expect((await stuckStatus(NOW)).would).toBe(2);
   });
-  it("on but with no number, or no way chosen: still only counts", async () => {
-    await set({ on: true, cap: null, fix: "claude" });
+  it("the starting setting (off) only counts, even though its cap and way are filled", async () => {
+    await set({ on: false, cap: 5, fix: "propose" });
     expect((await stuck()).did).toBe("counted");
-    await set({ on: true, cap: 3, fix: null });
-    expect((await stuck({ nodeId: "b" })).did).toBe("counted");
     expect(rows("handoff")).toHaveLength(0);
   });
   it("a doer who was not awake is not counted, and neither is a task that no longer exists", async () => {

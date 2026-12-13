@@ -20,7 +20,7 @@ interface Loaded {
 
 /**
  * «الخطوة الواقفة بتروح لـClaude» (v7 · step 3-B): when a step stops while its doer is awake, the site asks Claude by itself — to do the step, find why it stopped, and fix it or say who must. It starts OFF: it only COUNTS what it would have
- * sent until the owner types his daily number AND chooses how far a fix goes. Whatever the choice, a fix never touches money, Meta, ad rules, who runs the task, or keys.
+ * sent until the owner switches it on. It starts with a small daily number and the careful way (Claude proposes, the fix waits for his press); he changes both here. Whatever the choice, a fix never touches money, Meta, ad rules, who runs the task, or keys.
  */
 export function StuckRulePanel() {
   const { toast } = useToast();
@@ -66,7 +66,7 @@ export function StuckRulePanel() {
       </p>
       <div className="flex items-center gap-3">
         <Switch checked={on} onCheckedChange={setOn} label="شغّل القاعدة" />
-        <span className="text-base text-fg">{d.active ? "شغّالة" : on ? "مش شغّالة لسا: بدها الرقم والخيار تحت" : "طافية: بتعدّ بس"}</span>
+        <span className="text-base text-fg">{d.active ? "شغّالة" : on ? "انحفظ، بس لسا ما اشتغل: اضغط احفظ" : "طافية: بتعدّ بس"}</span>
       </div>
       <Field label="أكتر عدد طلبات باليوم">
         <Input type="number" min={1} max={200} step="1" dir="ltr" value={cap} onChange={(e) => setCap(e.target.value)} placeholder="اكتب رقمك" />
