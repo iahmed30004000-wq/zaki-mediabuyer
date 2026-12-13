@@ -35,7 +35,7 @@ export function OldRequestsCard({ count, drawnAt }: { count: number; drawnAt: st
       <h2 className="text-base font-bold text-fg">
         طلبات قديمة: <Num value={count} term="oldRequests" />
       </h2>
-      <p className="text-base text-fg-muted">طلبات قرار انفتحت من قبل ما يصير إلها نهاية، وانتهى يومها. لا شي بينسكّر لحاله. «سكّرها كلها» بيقفل بس اللي قدّام (حتى {drawnLabel(drawnAt)}) من غير ما يوافق على شي.</p>
+      <p className="text-base text-fg-muted">طلبات قرار انفتحت من قبل ما يصير إلها نهاية، وانتهى يومها. لا شي بينسكّر لحاله. «سكّرها كلها» بيقفل اللي بالقائمة (لحد {drawnLabel(drawnAt)}) من غير ما يوافق على شي.</p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" loading={busy === "close_all"} disabled={busy !== null} confirm="متأكد؟" onClick={() => run("close_all")}>
           سكّرها كلها

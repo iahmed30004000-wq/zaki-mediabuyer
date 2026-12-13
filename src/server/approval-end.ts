@@ -61,7 +61,13 @@ export async function endApprovalWithRun(id: string, how: "time" | "superseded",
   let wonIt = false;
   if (OPEN.includes(a.status)) {
     // the clock and the page end a request only while it is STILL due: one the owner postponed (or whose end moved) a moment ago is not ended. The owner's own close of an old request (no end yet) is not a sweep.
-    const sweep = how === "time" && opts.sweep ? { expiresAt: { lte: now }, OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }] } : { status: { in: OPEN } };
+    // (the owner's close of the old ones skips a request the owner has put off and that is still asleep — it is read first and closed later, in batches)
+    const sweep =
+      how === "time" && opts.sweep
+        ? { expiresAt: { lte: now }, OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }] }
+        : how === "time"
+          ? { OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }, { status: "postponed", postponedUntil: { lte: now } }] }
+          : { status: { in: OPEN } };
     const won = await db.approval.updateMany({
       where: { id, ...sweep },
       data: { status, decidedAt: now, ...(status === "expired" ? {} : { decisionNote: ENDED_WORD[status] }) },
@@ -78,13 +84,19 @@ export async function endApprovalWithRun(id: string, how: "time" | "superseded",
     const fresh = await db.workflowRun.findUnique({ where: { id: tied.run.id } });
     if (fresh && !isTerminalRun(fresh.status)) {
       const word = ENDED_WORD[status];
-      await logRun(
-        { job: tied.wf.key, ref: tied.run.ref, status: "skipped", ...(a.nodeId ? { node: { id: a.nodeId, status: "skipped", note: word } } : {}), summary: word },
-        actor,
-        "ui",
-        now,
-        { site: true, endReason: END_REASON[status] },
-      );
+      try {
+        await logRun(
+          { job: tied.wf.key, ref: tied.run.ref, status: "skipped", ...(a.nodeId ? { node: { id: a.nodeId, status: "skipped", note: word } } : {}), summary: word },
+          actor,
+          "ui",
+          now,
+          { site: true, endReason: END_REASON[status] },
+        );
+      } catch (e) {
+        // the run refused: the request goes back to what it was (only if it is still the ended one this call wrote), so the next sweep ends both together — never a request ended with its run left waiting for ever
+        if (wonIt) await db.approval.updateMany({ where: { id, status }, data: { status: a.status, decidedAt: a.decidedAt, decisionNote: a.decisionNote } });
+        throw e;
+      }
       if (result === "already") result = "ended";
     }
   }

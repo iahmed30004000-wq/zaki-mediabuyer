@@ -12,6 +12,7 @@ vi.mock("@/server/db", async () => {
   h.db = makeFakeDb();
   return { db: h.db };
 });
+vi.mock("@/lib/changes-view", () => ({ loadChanges: async () => [] }));
 vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string, target: { id: string }) => void h.audits.push({ action, target }) }));
 vi.mock("@/server/env", () => ({ appOrigin: () => "https://x.test", omsLinked: () => false }));
 vi.mock("@/adapters/telegram", () => ({ sendTelegram: async () => undefined, telegramFromEnv: () => null }));
@@ -22,6 +23,7 @@ import { WATCHDOG_SINCE_KEY } from "@/core/health";
 import { runWatchdog } from "@/jobs/watchdog";
 import { decideApproval, refreshApprovals, requestApproval } from "@/server/approvals";
 import { endApprovalWithRun } from "@/server/approval-end";
+import { loadInboxDone } from "@/server/inbox";
 
 type Rows = Record<string, any>[];
 const rows = (name: "workflow" | "workflowRun" | "handoff" | "notification" | "approval" | "setting" | "actor"): Rows => (h.db[name] as unknown as { rows: Rows }).rows;
@@ -273,6 +275,55 @@ describe("review fixes — the sweep ends only what is still due; a newer reques
     await waitingRun(wf, "newest", Z(12));
     expect(approval("ask:late-slot").status).toBe("superseded");
     expect(approval("ask:early-slot").status).toBe("superseded");
+  });
+  it("the run refuses to end: the request goes back to what it was, so the next pass ends both — never a request ended with its run left waiting", async () => {
+    const wf = await addJob();
+    await waitingRun(wf, "x1", SLOT);
+    const id = approval("ask:x1").id;
+    const spy = vi.spyOn(h.db.workflowRun, "update").mockRejectedValueOnce(new Error("run refused"));
+    await expect(endApprovalWithRun(id, "time", DAY_END, undefined, { sweep: true })).rejects.toThrow();
+    spy.mockRestore();
+    expect(approval("ask:x1").status).toBe("pending");
+    expect(run("x1").status).toBe("waiting");
+    expect(await endApprovalWithRun(id, "time", DAY_END, undefined, { sweep: true })).toBe("ended");
+    expect(approval("ask:x1").status).toBe("ended_day");
+    expect(run("x1").status).toBe("skipped");
+  });
+  it("the history says the ended word (never the raw status), and nobody's name is on it", async () => {
+    const wf = await addJob();
+    await waitingRun(wf, "h1", SLOT);
+    await refreshApprovals(DAY_END);
+    const done = (await loadInboxDone({ ...caller, demo: false } as never, {})).find((d) => d.id === `approval:${approval("ask:h1").id}`)!;
+    expect(done.outcome).toBe(ENDED_WORD.ended_day);
+    expect(done.by).toBe("الموقع");
+  });
+  it("a newer request opened by an agent never closes one the owner or the site opened (same task, step and kind)", async () => {
+    const wf = await addJob();
+    await waitingRun(wf, "r1", SLOT);
+    await h.db.approval.update({ where: { id: approval("ask:r1").id }, data: { source: "user" } });
+    await waitingRun(wf, "r2", Z(7, 0, 0, 23));
+    expect(approval("ask:r1").status).toBe("pending");
+    expect(run("r1").status).toBe("waiting");
+  });
+  it("one request that cannot end does not stop the page: the rest are still ended", async () => {
+    await waitingRun(await addJob("t1"), "e1", SLOT);
+    await waitingRun(await addJob("t2"), "e2", SLOT);
+    const spy = vi.spyOn(h.db.approval, "updateMany").mockRejectedValueOnce(new Error("run refused"));
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const page = await refreshApprovals(Z(21, 0, 0, 24));
+    spy.mockRestore();
+    quiet.mockRestore();
+    expect(page.expired).toBe(1);
+    expect(rows("approval").filter((a) => a.status === "pending")).toHaveLength(1);
+  });
+  it("the owner's close of old requests skips one he put off that is still asleep", async () => {
+    const wf = await addJob();
+    await waitingRun(wf, "p1", SLOT);
+    const id = approval("ask:p1").id;
+    await h.db.approval.update({ where: { id }, data: { status: "postponed", postponedUntil: Z(23, 0, 0, 24) } });
+    await endApprovalWithRun(id, "time", Z(21, 0, 0, 23), { type: "user", id: "u1" }, { slotOnly: true });
+    expect(approval("ask:p1").status).toBe("postponed");
+    expect(run("p1").status).toBe("waiting");
   });
   it("the day of a slot at 23:59 Amman ends at 00:00 of the next day", () => {
     expect(dayEndOf(Z(20, 59)).toISOString()).toBe(DAY_END.toISOString());

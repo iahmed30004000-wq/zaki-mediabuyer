@@ -3,7 +3,7 @@
  * decision into one `InboxItem` (src/core/inbox.ts). The ACTIONS stay on the endpoints that already do them
  * (/api/changes/[id], /api/approvals/[id], /api/handoffs/[id]) — nothing new can spend money.
  */
-import { ENDED_STATUSES } from "@/core/approval-end";
+import { ENDED_STATUSES, ENDED_WORD } from "@/core/approval-end";
 import { cache } from "react";
 import { GraphSchema } from "@/core/workflow";
 import { fitsRow, type RowDecision } from "@/core/row-decision";
@@ -72,11 +72,11 @@ export async function loadInbox(caller: Caller, opts: { limit?: number; domain?:
 }
 
 /**
- * v7 · 1-B — THE DECISION IS ON THE ROW: for each task that has an open request, the decision (the same card's item) and whether its compact form is enough (src/core/row-decision.ts). Read from the SAME one read of the open
- * requests the list and the red number use (`openSources`), plus one query for the drawings of the tasks that have one — never one read per row.
+ * v7 · 1-B — THE DECISION IS ON THE ROW: for each task that has an open request, the decision (the same card's item) and whether its compact form is enough (src/core/row-decision.ts). It reads ONLY the open requests (the tasks page does not
+ * need the other four reads of the inbox: change sets, handoffs, advice, orders), plus one query for the drawings of the tasks that have one — never one read per row.
  */
 const rowSources = cache(async () => {
-  const { approvals } = await openSources();
+  const approvals = demo() ? [] : await listApprovals({ status: ["pending"], limit: 200 });
   const tied = approvals.filter((a) => a.workflowKey && a.runRef);
   if (!tied.length) return { tied, red: new Set<string>() };
   const wfs = await db.workflow.findMany({ where: { key: { in: [...new Set(tied.map((a) => a.workflowKey!))] } }, select: { key: true, graph: true } });
@@ -146,6 +146,10 @@ const OUTCOME: Record<string, { text: string; tone: DoneItem["tone"] }> = {
   rolled_back: { text: "انرجع", tone: "neutral" },
   executing: { text: "عم يتنفّذ", tone: "neutral" },
   failed: { text: "فشل", tone: "danger" },
+  // v7 · 1-B: a request that ended with no decision says its own word (never the raw status), and it is nobody's decision
+  ended_day: { text: ENDED_WORD.ended_day, tone: "neutral" },
+  ended_time: { text: ENDED_WORD.ended_time, tone: "neutral" },
+  superseded: { text: ENDED_WORD.superseded, tone: "neutral" },
 };
 
 /** The last 30 days of decisions: the owner's answers and what the rules did by themselves. */
@@ -166,7 +170,7 @@ export async function loadInboxDone(_caller: Caller, opts: { days?: number; auto
     });
   const fromApprovals: DoneItem[] = approvals.map((a) => {
     const o = OUTCOME[a.status] ?? { text: a.status, tone: "neutral" as const };
-    return { id: `approval:${a.id}`, ...(a.workflowKey ? { jobKey: a.workflowKey } : {}), title: a.title, outcome: o.text, tone: o.tone, by: a.decidedBy ?? "إنت", at: a.decidedAt ?? a.createdAt, auto: false, canRollback: false, href: `/inbox/${encodeURIComponent(`approval:${a.id}`)}` };
+    return { id: `approval:${a.id}`, ...(a.workflowKey ? { jobKey: a.workflowKey } : {}), title: a.title, outcome: o.text, tone: o.tone, by: a.decidedBy ?? ((ENDED_STATUSES as readonly string[]).includes(a.status) ? "الموقع" : "إنت"), at: a.decidedAt ?? a.createdAt, auto: false, canRollback: false, href: `/inbox/${encodeURIComponent(`approval:${a.id}`)}` };
   });
   const places = await countryOf(opts);
   const split = places ? splitByTask([...fromChanges, ...fromApprovals], (d) => d.jobKey, places, opts.country ?? "") : null;

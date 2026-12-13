@@ -11,9 +11,13 @@ export const LAPTOP_MARKER = "بدها كمبيوتر المالك";
 /** What the screens say instead of «وقفت». */
 export const LAPTOP_WORD = "ما اشتغلت: بدها اللابتوب";
 
-/** Did a step of this run fail with the marker? */
-export const needsLaptop = (nodeStates: NodeStates | null | undefined): boolean =>
-  Object.values(nodeStates ?? {}).some((s) => s.status === "failed" && [s.note, s.error].some((t) => typeof t === "string" && t.includes(LAPTOP_MARKER)));
+const hasMarker = (s: { note?: unknown; error?: unknown }): boolean => [s.note, s.error].some((t) => typeof t === "string" && t.includes(LAPTOP_MARKER));
+
+/** Did the run fail ONLY because of the marker? Every failed step carries it: one that really broke, next to a laptop one, is a real failure and keeps its error in view. */
+export const needsLaptop = (nodeStates: NodeStates | null | undefined): boolean => {
+  const failed = Object.values(nodeStates ?? {}).filter((s) => s.status === "failed");
+  return failed.length > 0 && failed.every(hasMarker);
+};
 
 /** A run that ended as failed only because of the marker. */
 export const failedForLaptop = (run: { status: string; nodeStates?: NodeStates | null }): boolean => run.status === "failed" && needsLaptop(run.nodeStates);

@@ -28,6 +28,8 @@ describe("the marker is the routine's own words", () => {
     expect(needsLaptop(laptopStates)).toBe(true);
     expect(needsLaptop({ a: { status: "failed", at: stamp, error: `${LAPTOP_MARKER} (واتساب)` } } as never)).toBe(true);
     expect(needsLaptop(brokenStates)).toBe(false);
+    // a step that really broke next to a laptop one: a real failure — its error stays in view
+    expect(needsLaptop({ a: { status: "failed", at: stamp, note: LAPTOP_MARKER }, b: { status: "failed", at: stamp, error: "خطأ بالشبكة" } } as never)).toBe(false);
     expect(needsLaptop({ a: { status: "done", at: stamp, note: LAPTOP_MARKER } } as never)).toBe(false);
     expect(needsLaptop(null)).toBe(false);
     expect(failedForLaptop({ status: "ok", nodeStates: laptopStates })).toBe(false);

@@ -102,7 +102,7 @@ export async function loadEndedNote(now = new Date()): Promise<EndedNote | null>
   const told = (await getSetting("approvals.ended_told_at")) as string | null;
   const from = new Date(Math.max(told ? new Date(told).getTime() : 0, now.getTime() - 24 * 3_600_000));
   // kept for 30 seconds (the home asks on every load); the key carries when the owner last closed it, so closing it shows at once
-  return memo(`ended-note:${told ?? "-"}:${Math.floor(now.getTime() / 30_000)}`, 30_000, async () => {
+  return memo(`ended-note:${told ?? "-"}`, 30_000, async () => {
     const rows = await db.workflowRun.findMany({ where: { status: "skipped", endReason: { in: [...NO_DECISION_REASONS] }, finishedAt: { gt: from, lte: now } }, select: { workflowId: true }, orderBy: { finishedAt: "desc" }, take: 20 });
     if (!rows.length) return null;
     const wfs = await db.workflow.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.workflowId))] } }, select: { id: true, name: true } });
