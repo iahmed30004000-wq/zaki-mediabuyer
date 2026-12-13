@@ -5,7 +5,7 @@
  *    the site's own code, or an agent — and those two starting pairs are SETTINGS (`tasks.window_start`), not constants. The owner can type his own on the task page (the columns `graceMin`
  *    and `silenceMin`). The starting pairs are today's until he types: 15 and 90.
  *  · the MEASURED length is the mean of the last good runs (src/core/job-sheet-actual.ts), stored on the task when a run ends well. The task's expected length is corrected from it, and a value
- *    typed by hand still wins. The silence limit follows the task's length (a factor of it, between a floor and a ceiling — `tasks.silence_rule`), and a limit typed by hand wins too.
+ *    typed by hand still wins there. The silence limit follows the task's MEASURED length (a factor of it, between a floor and a ceiling — `tasks.silence_rule`), and a limit typed by hand wins too.
  *  · nothing here reads a database or a clock; a missing number stays `null` (never zero, never a guess).
  */
 
@@ -102,6 +102,3 @@ export function silenceOf(j: { silenceMin?: number | null; maxRunMin: number; me
   if (len) return { min: Math.min(rule.ceilMin, Math.max(rule.floorMin, Math.round(len * rule.factor))), source: "length" };
   return { min: j.maxRunMin, source: "start" };
 }
-
-/** Does this save change the window to a number the task already has? (so a press that changes nothing writes nothing) */
-export const sameWindow = (a: { graceMin: number; silenceMin: number | null }, b: { graceMin: number; silenceMin: number | null }): boolean => a.graceMin === b.graceMin && (a.silenceMin ?? null) === (b.silenceMin ?? null);

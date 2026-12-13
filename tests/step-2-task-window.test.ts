@@ -23,7 +23,6 @@ import {
   MEASURED_MIN_RUNS,
   doerKindOf,
   expectedOf,
-  sameWindow,
   silenceOf,
   silenceRuleOf,
   windowStartsOf,
@@ -31,7 +30,8 @@ import {
 import { runWatchdog } from "@/jobs/watchdog";
 import { watchPlan, type WatchJob } from "@/core/watch-plan";
 import { loadSilenceRule, loadWindowStarts, recordMeasured, startingColumns } from "@/server/task-window";
-import { LogRunInput, WorkflowPatch, logRun, updateWorkflow } from "@/server/workflows";
+import { PushJobsInput, upsertJobs } from "@/server/jobs";
+import { LogRunInput, WorkflowCreate, WorkflowPatch, createWorkflow, logRun, updateWorkflow } from "@/server/workflows";
 
 type Rows = Record<string, any>[];
 const rows = (name: "workflow" | "workflowRun" | "setting"): Rows => (h.db[name] as unknown as { rows: Rows }).rows;
@@ -82,10 +82,6 @@ describe("pure: the expected length and the silence limit follow the measured le
     expect(silenceOf({ maxRunMin: 90, silenceMin: 200, measuredMin: 4, measuredRuns: 7 })).toEqual({ min: 200, source: "typed" });
     expect(silenceOf({ maxRunMin: 90, measuredMin: 40, measuredRuns: 7 }, { factor: 2, floorMin: 10, ceilMin: 50 })).toEqual({ min: 50, source: "length" });
   });
-  it("saving the same window changes nothing", () => {
-    expect(sameWindow({ graceMin: 15, silenceMin: null }, { graceMin: 15, silenceMin: null })).toBe(true);
-    expect(sameWindow({ graceMin: 15, silenceMin: null }, { graceMin: 20, silenceMin: null })).toBe(false);
-  });
 });
 
 describe("the settings are read safely and give a new task the window of its doer", () => {
@@ -109,6 +105,8 @@ describe("the measured length is stored on the task when a run ends well", () =>
     await h.db.workflow.create({ data: { ...jobRow("hunt", ["read"], { domain: "ops" }), createdAt: OLD } });
   });
   const wid = () => rows("workflow")[0]!.id as string;
+  /** the writes of the measured length (the other plain-SQL calls are locks) */
+  const writes = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter((c) => (c[0] as string[]).join("").includes("measuredMin"));
   const addOk = (ref: string, startMin: number, lengthMin: number | null) =>
     h.db.workflowRun.create({ data: { workflowId: wid(), ref, status: "ok", trigger: "manual", source: "mcp", startedAt: Z(8, startMin), finishedAt: lengthMin === null ? null : new Date(Z(8, startMin).getTime() + lengthMin * 60_000) } });
 
@@ -118,25 +116,25 @@ describe("the measured length is stored on the task when a run ends well", () =>
     await addOk("b", 10, 6);
     await addOk("c", 20, null); // no end time: not one of the runs
     await recordMeasured(wid());
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0]!.slice(1)).toEqual([5, 2, wid()]);
+    expect(writes(spy)).toHaveLength(1);
+    expect(writes(spy)[0]!.slice(1)).toEqual([5, 2, wid()]);
     spy.mockClear();
     // the same numbers are not written again
     rows("workflow")[0]!.measuredMin = 5;
     rows("workflow")[0]!.measuredRuns = 2;
     await recordMeasured(wid());
-    expect(spy).not.toHaveBeenCalled();
+    expect(writes(spy)).toHaveLength(0);
   });
   it("a task with no good run yet is left empty («—», never zero)", async () => {
     const spy = vi.spyOn(h.db, "$executeRaw");
     await recordMeasured(wid());
-    expect(spy).not.toHaveBeenCalled();
+    expect(writes(spy)).toHaveLength(0);
   });
   it("log_run: a run that ends `ok` moves the measured length; one that fails does not", async () => {
     const actor = { type: "agent" as const, id: "mcp:Claude" };
     const call = (input: Record<string, unknown>, now: Date) => logRun(LogRunInput.parse({ job: "hunt", ...input }), actor, "mcp", now, { actorKey: "claude" });
     const spy = vi.spyOn(h.db, "$executeRaw");
-    const wrote = () => spy.mock.calls.filter((c) => ((c as unknown as unknown[][])[0] as string[]).join("").includes("measuredMin")).length; // (the other plain-SQL calls are the numbering and run locks)
+    const wrote = () => writes(spy).length;
     await call({ ref: "x1", status: "running" }, Z(9, 0));
     await call({ ref: "x1", status: "ok", summary: "تمّت" }, Z(9, 5));
     expect(wrote()).toBe(1);
@@ -179,6 +177,26 @@ describe("the clock judges «انقطعت» by the task's own limit", () => {
     expect(status("short")).toBe("running");
     await runWatchdog(Z(8, 5));
     expect(status("short")).toBe("lost");
+  });
+});
+
+describe("a new task starts with the window of its kind of doer (every way a task is made)", () => {
+  beforeEach(() => {
+    h.settings = { "tasks.window_start": { site: { graceMin: 3, silenceMin: 10 }, agent: { graceMin: 40, silenceMin: 120 } } };
+    for (const t of Object.values(h.db)) if (t && typeof t === "object" && "rows" in t) (t as { rows: unknown[] }).rows.length = 0;
+  });
+  const wf = (key: string) => rows("workflow").find((w) => w.key === key)!;
+  it("pushed by Claude (push_jobs): the agent's numbers", async () => {
+    await upsertJobs(PushJobsInput.parse({ jobs: [{ key: "pushed", name: "مدفوعة", domain: "ads", kind: "recurring" }] }), { type: "agent", id: "mcp:Claude" }, new Date("2026-12-03T10:00:00Z"));
+    expect(wf("pushed")).toMatchObject({ graceMin: 40, maxRunMin: 120 });
+    expect(wf("pushed").silenceMin ?? null).toBeNull();
+  });
+  it("made from the site (a template): the agent's numbers, and a task with no setting saved keeps today's 15 and 90", async () => {
+    const card = await createWorkflow(WorkflowCreate.parse({ name: "من الموقع" }), { type: "user", id: "u1" });
+    expect(wf(card.key)).toMatchObject({ graceMin: 40, maxRunMin: 120 });
+    h.settings = {};
+    const plain = await createWorkflow(WorkflowCreate.parse({ name: "بلا إعداد" }), { type: "user", id: "u1" });
+    expect(wf(plain.key)).toMatchObject({ graceMin: 15, maxRunMin: 90 });
   });
 });
 

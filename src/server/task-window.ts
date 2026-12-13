@@ -26,13 +26,17 @@ export async function startingWindowFor(j: { recipe?: string | null; wake?: stri
  */
 export async function recordMeasured(workflowId: string): Promise<void> {
   try {
-    const runs = await db.workflowRun.findMany({ where: { workflowId, status: "ok", finishedAt: { not: null } }, orderBy: { startedAt: "desc" }, take: ACTUAL_RUNS * 2, select: { status: true, startedAt: true, finishedAt: true } });
-    const job = actualMinutes(runs).job;
-    if (!job) return;
-    const now = await db.workflow.findUnique({ where: { id: workflowId }, select: { measuredMin: true, measuredRuns: true } });
-    if (now && now.measuredMin === job.min && now.measuredRuns === job.n) return;
-    // written in plain SQL on purpose: `updatedAt` of a task is the token an edit from the task page carries (a save made on a stale page is refused), and a run ending must never make the owner's save conflict
-    await db.$executeRaw`UPDATE "Workflow" SET "measuredMin" = ${job.min}, "measuredRuns" = ${job.n} WHERE "id" = ${workflowId}`;
+    // under one lock per task: two runs that end together each read the other's end, so the later write is never a stale mean
+    await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`measured:${workflowId}`}))`;
+      const runs = await tx.workflowRun.findMany({ where: { workflowId, status: "ok", finishedAt: { not: null } }, orderBy: { startedAt: "desc" }, take: ACTUAL_RUNS * 2, select: { status: true, startedAt: true, finishedAt: true } });
+      const job = actualMinutes(runs).job;
+      if (!job) return;
+      const now = await tx.workflow.findUnique({ where: { id: workflowId }, select: { measuredMin: true, measuredRuns: true } });
+      if (now && now.measuredMin === job.min && now.measuredRuns === job.n) return;
+      // written in plain SQL on purpose: `updatedAt` of a task is the token an edit from the task page carries (a save made on a stale page is refused), and a run ending must never make the owner's save conflict
+      await tx.$executeRaw`UPDATE "Workflow" SET "measuredMin" = ${job.min}, "measuredRuns" = ${job.n} WHERE "id" = ${workflowId}`;
+    });
   } catch (e) {
     console.error("measured length not written:", e instanceof Error ? e.message : e);
   }

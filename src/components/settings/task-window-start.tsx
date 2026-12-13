@@ -40,6 +40,12 @@ export function TaskWindowStart() {
 
   async function save() {
     if (!d) return;
+    const inside = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
+    for (const k of KINDS) {
+      if (!inside(d.starts[k.key].graceMin, 1, 360)) return toast("مهلة التأخير من 1 لـ360 دقيقة", "error");
+      if (!inside(d.starts[k.key].silenceMin, 5, 1440)) return toast("حد السكوت من 5 لـ1440 دقيقة", "error");
+    }
+    if (!(d.rule.factor >= 1 && d.rule.factor <= 20) || !inside(d.rule.floorMin, 5, 1440) || !inside(d.rule.ceilMin, 5, 1440) || d.rule.ceilMin < d.rule.floorMin) return toast("مضروب بكم من 1 لـ20، والأعلى مش أقل من الأدنى (5 لـ1440 دقيقة)", "error");
     setBusy(true);
     try {
       const r = await safeFetch("/api/tasks/window-start", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(d) });
