@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isDemo } from "@/core/readiness";
-import { PULL_DOERS, pullSettingsOf } from "@/core/video-pull";
+import { PULL_DOERS, PULL_DOER_AR, pullSettingsOf } from "@/core/video-pull";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { getSetting, setSetting } from "@/server/settings";
+import { readWorkLog } from "@/server/work-log";
+import { entryText } from "@/core/work-log";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +13,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     await requireCapability("owner_only");
-    return NextResponse.json(pullSettingsOf(await getSetting("video.pull")));
+    const log = (await readWorkLog()).slice(-9).reverse();
+    return NextResponse.json({ ...pullSettingsOf(await getSetting("video.pull")), log: log.map((e) => ({ day: e.day, doer: e.doer, text: entryText(e, PULL_DOER_AR[e.doer]) })) });
   } catch (e) {
     return errorResponse(e);
   }

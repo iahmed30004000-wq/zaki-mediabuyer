@@ -2567,6 +2567,11 @@
     ],
     "additionalProperties": false
   },
+  "get_bank_table": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
   "get_video_requests": {
     "type": "object",
     "properties": {
