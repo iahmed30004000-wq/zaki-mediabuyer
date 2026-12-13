@@ -41,6 +41,10 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
     accounts: z.record(z.string().regex(/^act_[A-Za-z0-9_]{1,60}$/, "رقم الحساب لازم يبدأ بـ act_"), z.string().regex(/^[A-Z]{2}$/, "رمز البلد حرفين مثل JO")).refine((v) => Object.keys(v).length <= 40, "كتير حسابات"),
     prefixes: z.record(z.string().trim().min(2, "البادئة حرفين على الأقل").max(40), z.string().regex(/^[A-Z]{2}$/, "رمز البلد حرفين مثل JO")).refine((v) => Object.keys(v).length <= 40, "كتير بادئات"),
   }),
+  /** v7 · 9-A2 (D273): the Telegram topic where the owner's own requests are answered (a name or a key of the register; empty = none) */
+  "results.ownerTopic": z.string().trim().max(60),
+  /** v7 · 9-A (D269): the topics (keys of the register) that hold customers' names and phones: never a source, never read */
+  "results.customerTopics": z.array(z.string().trim().min(1).max(60)).max(50).transform((v) => [...new Set(v)]),
   /** «وضع التجربة» — one switch, default off (src/server/demo.ts) */
   "demo.enabled": z.boolean(),
 };

@@ -200,9 +200,9 @@ export interface SourceTallyRow {
  * The tally of a task over the last `days` days (it counts arrivals: a card a later call removes keeps its count), built only from cards the viewer may see (a type that needs a capability the viewer lacks does not count). One bounded read; the «—» row (no source) comes
  * back with `name: null`.
  */
-export async function loadSourceTally(workflowId: string, role: RoleKey, now = new Date(), days = 30): Promise<{ rows: SourceTallyRow[]; withoutSource: number }> {
+export async function loadSourceTally(workflowId: string | null, role: RoleKey, now = new Date(), days = 30): Promise<{ rows: SourceTallyRow[]; withoutSource: number }> {
   const since = tallyDay(new Date(now.getTime() - days * 86_400_000));
-  const rows = await db.resultSourceDay.findMany({ where: { workflowId, day: { gte: since } }, take: 5000 });
+  const rows = await db.resultSourceDay.findMany({ where: { ...(workflowId ? { workflowId } : {}), day: { gte: since } }, take: 5000 });
   // only the types and sources the rows name are read (not the whole registers)
   const typeKeys = [...new Set(rows.map((r) => r.typeKey).filter(Boolean))];
   const sourceKeys = [...new Set(rows.map((r) => r.sourceKey).filter(Boolean))];
