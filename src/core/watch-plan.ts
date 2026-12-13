@@ -272,6 +272,8 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
 
   // ── the requests that wait (v7 · 3-A) ──
   // a scheduled request queued for a doer who was not awake for it keeps its place only while it is the latest of its task: a newer waiting slot closes it at once
+  // (they go FIRST in the plan: opening the newer request sweeps the ones whose end has come, and the older one must be closed as «انتخطّت» before that)
+  const closers: WatchAction[] = [];
   const queuedSlots = new Map<string, WatchRun[]>();
   for (const r of s.runs) if (r.status === "queued" && r.trigger === "schedule" && r.scheduledFor) queuedSlots.set(r.jobKey, [...(queuedSlots.get(r.jobKey) ?? []), r]);
   const closing = new Set<string>();
@@ -284,7 +286,7 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
       if (why && r.scheduledFor!.getTime() < newest) {
         closing.add(r.id);
         sawSilent(job, why);
-        out.push({ type: "skip_waiting", runId: r.id, why, newer: new Date(newest).toISOString() });
+        closers.push({ type: "skip_waiting", runId: r.id, why, newer: new Date(newest).toISOString() });
       }
     }
   }
@@ -331,7 +333,7 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     if (a.status === "pending" && a.expiresAt && a.expiresAt.getTime() <= t) out.push({ type: "expire_approval", id: a.id });
     else if (a.status === "postponed" && !a.postponedUntil && a.expiresAt && a.expiresAt.getTime() <= t) out.push({ type: "expire_approval", id: a.id });
   }
-  return out;
+  return [...closers, ...out];
 }
 
 /** What the plan holds, counted by kind — for the heartbeat row and the log. */
