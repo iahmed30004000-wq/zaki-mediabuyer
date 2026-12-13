@@ -27,14 +27,12 @@ export interface GuardSettings {
     maxFirstReplyMin: number | null;
   };
   pulls: {
-    /** minutes without a pull before the staff member is told (the design's «ما سحبت من ساعة» = 60) */
-    quietMin: number;
+    /** minutes without a pull before the staff member is told; null = not typed: that guard judges nobody */
+    quietMin: number | null;
   };
 }
 
-export const DEFAULT_PULL_QUIET_MIN = 60;
-
-export const DEFAULT_GUARDS: GuardSettings = { hours: null, messages: { maxSpendUsd: null, maxUnanswered: null, maxFirstReplyMin: null }, pulls: { quietMin: DEFAULT_PULL_QUIET_MIN } };
+export const DEFAULT_GUARDS: GuardSettings = { hours: null, messages: { maxSpendUsd: null, maxUnanswered: null, maxFirstReplyMin: null }, pulls: { quietMin: null } };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -51,7 +49,7 @@ export function guardSettingsOf(raw: unknown): GuardSettings {
   return {
     hours,
     messages: { maxSpendUsd: limit(m.maxSpendUsd, 1_000_000), maxUnanswered: limit(m.maxUnanswered, 100_000), maxFirstReplyMin: limit(m.maxFirstReplyMin, 100_000) },
-    pulls: { quietMin: limit(p.quietMin, 1_440) ?? DEFAULT_PULL_QUIET_MIN },
+    pulls: { quietMin: limit(p.quietMin, 1_440) },
   };
 }
 
@@ -73,7 +71,8 @@ export interface MessageReading {
   limit: number | null;
 }
 
-export const MESSAGE_WORD: Record<MessageNumber, string> = { spend: "صرف حملات الرسائل اليوم", unanswered: "ناس منتظرة رد بصندوق الرسائل", first_reply: "وقت أول رد (دقيقة)" };
+export const MESSAGE_WORD: Record<MessageNumber, string> = { spend: "صرف حملات الرسائل اليوم", unanswered: "ناس منتظرة رد بصندوق الرسائل", first_reply: "وقت أول رد" };
+const UNIT: Record<MessageNumber, string> = { spend: "دولار", unanswered: "منتظر", first_reply: "دقيقة" };
 
 /** The numbers over their limit; a number that cannot be read or has no limit is judged by nothing. */
 export const overOf = (readings: readonly MessageReading[]): MessageNumber[] => readings.filter((r) => r.value !== null && r.limit !== null && r.value > r.limit).map((r) => r.key);
@@ -92,10 +91,10 @@ const arNum = (n: number) => String(Math.trunc(n)).replace(/\d/g, (d) => AR_DIGI
 export const staffCode = (n: number): string => `موظفة ${arNum(n)}`;
 
 export function crossedSentence(r: MessageReading): string {
-  return `${MESSAGE_WORD[r.key]}: ${r.value} وحدّك ${r.limit}`;
+  return `${MESSAGE_WORD[r.key]}: ${r.value} ${UNIT[r.key]} وحدّك ${r.limit}`;
 }
 export function backSentence(r: MessageReading): string {
-  return `${MESSAGE_WORD[r.key]} رجع تحت حدّك${r.value !== null ? ` (${r.value})` : ""}`;
+  return `${MESSAGE_WORD[r.key]} رجع تحت حدّك${r.value !== null ? ` (${r.value} ${UNIT[r.key]})` : ""}`;
 }
 
 /** What the order system says about one staff member: when she last pulled an order (null = it could not say), and whether orders are waiting for her to pull. */

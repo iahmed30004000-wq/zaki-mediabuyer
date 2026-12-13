@@ -23,7 +23,7 @@ const Body = z
   .object({
     hours: z.object({ from: HHMM, until: HHMM }).strict().nullable(),
     messages: z.object({ maxSpendUsd: Limit(1_000_000), maxUnanswered: Limit(100_000), maxFirstReplyMin: Limit(100_000) }).strict(),
-    pulls: z.object({ quietMin: z.number().int().positive().max(1_440) }).strict(),
+    pulls: z.object({ quietMin: z.number().int().positive().max(1_440).nullable() }).strict(),
   })
   .strict();
 

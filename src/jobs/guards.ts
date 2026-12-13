@@ -53,7 +53,9 @@ async function repliesReading(now: Date): Promise<{ unanswered: number | null; f
   const s = last?.stats && typeof last.stats === "object" ? (last.stats as Record<string, unknown>) : null;
   if (!last?.finishedAt || !s || s.ok === undefined) return null;
   const limits = await getSetting("replies.limits");
-  const staleH = typeof limits?.staleHours === "number" && limits.staleHours > 0 ? limits.staleHours : 2;
+  // the age limit is the replies system's own setting; with no value there is no way to know a reading is fresh: it is not read
+  const staleH = typeof limits?.staleHours === "number" && limits.staleHours > 0 ? limits.staleHours : null;
+  if (staleH === null) return null;
   if (now.getTime() - last.finishedAt.getTime() > staleH * 3_600_000) return null;
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   return { unanswered: num(s.unanswered), firstResponseMin: num(s.firstResponseMin) };
@@ -72,10 +74,11 @@ export async function guardMessages(now = new Date()): Promise<GuardResult> {
     { key: "first_reply", value: replies?.firstResponseMin ?? null, limit: m.maxFirstReplyMin },
   ];
   const state = guardStateOf(await getSetting("guards.state"));
-  // a number that cannot be read keeps what it was (it is neither «back» nor «crossed»); the rest are judged
+  // a number that cannot be read keeps what it was (it is neither «back» nor «crossed»); a number whose limit the owner took off is dropped without a word (it did not «come back»)
   const unread = readings.filter((r) => r.limit !== null && r.value === null).map((r) => r.key);
-  const over = [...overOf(readings), ...state.messages.filter((k) => unread.includes(k))];
-  const { crossed, back } = edges(state.messages, [...new Set(over)]);
+  const judged = state.messages.filter((k) => readings.find((r) => r.key === k)?.limit !== null);
+  const over = [...overOf(readings), ...judged.filter((k) => unread.includes(k))];
+  const { crossed, back } = edges(judged, [...new Set(over)]);
   const at = `${ammanKey(now)}T${String(ammanClock(now).hour).padStart(2, "0")}`;
   for (const k of crossed) {
     const r = readings.find((x) => x.key === k)!;
@@ -97,14 +100,16 @@ export async function guardPulls(now = new Date(), read: PullReader = readPulls)
   const cfg = guardSettingsOf(await getSetting("guards.settings"));
   if (!cfg.hours) return { skipped: "ساعات الدوام مش مكتوبة بإعدادات الحراس" };
   if (!inWorkingHours(cfg.hours, now)) return { skipped: "برّا ساعات الدوام" };
+  const quietMin = cfg.pulls.quietMin;
+  if (quietMin === null) return { skipped: "دقايق سكوت السحب مش مكتوبة بإعدادات الحراس" };
   const readings = await read(now);
   if (readings === null) return { skipped: "نظام الطلبات ما عنده عدّادات السحب بعد (الأمر 1-هـ): الحارس بيستنى الباب" };
   const state = guardStateOf(await getSetting("guards.state"));
-  const silent = silentStaff(readings, cfg.pulls.quietMin, now);
+  const silent = silentStaff(readings, quietMin, now);
   const { crossed, back } = edges(state.pulls, silent);
   const at = `${ammanKey(now)}T${String(ammanClock(now).hour).padStart(2, "0")}`;
   for (const c of crossed) {
-    const title = `${staffCode(c)} ما سحبت من ${cfg.pulls.quietMin} دقيقة`;
+    const title = `${staffCode(c)} ما سحبت من ${quietMin} دقيقة`;
     // the supervisor's own message, and one line in the topic (the owner's notice that carries the topic): her CODE only, never her name
     await createNotification({ urgency: "orange", audience: "supervisor", kind: "guard.pulls", title, href: "/", source: "guards", key: `guard.pull:sup:${c}:${at}` });
     await createNotification({ urgency: "yellow", audience: "owner", kind: "guard.pulls", title, href: "/", source: "guards", key: `guard.pull:topic:${c}:${at}`, topic: TOPIC_LINE });

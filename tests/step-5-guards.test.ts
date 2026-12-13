@@ -50,11 +50,12 @@ describe("pure: settings and hours", () => {
   it("nothing typed = nothing judged; a bad value is «not typed»", () => {
     expect(guardSettingsOf(null)).toEqual(DEFAULT_GUARDS);
     expect(DEFAULT_GUARDS.hours).toBeNull();
+    expect(DEFAULT_GUARDS.pulls.quietMin).toBeNull();
     expect(DEFAULT_GUARDS.messages).toEqual({ maxSpendUsd: null, maxUnanswered: null, maxFirstReplyMin: null });
     const s = guardSettingsOf({ hours: { from: "18:00", until: "10:00" }, messages: { maxSpendUsd: -5, maxUnanswered: "x", maxFirstReplyMin: 0 }, pulls: { quietMin: 0 } });
     expect(s.hours).toBeNull();
     expect(s.messages).toEqual({ maxSpendUsd: null, maxUnanswered: null, maxFirstReplyMin: null });
-    expect(s.pulls.quietMin).toBe(60);
+    expect(s.pulls.quietMin).toBeNull();
     expect(guardSettingsOf(LIMITS)).toEqual(LIMITS);
   });
   it("working hours are the Amman clock, both ends in; none typed = never", () => {
@@ -107,6 +108,7 @@ describe("the messages guard", () => {
   beforeEach(async () => {
     await reset();
     h.settings["guards.settings"] = LIMITS;
+    h.settings["replies.limits"] = { maxUnanswered: 50, maxP50Min: 30, staleHours: 2 };
   });
   it("silent with no hours, outside them, or with no limit typed — and says why", async () => {
     h.settings["guards.settings"] = { ...LIMITS, hours: null };
@@ -123,7 +125,35 @@ describe("the messages guard", () => {
     await replies({ ok: true, unanswered: 3, firstResponseMin: 4 });
     await guardMessages(IN);
     expect(h.settings["guards.state"]).toBeUndefined();
-    await insight("m1", 400).catch(() => undefined);
+  });
+  it("the state is written once when a number crosses, and not again while it stays", async () => {
+    await campaign("m1");
+    await insight("m1", 500);
+    await guardMessages(IN);
+    const written = h.writes;
+    expect(guardStateOf(h.settings["guards.state"]).messages).toEqual(["spend"]);
+    await guardMessages(new Date(IN.getTime() + 60_000));
+    const stateWrites = h.settings["guards.state"];
+    expect(guardStateOf(stateWrites).messages).toEqual(["spend"]);
+    expect(h.notices).toHaveLength(1);
+    expect(written).toBeGreaterThan(0);
+  });
+  it("a limit the owner takes off is dropped from the state in silence — it did not «come back»", async () => {
+    await campaign("m1");
+    await insight("m1", 500);
+    await guardMessages(IN);
+    expect(h.notices).toHaveLength(1);
+    h.settings["guards.settings"] = { ...LIMITS, messages: { ...LIMITS.messages, maxSpendUsd: null } };
+    await guardMessages(new Date(IN.getTime() + 3_600_000));
+    expect(h.notices).toHaveLength(1);
+    expect(guardStateOf(h.settings["guards.state"]).messages).toEqual([]);
+  });
+  it("the notice key rolls by the Amman hour and the sentence carries its unit", async () => {
+    await campaign("m1");
+    await insight("m1", 500);
+    await guardMessages(IN);
+    expect(h.notices[0]!.key).toBe("guard.msg:over:spend:2026-11-22T12");
+    expect(h.notices[0]!.title).toContain("دولار");
   });
   it("under every limit: no word at all", async () => {
     await campaign("m1");
@@ -159,6 +189,7 @@ describe("the messages guard", () => {
     expect(h.notices).toHaveLength(2);
     await reset();
     h.settings["guards.settings"] = LIMITS;
+    h.settings["replies.limits"] = { maxUnanswered: 50, maxP50Min: 30, staleHours: 2 };
     await replies({ ok: true, unanswered: 40, firstResponseMin: 30 }, new Date(IN.getTime() - 5 * 3_600_000));
     const old = await guardMessages(IN);
     expect(old).toMatchObject({ ok: true, crossed: [] });
@@ -191,6 +222,11 @@ describe("the pulls guard", () => {
   it("with no door of the order system it says so and does nothing else (S4)", async () => {
     const r = await guardPulls(IN);
     expect(r).toMatchObject({ skipped: expect.stringContaining("1-هـ") });
+    expect(h.notices).toEqual([]);
+  });
+  it("no minutes typed = nobody is judged", async () => {
+    h.settings["guards.settings"] = { ...LIMITS, pulls: { quietMin: null } };
+    expect(await guardPulls(IN, async () => [{ code: 1, lastPullAt: new Date(IN.getTime() - 999 * 60_000), waiting: 9 }])).toMatchObject({ skipped: expect.stringContaining("دقايق") });
     expect(h.notices).toEqual([]);
   });
   it("quiet outside the hours and with no hours typed", async () => {
@@ -235,6 +271,7 @@ describe("the door of the settings", () => {
     expect((await put({ ...LIMITS, hours: { from: "18:00", until: "10:00" } })).status).toBe(400);
     expect((await put({ ...LIMITS, messages: { ...LIMITS.messages, maxSpendUsd: 0 } })).status).toBe(400);
     expect((await put({ ...LIMITS, extra: 1 })).status).toBe(400);
-    expect((await put({ hours: null, messages: LIMITS.messages, pulls: { quietMin: 60 } })).status).toBe(200);
+    expect((await put({ hours: null, messages: LIMITS.messages, pulls: { quietMin: null } })).status).toBe(200);
+    expect(h.settings["guards.settings"]).toMatchObject({ pulls: { quietMin: null } });
   });
 });

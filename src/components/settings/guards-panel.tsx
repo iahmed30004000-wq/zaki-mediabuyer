@@ -11,7 +11,7 @@ import { safeFetch } from "@/lib/call";
 interface Loaded {
   hours: { from: string; until: string } | null;
   messages: { maxSpendUsd: number | null; maxUnanswered: number | null; maxFirstReplyMin: number | null };
-  pulls: { quietMin: number };
+  pulls: { quietMin: number | null };
 }
 
 const text = (n: number | null) => (n === null ? "" : String(n));
@@ -40,7 +40,7 @@ export function GuardsPanel() {
     setSpend(text(x.messages.maxSpendUsd));
     setWaiting(text(x.messages.maxUnanswered));
     setReply(text(x.messages.maxFirstReplyMin));
-    setQuiet(String(x.pulls.quietMin));
+    setQuiet(text(x.pulls.quietMin));
   }, []);
   useEffect(() => {
     void load();
@@ -58,12 +58,12 @@ export function GuardsPanel() {
     const w = num(waiting);
     const r2 = num(reply);
     const q = num(quiet);
-    if (s === "bad" || w === "bad" || r2 === "bad" || q === "bad" || q === null) return toast("اكتب أرقام أكبر من صفر، أو فضّي الخانة", "error");
+    if (s === "bad" || w === "bad" || r2 === "bad" || q === "bad") return toast("اكتب أرقام أكبر من صفر، أو فضّي الخانة", "error");
     if ((from === "") !== (until === "")) return toast("اكتب بداية الدوام ونهايته، أو فضّي الاتنين", "error");
     if (from && until && from >= until) return toast("بداية الدوام لازم تكون قبل نهايته", "error");
     setBusy(true);
     try {
-      const body = { hours: from ? { from, until } : null, messages: { maxSpendUsd: s, maxUnanswered: w, maxFirstReplyMin: r2 }, pulls: { quietMin: Math.round(q) } };
+      const body = { hours: from ? { from, until } : null, messages: { maxSpendUsd: s, maxUnanswered: w, maxFirstReplyMin: r2 }, pulls: { quietMin: q === null ? null : Math.round(q) } };
       const res = await safeFetch("/api/guards", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const b = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) return toast(b.error ?? "صار خطأ", "error");
@@ -78,7 +78,7 @@ export function GuardsPanel() {
     <Panel className="space-y-4">
       <p className="text-base font-bold text-fg">الحرّاس الساكتين</p>
       <p className="text-base text-fg-muted">
-        حارس حملات الرسائل وحارس سحب البنات بيراقبوا بالكود وما بيحكوا إلا لما رقم يتخطّى حدّك، ومرة لما يرجع. بيشتغلوا بساعات الدوام بس (توقيت عمّان). بدون ساعات دوام مكتوبة ما بيشتغلوا، والرقم اللي ما كتبت حدّه ما بينحكم عليه.
+        حارس حملات الرسائل وحارس سحب البنات بيشتغلوا لحالهم وما بيحكوا إلا لما رقم يتخطّى حدّك، ومرة لما يرجع. بيشتغلوا بساعات الدوام بس (توقيت عمّان). بدون ساعات دوام مكتوبة ما بيشتغلوا، والرقم اللي ما كتبت حدّه ما بينحكم عليه.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="الدوام من">
@@ -106,7 +106,7 @@ export function GuardsPanel() {
           <Input inputMode="numeric" dir="ltr" value={quiet} onChange={(e) => setQuiet(e.target.value)} />
         </Field>
       </div>
-      <p className="text-base text-fg-muted">حارس سحب البنات بيستنى باب عدّادات السحب من نظام الطلبات؛ لحد ما يجي، بيضل ساكت وبيقول السبب بسجل التشغيل.</p>
+      <p className="text-base text-fg-muted">حارس سحب البنات بيستنى باب عدّادات السحب من نظام الطلبات؛ لحد ما يجي، بيضل ساكت.</p>
       <Button size="sm" loading={busy} onClick={() => void save()}>
         احفظ
       </Button>
