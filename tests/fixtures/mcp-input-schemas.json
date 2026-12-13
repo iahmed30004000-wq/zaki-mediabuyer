@@ -2026,7 +2026,7 @@
             "superseded"
           ]
         },
-        "maxItems": 6
+        "maxItems": 9
       },
       "ids": {
         "type": "array",

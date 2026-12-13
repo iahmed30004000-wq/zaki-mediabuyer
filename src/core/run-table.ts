@@ -11,7 +11,7 @@ import { stateOfRun, whoIs, runHref, type Names, type ViewJob, type ViewRun } fr
 import { wordOf } from "./state-word";
 import { jobStanding } from "./alert-digest";
 import { OWNER_WAIT_WORD } from "./owner-wait";
-import { LAPTOP_WORD } from "./laptop-marker";
+import { LAPTOP_WORD, failedForLaptop } from "./laptop-marker";
 import { LATE_WORD, isLateRun } from "./slot-repair";
 
 export const TABLE_STATES = ["done", "broke", "missed", "run", "decision", "wait", "next", "skipped", "unjudged", "laptop", "off"] as const;
@@ -173,7 +173,7 @@ export function buildRunTable(input: TableInput): TableRow[] {
   const runs = input.runs.filter((r) => jobOf.has(r.jobKey));
   const runOf = new Map(runs.map((r) => [r.id, r]));
   const lineJobs: LineJob[] = on.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: true, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null, muted: jobStanding(j) !== "normal", ...(jobStanding(j) !== "normal" ? { mutedWhy: jobStanding(j) as "draft" | "unlinked" } : {}) }));
-  const lineRuns: LineRun[] = runs.map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
+  const lineRuns: LineRun[] = runs.map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, ...(failedForLaptop(r) ? { laptop: true } : {}) }));
   const line = dayLine(lineJobs, lineRuns, input.window.bounds, input.now);
 
   const rows: TableRow[] = [];

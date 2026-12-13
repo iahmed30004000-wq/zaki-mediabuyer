@@ -162,8 +162,12 @@ async function tieToRun(row: Approval, input: ApprovalInputT, actor: Actor, now:
       const end = endOfRequest(wf, run.scheduledFor ?? run.startedAt);
       if (end) await db.approval.update({ where: { id: row.id }, data: { expiresAt: end.at } });
     }
-    const older = await db.approval.findMany({ where: { workflowKey: row.workflowKey, nodeId: row.nodeId, kind: row.kind, status: { in: ["pending", "postponed"] }, id: { not: row.id }, runRef: { not: row.runRef } }, select: { id: true }, take: 20 });
-    for (const o of older) await endApprovalWithRun(o.id, "superseded", now, actor);
+    // only OLDER slots are closed (a late run of an earlier slot never closes the request of a later one)
+    const mine = (run.scheduledFor ?? run.startedAt).getTime();
+    const open = await db.approval.findMany({ where: { workflowKey: row.workflowKey, nodeId: row.nodeId, kind: row.kind, status: { in: ["pending", "postponed"] }, id: { not: row.id }, runRef: { not: row.runRef } }, select: { id: true, runRef: true }, take: 100 });
+    const runs = open.length ? await db.workflowRun.findMany({ where: { workflowId: wf.id, ref: { in: open.map((o) => o.runRef!) } }, select: { ref: true, scheduledFor: true, startedAt: true } }) : [];
+    const at = new Map(runs.map((r) => [r.ref, (r.scheduledFor ?? r.startedAt).getTime()]));
+    for (const o of open) if ((at.get(o.runRef!) ?? Infinity) < mine) await endApprovalWithRun(o.id, "superseded", now, actor);
   } catch (e) {
     console.error("request tie to run failed:", e instanceof Error ? e.message : e);
   }
@@ -225,7 +229,7 @@ export async function refreshApprovals(now = new Date()): Promise<{ expired: num
   // a postponed one that is still asleep is not expired (it ends after it has come back and nobody answered). v7 · 1-B: ONE function ends a request together with the run it held — the clock calls the same one
   const dueExpired = await db.approval.findMany({ where: { OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }], expiresAt: { lte: now } }, select: { id: true }, orderBy: { expiresAt: "asc" }, take: 20 });
   let expired = 0;
-  for (const d of dueExpired) if ((await endApprovalWithRun(d.id, "time", now)) === "ended") expired += 1;
+  for (const d of dueExpired) if ((await endApprovalWithRun(d.id, "time", now, undefined, { sweep: true })) === "ended") expired += 1;
   return { expired, woken };
 }
 
@@ -293,12 +297,17 @@ export async function decideApproval(id: string, d: DecisionInputT, caller: { id
   const expiresAt = until ? expiryAfterPostpone({ expiresAt: found.expiresAt, createdAt: found.createdAt, until }) : found.expiresAt;
   const status = { approve: "approved", reject: "rejected", postpone: "postponed", cancel: "cancelled" }[d.action];
   const done = await db.approval.updateMany({
-    where: { id, status: { in: ["pending", "postponed"] } },
+    // a request whose end has come is not answered, whether or not a sweep reached it yet (a backlog is ended a page at a time)
+    where: { id, status: { in: ["pending", "postponed"] }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
     data: { status, decidedBy: caller.id, decidedAt: now, decisionNote: d.note ?? null, chosenOption: d.option ?? (d.action === "approve" || d.action === "reject" ? d.action : null), postponedUntil: until, ...(until ? { expiresAt } : {}) },
   });
   if (!done.count) {
     // v7 · 1-B: a press that comes from another tab or a phone notice just as the request ends is answered the way a decided one is — with what happened to it
-    const now0 = await db.approval.findUnique({ where: { id }, select: { status: true } });
+    let now0 = await db.approval.findUnique({ where: { id }, select: { status: true, expiresAt: true } });
+    if (now0 && ["pending", "postponed"].includes(now0.status) && now0.expiresAt && now0.expiresAt <= now) {
+      await endApprovalWithRun(id, "time", now, undefined, { sweep: true });
+      now0 = await db.approval.findUnique({ where: { id }, select: { status: true, expiresAt: true } });
+    }
     throw new HttpError(409, isEndedStatus(now0?.status) ? `الطلب مش مفتوح: ${ENDED_WORD[now0.status]}` : "الطلب مش مفتوح لهالقرار (انجاوب أو انتهى)");
   }
   await audit({ type: "user", id: caller.id }, "approval.decide", { type: "approval", id }, { after: { action: d.action, option: d.option, until: until?.toISOString() } });

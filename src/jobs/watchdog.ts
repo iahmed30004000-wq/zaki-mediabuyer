@@ -264,7 +264,7 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
         }
         case "expire_approval": {
           // v7 · 1-B: the SAME function the pages call — a request and the run it held end together, and twice is safe
-          const r = await endApprovalWithRun(a.id, "time", now, ACTOR);
+          const r = await endApprovalWithRun(a.id, "time", now, ACTOR, { sweep: true });
           if (r !== "ended") { skip(); continue; }
           done("expire_approval");
           break;

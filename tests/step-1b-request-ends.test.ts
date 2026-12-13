@@ -223,7 +223,7 @@ describe("review fixes — the sweep ends only what is still due; a newer reques
     const id = approval("ask:r1").id;
     // the owner postpones after the clock read the row but before it applied: expiry moved on, and it sleeps
     await h.db.approval.update({ where: { id }, data: { status: "postponed", postponedUntil: Z(23, 0, 0, 23), expiresAt: Z(21, 0, 0, 24) } });
-    expect(await endApprovalWithRun(id, "time", DAY_END)).toBe("already");
+    expect(await endApprovalWithRun(id, "time", DAY_END, undefined, { sweep: true })).toBe("already");
     expect(approval("ask:r1").status).toBe("postponed");
     expect(run("r1").status).toBe("waiting");
   });
@@ -238,5 +238,43 @@ describe("review fixes — the sweep ends only what is still due; a newer reques
     await waitingRun(wf, "r1", SLOT);
     await requestApproval({ ref: "money", title: "رفع سقف", why: "x", urgency: "red", kind: "cap_raise", workflow: wf.key, run_ref: "r2", node_id: "g" } as never, ACTOR, Z(8));
     expect(approval("ask:r1").status).toBe("pending");
+  });
+
+  it("a press that comes when the day has ended is refused even when the sweep has not reached that request yet (a backlog is ended a page at a time)", async () => {
+    const wf = await addJob();
+    for (let i = 0; i < 25; i++) await waitingRun(wf, `b${i}`, SLOT);
+    await expect(decideApproval(approval("ask:b24").id, { action: "approve" }, caller, DAY_END)).rejects.toMatchObject({ status: 409 });
+    expect(["ended_day"]).toContain(approval("ask:b24").status);
+    expect(rows("approval").some((a) => a.status === "approved")).toBe(false);
+  });
+  it("a backlog larger than a page: the page ends 20, the clock ends the rest through the same function", async () => {
+    const wf = await addJob();
+    for (let i = 0; i < 25; i++) await waitingRun(wf, `c${i}`, SLOT);
+    const page = await refreshApprovals(DAY_END);
+    expect(page.expired).toBe(20);
+    expect(rows("approval").filter((a) => a.status === "pending")).toHaveLength(5);
+    await runWatchdog(DAY_END);
+    expect(rows("approval").filter((a) => a.status === "pending")).toHaveLength(0);
+    expect(rows("workflowRun").filter((r) => r.status === "skipped")).toHaveLength(25);
+  });
+  it("a request its caller gave a short life ends as before: expired, and its run is not touched", async () => {
+    const wf = await addJob();
+    await waitingRun(wf, "s1", SLOT, "schedule", { expires_in_min: 30 });
+    await refreshApprovals(Z(8));
+    expect(approval("ask:s1").status).toBe("expired");
+    expect(run("s1").status).toBe("waiting");
+  });
+  it("a late run of an EARLIER slot never closes the request of a later one", async () => {
+    const wf = await addJob();
+    await waitingRun(wf, "late-slot", Z(11)); // the later slot asked first
+    await waitingRun(wf, "early-slot", SLOT); // a late run of the earlier slot asks after
+    expect(approval("ask:late-slot").status).toBe("pending");
+    expect(approval("ask:early-slot").status).toBe("pending");
+    await waitingRun(wf, "newest", Z(12));
+    expect(approval("ask:late-slot").status).toBe("superseded");
+    expect(approval("ask:early-slot").status).toBe("superseded");
+  });
+  it("the day of a slot at 23:59 Amman ends at 00:00 of the next day", () => {
+    expect(dayEndOf(Z(20, 59)).toISOString()).toBe(DAY_END.toISOString());
   });
 });

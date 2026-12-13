@@ -59,6 +59,17 @@ describe("what the screens say", () => {
   });
 });
 
+describe("the day line", () => {
+  it("a laptop run is its own dot, never counted with the failed ones", async () => {
+    const { dayLine } = await import("@/core/timeline");
+    const job = { key: "j", name: "مهمة", schedule: "0 9 * * *", enabled: true, kind: "recurring", runsAt: null, endsAt: null, graceMin: 15, weekdays: null, since: null, muted: false } as never;
+    const mk = (id: string, laptop: boolean) => ({ id, jobKey: "j", startedAt: "2026-11-30T06:00:00.000Z", status: "failed", trigger: "schedule", scheduledFor: "2026-11-30T06:00:00.000Z", ...(laptop ? { laptop: true } : {}) });
+    const day = (r: unknown) => dayLine([job], [r as never], { from: new Date("2026-11-30T03:00:00Z"), to: new Date("2026-12-01T03:00:00Z") }, new Date("2026-11-30T10:00:00Z"));
+    expect(day(mk("a", true)).counts).toMatchObject({ laptop: 1, failed: 0 });
+    expect(day(mk("b", false)).counts).toMatchObject({ laptop: 0, failed: 1 });
+  });
+});
+
 describe("the notice: one a day at most", () => {
   const f = { kind: "run.failed" as const, jobKey: "j", jobName: "مهمة", detail: "x" };
   it("two runs on the same Amman day give the same key (so one notice), the next day another; a real failure keeps its own key per run", () => {

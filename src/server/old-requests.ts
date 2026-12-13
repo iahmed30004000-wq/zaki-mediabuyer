@@ -58,7 +58,8 @@ export interface CloseResult {
 
 /** «سكّرها كلها»: ends the requests of the list drawn at `until`, in fixed batches. Each one is checked against the caller's role, ended with its run, and logged. */
 export async function closeOldRequests(caller: { id: string; role: Parameters<typeof can>[0] }, until: Date, now = new Date()): Promise<CloseResult> {
-  const list = await listOldRequests(now);
+  // exactly what the card listed: the list as of the moment it was drawn (never later than now)
+  const list = await listOldRequests(new Date(Math.min(until.getTime(), now.getTime())));
   const kept = (await getSetting("approvals.old_kept")) as string[];
   const take = closable(list.items, until, kept);
   let closed = 0;
@@ -75,12 +76,14 @@ export async function closeOldRequests(caller: { id: string; role: Parameters<ty
       if ((await endApprovalWithRun(a.id, "time", now, { type: "user", id: caller.id }, { slotOnly: true })) === "ended") closed += 1;
     }
   }
-  return { closed, refused, left: Math.max(0, list.count - closed - refused) };
+  // what the card will still list (a fresh read: a request answered meanwhile is not «left»)
+  const after = await listOldRequests(now);
+  return { closed, refused, left: after.count };
 }
 
 /** «خلّيها»: the card stops listing these (they stay open, as they were). */
 export async function keepOldRequests(caller: { id: string; role: Parameters<typeof can>[0] }, until: Date, now = new Date()): Promise<number> {
-  const list = await listOldRequests(now);
+  const list = await listOldRequests(new Date(Math.min(until.getTime(), now.getTime())));
   const mine = list.items.filter((r) => r.createdAt.getTime() <= until.getTime()).map((r) => r.id);
   // only the ones this caller may decide (the same check as closing): a role that may not decide a request cannot hide it from the card for everyone
   const rows = mine.length ? await db.approval.findMany({ where: { id: { in: mine } } }) : [];

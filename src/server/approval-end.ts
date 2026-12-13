@@ -27,10 +27,20 @@ async function slotRunOf(a: Pick<Approval, "workflowKey" | "runRef">) {
 }
 
 /**
+ * What a request that a slot opened ends as: the task's own word (day / time) when the request runs to the task's end — or past it (a postponed one, or one made before the end rule existed, with none).
+ * A request its caller gave a SHORTER life (a short `expires_in_min`) keeps what it always had: `expired`, and its run is not touched.
+ */
+function endStatusOf(a: Pick<Approval, "expiresAt">, tied: { wf: Parameters<typeof endOfRequest>[0]; run: { scheduledFor: Date | null; startedAt: Date } }): EndedStatus | "expired" {
+  const end = endOfRequest(tied.wf, tied.run.scheduledFor ?? tied.run.startedAt);
+  if (!end) return "expired";
+  return a.expiresAt === null || a.expiresAt.getTime() >= end.at.getTime() ? end.status : "expired";
+}
+
+/**
  * Ends the request `id` (`how`: its time ran out · a newer one came) and the run it held. Returns «ended» when this call ended it, «already» when it was ended (or answered) before — in which case it still
  * makes sure the run it held is not left waiting — and «none» when there is no such request.
  */
-export async function endApprovalWithRun(id: string, how: "time" | "superseded", now: Date, actor: Actor = SYSTEM, opts: { slotOnly?: boolean } = {}): Promise<EndResult> {
+export async function endApprovalWithRun(id: string, how: "time" | "superseded", now: Date, actor: Actor = SYSTEM, opts: { slotOnly?: boolean; sweep?: boolean } = {}): Promise<EndResult> {
   const a = await db.approval.findUnique({ where: { id } });
   if (!a) return "none";
   const tied = await slotRunOf(a);
@@ -41,21 +51,25 @@ export async function endApprovalWithRun(id: string, how: "time" | "superseded",
     : how === "superseded" && tied
       ? "superseded"
       : tied
-        ? (endOfRequest(tied.wf, tied.run.scheduledFor ?? tied.run.startedAt)?.status ?? "ended_time")
+        ? endStatusOf(a, tied)
         : how === "time"
           ? "expired"
           : null;
   if (!status) return "already";
 
   let result: EndResult = "already";
+  let wonIt = false;
   if (OPEN.includes(a.status)) {
     // the clock and the page end a request only while it is STILL due: one the owner postponed (or whose end moved) a moment ago is not ended. The owner's own close of an old request (no end yet) is not a sweep.
-    const sweep = how === "time" && actor.type === "system" ? { expiresAt: { lte: now }, OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }] } : { status: { in: OPEN } };
+    const sweep = how === "time" && opts.sweep ? { expiresAt: { lte: now }, OR: [{ status: "pending" }, { status: "postponed", postponedUntil: null }] } : { status: { in: OPEN } };
     const won = await db.approval.updateMany({
       where: { id, ...sweep },
       data: { status, decidedAt: now, ...(status === "expired" ? {} : { decisionNote: ENDED_WORD[status] }) },
     });
-    if (won.count) result = "ended";
+    if (won.count) {
+      result = "ended";
+      wonIt = true;
+    }
   }
   // the run it held ends with it — also when an earlier pass ended the request and stopped before the run (nothing is left waiting for ever)
   // (only a request that is ENDED — by this call or an earlier one — takes its run with it: one the owner answered, or that merely expired, never does)
@@ -74,6 +88,6 @@ export async function endApprovalWithRun(id: string, how: "time" | "superseded",
       if (result === "already") result = "ended";
     }
   }
-  if (result === "ended") await audit(actor, "approval.end", { type: "approval", id }, { after: { status, run: tied?.run.ref ?? null, job: a.workflowKey } });
+  if (wonIt) await audit(actor, "approval.end", { type: "approval", id }, { after: { status, run: tied?.run.ref ?? null, job: a.workflowKey } });
   return result;
 }

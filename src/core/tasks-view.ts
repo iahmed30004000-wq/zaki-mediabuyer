@@ -281,7 +281,7 @@ function cardOf(job: ViewJob, run: ViewRun, names: Names, now: Date, more = 0): 
 
 /** The jobs and runs as `dayLine` reads them: the one place that builds them, for the board and for the lanes, so they lay the same day out. */
 const lineJobsOf = (jobs: readonly ViewJob[]): LineJob[] => jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null, muted: jobStanding(j) !== "normal", ...(jobStanding(j) !== "normal" ? { mutedWhy: jobStanding(j) as "draft" | "unlinked" } : {}) }));
-const lineRunsOf = (runs: readonly ViewRun[], jobOf: ReadonlyMap<string, unknown>): LineRun[] => runs.filter((r) => jobOf.has(r.jobKey)).map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
+const lineRunsOf = (runs: readonly ViewRun[], jobOf: ReadonlyMap<string, unknown>): LineRun[] => runs.filter((r) => jobOf.has(r.jobKey)).map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor, ...(failedForLaptop(r) ? { laptop: true } : {}) }));
 
 export interface NowInput {
   jobs: readonly ViewJob[];

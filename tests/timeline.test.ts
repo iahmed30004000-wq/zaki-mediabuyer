@@ -73,7 +73,7 @@ describe("the line of the day", () => {
 
   it("counts every state, and the dots come out in time order", () => {
     const l = dayLine(jobs, [run("r1", "daily-check", "2026-11-16T06:00:00Z"), run("m1", "manual-only", "2026-11-16T05:00:00Z", "failed", "manual")], bounds, at("2026-11-16T10:00:00Z"));
-    expect(l.counts).toEqual({ done: 1, failed: 1, running: 0, missed: 0, coming: 1, manual: 0, unjudged: 0 });
+    expect(l.counts).toEqual({ done: 1, failed: 1, running: 0, missed: 0, coming: 1, manual: 0, unjudged: 0, laptop: 0 });
     expect(l.dots.map((d) => d.at)).toEqual([...l.dots.map((d) => d.at)].sort());
   });
 

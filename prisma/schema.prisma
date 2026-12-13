@@ -1231,7 +1231,7 @@ model Approval {
   amount         Decimal?  @db.Decimal(12, 2)
   /// red rings · orange: a notification with a sound · yellow: silent, shown in اليوم
   urgency        String    @default("orange")
-  /// pending · approved · rejected · postponed · cancelled · expired
+  /// pending · approved · rejected · postponed · cancelled · expired · ended_day · ended_time · superseded (v7 · 1-B)
   status         String    @default("pending")
   /// mcp · workflow · user
   source         String    @default("mcp")

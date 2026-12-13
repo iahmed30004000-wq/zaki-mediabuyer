@@ -3,6 +3,7 @@
  * decision into one `InboxItem` (src/core/inbox.ts). The ACTIONS stay on the endpoints that already do them
  * (/api/changes/[id], /api/approvals/[id], /api/handoffs/[id]) — nothing new can spend money.
  */
+import { ENDED_STATUSES } from "@/core/approval-end";
 import { cache } from "react";
 import { GraphSchema } from "@/core/workflow";
 import { fitsRow, type RowDecision } from "@/core/row-decision";
@@ -152,7 +153,7 @@ export async function loadInboxDone(_caller: Caller, opts: { days?: number; auto
   const since = new Date(Date.now() - (opts.days ?? 30) * 86_400_000);
   const [changes, approvals] = await Promise.all([
     loadChanges(),
-    demo() ? Promise.resolve([]) : listApprovals({ status: ["approved", "rejected", "cancelled", "expired"], since, limit: 200 }),
+    demo() ? Promise.resolve([]) : listApprovals({ status: ["approved", "rejected", "cancelled", "expired", ...ENDED_STATUSES], since, limit: 200 }),
   ]);
   const fromChanges: DoneItem[] = changes
     .filter((c) => c.state !== "pending_approval")
