@@ -44,7 +44,7 @@ export function isEmptyReport(kind: string, text: string): boolean {
     // the words of the code («good», «by: code») are not content: only the lists and the figures are
     if (kind === "plan") return none(j.daily_allocation) && !j.total_usd;
     if (kind === "analysis") return none(j.products);
-    return none(j.gaps) && none(j.capi_issues) && none(j.attributed_pct) && none(j.capi_accepted_pct);
+    return none(j.gaps) && none(j.capi_issues) && none(j.attributed_pct) && none(j.capi_accepted_pct) && !(j.messaging as { total?: number } | undefined)?.total;
   }
   return false;
 }

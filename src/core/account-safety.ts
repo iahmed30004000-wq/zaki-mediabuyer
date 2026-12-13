@@ -154,7 +154,7 @@ export function capiLine(acceptedPct: number | null, s?: CapiState): string {
   if (acceptedPct !== null) return `أحداث الشراء لميتا: ${acceptedPct}% مقبولة`;
   if (!s) return "أحداث الشراء لميتا: ما في معلومة عنها بهالتقرير";
   const total = s.sent + s.rejected + s.pending + s.expired + s.skipped;
-  if (total === 0) return `أحداث الشراء لميتا: ما وصل ولا حدث بآخر 7 أيام (${s.sending ? "الإرسال شغّال بس ما انولد ولا حدث: ما في طلب مؤكد جاهز" : "الإرسال من الموقع مطفي: الـOMS هو اللي بيرسل"})`;
+  if (total === 0) return `أحداث الشراء لميتا: ما وصل ولا حدث بآخر 7 أيام (${s.sending ? "الإرسال شغّال بس ما انولد ولا حدث" : "الإرسال من الموقع مطفي: الـOMS هو اللي بيرسل"})`;
   const parts = [s.pending ? `${s.pending} بالانتظار` : "", s.expired ? `${s.expired} منتهي` : "", s.skipped ? `${s.skipped} بلا معرّف` : ""].filter(Boolean);
   return `أحداث الشراء لميتا: ما في حدث انقبل أو انرفض بآخر 7 أيام (${parts.join(" · ")})`;
 }

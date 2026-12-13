@@ -74,4 +74,11 @@ describe("v7 — the messaging orders and the CAPI line", () => {
     expect(attributionHealth({ campaigns: [], ordersByMethod: { ad_id: 70, none: 30 }, capiAcceptedPct: 95, capiErrors: [] }).attribution_health).toBe("weak");
     expect(attributionHealth({ campaigns: [], ordersByMethod: { ad_id: 90, none: 10 }, capiAcceptedPct: 95, capiErrors: [] }).attribution_health).toBe("good");
   });
+  it("a week of messaging orders only is not an empty report (the count is its content); a week with nothing still is", async () => {
+    const { isEmptyReport } = await import("@/core/report-empty");
+    const rep = (messaging?: { total: number }) => JSON.stringify({ gaps: [], attribution_health: "good", attributed_pct: null, capi_accepted_pct: null, capi_issues: [], notify: [], ...(messaging ? { messaging } : {}) });
+    expect(isEmptyReport("attribution", rep({ total: 30 }))).toBe(false);
+    expect(isEmptyReport("attribution", rep())).toBe(true);
+    expect(isEmptyReport("attribution", rep({ total: 0 }))).toBe(true);
+  });
 });
