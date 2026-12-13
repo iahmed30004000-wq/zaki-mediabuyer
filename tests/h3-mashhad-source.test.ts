@@ -25,7 +25,7 @@ describe("«المشهد» on the «الربط» page", () => {
     expect(ROW_JOBS.mashhad).toEqual(["video.pull"]);
     const i = integrationOf("mashhad");
     expect(i).toMatchObject({ writes: false, jobs: ["video.pull"], needs: [["MASHHAD_BASE_URL"], ["MASHHAD_API_TOKEN"]] });
-    expect(i.why).toContain("لسا مش موجود");
+    expect(i.why).toContain("لسا ما انبنوا");
   });
   it("every row of the page is still a system with words; a read-only link never writes", () => {
     for (const r of systemsOf(ROWS.map((x) => ({ ...x, linked: false, status: null })))) expect(SYSTEM_WORDS[r.key], r.key).toBeTruthy();
