@@ -1,6 +1,6 @@
 /**
- * v7 · step 6 part 2 (D252) — the morning card «أرقام أمس»: built by code from the same figures the morning report reads, «—» for a figure that is not known, «تقدير» said when the order system is stale, the source as data,
- * nothing posted without a named task, and the owner-only door of its setting.
+ * v7 · step 6 part 2 (D252) — the morning card «اللي صار أمس وبالليل»: built by code from the same figures the morning report reads, «—» for a figure that is not known, «تقدير» said when the order system is stale, the source as data,
+ * and kept as a snapshot for the media buyer's home screen: not a run of any task, not on the results board.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { jobRow } from "./helpers/fake-db";
@@ -23,7 +23,15 @@ vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
 vi.mock("@/server/env", () => ({ appOrigin: () => "https://x.test", omsLinked: () => false }));
 vi.mock("@/adapters/telegram", () => ({ sendTelegram: async () => undefined, telegramFromEnv: () => null }));
 vi.mock("@/server/notify", () => ({ URGENCY_ICON: { red: "r", orange: "o", yellow: "y" }, createNotification: async () => ({}), dispatchNotification: async () => ({}) }));
-vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k in h.settings ? h.settings[k] : null), setSetting: async (k: string, v: unknown) => void (h.settings[k] = v) }));
+vi.mock("@/server/settings", () => ({
+  getSetting: async (k: string) => (k in h.settings ? h.settings[k] : null),
+  setSetting: async (k: string, v: unknown) => void (h.settings[k] = v),
+  mutateSetting: async (k: string, fn: (cur: unknown) => Promise<{ value: unknown } | null>) => {
+    const r = await fn(k in h.settings ? h.settings[k] : DEFAULT_HOME_CARDS);
+    if (r) h.settings[k] = r.value;
+    return r;
+  },
+}));
 vi.mock("@/jobs/morning-report", () => ({ loadAccountFigures: async (d: Date) => (h.asked.push(d), h.figures) }));
 vi.mock("@/lib/source-facts", () => ({ loadSourceFacts: async () => ({ stale: h.stale }) }));
 vi.mock("@/core/freshness", () => ({ omsWord: (f: { stale: boolean }) => (f.stale ? "تقدير" : "حقيقي") }));
@@ -36,9 +44,8 @@ vi.mock("@/server/auth", async (orig) => ({
 }));
 
 import { CardsInput, readCards } from "@/core/result-cards";
-import { MORNING_BUILT_BY, morningCard, morningSettingsOf } from "@/core/site-cards";
-import { postMorningCard } from "@/jobs/site-cards";
-import { GET, PUT } from "@/app/api/cards/morning/route";
+import { DEFAULT_HOME_CARDS, MORNING_BUILT_BY, homeCardsOf, morningCard } from "@/core/site-cards";
+import { buildMorningCard } from "@/jobs/site-cards";
 
 type Rows = Record<string, any>[];
 const rows = (name: "workflow" | "workflowRun"): Rows => (h.db[name] as unknown as { rows: Rows }).rows;
@@ -74,10 +81,10 @@ describe("pure: the morning card", () => {
   it("a stale order system says «تقدير» in the warning", () => {
     expect(morningCard({ ...figures, estimate: true }).warn).toContain("تقدير");
   });
-  it("its settings read only a well-shaped task key", () => {
-    expect(morningSettingsOf({ taskKey: "m-card", lowLimit: 5 })).toEqual({ taskKey: "m-card" });
-    expect(morningSettingsOf({ taskKey: "has space" })).toEqual({ taskKey: null });
-    expect(morningSettingsOf(null)).toEqual({ taskKey: null });
+  it("the stored snapshot is read back only when well-shaped: a day and at most three cards", () => {
+    expect(homeCardsOf(null)).toEqual(DEFAULT_HOME_CARDS);
+    expect(homeCardsOf({ morning: { day: "yesterday", cards: [{}] } })).toEqual({ morning: { day: null, cards: [] } });
+    expect(homeCardsOf({ morning: { day: "2026-11-22", cards: [1, 2, 3, 4, 5] } }).morning.cards).toHaveLength(3);
   });
 });
 
@@ -94,65 +101,34 @@ async function reset() {
 describe("the job", () => {
   beforeEach(async () => {
     await reset();
-    await h.db.workflow.create({ data: { ...jobRow("m-card", ["read"], { domain: "ops" }) } });
   });
-  it("without a named task nothing is posted and no task is created", async () => {
-    expect(await postMorningCard(NOW)).toMatchObject({ skipped: expect.stringContaining("مسمّاة") });
-    h.settings["cards.morning"] = { taskKey: "nobody" };
-    expect(await postMorningCard(NOW)).toMatchObject({ skipped: expect.stringContaining("مش موجودة") });
+  it("keeps yesterday's card for the home screen, naming its source; no run of any task is made and no task is needed", async () => {
+    await h.db.workflow.create({ data: { ...jobRow("some-task", ["read"], { domain: "ops" }) } });
+    const r = await buildMorningCard(NOW);
+    expect(r).toMatchObject({ stored: true, day: "2026-11-22" });
+    // the day read is the Amman day before today: 22:30 UTC on the 21st is already the 22nd in Amman
+    expect(h.asked.map((d) => d.toISOString().slice(0, 10))).toEqual(["2026-11-21"]);
+    const kept = homeCardsOf(h.settings["home.cards"]).morning;
+    expect(kept.day).toBe("2026-11-22");
+    const card = readCards(kept.cards)[0]!;
+    expect(card.title).toBe("أرقام أمس");
+    expect(card.built_by).toEqual(MORNING_BUILT_BY);
     expect(rows("workflowRun")).toHaveLength(0);
     expect(rows("workflow")).toHaveLength(1);
   });
-  it("posts yesterday's card as a run of the named task, naming its source; the day is read once, the Amman day before today", async () => {
-    h.settings["cards.morning"] = { taskKey: "m-card" };
-    const r = await postMorningCard(NOW);
-    expect(r).toMatchObject({ posted: true, run: "site.morning:2026-11-22" });
-    expect(h.asked.map((d) => d.toISOString().slice(0, 10))).toEqual(["2026-11-21"]);
-    const run = rows("workflowRun")[0]!;
-    const card = readCards(run.cards)[0]!;
-    expect(card.title).toBe("أرقام أمس");
-    expect(card.built_by).toEqual(MORNING_BUILT_BY);
+  it("running again the same day writes nothing new", async () => {
+    await buildMorningCard(NOW);
+    const first = h.settings["home.cards"];
+    h.figures = { ...h.figures, total: { spend: 99, orders: 1, confirmed: 1, mature: 1 } };
+    await buildMorningCard(NOW);
+    expect(h.settings["home.cards"]).toBe(first);
   });
-  it("running again the same day does not make a second run", async () => {
-    h.settings["cards.morning"] = { taskKey: "m-card" };
-    await postMorningCard(NOW);
-    await postMorningCard(NOW);
-    expect(rows("workflowRun")).toHaveLength(1);
-  });
-  it("a stale order system gives a card that says «تقدير»; a switched-off task gets none", async () => {
-    h.settings["cards.morning"] = { taskKey: "m-card" };
+  it("the next day replaces the card; a stale order system gives a card that says «تقدير»", async () => {
+    await buildMorningCard(NOW);
     h.stale = true;
-    await postMorningCard(NOW);
-    expect(readCards(rows("workflowRun")[0]!.cards)[0]!.warn).toContain("تقدير");
-    rows("workflowRun").length = 0;
-    rows("workflow")[0]!.enabled = false;
-    expect(await postMorningCard(NOW)).toMatchObject({ skipped: expect.stringContaining("مطفية") });
-    expect(rows("workflowRun")).toHaveLength(0);
-  });
-});
-
-describe("the door of the setting", () => {
-  beforeEach(async () => {
-    await reset();
-    await h.db.workflow.create({ data: { ...jobRow("m-card", ["read"], { domain: "ops" }) } });
-  });
-  const put = (b: unknown) => PUT(new Request("http://x.test", { method: "PUT", body: JSON.stringify(b) }));
-  it("owner only (both ways); nothing written in the demo", async () => {
-    h.allowed = false;
-    expect((await GET()).status).toBe(403);
-    expect((await put({ taskKey: "m-card" })).status).toBe(403);
-    h.allowed = true;
-    h.demo = true;
-    expect((await put({ taskKey: "m-card" })).status).toBe(409);
-    expect(h.settings).toEqual({});
-  });
-  it("saves a task that exists; empty is allowed; junk, a task that does not exist and extra fields are refused", async () => {
-    expect((await put({ taskKey: "m-card" })).status).toBe(200);
-    expect(h.settings["cards.morning"]).toEqual({ taskKey: "m-card" });
-    expect((await put({ taskKey: null })).status).toBe(200);
-    expect(h.settings["cards.morning"]).toEqual({ taskKey: null });
-    expect((await put({ taskKey: "ghost" })).status).toBe(400);
-    expect((await put({ taskKey: "has space" })).status).toBe(400);
-    expect((await put({ taskKey: "m-card", lowLimit: 5 })).status).toBe(400);
+    await buildMorningCard(new Date(NOW.getTime() + 86_400_000));
+    const kept = homeCardsOf(h.settings["home.cards"]).morning;
+    expect(kept.day).toBe("2026-11-23");
+    expect(readCards(kept.cards)[0]!.warn).toContain("تقدير");
   });
 });

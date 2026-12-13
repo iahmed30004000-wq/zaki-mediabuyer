@@ -58,13 +58,27 @@ export function productionCard(rows: readonly BankRow[], low: number | null): Ca
   };
 }
 
-/** The task that carries a card built by the site (typed on the site; empty = the card is not posted). Both cards use this shape for the part they share. */
-export interface CardTaskSettings {
-  taskKey: string | null;
+/**
+ * What the home screen shows (owner decision 11/12, 13 Dec): the cards of the media buyer's home are built by code and kept as a snapshot, so the screen reads ONE stored value and runs no query of its own. Nothing
+ * here goes to Telegram and nothing goes to the results board. «اللي صار أمس وبالليل» is `morning`; «اللي صار اليوم» (end of day) joins it as a later key.
+ */
+export interface HomeCardSet {
+  /** the Amman day the cards were built for the morning of (null = none yet) */
+  day: string | null;
+  /** the cards as stored (checked again when read: `readCards`) */
+  cards: unknown[];
 }
-export const DEFAULT_MORNING: CardTaskSettings = { taskKey: null };
-export function morningSettingsOf(raw: unknown): CardTaskSettings {
-  return { taskKey: productionSettingsOf(raw).taskKey };
+export interface HomeCards {
+  morning: HomeCardSet;
+}
+export const DEFAULT_HOME_CARDS: HomeCards = { morning: { day: null, cards: [] } };
+export function homeCardsOf(raw: unknown): HomeCards {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_HOME_CARDS;
+  const m = (raw as Record<string, unknown>).morning;
+  if (!m || typeof m !== "object" || Array.isArray(m)) return DEFAULT_HOME_CARDS;
+  const o = m as Record<string, unknown>;
+  const day = typeof o.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.day) ? o.day : null;
+  return { morning: { day, cards: day && Array.isArray(o.cards) ? o.cards.slice(0, 3) : [] } };
 }
 
 export const MORNING_BUILT_BY: CardBuiltBy = { job: "cards.morning", from: ["oms", "meta"] };

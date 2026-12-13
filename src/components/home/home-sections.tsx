@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, OctagonAlert } from "lucide-r
 import { AlertStrip } from "@/components/home/alert-strip";
 import { TileView } from "@/components/numbers/summary";
 import { RunCard } from "@/components/tasks/run-card";
+import { ResultCardView } from "@/components/tasks/result-cards";
 import { DayBoard } from "@/components/ui/day-board";
 import { JobNumber } from "@/components/ui/job-number";
 import { ReadinessCard } from "@/components/ui/readiness-card";
@@ -10,6 +11,10 @@ import { SectionTitle } from "@/components/ui/section-title";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StateWord } from "@/components/ui/state-word";
 import type { HomePlan } from "@/core/home";
+import { ammanKey } from "@/core/dates";
+import { readCards } from "@/core/result-cards";
+import { homeCardsOf } from "@/core/site-cards";
+import { getSetting } from "@/server/settings";
 import { unlinkedLine } from "@/core/market-link";
 import { attachDecisions } from "@/core/row-decision";
 import { can, canOpenPath } from "@/core/roles";
@@ -265,3 +270,24 @@ export async function ResultsSection() {
   );
 }
 
+
+/**
+ * «اللي صار أمس وبالليل» (owner decision 11, 13 Dec): the card the worker built in the morning, read from ONE stored value (`home.cards`) — no query of its own on the home screen. Nothing is shown before the first
+ * card exists, and a card from an older day is said to be old, never passed off as today's.
+ */
+export async function HomeCardsSection() {
+  const kept = homeCardsOf(await getSetting("home.cards")).morning;
+  const cards = readCards(kept.cards);
+  if (!kept.day || !cards.length) return null;
+  return (
+    <section className="space-y-3" aria-label="اللي صار أمس وبالليل">
+      <SectionTitle>اللي صار أمس وبالليل</SectionTitle>
+      {kept.day !== ammanKey(new Date()) ? <p className="m-0 text-sm text-fg-muted">هاي أرقام الصبح اللي قبل، لسا ما انبنت بطاقة اليوم.</p> : null}
+      <div className="space-y-3">
+        {cards.map((c, i) => (
+          <ResultCardView key={c.key ?? i} card={c} />
+        ))}
+      </div>
+    </section>
+  );
+}

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { MorningCard } from "@/components/home/morning-card";
-import { NumbersSection, RequestNotes, SectionSkeleton, TopStatus, UpcomingSection } from "@/components/home/home-sections";
+import { HomeCardsSection, NumbersSection, RequestNotes, SectionSkeleton, TopStatus, UpcomingSection } from "@/components/home/home-sections";
 import type { HomePlan } from "@/core/home";
 import type { MorningCard as Morning } from "@/lib/today-view";
 
@@ -19,6 +19,11 @@ export function DashboardTop({ plan, morning }: { plan: HomePlan; morning: Morni
       <Suspense fallback={<SectionSkeleton rows={2} />}>
         <TopStatus plan={plan} />
       </Suspense>
+      {plan.numbers ? (
+        <Suspense fallback={null}>
+          <HomeCardsSection />
+        </Suspense>
+      ) : null}
       {plan.numbers ? (
         <Suspense fallback={<SectionSkeleton rows={2} />}>
           <NumbersSection plan={{ ...plan, numbersHref: null }} />

@@ -1,6 +1,5 @@
 import { CircleDot } from "lucide-react";
 import { Panel } from "@/components/mb/section";
-import { MorningCardPanel } from "@/components/settings/morning-card-panel";
 import { ProductionCardPanel } from "@/components/settings/production-card-panel";
 import { GuardsPanel } from "@/components/settings/guards-panel";
 import { SummaryBook } from "@/components/settings/summary-book";
@@ -49,7 +48,6 @@ export default async function AutomationPage() {
       <SummaryBook />
       <AgentAsleepHours />
       <GuardsPanel />
-      <MorningCardPanel />
       <ProductionCardPanel />
       <StuckRulePanel />
     </div>
