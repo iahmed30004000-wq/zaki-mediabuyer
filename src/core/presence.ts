@@ -70,9 +70,9 @@ export function presenceOf(f: PresenceFacts): Presence {
 }
 
 /** Why a slot's request cannot be taken yet. */
-export type WaitWhy = "agent" | "asleep" | "connection" | "laptop";
+export type WaitWhy = "agent" | "asleep" | "connection" | "laptop" | "queue";
 
-export const WAIT_WORDS: Record<WaitWhy, string> = { agent: "مستنية الوكيل", asleep: "مستنية الوكيل", connection: "مستنية الاتصال", laptop: "مستنية اللابتوب" };
+export const WAIT_WORDS: Record<WaitWhy, string> = { agent: "مستنية الوكيل", asleep: "مستنية الوكيل", connection: "مستنية الاتصال", laptop: "مستنية اللابتوب", queue: "بالدور" };
 
 export interface WaitFacts {
   slot: Date;
@@ -85,6 +85,8 @@ export interface WaitFacts {
   cut: boolean;
   /** v7 · step 4-A: the task needs the laptop's browser and its own doer is not the laptop's: `agent` facts are then the LAPTOP doer's (none: nobody has it), and the wait reads «مستنية اللابتوب» */
   laptop?: boolean;
+  /** v7 · step 4-B: its doer is holding as many runs as he can take at once (and the task bends): the slot waits its turn, «بالدور» — it is not late */
+  busy?: boolean;
 }
 
 /**
@@ -94,6 +96,7 @@ export interface WaitFacts {
 export function waitWhy(f: WaitFacts): WaitWhy | null {
   // the routine is never woken for a task that needs the laptop, so a cut connection is not what it waits on
   if (f.cut && !f.laptop) return "connection";
+  if (f.busy && !f.laptop) return "queue";
   if (!f.agent) return null;
   if (f.lastSeenAt && f.lastSeenAt.getTime() >= f.slot.getTime()) return null;
   if (f.laptop) return "laptop";
@@ -102,7 +105,7 @@ export function waitWhy(f: WaitFacts): WaitWhy | null {
 
 /** «مستنية الوكيل · لحد 07:00» — what the slot says it waits on, with its end when the end is known (the doer's hours, else the next slot). */
 export function waitLine(why: WaitWhy, until?: { clock?: string | null; nextSlot?: string | null }): string {
-  const end = until?.clock ? ` · الوكيل نايم لحد ${until.clock}` : until?.nextSlot ? ` · لحد موعدها الجاي ${until.nextSlot}` : "";
+  const end = until?.clock && why !== "queue" ? ` · الوكيل نايم لحد ${until.clock}` : until?.nextSlot ? ` · لحد موعدها الجاي ${until.nextSlot}` : "";
   return `${WAIT_WORDS[why]}${end}`;
 }
 
@@ -111,5 +114,7 @@ export const waitingSummary = (summary: string | null | undefined): WaitWhy | nu
   const t = summary ?? "";
   if (t.startsWith(WAIT_WORDS.connection)) return "connection";
   if (t.startsWith(WAIT_WORDS.laptop)) return "laptop";
+  // «بالدور» alone or with its end («بالدور · لحد …», «بالدور — المنفّذ مشغول»); the engine's own «بالدور عند المحرّك» is another line
+  if (/^بالدور(?:\s*[—·]|$)/.test(t)) return "queue";
   return t.startsWith(WAIT_WORDS.agent) ? "agent" : null;
 };

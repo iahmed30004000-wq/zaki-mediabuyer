@@ -23,6 +23,8 @@ import { answerExtras, planRun } from "@/core/run-log";
 import { REPAIR_WINDOW_H, pickRepair } from "@/core/slot-repair";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
 import { needsLaptop } from "@/core/laptop-marker";
+import { overlapMessage, overlapsOf } from "@/core/slot-overlap";
+import { expectedOf } from "@/core/task-window";
 import { DEFAULT_HAS, NEEDS, hasSettingOf, scheduleVerdict, type Need } from "@/core/needs";
 import { getSetting } from "./settings";
 import { stoppedForLaptop } from "@/core/stuck-rule";
@@ -136,6 +138,13 @@ export class UnknownJob extends Error {
   }
 }
 export class RunRefused extends Error {}
+
+/** v7 · step 4-B: the saved time lands on another task's of the same doer — told BEFORE the save, the owner saves again with `overlapOk` (nothing is refused for good). */
+export class SlotOverlap extends Error {
+  constructor(message: string, readonly names: string[]) {
+    super(message);
+  }
+}
 
 /** Who to write as the one who logged: the token's agent when it has one; the owner when he did it from the site; the site for its own writes. */
 export const doneByOf = (actor: Actor, actorKey?: string | null): string | null => actorKey ?? (actor.type === "system" ? "site" : actor.type === "user" ? "owner" : null);
@@ -544,6 +553,8 @@ export const WorkflowPatch = z
     windowReset: z.literal(true).optional(),
     /** v7 · step 4-A (D247): what the task needs — the laptop's browser · Muse's browser · the server · nothing; null = it never said */
     needs: z.enum(NEEDS).nullable().optional(),
+    /** v7 · step 4-B: «احفظ رغم هيك» — the owner saw that this time lands on another task of the same doer and saves it all the same (never stored) */
+    overlapOk: z.boolean().optional(),
     /** v7 · 1-B: how long the request a slot of this task opens lives (src/core/approval-end.ts); null = the default */
     approvalEnds: z.enum(APPROVAL_ENDS).nullable().optional(),
     /** T10 · D174 — where the task works: its countries (codes), its store and its pages (Meta ids); an empty list / null takes it off */
@@ -589,7 +600,7 @@ async function sheetPeopleRefusal(graph: WfGraph, actors?: readonly { key: strin
  * twice is saving once), and the version it replaces is kept; nothing is deleted — archive hides it. No text of the drawing may
  * carry a customer's number or a key: the drawing is read by Claude.
  */
-export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor: Actor, now = new Date()): Promise<WorkflowCard | null> {
+export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor: Actor, now = new Date(), opts: { /** v7 · 4-B: the owner's save from the page tells him first when the time lands on another task of the same doer (copies, splits and pushes do not ask) */ warnOverlap?: boolean } = {}): Promise<WorkflowCard | null> {
   let patch = patchIn;
   // LEGO · L14: an event start piece is written on the start node (its words, its `slots`) and the job has no clock; taking it off clears them
   if (patch.event !== undefined) {
@@ -678,6 +689,28 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           [...new Set([...Object.keys(DEFAULT_HAS), ...Object.keys(hasSaved)])],
         );
         if (!v.ok) throw new RunRefused(v.message);
+      }
+      // v7 · step 4-B: the owner saves a time that lands on another task of the SAME doer: told first (nothing is refused for good)
+      if (opts.warnOverlap && actor.type === "user" && !patch.overlapOk && nextAssignee && nextAssignee !== "site" && (patch.schedule !== undefined || patch.runsAt !== undefined || patch.kind !== undefined || patch.enabled === true) && (patch.enabled ?? before.enabled)) {
+        const schedule = patch.schedule !== undefined ? patch.schedule : before.schedule;
+        const runsAt = patch.runsAt !== undefined ? patch.runsAt : before.runsAt?.toISOString() ?? null;
+        if (schedule || runsAt) {
+          const rows = await tx.workflow.findMany({
+            where: { assigneeKey: nextAssignee, enabled: true, archivedAt: null, finishedAt: null, mergedInto: null, NOT: { key } },
+            select: { key: true, name: true, schedule: true, runsAt: true, week: true, expectedMin: true, measuredMin: true, measuredRuns: true },
+            orderBy: { key: "asc" },
+            take: 200,
+          });
+          const hits = overlapsOf(
+            { key, name: before.name, schedule, runsAt, days: runDays(patch.week !== undefined ? patch.week : before.week), lengthMin: expectedOf(before)?.min ?? null },
+            rows.map((r) => ({ key: r.key, name: r.name, schedule: r.schedule, runsAt: r.runsAt?.toISOString() ?? null, days: runDays(r.week), lengthMin: expectedOf(r)?.min ?? null })),
+            now,
+          );
+          // a doer who takes several at once has room for as many as he takes: only the ones past that wait
+          const room = (await tx.actor.findUnique({ where: { key: nextAssignee }, select: { concurrency: true } }))?.concurrency ?? executorOf(nextAssignee)?.concurrency ?? 1;
+          const flexible = patch.flexible ?? before.flexible;
+          if (hits.length >= Math.max(1, room)) throw new SlotOverlap(overlapMessage(hits, { flexible }), hits.map((h) => h.name));
+        }
       }
       const prev = GraphSchema.safeParse(before.graph);
       // D221: an ACTIVE task keeps its sheet — a save that takes a written thing away from it, or switches it on without one, is refused and says what is missing; an old task that already lacked something can still be edited (that is how it gets completed)
