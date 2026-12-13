@@ -1,14 +1,16 @@
 import type { PlaceKey } from "@/lib/nav";
 
 /**
- * The shell's icons, by the mockup's names (src/lego/sprite.tsx). The first three are the mockup's own bar (`navH`: armchair · stack · shield-check); the dashboard is the mockup's `chart-bar`.
+ * The shell's icons, by the mockup's names (src/lego/sprite.tsx). The home keeps the mockup's `armchair`, the tasks its `stack` and the rules its `shield-check` (now under «المزيد»); the numbers are its `chart-bar`.
  * A place the mockup does not know gets `armchair`.
  */
 export const PLACE_ICON: Record<PlaceKey | "inbox" | "settings", string> = {
   office: "armchair",
+  results: "check-circle",
+  ads: "megaphone",
+  numbers: "chart-bar",
   tasks: "stack",
   rules: "shield-check",
-  dashboard: "chart-bar",
   inbox: "tray-arrow-down",
   settings: "faders",
 };

@@ -106,12 +106,18 @@ export function snapshotUsable(s: Pick<DashSnapshot, "at" | "day"> | null | unde
 
 /** The kept summary when it is usable, else null (the caller reads live). Never throws. */
 export async function readDashSnapshot(now: Date): Promise<DashSnapshot | null> {
+  return snapshotOfRequest(Math.floor(now.getTime() / 1000));
+}
+
+/** One read of the kept summary per request (the home asks for it three times: the status bar twice, «اليوم بعد» once). The key is the second, so a later call in the same request reads the same row. */
+const snapshotOfRequest = cache(async (sec: number): Promise<DashSnapshot | null> => {
+  const now = new Date(sec * 1000);
   if (isDemo(process.env)) return null;
   const row = await db.setting.findUnique({ where: { key: DASH_SNAPSHOT_KEY }, select: { value: true } }).catch(() => null);
   const v = row?.value as DashSnapshot | null | undefined;
   if (!v || typeof v !== "object" || !Array.isArray(v.alerts) || !snapshotUsable(v, now, lastNumbersWrite())) return null;
   return v;
-}
+});
 
 /**
  * The alerts of the home: the kept summary's computed ones plus the stored ones read live, with the money stripped for a role without `money.view` (as `loadToday` does); with no usable summary, read as before. Once per request.

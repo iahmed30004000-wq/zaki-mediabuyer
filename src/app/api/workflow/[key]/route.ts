@@ -13,9 +13,9 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request, { params: paramsP }: { params: Promise<{ key: string }> }) {
   const params = await paramsP;
   try {
-    await requireCapability("work.view");
+    const caller = await requireCapability("work.view");
     const status = new URL(req.url).searchParams.get("status") ?? undefined;
-    return NextResponse.json({ runs: await runsOf(params.key, { status }) });
+    return NextResponse.json({ runs: await runsOf(params.key, { status, role: caller.role }) });
   } catch (e) {
     return errorResponse(e);
   }

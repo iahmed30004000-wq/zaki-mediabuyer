@@ -1108,6 +1108,12 @@ model Workflow {
   /// A16: true: it waits for a busy executor (the same day); false: it must start within lateMin, else it goes to fallbackKey
   /// A16: the queue's order — high · normal · low, then the earlier due
   priority     String   @default("normal")
+  /// v7 · 9-A (D269): the keys of the result types this task produces (a `ResultType.key`, at most three) — a card arrives under its task's type
+  resultTypes       String[] @default([])
+  /// v7 · 9-A (D269): the sources the task may use (a `ResultSource.key`); only the owner's door writes it, no tool of the agents does
+  resultSources     String[] @default([])
+  /// v7 · 9-A (D269): who asked for the task — schedule · owner (9-B's filter «طلباتي»)
+  requestedBy       String   @default("schedule")
   /// A16: «العقل» of a site task — server · claude_api (the server, with one short judgement from Claude when a run needs it)
   brain        String   @default("server")
   flexible          Boolean  @default(true)
@@ -1890,4 +1896,49 @@ model StuckDay {
   opened    Int      @default(0)
   capAlarm  Boolean  @default(false)
   updatedAt DateTime @updatedAt
+}
+
+/// v7 · 9-A (D269) · a kind of result as data (the owner's decision 15, 12 Dec): no list of types lives in code. A task names its types (`Workflow.resultTypes`); the first result under a name nobody met creates a row, fenced (src/core/result-types.ts).
+model ResultType {
+  /// stable: the seed's keys are the eight kinds' own names (supplier …); a type that arrives by itself gets `t-` and eight characters
+  key         String   @id
+  nameAr      String
+  /// the name as it is compared: spaces, marks, look-alike and invisible characters taken out (unique)
+  nameNorm    String   @unique
+  sortOrder   Int      @default(0)
+  hidden      Boolean  @default(false)
+  /// the key of the type this one was merged into (undone by un-merging; no card is rewritten)
+  mergedInto  String?
+  /// the capability needed to see its cards ("" = whoever opens the results): a type with costs and prices needs `money.view`, with staff numbers the one that sees people
+  needs       String   @default("")
+  /// «الفريق», «ملخص اليوم»: numeric values and staff codes only, checked by code
+  numbersOnly Boolean  @default(false)
+  /// accepted · new (arrived from an agent's own task: the owner sees it, marked «جديد», until he accepts it)
+  status      String   @default("accepted")
+  /// seed · person · agent
+  origin      String   @default("seed")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, sortOrder])
+}
+
+/// v7 · 9-A (D269) · where a task found one thing (a top-ads page, a search, a shopping site, a Telegram topic): a row of data like a type, never a list in code.
+model ResultSource {
+  key        String   @id
+  nameAr     String
+  nameNorm   String   @unique
+  /// site · search · topic · feed
+  kind       String   @default("site")
+  /// for a topic: the topic's own key in the register (a topic marked «فيه بيانات زباين» is never a source)
+  topicKey   String?
+  hidden     Boolean  @default(false)
+  mergedInto String?
+  /// accepted · new («مصدر جديد»: owner-only until accepted; joins no declared list and no text for a model until then)
+  status     String   @default("accepted")
+  origin     String   @default("person")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([status])
 }

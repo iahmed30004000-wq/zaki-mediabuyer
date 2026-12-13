@@ -246,6 +246,9 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     runAlert: makeTable(() => ({ slot: null }), [["runId", "kind"], ["jobKey", "slot", "kind"]], clock),
     /** T9 · D168: one row per message told to a Telegram topic */
     country: makeTable(() => ({ active: true, sortOrder: 0 }), [["key"]], clock),
+    /** v7 · 9-A (D269) */
+    resultType: makeTable(() => ({ sortOrder: 0, hidden: false, mergedInto: null, needs: "", numbersOnly: false, status: "accepted", origin: "seed" }), [["key"]], clock),
+    resultSource: makeTable(() => ({ kind: "site", topicKey: null, hidden: false, mergedInto: null, status: "accepted", origin: "person" }), [["key"]], clock),
     store: makeTable(() => ({ omsStoreId: null, active: true }), [["key"]], clock),
     page: makeTable(() => ({ code: null, storeKey: null }), [["metaId"]], clock),
     /** D237 · «بوت Claude» */

@@ -193,6 +193,27 @@ describe("the board as read and as drawn", () => {
     const ads = await loadBoard({ role: "ADS_MANAGER", now: NOW });
     expect(ads.tasks.find((x) => x.key === "hunt")!.run).toMatchObject({ summary: null, cards: [] });
   });
+  it("a viewer reads the board without the money and its links go to pages it may open; the owner and a role with money.view read everything and keep the job's own pages (the Coordinator's decision, 13/12)", async () => {
+    const wf = await hh.db.workflow.create({ data: jobRow("ads-hunt", ["s1"], { domain: "ads" }) });
+    await hh.db.workflowRun.create({
+      data: { workflowId: wf.id, ref: "r1", status: "ok", startedAt: new Date(NOW.getTime() - 600_000), finishedAt: new Date(NOW.getTime() - 500_000), summary: "لقينا ٣ فيديوهات. الصرف 120 دولار.", cards: [card({ title: "فيديو", facts: [{ label: "سعر المورد", value: "45" }, { label: "أقل طلبية", value: "500" }] })] },
+    });
+    const viewer = await loadBoard({ role: "VIEWER", now: NOW, withTimeline: true });
+    const t = viewer.tasks.find((x) => x.key === "ads-hunt")!;
+    expect(t.run!.summary).toBe("لقينا ٣ فيديوهات.");
+    expect(t.run!.cards[0]!.facts).toEqual([expect.objectContaining({ label: "سعر المورد", value: null }), expect.objectContaining({ label: "أقل طلبية", value: "500" })]);
+    // the viewer has no work place: the card and the timeline lead to the result's page, not the job's own
+    expect(t.href).toMatch(/^\/tasks\/results\/run%3A/);
+    expect(viewer.runs[0]!.href).toMatch(/^\/tasks\/results\/run%3A/);
+    expect(viewer.runs[0]!.summary).toBe("لقينا ٣ فيديوهات.");
+    for (const role of ["OWNER", "ADS_MANAGER", null] as const) {
+      const b = await loadBoard({ role, now: NOW, withTimeline: true });
+      const x = b.tasks.find((y) => y.key === "ads-hunt")!;
+      expect(x.run!.summary, String(role)).toBe("لقينا ٣ فيديوهات. الصرف 120 دولار.");
+      expect(x.run!.cards[0]!.facts[0]!.value, String(role)).toBe("45");
+      expect(x.href, String(role)).toMatch(/^\/tasks\/ads-hunt\/runs\//);
+    }
+  });
   it("the cards draw their facts with their sources and «—» for a missing value; no picture is loaded; red only for a danger", () => {
     const cards = readCards([card({ image: "https://a.test/i.jpg", facts: [{ label: "أقل طلبية", value: "500", source: "موقع المورد" }, { label: "السعر" }] }), card({ state: "danger", title: "خطر" })]);
     const out = render(h(ResultCards, { cards }));

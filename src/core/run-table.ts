@@ -7,7 +7,8 @@
  */
 import { ammanKey, addDays, isKey } from "./dates";
 import { dayLine, workdayBounds, workdayOf, type LineJob, type LineRun } from "./timeline";
-import { stateOfRun, whoIs, runHref, type Names, type ViewJob, type ViewRun } from "./tasks-view";
+import type { RoleKey } from "./roles";
+import { stateOfRun, whoIs, resultLinkFor, type Names, type ViewJob, type ViewRun } from "./tasks-view";
 import { wordOf } from "./state-word";
 import { jobStanding } from "./alert-digest";
 import { OWNER_WAIT_WORD } from "./owner-wait";
@@ -128,6 +129,8 @@ export interface TableInput {
   names: Names;
   /** may the person looking read what a run of this domain said? Without it the line under a broken run is left out */
   mayRead?: (domain: string) => boolean;
+  /** the role looking: a row leads only to a page it may open (a viewer reads the result, not the job's own page) */
+  role?: RoleKey | null;
 }
 
 const minutesBetween = (a: string, b: number) => Math.max(0, Math.floor((b - Date.parse(a)) / 60_000));
@@ -160,11 +163,11 @@ function rowOfRun(job: TableJob, run: ViewRun, planned: string | null, input: Ta
     ended,
     minutes: started && ended ? minutesBetween(started, Date.parse(ended)) : started && state === "run" ? minutesBetween(started, input.now.getTime()) : null,
     ...(run.costUsd ? { costUsd: run.costUsd } : {}),
-    href: runHref(job.key, run.id),
+    href: resultLinkFor(input.role ?? null, job.key, run.id),
   };
 }
 
-const blank = (job: TableJob, names: Names) => ({ jobKey: job.key, number: job.number, name: job.name, who: whoIs(job.assigneeKey, names), whoKey: job.assigneeKey, enabled: job.enabled, broke: null, started: null, ended: null, minutes: null, href: runHref(job.key, null) });
+const blank = (job: TableJob, names: Names, role: RoleKey | null = null) => ({ jobKey: job.key, number: job.number, name: job.name, who: whoIs(job.assigneeKey, names), whoKey: job.assigneeKey, enabled: job.enabled, broke: null, started: null, ended: null, minutes: null, href: resultLinkFor(role, job.key, null) });
 
 /** The rows of the window, oldest first; the switched-off tasks (one row each) after them, by number. */
 export function buildRunTable(input: TableInput): TableRow[] {
@@ -185,14 +188,14 @@ export function buildRunTable(input: TableInput): TableRow[] {
       continue;
     }
     const state: TableState = dot.state === "missed" ? "missed" : dot.state === "unjudged" ? "unjudged" : "next";
-    rows.push({ ...blank(job, input.names), id: `slot:${job.key}:${dot.at}`, state, word: state === "next" ? `${TABLE_WORD.next} ${clockOf(dot.at)}` : state === "unjudged" ? TABLE_WORD.unjudged : TABLE_WORD.missed, broke: state === "missed" ? missedLine(job.graceMin) : state === "unjudged" ? (dot.reason ?? null) : null, planned: dot.at });
+    rows.push({ ...blank(job, input.names, input.role ?? null), id: `slot:${job.key}:${dot.at}`, state, word: state === "next" ? `${TABLE_WORD.next} ${clockOf(dot.at)}` : state === "unjudged" ? TABLE_WORD.unjudged : TABLE_WORD.missed, broke: state === "missed" ? missedLine(job.graceMin) : state === "unjudged" ? (dot.reason ?? null) : null, planned: dot.at });
   }
   const when = (r: TableRow) => r.planned ?? r.started ?? "";
   rows.sort((a, b) => when(a).localeCompare(when(b)) || (a.number ?? 9999) - (b.number ?? 9999));
   const off = input.jobs
     .filter((j) => !j.enabled)
     .sort((a, b) => (a.number ?? 9999) - (b.number ?? 9999))
-    .map((j): TableRow => ({ ...blank(j, input.names), id: `off:${j.key}`, state: "off", word: TABLE_WORD.off, planned: null }));
+    .map((j): TableRow => ({ ...blank(j, input.names, input.role ?? null), id: `off:${j.key}`, state: "off", word: TABLE_WORD.off, planned: null }));
   return [...rows, ...off];
 }
 

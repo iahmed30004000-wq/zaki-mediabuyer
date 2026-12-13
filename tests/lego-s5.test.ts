@@ -106,7 +106,7 @@ describe("the number on a place of the bar", () => {
 });
 
 // ── ids ─────────────────────────────────────────────────────────────────────────────────────────
-const data: ShellData = { places: ROLE_PLACES.OWNER, inbox: 0, caps: capabilitiesOf("OWNER"), settings: true, signedIn: true, roleLabel: "المالك" };
+const data: ShellData = { places: ROLE_PLACES.OWNER, role: "OWNER", inbox: 0, caps: capabilitiesOf("OWNER"), settings: true, signedIn: true, roleLabel: "المالك" };
 const page = (screen: ReactNode) => render(h(QueryClientProvider, { client: new QueryClient() }, h(LegoShell, { data, children: screen })));
 const ids = (html: string) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]!);
 const dupes = (html: string) => {

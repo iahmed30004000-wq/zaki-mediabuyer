@@ -55,7 +55,7 @@ async function main() {
 }
 
 /** the pages that must never be wider than the phone (the dashboard also with every fold open) */
-const WIDTH_PAGES = ["/dashboard", "/dashboard?open=goals,results,runs,numbers,ads", "/office", "/tasks", "/tasks/day", "/rules", "/inbox", "/settings", "/numbers", "/numbers/products", "/ads"];
+const WIDTH_PAGES = ["/dashboard", "/dashboard?open=goals,results,runs", "/numbers", "/ads", "/office", "/tasks", "/tasks/day", "/rules", "/inbox", "/settings", "/numbers/products"];
 const LONG_NAME = "VitaPharma_KamaaEye_SY_MSG_SALES_CBO_011226_C01_ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 /** how wide the page is against the phone, and the first element that sticks out on the far side */

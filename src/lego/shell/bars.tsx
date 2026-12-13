@@ -5,7 +5,7 @@ import Link from "next/link";
 import { APP_LOGO, APP_NAME, APP_TAGLINE } from "@/lib/brand";
 import { SETTINGS } from "@/lib/nav";
 import { Icon } from "../icon";
-import { useCurrentPlace, useMyPlaces, useShellData } from "./data";
+import { useCan, useCurrentPlace, useMyPlaces, useShellData } from "./data";
 import { usePlusItems } from "./plus-items";
 import { iconOfPlace } from "./places";
 import { useShellUi } from "./ui";
@@ -24,11 +24,13 @@ function Count({ n }: { n: number }) {
 function useBarItems() {
   const current = useCurrentPlace();
   const { inbox } = useShellData();
-  const { places, settings } = useMyPlaces();
-  const canAdd = usePlusItems().length > 0;
+  const { places, more, settings } = useMyPlaces();
+  // the «＋» opens the assistant and what can be started: it is drawn when the role has either
+  const mayAsk = useCan("assistant.use");
+  const canAdd = usePlusItems().length > 0 || mayAsk;
   // the «＋» is the middle slot; a bar with a single place has it after that place
   const middle = Math.ceil(places.length / 2);
-  return { current, inbox, places, settings, canAdd, middle };
+  return { current, inbox, places, more, settings, canAdd, middle };
 }
 
 function PlaceLink({ href, label, ic, on, count }: { href: string; label: string; ic: string; on: boolean; count?: number }) {
@@ -42,8 +44,8 @@ function PlaceLink({ href, label, ic, on, count }: { href: string; label: string
 }
 
 /**
- * THE BOTTOM BAR (mockup `navH` + `#nav`): an icon over a name for every place — المكتب · المهام · ＋ · القواعد · لوحة التحكم — the open one on `.nv.on`. The «＋» is the middle slot (it opens the panel of what can be
- * started, not a place). The office carries the number of what waits for the owner. The settings are in the header's «⋯». From 900 px it gives way to the side bar.
+ * THE BOTTOM BAR (v7 · step 7): an icon over a name for the four places of every day — الرئيسية · النتائج · ＋ · الإعلانات · الأرقام — the open one on `.nv.on`. The «＋» is the middle slot (it opens the panel of what can be
+ * started, and the assistant is its first line; it is not a place). The home carries the number of what waits for the owner. المهام · القواعد · الإعدادات are in the header's «⋯» (المزيد). From 900 px it gives way to the side bar.
  */
 export function LegoBottomNav() {
   const { current, inbox, places, canAdd, middle } = useBarItems();
@@ -69,11 +71,11 @@ export function LegoBottomNav() {
 }
 
 /**
- * THE SIDE BAR (from 900 px): the same bar upright — same icons, same names, same order, the «＋» in the middle as the mockup's ink button, the open place on `.nv.on` — with the mark on top and the settings at the
+ * THE SIDE BAR (from 900 px): the same bar upright — same icons, same names, same order, the «＋» in the middle as the mockup's ink button, the open place on `.nv.on` — with the mark on top, then المهام · القواعد, and the settings at the
  * bottom. Drawn only when the screen is wide (CSS), so a phone never has both.
  */
 export function LegoSidebar() {
-  const { current, inbox, places, settings, canAdd, middle } = useBarItems();
+  const { current, inbox, places, more, settings, canAdd, middle } = useBarItems();
   const ui = useShellUi();
   const add = (
     <button type="button" className="btn" onClick={() => ui.open("plus")}>
@@ -101,6 +103,9 @@ export function LegoSidebar() {
         ))}
         {canAdd && middle >= places.length ? add : null}
         <span className="shl-grow" />
+        {more.map((p) => (
+          <PlaceLink key={p.key} href={p.href} label={p.label} ic={iconOfPlace(p.key)} on={p.key === current.key} />
+        ))}
         {settings ? (
           <div className="shl-set">
             <PlaceLink href={SETTINGS.href} label={SETTINGS.label} ic={iconOfPlace("settings")} on={current.key === "settings"} />

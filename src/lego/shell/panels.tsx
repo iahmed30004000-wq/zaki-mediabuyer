@@ -12,6 +12,7 @@ import { CONSULTANT_EVENT, SEARCH_EVENT, TOUR_EVENT } from "./events";
 import { usePlusItems } from "./plus-items";
 import { useSleepMode } from "./sleep-mode";
 import { LegoSheet, useLegoToast } from "../sheets";
+import { iconOfPlace } from "./places";
 import { useShellUi } from "./ui";
 
 /** The lamp of a notice → the mockup's icon: a stop is a warning, a question for him is a clock, the rest is news. */
@@ -46,10 +47,23 @@ function Opt({ ic, label, sub, onClick, href, red }: { ic: string; label: string
 function PlusPanel() {
   const ui = useShellUi();
   const items = usePlusItems();
+  const mayAsk = useCan("assistant.use");
   return (
     <LegoSheet open title="شو بدك تعمل؟" onClose={ui.close}>
       <div className="opts">
-        {items.length === 0 ? <p>ما في شي تبدأه من هون لدورك.</p> : null}
+        {/* the assistant's button is the middle of the bar, from every screen (step 7): it is the first line of the «＋» */}
+        {mayAsk ? (
+          <Opt
+            ic="chat-circle-dots"
+            label="اسأل المساعد"
+            sub="اسأله أو خلّيه يجهّز لك شي"
+            onClick={() => {
+              ui.close();
+              setTimeout(() => window.dispatchEvent(new Event(CONSULTANT_EVENT)), 0);
+            }}
+          />
+        ) : null}
+        {items.length === 0 && !mayAsk ? <p>ما في شي تبدأه من هون لدورك.</p> : null}
         {items.map((i) => (
           <Opt key={i.key} ic={i.ic} label={i.label} sub={i.hint} href={i.href} onClick={ui.close} />
         ))}
@@ -117,14 +131,14 @@ function HelpPanel() {
   );
 }
 
-/** «⋯»: search · the assistant · صاحي/نايم (the owner's) · what this page is · the settings · sign out. On a phone the settings are only here. */
+/** «⋯» (المزيد): search · the assistant · صاحي/نايم (the owner's) · what this page is · المهام · القواعد · the settings · sign out. On a phone the three places of arranging are only here. */
 function MenuPanel() {
   const ui = useShellUi();
   const router = useRouter();
   const say = useLegoToast();
   const mayAsk = useCan("assistant.use");
   const isOwner = useCan("owner_only");
-  const { settings } = useMyPlaces();
+  const { more, settings } = useMyPlaces();
   const { signedIn, roleLabel } = useShellData();
   const sleep = useSleepMode(isOwner, (m) => say(m));
   // the panel closes first, then the thing it opens (a box, the assistant) takes the screen
@@ -149,6 +163,9 @@ function MenuPanel() {
           <Opt ic="moon" label={sleep.mode === "awake" ? "صاحي — حوّل لنايم" : "نايم — حوّل لصاحي"} onClick={later(() => void sleep.flip())} />
         ) : null}
         <Opt ic="lightbulb" label="شو هاي الصفحة؟" onClick={() => ui.open("help")} />
+        {more.map((p) => (
+          <Opt key={p.key} ic={iconOfPlace(p.key)} label={p.label} sub={p.question} href={p.href} onClick={ui.close} />
+        ))}
         {settings ? <Opt ic="faders" label={SETTINGS.label} href={SETTINGS.href} onClick={ui.close} /> : null}
         {signedIn ? <Opt ic="power" label="تسجيل الخروج" onClick={() => void signOut()} /> : null}
       </div>

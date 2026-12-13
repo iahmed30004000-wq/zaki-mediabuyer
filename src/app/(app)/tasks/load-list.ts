@@ -1,3 +1,4 @@
+import { nodeStatesFor, runTextFor } from "@/core/run-access";
 import type { TasksAdapterInput } from "@/lego/adapter-tasks";
 import { isDemo } from "@/core/readiness";
 import { readJobs } from "@/lib/tasks-view";
@@ -53,9 +54,9 @@ export async function loadTasksInput(now = new Date(), only?: string, country: s
       heartbeatAt: iso(r.heartbeatAt),
       finishedAt: iso(r.finishedAt),
       endReason: r.endReason,
-      summary: r.summary,
+      summary: runTextFor(me?.role ?? "VIEWER", r.summary),
       doneBy: r.doneBy,
-      nodeStates: (r.nodeStates as unknown as NodeStates) ?? {},
+      nodeStates: nodeStatesFor(me?.role ?? "VIEWER", (r.nodeStates as unknown as NodeStates) ?? {}),
       assignee: open.get(`${key}:${r.ref}`) ?? null,
     });
   }

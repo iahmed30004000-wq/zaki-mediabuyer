@@ -55,7 +55,7 @@ export async function loadRunTable(q: RunTableQuery, role: RoleKey | null, now =
   const { from, to } = window.bounds;
   const [stamps, runs] = await Promise.all([
     db.workflow.findMany({ where: { archivedAt: null, mergedInto: null }, select: { key: true, createdAt: true, scheduleChangedAt: true } }),
-    runsWhere({ OR: [{ startedAt: { gte: from, lt: to } }, { scheduledFor: { gte: from, lt: to } }] }, MAX_RUNS + 1, jobs),
+    runsWhere({ OR: [{ startedAt: { gte: from, lt: to } }, { scheduledFor: { gte: from, lt: to } }] }, MAX_RUNS + 1, jobs, role),
   ]);
   const since = new Map(stamps.map((s) => [s.key, (s.scheduleChangedAt && s.scheduleChangedAt > s.createdAt ? s.scheduleChangedAt : s.createdAt).toISOString()]));
   const rows = buildRunTable({
@@ -65,6 +65,7 @@ export async function loadRunTable(q: RunTableQuery, role: RoleKey | null, now =
     now,
     names,
     mayRead: (domain) => canReadRunResult(role, domain),
+    role,
   });
   const mine = filterRows(rows, { job, who });
   return { ...empty, rows: filterRows(mine, { state }), counts: countRows(mine), cut: runs.length > MAX_RUNS };

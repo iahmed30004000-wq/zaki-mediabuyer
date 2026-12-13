@@ -1,24 +1,25 @@
 /**
- * LEGO PARITY · P2 — the navigation and the routes: المكتب · المهام · ＋ · القواعد · لوحة التحكم. What is held: the bar's order and icons, the office holds the office and the decisions (and «المهام» does not),
+ * LEGO PARITY · P2 (as moved by step 7, D266) — the navigation and the routes: الرئيسية · النتائج · ＋ · الإعلانات · الأرقام, with المهام · القواعد under «المزيد». What is held: the bar's order and icons, the office holds the office and the decisions (and «المهام» does not),
  * the rules page lives at /rules, the dashboard holds its two screens as folds (D199), and the exact roots redirect while the deeper pages keep their addresses (D114).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { PLACES, placesFor } from "@/lib/nav";
+import { ALL_PLACES, morePlacesFor, placesFor } from "@/lib/nav";
 import { ROLES, ROLE_PLACES, ROLE_START, canOpenPath } from "@/core/roles";
 
 const APP = path.resolve(__dirname, "../src/app/(app)");
 const read = (rel: string) => readFileSync(path.join(APP, rel), "utf8");
 
 describe("the bar and the side menu (one list)", () => {
-  it("is المكتب · المهام · القواعد · لوحة التحكم, with the «＋» in the middle (the bar puts it after the first half)", () => {
+  it("is الرئيسية · النتائج · الإعلانات · الأرقام, with the «＋» in the middle (the bar puts it after the first half); المهام · القواعد are under «المزيد» (step 7, D266)", () => {
     const keys = placesFor(ROLE_PLACES.OWNER).map((p) => p.label);
-    expect(keys).toEqual(["المكتب", "المهام", "القواعد", "لوحة التحكم"]);
+    expect(keys).toEqual(["الرئيسية", "النتائج", "الإعلانات", "الأرقام"]);
     const middle = Math.ceil(keys.length / 2);
-    expect(keys.slice(0, middle)).toEqual(["المكتب", "المهام"]);
-    expect(keys.slice(middle)).toEqual(["القواعد", "لوحة التحكم"]);
-    for (const p of PLACES) expect(p.icon).toBeTruthy();
+    expect(keys.slice(0, middle)).toEqual(["الرئيسية", "النتائج"]);
+    expect(keys.slice(middle)).toEqual(["الإعلانات", "الأرقام"]);
+    expect(morePlacesFor(ROLE_PLACES.OWNER).map((p) => p.label)).toEqual(["المهام", "القواعد"]);
+    for (const p of ALL_PLACES) expect(p.icon).toBeTruthy();
   });
 
   it("every role lands on a page it may open, and only roles that have the office start there", () => {
@@ -53,13 +54,14 @@ describe("the screens moved", () => {
     expect(rules).toContain("<RulesEditor");
   });
 
-  it("the old home page is gone (it is a redirect to the office) and the dashboard holds the numbers and the ads screens", () => {
+  it("the old home page is gone (it is a redirect to the office); the numbers and the ads are pages of their own (step 7) and the dashboard keeps the goals, the last results and the tasks' table", () => {
     expect(() => read("page.tsx")).toThrow();
+    expect(read("numbers/page.tsx")).toContain("<NumbersTab");
+    expect(read("ads/page.tsx")).toContain("<AdsTab");
     const dash = read("dashboard/page.tsx");
-    expect(dash).toContain("<NumbersTab");
-    expect(dash).toContain("<AdsTab");
-    // D199: the two screens are folds now (the old tab bar is gone: no tab inside a tab)
-    expect(dash).toContain('"numbers"');
+    expect(dash).not.toContain("<NumbersTab");
+    expect(dash).not.toContain("<AdsTab");
+    for (const fold of ['"goals"', '"results"', '"runs"']) expect(dash).toContain(fold);
     expect(dash).not.toContain("<DashboardTabs");
   });
 });

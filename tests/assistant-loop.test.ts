@@ -81,7 +81,7 @@ describe("the quality gate: the answer is the dashboard's number", () => {
     expect(r.facts[0]).toMatchObject({ value: expected, raw: tin.current.costPerOrder, cited: true });
     expect(r.facts[0]!.label).toContain("تكلفة الطلب الجديد");
     expect(r.facts[0]!.label).toContain("قطرة طنين الأذن");
-    expect(r.sources).toEqual([{ id: "numbers:d=yesterday", label: `الأرقام · ${dash.label}`, href: "/?tab=numbers&d=yesterday" }]);
+    expect(r.sources).toEqual([{ id: "numbers:d=yesterday", label: `الأرقام · ${dash.label}`, href: "/numbers?d=yesterday" }]);
   });
 
   it("a model that says a different number is caught, told once, and the corrected answer is the one that goes out", async () => {
