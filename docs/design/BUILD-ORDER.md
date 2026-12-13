@@ -1668,3 +1668,22 @@ Small; interface and read only. **No write to Meta, no money guard touched, no s
 
 **Waits for:** step 16 (the bank rows and their state) and the owner typing his limits (S2).
 
+## Owner decision of 13 Dec, 18:55: the media buyer is the HUB (H1–H4)
+
+Ahmad: «تم اعمل هيك» — the media buyer is the hub every Zaki system and agent reads from and writes to, so that no task is ever lost again. Why: a task for Hermes sat on the site as «new» all day: Hermes never reads the site, nobody pushed it, and nothing noticed it never started.
+
+**Before any code (H0, the coordinator's order):** the impact table `docs/design/hub-impact-table.md` — which repo sends, which reads, the contract and its version, the risks (money / stock / customer data), and exactly what each OTHER repo must add. The coordinator writes one prompt per affected repo from it. **No contract carries customer data (name, phone, address) or an ad token, and nothing here moves money.**
+
+Four steps, **one draft PR each, each OFF by default behind a switch in the settings, additive migrations only** (`node scripts/release-guard.mjs migrations` says «all additive»); the numbers (N minutes, the fallback order) are the owner's settings (S2), typed on the site, never in the repo (G8):
+
+| # | Step | What it does | Reuses |
+|---|---|---|---|
+| H1 | Agents read their own tasks | Every agent (Claude sessions, Muse, Hermes, any future one) pulls ITS open tasks with ITS OWN token and writes back «بلّشت» (started) and «خلصت» (done, with proof). Tokens are made from the site's settings, never server env vars. An agent sees only its own tasks. | `list_tasks`, `update_task`, `get_handoffs`, `/api/v1/handoffs`, `/api/mcp/tokens`, `agent-seen.ts`, `PROOF_RULE` — extend, do not rebuild |
+| H2 | Start watchdog | A task with a due time and no «بلّشت» within N minutes (N a setting, default 30) is flagged «ما بلّشت», offered to the next executor in the fallback order (Claude last), and fires ONE notice to the owner (held between 02:00 and 11:00 as the notice plan holds). The same for «بلّشت» with no «خلصت» by its deadline. | the one clock (`runWatchdog`), the queue and presence of steps 3-A and 4-B, `notify-plan.ts` |
+| H3 | Reads FROM the other systems | Read-only doors, each linked from that site's own settings: the order system (orders, confirmation, stock: reuse what exists), «المشهد» (clip bank, video bank, Hermes job board), Zaki Workspace (`/api/v1` tasks). A «الربط» screen shows one line per source: connected · last read · error. Reads are stored; no per-view call (D197). | `src/adapters/oms.ts`, `workspace-door.ts`, the stored-snapshot rule of D252 |
+| H4 | Doors FOR the other systems | A read door with a token per company, signed, named permissions, no customer data, no ad tokens: «المشهد» reads the video bank and test results (this answers «المشهد»'s open question: the source is option (b), the media buyer's door), Workspace reads the agents' tasks, the order system reads campaigns. | the `/api/v1/*` doors and the contracts' pattern |
+
+**Order:** H0 (the table, this change) → H1 → H2 → H3 → H4, each after the owner's word on the switch. H2 needs H1 (there is no «بلّشت» to wait for before it exists). H3/H4 need their counterpart repos to add the other half (listed in the table).
+
+**Definition of Done (for each step):** a draft PR of its own; the switch OFF by default; an additive migration; Arabic UI text without jargon for the owner; privacy check on every text that crosses a contract; tests, including «no customer data and no token in any payload»; G3 green; STATE/PROGRESS/DECISIONS updated; nothing that creates or edits a live task by itself (G10).
+
