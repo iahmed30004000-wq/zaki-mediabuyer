@@ -32,10 +32,12 @@ export async function messagesNight(now = new Date(), read: OrdersReader = readO
   const lines: NightLine[] = [];
   for (const c of campaigns) {
     const codes = [...new Set(sets.filter((s) => s.campaignId === c.id && s.pageCode).map((s) => s.pageCode as string))].sort();
-    const orders = codes.length ? await read(codes, day) : null;
+    let orders: number | null = null;
+    // one failed read leaves this campaign's orders «—»; it never drops the other lines
+    if (codes.length) orders = await read(codes, day).catch(() => null);
     if (orders !== null) answered = true;
     const spend = spendOf.get(c.metaId);
-    lines.push({ page: codes.length ? codes.map((k) => pageName.get(k) ?? k).join(" + ") : "الصفحة مش معروفة", spendUsd: spend === undefined ? null : spend === null ? null : Math.round(spend * 100) / 100, orders });
+    lines.push({ page: codes.length ? codes.map((k) => pageName.get(k) ?? k).join(" + ") : "الصفحة مش معروفة", spendUsd: spend == null ? null : Math.round(spend * 100) / 100, orders });
   }
   const dateAr = new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", weekday: "long", day: "numeric", month: "long" }).format(now);
   const { text, empty } = nightReportText(lines, dateAr);

@@ -36,9 +36,9 @@ import { JOB_RETRIES } from "@/core/job-slot";
 import { costPerOrder, nightLineText, nightReportText } from "@/core/messages-night";
 import { messagesNight } from "@/jobs/messages-night";
 
-// 22:30 UTC on the 21st is already the 22nd in Amman: only the Amman day finds the rows below
-const NIGHT = new Date(Date.UTC(2026, 10, 21, 20, 55));
-const DAY = new Date("2026-11-21T00:00:00Z");
+// 21:30 UTC on the 21st is already 00:30 on the 22nd in Amman (UTC+3): only the Amman day finds the rows below
+const NIGHT = new Date(Date.UTC(2026, 10, 21, 21, 30));
+const DAY = new Date("2026-11-22T00:00:00Z");
 
 describe("pure: the line", () => {
   it("cost per order needs both numbers and at least one order — never a division by zero, never a guess", () => {
@@ -69,11 +69,11 @@ describe("the job", () => {
       { id: "c3", metaId: "m3", name: "JO_MSG_c", parsedObjective: "MSG" },
     ];
     h.adSets = [
-      { campaignId: "c1", pageCode: "SP" },
-      { campaignId: "c1", pageCode: "SP" },
+      { campaignId: "c1", pageCode: "PA" },
+      { campaignId: "c1", pageCode: "PA" },
       { campaignId: "c3", pageCode: null },
     ];
-    h.pages = [{ code: "SP", name: "صفحة سما" }];
+    h.pages = [{ code: "PA", name: "صفحة أ" }];
     h.insights = [
       { objectId: "m1", date: DAY, spend: 42.5, currency: "USD", source: "api" },
       { objectId: "m3", date: DAY, spend: 10, currency: "XXX", source: "api" },
@@ -84,35 +84,40 @@ describe("the job", () => {
   it("with no door of the replies system the orders are «—» and the run says so; the spend and the page are there", async () => {
     const r = await messagesNight(NIGHT);
     expect(r).toEqual({ saved: true, campaigns: 2, ordersDoor: false, empty: false });
-    const text = h.reports.get("messages_night:2026-11-21")!.text as string;
-    expect(text).toContain("صفحة سما · صرف 42.50$ · طلبات — · تكلفة الطلب —");
+    const text = h.reports.get("messages_night:2026-11-22")!.text as string;
+    expect(text).toContain("صفحة أ · صرف 42.50$ · طلبات — · تكلفة الطلب —");
     expect(text).toContain("الصفحة مش معروفة");
     expect(text).not.toContain("SALES");
   });
   it("the day is the Amman day, and a currency with no rate leaves the spend «—», never zero", async () => {
     h.noRate.add("XXX");
     await messagesNight(NIGHT);
-    expect(h.reports.has("messages_night:2026-11-21")).toBe(true);
-    expect(h.reports.get("messages_night:2026-11-21")!.text).toContain("الصفحة مش معروفة · صرف — ·");
+    expect(h.reports.has("messages_night:2026-11-22")).toBe(true);
+    expect(h.reports.get("messages_night:2026-11-22")!.text).toContain("الصفحة مش معروفة · صرف — ·");
   });
   it("orders from a door fill the line, once per campaign with the pages it runs on", async () => {
     const asked: [string[], string][] = [];
     const r = await messagesNight(NIGHT, async (pages, day) => (asked.push([[...pages], day]), 5));
     expect(r.ordersDoor).toBe(true);
-    expect(asked).toEqual([[["SP"], "2026-11-21"]]);
-    expect(h.reports.get("messages_night:2026-11-21")!.text).toContain("صفحة سما · صرف 42.50$ · طلبات 5 · تكلفة الطلب 8.50$");
+    expect(asked).toEqual([[["PA"], "2026-11-22"]]);
+    expect(h.reports.get("messages_night:2026-11-22")!.text).toContain("صفحة أ · صرف 42.50$ · طلبات 5 · تكلفة الطلب 8.50$");
+  });
+  it("a read that fails leaves that campaign's orders «—» and the report is still written", async () => {
+    const r = await messagesNight(NIGHT, async () => { throw new Error("door down"); });
+    expect(r).toMatchObject({ saved: true, ordersDoor: false });
+    expect(h.reports.get("messages_night:2026-11-22")!.text).toContain("صفحة أ · صرف 42.50$ · طلبات — ·");
   });
   it("a campaign with no spend row has «—» for spend; running again the same night keeps one report", async () => {
     h.insights = [];
     await messagesNight(NIGHT);
     await messagesNight(NIGHT);
     expect(h.reports.size).toBe(1);
-    expect(h.reports.get("messages_night:2026-11-21")!.text).toContain("صفحة سما · صرف — ·");
+    expect(h.reports.get("messages_night:2026-11-22")!.text).toContain("صفحة أ · صرف — ·");
   });
   it("no message campaign: the report is kept empty (never listed)", async () => {
     h.campaigns = [];
     expect(await messagesNight(NIGHT)).toMatchObject({ campaigns: 0, empty: true });
-    expect(h.reports.get("messages_night:2026-11-21")!.empty).toBe(true);
+    expect(h.reports.get("messages_night:2026-11-22")!.empty).toBe(true);
   });
 });
 
