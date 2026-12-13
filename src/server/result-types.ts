@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { refuseIfPrivate } from "@/core/refuse-private";
-import { SOURCE_KINDS, fenceName, newTypeKey, sourceRefusal, startStatus, type Origin, type SourceKind } from "@/core/result-types";
+import { NAME_MAX, SOURCE_KINDS, fenceName, newTypeKey, sourceRefusal, startStatus, type Origin, type SourceKind } from "@/core/result-types";
 import { db } from "./db";
 import { getSetting } from "./settings";
 
@@ -19,6 +19,8 @@ const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestErr
 
 /** The type of that name: the one that exists, or a new row (fenced). Appearing by itself never reuses a hidden or merged name. */
 export async function ensureType(raw: string, origin: Origin, opts: { needs?: string; numbersOnly?: boolean } = {}): Promise<Ensured> {
+  // the text an agent sends is cut down before any filter runs on it (the filters cost more on a long string)
+  if (raw.length > NAME_MAX * 4) return { ok: false, sentence: `اسم نوع النتيجة أطول من ${NAME_MAX} حرف` };
   // a name an agent can write goes through the same filter as any text it sends (a phone number, an e-mail, a key): a name is not a place to carry one
   const private_ = refuseIfPrivate(raw);
   if (private_) return { ok: false, sentence: private_ };
@@ -45,6 +47,8 @@ export async function ensureSource(raw: string, origin: Origin, opts: { kind?: S
   const topicKey = opts.topicKey ?? null;
   const refused = sourceRefusal(kind, topicKey, await getSetting("results.customerTopics"));
   if (refused) return { ok: false, sentence: refused };
+  // the text an agent sends is cut down before any filter runs on it (the filters cost more on a long string)
+  if (raw.length > NAME_MAX * 4) return { ok: false, sentence: `اسم المصدر أطول من ${NAME_MAX} حرف` };
   const private_ = refuseIfPrivate(raw);
   if (private_) return { ok: false, sentence: private_ };
   for (let attempt = 0; attempt < 2; attempt++) {

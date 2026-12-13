@@ -172,6 +172,10 @@ describe("ensureType / ensureSource: the one road a name becomes a row", () => {
     expect(h.db.resultType.rows).toHaveLength(0);
     expect(h.db.resultSource.rows).toHaveLength(0);
   });
+  it("a string far past the length is refused before any filter runs on it", async () => {
+    expect(await ensureType("a".repeat(5000), "agent")).toMatchObject({ ok: false });
+    expect(await ensureSource("ب".repeat(5000), "agent")).toMatchObject({ ok: false });
+  });
   it("past the cap: a sentence, no row", async () => {
     for (let i = 0; i < MAX_TYPES; i++) await h.db.resultType.create({ data: { key: `k${i}`, nameAr: `نوع ${i}`, nameNorm: normalizeName(`نوع ${i}`), sortOrder: i } });
     const r = await ensureType("نوع زيادة", "agent");
