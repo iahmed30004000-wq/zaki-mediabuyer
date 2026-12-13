@@ -40,6 +40,8 @@ export const KIND_TABLE: readonly NotifyKindInfo[] = [
   { kind: "agent.silent", label: "وكيل ساكت", example: "Claude الرئيسي ساكت من 3 ساعات", pref: "silent", asleep: "hold" },
   /** v7 · 3-A: the connection to the Claude routine was refused — one alarm, and sending stops until it is repaired */
   { kind: "routine.cut", label: "اتصال منفّذ Claude مقطوع", example: "الاتصال مع منفّذ Claude مقطوع", pref: "ring", asleep: "hold" },
+  /** v7 · 3-B: the day's cap of requests to Claude for stuck steps is full — one alarm, nothing more opens until tomorrow */
+  { kind: "stuck.cap", label: "سقف طلبات Claude للخطوات الواقفة", example: "وصل سقف طلبات Claude لهاليوم", pref: "silent", asleep: "hold" },
 ];
 
 /** Kinds that are the same line on the settings page and the same choice: «run.lost» is «run.failed», the two alike are one row. */
