@@ -94,7 +94,9 @@ export async function endApprovalWithRun(id: string, how: "time" | "superseded",
         );
       } catch (e) {
         // the run refused: the request goes back to what it was (only if it is still the ended one this call wrote), so the next sweep ends both together — never a request ended with its run left waiting for ever
-        if (wonIt) await db.approval.updateMany({ where: { id, status }, data: { status: a.status, decidedAt: a.decidedAt, decisionNote: a.decisionNote } });
+        // (only while the run is still not over: another pass may have ended it in between, and then the request stays ended with it)
+        const again = wonIt ? await db.workflowRun.findUnique({ where: { id: tied.run.id } }) : null;
+        if (wonIt && again && !isTerminalRun(again.status)) await db.approval.updateMany({ where: { id, status }, data: { status: a.status, decidedAt: a.decidedAt, decisionNote: a.decisionNote } });
         throw e;
       }
       if (result === "already") result = "ended";

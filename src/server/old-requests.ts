@@ -26,13 +26,14 @@ export async function listOldRequests(now = new Date()): Promise<OldList> {
   const empty: OldList = { count: 0, drawnAt: now, items: [] };
   const rows = await db.approval.findMany({
     where: { status: { in: OPEN }, expiresAt: null, workflowKey: { not: null }, runRef: { not: null } },
-    select: { id: true, workflowKey: true, runRef: true, createdAt: true },
+    select: { id: true, workflowKey: true, runRef: true, createdAt: true, status: true, postponedUntil: true },
     orderBy: { createdAt: "asc" },
     take: 500,
   });
   if (!rows.length) return empty;
   const kept = new Set((await getSetting("approvals.old_kept")) as string[]);
-  const live = rows.filter((r) => !kept.has(r.id));
+  // (one the owner put off that is still asleep is not listed: the close skips it, so the list and the close agree)
+  const live = rows.filter((r) => !kept.has(r.id) && !(r.status === "postponed" && r.postponedUntil && r.postponedUntil.getTime() > now.getTime()));
   if (!live.length) return empty;
   const wfs = await db.workflow.findMany({ where: { key: { in: [...new Set(live.map((r) => r.workflowKey!))] } }, select: { id: true, key: true, schedule: true, approvalEnds: true } });
   const byKey = new Map(wfs.map((w) => [w.key, w]));

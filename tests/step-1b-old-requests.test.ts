@@ -99,6 +99,15 @@ describe("the list", () => {
   });
 });
 
+describe("the list agrees with the close", () => {
+  it("a request the owner put off that is still asleep is neither listed nor closed; once it wakes it is both", async () => {
+    const wf = await addJob();
+    await oldRequest(wf, "asleep", { status: "postponed", postponedUntil: new Date(AFTER.getTime() + 3_600_000) });
+    expect((await listOldRequests(AFTER)).count).toBe(0);
+    expect((await listOldRequests(new Date(AFTER.getTime() + 2 * 3_600_000))).count).toBe(1);
+  });
+});
+
 describe("«سكّرها كلها»", () => {
   it("closes the listed ones as ended (with their runs skipped), one log row each, and approves nothing", async () => {
     const wf = await addJob();

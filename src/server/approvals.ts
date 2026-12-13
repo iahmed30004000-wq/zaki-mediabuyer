@@ -312,7 +312,7 @@ export async function decideApproval(id: string, d: DecisionInputT, caller: { id
     // v7 · 1-B: a press that comes from another tab or a phone notice just as the request ends is answered the way a decided one is — with what happened to it
     let current = await db.approval.findUnique({ where: { id }, select: { status: true, expiresAt: true } });
     if (current && ["pending", "postponed"].includes(current.status) && current.expiresAt && current.expiresAt <= now) {
-      await endApprovalWithRun(id, "time", now, undefined, { sweep: true });
+      await endApprovalWithRun(id, "time", now, undefined, { sweep: true }).catch((e) => console.error("approval end on press failed:", e instanceof Error ? e.message : e));
       current = await db.approval.findUnique({ where: { id }, select: { status: true, expiresAt: true } });
     }
     throw new HttpError(409, isEndedStatus(current?.status) ? `الطلب مش مفتوح — ${ENDED_WORD[current.status]}` : "الطلب مش مفتوح لهالقرار (انجاوب أو انتهى)");
