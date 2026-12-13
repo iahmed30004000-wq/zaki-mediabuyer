@@ -6,6 +6,7 @@
 import { DEFAULT_START_WATCH, type StartWatchSettings } from "@/core/start-watch";
 import { DEFAULT_PULL, type PullSettings } from "@/core/video-pull";
 import { DEFAULT_HUB_AGENTS, type HubAgentsSettings } from "@/core/hub-agents";
+import { DEFAULT_HUB_READ, type HubReadSettings } from "@/core/hub-read";
 import { DEFAULT_HOME_CARDS, DEFAULT_PRODUCTION, type HomeCards, type ProductionSettings } from "@/core/site-cards";
 import { DEFAULT_GUARDS, EMPTY_GUARD_STATE, type GuardSettings, type GuardState } from "@/core/guards";
 import type { Prisma } from "@prisma/client";
@@ -90,6 +91,8 @@ export const DEFAULT_SETTINGS = {
   "video.pull": DEFAULT_PULL as PullSettings,
   /** v7 · H1 (D261): the media buyer as the hub — an agent reads and moves only its own tasks and decisions, and says «بلّشت»/«خلصت» with a proof. Off until the owner switches it on. */
   "hub.agents": DEFAULT_HUB_AGENTS as HubAgentsSettings,
+  /** v7 · H4 (D265): the doors for OTHER systems to read the bank of videos (and later the test results) with their own tokens. Off until the owner switches it on. */
+  "hub.read": DEFAULT_HUB_READ as HubReadSettings,
   /** v7 · H2 (D262): the start watchdog — minutes after a task's time without «بلّشت» (empty = off) and the order of the doers it is offered to */
   "hub.start_watch": DEFAULT_START_WATCH as StartWatchSettings,
   /** v7 · step 6 part 2 (D252): the cards of the media buyer's home screen, built by code and kept as a snapshot (src/core/site-cards.ts) */

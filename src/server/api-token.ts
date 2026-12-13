@@ -5,14 +5,15 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { Scope } from "@/core/studio-contract";
+import type { HubScope } from "@/core/hub-read";
 import { isMcpToken } from "@/core/token-scopes";
 import { db } from "./db";
 
 /**
  * mbs_ = the content studio · mbm_ = Claude, through the MCP server · mbh_ = Claude Desktop (or any agent) that only reads
- * and answers the handoff queue · mbc_ = Zaki Command, which only reads the snapshot. Either way: 256 random bits, shown once, only the sha256 is kept.
+ * and answers the handoff queue · mbc_ = Zaki Command, which only reads the snapshot · mbr_ = another system reading the hub doors (`hub:read:*`, src/core/hub-read.ts). Either way: 256 random bits, shown once, only the sha256 is kept.
  */
-export function newToken(prefix: "mbs_" | "mbm_" | "mbh_" | "mbc_" = "mbs_"): string {
+export function newToken(prefix: "mbs_" | "mbm_" | "mbh_" | "mbc_" | "mbr_" = "mbs_"): string {
   return prefix + randomBytes(32).toString("base64url");
 }
 
@@ -33,7 +34,7 @@ export function contractResponse(e: unknown) {
 }
 
 /** The caller's token must exist, be live and carry `scope`. */
-export async function requireToken(req: Request, scope: Scope | "mcp" | "handoff" | "videos" | "command.read") {
+export async function requireToken(req: Request, scope: Scope | "mcp" | "handoff" | "videos" | "command.read" | HubScope) {
   const m = /^Bearer\s+(\S+)$/.exec(req.headers.get("authorization") ?? "");
   if (!m) throw new ContractError(401, "unauthorized", "ما في توكن");
   const token = await db.apiToken.findUnique({ where: { tokenHash: hashToken(m[1]!) } });
