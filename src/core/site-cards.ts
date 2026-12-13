@@ -74,6 +74,8 @@ export interface MorningFigures {
   spend: number | null;
   /** is there any spend row for the day at all */
   hasSpendRows: boolean;
+  /** is there any order row (product truth) for the day: without one the orders are unknown, not zero */
+  hasOrderRows: boolean;
   orders: number;
   confirmed: number;
   /** orders of the day that have matured */
@@ -94,7 +96,7 @@ export function morningCard(f: MorningFigures): CardInputT {
     state: "fyi",
     facts: [
       { label: "الصرف", value: dash(spend), source: "ميتا" },
-      { label: "مؤكد من الطلبات", value: `${f.confirmed} من ${f.orders}`, source: "نظام الطلبات" },
+      { label: "مؤكد من الطلبات", value: f.hasOrderRows ? `${f.confirmed} من ${f.orders}` : undefined, source: "نظام الطلبات" },
       { label: "تكلفة المؤكد", value: dash(cost), source: "ميتا + نظام الطلبات" },
     ],
     ...(f.estimate ? { warn: "تقدير: نظام الطلبات ما ردّ من فترة" } : {}),

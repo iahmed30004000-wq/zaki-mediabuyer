@@ -52,7 +52,7 @@ export async function postMorningCard(now = new Date()): Promise<CardJobResult> 
   const yesterday = new Date(new Date(`${day}T00:00:00Z`).getTime() - 86_400_000);
   const f = await loadAccountFigures(yesterday);
   const word = omsWord(await loadSourceFacts({ now }));
-  const card = morningCard({ spend: f.accountSpend, hasSpendRows: f.insights.length > 0, orders: f.total.orders, confirmed: f.total.confirmed, mature: f.total.mature, estimate: word !== "حقيقي" });
+  const card = morningCard({ spend: f.accountSpend, hasSpendRows: f.insights.length > 0, hasOrderRows: f.products.length > 0, orders: f.total.orders, confirmed: f.total.confirmed, mature: f.total.mature, estimate: word === "تقدير" });
   const ref = `site.morning:${day}`;
   await logRun({ job: wf.key, ref, status: "ok", summary: `أرقام أمس: ${f.total.confirmed} مؤكد من ${f.total.orders}`, cards: [card] }, { type: "system", id: "site-cards" }, "worker", now, { site: true, builtBy: MORNING_BUILT_BY });
   return { posted: true, run: ref, products: f.products.length };

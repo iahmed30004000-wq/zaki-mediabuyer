@@ -42,8 +42,9 @@ import { GET, PUT } from "@/app/api/cards/morning/route";
 
 type Rows = Record<string, any>[];
 const rows = (name: "workflow" | "workflowRun"): Rows => (h.db[name] as unknown as { rows: Rows }).rows;
-const NOW = new Date(Date.UTC(2026, 10, 22, 7, 0));
-const figures = { spend: 40, hasSpendRows: true, orders: 10, confirmed: 5, mature: 10, estimate: false };
+// 22:30 UTC on the 21st is 01:30 on the 22nd in Amman: the UTC date and the Amman date differ, so only the Amman day passes
+const NOW = new Date(Date.UTC(2026, 10, 21, 22, 30));
+const figures = { spend: 40, hasSpendRows: true, hasOrderRows: true, orders: 10, confirmed: 5, mature: 10, estimate: false };
 
 describe("pure: the morning card", () => {
   it("three facts, each with its source, and it passes the check on the way in", () => {
@@ -61,6 +62,10 @@ describe("pure: the morning card", () => {
     expect(c.facts![2]!.value).toBeUndefined();
     const none = morningCard({ ...figures, hasSpendRows: false });
     expect(none.facts![0]!.value).toBeUndefined();
+  });
+  it("a day with no order rows has no orders figure — never «0 من 0»", () => {
+    const c = morningCard({ ...figures, hasOrderRows: false, orders: 0, confirmed: 0, mature: 0 });
+    expect(c.facts![1]!.value).toBeUndefined();
   });
   it("a day whose orders have not all matured has no cost per confirmed yet", () => {
     const c = morningCard({ ...figures, mature: 4 });
