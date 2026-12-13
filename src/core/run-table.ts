@@ -10,15 +10,16 @@ import { dayLine, workdayBounds, workdayOf, type LineJob, type LineRun } from ".
 import { stateOfRun, whoIs, runHref, type Names, type ViewJob, type ViewRun } from "./tasks-view";
 import { wordOf } from "./state-word";
 import { jobStanding } from "./alert-digest";
+import { OWNER_WAIT_WORD } from "./owner-wait";
 import { LATE_WORD, isLateRun } from "./slot-repair";
 
-export const TABLE_STATES = ["done", "broke", "missed", "run", "wait", "next", "skipped", "unjudged", "off"] as const;
+export const TABLE_STATES = ["done", "broke", "missed", "run", "decision", "wait", "next", "skipped", "unjudged", "off"] as const;
 export type TableState = (typeof TABLE_STATES)[number];
 
-export const TABLE_WORD: Record<TableState, string> = { done: "تمت", broke: "تعطّلت", missed: "فاتت", run: "شغّالة", wait: "واقفة بانتظارك", next: "جايّة", skipped: "انتخطت", unjudged: "بلا حكم", off: "مطفية" };
-export const TABLE_TONE: Record<TableState, "ok" | "danger" | "warn" | "info" | "neutral"> = { done: "ok", broke: "danger", missed: "warn", run: "info", wait: "warn", next: "neutral", skipped: "neutral", unjudged: "neutral", off: "neutral" };
+export const TABLE_WORD: Record<TableState, string> = { done: "تمت", broke: "تعطّلت", missed: "فاتت", run: "شغّالة", decision: OWNER_WAIT_WORD, wait: "واقفة — بدها حدا", next: "جايّة", skipped: "انتخطت", unjudged: "بلا حكم", off: "مطفية" };
+export const TABLE_TONE: Record<TableState, "ok" | "danger" | "warn" | "info" | "neutral"> = { done: "ok", broke: "danger", missed: "warn", run: "info", decision: "warn", wait: "warn", next: "neutral", skipped: "neutral", unjudged: "neutral", off: "neutral" };
 /** what «بس المتعطّل» keeps */
-export const PROBLEMS: ReadonlySet<TableState> = new Set<TableState>(["broke", "missed", "wait"]);
+export const PROBLEMS: ReadonlySet<TableState> = new Set<TableState>(["broke", "missed", "decision", "wait"]);
 
 export interface TableRow {
   id: string;
@@ -131,16 +132,16 @@ export interface TableInput {
 const minutesBetween = (a: string, b: number) => Math.max(0, Math.floor((b - Date.parse(a)) / 60_000));
 
 function rowOfRun(job: TableJob, run: ViewRun, planned: string | null, input: TableInput): TableRow {
-  const word = stateOfRun(run);
+  const word = stateOfRun(run, job.graph);
   const state: TableState =
-    word === "done" ? "done" : word === "fail" || word === "lost" ? "broke" : word === "missed" ? "missed" : word === "run" ? "run" : word === "approval" || word === "stuck" || word === "queued" ? "wait" : word === "skipped" ? "skipped" : "next";
+    word === "done" ? "done" : word === "fail" || word === "lost" ? "broke" : word === "missed" ? "missed" : word === "run" ? "run" : word === "approval" ? "decision" : word === "stuck" || word === "queued" ? "wait" : word === "skipped" ? "skipped" : "next";
   const who = whoIs(run.assignee ?? run.doneBy ?? job.assigneeKey, input.names);
   const never = state === "missed" || word === "queued";
   const started = never ? null : run.startedAt;
-  const ended = never || state === "run" || state === "wait" ? null : run.finishedAt;
+  const ended = never || state === "run" || state === "wait" || state === "decision" ? null : run.finishedAt;
   // a missed run says its own reason when it has one («ميوز ما استلم», why the routine was not reached)
   const own = state === "missed" ? arabicOnly(run.summary) : null;
-  const line = state === "missed" ? (own && !own.startsWith("فاتت") ? own : missedLine(job.graceMin)) : (state === "broke" || state === "wait") && word !== "queued" ? (!input.mayRead || input.mayRead(job.domain) ? brokeLine(job, run) : null) : null;
+  const line = state === "missed" ? (own && !own.startsWith("فاتت") ? own : missedLine(job.graceMin)) : (state === "broke" || state === "wait" || state === "decision") && word !== "queued" ? (!input.mayRead || input.mayRead(job.domain) ? brokeLine(job, run) : null) : null;
   return {
     id: run.id,
     jobKey: job.key,

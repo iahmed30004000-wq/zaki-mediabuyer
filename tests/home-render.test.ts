@@ -23,7 +23,7 @@ vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefi
 vi.mock("@/server/auth", () => ({ currentCaller: async () => state.me }));
 vi.mock("@/server/directory", () => ({ taskKeysFor: async () => null }));
 vi.mock("@/server/account-activity", () => ({ quietShutAccounts: async () => state.quiet }));
-vi.mock("@/server/inbox", () => ({ loadInbox: async () => state.inbox }));
+vi.mock("@/server/inbox", () => ({ loadInbox: async () => state.inbox, rowDecisions: async () => new Map() }));
 vi.mock("@/lib/today-view", () => ({ loadToday: async () => ({ alerts: state.alerts }) }));
 vi.mock("@/lib/tasks-view", () => ({ loadHomeTasks: async () => state.tasks, loadResults: async () => state.results }));
 vi.mock("@/lib/compare-view", () => ({ loadCompare: async () => state.compare }));

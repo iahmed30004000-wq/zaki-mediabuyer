@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StateWord } from "@/components/ui/state-word";
 import type { HomePlan } from "@/core/home";
 import { unlinkedLine } from "@/core/market-link";
+import { attachDecisions } from "@/core/row-decision";
 import { canOpenPath } from "@/core/roles";
 import { runWordState } from "@/core/state-word";
 import { loadHomeCompare, readStoredUpcoming } from "@/server/dash-snapshot";
@@ -18,6 +19,7 @@ import { loadHomeTasks, loadResults } from "@/lib/tasks-view";
 import { currentCaller } from "@/server/auth";
 import { taskKeysFor } from "@/server/directory";
 import { dashMemo } from "@/server/dash-memo";
+import { rowDecisions } from "@/server/inbox";
 import { loadNeeds } from "@/server/needs";
 import { CountryStrip, waitingWords } from "@/components/tasks/country-strip";
 import { selectedCountry, selectedMarket } from "@/server/country";
@@ -44,8 +46,10 @@ export async function TopStatus({ plan }: { plan: HomePlan }) {
   const me = await currentCaller();
   // T11 · D180: the header's country filters what waits (a decision or a stopped run takes its country from its task); what waits on a task without a country is counted in the strip
   const country = await selectedCountry();
-  const [{ decisions, stuck, urgent, warns, told, quiet, canControl }, waiting] = await Promise.all([loadNeeds(me, plan, { country }), loadNeeds(me, plan, { unplaced: true })]);
+  const [{ decisions, stuck: stuckAll, urgent, warns, told, quiet, canControl }, waiting] = await Promise.all([loadNeeds(me, plan, { country }), loadNeeds(me, plan, { unplaced: true })]);
   const unplaced = waiting.decisions.length + waiting.stuck.length;
+  // v7 · 1-B: a run that waits on the owner carries its decision on the row (read from the one read of the open requests)
+  const stuck = me ? attachDecisions(stuckAll, await rowDecisions(me).catch(() => new Map())) : stuckAll;
   const alerts = [...urgent, ...warns];
   const attention = stuck.length + alerts.length;
   const red = urgent.length > 0;

@@ -15,6 +15,7 @@ import type { NodeStates, WfGraph } from "./workflow";
 import { jobStanding } from "./alert-digest";
 import { LATE_WORD, isLateRun } from "./slot-repair";
 import { waitingOn as ownerWaitOn } from "./owner-wait";
+import type { RowDecision } from "./row-decision";
 
 // ───────────────────────────── the rows the loaders hand in ─────────────────────────────
 
@@ -196,6 +197,8 @@ export interface NowCard {
   more: number;
   /** a request for Claude is open on the step where the run stopped (the card says «Claude استلم» only then) */
   claudeHandoff?: boolean;
+  /** v7 · 1-B: the decision this card waits on, with its buttons (the loader attaches it; the pure builder never does) */
+  decision?: RowDecision;
 }
 
 export interface NowLine {

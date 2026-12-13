@@ -75,6 +75,8 @@ export const msOf = (m: Pick<DayMoment, "at">): number => Date.parse(m.at);
 // ───────────── the column a task stands in ─────────────
 
 export const COLS = [
+  // v7 · 1-B: what waits for the owner's decision is its own column, in his word — never with the stuck ones
+  { id: "decision", title: "بانتظار قرارك", hint: "" },
   { id: "stuck", title: "واقفة", hint: "بدها حدا" },
   { id: "run", title: "شغّالة هلق", hint: "" },
   { id: "missed", title: "فاتت", hint: "" },
@@ -90,13 +92,15 @@ export const colIndex = (id: ColId): number => COLS.findIndex((c) => c.id === id
  * The column of a task, by what the REAL state says (nothing is guessed): a switched-off task is `paused`; a run that goes is `run`; a run that waits or stopped (a decision, a step that failed, a lost one) is `stuck`; a task whose moment
  * today passed with nothing coming of it (and no later one that finished) is `missed`; one with a moment still ahead is `next`; one that finished a moment today is `done`; the rest has no moment today (`later`).
  */
-export function colOf(t: Pick<Task, "on" | "live">, mine: readonly DayMoment[]): ColId {
+export function colOf(t: Pick<Task, "on" | "live">, mine: readonly DayMoment[], state?: WordState | null): ColId {
   if (!t.on) return "paused";
   const lv = t.live ?? { s: "none" as const };
+  if (state === "approval") return "decision";
   if (lv.s === "run") return "run";
   if (mine.some((m) => m.state === "run")) return "run";
   if (lv.s === "wait" || (lv.s === "stop" && lv.note !== "فاتت")) return "stuck";
-  if (mine.some((m) => m.state === "approval" || m.state === "stuck" || m.state === "queued" || m.state === "fail" || m.state === "lost")) return "stuck";
+  if (mine.some((m) => m.state === "approval")) return "decision";
+  if (mine.some((m) => m.state === "stuck" || m.state === "queued" || m.state === "fail" || m.state === "lost")) return "stuck";
   const lastDone = Math.max(-Infinity, ...mine.filter((m) => m.state === "done").map(msOf));
   if (lv.s === "stop" || mine.some((m) => m.state === "missed" && msOf(m) > lastDone)) return "missed";
   if (mine.some((m) => m.state === "next")) return "next";

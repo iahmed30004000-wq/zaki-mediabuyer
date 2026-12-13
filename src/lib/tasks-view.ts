@@ -557,7 +557,7 @@ export async function loadRunPage(key: string, runId: string, role: RoleKey | nu
   const v = asRun(run, key, req.get(`${key}:${run.ref}`) ?? null);
   const states = v.nodeStates;
   const forRun = { ...jobView, graph };
-  const state = stateOfRun(v);
+  const state = stateOfRun(v, graph);
   const approvalOf = new Map(approvals.filter((a) => a.nodeId).map((a) => [a.nodeId as string, a.id]));
   const order = stepOrder(graph).filter((n) => n.type !== "trigger" && !n.disabled);
   const known = new Set(order.map((n) => n.id));
@@ -626,7 +626,7 @@ export async function loadJobRuns(job: ViewJob, jobId: string, now = new Date(),
   const req = await openRequests();
   const runs = rows.map((r) => asRun(r, job.key, req.get(`${job.key}:${r.ref}`) ?? null));
   const lines: JobRunLine[] = runs.map((r) => {
-    const state = stateOfRun(r);
+    const state = stateOfRun(r, job.graph);
     return { id: r.id, state, steps: stripOf(job, r), word: STATE_WORDS[state].word, startedAt: r.startedAt, duration: durationWords(r.startedAt, r.finishedAt), line: state === "done" ? (r.summary?.split(/\r?\n/)[0]?.slice(0, 90) ?? null) : sentenceOf(job, r, names, now), href: runHref(job.key, r.id), summary: r.summary };
   });
   const live = runs.find((r) => isLiveRun(r.status)) ?? null;
@@ -655,7 +655,7 @@ export async function loadJobPage(key: string, now = new Date()): Promise<JobPag
   const row = await db.workflow.findUnique({ where: { key }, select: { id: true } });
   if (!row) return null;
   const { runs, live, names } = await loadJobRuns(view, row.id, now);
-  const liveRun = live ? { id: live.id, state: stateOfRun(live), sentence: sentenceOf(view, live, names, now), steps: stripOf(view, live), actions: actionsFor(stateOfRun(live), { recipe: !!job.recipe }) } : null;
+  const liveRun = live ? { id: live.id, state: stateOfRun(live, view.graph), sentence: sentenceOf(view, live, names, now), steps: stripOf(view, live), actions: actionsFor(stateOfRun(live, view.graph), { recipe: !!job.recipe }) } : null;
   return { job, view, runs, live: liveRun, last: liveRun ? null : (runs[0] ?? null), names };
 }
 

@@ -2,6 +2,7 @@
  * LANE P3-tasks — the state pill of a card (mockup app.js:154 `liveH`, and the words `tasksLive` writes into it: «انقطعت · Claude استلم» · «خلصت …»), from the REAL state: the switch, the run's state and — only when a request for Claude is really open —
  * the «Claude استلم» word. Pure.
  */
+import { OWNER_WAIT_WORD } from "@/core/owner-wait";
 import type { ActorMap, Task } from "../types";
 import type { CardExtra } from "./types";
 
@@ -23,7 +24,7 @@ export function pillOf(t: Pick<Task, "on" | "live">, x: Pick<CardExtra, "claudeH
     case "wait": {
       if (took) return { cls: "pill s-bad", text: CLAUDE_TOOK };
       const k = x.waitOn;
-      return { cls: "pill s-wait", text: `ناطرة ${k === "owner" ? "قرارك" : k && A[k] ? A[k]!.n : "رد"}` };
+      return { cls: "pill s-wait", text: k === "owner" ? OWNER_WAIT_WORD : `ناطرة ${k && A[k] ? A[k]!.n : "رد"}` };
     }
     case "ok":
       return { cls: "pill s-ok", text: `${o.lap ? "خلصت" : "اشتغلت"} ${lv.at ?? ""}`.trim() };

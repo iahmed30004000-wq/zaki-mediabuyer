@@ -600,7 +600,7 @@ const readSite: AdapterDef = {
       if (!t) return refuse("جدول التشغيل مش متوفر هلق (الموقع بلا تشغيلات حقيقية)");
       const items: Item[] = t.problems.map((p) => ({ task: p.task, state: p.state, ...(p.why ? { why: p.why } : {}) }));
       const w = (k: string, label: string) => (t.counts[k as keyof typeof t.counts] ? `${label} ${t.counts[k as keyof typeof t.counts]}` : null);
-      const line = [w("done", "تمت"), w("broke", "تعطّلت"), w("missed", "فاتت"), w("wait", "واقفة"), w("run", "شغّالة")].filter(Boolean).join(" · ") || "ما في تشغيلات اليوم";
+      const line = [w("done", "تمت"), w("broke", "تعطّلت"), w("missed", "فاتت"), w("decision", "بانتظار قرارك"), w("wait", "واقفة"), w("run", "شغّالة")].filter(Boolean).join(" · ") || "ما في تشغيلات اليوم";
       return { ok: true, note: `جدول ${/مبارح/.test(what) ? "مبارح" : "اليوم"}: ${line}`, bag: { ...c.bag, ...(c.bag.items?.length ? {} : { items }), lists: { ...(c.bag.lists ?? {}), [what]: items } } };
     }
     if (/أرقام|ارقام/.test(what)) {

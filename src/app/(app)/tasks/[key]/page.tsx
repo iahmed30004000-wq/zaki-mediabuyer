@@ -6,6 +6,7 @@ import { LiveRefresh } from "@/components/tasks/live";
 import { JobModeBar } from "@/components/tasks/job-mode-bar";
 import { modeOf } from "@/core/job-mode";
 import { DoerPick } from "@/components/tasks/doer-pick";
+import { InboxCard } from "@/components/inbox/inbox-card";
 import { RequestEndPick } from "@/components/tasks/request-end-pick";
 import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
 import { topicRows } from "@/core/telegram-topics";
@@ -102,6 +103,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
+      {/* v7 · 1-B: the decision is on the page of its task: the card's own buttons, no trip to another page */}
+      {data.extra[job.key]?.decision ? <InboxCard item={data.extra[job.key]!.decision!.item} compact={data.extra[job.key]!.decision!.compact} /> : null}
       <LegoRoot>
         <TaskPage
           data={data}

@@ -3,6 +3,7 @@
  * The lead's `Task.live` keeps the mockup's shape (`{s,i}`); this is the rest, keyed by task id (= the job's key).
  */
 import type { Lamp } from "@/core/run-state";
+import type { RowDecision } from "@/core/row-decision";
 import type { WordState } from "@/core/state-word";
 import type { LegoTasks, Trig } from "../types";
 
@@ -28,6 +29,8 @@ export interface CardExtra {
   claudeHandoff: boolean;
   /** the key of whoever the waiting piece waits on (`owner` for an approval) */
   waitOn: string | null;
+  /** v7 · 1-B: the decision this card waits on, with its buttons (the card carries them: no trip to another page) */
+  decision?: RowDecision;
   /** the run's start / end, ISO */
   at: string | null;
   /** the owner has switched the job on */

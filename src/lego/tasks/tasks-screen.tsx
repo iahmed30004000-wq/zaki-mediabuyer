@@ -37,7 +37,7 @@ function remember(id: string, snap: CardSnap, at: number) {
 
 const snapOf = (t: Task, x: CardExtra): CardSnap => ({ state: x.state ?? "next", steps: t.p.map((p, i) => ({ id: p.id, lamp: x.lamps[i] ?? "off" })), claudeTook: x.claudeHandoff });
 
-function TaskCard({ t, x, data, canControl, owner }: { t: Task; x: CardExtra; data: TasksMapped; canControl: boolean; owner: boolean }) {
+function TaskCard({ t, x, data, canControl, owner, decision }: { t: Task; x: CardExtra; data: TasksMapped; canControl: boolean; owner: boolean; decision?: ReactNode }) {
   const router = useRouter();
   const toast = useLegoToast();
   const [on, setOn] = useState(t.on);
@@ -108,6 +108,12 @@ function TaskCard({ t, x, data, canControl, owner }: { t: Task; x: CardExtra; da
         <button type="button" className={`tg${on ? " on" : ""}`} aria-label="تشغيل وإيقاف" aria-pressed={on} disabled={!owner || busy} onClick={toggle} />
       </div>
       <Mini ps={t.p} T={data.T} cur={cur} o={{ just: on ? fx.just : [], zap: on ? x.zap : null }} />
+      {/* v7 · 1-B: the decision is on the row — the card's own buttons (the same door, `/api/approvals/[id]`), compact when the whole request fits, the full card when it names an amount or comes from a red step */}
+      {on && decision ? (
+        <div className="mt-3" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {decision}
+        </div>
+      ) : null}
       <div className="tc-f">
         <span className={pill.cls}>{pill.text}</span>
         {x.gaps ? <span className="pill s-wait">ناقص {x.gaps}</span> : null}
@@ -136,7 +142,7 @@ function remembered(): ViewId | null {
   }
 }
 
-export function TasksScreen({ data, canControl, owner, canCreate, newTask, initialView = DEFAULT_VIEW, frozenClock = false, banner }: { data: TasksMapped; canControl: boolean; owner: boolean; canCreate: boolean; newTask: NewTaskData; initialView?: ViewId; frozenClock?: boolean; /** D212: the strip «بدها تحديد بلد» (the shared one), drawn under the title and the create button */ banner?: ReactNode }) {
+export function TasksScreen({ data, canControl, owner, canCreate, newTask, initialView = DEFAULT_VIEW, frozenClock = false, banner, decisions }: { data: TasksMapped; canControl: boolean; owner: boolean; canCreate: boolean; newTask: NewTaskData; initialView?: ViewId; frozenClock?: boolean; /** D212: the strip «بدها تحديد بلد» (the shared one), drawn under the title and the create button */ banner?: ReactNode; /** v7 · 1-B: the card of the open decision of each task (by its key), drawn by the page (the lego fence imports no screen kit) */ decisions?: Record<string, ReactNode> }) {
   const [sheet, setSheet] = useState(false);
   const sheetSeen = useOpenedOnce(sheet);
   const [view, setView] = useState<ViewId>(initialView);
@@ -202,7 +208,7 @@ export function TasksScreen({ data, canControl, owner, canCreate, newTask, initi
       ) : (
         <div className="cards">
           {shown.map((t) => (
-            <TaskCard key={t.id} t={t} x={data.extra[t.id]!} data={data} canControl={canControl} owner={owner} />
+            <TaskCard key={t.id} t={t} x={data.extra[t.id]!} data={data} canControl={canControl} owner={owner} decision={decisions?.[t.id]} />
           ))}
           {shown.length ? null : <p className="note">ما في مهمة بهالاسم.</p>}
         </div>

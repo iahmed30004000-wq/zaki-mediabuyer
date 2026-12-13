@@ -120,7 +120,7 @@ describe("«حسب المسؤول»", () => {
     const lanes = buildLanes(data());
     expect(lanes.slice(0, 3).map((l) => [l.key, l.rows.length])).toEqual([["site", 7], ["claude", 2], ["muse", 1]]);
     const claude = lanes.find((l) => l.key === "claude")!;
-    expect(claude).toMatchObject({ run: 0, stuck: 2 });
+    expect(claude).toMatchObject({ run: 0, stuck: 1, decision: 1 });
     expect(lanes.slice(3).every((l) => l.rows.length === 0)).toBe(true);
     expect(lanes.some((l) => l.key === "site" && l.rows.length === 0)).toBe(false);
   });
@@ -137,7 +137,8 @@ describe("«لوحة الحالات»", () => {
   const cols = () => Object.fromEntries(buildBoard(data(), "", NOW).map((c) => [c.id, c.rows.map((r) => r.t.n)]));
   it("puts each task in the column its real state says", () => {
     const c = cols();
-    expect(c.stuck).toEqual(["متابعة المرتجعات", "موافقة ميزانية الأسبوع"]);
+    expect(c.decision).toEqual(["موافقة ميزانية الأسبوع"]); // v7 · 1-B: what waits on the owner has its own column, first
+    expect(c.stuck).toEqual(["متابعة المرتجعات"]);
     expect(c.run).toEqual(["تقرير الإعلانات"]);
     expect(c.missed).toEqual(["فحص المخزون"]);
     expect(c.next).toEqual(["مراجعة طلبات اليوم", "جولة الليل للحملات"]);
@@ -173,7 +174,7 @@ describe("«قائمة»", () => {
   it("sorts by name and by state", () => {
     const n = names("name");
     expect(n).toEqual([...n].sort((a, b) => a.localeCompare(b, "ar")));
-    expect(names("state").slice(0, 2)).toEqual(["متابعة المرتجعات", "موافقة ميزانية الأسبوع"]);
+    expect(names("state").slice(0, 2)).toEqual(["موافقة ميزانية الأسبوع", "متابعة المرتجعات"]); // what waits on the owner first
     expect(parseSort("name")).toBe("name");
     expect(parseSort("x")).toBe("soon");
   });

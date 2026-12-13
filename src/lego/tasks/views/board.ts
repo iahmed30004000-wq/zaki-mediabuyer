@@ -20,7 +20,7 @@ export function buildBoard(data: Pick<TasksMapped, "tasks" | "extra" | "day">, q
     const m = (mine.get(r.t.id) ?? []).find((x) => x.state === "next" && msOf(x) >= nowMs);
     return m ? msOf(m) : Number.MAX_SAFE_INTEGER;
   };
-  for (const r of rowsOf(data, q)) cols.find((c) => c.id === colOf(r.t, mine.get(r.t.id) ?? []))!.rows.push(r);
+  for (const r of rowsOf(data, q)) cols.find((c) => c.id === colOf(r.t, mine.get(r.t.id) ?? [], r.x.state))!.rows.push(r);
   // «جاية اليوم»: the nearest first; the rest by name
   for (const c of cols) c.rows.sort((a, b) => (c.id === "next" ? Math.sign(ahead(a) - ahead(b)) : 0) || a.t.n.localeCompare(b.t.n, "ar"));
   return cols;

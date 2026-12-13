@@ -4,7 +4,9 @@
  * (/api/changes/[id], /api/approvals/[id], /api/handoffs/[id]) — nothing new can spend money.
  */
 import { cache } from "react";
-import { handoffNeedsOwner, fromAdvice, fromApproval, fromOrder, fromChange, fromHandoff, inboxFor, sortInbox, splitItemId, type InboxDomain, type InboxItem } from "@/core/inbox";
+import { GraphSchema } from "@/core/workflow";
+import { fitsRow, type RowDecision } from "@/core/row-decision";
+import { handoffNeedsOwner, itemId, fromAdvice, fromApproval, fromOrder, fromChange, fromHandoff, inboxFor, sortInbox, splitItemId, type InboxDomain, type InboxItem } from "@/core/inbox";
 import { isDemo } from "@/core/readiness";
 import { trialSentence } from "@/core/reached-meta";
 import { can } from "@/core/roles";
@@ -66,6 +68,37 @@ export async function loadInbox(caller: Caller, opts: { limit?: number; domain?:
   const mine = byCountry(inboxFor(items, caller.role), await countryOf(opts), opts);
   const sorted = sortInbox(opts.domain ? mine.filter((i) => i.domain === opts.domain) : mine);
   return opts.limit ? sorted.slice(0, opts.limit) : sorted;
+}
+
+/**
+ * v7 · 1-B — THE DECISION IS ON THE ROW: for each task that has an open request, the decision (the same card's item) and whether its compact form is enough (src/core/row-decision.ts). Read from the SAME one read of the open
+ * requests the list and the red number use (`openSources`), plus one query for the drawings of the tasks that have one — never one read per row.
+ */
+const rowSources = cache(async () => {
+  const { approvals } = await openSources();
+  const tied = approvals.filter((a) => a.workflowKey && a.runRef);
+  if (!tied.length) return { tied, red: new Set<string>() };
+  const wfs = await db.workflow.findMany({ where: { key: { in: [...new Set(tied.map((a) => a.workflowKey!))] } }, select: { key: true, graph: true } });
+  const red = new Set<string>();
+  for (const w of wfs) {
+    const g = GraphSchema.safeParse(w.graph);
+    if (g.success) for (const n of g.data.nodes) if (n.permission === "red") red.add(`${w.key}:${n.id}`);
+  }
+  return { tied, red };
+});
+
+export async function rowDecisions(caller: Caller): Promise<Map<string, RowDecision>> {
+  if (demo()) return new Map();
+  const { tied, red } = await rowSources();
+  const byId = new Map(tied.map((a) => [itemId("approval", a.id), a]));
+  const items = inboxFor(tied.map((a) => fromApproval(approvalIn(a))), caller.role).sort((a, b) => b.at.localeCompare(a.at));
+  const out = new Map<string, RowDecision>();
+  for (const item of items) {
+    const a = byId.get(item.id)!;
+    // the newest request of a task is the one its row shows (one open request per task and step)
+    if (!out.has(a.workflowKey!)) out.set(a.workflowKey!, { item, compact: fitsRow(item, !!a.nodeId && red.has(`${a.workflowKey}:${a.nodeId}`)) });
+  }
+  return out;
 }
 
 type CountryOpts = { country?: string | null; unplaced?: boolean };

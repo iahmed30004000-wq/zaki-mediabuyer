@@ -1,6 +1,8 @@
+import { InboxCard } from "@/components/inbox/inbox-card";
 import { LiveRefresh } from "@/components/tasks/live";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
+import type { ReactNode } from "react";
 import { LegoRoot } from "@/lego";
 import { mapTasks } from "@/lego/adapter";
 import { Frame, TasksScreen, parseView } from "@/lego/tasks";
@@ -52,6 +54,9 @@ export default async function TasksPage({
   ]);
   const data = mapTasks(input);
   const real = !!me && !me.demo;
+  // v7 · 1-B: the decision is on the row — its card (compact when the whole request fits, the full one when it names an amount or comes from a red step)
+  const decisions: Record<string, ReactNode> = {};
+  for (const [id, x] of Object.entries(data.extra)) if (x.decision) decisions[id] = <InboxCard item={x.decision.item} compact={x.decision.compact} />;
   return (
     <>
       <LegoRoot>
@@ -59,6 +64,7 @@ export default async function TasksPage({
         <Frame>
           <TasksScreen
             data={data}
+            decisions={decisions}
             canControl={real && can(me!.role, "work.control")}
             owner={real && can(me!.role, "owner_only")}
             canCreate={!!me && can(me.role, "work.create")}
