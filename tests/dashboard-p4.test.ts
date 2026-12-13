@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/components/home/home-sections", () => ({
   TopStatus: () => h("i", null, "S-status"),
   NumbersSection: ({ plan }: { plan: { numbersHref: string | null } }) => h("i", null, `S-numbers:${plan.numbersHref}`),
+  HomeCardsSection: () => h("i", null, "S-homecards"),
   UpcomingSection: () => h("i", null, "S-upcoming"),
   ResultsSection: () => h("i", null, "S-results"),
   SectionSkeleton: () => h("i", null, "S-skel"),
@@ -26,9 +27,9 @@ const root = path.resolve(__dirname, "..");
 const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
 
 describe("the first screen of the dashboard", () => {
-  it("draws the status bar (with the decisions line), the four numbers, then the next moments — and nothing else", () => {
+  it("draws the status bar (with the decisions line), «اللي صار أمس وبالليل», the four numbers, then the next moments — and nothing else", () => {
     const html = top("OWNER");
-    const at = ["S-status", "S-numbers:", "S-upcoming"].map((s) => html.indexOf(s));
+    const at = ["S-status", "S-homecards", "S-numbers:", "S-upcoming"].map((s) => html.indexOf(s));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html).not.toContain("S-results");

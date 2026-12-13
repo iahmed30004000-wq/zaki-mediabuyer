@@ -2,8 +2,10 @@
  * CARDS BUILT BY THE SITE'S OWN CODE (v7 · step 6, D251) — pure. A card that used to be written by an agent every day is now built from the site's own numbers, with no model: the code counts, the card says. Each card
  * carries where it came from as data (`built_by`: the job and the sources, src/core/result-cards.ts). A number that cannot be read is «—» (null), never zero; a limit the owner has not typed judges nobody.
  *
+ *   morning — «أرقام أمس»: the account's spend, confirmed orders and cost per confirmed order, the same figures as the morning report (one source in code).
  *   production — «بطاقة الإنتاج وعدّ البنك»: ready videos per product, who is under the low-bank limit, and what the pieces are short of (the shortfall comes from «المشهد»'s door 2-ك: «—» until it exists).
  */
+import { costPerConfirmedText, spendText } from "./morning-text";
 import type { CardBuiltBy, CardInputT } from "./result-cards";
 
 /** The video bank's «ready» status is the one count of the production card (the coordinator's proposal for the one source: this site's bank; the owner names it — D251). */
@@ -53,5 +55,64 @@ export function productionCard(rows: readonly BankRow[], low: number | null): Ca
       { label: "ناقص من القطع", source: "المشهد" },
     ],
     ...(first ? { warn: `${nameOf(first)}: ${first.ready}${under!.length > 1 ? " وغيره" : ""}`.slice(0, 60) } : {}),
+  };
+}
+
+/**
+ * What the home screen shows (owner decision 11/12, 13 Dec): the cards of the media buyer's home are built by code and kept as a snapshot, so the screen reads ONE stored value and runs no query of its own. Nothing
+ * here goes to Telegram and nothing goes to the results board. «اللي صار أمس وبالليل» is `morning`; «اللي صار اليوم» (end of day) joins it as a later key.
+ */
+export interface HomeCardSet {
+  /** the Amman day the cards were built for the morning of (null = none yet) */
+  day: string | null;
+  /** the cards as stored (checked again when read: `readCards`) */
+  cards: unknown[];
+}
+export interface HomeCards {
+  morning: HomeCardSet;
+}
+export const DEFAULT_HOME_CARDS: HomeCards = { morning: { day: null, cards: [] } };
+export function homeCardsOf(raw: unknown): HomeCards {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_HOME_CARDS;
+  const m = (raw as Record<string, unknown>).morning;
+  if (!m || typeof m !== "object" || Array.isArray(m)) return DEFAULT_HOME_CARDS;
+  const o = m as Record<string, unknown>;
+  const day = typeof o.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.day) ? o.day : null;
+  return { morning: { day, cards: day && Array.isArray(o.cards) ? o.cards.slice(0, 3) : [] } };
+}
+
+export const MORNING_BUILT_BY: CardBuiltBy = { job: "cards.morning", from: ["oms", "meta"] };
+
+export interface MorningFigures {
+  /** the account's spend in dollars; null = unknown (a currency has no rate) */
+  spend: number | null;
+  /** is there any spend row for the day at all */
+  hasSpendRows: boolean;
+  /** is there any order row (product truth) for the day: without one the orders are unknown, not zero */
+  hasOrderRows: boolean;
+  orders: number;
+  confirmed: number;
+  /** orders of the day that have matured */
+  mature: number;
+  /** true when the order system has not answered for over 3 hours: its figures are an estimate (src/core/freshness.ts) */
+  estimate: boolean;
+}
+
+/** The morning card: yesterday's spend, confirmed orders, and the cost of a confirmed order — the same words as the morning report's first line. An estimate says so in its warning. */
+export function morningCard(f: MorningFigures): CardInputT {
+  const spend = spendText(f.spend, f.hasSpendRows);
+  const cost = costPerConfirmedText({ spend: f.hasSpendRows ? f.spend : null, confirmed: f.confirmed, orders: f.orders, matureOrders: f.mature });
+  const dash = (v: string) => (v === "—" ? undefined : v);
+  return {
+    kind: "summary",
+    key: "morning:account",
+    title: "أرقام أمس",
+    state: "fyi",
+    facts: [
+      { label: "الصرف", value: dash(spend), source: "ميتا" },
+      { label: "مؤكد من الطلبات", value: f.hasOrderRows ? `${f.confirmed} من ${f.orders}` : undefined, source: "نظام الطلبات" },
+      { label: "تكلفة المؤكد", value: dash(cost), source: "ميتا + نظام الطلبات" },
+    ],
+    ...(f.estimate ? { warn: "تقدير: نظام الطلبات ما ردّ من فترة" } : {}),
   };
 }

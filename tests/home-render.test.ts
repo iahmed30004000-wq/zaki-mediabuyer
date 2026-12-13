@@ -5,7 +5,7 @@
  */
 import { createElement as h } from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   me: { id: "u1", role: "OWNER", demo: false } as { id: string; role: string; demo: boolean } | null,
@@ -17,10 +17,12 @@ const state = vi.hoisted(() => ({
   compare: null as unknown,
   live: undefined as unknown,
   office: undefined as unknown,
+  homeCards: null as unknown,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined, replace: () => undefined }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }) }));
 vi.mock("@/server/auth", () => ({ currentCaller: async () => state.me }));
+vi.mock("@/server/settings", async (orig) => ({ ...(await orig<typeof import("@/server/settings")>()), getSetting: async (k: string) => (k === "home.cards" ? state.homeCards : null) }));
 vi.mock("@/server/directory", () => ({ taskKeysFor: async () => null }));
 vi.mock("@/server/account-activity", () => ({ quietShutAccounts: async () => state.quiet }));
 vi.mock("@/server/inbox", () => ({ loadInbox: async () => state.inbox, rowDecisions: async () => new Map() }));
@@ -30,7 +32,7 @@ vi.mock("@/lib/compare-view", () => ({ loadCompare: async () => state.compare })
 vi.mock("@/components/tasks/live", () => ({ useLive: () => ({ data: state.live }) }));
 vi.mock("@/components/tasks/office", () => ({ useOffice: () => ({ data: state.office }) }));
 
-import { NumbersSection, ResultsSection, TopStatus, UpcomingSection } from "@/components/home/home-sections";
+import { HomeCardsSection, NumbersSection, ResultsSection, TopStatus, UpcomingSection } from "@/components/home/home-sections";
 import { RunningNow, WhoWorks } from "@/components/home/live-sections";
 import { homeTiles } from "@/core/compare";
 import { buildOffice } from "@/core/office";
@@ -58,6 +60,7 @@ beforeEach(() => {
   state.results = { demo: false, rows: [], hidden: 0, hiddenWhy: null };
   state.live = undefined;
   state.office = undefined;
+  state.homeCards = null;
 });
 
 describe("the status bar and «بانتظار قرارك» (D199)", () => {
@@ -275,5 +278,40 @@ describe("«شغّالة هلق» and «مين شغّال» — from the live an
     expect(out).toContain('href="/tasks"');
     state.office = office([]);
     expect(render(h(WhoWorks))).toBe("");
+  });
+});
+
+describe("«اللي صار أمس وبالليل» on the home (v7 · step 6 part 2, D252)", () => {
+  const card = { kind: "summary", key: "morning:account", title: "أرقام أمس", state: "fyi", facts: [{ label: "الصرف", source: "ميتا" }] };
+  const keep = (day: string) => ({ morning: { day, cards: [card] } });
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-22T07:00:00.000Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+  const draw = async () => render(await HomeCardsSection());
+
+  it("draws nothing when no card was ever kept", async () => {
+    expect(await HomeCardsSection()).toBeNull();
+  });
+  it("draws today's card with no old-day notice, and says it is the whole account", async () => {
+    state.homeCards = keep("2026-11-22");
+    const html = await draw();
+    expect(html).toContain("أرقام أمس");
+    expect(html).toContain("كل الحسابات");
+    expect(html).not.toContain("اللي قبل");
+  });
+  it("a card of an older day says which day it is from, never passed off as today's", async () => {
+    state.homeCards = keep("2026-11-19");
+    const html = await draw();
+    expect(html).toContain("أرقام أمس");
+    expect(html).toContain("2026-11-19");
+  });
+  it("is for the roles that may see the ads only", async () => {
+    state.homeCards = keep("2026-11-22");
+    state.me = { id: "u2", role: "MEMBER", demo: false };
+    expect(await HomeCardsSection()).toBeNull();
+    state.me = null;
+    expect(await HomeCardsSection()).toBeNull();
   });
 });
