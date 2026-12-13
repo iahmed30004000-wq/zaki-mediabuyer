@@ -60,28 +60,34 @@ export function productionCard(rows: readonly BankRow[], low: number | null): Ca
 
 /**
  * What the home screen shows (owner decision 11/12, 13 Dec): the cards of the media buyer's home are built by code and kept as a snapshot, so the screen reads ONE stored value and runs no query of its own. Nothing
- * here goes to Telegram and nothing goes to the results board. «اللي صار أمس وبالليل» is `morning`; «اللي صار اليوم» (end of day) joins it as a later key.
+ * here goes to Telegram and nothing goes to the results board. «اللي صار أمس وبالليل» is `morning`; «اللي صار اليوم» (end of day, D256) is `evening`.
  */
 export interface HomeCardSet {
-  /** the Amman day the cards were built for the morning of (null = none yet) */
+  /** the Amman day the cards were built for (null = none yet) */
   day: string | null;
   /** the cards as stored (checked again when read: `readCards`) */
   cards: unknown[];
 }
 export interface HomeCards {
   morning: HomeCardSet;
+  evening: HomeCardSet;
 }
-export const DEFAULT_HOME_CARDS: HomeCards = { morning: { day: null, cards: [] } };
-export function homeCardsOf(raw: unknown): HomeCards {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_HOME_CARDS;
-  const m = (raw as Record<string, unknown>).morning;
-  if (!m || typeof m !== "object" || Array.isArray(m)) return DEFAULT_HOME_CARDS;
-  const o = m as Record<string, unknown>;
+const emptySet = (): HomeCardSet => ({ day: null, cards: [] });
+export const DEFAULT_HOME_CARDS: HomeCards = { morning: emptySet(), evening: emptySet() };
+function setOf(raw: unknown): HomeCardSet {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptySet();
+  const o = raw as Record<string, unknown>;
   const day = typeof o.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.day) ? o.day : null;
-  return { morning: { day, cards: day && Array.isArray(o.cards) ? o.cards.slice(0, 3) : [] } };
+  return { day, cards: day && Array.isArray(o.cards) ? o.cards.slice(0, 3) : [] };
+}
+export function homeCardsOf(raw: unknown): HomeCards {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { morning: emptySet(), evening: emptySet() };
+  const o = raw as Record<string, unknown>;
+  return { morning: setOf(o.morning), evening: setOf(o.evening) };
 }
 
 export const MORNING_BUILT_BY: CardBuiltBy = { job: "cards.morning", from: ["oms", "meta"] };
+export const EVENING_BUILT_BY: CardBuiltBy = { job: "cards.evening", from: ["oms", "meta"] };
 
 export interface MorningFigures {
   /** the account's spend in dollars; null = unknown (a currency has no rate) */
@@ -115,4 +121,13 @@ export function morningCard(f: MorningFigures): CardInputT {
     ],
     ...(f.estimate ? { warn: "تقدير: نظام الطلبات ما ردّ من فترة" } : {}),
   };
+}
+
+/**
+ * The end-of-day card «اللي صار اليوم» (owner decision 12, D256): the same three figures as the morning card, for the day that is ending — one function, so the two cards can never word a figure differently. Built at the end of the day
+ * from what the site holds then, so the title says so; an estimate says so in its warning. No model words it yet (the model setting is a later step): the numbers speak.
+ */
+export function eveningCard(f: MorningFigures): CardInputT {
+  const base = morningCard(f);
+  return { ...base, key: "evening:account", title: "أرقام اليوم لحد هلأ" };
 }
