@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   figures: { products: [{}], insights: [{}], total: { spend: 40, orders: 10, confirmed: 5, mature: 10 }, raw: {}, noRate: [] as string[], accountSpend: 40 as number | null },
   stale: false,
   asked: [] as Date[],
+  failFigures: false,
 }));
 vi.mock("@/server/db", async () => {
   const { makeFakeDb, addUsers } = await import("./helpers/fake-db");
@@ -32,7 +33,7 @@ vi.mock("@/server/settings", () => ({
     return r;
   },
 }));
-vi.mock("@/jobs/morning-report", () => ({ loadAccountFigures: async (d: Date) => (h.asked.push(d), h.figures) }));
+vi.mock("@/jobs/morning-report", () => ({ loadAccountFigures: async (d: Date) => { if (h.failFigures) throw new Error("down"); return (h.asked.push(d), h.figures); } }));
 vi.mock("@/lib/source-facts", () => ({ loadSourceFacts: async () => ({ stale: h.stale }) }));
 vi.mock("@/core/freshness", () => ({ omsWord: (f: { stale: boolean }) => (f.stale ? "تقدير" : "حقيقي") }));
 vi.mock("@/server/auth", async (orig) => ({
@@ -115,11 +116,40 @@ describe("the job", () => {
   });
 });
 
+describe("a failed run changes nothing", () => {
+  beforeEach(() => {
+    for (const k of Object.keys(h.settings)) delete h.settings[k];
+    h.stale = false;
+    h.failFigures = false;
+    h.figures = { products: [{}], insights: [{}], total: { spend: 40, orders: 10, confirmed: 5, mature: 10 }, raw: {}, noRate: [], accountSpend: 40 };
+  });
+  it("figures that cannot be read leave the stored cards exactly as they were", async () => {
+    await buildMorningCard(NOW);
+    const before = JSON.stringify(h.settings["home.cards"]);
+    h.failFigures = true;
+    await expect(buildEveningCard(NOW)).rejects.toThrow("down");
+    h.failFigures = false;
+    expect(JSON.stringify(h.settings["home.cards"])).toBe(before);
+  });
+  it("a morning card already kept for the same day survives the evening write (the other set is carried over)", async () => {
+    await buildMorningCard(NOW);
+    const morning = homeCardsOf(h.settings["home.cards"]).morning;
+    await buildEveningCard(NOW);
+    expect(homeCardsOf(h.settings["home.cards"]).morning).toEqual(morning);
+    expect(homeCardsOf(h.settings["home.cards"]).evening.day).toBe("2026-11-21");
+  });
+  it("two empty reads never share one object", () => {
+    const a = homeCardsOf(null);
+    a.morning.cards.push(1);
+    expect(homeCardsOf(null).morning.cards).toEqual([]);
+  });
+});
+
 describe("the worker slot (source guard)", () => {
   const worker = readFileSync("worker/index.ts", "utf8");
-  it("runs once a day from 22:00, with retries, and posts nothing to a task", () => {
+  it("source guard: runs once a day from 22:15 (after the 22:10 truth run), with retries, and posts nothing to a task", () => {
     const line = worker.split("\n").find((l) => l.includes('runOnce("cards.evening"'))!;
-    expect(line).toContain("t.hour >= 22");
+    expect(line).toContain("t.hour === 22 && t.minute >= 15");
     expect(line).toContain("buildEveningCard");
     expect(line).toContain('JOB_RETRIES["cards.evening"]');
     expect(JOB_RETRIES["cards.evening"]).toBeGreaterThan(0);

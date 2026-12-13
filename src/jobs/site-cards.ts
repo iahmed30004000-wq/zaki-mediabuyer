@@ -3,13 +3,13 @@
  * (`cards.production.taskKey`). With no task named the card is not posted and the run says so: this code never creates or edits a task (G10) — the replaced agent task stays enabled until the card has run beside it.
  */
 import { ammanKey } from "@/core/dates";
-import { BANK_READY_STATUS, EVENING_BUILT_BY, MORNING_BUILT_BY, PRODUCTION_BUILT_BY, type HomeCards, eveningCard, homeCardsOf, morningCard, productionCard, productionSettingsOf } from "@/core/site-cards";
+import { BANK_READY_STATUS, EVENING_BUILT_BY, MORNING_BUILT_BY, PRODUCTION_BUILT_BY, type HomeCards, eveningCard, homeCardsOf, morningCard, type MorningFigures, productionCard, productionSettingsOf } from "@/core/site-cards";
 import { omsWord } from "@/core/freshness";
 import { loadSourceFacts } from "@/lib/source-facts";
 import { loadAccountFigures } from "./morning-report";
 import { db } from "@/server/db";
 import { getSetting, mutateSetting } from "@/server/settings";
-import { normalizeCards } from "@/core/result-cards";
+import { normalizeCards, type CardBuiltBy, type CardInputT } from "@/core/result-cards";
 import { logRun } from "@/server/workflows";
 import { productLabels } from "@/core/product-name";
 
@@ -47,7 +47,7 @@ export async function postProductionCard(now = new Date()): Promise<CardJobResul
 export type HomeCardResult = { stored: true; day: string; products: number };
 
 /** Builds one home card for a day's figures and keeps it in `home.cards` under `slot`; the day already kept makes this one read and no write (a retry or a second run costs nothing). */
-async function keepHomeCard(slot: keyof HomeCards, now: Date, figuresOfDay: (day: string) => Date, make: typeof morningCard, builtBy: typeof MORNING_BUILT_BY): Promise<HomeCardResult> {
+async function keepHomeCard(slot: keyof HomeCards, now: Date, figuresOfDay: (day: string) => Date, make: (f: MorningFigures) => CardInputT, builtBy: CardBuiltBy): Promise<HomeCardResult> {
   const day = ammanKey(now);
   if (homeCardsOf(await getSetting("home.cards"))[slot].day === day) return { stored: true, day, products: 0 };
   const f = await loadAccountFigures(figuresOfDay(day));

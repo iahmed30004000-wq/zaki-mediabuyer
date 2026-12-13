@@ -281,8 +281,10 @@ export async function HomeCardsSection() {
   if (!me || !can(me.role, "ads.view")) return null;
   const all = homeCardsOf(await getSetting("home.cards"));
   const today = ammanKey(new Date());
-  // «اللي صار اليوم» shows only on the day it was built for (an older one is just noise: the morning card says what happened yesterday)
-  const evening = all.evening.day === today ? readCards(all.evening.cards) : [];
+  // «اللي صار اليوم»: on the day it was built for, and after midnight until the new day's morning card exists (so the finished day's figures do not vanish when they become final); then the morning card says it
+  const yesterday = ammanKey(new Date(Date.now() - 86_400_000));
+  const eveningFresh = all.evening.day === today || (all.evening.day === yesterday && all.morning.day !== today);
+  const evening = eveningFresh ? readCards(all.evening.cards) : [];
   const morning = readCards(all.morning.cards);
   const showMorning = !!all.morning.day && morning.length > 0;
   if (!evening.length && !showMorning) return null;
@@ -291,6 +293,7 @@ export async function HomeCardsSection() {
       {evening.length ? (
         <section className="space-y-3" aria-label="اللي صار اليوم">
           <SectionTitle>اللي صار اليوم (كل الحسابات)</SectionTitle>
+          {all.evening.day !== today ? <p className="m-0 text-sm text-fg-muted">هاي بطاقة يوم {all.evening.day}.</p> : null}
           <div className="space-y-3">
             {evening.map((c, i) => (
               <ResultCardView key={c.key ?? i} card={c} />

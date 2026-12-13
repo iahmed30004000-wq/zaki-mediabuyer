@@ -344,6 +344,13 @@ describe("«اللي صار اليوم» on the home (v7 · step 6 part 3, D256)
     expect(await HomeCardsSection()).toBeNull();
     state.me = { id: "owner", role: "OWNER", demo: false };
   });
+  it("after midnight the finished day's card stays, with its day, until the new morning card exists", async () => {
+    state.homeCards = { morning: { day: "2026-11-21", cards: [mo] }, evening: { day: "2026-11-21", cards: [ev] } };
+    vi.setSystemTime(new Date("2026-11-21T22:30:00.000Z")); // 01:30 on the 22nd in Amman
+    const html = await draw();
+    expect(html).toContain("أرقام اليوم لحد هلأ");
+    expect(html).toContain("هاي بطاقة يوم 2026-11-21");
+  });
   it("an end-of-day card of an older day is not shown (it would pass for today's)", async () => {
     state.homeCards = { morning: { day: "2026-11-22", cards: [mo] }, evening: { day: "2026-11-21", cards: [ev] } };
     const html = await draw();

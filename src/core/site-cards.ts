@@ -72,16 +72,16 @@ export interface HomeCards {
   morning: HomeCardSet;
   evening: HomeCardSet;
 }
-const EMPTY_SET: HomeCardSet = { day: null, cards: [] };
-export const DEFAULT_HOME_CARDS: HomeCards = { morning: EMPTY_SET, evening: EMPTY_SET };
+const emptySet = (): HomeCardSet => ({ day: null, cards: [] });
+export const DEFAULT_HOME_CARDS: HomeCards = { morning: emptySet(), evening: emptySet() };
 function setOf(raw: unknown): HomeCardSet {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return EMPTY_SET;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptySet();
   const o = raw as Record<string, unknown>;
   const day = typeof o.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.day) ? o.day : null;
   return { day, cards: day && Array.isArray(o.cards) ? o.cards.slice(0, 3) : [] };
 }
 export function homeCardsOf(raw: unknown): HomeCards {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_HOME_CARDS;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { morning: emptySet(), evening: emptySet() };
   const o = raw as Record<string, unknown>;
   return { morning: setOf(o.morning), evening: setOf(o.evening) };
 }
