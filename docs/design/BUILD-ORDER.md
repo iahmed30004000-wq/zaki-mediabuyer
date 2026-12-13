@@ -1637,3 +1637,4 @@ Written here from the owner's own message, relayed by the coordinator. Docs only
 - Decision 15: the bank count is computed by a worker run and stored; screens read the stored copy, never Google per page view.
 - Decisions 11 and 12: the cards on the home screen are built from data it already reads, or from a stored snapshot, and add no query to it (the one-read-per-request budget, D197).
 - Decisions 20 and 22 are agent runs: the site gets no matching worker slot for them.
+- Decision 17 (if the site ever holds the «seen» log or the keyword bank; today they are agent work): the log stores only a hash of the normalized link, the source and the first-seen date, unique on the hash, checked a batch at a time, with a retention window the owner sets; the keyword bank is deduplicated, has a size setting, and each source reads a bounded page (ordered by last use), never the whole bank.
