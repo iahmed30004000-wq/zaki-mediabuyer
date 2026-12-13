@@ -255,7 +255,7 @@ export const jobHref = (jobKey: string): string => `/tasks/${encodeURIComponent(
 export function resultLinkFor(role: RoleKey | null, jobKey: string, runId: string | null): string {
   const own = runHref(jobKey, runId);
   if (!role || canOpenPath(role, own)) return own;
-  return runId ? `/tasks/results/${encodeURIComponent(`run:${runId}`)}` : `/tasks/results?job=${encodeURIComponent(jobKey)}`;
+  return runId ? `/tasks/results/${encodeURIComponent(`run:${runId}`)}` : `/tasks/results?v=list&job=${encodeURIComponent(jobKey)}`;
 }
 
 const HOUR = 3_600_000;

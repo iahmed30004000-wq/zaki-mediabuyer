@@ -37,7 +37,7 @@ describe("the bar follows the permissions", () => {
     expect(canOpenPath("VIEWER", "/tasks/some-job/runs/r1")).toBe(false);
     expect(canOpenPath("VIEWER", "/tasks/results/run%3Ar1")).toBe(true);
     expect(resultLinkFor("VIEWER", "some-job", "r1")).toBe("/tasks/results/run%3Ar1");
-    expect(resultLinkFor("VIEWER", "some-job", null)).toBe("/tasks/results?job=some-job");
+    expect(resultLinkFor("VIEWER", "some-job", null)).toBe("/tasks/results?v=list&job=some-job");
     expect(resultLinkFor("OWNER", "some-job", "r1")).toBe("/tasks/some-job/runs/r1");
     expect(resultLinkFor(null, "some-job", "r1")).toBe("/tasks/some-job/runs/r1");
     expect(canOpenPath("VIEWER", "/tasks/all")).toBe(false);
