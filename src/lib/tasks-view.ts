@@ -378,7 +378,7 @@ export async function loadResults(opts: { limit?: number; jobKey?: string; domai
   const keys = opts.country ? (await readJobs({ country: opts.country })).jobs.map((j) => j.key) : null;
   const all = await loadReports({ limit: opts.limit ?? 60, base: "/tasks/results", ...(opts.jobKey ? { jobKey: opts.jobKey } : {}), ...(opts.domain ? { domain: opts.domain } : {}), ...(opts.day ? { day: opts.day } : {}), ...(keys ? { jobKeys: keys, periodic: opts.country === GENERAL } : {}) });
   const shown = all.filter((r) => !r.empty);
-  const emptyPeriodic = opts.jobKey || opts.domain || opts.day || (opts.country && opts.country !== GENERAL) ? 0 : await db.report.count({ where: { kind: { in: ["morning", "weekly", "monthly"] }, empty: true } });
+  const emptyPeriodic = opts.jobKey || opts.domain || opts.day || (opts.country && opts.country !== GENERAL) ? 0 : await db.report.count({ where: { kind: { in: ["morning", "weekly", "monthly", "messages_night"] }, empty: true } });
   const hidden = all.length - shown.length + emptyPeriodic;
   // the same job saying the same thing twice in a row is ONE line with a count (the list is newest first)
   const rows: (ReportRow & { count: number })[] = [];

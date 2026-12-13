@@ -10,7 +10,6 @@ import { DEFAULT_BANK, EMPTY_SNAPSHOT, type BankSettings, type BankSnapshot } fr
 import { DEFAULT_HUB_AGENTS, type HubAgentsSettings } from "@/core/hub-agents";
 import { DEFAULT_HUB_READ, type HubReadSettings } from "@/core/hub-read";
 import { DEFAULT_HOME_CARDS, DEFAULT_PRODUCTION, type HomeCards, type ProductionSettings } from "@/core/site-cards";
-import { DEFAULT_GUARDS, EMPTY_GUARD_STATE, type GuardSettings, type GuardState } from "@/core/guards";
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
 import type { OwnerRates } from "@/core/currency";
@@ -86,9 +85,6 @@ export const DEFAULT_SETTINGS = {
   "workspace.map": { boardId: null, columns: {} } as { boardId: string | null; columns: Record<string, string> },
   /** D134: the two columns a recurring task's card moves between, picked once by the owner */
   "workspace.jobs": { boardId: null, done: null, planned: null, since: null } as { boardId: string | null; done: string | null; planned: string | null; since: string | null },
-  /** v7 · step 5 (D250): the silent guards — the working hours and the owner's limits (empty = not typed; the guards stay quiet), and what they said last (so each speaks once on a crossing and once on the return) */
-  "guards.settings": DEFAULT_GUARDS as GuardSettings,
-  "guards.state": EMPTY_GUARD_STATE as GuardState,
   /** v7 · step 6 (D251): the production card — the task whose runs carry it and the low-bank limit (both typed by the owner; empty = not posted / nobody judged) */
   "cards.production": DEFAULT_PRODUCTION as ProductionSettings,
   // v7 · step 6 (D260): the clock time of each doer's registration of ready videos; empty until the owner types them
