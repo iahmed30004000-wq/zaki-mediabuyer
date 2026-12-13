@@ -8,6 +8,9 @@ import { modeOf } from "@/core/job-mode";
 import { DoerPick } from "@/components/tasks/doer-pick";
 import { rowDecisionNodes } from "../row-decisions";
 import { RequestEndPick } from "@/components/tasks/request-end-pick";
+import { WindowEdit } from "@/components/tasks/window-edit";
+import { DEFAULT_SILENCE_RULE, MEASURED_MIN_RUNS, silenceOf } from "@/core/task-window";
+import { loadSilenceRule } from "@/server/task-window";
 import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
 import { topicRows } from "@/core/telegram-topics";
 import { loadBook } from "@/server/topics";
@@ -100,6 +103,9 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const places = demo ? null : await loadPlaces().catch(() => null);
   const place = places ? { words: placeWords({ countries: card.countries, storeKey: card.storeKey }, places), pages: card.pageKeys.map((k) => places.pages.find((p) => p.metaId === k)?.name ?? k), pick: owner ? { jobKey: job.key, countries: card.countries, storeKey: card.storeKey, pageKeys: card.pageKeys, book: places } : null } : undefined;
   const orders = demo ? [] : await listOrders({ job: { key: job.key, domain: job.domain } });
+  // v7 · step 2: the measured length (stored on the task) and the silence limit that follows it — no query per task
+  const silenceNow = silenceOf(card, demo ? DEFAULT_SILENCE_RULE : await loadSilenceRule());
+  const measuredOf = card.measuredMin && (card.measuredRuns ?? 0) >= MEASURED_MIN_RUNS ? { min: card.measuredMin, runs: card.measuredRuns! } : null;
   // the card has the item once (its own props): the data that goes to the browser carries no second copy
   const { nodes: decisionNodes, data: clientData } = rowDecisionNodes(data);
   return (
@@ -143,6 +149,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
             graph={card.graph}
             rules={card.rules}
             expectedMin={card.expectedMin}
+            measured={measuredOf}
             actual={actual}
             place={place}
             edit={owner && !demo ? { jobKey: job.key, version: card.version, graph: card.graph, rules: card.rules, expectedMin: card.expectedMin, people: sheetPeople.people, topics: book ? topicRows(book).map((t) => t.name) : [] } : null}
@@ -155,6 +162,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
               {owner && timing ? <RequestEndPick jobKey={job.key} value={card.approvalEnds} /> : null}
             </div>
           ) : null}
+          {/* v7 · step 2: the task's own window — its grace and its silence limit, from the kind of its doer and its measured length */}
+          <WindowEdit jobKey={job.key} graceMin={card.graceMin} silenceMin={silenceNow.min} typedSilence={card.silenceMin} silenceSource={silenceNow.source} canEdit={owner && !demo} />
         </div>
       </details>
       <LegoRoot>
@@ -195,7 +204,6 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
               { label: "من وين إجت", value: job.facts.origin },
               { label: "بتلمس", value: job.facts.touches.join("، ") },
               { label: "بتحكي مع", value: job.facts.talksTo.join("، ") },
-              { label: "مهلة التأخير", value: `${job.graceMin} دقيقة` },
             ]}
           />
           {job.note ? <p className="text-base leading-7 text-fg">{job.note}</p> : null}

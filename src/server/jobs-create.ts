@@ -3,6 +3,7 @@
  * and — for «هلق» — the request that makes it run now, asked the way the clock's own would be. A one-time job for a person is a task on the team's board instead. Nothing here
  * touches Meta and nothing is spent: a job is a description of work, and everything that changes Meta stays a change that waits for the owner.
  */
+import { startingColumns } from "./task-window";
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { queueAssignee } from "@/core/handoff";
@@ -93,9 +94,12 @@ export async function createJobFromDraft(draft: JobDraft, actor: Actor, now = ne
     if (!(await db.workflow.findUnique({ where: { key } }))) break;
   }
   const graph = ensureLayout(spec.graph);
+  // v7 · step 2: it starts with the window of its kind of doer (the settings)
+  const startWindow = await startingColumns({ recipe: spec.recipe, wake: spec.wake, assigneeKey: spec.assigneeKey });
   const row = await withNumberLock(async (tx) =>
     tx.workflow.create({
       data: {
+        ...startWindow,
         key,
         name: spec.name,
         description: spec.description,
