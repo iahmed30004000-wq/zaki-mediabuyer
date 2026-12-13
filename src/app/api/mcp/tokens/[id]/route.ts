@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
-import { isMcpToken } from "@/core/token-scopes";
+import { z } from "zod";
+import { MCP_SCOPES, isMcpToken } from "@/core/token-scopes";
 import { audit } from "@/server/audit";
 import { db } from "@/server/db";
 
@@ -16,6 +17,31 @@ export async function DELETE(_req: Request, { params: paramsP }: { params: Promi
     if (!row.revokedAt) await db.apiToken.update({ where: { id: row.id }, data: { revokedAt: new Date() } });
     if (!caller.demo) await audit({ type: "user", id: caller.id }, "mcp.token_revoke", { type: "api_token", id: row.id });
     return NextResponse.json({ ok: true });
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+const Patch = z.object({ scopes: z.array(z.enum(MCP_SCOPES)).min(1).max(MCP_SCOPES.length) }).strict();
+
+/**
+ * PATCH /api/mcp/tokens/:id — the owner changes which doors a token he already made may call (the whole list is replaced; only the finer scopes, never the old full `mcp`). Used to give Muse's token
+ * `mcp:jobs` (it may send its own map of jobs, `push_jobs`, and no ad numbers) without making a new key. Owner only, audited with the list before and after; a stopped token is not touched.
+ */
+export async function PATCH(req: Request, { params: paramsP }: { params: Promise<{ id: string }> }) {
+  const params = await paramsP;
+  try {
+    const caller = await requireCapability("owner_only");
+    if (caller.demo) throw new HttpError(403, "بلا تسجيل دخول ما بيتغيّر توكن");
+    const b = Patch.safeParse(await req.json().catch(() => null));
+    if (!b.success) throw new HttpError(400, "اختار باب واحد على الأقل");
+    const row = await db.apiToken.findUnique({ where: { id: params.id } });
+    if (!row || !isMcpToken(row.scopes)) throw new HttpError(404, "التوكن مش موجود");
+    if (row.revokedAt) throw new HttpError(409, "التوكن موقّف");
+    const scopes = [...new Set(b.data.scopes)];
+    await db.apiToken.update({ where: { id: row.id }, data: { scopes } });
+    await audit({ type: "user", id: caller.id }, "mcp.token_scopes", { type: "api_token", id: row.id }, { before: { scopes: row.scopes }, after: { scopes } });
+    return NextResponse.json({ ok: true, scopes });
   } catch (e) {
     return errorResponse(e);
   }

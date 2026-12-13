@@ -13,12 +13,15 @@ interface TokenRow {
   name: string;
   prefix: string;
   actorKey: string | null;
+  scopes: string[];
   lastUsedAt: string | null;
   revokedAt: string | null;
 }
 
-/** What Muse may call: read the tasks, write its runs, ask the owner, make tasks, take the stopped ones. Not the ad numbers (push) — that door stays Claude's. */
-const MUSE_SCOPES = ["mcp:read", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff"];
+/** What Muse may call: read the tasks, write its runs, ask the owner, make tasks, take the stopped ones. Not the ad numbers (push) — that door stays Claude's; `mcp:jobs` lets it send only its own map of jobs. */
+const MUSE_SCOPES = ["mcp:read", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff", "mcp:jobs"];
+/** may this key send Muse's own map of jobs (`push_jobs`)? the full key and the old «push» door both can */
+const canPushJobs = (scopes: string[]) => scopes.includes("mcp") || scopes.includes("mcp:push") || scopes.includes("mcp:jobs");
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("ar", { dateStyle: "short", timeStyle: "short" }) : "ولا مرة");
 
 /**
@@ -64,6 +67,13 @@ export function MuseLink({ examples }: { examples: MuseExamples }) {
             <span className="text-fg">{t.name}</span>
             <span dir="ltr" className="tabular-nums text-sm text-fg-muted">{t.prefix}…</span>
             <span className="ms-auto text-sm text-fg-muted">آخر استعمال: {when(t.lastUsedAt)}</span>
+            {canPushJobs(t.scopes) ? (
+              <span className="text-sm text-fg-muted">بيقدر يبعت جدول شغلو</span>
+            ) : (
+              <Button size="sm" variant="secondary" onClick={async () => (await call(`/api/mcp/tokens/${t.id}`, { method: "PATCH", body: JSON.stringify({ scopes: [...t.scopes, "mcp:jobs"] }) })) && (toast("انسمح لميوز يبعت جدول شغلو", "success"), await load())}>
+                اسمح يبعت جدول شغلو
+              </Button>
+            )}
             <Button size="sm" variant="ghost" confirm="توقّفه؟ ميوز ما بيقدر يسجّل بعدين." onClick={async () => (await call(`/api/mcp/tokens/${t.id}`, { method: "DELETE" })) && load()}>
               وقّفه
             </Button>
