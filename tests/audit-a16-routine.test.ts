@@ -90,6 +90,26 @@ beforeEach(() => {
   Object.assign(s, { jobs: [job("a")], handoffs: [asked("h1", "a")], fires: [], logs: [], events: [], notices: [], settings: { "routine.claude": { on: true, since: "2026-11-30T11:00:00Z", switched: [] } } });
 });
 
+describe("v7 · 4-A: a task that needs the laptop's browser is never sent", () => {
+  it("nothing is fired for it (the routine has no browser), the note says why, and a task that never said is sent as always", async () => {
+    s.jobs = [job("a", { needs: "laptop_browser" }), job("b")];
+    s.handoffs = [asked("h1", "a"), asked("h2", "b")];
+    s.settings["agents.has"] = {};
+    const c = claude();
+    expect(await run(c, "h1")).toMatchObject({ sent: 0, note: expect.stringContaining("اللابتوب") });
+    expect(c.sent).toHaveLength(0);
+    expect(s.fires).toHaveLength(0);
+    expect(await run(c, "h2")).toMatchObject({ sent: 1 });
+    expect(c.sent).toHaveLength(1);
+  });
+  it("when the task's own doer is the one with the laptop's browser it is not held back by this rule", async () => {
+    s.jobs = [job("a", { needs: "laptop_browser" })];
+    s.settings["agents.has"] = { claude: ["laptop_browser"] };
+    const c = claude();
+    expect(await run(c)).toMatchObject({ sent: 1 });
+  });
+});
+
 describe("one run, one fire", () => {
   it("sends the identifiers to the routine, with the documented headers, to that address only", async () => {
     const c = claude();

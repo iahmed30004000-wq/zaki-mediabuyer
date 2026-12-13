@@ -367,7 +367,8 @@ export async function claimHandoff(id: string, by: string, actor: Actor, now = n
   if (!canMove(row.status as HandoffStatus, "claimed") || row.status === "claimed") throw new HandoffRefused(`هالتسليم ${STATUS_AR[row.status as HandoffStatus] ?? row.status} — ما بينفع تاخده`, 409);
   const wf = await db.workflow.findUnique({ where: { key: row.workflowKey }, select: { maxRunMin: true, graph: true, needs: true } });
   // v7 · 4-A: a task that needs the laptop's browser is not taken by an agent that has none (the routine's Claude has tools only): it waits for the laptop's doer
-  if (who.actorKey && !who.owner && isRunKind(row.kind) && wf?.needs === "laptop_browser" && !reaches("laptop_browser", who.actorKey, hasSettingOf(await getSetting("agents.has")))) {
+  // (an older token tied to nobody always acted as Claude)
+  if (!who.owner && isRunKind(row.kind) && wf?.needs === "laptop_browser" && !reaches("laptop_browser", who.actorKey ?? "claude", hasSettingOf(await getSetting("agents.has")))) {
     throw new HandoffRefused("المهمة بدها متصفح اللابتوب وإنت ما عندك — بتستنى منفّذ اللابتوب", 409);
   }
   // LEGO · L13: an agent cut from the piece's system does not take it — it is marked and goes down the fallback chain

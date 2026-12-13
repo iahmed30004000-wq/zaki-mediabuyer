@@ -15,7 +15,7 @@ export const NEEDS = ["laptop_browser", "muse_browser", "server", "nothing"] as 
 export type Need = (typeof NEEDS)[number];
 export const isNeed = (v: unknown): v is Need => typeof v === "string" && (NEEDS as readonly string[]).includes(v);
 
-export const NEED_WORD: Record<Need, string> = { laptop_browser: "متصفح اللابتوب", muse_browser: "متصفح ميوز", server: "السيرفر", nothing: "ولا شي" };
+export const NEED_WORD: Record<Need, string> = { laptop_browser: "متصفح اللابتوب", muse_browser: "متصفح ميوز", server: "الموقع نفسه", nothing: "ولا شي" };
 
 /** What each doer has: an Actor.key → the needs it can meet. */
 export type HasMap = Record<string, Need[]>;
@@ -47,7 +47,7 @@ export const doersWith = (need: Need, keys: readonly string[], saved: HasMap): s
 
 export type Way = "site" | "window" | "doer";
 export const WAY_WORD: Record<Way, string> = {
-  site: "تصير كود الموقع (هو اللي بينفّذها)",
+  site: "الموقع بينفّذها لحاله",
   window: "تصير نافذة نهار (بتستنى منفّذها طول اليوم، مش عالدقيقة)",
   doer: "منفّذ تاني بيوصل لأداتها",
 };
@@ -104,6 +104,8 @@ export interface StepLike {
 export function doerStartsNone(job: { assigneeKey: string | null; nodes: readonly StepLike[] }): { none: boolean; steps: number } {
   const steps = job.nodes.filter((n) => n.type !== "trigger" && !n.disabled);
   if (!job.assigneeKey || !steps.length) return { none: false, steps: steps.length };
-  const doerOf = (n: StepLike): string | null => (n.executor === "agent" ? (n.assignee ?? null) : n.executor ? (assigneeOfExecutor(n.executor) ?? job.assigneeKey) : job.assigneeKey);
-  return { none: steps.every((n) => doerOf(n) !== job.assigneeKey), steps: steps.length };
+  // the Claude agents are one family (claude, claude_desktop…); a step that names nobody is the task's own doer's
+  const family = (k: string | null): string | null => (k && k.startsWith("claude") ? "claude" : k);
+  const doerOf = (n: StepLike): string | null => (n.executor === "agent" ? (n.assignee ?? job.assigneeKey) : n.executor ? (assigneeOfExecutor(n.executor) ?? job.assigneeKey) : job.assigneeKey);
+  return { none: steps.every((n) => family(doerOf(n)) !== family(job.assigneeKey)), steps: steps.length };
 }

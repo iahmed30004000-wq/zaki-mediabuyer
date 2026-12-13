@@ -112,6 +112,10 @@ describe("pure: a doer who starts none of the steps", () => {
   it("every step is another doer's: a warning (the case of task 77)", () => {
     expect(doerStartsNone({ assigneeKey: "claude", nodes: [node("t", { type: "trigger" }), node("a", { executor: "agent", assignee: "muse" }), node("b", { executor: "agent", assignee: "hermes" })] })).toEqual({ none: true, steps: 2 });
   });
+  it("the Claude agents are one family, and a step that names no assignee is the task's own doer's", () => {
+    expect(doerStartsNone({ assigneeKey: "claude", nodes: [node("a", { executor: "agent", assignee: "claude_desktop" })] }).none).toBe(false);
+    expect(doerStartsNone({ assigneeKey: "claude", nodes: [node("a", { executor: "agent" })] }).none).toBe(false);
+  });
   it("one step of his own, a step naming nobody, a switched-off step, or no steps at all: no warning", () => {
     expect(doerStartsNone({ assigneeKey: "claude", nodes: [node("a", { executor: "agent", assignee: "muse" }), node("b", { executor: "agent", assignee: "claude" })] }).none).toBe(false);
     expect(doerStartsNone({ assigneeKey: "claude", nodes: [node("a")] }).none).toBe(false);
@@ -240,6 +244,8 @@ describe("the request itself: who may take a task that needs the laptop", () => 
     expect(r.handoff.assignee).toBe("claude");
     await expect(claimHandoff(id, "Claude", agent, Z(10, 1), { actorKey: "claude" })).rejects.toMatchObject({ status: 409 });
     expect(open()).toHaveLength(1);
+    // an older token tied to nobody acts as Claude: refused the same way
+    await expect(claimHandoff(id, "Claude", agent, Z(10, 1), {})).rejects.toMatchObject({ status: 409 });
     h.settings["agents.has"] = { claude: ["laptop_browser"] };
     await claimHandoff(id, "Claude", agent, Z(10, 2), { actorKey: "claude" });
     expect(rows("handoff")[0]!.status).toBe("claimed");

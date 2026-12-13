@@ -22,6 +22,8 @@ export function AgentHas() {
   const { toast } = useToast();
   const [d, setD] = useState<Loaded | null>(null);
   const [busy, setBusy] = useState(false);
+  // only the agents the owner changed are saved: the others keep following what the site knows
+  const [changed, setChanged] = useState<string[]>([]);
   const load = useCallback(async () => {
     const r = await safeFetch("/api/agents/has");
     if (r.ok) setD((await r.json()) as Loaded);
@@ -31,17 +33,26 @@ export function AgentHas() {
   }, [load]);
   if (!d || d.agents.length === 0) return null;
 
-  const flip = (key: string, need: Need, on: boolean) => setD({ agents: d.agents.map((a) => (a.key === key ? { ...a, builtIn: false, has: on ? [...a.has, need] : a.has.filter((n) => n !== need) } : a)) });
+  const flip = (key: string, need: Need, on: boolean) => {
+    setChanged((c) => (c.includes(key) ? c : [...c, key]));
+    setD({ agents: d.agents.map((a) => (a.key === key ? { ...a, builtIn: false, has: on ? [...a.has, need] : a.has.filter((n) => n !== need) } : a)) });
+  };
 
   async function save() {
     if (!d) return;
     setBusy(true);
     try {
-      const has = Object.fromEntries(d.agents.map((a) => [a.key, a.has]));
+      const has: Record<string, Need[]> = {};
+      for (const a of d.agents) if (changed.includes(a.key)) has[a.key] = a.has;
+      if (!Object.keys(has).length) {
+        toast("ما في تعديل لتحفظه", "info");
+        return;
+      }
       const r = await safeFetch("/api/agents/has", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ has }) });
       const b = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) return toast(b.error ?? "صار خطأ", "error");
       toast("انحفظ", "success");
+      setChanged([]);
       await load();
     } finally {
       setBusy(false);
