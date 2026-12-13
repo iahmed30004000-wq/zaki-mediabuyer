@@ -32,7 +32,7 @@ import { stoppedForLaptop } from "@/core/stuck-rule";
 import { APPROVAL_ENDS } from "@/core/approval-end";
 import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "@/core/workflow";
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
-import { CardsInput, cardTexts, normalizeCards } from "@/core/result-cards";
+import { CardsInput, cardTexts, normalizeCards, type CardBuiltBy } from "@/core/result-cards";
 import { diffText, ensureLayout, graphDiff, isChanged, templateOf } from "@/core/workflow-edit";
 import { mergeOwnerEdited, ownerEditedFields } from "@/core/push-jobs";
 import { recordMeasured, startingColumns, startingWindowFor } from "./task-window";
@@ -176,7 +176,9 @@ export interface LogRunResult {
  */
 export type LogRunCall = Omit<LogRunInputT, "status"> & { status?: RunStatus };
 
-export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "worker" | "ui" | "n8n", now = new Date(), opts: { actorKey?: string | null; site?: boolean; endReason?: string } = {}): Promise<LogRunResult> {
+export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "worker" | "ui" | "n8n", now = new Date(), opts: { actorKey?: string | null; site?: boolean; endReason?: string; /** v7 · step 6: set by the site's own card jobs only — the job and the sources of the numbers on the cards */ builtBy?: CardBuiltBy } = {}): Promise<LogRunResult> {
+  // v7 · step 6: a card built by the site's own code always says where it came from (an agent's never does)
+  if (opts.site && input.cards?.length && !opts.builtBy) throw new RunRefused("cards: بطاقة من كود الموقع لازم تسمّي مصدرها");
   if (!input.ref) throw new RunRefused("ref: لازم ref ثابت لكل تشغيل (نفس الـ ref بيحدّث نفس التشغيل). ابعته بأول نداء، وكرّره بكل تحديث.");
   const updates = [...(input.nodes ?? []), ...(input.node ? [input.node] : [])];
   const refusal = refuseIfPrivate(input.summary, input.report, ...Object.values(input.metrics ?? {}).map(String), ...(input.artifacts ?? []).flatMap((a) => [a.label, a.url, a.text]), ...cardTexts(input.cards ?? []), ...updates.flatMap((u) => [u.note, u.error, u.proof]));
@@ -258,7 +260,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         ...(input.metrics ? { metrics: json(input.metrics) } : {}),
         ...(input.artifacts ? { artifacts: json(input.artifacts) } : {}),
         // D239 (08 §8): the cards of a run that has ended are not rewritten — a request a person made from a card keeps pointing at what that person saw
-        ...(input.cards && !(existing && isTerminalRun(existing.status) && existing.cards) ? { cards: json(normalizeCards(input.cards)) } : {}),
+        ...(input.cards && !(existing && isTerminalRun(existing.status) && existing.cards) ? { cards: json(normalizeCards(input.cards, opts.site ? (opts.builtBy ?? null) : null)) } : {}),
       };
       // v7 · 1-A — ONE RECORD PER SLOT: a run that comes for a slot the site already wrote «فاتت» repairs THAT row (it takes the doer's reference, so its later words land on it too),
       // however it named the slot. The clock's own writes (`site`) never repair: they are the ones that write the «فاتت».

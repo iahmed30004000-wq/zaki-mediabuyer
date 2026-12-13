@@ -89,6 +89,18 @@ export type CardInputT = z.infer<typeof CardInput>;
 export const MAX_CARDS = 10;
 export const CardsInput = z.array(CardInput).max(MAX_CARDS);
 
+/**
+ * Where a card built by the site's OWN code came from, as data (v7 · step 6, the owner's note of 13 Dec): the job that built it and the sources its numbers were read from, by key. Only site code sets it
+ * (an agent's card cannot carry one: the agent's input schema has no such field); a card of site code that arrives without one is a bug (`tests/step-6-cards.test.ts` holds it).
+ */
+export const CARD_SOURCES = ["oms", "meta", "video_bank", "almashhad", "site_numbers"] as const;
+export type CardSource = (typeof CARD_SOURCES)[number];
+export interface CardBuiltBy {
+  job: string;
+  from: CardSource[];
+}
+const isCardSource = (v: unknown): v is CardSource => typeof v === "string" && (CARD_SOURCES as readonly string[]).includes(v);
+
 /** A card as stored and drawn: every list is there, every missing value is null (shown «—»). */
 export interface ResultCard {
   kind: CardKind;
@@ -100,10 +112,12 @@ export interface ResultCard {
   changed: string | null;
   image: string | null;
   details: string | null;
+  /** set by the site's own code only: the job and the sources of its numbers (null = an agent's card) */
+  built_by: CardBuiltBy | null;
 }
 
 /** What goes into the run's row: the card as the agent sent it, with nothing added (a state it left out is «للعلم» here — the site sets «جديد»/«تغيّر» itself later, from the key). */
-export function normalizeCards(input: readonly CardInputT[]): ResultCard[] {
+export function normalizeCards(input: readonly CardInputT[], builtBy: CardBuiltBy | null = null): ResultCard[] {
   return input.map((c) => ({
     kind: c.kind,
     key: c.key ?? null,
@@ -120,6 +134,7 @@ export function normalizeCards(input: readonly CardInputT[]): ResultCard[] {
     changed: c.changed?.trim() ? c.changed.trim() : null,
     image: c.image ?? null,
     details: c.details ?? null,
+    built_by: builtBy,
   }));
 }
 
@@ -131,6 +146,14 @@ const text = (v: unknown, max: number): string | null =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
 const httpsOrNull = (v: unknown): string | null =>
   isHttpsUrl(typeof v === "string" ? v.trim() : v) && (v as string).trim().length <= 300 ? (v as string).trim() : null;
+
+const builtByOf = (v: unknown): CardBuiltBy | null => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const job = text(o.job, 60);
+  const from = Array.isArray(o.from) ? [...new Set(o.from.filter(isCardSource))] : [];
+  return job && from.length ? { job, from } : null;
+};
 
 /** Cards as read back from the database (a Json column): whatever is not a card is dropped, never guessed into one. */
 export function readCards(raw: unknown): ResultCard[] {
@@ -159,6 +182,7 @@ export function readCards(raw: unknown): ResultCard[] {
       changed: text(o.changed, 80),
       image: httpsOrNull(o.image),
       details: httpsOrNull(o.details),
+      built_by: builtByOf(o.built_by),
     });
   }
   return out;
