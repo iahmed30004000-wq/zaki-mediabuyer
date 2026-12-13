@@ -39,20 +39,20 @@ function filled(): TopicBook {
 const facts = (over: Partial<Parameters<typeof topicOfNotice>[0]> = {}) => ({ audience: "owner", kind: null, source: "x", key: null, urgency: "yellow", ...over });
 
 describe("the topics the owner asked for, by the names they carry", () => {
-  it("17 topics in 4 groups, every name as the owner wrote it", () => {
+  it("19 topics in 4 groups, every name as the owner wrote it", () => {
     expect(TOPIC_GROUPS.map((g) => g.name)).toEqual(["الادارة", "أبحاث", "انتاج المقاطع", "صحة بلس"]);
     const by = (g: string) => TOPIC_CATALOG.filter((t) => t.group === g).map((t) => t.name);
-    expect(by("management")).toEqual(["ملخصات ميوز", "الموافقات", "تقارير وأداء", "المشاكل", "رادار", "نشرة السوق", "المؤثرين", "الموردين", "طلبات البنات"]);
+    expect(by("management")).toEqual(["ملخصات ميوز", "الموافقات", "تقارير وأداء", "المشاكل", "رادار", "نشرة السوق", "المؤثرين", "الموردين", "طلبات البنات", "رسالة المسا للفريق", "ملاحظة المشرفة"]);
     expect(by("research")).toEqual(["ترندات انستا", "بحث المنتجات", "صيد الصين", "صيد الأفكار", "تيك توك"]);
     expect(by("clips")).toEqual(["روابط فيديوهات التيست", "بنك المقاطع"]);
     expect(by("sehha")).toEqual(["فريق التأكيد"]);
-    expect(TOPIC_CATALOG).toHaveLength(17);
-    expect(new Set(TOPIC_CATALOG.map((t) => t.key)).size).toBe(17);
+    expect(TOPIC_CATALOG).toHaveLength(19);
+    expect(new Set(TOPIC_CATALOG.map((t) => t.key)).size).toBe(19);
   });
 
   it("an empty register has the topics and no numbers: every one is «ناقص», the group's number first", () => {
     const rows = topicRows(emptyBook());
-    expect(rows).toHaveLength(17);
+    expect(rows).toHaveLength(19);
     expect(rows.every((r) => r.gap === "رقم الجروب ورقم التوبيك")).toBe(true);
     expect(groupRows(emptyBook()).every((g) => g.chatId === null)).toBe(true);
   });
