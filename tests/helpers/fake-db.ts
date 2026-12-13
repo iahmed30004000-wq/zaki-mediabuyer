@@ -113,6 +113,7 @@ export function makeTable(defaults: () => Row, unique: string[][], clock: () => 
   const apply = (row: Row, data: Row) => {
     for (const [k, v] of Object.entries(data)) {
       if (v && typeof v === "object" && !isDate(v) && !Array.isArray(v) && "increment" in (v as Row)) row[k] = (row[k] ?? 0) + (v as Row).increment;
+      else if (v && typeof v === "object" && !isDate(v) && !Array.isArray(v) && "decrement" in (v as Row)) row[k] = (row[k] ?? 0) - (v as Row).decrement;
       else row[k] = v === undefined ? row[k] : v;
     }
     if ("updatedAt" in row) row.updatedAt = clock();

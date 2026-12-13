@@ -9,6 +9,7 @@ import { AgentAsleepHours } from "@/components/settings/agent-asleep-hours";
 import { StuckRulePanel } from "@/components/settings/stuck-rule-panel";
 import { HubAgentsPanel } from "@/components/settings/hub-agents-panel";
 import { HubReadPanel } from "@/components/settings/hub-read-panel";
+import { StartWatchPanel } from "@/components/settings/start-watch-panel";
 import { TaskWindowStart } from "@/components/settings/task-window-start";
 import { loadEditView } from "@/lib/settings-view";
 import { cn } from "@/lib/utils";
@@ -56,6 +57,7 @@ export default async function AutomationPage() {
       <StuckRulePanel />
       <HubAgentsPanel />
       <HubReadPanel />
+      <StartWatchPanel />
     </div>
   );
 }

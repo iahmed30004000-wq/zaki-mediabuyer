@@ -3,6 +3,7 @@
  * brings an old one back as a NEW version (history is never rewritten). Defaults come from the spec (16.2, 6.4,
  * 6.5) and are used until the owner changes a value.
  */
+import { DEFAULT_START_WATCH, type StartWatchSettings } from "@/core/start-watch";
 import { DEFAULT_PULL, type PullSettings } from "@/core/video-pull";
 import { DEFAULT_HUB_AGENTS, type HubAgentsSettings } from "@/core/hub-agents";
 import { DEFAULT_HUB_READ, type HubReadSettings } from "@/core/hub-read";
@@ -92,6 +93,8 @@ export const DEFAULT_SETTINGS = {
   "hub.agents": DEFAULT_HUB_AGENTS as HubAgentsSettings,
   /** v7 · H4 (D265): the doors for OTHER systems to read the bank of videos (and later the test results) with their own tokens. Off until the owner switches it on. */
   "hub.read": DEFAULT_HUB_READ as HubReadSettings,
+  /** v7 · H2 (D262): the start watchdog — minutes after a task's time without «بلّشت» (empty = off) and the order of the doers it is offered to */
+  "hub.start_watch": DEFAULT_START_WATCH as StartWatchSettings,
   /** v7 · step 6 part 2 (D252): the cards of the media buyer's home screen, built by code and kept as a snapshot (src/core/site-cards.ts) */
   "home.cards": DEFAULT_HOME_CARDS as HomeCards,
   /** the replies inbox limits (spec 9.3): above them message campaigns are not raised — src/core/replies.ts */

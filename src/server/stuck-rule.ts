@@ -208,7 +208,7 @@ async function countWould(c: StuckCase, now: Date): Promise<number> {
 }
 
 /** Takes one of the day's slots: a single conditional write, so the cap holds under two calls at once. */
-async function reserveSlot(day: string, cap: number): Promise<boolean> {
+export async function reserveSlot(day: string, cap: number): Promise<boolean> {
   if (cap < 1) return false;
   await db.stuckDay.upsert({ where: { day }, create: { day }, update: {} });
   const r = await db.stuckDay.updateMany({ where: { day, opened: { lt: cap } }, data: { opened: { increment: 1 } } });
@@ -216,7 +216,7 @@ async function reserveSlot(day: string, cap: number): Promise<boolean> {
 }
 
 /** Above the owner's cap: ONE alarm for the day (the one who flips the flag first sends it). */
-async function capAlarm(day: string, cap: number, now: Date): Promise<void> {
+export async function capAlarm(day: string, cap: number, now: Date): Promise<void> {
   const r = await db.stuckDay.updateMany({ where: { day, capAlarm: false }, data: { capAlarm: true } });
   if (!r.count) return;
   await createNotification({
