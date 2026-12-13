@@ -1,6 +1,6 @@
 /**
  * THE TOOLS CLAUDE HAS HERE (v4 · A). Names stay English, descriptions are Arabic (that is what the model reads).
- * Thirty-three tools (the last three, tg_*, are the Telegram door of D237), none of which can spend, delete, or approve anything:
+ * Thirty-four tools (the last three, tg_*, are the Telegram door of D237; get_bank_table is the bank table of D270, read only), none of which can spend, delete, or approve anything:
  *
  *   push_metrics · push_stock · push_videos   the numbers Claude read from Ads Manager, the OMS, the stock sheet, Drive
  *   log_run                                   a job run — it moves the matching workflow on الورك فلو
@@ -20,6 +20,8 @@ import { loadRejectionView } from "../rejection-read";
 import { loadPlaces } from "../places";
 import { loadBook } from "../topics";
 import { loadSummaryView } from "../summary-source";
+import { readBankSnapshot } from "../bank-table";
+import { tableForReader } from "@/core/bank-table";
 import { dayBlock, dayText } from "@/core/week";
 import { z } from "zod";
 import { MetricRow, StockRow, VideoRow, refuseIfPrivate } from "@/core/push-rows";
@@ -684,6 +686,20 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         if (e instanceof HandoffRefused || e instanceof RunRefused) return fail(e.message);
         throw e;
       }
+    },
+  },
+  {
+    name: "get_bank_table",
+    title: "جدول البنك",
+    description:
+      "اقرا جدول البنك: لكل منتج ولكل بلد (سوريا/الأردن) كم فيديو ينفع يطلع (جديد + انظلم مرة)، وكم شغّال هلأ، وكم خلصت (نجحت، فشلت، انظلمت مرتين)، وكم فيديو ما انصنّف. مرجعك لكل فحص بنك. للعرض والمرجع بس: ما تبني عليه قرار إعلان ولا تغيير؛ القرار على طلبات الـOMS المؤكدة. الأرقام من نسخة مخزّنة بنتها الموقع (فيها وقت البناء وإذا كانت قديمة)، وما فيها رابط شيت ولا توكن. رقم ما انحسب = غايب مش صفر؛ و«missing» بتقول أي إعداد فاضي عند المالك.",
+    input: z.object({}).strict(),
+    readOnly: true,
+    run: async () => {
+      const t = tableForReader(await readBankSnapshot());
+      const bad = refuseIfPrivate(JSON.stringify(t));
+      if (bad) return fail(bad);
+      return ok(t.built_at ? `جدول البنك: ${t.rows.length} صف${t.old ? " (قديم: آخر محاولة فشلت)" : ""}` : "جدول البنك ما انبنى لسا.", t);
     },
   },
   {

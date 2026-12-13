@@ -38,6 +38,47 @@ export async function readRows(o: DriveOptions, ref: string): Promise<{ headers:
   return { headers, rows };
 }
 
+export const PAGE_ROWS = 200;
+export const PAGE_TIMEOUT_MS = 15_000;
+
+/**
+ * The rows of a TAB read in pages of 200 (the bank table's reader: a bank is larger than one page). The first row is the header, shaped like `readRows`; `maxRows` caps the whole run
+ * (what comes after is left, and `truncated` says so), every page has its own timeout, and a page that fails ends the read with the error (the caller keeps what it had). Read only.
+ * A ref that names an explicit range is refused: a tab name is the only thing that can be paged.
+ */
+export async function readRowsPaged(o: DriveOptions, ref: string, maxRows: number): Promise<{ headers: string[]; rows: Record<string, string>[]; truncated: boolean }> {
+  const p = parseRef(ref);
+  if (!p || !p.range || p.range.includes(":")) throw new SheetsError("اكتب اسم التبويب بعد معرّف الشيت (id!اسم التبويب)", 400);
+  const cap = Math.max(1, Math.min(maxRows, 10_000));
+  let headers: string[] = [];
+  const rows: Record<string, string>[] = [];
+  let start = 1;
+  let truncated = false;
+  for (;;) {
+    const end = start + PAGE_ROWS - 1;
+    const range = `${p.range}!A${start}:L${end}`;
+    const res = await googleFetch(o, `${API}/${encodeURIComponent(p.id)}/values/${encodeURIComponent(range)}?majorDimension=ROWS`, { signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
+    if (!res.ok) throw new SheetsError(words(res.status), res.status);
+    const body = (await res.json().catch(() => null)) as { values?: unknown[][] } | null;
+    const values = (body?.values ?? []).slice(0, PAGE_ROWS);
+    if (start === 1) {
+      if (!values.length) return { headers: [], rows: [], truncated: false };
+      headers = (values[0] ?? []).slice(0, MAX_COLS).map((h, i) => String(h ?? "").trim().replace(/[^\w؀-ۿ ]/g, "").slice(0, 24) || `c${i + 1}`);
+    }
+    for (const r of start === 1 ? values.slice(1) : values) {
+      const row = Object.fromEntries(headers.map((h, i) => [h, String(r[i] ?? "").trim().slice(0, 120)]).filter(([, v]) => v !== ""));
+      if (Object.keys(row).length) rows.push(row);
+      if (rows.length >= cap) {
+        truncated = true;
+        break;
+      }
+    }
+    if (truncated || values.length < PAGE_ROWS) break;
+    start = end + 1;
+  }
+  return { headers, rows, truncated };
+}
+
 /** Adds rows at the end of the sheet (as typed text: nothing is evaluated as a formula). */
 export async function appendRows(o: DriveOptions, ref: string, values: (string | number | boolean)[][]): Promise<number> {
   const p = parseRef(ref);

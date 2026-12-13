@@ -1,0 +1,127 @@
+/**
+ * THE BANK TABLE «البنك» (D270) — the worker's run and the readers of its stored copy. Reads: each country's sheet tab (read only, paged, capped, with a timeout), the ads' lifetime numbers (two queries, never per video).
+ * Writes: ONE setting row, `bank.snapshot`. Nothing to the sheet, to Meta or to the bank's rows. A screen reads the stored copy; only this module reads Google.
+ */
+import { db } from "./db";
+import { getSetting } from "./settings";
+import { spendConverter } from "./money";
+import { driveFromEnv } from "@/adapters/drive";
+import { SheetsError, readRowsPaged } from "@/adapters/sheets";
+import { refuseIfPrivate } from "@/core/refuse-private";
+import {
+  BANK_COUNTRIES,
+  MAX_ROWS_PER_SHEET,
+  adCountry,
+  adVideo,
+  afterTry,
+  bankOf,
+  buildBankTable,
+  sheetVideos,
+  snapshotOf,
+  type AdRun,
+  type BankCountry,
+  type BankSnapshot,
+  type SheetVideo,
+} from "@/core/bank-table";
+
+/** at most this many ads are looked at in one run (a technical bound: a bigger account says so instead of reading it all) */
+const MAX_ADS = 20_000;
+const CHUNK = 2000;
+export const REFRESH_MIN_GAP_MS = 10 * 60_000;
+
+/** the stored copy with the hour it is read at (a screen shows «قبل ساعتين» from it; the clock is read here, not while a component draws) */
+export async function readBankView(): Promise<{ snapshot: BankSnapshot; nowMs: number }> {
+  return { snapshot: await readBankSnapshot(), nowMs: Date.now() };
+}
+
+/** the stored copy, for a screen or for Claude */
+export async function readBankSnapshot(): Promise<BankSnapshot> {
+  return snapshotOf(await getSetting("bank.snapshot"));
+}
+
+/** Every ad whose name carries `{PRODUCT}_V{nnn}`, as one run each: its whole life's spend (Meta's own, in dollars) and pixel purchases. A currency with no rate leaves that run's spend `null`, never zero. */
+export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> {
+  const ads = await db.ad.findMany({
+    where: { name: { contains: "_V", mode: "insensitive" } },
+    select: { metaId: true, name: true, status: true, adSet: { select: { campaign: { select: { name: true } } } } },
+    take: MAX_ADS + 1,
+  });
+  const capped = ads.length > MAX_ADS;
+  const mine = ads.slice(0, MAX_ADS).filter((a) => adVideo(a.name));
+  const money = await spendConverter();
+  const sums = new Map<string, { spend: number | null; purchases: number }>();
+  for (let i = 0; i < mine.length; i += CHUNK) {
+    const ids = mine.slice(i, i + CHUNK).map((a) => a.metaId);
+    const rows = await db.insightDaily.groupBy({ by: ["objectId", "currency", "source"], where: { level: "ad", objectId: { in: ids } }, _sum: { spend: true, purchases: true } });
+    for (const r of rows) {
+      const cur = sums.get(r.objectId) ?? { spend: 0, purchases: 0 };
+      const usd = money.usd({ objectId: r.objectId, spend: r._sum.spend, currency: r.currency, source: r.source }).usd;
+      cur.spend = usd === null || cur.spend === null ? null : cur.spend + usd.toNumber();
+      cur.purchases += r._sum.purchases ?? 0;
+      sums.set(r.objectId, cur);
+    }
+  }
+  const runs: AdRun[] = [];
+  for (const a of mine) {
+    const v = adVideo(a.name)!;
+    const s = sums.get(a.metaId);
+    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), product: v.product, number: v.number, active: a.status === "ACTIVE", spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null });
+  }
+  return { runs, capped };
+}
+
+/** The sheets the owner typed, read one after the other. A sheet that fails, or that carries a customer's data, fails the whole try (the last good copy stays). */
+async function loadSheets(): Promise<{ videos: SheetVideo[]; skipped: number } | { error: string }> {
+  const s = bankOf(await getSetting("bank.table"));
+  const o = driveFromEnv();
+  const videos: SheetVideo[] = [];
+  let skipped = 0;
+  for (const country of BANK_COUNTRIES) {
+    const ref = s.sheets[country];
+    if (!ref) continue;
+    if (!o) return { error: "جوجل مش مربوط" };
+    try {
+      const { rows, truncated } = await readRowsPaged(o, ref, MAX_ROWS_PER_SHEET);
+      if (refuseIfPrivate(JSON.stringify(rows))) return { error: `شيت ${country === "SY" ? "سوريا" : "الأردن"} فيه بيانات زبون أو مفاتيح: ما بنقراه` };
+      if (truncated) return { error: `شيت ${country === "SY" ? "سوريا" : "الأردن"} أكبر من الحد (${MAX_ROWS_PER_SHEET} صف)` };
+      const got = sheetVideos(country as BankCountry, rows, s.columns);
+      videos.push(...got.videos);
+      skipped += got.skipped;
+    } catch (e) {
+      return { error: e instanceof SheetsError ? e.message : "ما قدرنا نقرا الشيت" };
+    }
+  }
+  return { videos, skipped };
+}
+
+/** One try: read, join, store. A failure keeps the last good table and stores the sentence. Returns the copy it stored. */
+export async function buildBankSnapshot(now: Date): Promise<BankSnapshot> {
+  const prev = await readBankSnapshot();
+  const s = bankOf(await getSetting("bank.table"));
+  let next: BankSnapshot;
+  try {
+    const sheet = await loadSheets();
+    if ("error" in sheet) next = afterTry(prev, { error: sheet.error }, now.toISOString());
+    else {
+      const { runs, capped } = await loadAdRuns();
+      if (capped) next = afterTry(prev, { error: "حسابات الإعلانات أكبر من الحد: الجدول ما انبنى" }, now.toISOString());
+      else {
+        const table = buildBankTable(sheet.videos, runs, s);
+        table.skipped = sheet.skipped;
+        next = afterTry(prev, { table }, now.toISOString());
+      }
+    }
+  } catch {
+    next = afterTry(prev, { error: "ما قدرنا نبني الجدول، جرّب كمان شوي" }, now.toISOString());
+  }
+  // one row, no version history: the numbers it holds are rebuilt from the sheet and the archive every few hours
+  await db.setting.upsert({ where: { key: "bank.snapshot" }, create: { key: "bank.snapshot", value: next as never, version: 1, updatedBy: null }, update: { value: next as never } });
+  return next;
+}
+
+/** «حدّث الآن»: at most one try every ten minutes (the owner's tap never turns into a Google loop). */
+export async function refreshBankSnapshot(now: Date): Promise<{ ok: boolean; snapshot: BankSnapshot; waitedMin?: number }> {
+  const prev = await readBankSnapshot();
+  if (prev.triedAt && now.getTime() - Date.parse(prev.triedAt) < REFRESH_MIN_GAP_MS) return { ok: false, snapshot: prev, waitedMin: Math.max(1, Math.ceil((REFRESH_MIN_GAP_MS - (now.getTime() - Date.parse(prev.triedAt))) / 60_000)) };
+  return { ok: true, snapshot: await buildBankSnapshot(now) };
+}

@@ -21,4 +21,4 @@ export function slotAction(row: SlotRow, now: Date, retries: number): { interrup
 }
 
 /** The jobs whose failure costs a day (a missing backup, a missing report): two more tries inside the same slot. */
-export const JOB_RETRIES: Record<string, number> = { "db.backup": 2, "report.morning": 2, "plan.week": 2, "report.weekly": 2, "cards.morning": 2, "cards.evening": 2, "cards.production": 2, "team.evening": 2, "team.evening.supervisor": 2, "video.pull": 2 };
+export const JOB_RETRIES: Record<string, number> = { "db.backup": 2, "report.morning": 2, "plan.week": 2, "report.weekly": 2, "cards.morning": 2, "cards.evening": 2, "cards.production": 2, "team.evening": 2, "team.evening.supervisor": 2, "video.pull": 2, "bank.table": 1 };

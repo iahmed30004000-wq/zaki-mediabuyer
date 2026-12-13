@@ -27,6 +27,7 @@ export const TOOL_SCOPE: Readonly<Record<string, McpScope>> = {
   get_handoffs: "mcp:read",
   get_jobs: "mcp:read",
   get_video_requests: "mcp:read",
+  get_bank_table: "mcp:read",
   list_tasks: "mcp:read",
   push_metrics: "mcp:push",
   push_stock: "mcp:push",

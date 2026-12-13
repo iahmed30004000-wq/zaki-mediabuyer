@@ -13,6 +13,8 @@ import { marketShows, GENERAL } from "@/core/country-scope";
 import { countryChoices, productHomeMarkets, selectedCountry } from "@/server/country";
 import { MarketSuggestList } from "@/components/ads/market-suggest-list";
 import { suggestForProducts } from "@/server/market-confirm";
+import { BankTableCard } from "@/components/bank/bank-table-card";
+import { readBankView } from "@/server/bank-table";
 
 export const metadata = { title: "الفيديوهات" };
 export const dynamic = "force-dynamic";
@@ -25,6 +27,7 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
   await requirePage("ads.view");
   const searchParams = await searchParamsP;
   const flow = searchParams.view === "flow";
+  const table = searchParams.view === "table";
   // T11 · D182: a video takes its product's market; the header's country picks the products (and «عام» is every market). A product whose market nobody knows is counted in the strip and listed by `?unplaced=1`.
   const [choice, homes] = await Promise.all([selectedCountry(searchParams), productHomeMarkets()]);
   const unplacedMode = searchParams.unplaced === "1";
@@ -32,17 +35,29 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
     const w = marketShows(homes.get(code) ?? null, choice);
     return unplacedMode ? w === "unplaced" : w === "shown";
   };
-  const here = flow ? "/ads/videos?view=flow" : "/ads/videos";
+  const here = flow ? "/ads/videos?view=flow" : table ? "/ads/videos?view=table" : "/ads/videos";
   const switcher = (
     <div className="flex gap-2" data-tour="tabs">
-      <ButtonLink href="/ads/videos" size="sm" variant={flow ? "ghost" : "secondary"}>
+      <ButtonLink href="/ads/videos" size="sm" variant={flow || table ? "ghost" : "secondary"}>
         البنك
+      </ButtonLink>
+      <ButtonLink href="/ads/videos?view=table" size="sm" variant={table ? "secondary" : "ghost"}>
+        جدول البنك
       </ButtonLink>
       <ButtonLink href="/ads/videos?view=flow" size="sm" variant={flow ? "secondary" : "ghost"}>
         المسار
       </ButtonLink>
     </div>
   );
+  if (table) {
+    const [me, view] = await Promise.all([currentCaller(), readBankView()]);
+    return (
+      <div className="space-y-4">
+        {switcher}
+        <BankTableCard snapshot={view.snapshot} nowMs={view.nowMs} canRefresh={!!me && !me.demo && can(me.role, "owner_only")} />
+      </div>
+    );
+  }
   if (!flow) {
     const [whole, me] = await Promise.all([loadBoard(), currentCaller()]);
     const board = boardOf(whole, keep);
