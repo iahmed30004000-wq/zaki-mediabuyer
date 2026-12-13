@@ -87,5 +87,5 @@ export function taskCopy(src: TaskCopyRow, part: SplitPart): TaskCopyRow & { cou
   };
 }
 
-/** The scalar columns of a job that a copy takes straight from the original (the ones the edit road does not write). */
+/** The scalar columns of a job that a copy takes straight from the original (the columns copied straight from the original (the three result fields are written by the edit road too: the split is the owner's own action)). */
 export const JOB_COPY_COLUMNS = ["domain", "endsAt", "touches", "talksTo", "note", "runsFrom", "origin", "wake", "graceMin", "maxRunMin", "silenceMin", "notifyOn", "resultTypes", "resultSources", "requestedBy"] as const;

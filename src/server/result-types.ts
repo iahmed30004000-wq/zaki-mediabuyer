@@ -6,14 +6,22 @@
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { refuseIfPrivate } from "@/core/refuse-private";
-import { NAME_MAX, displayName, normalizeName, SOURCE_KINDS, fenceName, newTypeKey, sourceRefusal, startStatus, type Origin, type SourceKind } from "@/core/result-types";
+import { NAME_MAX, displayName, normalizeName, SOURCE_KINDS, fenceName, newTypeKey, sourceRefusal, startStatus, typeVisibleTo, type Origin, type SourceKind } from "@/core/result-types";
+import type { RoleKey } from "@/core/roles";
 import { nameKey, topicRows } from "@/core/telegram-topics";
 import { db } from "./db";
 import { getSetting } from "./settings";
 import { loadBook } from "./topics";
 
-export const listResultTypes = () => db.resultType.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
-export const listResultSources = () => db.resultSource.findMany({ orderBy: [{ createdAt: "asc" }] });
+/** The rows the role may read: a «new» one is the owner's, a type that needs a capability is for the roles that hold it. A role is always asked for (null = the code of the site: a job, never a door that answers a person). */
+export async function listResultTypes(role: RoleKey | null) {
+  const rows = await db.resultType.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: 200 });
+  return rows.filter((t) => typeVisibleTo(role, t));
+}
+export async function listResultSources(role: RoleKey | null) {
+  const rows = await db.resultSource.findMany({ orderBy: [{ createdAt: "asc" }], take: 300 });
+  return role === null || role === "OWNER" ? rows : rows.filter((r) => r.status === "accepted");
+}
 
 export type Ensured = { ok: true; key: string; created: boolean; status: string } | { ok: false; sentence: string };
 
@@ -34,7 +42,7 @@ export async function ensureType(raw: string, origin: Origin, opts: { needs?: st
     const last = rows.reduce((m, r) => Math.max(m, r.sortOrder), 0);
     const status = startStatus(origin);
     try {
-      const row = await db.resultType.create({ data: { key: newTypeKey(randomBytes(4)), nameAr: fenced.name, nameNorm: fenced.norm, sortOrder: last + 1, status, origin, needs: opts.needs ?? "", numbersOnly: opts.numbersOnly ?? false } });
+      const row = await db.resultType.create({ data: { key: newTypeKey(randomBytes(4)), nameAr: fenced.name, nameNorm: fenced.norm, sortOrder: last + 1, status, origin, needs: origin === "agent" ? "" : (opts.needs ?? ""), numbersOnly: origin === "agent" ? false : (opts.numbersOnly ?? false) } });
       return { ok: true, key: row.key, created: true, status };
     } catch (e) {
       if (!isUnique(e)) throw e; // two runs landed the same new name at once: the second reads the first's row
@@ -45,26 +53,38 @@ export async function ensureType(raw: string, origin: Origin, opts: { needs?: st
 
 /** The source of that name (fenced like a type; a topic marked «فيه بيانات زباين» is refused on its key). */
 export async function ensureSource(raw: string, origin: Origin, opts: { kind?: SourceKind; topicKey?: string | null } = {}): Promise<Ensured> {
+  // the text an agent sends is cut down before any filter runs on it (the filters cost more on a long string)
+  if (raw.length > NAME_MAX * 4) return { ok: false, sentence: `اسم المصدر أطول من ${NAME_MAX} حرف` };
+  const private_ = refuseIfPrivate(raw, displayName(raw), normalizeName(raw));
+  if (private_) return { ok: false, sentence: private_ };
   const kind = opts.kind ?? "site";
   const topicKey = opts.topicKey ?? null;
   // the topic is the register's own key (a name or another spelling is taken to it; one the register does not know is refused), and the mark is checked on that key
   let topic = topicKey;
   if (kind === "topic" && topicKey) {
-    const row = topicRows(await loadBook()).find((t) => t.key === topicKey || nameKey(t.name) === nameKey(topicKey));
+    const book = await loadBook();
+    const all = topicRows(book);
+    const row = all.find((t) => t.key === topicKey) ?? all.find((t) => nameKey(t.name) === nameKey(topicKey));
     if (!row) return { ok: false, sentence: "هاد التوبيك مش معروف بالسجل (الإعدادات ← تيليجرام)" };
     topic = row.key;
+    // a second register entry that points at the same chat and thread as a marked topic is that topic
+    const marked = await getSetting("results.customerTopics");
+    const same = all.find((t) => marked.includes(t.key) && t.threadId !== null && t.threadId === row.threadId && t.chatId !== null && t.chatId === row.chatId);
+    if (same) topic = same.key;
   }
   const refused = sourceRefusal(kind, topic, await getSetting("results.customerTopics"));
   if (refused) return { ok: false, sentence: refused };
-  // the text an agent sends is cut down before any filter runs on it (the filters cost more on a long string)
-  if (raw.length > NAME_MAX * 4) return { ok: false, sentence: `اسم المصدر أطول من ${NAME_MAX} حرف` };
-  const private_ = refuseIfPrivate(raw, displayName(raw), normalizeName(raw));
-  if (private_) return { ok: false, sentence: private_ };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const rows = await db.resultSource.findMany({ select: { key: true, nameNorm: true, hidden: true, mergedInto: true, status: true } });
+    const rows = await db.resultSource.findMany({ select: { key: true, nameNorm: true, hidden: true, mergedInto: true, status: true, kind: true, topicKey: true } });
     const fenced = fenceName(raw, rows, "source", origin);
     if (!fenced.ok) return { ok: false, sentence: fenced.sentence };
-    if (fenced.existing) return { ok: true, key: fenced.existing.key, created: false, status: rows.find((r) => r.key === fenced.existing!.key)?.status ?? "accepted" };
+    if (fenced.existing) {
+      // a source that exists is checked again on what it carries: the owner may have marked its topic since
+      const have = rows.find((r) => r.key === fenced.existing!.key);
+      const again = have ? sourceRefusal(have.kind, have.topicKey, await getSetting("results.customerTopics")) : null;
+      if (again) return { ok: false, sentence: again };
+      return { ok: true, key: fenced.existing.key, created: false, status: have?.status ?? "accepted" };
+    }
     const status = startStatus(origin);
     try {
       const row = await db.resultSource.create({ data: { key: `s-${randomBytes(4).toString("hex")}`, nameAr: fenced.name, nameNorm: fenced.norm, kind, topicKey: topic, status, origin } });

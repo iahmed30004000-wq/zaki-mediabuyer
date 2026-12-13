@@ -57,7 +57,7 @@ const ARABIC_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
 
 /** the name as it is shown: one space between words, no invisible characters, the letters as typed */
 export function displayName(raw: string): string {
-  return raw.normalize("NFKC").replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
+  return raw.normalize("NFKC").replace(/[\t\n\r。]/g, (c) => (c === "。" ? "." : " ")).replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
 }
 
 /** the name as it is compared: no spaces, no marks of the voice, one spelling of the letters people mix, look-alikes taken to the Latin one, lower case */
@@ -78,11 +78,13 @@ export function normalizeName(raw: string): string {
     .replace(ARABIC_DIGITS, (d) => String(d.charCodeAt(0) & 0xf))
     .toLowerCase()
     .replace(/[Ѐ-ӿͰ-Ͽ]/g, (c) => LOOKALIKE[c] ?? c)
-    .replace(/[\s\-_.·,،؛:'"`«»()[\]{}]+/g, "");
+    .replace(/[\s\p{P}\p{S}]+/gu, "");
 }
 
 const RESERVED_NORM: ReadonlySet<string> = new Set(RESERVED_NAMES.map(normalizeName));
-export const isReservedName = (raw: string): boolean => RESERVED_NORM.has(normalizeName(raw));
+/** «كل» is «الكل» and «الكل» is «كل»: a reserved word is reserved with and without its «ال» */
+const reservedNorm = (norm: string): boolean => RESERVED_NORM.has(norm) || RESERVED_NORM.has(`ال${norm}`) || (norm.startsWith("ال") && RESERVED_NORM.has(norm.slice(2)));
+export const isReservedName = (raw: string): boolean => reservedNorm(normalizeName(raw));
 
 // ───────────────────────────── the fence ─────────────────────────────
 
@@ -111,11 +113,13 @@ export function fenceName(raw: string, rows: readonly NameRow[], kind: "type" | 
   const name = displayName(raw);
   if (!name) return { ok: false, reason: "empty", sentence: `اسم ${what} فاضي` };
   if (name.length > NAME_MAX) return { ok: false, reason: "long", sentence: `اسم ${what} أطول من ${NAME_MAX} حرف` };
-  if (/[<>`{}\\]/.test(name)) return { ok: false, reason: "markup", sentence: `اسم ${what} نص عادي بلا رموز` };
-  if (/https?:|www\.|:\/\/|[\w-]\.[a-z]{2,}\b/i.test(name)) return { ok: false, reason: "link", sentence: `اسم ${what} ما بيكون رابط` };
+  if (/[<>`{}\\]/.test(name) || name.startsWith("@")) return { ok: false, reason: "markup", sentence: `اسم ${what} نص عادي بلا رموز` };
+  if (/\b[a-z]{3,10}:\S|www\.|:\/\/|\S\.\p{L}{2,}/iu.test(name)) return { ok: false, reason: "link", sentence: `اسم ${what} ما بيكون رابط` };
   const norm = normalizeName(name);
+  // a name has no use for a long run of digits: a phone number written with any separator ends here
+  if ((norm.match(/\d/g) ?? []).length >= 7) return { ok: false, reason: "markup", sentence: `اسم ${what} ما بيحمل أرقام طويلة` };
   if (!norm) return { ok: false, reason: "empty", sentence: `اسم ${what} فاضي` };
-  if (RESERVED_NORM.has(norm)) return { ok: false, reason: "reserved", sentence: `«${name}» كلمة محجوزة بالموقع، اختار اسم تاني لل${what}` };
+  if (reservedNorm(norm)) return { ok: false, reason: "reserved", sentence: `«${name}» كلمة محجوزة بالموقع، اختار اسم تاني لل${what}` };
   const hit = rows.find((r) => r.nameNorm === norm);
   if (hit) {
     if (hit.hidden || hit.mergedInto) return { ok: false, reason: "retired", sentence: `«${name}» ${what} المالك وقّفه أو دمجه، ما برجع لحاله` };
@@ -124,7 +128,7 @@ export function fenceName(raw: string, rows: readonly NameRow[], kind: "type" | 
   // the cap counts the rows in use: a hidden or merged row still holds its name (it stays refused) but gives its place back, so the owner frees room by hiding or merging
   if (rows.filter((r) => !r.hidden && !r.mergedInto).length >= cap) return { ok: false, reason: "cap", sentence: `وصلنا الحد الأقصى (${cap}) من ${kind === "type" ? "أنواع النتائج" : "المصادر"}: «${name}» ما انضاف، المالك بيخفي أو بيدمج من الإعدادات` };
   const newCap = kind === "type" ? MAX_NEW_TYPES : MAX_NEW_SOURCES;
-  if (origin === "agent" && rows.filter((r) => r.status === "new").length >= newCap) return { ok: false, reason: "too_many_new", sentence: `في ${newCap} ${kind === "type" ? "أنواع" : "مصادر"} جديدة لسا ما قبلها المالك: «${name}» ما انضاف لحد ما يقبلها أو يمسحها` };
+  if (origin === "agent" && rows.filter((r) => r.status === "new" && !r.hidden && !r.mergedInto).length >= newCap) return { ok: false, reason: "too_many_new", sentence: `في ${newCap} ${kind === "type" ? "أنواع" : "مصادر"} جديدة لسا ما قبلها المالك: «${name}» ما انضاف لحد ما يقبلها أو يمسحها` };
   return { ok: true, name, norm, existing: null };
 }
 

@@ -891,6 +891,14 @@ export const WorkflowCreate = z
 export type WorkflowCreateT = z.infer<typeof WorkflowCreate>;
 
 /** A new workflow from a template (or a copy of another), laid out, with its first version. Claude can log runs against its key at once. */
+/** the keys of a copied task that are still accepted, in use (not hidden, not merged): a copy never carries a type or a source the owner has retired since */
+async function stillAccepted(table: "resultType" | "resultSource", keys: string[]): Promise<string[]> {
+  if (!keys.length) return [];
+  const rows: { key: string }[] = await (db[table] as { findMany: (a: unknown) => Promise<{ key: string }[]> }).findMany({ where: { key: { in: keys }, status: "accepted", hidden: false, mergedInto: null }, select: { key: true } });
+  const ok = new Set(rows.map((r) => r.key));
+  return keys.filter((k) => ok.has(k));
+}
+
 export async function createWorkflow(input: WorkflowCreateT, actor: Actor, opts: { guard?: boolean } = {}): Promise<WorkflowCard> {
   const refusal = refuseIfPrivate(input.name, input.description);
   if (refusal) throw new RunRefused(refusal);
@@ -915,7 +923,7 @@ export async function createWorkflow(input: WorkflowCreateT, actor: Actor, opts:
     graph = GraphSchema.parse(src.graph);
     executor = src.executor;
     copiedAssignee = src.assigneeKey;
-    copiedSheet = { description: src.description, rules: src.rules, resultTopic: src.resultTopic, expectedMin: src.expectedMin, resultTypes: src.resultTypes ?? [], resultSources: src.resultSources ?? [], requestedBy: src.requestedBy ?? "schedule" };
+    copiedSheet = { description: src.description, rules: src.rules, resultTopic: src.resultTopic, expectedMin: src.expectedMin, resultTypes: await stillAccepted("resultType", src.resultTypes ?? []), resultSources: await stillAccepted("resultSource", src.resultSources ?? []), requestedBy: src.requestedBy ?? "schedule" };
     permission = src.permission;
     note = `نسخة من «${src.name}»`;
   } else {

@@ -23,8 +23,8 @@ import {
   MAX_NEW_TYPES, MAX_SOURCES, MAX_TYPES, NAME_MAX, RESERVED_NAMES, SEED_TYPES, chipTypes, cleanKeyList, displayName, fenceName, isReservedName, mergeRefusal, newTypeKey, normalizeName, sourceRefusal, standingType, startStatus, typeVisibleTo,
   type TypeView,
 } from "@/core/result-types";
-import { PLACES } from "@/lib/nav";
-import { ensureSource, ensureType } from "@/server/result-types";
+import { ALL_PLACES } from "@/lib/nav";
+import { ensureSource, ensureType, listResultSources, listResultTypes } from "@/server/result-types";
 import { createWorkflow, updateWorkflow } from "@/server/workflows";
 
 const row = (key: string, name: string, o: Partial<{ hidden: boolean; mergedInto: string | null }> = {}) => ({ key, nameNorm: normalizeName(name), hidden: false, mergedInto: null, ...o });
@@ -72,6 +72,28 @@ describe("sidestepping the fence", () => {
   });
 });
 
+describe("sidestepping the fence, round two", () => {
+  it("punctuation and symbols do not make a different name: «مورد!» is «مورد», «الكل؟» is reserved, «كل» is «الكل»", () => {
+    expect(normalizeName("مورد!")).toBe(normalizeName("مورد"));
+    expect(normalizeName("مورد 🙂")).toBe(normalizeName("مورد"));
+    expect(fenceName("الكل؟", [], "type")).toMatchObject({ ok: false, reason: "reserved" });
+    expect(fenceName("كل", [], "type")).toMatchObject({ ok: false, reason: "reserved" });
+    expect(fenceName("بانتظار قرارك!", [], "type")).toMatchObject({ ok: false, reason: "reserved" });
+  });
+  it("a link in any script or with any scheme, a leading @ and a long run of digits are refused", () => {
+    for (const bad of ["متجر.com", "موقع.كوم", "example\u3002com", "javascript:x", "mailto:a", "@someone", "0944/123/456", "0944|123|456", "0944x123x456", "٠٩٤٤١٢٣٤٥٦"]) expect(fenceName(bad, [], "type").ok, bad).toBe(false);
+    expect(fenceName("نسخة 2.0", [], "type").ok).toBe(true);
+    expect(fenceName("مورد 1 و 2", [], "type").ok).toBe(true);
+  });
+  it("a tab or a newline is a space, not a joiner", () => {
+    expect(displayName("مورد\nمصنع")).toBe("مورد مصنع");
+  });
+  it("hiding or merging an unaccepted agent row gives its place back to the agent cap", () => {
+    const rows = Array.from({ length: MAX_NEW_TYPES }, (_, i) => ({ ...row(`n${i}`, `جديد ${i}x`, i === 0 ? { hidden: true } : {}), status: "new" }));
+    expect(fenceName("اسم تاني", rows, "type", "agent")).toMatchObject({ ok: true });
+  });
+});
+
 describe("the fence of a name nobody has met", () => {
   it("a plain new name passes, carrying its norm", () => {
     const f = fenceName(" محلات  الجملة ", [], "type");
@@ -86,7 +108,7 @@ describe("the fence of a name nobody has met", () => {
   });
   it("a reserved word is refused whatever its spelling — the owner's own words and the name of every place", () => {
     for (const w of ["الكل", "طلباتي", "بانتظار قرارك", "بإنتظار قرارك", "ال كل", "الــكل"]) expect(fenceName(w, [], "type")).toMatchObject({ ok: false, reason: "reserved" });
-    for (const p of PLACES) expect(isReservedName(p.label), p.label).toBe(true);
+    for (const p of ALL_PLACES) expect(isReservedName(p.label), p.label).toBe(true);
     expect(RESERVED_NAMES).toContain("المزيد");
   });
   it("a name that exists comes back as the same row; a hidden or merged name is refused; a look-alike of an existing name is the same row", () => {
@@ -142,7 +164,7 @@ describe("who sees a type, the chips, merges", () => {
   it("a merge points at the type that stands, follows a chain, and never walks a loop for ever", () => {
     const rows = [{ key: "a", mergedInto: "b" }, { key: "b", mergedInto: "c" }, { key: "c", mergedInto: null }];
     expect(standingType(rows, "a")?.key).toBe("c");
-    expect(standingType([{ key: "x", mergedInto: "y" }, { key: "y", mergedInto: "x" }], "x")).not.toBeUndefined();
+    expect(standingType([{ key: "x", mergedInto: "y" }, { key: "y", mergedInto: "x" }], "x")?.key).toBe("x");
     expect(mergeRefusal(rows, "c", "a")).toMatch(/لفّة/);
     expect(mergeRefusal(rows, "a", "a")).toMatch(/بنفسو/);
     expect(mergeRefusal(rows, "a", "zzz")).toMatch(/مش موجود/);
@@ -224,6 +246,37 @@ describe("ensureType / ensureSource: the one road a name becomes a row", () => {
     expect(await ensureSource("من الأفكار", "person", { kind: "topic", topicKey: "الأفكار" })).toMatchObject({ ok: true, created: true });
     expect(h.db.resultSource.rows[0]).toMatchObject({ topicKey: "ideas-topic" });
   });
+  it("a source that already exists is checked again: the owner marks its topic after the fact and the name no longer resolves to it", async () => {
+    h.settings["telegram.topics"] = { since: null, chats: {}, threads: {}, groups: [{ key: "g1", name: "مجموعة" }], topics: [{ key: "t-a", name: "توبيك أ", group: "g1" }] };
+    expect(await ensureSource("توبيك مفيد", "person", { kind: "topic", topicKey: "t-a" })).toMatchObject({ ok: true, created: true });
+    h.settings["results.customerTopics"] = ["t-a"];
+    expect(await ensureSource("توبيك مفيد", "agent", { kind: "site" })).toMatchObject({ ok: false });
+  });
+  it("two register entries on the same chat and thread are the same topic: marking one marks both", async () => {
+    h.settings["telegram.topics"] = { since: null, chats: { g1: "-1001234567890" }, threads: { "t-a": 5, "t-b": 5 }, groups: [{ key: "g1", name: "مجموعة" }], topics: [{ key: "t-a", name: "توبيك أ", group: "g1" }, { key: "t-b", name: "توبيك ب", group: "g1" }] };
+    h.settings["results.customerTopics"] = ["t-a"];
+    expect(await ensureSource("من ب", "person", { kind: "topic", topicKey: "t-b" })).toMatchObject({ ok: false });
+  });
+  it("a name that is a key of one topic and the name of another takes the key first", async () => {
+    h.settings["telegram.topics"] = { since: null, chats: {}, threads: {}, groups: [{ key: "g1", name: "مجموعة" }], topics: [{ key: "ideas", name: "توبيك أول", group: "g1" }, { key: "other", name: "ideas", group: "g1" }] };
+    expect(await ensureSource("من الأفكار", "person", { kind: "topic", topicKey: "ideas" })).toMatchObject({ ok: true });
+    expect(h.db.resultSource.rows[0]).toMatchObject({ topicKey: "ideas" });
+  });
+  it("the lists answer by role: «new» rows and money-gated types are not for a role that may not read them", async () => {
+    await h.db.resultType.create({ data: { key: "a", nameAr: "أ", nameNorm: "أ" } });
+    await h.db.resultType.create({ data: { key: "b", nameAr: "ب", nameNorm: "ب", status: "new" } });
+    await h.db.resultType.create({ data: { key: "c", nameAr: "ج", nameNorm: "ج", needs: "money.view" } });
+    await h.db.resultSource.create({ data: { key: "s1", nameAr: "م1", nameNorm: "م1" } });
+    await h.db.resultSource.create({ data: { key: "s2", nameAr: "م2", nameNorm: "م2", status: "new" } });
+    expect((await listResultTypes("OWNER")).map((t: any) => t.key).sort()).toEqual(["a", "b", "c"]);
+    expect((await listResultTypes("VIEWER")).map((t: any) => t.key)).toEqual(["a"]);
+    expect((await listResultSources("VIEWER")).map((t: any) => t.key)).toEqual(["s1"]);
+    expect((await listResultSources("OWNER")).map((t: any) => t.key).sort()).toEqual(["s1", "s2"]);
+  });
+  it("a type an agent makes never carries a capability or the numbers-only mark it chose", async () => {
+    await ensureType("نوع بطلب خاص", "agent", { needs: "money.view", numbersOnly: true });
+    expect(h.db.resultType.rows[0]).toMatchObject({ needs: "", numbersOnly: false });
+  });
   it("a string far past the length is refused before any filter runs on it", async () => {
     expect(await ensureType("a".repeat(5000), "agent")).toMatchObject({ ok: false });
     expect(await ensureSource("ب".repeat(5000), "agent")).toMatchObject({ ok: false });
@@ -268,6 +321,12 @@ describe("the task's own fields (the owner's door)", () => {
     await expect(updateWorkflow("hunt", { resultTypes: ["supplier"] }, { type: "agent", id: "claude" } as never)).rejects.toThrow(/شخص مسجّل/);
     await expect(updateWorkflow("hunt", { requestedBy: "owner" }, { type: "system" } as never)).rejects.toThrow(/شخص مسجّل/);
     expect(h.db.workflow.rows[0]?.requestedBy ?? "schedule").toBe("schedule");
+  });
+  it("a copy of a task drops a type or a source the owner has retired since", async () => {
+    await updateWorkflow("hunt", { resultTypes: ["supplier"], resultSources: ["s-ok"] }, owner as never);
+    h.db.resultType.rows.find((r: any) => r.key === "supplier")!.hidden = true;
+    const copy = await createWorkflow({ name: "نسخة تانية", copy_of: "hunt" } as never, owner as never);
+    expect(h.db.workflow.rows.find((r: any) => r.key === copy.key)).toMatchObject({ resultTypes: [], resultSources: ["s-ok"] });
   });
   it("a copy of a task (copy_of) carries the three fields", async () => {
     await updateWorkflow("hunt", { resultTypes: ["supplier"], resultSources: ["s-ok"], requestedBy: "owner" }, owner as never);
