@@ -16,7 +16,7 @@
  */
 import type { LucideIcon } from "lucide-react";
 import { Armchair, BarChart3, ClipboardCheck, Layers, Megaphone, Settings, ShieldCheck } from "lucide-react";
-import type { PlaceId } from "@/core/roles";
+import { ROLE_PLACES, canOpenPath, type PlaceId, type RoleKey } from "@/core/roles";
 
 /** The four places of every day and the two of arranging. */
 export type PlaceKey = "office" | "results" | "ads" | "numbers" | "tasks" | "rules";
@@ -65,7 +65,8 @@ export const PLACES: readonly Place[] = [
       { href: "/dashboard", label: "الأهداف والتشغيل" },
     ],
     also: ["/dashboard"],
-    role: "work",
+    // the viewer (no «work» place) reads it too, so does any role of the ads or the numbers that holds `work.view`: `barFor` keeps only the ones that may open it
+    roles: ["work", "ads", "ops"],
   },
   {
     key: "ads",
@@ -145,6 +146,15 @@ export function placesFor(roleBar: readonly string[]): Place[] {
 /** The places of arranging (under «المزيد») a role is given. */
 export function morePlacesFor(roleBar: readonly string[]): Place[] {
   return MORE_PLACES.filter(mine(roleBar));
+}
+
+/**
+ * The bar of a role, built from the permissions themselves (the Coordinator's order, step 7): a place is in it only if the role may open its address — the same function that guards the page
+ * (`canOpenPath`). So no link of the bar, the sidebar or «المزيد» leads to «مش من صلاحياتك». The viewer is given «النتائج» (read only) though «work» is not in its list.
+ */
+export function barFor(role: RoleKey): { places: Place[]; more: Place[] } {
+  const bar = ROLE_PLACES[role];
+  return { places: placesFor(bar).filter((p) => canOpenPath(role, p.href)), more: morePlacesFor(bar).filter((p) => canOpenPath(role, p.href)) };
 }
 
 /** The settings live under the side menu, not in the places. */

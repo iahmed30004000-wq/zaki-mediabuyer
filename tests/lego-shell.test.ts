@@ -16,18 +16,18 @@ vi.mock("next/font/google", () => ({ Baloo_Bhaijaan_2: () => ({ variable: "baloo
 
 import { LegoBottomNav, LegoSidebar, LegoShell, LegoTopBar, ShellDataProvider, CONSULTANT_EVENT, SEARCH_EVENT, TOUR_EVENT, type ShellData } from "@/lego/shell";
 import { ShellUiProvider } from "@/lego/shell/ui";
-import { placesFor } from "@/lib/nav";
+import { barFor, placesFor } from "@/lib/nav";
 import { SEARCH_EVENT as SITE_SEARCH } from "@/components/shell/command-palette";
 import { CONSULTANT_EVENT as SITE_CONSULTANT } from "@/components/shell/consultant";
 import { TOUR_EVENT as SITE_TOUR } from "@/components/shell/page-help";
-import { ROLES, ROLE_PLACES, capabilitiesOf, type RoleKey } from "@/core/roles";
+import { ROLES, ROLE_PLACES, canOpenPath, capabilitiesOf, type RoleKey } from "@/core/roles";
 
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 const idx = (s: string, needle: string) => s.indexOf(needle);
 
 const dataOf = (o: { role?: RoleKey; inbox?: number; settings?: boolean; signedIn?: boolean }): ShellData => {
   const role = o.role ?? "OWNER";
-  return { places: ROLE_PLACES[role], inbox: o.inbox ?? 0, caps: capabilitiesOf(role), settings: o.settings ?? true, signedIn: o.signedIn ?? true, roleLabel: "المالك" };
+  return { places: ROLE_PLACES[role], role, inbox: o.inbox ?? 0, caps: capabilitiesOf(role), settings: o.settings ?? true, signedIn: o.signedIn ?? true, roleLabel: "المالك" };
 };
 
 function shell(opts: { role?: RoleKey; inbox?: number; settings?: boolean; path?: string; signedIn?: boolean } = {}) {
@@ -71,10 +71,10 @@ describe("the bottom bar (mockup navH + #nav)", () => {
     for (const role of ROLES) {
       const out = shell({ role })(h(LegoBottomNav));
       const places = ROLE_PLACES[role];
-      expect(count(out, /class="nv( on)?"/g), role).toBe(placesFor(places).length);
+      expect(count(out, /class="nv( on)?"/g), role).toBe(barFor(role).places.length);
       expect(out.includes("الأرقام"), role).toBe(places.includes("ads") || places.includes("ops"));
       expect(out.includes("الإعلانات"), role).toBe(places.includes("ads"));
-      expect(out.includes("النتائج"), role).toBe(places.includes("work"));
+      expect(out.includes("النتائج"), role).toBe(canOpenPath(role, "/tasks/results"));
     }
     const viewer = shell({ role: "VIEWER" })(h(LegoBottomNav));
     expect(viewer.includes('class="nv add"')).toBe(capabilitiesOf("VIEWER").some((c) => ["work.create", "tasks.manage", "ads.view"].includes(c)));

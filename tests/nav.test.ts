@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PAGE_GUIDE, guideOf } from "@/lib/guide";
 import { ROLE_PLACES } from "@/core/roles";
-import { ADS_TABS, ALL_PLACES, INBOX_TABS, MORE_PLACES, NUMBERS_TABS, PLACES, SETTINGS, morePlacesFor, placeOf, placesFor, tabOf } from "@/lib/nav";
+import { ADS_TABS, ALL_PLACES, barFor, INBOX_TABS, MORE_PLACES, NUMBERS_TABS, PLACES, SETTINGS, morePlacesFor, placeOf, placesFor, tabOf } from "@/lib/nav";
 import { tabIsActive } from "@/components/ui/tabs";
 
 type Redirect = { source: string; destination: string; permanent: boolean; has?: { type: string; key: string; value: string }[] };
@@ -138,8 +138,9 @@ describe("the map (v7 · step 7, D266): الرئيسية · النتائج · ا
   });
 
   it("the places of a role's bar: «الرئيسية» is the home place, «النتائج» and «المهام» are the work place's, «الأرقام» is the ads' and the operations' together (a role that has either is given it), «القواعد» is for the owner and the manager", () => {
-    const bar = (r: keyof typeof ROLE_PLACES) => placesFor(ROLE_PLACES[r]).map((p) => p.key);
-    const more = (r: keyof typeof ROLE_PLACES) => morePlacesFor(ROLE_PLACES[r]).map((p) => p.key);
+    // the bar is built from the permissions (`barFor`): a place is in it only if the role may open its address (D266, the Coordinator's order)
+    const bar = (r: keyof typeof ROLE_PLACES) => barFor(r).places.map((p) => p.key);
+    const more = (r: keyof typeof ROLE_PLACES) => barFor(r).more.map((p) => p.key);
     expect(bar("OWNER")).toEqual(["office", "results", "ads", "numbers"]);
     expect(more("OWNER")).toEqual(["tasks", "rules"]);
     expect(bar("MANAGER")).toEqual(["office", "results", "ads", "numbers"]);
@@ -147,10 +148,11 @@ describe("the map (v7 · step 7, D266): الرئيسية · النتائج · ا
     expect(bar("OPS_MANAGER")).toEqual(["office", "results", "numbers"]);
     expect(bar("TEAM_LEAD")).toEqual(["results", "numbers"]);
     expect(more("TEAM_LEAD")).toEqual(["tasks"]);
-    expect(bar("MEMBER")).toEqual(["results"]);
-    expect(more("MEMBER")).toEqual(["tasks"]);
+    // the member holds no `work.view`: «النتائج» and «المهام» are not its to open, so neither is in its bar (it lands on the team board, `ROLE_START`)
+    expect(bar("MEMBER")).toEqual([]);
+    expect(more("MEMBER")).toEqual([]);
     expect(bar("ANALYST")).toEqual(["office", "results", "ads", "numbers"]);
-    expect(bar("VIEWER")).toEqual(["ads", "numbers"]);
+    expect(bar("VIEWER")).toEqual(["results", "ads", "numbers"]);
     expect(more("VIEWER")).toEqual([]);
   });
 
