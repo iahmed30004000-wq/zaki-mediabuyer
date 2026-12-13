@@ -60,7 +60,7 @@ describe("pure: the production card", () => {
   it("the warning names the lowest product and counts the rest, in 60 characters", () => {
     const c = productionCard([{ productCode: "X", name: "ا".repeat(70), ready: 1 }, { productCode: "Y", name: "ب", ready: 2 }], 5);
     expect(c.warn!.length).toBeLessThanOrEqual(60);
-    expect(productionCard([{ productCode: "X", name: "س", ready: 1 }, { productCode: "Y", name: "ب", ready: 2 }], 5).warn).toBe("س: 1 و1 غيره");
+    expect(productionCard([{ productCode: "X", name: "س", ready: 1 }, { productCode: "Y", name: "ب", ready: 2 }], 5).warn).toBe("س: 1 وغيره");
   });
   it("the settings: nothing typed is nothing; a bad key or limit is dropped", () => {
     expect(productionSettingsOf(null)).toEqual(DEFAULT_PRODUCTION);
@@ -111,6 +111,25 @@ describe("the job", () => {
     expect(await postProductionCard(NOW)).toMatchObject({ skipped: expect.stringContaining("مش موجودة") });
     expect(rows("workflowRun")).toHaveLength(0);
     expect(rows("workflow")).toHaveLength(1);
+  });
+  it("a product with NO ready video is counted under the limit (the one most in need), and an archived task gets nothing", async () => {
+    await h.db.videoBankItem.create({ data: { job: "j", vName: "v5", productCode: "Z9", status: "bank" } });
+    h.settings["cards.production"] = { taskKey: "prod-card", lowLimit: 2 };
+    await postProductionCard(NOW);
+    const card = readCards(rows("workflowRun")[0]!.cards)[0]!;
+    expect(card.facts[1]!.value).toBe("2");
+    expect(card.warn).toBe("Z9: 0 وغيره");
+    rows("workflowRun").length = 0;
+    rows("workflow")[0]!.archivedAt = new Date();
+    expect(await postProductionCard(NOW)).toMatchObject({ skipped: expect.stringContaining("مؤرشفة") });
+    expect(rows("workflowRun")).toHaveLength(0);
+  });
+  it("a site call with cards and no source is refused; a non-site call ignores a source", async () => {
+    const { logRun } = await import("@/server/workflows");
+    const card = productionCard([], 5);
+    await expect(logRun({ job: "prod-card", ref: "x1", cards: [card] }, { type: "system", id: "t" }, "worker", NOW, { site: true })).rejects.toThrow(/مصدرها/);
+    await logRun({ job: "prod-card", ref: "x2", cards: [card] }, { type: "user", id: "u1" }, "ui", NOW, { builtBy: PRODUCTION_BUILT_BY });
+    expect(readCards(rows("workflowRun").find((r) => r.ref === "x2")!.cards)[0]!.built_by).toBeNull();
   });
   it("a task the owner switched off gets nothing", async () => {
     h.settings["cards.production"] = { taskKey: "prod-card", lowLimit: 2 };

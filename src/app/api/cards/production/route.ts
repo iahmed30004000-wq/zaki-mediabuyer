@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     await requireCapability("owner_only");
-    return NextResponse.json(productionSettingsOf(await getSetting("cards.production")));
+    const tasks = await db.workflow.findMany({ where: { enabled: true, archivedAt: null, mergedInto: null, finishedAt: null }, select: { key: true, name: true }, orderBy: { name: "asc" }, take: 300 });
+    return NextResponse.json({ ...productionSettingsOf(await getSetting("cards.production")), tasks });
   } catch (e) {
     return errorResponse(e);
   }

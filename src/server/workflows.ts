@@ -177,6 +177,8 @@ export interface LogRunResult {
 export type LogRunCall = Omit<LogRunInputT, "status"> & { status?: RunStatus };
 
 export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "worker" | "ui" | "n8n", now = new Date(), opts: { actorKey?: string | null; site?: boolean; endReason?: string; /** v7 · step 6: set by the site's own card jobs only — the job and the sources of the numbers on the cards */ builtBy?: CardBuiltBy } = {}): Promise<LogRunResult> {
+  // v7 · step 6: a card built by the site's own code always says where it came from (an agent's never does)
+  if (opts.site && input.cards?.length && !opts.builtBy) throw new RunRefused("cards: بطاقة من كود الموقع لازم تسمّي مصدرها");
   if (!input.ref) throw new RunRefused("ref: لازم ref ثابت لكل تشغيل (نفس الـ ref بيحدّث نفس التشغيل). ابعته بأول نداء، وكرّره بكل تحديث.");
   const updates = [...(input.nodes ?? []), ...(input.node ? [input.node] : [])];
   const refusal = refuseIfPrivate(input.summary, input.report, ...Object.values(input.metrics ?? {}).map(String), ...(input.artifacts ?? []).flatMap((a) => [a.label, a.url, a.text]), ...cardTexts(input.cards ?? []), ...updates.flatMap((u) => [u.note, u.error, u.proof]));

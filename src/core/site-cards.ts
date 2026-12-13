@@ -52,6 +52,6 @@ export function productionCard(rows: readonly BankRow[], low: number | null): Ca
       // the pieces each product is short of are read from «المشهد» (order 2-ك); until its door exists the line is «—»
       { label: "ناقص من القطع", source: "المشهد" },
     ],
-    ...(first ? { warn: `${nameOf(first)}: ${first.ready}${under!.length > 1 ? ` و${under!.length - 1} غيره` : ""}`.slice(0, 60) } : {}),
+    ...(first ? { warn: `${nameOf(first)}: ${first.ready}${under!.length > 1 ? " وغيره" : ""}`.slice(0, 60) } : {}),
   };
 }

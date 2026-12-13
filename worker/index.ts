@@ -71,6 +71,7 @@ import { readAlerts, queueAlerts } from "../src/jobs/alerts";
 import { dispatchDue } from "../src/jobs/notify-dispatch";
 import { guardMessages, guardPulls } from "../src/jobs/guards";
 import { postProductionCard } from "../src/jobs/site-cards";
+import { productionSettingsOf } from "../src/core/site-cards";
 import { feedTopics } from "../src/jobs/topic-feed";
 import { createNotification } from "../src/server/notify";
 import { MetaClient } from "../src/meta/client";
@@ -230,7 +231,8 @@ export async function tick(now = new Date()) {
   if (t.minute >= 5) await runOnce("guards.pulls", `${t.date}T${t.hour}`, async () => ({ ...(await guardPulls(now)) }));
   if (t.hour % 2 === 0 && t.minute >= 30) await runOnce("guards.messages", `${t.date}T${t.hour}`, async () => ({ ...(await guardMessages(now)) }));
   // v7 · step 6: the production card, 09:30 Amman (a task named for it in the settings; without one the run says so)
-  if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12) await runOnce("cards.production", t.date, async () => ({ ...(await postProductionCard(now)) }));
+  // the day's slot is taken only once a task is named for it: naming it at 10:00 still gives today's card
+  if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && productionSettingsOf(await getSetting("cards.production")).taskKey) await runOnce("cards.production", t.date, async () => ({ ...(await postProductionCard(now)) }));
   if (t.minute >= 25) await runOnce("goals.eval", `${t.date}T${t.hour}`, async () => ({ ...(await evaluateGoals(now)) }));
   await runOnce("workspace.sync", five, async () => {
     requireKeys("workspace");

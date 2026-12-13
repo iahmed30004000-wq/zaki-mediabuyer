@@ -14,14 +14,18 @@ export type CardJobResult = { skipped: string } | { posted: true; run: string; p
 export async function postProductionCard(now = new Date()): Promise<CardJobResult> {
   const cfg = productionSettingsOf(await getSetting("cards.production"));
   if (!cfg.taskKey) return { skipped: "ما في مهمة مسمّاة لبطاقة الإنتاج (الإعدادات)" };
-  const wf = await db.workflow.findUnique({ where: { key: cfg.taskKey }, select: { key: true, enabled: true } });
+  const wf = await db.workflow.findUnique({ where: { key: cfg.taskKey }, select: { key: true, enabled: true, archivedAt: true, mergedInto: true } });
   if (!wf) return { skipped: "المهمة المسمّاة لبطاقة الإنتاج مش موجودة" };
+  if (wf.archivedAt || wf.mergedInto) return { skipped: "المهمة المسمّاة لبطاقة الإنتاج مؤرشفة أو مدموجة" };
   if (!wf.enabled) return { skipped: "المهمة المسمّاة لبطاقة الإنتاج مطفية" };
-  const groups = await db.videoBankItem.groupBy({ by: ["productCode"], where: { status: BANK_READY_STATUS }, _count: { _all: true } });
+  // every product the bank knows, ready or not: a product with NO ready video is the one most under the limit
+  const [all, ready] = await Promise.all([db.videoBankItem.groupBy({ by: ["productCode"], _count: { _all: true } }), db.videoBankItem.groupBy({ by: ["productCode"], where: { status: BANK_READY_STATUS }, _count: { _all: true } })]);
+  const readyBy = new Map(ready.map((g) => [g.productCode, g._count._all]));
+  const groups = all.map((g) => ({ productCode: g.productCode, ready: readyBy.get(g.productCode) ?? 0 }));
   const codes = groups.map((g) => g.productCode);
   const econ = await db.productEconomics.findMany({ where: { productCode: { in: codes } }, select: { productCode: true, name: true } });
   const labels = productLabels(econ, await db.productAlias.findMany({ where: { productCode: { in: codes } }, select: { productCode: true, alias: true } }));
-  const rows = groups.map((g) => ({ productCode: g.productCode, name: labels.get(g.productCode)?.name ?? null, ready: g._count._all }));
+  const rows = groups.map((g) => ({ productCode: g.productCode, name: labels.get(g.productCode)?.name ?? null, ready: g.ready }));
   const day = ammanKey(now);
   const ref = `site.production:${day}`;
   const card = productionCard(rows, cfg.lowLimit);
