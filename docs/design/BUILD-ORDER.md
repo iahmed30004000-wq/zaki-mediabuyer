@@ -19,6 +19,7 @@ they are step 0 and step 9-C below.
 A note that comes after this file goes to the build session of its step, through the coordinator. Where such a note
 changes a step that is marked ready on the owner's word only (G2), a gate or a written rule, the session writes it into its
 pull request as G5 asks (the old sentence, the new one, whose word it is and its date) before it builds on it.
+**Owner decisions of 13 Dec, 16:26 and 16:47, on the 22 tasks: see «Owner decisions of 13 Dec on the 22 tasks» at the end of this file.** Where one differs from a step below, that section wins (steps 5, 6, 15 and the tasks track); the step text is not rewritten, so read both.
 Nothing in this file is built. This file plans; it changes no code and no written rule.
 
 **Not in this file.** The orders for the other systems (the order system, «المشهد», the production server, the agents, Drive) are in
@@ -637,6 +638,8 @@ after the owner's word on it.
 
 ## Step 5: silent guards in site code
 
+> **Changed on 13 Dec, 16:26 (decisions 3 and 5 at the end of this file):** the girls' pull guard is CANCELLED, and the messages-campaign guard is rewritten as one nightly line per campaign. Step 5 as merged (D250) has the old shape of both; the change is its own later step (see «What it means for the code that is built»).
+
 Tasks track (`site-v7-tasks-ar.md` §9, row 2).
 
 **Definition of Done**
@@ -657,6 +660,8 @@ Tasks track (`site-v7-tasks-ar.md` §9, row 2).
 guards that need no new door and report (S4). **Stop (S2):** the limits.
 
 ## Step 6: cards in code
+
+> **Changed on 13 Dec, 16:26 and 16:47 (decisions 7, 11, 12, 14 and 15 at the end of this file):** the team's evening message goes out DIRECTLY at 22:30 with no owner approval; the morning and end-of-day cards live on the media buyer's HOME screen and are sent nowhere; the pull of ready videos is three registrations a day, at the end of each doer's window. The Definition of Done below is read through that section.
 
 Tasks track (§9, row 3): the morning card, the end-of-day card, the production card with the bank count, the team's evening message,
 the pull of ready videos, and the courier list.
@@ -1581,3 +1586,44 @@ Each of these needs a step of its own or the coordinator's word to leave it out.
 - Under whose sign-in the switches of step 0 are pressed, and whether the coordinator holds one on the live site: the
   condition in step 0 is this plan's, from G7; who presses is the owner's to say.
 - Which tasks have an incomplete sheet today (the site refuses to switch such a task back on): the copy of step 0 notes it.
+
+---
+
+## Owner decisions of 13 Dec on the 22 tasks (16:26 and 16:47)
+
+Written here from the owner's own message, relayed by the coordinator. Docs only: nothing is built by this section, and **nothing in it touches a money guard**. Each task is built as written below when its step comes. Where a decision differs from a step above, this section wins.
+
+| # | Task | Decision |
+|---|---|---|
+| 1 | Syria ads round | Unchanged. |
+| 2 | Jordan ads round | The night test part is removed (tests come back only on his word). A pause/scale round only. |
+| 3 | Messages-campaign guard | **Rewritten.** ONE run a night (23:50): for every messages campaign, read the day's spend and its page from the ads manager, read the day's orders from the replies system's own analytics (bot settings → analytics, filtered to that page), and write one line per campaign: page · spend · orders · cost per order. No hourly checks, no thresholds. |
+| 4 | Sham orders list | Sends the orders only, by the agreed mechanism (11:30, ready Sham orders not sent before, to the agreed Telegram topic), the girl mentioned on the last line. No follow-up check of her statement. |
+| 5 | Girls' pull guard | **CANCELLED** (old jobs 70 and 78 cancelled on 13 Dec). |
+| 6 | Shipping and couriers | 15:20 and 21:20. Parcels stuck over 7 days: a reminder to the supervisor (not to the staff member who followed shipping before; staff appear here only by role, never by name). The report goes to the Telegram topic «متابعة الشحن». |
+| 7 | Team evening message | Sent DIRECTLY at 22:30, **no owner approval** (this replaces «the evening message goes to the owner for approval before it is sent» in step 6). The supervisor is not counted with the girls: per-girl numbers and one note each; a separate note to the supervisor on how to raise their performance; a repeated mistake is marked «مكرر» with how many times it happened for that girl. |
+| 8 | Replies quality | Goes to the replies follow-up group. Every run gives a NEW improvement based on their behaviour, never repeating; repeated mistakes go into the team message (7) with their count. |
+| 9 | Team training | Something new every time; the supervisor watches it and teaches the girls. |
+| 10 | Order-system lesson | **STOPPED** (job 43 cancelled, its scheduled task off). |
+| 11 | Morning card | Not sent anywhere: it lives on the media buyer HOME screen as «what happened yesterday and overnight». |
+| 12 | End-of-day card | Same: on the HOME screen as «what happened today». No Telegram. |
+| 13 | Video links | **CANCELLED** (job 72 cancelled). |
+| 14 | Ready-video pull | Not every 15 minutes. Each doer's work is registered at the end of their window in the production plan (Muse window end → record what Muse did; Hermes window end → record; Claude window end → record) = 3 times a day. A ready video pulled from Mashhad is registered in the sheet; every piece gets its own number: clip, hook, voice, scenario, final video: production-system videos AND the boys' videos. |
+| 15 | Production card and bank count | Boys' videos: **move (not copy)** into the product's bank folder, named by bank number, a new row in BOTH the Syria and Jordan sheets, added to Mashhad tagged «الشباب»; tested ones marked «تم». Production-system videos: every piece pulled into Mashhad tagged «نظام الإنتاج» with its number, the final video to the bank. The count is read from the sheet. |
+| 16 | Page posts | Claude only (job 60 merged into 44). |
+| 17 | Product hunt (one funnel) | TWO lanes on every find: «تصنيع» (creams, serums, oils, drops: ingredients, ratios, method, cost, pack) and «استيراد» (devices, tools, clothes: exact product, 1688/Alibaba price, shipping, sale price, margin). Sources, one per day: Facebook groups, YouTube, Temu/AliExpress, Meta ad library (moved here from the market radar), TikTok/Instagram trends, Google search + Google Trends, forums (Reddit, Quora, Arabic forums), and a keyword bank that every source draws from and feeds. Mon and Thu: top 5 per lane. Fri: full R&D for the strongest of each lane. |
+| 18 | Market radar | Competitors list + asking them their price + comparison with our prices and offers, in ONE step; the ad-library part moved to 17. Report unchanged. |
+| 19 | Suppliers | Unchanged. |
+| 20 | Influencers | Every day find a fixed number, log each one on the media buyer, the Google Sheet and Telegram; a weekly table: influencer · followers · day found (no repeats) · contact or not · their reply (yes / no / none). |
+| 21 | Daily task check | Unchanged. |
+| 22 | Coding-session check | Every half hour for now (two scheduled runs, :05 and :35); he may change or cancel it later. |
+
+### What it means for the code that is built (read before the step that touches it)
+
+- **Step 5 (merged, D250).** The girls' pull guard (`guardPulls`, the `guard.pulls` notices, its panel part and worker slot) is cancelled: it is removed in a later step, not kept waiting for the order system's door 1-هـ. The messages-campaign guard (`guardMessages`: hourly-style checks against owner-typed limits) is replaced by ONE nightly run at 23:50 that writes a line per campaign (page · spend · orders · cost per order), the orders from the replies system's own analytics for that page. Nothing is deleted by this docs change.
+- **Step 6, evening message (7).** No owner approval: the earlier line «the evening message goes to the owner for approval before it is sent» no longer holds. Sent directly at 22:30. Staff still appear to the model as codes only; the supervisor is not counted with the girls; a repeated mistake carries «مكرر» and its count per girl.
+- **Step 6, morning and end-of-day cards (11, 12).** Not on Telegram and not a run of a named task: they live on the media buyer HOME screen («what happened yesterday and overnight», «what happened today»). The card built in step 6 part 2 (D252: posted to the results board as a run of a task the owner names) is read through this; whether it moves to the home screen is the coordinator's call with the owner. The morning REPORT that goes to Telegram is not named by this decision and stays as it is until he says.
+- **Step 6, production card and ready-video pull (14, 15).** Not every 15 minutes: three registrations a day, each at the end of a doer's window. Every piece (clip, hook, voice, scenario, final video) gets its own number; boys' videos move (not copy) into the bank folder. The count is read from the sheet, which needs the doors listed in the orders for «المشهد» (2-و, 2-ك) before it can be built here.
+- **Tasks that become fewer or stop (5, 10, 13, 16).** Cancelled or merged on the owner's side; step 0 is the coordinator's, so nothing here changes the site.
+- **Tasks that are agent work, not site code (1, 2, 4, 6, 8, 9, 17 to 22).** Built as written by the agents and the coordinator; the site only shows their runs. Where a step of the site needs their numbers (2: the ad rounds in step 15, without the night test), step 15's Definition of Done is read through decision 2.
+- **Money guards.** None of these decisions loosens one. Steps 11, 13 and 15 keep their rule: the old and new sentence go to the owner before they are marked ready (G2).
