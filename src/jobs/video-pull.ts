@@ -5,6 +5,7 @@
  */
 import { MAX_PER_RUN, PULL_DOER_AR, planRegistration, type PullDoer } from "@/core/video-pull";
 import { db } from "@/server/db";
+import { appendFinalsToSheets, type SheetsPart } from "@/server/work-log";
 
 /** What the door says one doer finished since the last registration; null = the door cannot answer (it does not exist yet). */
 export type ReadyReader = (doer: PullDoer, now: Date) => Promise<unknown[] | null>;
@@ -18,7 +19,7 @@ const MAX_READING = 20000;
 /** The bank job name of everything registered by a pull: one job, so a number is the same row whichever doer's run meets it again. */
 export const PULL_JOB = "mashhad";
 
-export type PullResult = { skipped: string } | { registered: number; known: number; waiting: number; dropped: number; pieces: Record<string, number> };
+export type PullResult = { skipped: string } | { registered: number; known: number; waiting: number; dropped: number; pieces: Record<string, number>; sheets: SheetsPart };
 
 export async function registerReady(doer: PullDoer, now = new Date(), read: ReadyReader = readReadyPieces): Promise<PullResult> {
   // what another system says is bounded before anything walks it (the real reader follows the BUILD-ORDER step 6 DoD «how this site reads a door»: own key, https, no redirect, caps, strict schema)
@@ -36,5 +37,7 @@ export async function registerReady(doer: PullDoer, now = new Date(), read: Read
   if (plan.register.length) {
     await db.videoBankItem.createMany({ data: plan.register.map((p) => ({ job: PULL_JOB, vName: p.number, productCode: p.productCode, status: "ready", source: "mashhad" })), skipDuplicates: true });
   }
-  return { registered: plan.register.length, known: plan.known, waiting: plan.waiting, dropped: plan.dropped, pieces: plan.pieces };
+  // the final videos this reading carries go to the bank's two sheets too (append only; a sheet that cannot be written leaves a sentence in the run, never undoes the registration)
+  const sheets: SheetsPart = await appendFinalsToSheets(plan.finals.map((p) => ({ number: p.number, productCode: p.productCode }))).catch(() => ({ appended: null, note: "ما قدرنا نكتب بالشيت." }));
+  return { registered: plan.register.length, known: plan.known, waiting: plan.waiting, dropped: plan.dropped, pieces: plan.pieces, sheets };
 }

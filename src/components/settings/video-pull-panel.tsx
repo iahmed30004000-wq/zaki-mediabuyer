@@ -17,10 +17,12 @@ export function VideoPullPanel() {
   const [loaded, setLoaded] = useState(false);
   const [times, setTimes] = useState<Record<PullDoer, string>>({ muse: "", hermes: "", claude: "" });
   const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState<{ day: string; doer: string; text: string }[]>([]);
   const load = useCallback(async () => {
     const r = await safeFetch("/api/video-pull");
     if (!r.ok) return;
-    const x = (await r.json()) as { times: Partial<Record<PullDoer, string>> };
+    const x = (await r.json()) as { times: Partial<Record<PullDoer, string>>; log?: { day: string; doer: string; text: string }[] };
+    setLog(x.log ?? []);
     setTimes({ muse: x.times.muse ?? "", hermes: x.times.hermes ?? "", claude: x.times.claude ?? "" });
     setLoaded(true);
   }, []);
@@ -59,6 +61,10 @@ export function VideoPullPanel() {
       <Button size="sm" loading={busy} onClick={() => void save()}>
         احفظ
       </Button>
+      <div className="space-y-2">
+        <p className="text-base font-semibold text-fg">سجل شغل كل واحد (آخر دوام)</p>
+        {log.length ? log.map((e) => <p key={`${e.day}-${e.doer}`} className="text-base text-fg-muted">{e.text}</p>) : <p className="text-base text-fg-muted">لسا ما انكتب سجل: بينكتب بوقت التسجيل اللي كتبتو فوق.</p>}
+      </div>
     </Panel>
   );
 }
