@@ -14,11 +14,12 @@ export type CardJobResult = { skipped: string } | { posted: true; run: string; p
 export async function postProductionCard(now = new Date()): Promise<CardJobResult> {
   const cfg = productionSettingsOf(await getSetting("cards.production"));
   if (!cfg.taskKey) return { skipped: "ما في مهمة مسمّاة لبطاقة الإنتاج (الإعدادات)" };
-  const wf = await db.workflow.findUnique({ where: { key: cfg.taskKey }, select: { key: true, enabled: true } });
+  const wf = await db.workflow.findUnique({ where: { key: cfg.taskKey }, select: { key: true } });
   if (!wf) return { skipped: "المهمة المسمّاة لبطاقة الإنتاج مش موجودة" };
   const groups = await db.videoBankItem.groupBy({ by: ["productCode"], where: { status: BANK_READY_STATUS }, _count: { _all: true } });
-  const econ = await db.productEconomics.findMany();
-  const labels = productLabels(econ, await db.productAlias.findMany({ select: { productCode: true, alias: true } }));
+  const codes = groups.map((g) => g.productCode);
+  const econ = await db.productEconomics.findMany({ where: { productCode: { in: codes } }, select: { productCode: true, name: true } });
+  const labels = productLabels(econ, await db.productAlias.findMany({ where: { productCode: { in: codes } }, select: { productCode: true, alias: true } }));
   const rows = groups.map((g) => ({ productCode: g.productCode, name: labels.get(g.productCode)?.name ?? null, ready: g._count._all }));
   const day = ammanKey(now);
   const ref = `site.production:${day}`;
