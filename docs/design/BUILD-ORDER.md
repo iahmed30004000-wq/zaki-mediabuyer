@@ -1627,3 +1627,11 @@ Written here from the owner's own message, relayed by the coordinator. Docs only
 - **Tasks that become fewer or stop (5, 10, 13, 16).** Cancelled or merged on the owner's side; step 0 is the coordinator's, so nothing here changes the site.
 - **Tasks that are agent work, not site code (1, 2, 4, 6, 8, 9, 17 to 22).** Built as written by the agents and the coordinator; the site only shows their runs. Where a step of the site needs their numbers (2: the ad rounds in step 15, without the night test), step 15's Definition of Done is read through decision 2.
 - **Money guards.** None of these decisions loosens one. Steps 11, 13 and 15 keep their rule: the old and new sentence go to the owner before they are marked ready (G2).
+
+### Cost notes for the build (the builder's, not the owner's)
+
+- Decision 3: one read of the replies system's analytics per page per night; a cap on campaigns per run, a timeout, and a «—» row (never zero) when a read fails.
+- Decision 14: each registration is incremental (only rows or files newer than the last registration mark, with a cap per run), never a rescan of the whole sheet and bank.
+- Decision 15: the bank count is computed by a worker run and stored; screens read the stored copy, never Google per page view.
+- Decisions 11 and 12: the cards on the home screen are built from data it already reads, or from a stored snapshot, and add no query to it (the one-read-per-request budget, D197).
+- Decisions 20 and 22 are agent runs: the site gets no matching worker slot for them.
