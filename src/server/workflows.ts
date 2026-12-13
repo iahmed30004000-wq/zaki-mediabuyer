@@ -23,6 +23,7 @@ import { answerExtras, planRun } from "@/core/run-log";
 import { REPAIR_WINDOW_H, pickRepair } from "@/core/slot-repair";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
 import { needsLaptop } from "@/core/laptop-marker";
+import { stoppedForLaptop } from "@/core/stuck-rule";
 import { APPROVAL_ENDS } from "@/core/approval-end";
 import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "@/core/workflow";
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
@@ -310,7 +311,20 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
     await emit({ kind: failed ? "run.failed" : "run.done", runId: out.run.id, jobKey: out.wf.key, jobName: out.wf.name, scheduledFor: out.run.scheduledFor ?? now, detail: failed ? (bad ?? out.run.summary) : out.run.summary, who: null, ...(laptop ? { laptop: true } : {}) }, out.wf.notifyOn);
   }
   // v7 · step 2: a run that ended well moves the task's measured length (stored on the task: the clock and the lists read it from there)
-  if (out.run.status === "ok" && out.was !== "ok") await recordMeasured(out.wf.id);
+  if (out.run.status === "ok" && out.was !== "ok") {
+    await recordMeasured(out.wf.id);
+    // a task that ran well again ends its problems (a run the stuck rule itself asked for does not)
+    await import("./stuck-rule").then((m) => m.closeProblems(out.wf.key, ref, now)).catch((e) => console.error("close problems failed:", e instanceof Error ? e.message : e));
+  }
+  // v7 · 3-B: a step an awake doer logged as failed is stuck: the site opens ONE request about it (the rule is off until the owner turns it on, then it only counts)
+  if (out.run.status === "failed" && out.was !== "failed" && !opts.site && (source === "mcp" || source === "n8n")) {
+    if (!stoppedForLaptop(out.run.nodeStates as never)) {
+      await import("./stuck-rule").then((m) => {
+        const failed = m.stoppedStepOf(out.run.nodeStates);
+        return m.noteStuck({ jobKey: out.wf.key, nodeId: failed?.[0] ?? null, slot: out.run.scheduledFor?.toISOString() ?? ref, cause: "failed", doerKey: opts.actorKey ?? null, runRef: ref, report: { logged: out.run.summary, lastError: failed?.[1]?.error ?? null }, now });
+      }).catch((e) => console.error("stuck rule failed:", e instanceof Error ? e.message : e));
+    }
+  }
   // D216: a run an agent ended `ok` that still owes a proof (or steps never sent) keeps ONE request open for the doer; the record itself was written as it came
   const states = (out.run.nodeStates as unknown as NodeStates) ?? {};
   if ((source === "mcp" || source === "n8n") && !opts.site) await syncProofRequest(out.run, out.wf, out.currentGraph, opts.actorKey ?? null, actor, now).catch((e) => console.error("proof request failed:", e instanceof Error ? e.message : e));

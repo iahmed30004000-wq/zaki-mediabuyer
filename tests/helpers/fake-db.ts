@@ -90,6 +90,7 @@ export interface Table {
   /** the one shape the code uses: `by` columns, `where`, and `_max` / `_count` */
   groupBy(a: { by: string[]; where?: Row; _max?: Record<string, true>; _count?: { _all: true } }): Promise<Row[]>;
   deleteMany(a?: { where?: Row }): Promise<{ count: number }>;
+  delete(a: { where: Row }): Promise<Row>;
 }
 
 export function makeTable(defaults: () => Row, unique: string[][], clock: () => Date): Table {
@@ -198,6 +199,13 @@ export function makeTable(defaults: () => Row, unique: string[][], clock: () => 
         return out;
       });
     },
+    async delete({ where }) {
+      const w = flatten(where);
+      const r = rows.find((x) => matches(x, w));
+      if (!r) throw new Error("fake-db: delete — not found");
+      rows.splice(rows.indexOf(r), 1);
+      return clone(r);
+    },
     async deleteMany({ where } = {}) {
       const hit = rows.filter((x) => matches(x, where));
       for (const r of hit) rows.splice(rows.indexOf(r), 1);
@@ -265,6 +273,9 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     slotValue: makeTable(() => ({ uses: 1 }), [], clock),
     actor: makeTable(() => ({ lastSeenAt: null, active: true, telegram: null, kind: "agent" }), [["key"]], clock),
     apiToken: makeTable(() => ({ scopes: [], actorKey: null, revokedAt: null, expiresAt: null, lastUsedAt: null }), [["tokenHash"]], clock),
+    /** v7 · 3-B: a stuck step's problem, and the day's count of what the rule would have / did open */
+    taskProblem: makeTable(() => ({ nodeId: null, mode: null, handoffId: null, approvalId: null, problem: null, causeText: null, fix: null, who: null, repeats: 0, status: "open", openedAt: new Date(), answeredAt: null, closedAt: null }), [["key"]], clock),
+    stuckDay: makeTable(() => ({ wouldKeys: [], opened: 0, capAlarm: false }), [["day"]], clock),
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(db),
     $executeRaw: async () => 0,
     /** the watchdog's `pg_try_advisory_xact_lock`: this stand-in always gets the lock (a test sets `lock.held` to see it refused) */

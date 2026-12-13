@@ -15,6 +15,7 @@ import { z } from "zod";
 import type { Handoff, Prisma } from "@prisma/client";
 import { AGENT_HANDOFF_KINDS, KIND_AR, STATUS_AR, assigneeLabel, canMove, claimGate, completeGate, expiryFor, firstStep, isExpired, leaseUntil, newRunRef, queueAssignee, waitingMinutes, type HandoffKind, type HandoffStatus } from "@/core/handoff";
 import { refuseIfPrivate } from "@/core/push-rows";
+import { ProblemLine } from "@/core/stuck-rule";
 import { stringsIn } from "@/core/lego-push";
 import { cleanBag, cleanItems } from "@/core/run-bag";
 import { dayBlock, dayText } from "@/core/week";
@@ -68,6 +69,7 @@ export const HandoffComplete = z
     items: z.array(z.record(z.string().max(24), z.union([z.string().max(120), z.number().finite(), z.boolean()])).refine((o) => Object.keys(o).length <= 12, "حتى 12 خانة للعنصر")).max(200).optional().describe("قائمة العناصر اللي بتكمّل عليها القطعة الجاية: [{اسم: قيمة}] قصيرة، بلا بيانات زبون"),
     run_status: z.enum(["running", "ok", "failed"]).optional().describe("كيف انتهى التشغيل: ok · failed · running. بلا run_status التشغيل بيضل على حالته (تشغيل فشل ما بينقلب نجاح)؛ تشغيل طلبه المالك ما فشلت خطوة منه بيصير ok"),
     claim: z.string().trim().min(1).max(80).optional().describe("رمز الاستلام اللي إجاك بـ claim_handoff — بلاه بيطلب إنك تكون المكلّف"),
+    problem: ProblemLine.optional().describe("جواب طلب «خطوة واقفة»: {problem, cause, fix, who} — سطر لكل وحدة. بيتخزّن على المشكلة بس لو الطلب فتحه الموقع"),
   })
   .strict();
 export type HandoffCompleteT = z.infer<typeof HandoffComplete>;
@@ -392,7 +394,7 @@ export async function claimHandoff(id: string, by: string, actor: Actor, now = n
  * closed («doneBy: auto») may still be answered once, to leave its note.
  */
 export async function completeHandoff(id: string, input: HandoffCompleteT, by: string, actor: Actor, now = new Date(), who: HandoffWho = {}): Promise<{ handoff: HandoffView; run: RunView | null }> {
-  const refusal = refuseIfPrivate(input.note, ...Object.values(input.result ?? {}).map(String), ...stringsIn(input.items ?? []), input.text);
+  const refusal = refuseIfPrivate(input.note, ...Object.values(input.result ?? {}).map(String), ...stringsIn(input.items ?? []), input.text, ...Object.values(input.problem ?? {}));
   if (refusal) throw new HandoffRefused(refusal);
   const row = await mustFind(id);
   const gate = completeGate(row, { actorKey: who.actorKey ?? null, claim: input.claim, owner: who.owner });
@@ -408,6 +410,7 @@ export async function completeHandoff(id: string, input: HandoffCompleteT, by: s
   const done = await mustFind(id);
   if (closedByRun) {
     await audit(actor, "handoff.complete", { type: "handoff", id }, { after: { by, runStatus: "unchanged" } });
+    if (input.problem) await import("./stuck-rule").then((m) => m.recordAnswer(id, input.problem!, now)).catch((e) => console.error("problem line failed:", e instanceof Error ? e.message : e));
     return { handoff: (await views([done]))[0]!, run: null };
   }
 
@@ -427,6 +430,8 @@ export async function completeHandoff(id: string, input: HandoffCompleteT, by: s
     now,
   );
   await audit(actor, "handoff.complete", { type: "handoff", id }, { after: { by, runStatus: status ?? "unchanged" } });
+  // v7 · 3-B: the one problem line of a request the stuck rule opened (a request of any other kind has no problem to put it on)
+  if (input.problem) await import("./stuck-rule").then((m) => m.recordAnswer(id, input.problem!, now)).catch((e) => console.error("problem line failed:", e instanceof Error ? e.message : e));
   // LEGO · L10: the list the piece leaves for the next one (short items, no customer data) is kept with the run
   if (input.items?.length && found?.run) {
     // «ممنوع يتكرر»: what the agent leaves is checked against what was done before inside the period (the repeats go; the rule's own answer happens)
