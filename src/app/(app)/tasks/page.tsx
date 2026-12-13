@@ -46,15 +46,15 @@ export default async function TasksPage({
     selectedCountry(sp),
     countUnplaced(),
   ]);
-  const [input, catalog, assistantOn, week] = await Promise.all([
+  const [input, catalog, assistantOn, week, sums] = await Promise.all([
     loadTasksInput(new Date(), undefined, country),
     loadPieceCatalog(),
     assistantOnNow(),
     // v7 · 1-A: the weekly counter — nothing in the demo; «—» when it cannot be counted honestly (null)
     me?.demo ? Promise.resolve(undefined) : loadMissedWeek().catch(() => null),
+    // v7 · step 4-C: the tasks that post where a summary is written and say nothing about their own
+    me?.demo ? Promise.resolve(null) : loadSummaryView().catch(() => null),
   ]);
-  // v7 · step 4-C: the tasks that post where a summary is written and say nothing about their own
-  const sums = me?.demo ? null : await loadSummaryView().catch(() => null);
   const undeclared = sums?.undeclared ?? [];
   const data = mapTasks(input);
   const real = !!me && !me.demo;

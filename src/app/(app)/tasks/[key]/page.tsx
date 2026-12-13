@@ -120,9 +120,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   // the card has the item once (its own props): the data that goes to the browser carries no second copy
   const { nodes: decisionNodes, data: clientData } = rowDecisionNodes(data);
   // v7 · step 3-B: the problems of this task that are not closed, and the steps the owner marked «safe to do twice»
-  const [problems, safeKeys] = demo ? [[], []] : await Promise.all([listProblems({ jobKey: job.key, limit: 5 }).catch(() => []), getSetting("tasks.safe_twice").then((v) => safeTwiceOf(v)).catch(() => [] as string[])]);
-  // v7 · step 4-C: the flag of the summary this task publishes (one source per summary) and the lists to pick from
-  const sums = demo ? null : await loadSummaryView().catch(() => null);
+  // v7 · step 4-C: and the flag of the summary this task publishes (one source per summary) with the lists to pick from — read in the same batch
+  const [problems, safeKeys, sums] = demo ? [[], [], null] : await Promise.all([listProblems({ jobKey: job.key, limit: 5 }).catch(() => []), getSetting("tasks.safe_twice").then((v) => safeTwiceOf(v)).catch(() => [] as string[]), loadSummaryView().catch(() => null)]);
   const myFlag = sums?.flags[job.key] ?? null;
   const myConflict = myFlag === "conflict" && card.summaryName ? (sums?.conflicts.find((c) => c.summary === card.summaryName) ?? null) : null;
   const myApproved = card.summaryName ? (sums?.approved[card.summaryName] ?? null) : null;

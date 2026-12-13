@@ -15,7 +15,7 @@ export const summaryTasks = (rows: readonly { key: string; name: string; enabled
 /** What the screens show: the flags, the conflicts, who declares nothing. Nothing about a demo: the caller does not ask. */
 export async function loadSummaryView(): Promise<SummaryView> {
   const [rows, book, approved] = await Promise.all([
-    db.workflow.findMany({ where: { enabled: true, archivedAt: null, finishedAt: null, mergedInto: null }, select: { key: true, name: true, enabled: true, summaryName: true, summarySource: true, resultTopic: true }, take: 1000 }),
+    db.workflow.findMany({ where: { enabled: true, archivedAt: null, finishedAt: null, mergedInto: null }, select: { key: true, name: true, enabled: true, summaryName: true, summarySource: true, resultTopic: true }, orderBy: { key: "asc" }, take: 1000 }),
     getSetting("summaries.book").then(summaryBookOf),
     getSetting("summaries.approved").then(approvedOf),
   ]);
