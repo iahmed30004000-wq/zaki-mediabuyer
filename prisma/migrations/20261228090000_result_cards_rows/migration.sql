@@ -50,4 +50,5 @@ CREATE TABLE "ResultSourceDay" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "ResultSourceDay_pkey" PRIMARY KEY ("workflowId", "typeKey", "sourceKey", "day")
 );
+CREATE INDEX "ResultSourceDay_workflowId_day_idx" ON "ResultSourceDay"("workflowId", "day");
 CREATE INDEX "ResultSourceDay_day_idx" ON "ResultSourceDay"("day");

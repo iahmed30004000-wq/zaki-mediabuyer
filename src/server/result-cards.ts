@@ -7,9 +7,10 @@
  */
 import { Prisma } from "@prisma/client";
 import { nameKey } from "@/core/telegram-topics";
-import { normalizeName, typeVisibleTo } from "@/core/result-types";
+import { refuseIfPrivate } from "@/core/refuse-private";
+import { NAME_MAX, displayName, normalizeName, typeVisibleTo } from "@/core/result-types";
 import { CARD_KINDS, readCards, type CardInputT, type ResultCard } from "@/core/result-cards";
-import { SOURCE_NAMES_PER_CALL, TYPES_PER_CALL, cardRow, mergeSources, tallyAdds, tallyDay, thingKeyOf, withoutSource, type ExistingCard } from "@/core/result-card-rows";
+import { SOURCE_NAMES_PER_CALL, TYPES_PER_CALL, cardRow, mergeSources, tallyDay, thingKeyOf, withoutSource, type ExistingCard } from "@/core/result-card-rows";
 import type { RoleKey } from "@/core/roles";
 import { db } from "./db";
 import { ensureSource, ensureType } from "./result-types";
@@ -39,6 +40,12 @@ export async function resolveCardNames(cards: readonly CardInputT[], wf: { resul
   if (typeNames.length > TYPES_PER_CALL) return { ok: false, sentence: `cards: حتى ${TYPES_PER_CALL} أنواع بنداء واحد` };
   if (sourceNames.length > SOURCE_NAMES_PER_CALL) return { ok: false, sentence: `cards: حتى ${SOURCE_NAMES_PER_CALL} مصادر بنداء واحد` };
 
+  // every name is checked BEFORE any row is created: one bad name in a call must not leave the good ones behind as «new» rows (the caps are shared by every agent)
+  for (const name of [...typeNames, ...sourceNames]) {
+    if (name.length > NAME_MAX * 4) return { ok: false, sentence: `cards: الاسم أطول من ${NAME_MAX} حرف` };
+    const private_ = refuseIfPrivate(name, displayName(name), normalizeName(name));
+    if (private_) return { ok: false, sentence: `cards: ${private_}` };
+  }
   // the types the kinds map to (the eight seeded under their own names); a kind with no row maps to none
   const kindRows = kinds.length ? await db.resultType.findMany({ where: { key: { in: kinds } }, select: { key: true } }) : [];
   const kindHas = new Set(kindRows.map((r) => r.key));
@@ -92,8 +99,8 @@ export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly Result
   const found = await tx.resultCard.findMany({ where: { workflowId: o.workflowId, thingKey: { in: [...new Set(things)] } }, select: { id: true, thingKey: true, typeKey: true, filterState: true, history: true, cardDate: true } });
   const srcRows = found.length ? await tx.resultCardSource.findMany({ where: { cardId: { in: found.map((f) => f.id) } }, select: { cardId: true, sourceKey: true } }) : [];
   const seen = new Map<string, ExistingCard & { cardDate: Date }>(found.map((f) => [f.thingKey, { id: f.id, typeKey: f.typeKey, filterState: f.filterState, history: f.history, cardDate: f.cardDate, sourceKeys: srcRows.filter((s) => s.cardId === f.id).map((s) => s.sourceKey) }]));
-  const attached: { typeKey: string; sourceKey: string }[] = [];
   const newSources: { cardId: string; sourceKey: string; workflowId: string; typeKey: string; cardDate: Date }[] = [];
+  const follow = new Map<string, string[]>();
   let written = 0;
   for (let i = 0; i < cards.length; i++) {
     const c = cards[i]!;
@@ -104,7 +111,7 @@ export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly Result
     let id: string;
     if (prev && o.backfill && prev.cardDate > o.at) {
       // an older version of a thing that has a newer one: it only joins the history, newest first
-      const merged = [...(Array.isArray(prev.history) ? (prev.history as { at: string }[]) : []), ...row.history].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 20);
+      const merged = [...(Array.isArray(prev.history) ? (prev.history as { at: string; runId?: string }[]).filter((h) => h.runId !== o.runId) : []), ...row.history].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 20);
       await tx.resultCard.update({ where: { id: prev.id }, data: { history: merged as unknown as Prisma.InputJsonValue } });
       continue;
     }
@@ -113,36 +120,45 @@ export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly Result
       await tx.resultCard.update({ where: { id: prev.id }, data });
       id = prev.id;
     } else {
-      id = (await tx.resultCard.create({ data, select: { id: true } })).id;
+      // an upsert, not a create: two runs of one task landing the same thing at the same moment must not abort the run's transaction on the unique key (the second one updates)
+      id = (await tx.resultCard.upsert({ where: { workflowId_thingKey: { workflowId: o.workflowId, thingKey: things[i]! } }, create: data, update: data, select: { id: true } })).id;
     }
     written += 1;
     const had = prev?.sourceKeys ?? [];
     const { add, drop } = mergeSources(had, names.sourceKeys[i] ?? []);
     for (const k of add) {
       newSources.push({ cardId: id, sourceKey: k, workflowId: o.workflowId, typeKey, cardDate: o.at });
-      attached.push({ typeKey, sourceKey: k });
     }
     if (drop.length) await tx.resultCardSource.deleteMany({ where: { cardId: id, sourceKey: { in: drop } } });
-    // the date of every source row follows the card's (an indexed read by source and date stays true)
-    if (prev && had.length) await tx.resultCardSource.updateMany({ where: { cardId: id }, data: { cardDate: o.at, typeKey } });
+    // the date of every source row follows the card's (an indexed read by source and date stays true): collected here, written once per type below
+    if (prev && had.length) (follow.get(typeKey) ?? follow.set(typeKey, []).get(typeKey)!).push(id);
     // a card the call named twice (the same key) is one thing: the second sees what the first wrote
     seen.set(things[i]!, { id, typeKey, filterState: row.filterState, history: row.history, cardDate: o.at, sourceKeys: [...had.filter((k) => !drop.includes(k)), ...add] });
   }
-  if (newSources.length) await tx.resultCardSource.createMany({ data: newSources, skipDuplicates: true });
-  // the keyless cards this run wrote before and does not send now are gone (the same call twice is the same rows; a shorter call leaves no stale ones)
-  const keyless = await tx.resultCard.findMany({ where: { workflowId: o.workflowId, runId: o.runId, thingKey: { startsWith: `r:${o.runId}:` } }, select: { id: true, thingKey: true } });
-  const stale = keyless.filter((k) => !things.includes(k.thingKey)).map((k) => k.id);
-  if (stale.length) await tx.resultCard.deleteMany({ where: { id: { in: stale } } });
-  // the tally: one atomic add per type, source and day, once for a run that lands several cards
+  for (const [typeKey, ids] of [...follow].sort(([a], [b]) => (a < b ? -1 : 1))) await tx.resultCardSource.updateMany({ where: { cardId: { in: ids } }, data: { cardDate: o.at, typeKey } });
+  // the new source rows go in one `createMany` per type and source, and the tally counts what was REALLY inserted (a writer that got there first inserted it, and counted it): groups in a fixed order, so two landings cannot lock each other
   const day = tallyDay(o.at);
-  for (const g of tallyAdds(attached)) {
+  const groups = new Map<string, typeof newSources>();
+  for (const n of newSources) (groups.get(`${n.typeKey}\u0000${n.sourceKey}`) ?? groups.set(`${n.typeKey}\u0000${n.sourceKey}`, []).get(`${n.typeKey}\u0000${n.sourceKey}`)!).push(n);
+  let added = 0;
+  for (const [, rows] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const { count } = await tx.resultCardSource.createMany({ data: rows, skipDuplicates: true });
+    if (!count) continue;
+    added += count;
+    const g = rows[0]!;
     await tx.resultSourceDay.upsert({
       where: { workflowId_typeKey_sourceKey_day: { workflowId: o.workflowId, typeKey: g.typeKey, sourceKey: g.sourceKey, day } },
-      create: { workflowId: o.workflowId, typeKey: g.typeKey, sourceKey: g.sourceKey, day, cards: g.cards },
-      update: { cards: { increment: g.cards } },
+      create: { workflowId: o.workflowId, typeKey: g.typeKey, sourceKey: g.sourceKey, day, cards: count },
+      update: { cards: { increment: count } },
     });
   }
-  return { written, added: attached.length };
+  // the rows this run wrote before and does not send now are gone (the same call twice is the same rows; a shorter or re-keyed call leaves no stale ones). The run's JSON is replaced the same way, so the two do not drift
+  if (!o.backfill) {
+    const before = await tx.resultCard.findMany({ where: { workflowId: o.workflowId, runId: o.runId }, select: { id: true, thingKey: true } });
+    const stale = before.filter((k) => !things.includes(k.thingKey)).map((k) => k.id);
+    if (stale.length) await tx.resultCard.deleteMany({ where: { id: { in: stale } } });
+  }
+  return { written, added };
 }
 
 /**
@@ -155,7 +171,7 @@ export async function recordCardPress(cardId: string, now = new Date()): Promise
     // the guard is in the write itself: two presses at once, only one finds it not yet decided
     const won = await tx.resultCard.updateMany({ where: { id: card.id, filterState: { not: "decided" } }, data: { filterState: "decided" } });
     if (!won.count) return { counted: false };
-    const sources = await tx.resultCardSource.findMany({ where: { cardId: card.id }, select: { sourceKey: true } });
+    const sources = (await tx.resultCardSource.findMany({ where: { cardId: card.id }, select: { sourceKey: true } })).sort((a, b) => (a.sourceKey < b.sourceKey ? -1 : 1));
     const day = tallyDay(now);
     for (const s of sources) {
       await tx.resultSourceDay.upsert({
@@ -177,18 +193,21 @@ export interface SourceTallyRow {
 }
 
 /**
- * The tally of a task over the last `days` days, built only from cards the viewer may see (a type that needs a capability the viewer lacks does not count). One bounded read; the «—» row (no source) comes
+ * The tally of a task over the last `days` days (it counts arrivals: a card a later call removes keeps its count), built only from cards the viewer may see (a type that needs a capability the viewer lacks does not count). One bounded read; the «—» row (no source) comes
  * back with `name: null`.
  */
-export async function loadSourceTally(workflowId: string, role: RoleKey | null, now = new Date(), days = 30): Promise<{ rows: SourceTallyRow[]; withoutSource: number }> {
+export async function loadSourceTally(workflowId: string, role: RoleKey, now = new Date(), days = 30): Promise<{ rows: SourceTallyRow[]; withoutSource: number }> {
   const since = tallyDay(new Date(now.getTime() - days * 86_400_000));
-  const [rows, types, sources] = await Promise.all([
-    db.resultSourceDay.findMany({ where: { workflowId, day: { gte: since } }, take: 2000 }),
-    db.resultType.findMany({ take: 200 }),
-    db.resultSource.findMany({ select: { key: true, nameAr: true, status: true }, take: 300 }),
+  const rows = await db.resultSourceDay.findMany({ where: { workflowId, day: { gte: since } }, take: 5000 });
+  // only the types and sources the rows name are read (not the whole registers)
+  const typeKeys = [...new Set(rows.map((r) => r.typeKey).filter(Boolean))];
+  const sourceKeys = [...new Set(rows.map((r) => r.sourceKey).filter(Boolean))];
+  const [types, sources] = await Promise.all([
+    typeKeys.length ? db.resultType.findMany({ where: { key: { in: typeKeys } } }) : [],
+    sourceKeys.length ? db.resultSource.findMany({ where: { key: { in: sourceKeys } }, select: { key: true, nameAr: true, status: true, hidden: true, mergedInto: true } }) : [],
   ]);
   const visible = new Set(types.filter((t) => typeVisibleTo(role, t)).map((t) => t.key));
-  const names = new Map(sources.filter((s) => role === null || role === "OWNER" || s.status === "accepted").map((s) => [s.key, s.nameAr]));
+  const names = new Map(sources.filter((s) => role === "OWNER" || (s.status === "accepted" && !s.hidden && !s.mergedInto)).map((s) => [s.key, s.nameAr]));
   const by = new Map<string, SourceTallyRow>();
   for (const r of rows) {
     if (r.typeKey && !visible.has(r.typeKey)) continue;

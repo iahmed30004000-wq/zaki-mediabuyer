@@ -2009,5 +2009,6 @@ model ResultSourceDay {
   updatedAt  DateTime @updatedAt
 
   @@id([workflowId, typeKey, sourceKey, day])
+  @@index([workflowId, day])
   @@index([day])
 }

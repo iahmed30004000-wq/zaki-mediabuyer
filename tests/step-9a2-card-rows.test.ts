@@ -135,6 +135,20 @@ describe("log_run writes the rows with the run", () => {
     await expect(call(input({ cards: [card({ sources: ["0791234567"] })] }))).rejects.toBeInstanceOf(RunRefused);
     expect(cardRows()).toHaveLength(0);
   });
+  it("a link with a user name or password is refused (as the details link is)", async () => {
+    await expect(call(input({ cards: [card({ links: ["https://user:pw@a.test/x"] })] }))).rejects.toBeInstanceOf(RunRefused);
+    expect(cardRows()).toHaveLength(0);
+  });
+  it("one bad name in a call leaves no «new» type or source behind from the good ones", async () => {
+    await expect(call(input({ cards: [card({ type: "منتجات رقمية", sources: ["موقع تسوّق", "0791234567"] })] }))).rejects.toBeInstanceOf(RunRefused);
+    expect(hh.db.resultSource.rows).toHaveLength(0);
+    expect(hh.db.resultType.rows).toHaveLength(1);
+  });
+  it("a re-logged run with other keys leaves no row of the old keys", async () => {
+    await call(input({ cards: [card({ key: "a" }), card({ key: "b" })] }));
+    await call(input({ cards: [card({ key: "c" })] }));
+    expect(cardRows().map((r: any) => r.thingKey)).toEqual(["k:c"]);
+  });
   it("keyless cards of a run that sends fewer the second time leave no stale row", async () => {
     await call(input({ cards: [card({ key: undefined, title: "أ" }), card({ key: undefined, title: "ب" })] }));
     expect(cardRows()).toHaveLength(2);
