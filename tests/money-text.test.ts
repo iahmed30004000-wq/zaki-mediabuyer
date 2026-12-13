@@ -65,7 +65,7 @@ describe("the net is wider than one word", () => {
   });
   it("the steps of a run and a card's «تغيّر»: same rule by role", () => {
     const ns = { a: { status: "failed", error: "السعر 45 غلط", note: "جرّبنا" } };
-    expect(nodeStatesFor("VIEWER", ns)).toEqual({ a: { status: "failed", error: "", note: "جرّبنا" } });
+    expect(nodeStatesFor("VIEWER", ns)).toEqual({ a: { status: "failed", error: "—", note: "جرّبنا" } });
     expect(nodeStatesFor("OWNER", ns)).toBe(ns);
     expect(nodeStatesFor(null, ns)).toBe(ns);
     const [c] = cardsFor("VIEWER", [card({ changed: "السعر تغيّر من 45 لـ 50" })]);
@@ -92,5 +92,31 @@ describe("round two of the review (D268)", () => {
   it("a stalled row's detail keeps its status word and loses only the money after the dash", () => {
     expect(stripMoneyText({ detail: "فشل — الصرف 5 دولار. جرّبنا مرة تانية." })).toEqual({ detail: "فشل — جرّبنا مرة تانية." });
     expect(stripMoneyText({ detail: "فشل — الصرف 5 دولار." })).toEqual({ detail: "فشل" });
+  });
+});
+
+describe("round two: lamps, words, full-width digits", () => {
+  it("a step whose whole proof is money keeps a proof («—»), so a done step stays done and does not turn «بلا دليل»", () => {
+    const out: any = nodeStatesFor("VIEWER", { s1: { status: "done", proof: "الصرف 50$", note: "" } });
+    expect(out.s1.status).toBe("done");
+    expect(out.s1.proof).toBe("—");
+    expect(out.s1.note).toBe("");
+  });
+  it("units glued to the figure, English money words and full-width digits are caught", () => {
+    for (const t of ["12JD", "150USD today", "made 300 dollars", "earned 40", "paid 12", "fee 3", "１２０ USD"]) expect(redactMoneyText(t), t).toBeNull();
+    expect(redactMoneyText("Android 12 ready")).toBe("Android 12 ready");
+    expect(redactMoneyText("Europe 3")).toBe("Europe 3");
+  });
+  it("ops sentences with a figure and a stem that is not money are kept: assigned, in force, a draw", () => {
+    expect(redactMoneyText("كلّفت أحمد بـ 3 مهام")).toBe("كلّفت أحمد بـ 3 مهام");
+    expect(redactMoneyText("معمول فيها 5 قواعد")).toBe("معمول فيها 5 قواعد");
+    expect(redactMoneyText("تعادلنا 2-2 بالمباراة")).toBe("تعادلنا 2-2 بالمباراة");
+    expect(redactMoneyText("العمولة 5")).toBeNull();
+    expect(redactMoneyText("نقطة التعادل 40")).toBeNull();
+  });
+  it("a card fact's label and source are cleaned too", () => {
+    const [c] = cardsFor("VIEWER", [card({ facts: [{ label: "الصرف 120$", value: null, source: "الربح 5 دولار" }] })]);
+    expect(c!.facts[0]!.label).toBe("—");
+    expect(c!.facts[0]!.source).toBeNull();
   });
 });

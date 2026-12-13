@@ -34,6 +34,8 @@ import { ammanKey } from "@/core/dates";
 import { isLiveRun, isUnconfirmed, isNoProof, stepLamp } from "@/core/run-state";
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
+import { stripMoneyText } from "@/core/redact-money";
+import { runTextFor } from "@/core/run-access";
 import { renderRule, scopeApplies } from "@/core/sentence-rules";
 import { placeWords } from "@/core/places";
 import { loadPlaces } from "@/server/places";
@@ -90,6 +92,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   if (!card) notFound();
   const { job } = page;
   const real = !!me && !me.demo;
+  const role = me?.role ?? "VIEWER";
   const owner = real && can(me!.role, "owner_only");
   const canControl = real && can(me!.role, "work.control");
   const data = mapTasks(input);
@@ -142,7 +145,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       {myConflict ? <SummaryConflictCard c={myConflict} owner={owner} /> : null}
       {myFlag === "not_approved" && card.summaryName && card.summarySource && myApproved ? <SummaryNotApprovedCard jobKey={job.key} summary={card.summaryName} source={card.summarySource} approved={myApproved} owner={owner} /> : null}
       {problems.map((p) => (
-        <ProblemCard key={p.id} p={p} />
+        <ProblemCard key={p.id} p={{ ...p, problem: runTextFor(role, p.problem ?? null), causeText: runTextFor(role, p.causeText ?? null), fix: runTextFor(role, p.fix ?? null) }} />
       ))}
       <LegoRoot>
         <TaskPage
@@ -171,7 +174,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
         />
       </LegoRoot>
       {/* D210 · و: the head of the page is the name and the line under it; the mode and «شغّل هلق» come right after the steps */}
-      {timing && !card.recipe ? <JobModeBar jobKey={job.key} mode={modeOf(timing.mode)} enabled={job.enabled} version={timing.version} tryAt={timing.tryAt?.toISOString() ?? null} tryOk={timing.tryOk} tryVersion={timing.tryVersion} tryReport={timing.tryReport} canControl={canControl} /> : null}
+      {timing && !card.recipe ? <JobModeBar jobKey={job.key} mode={modeOf(timing.mode)} enabled={job.enabled} version={timing.version} tryAt={timing.tryAt?.toISOString() ?? null} tryOk={timing.tryOk} tryVersion={timing.tryVersion} tryReport={role && !can(role, "money.view") ? stripMoneyText(timing.tryReport) : timing.tryReport} canControl={canControl} /> : null}
       {/* D210 · و: «وين وكيف» — where the task works and how: its countries, store and pages, its rules, who thinks for it and where the result goes. Folded: the steps are the page */}
       <details className="rounded-2xl border border-border bg-surface-1 px-4 py-3" data-tour="sheet">
         <summary className="min-h-11 cursor-pointer text-base font-bold text-fg">وين وكيف</summary>

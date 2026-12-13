@@ -54,9 +54,9 @@ export async function loadTasksInput(now = new Date(), only?: string, country: s
       heartbeatAt: iso(r.heartbeatAt),
       finishedAt: iso(r.finishedAt),
       endReason: r.endReason,
-      summary: runTextFor(me?.role ?? null, r.summary),
+      summary: runTextFor(me?.role ?? "VIEWER", r.summary),
       doneBy: r.doneBy,
-      nodeStates: nodeStatesFor(me?.role ?? null, (r.nodeStates as unknown as NodeStates) ?? {}),
+      nodeStates: nodeStatesFor(me?.role ?? "VIEWER", (r.nodeStates as unknown as NodeStates) ?? {}),
       assignee: open.get(`${key}:${r.ref}`) ?? null,
     });
   }

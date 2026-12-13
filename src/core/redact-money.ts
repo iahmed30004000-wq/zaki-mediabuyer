@@ -25,9 +25,9 @@ export function stripMoney<T>(v: T): T {
  * BEST EFFORT, by a word list in Arabic and English (the marks of the voice, the shadda and the stretch are ignored before matching): a text with a figure and no clear money word is kept.
  * Pure: the same rule for the report page, the board, the run page, the timeline, the home and the assistant.
  */
-const MONEY_AR = /صرف|مصروف|مصاريف|تكلف|تكاليف|كلفة|كلف|ربح|أرباح|ارباح|خسار|سعر|أسعار|اسعار|ثمن|مصاري|ميزاني|إيراد|ايراد|عائد|هامش|تعادل|إنفاق|انفاق|أنفق|انفق|مبيعات|عمول|مبلغ|دولار|دينار|ليرة|ريال|درهم|\$|€/;
+const MONEY_AR = /صرف|مصروف|مصاريف|تكلف|تكاليف|كلفة|ربح|أرباح|ارباح|خسار|سعر|أسعار|اسعار|ثمن|مصاري|ميزاني|إيراد|ايراد|عائد|هامش|التعادل|نقطة تعادل|إنفاق|انفاق|أنفق|انفق|مبيعات|عمولة|عمولات|مبلغ|دولار|دينار|ليرة|ريال|درهم|\$|€/;
 /** the short Latin words stand alone («costume», «Europe», «Android» are not money) */
-const MONEY_EN = /\b(?:jd|usd|jod|sar|aed|eur|spend|spent|cost|profit|margin|price|revenue|sales|roas|roi|cpa|cpm|cpc|budget|break-?even)s?\b/i;
+const MONEY_EN = /(?<![a-z])(?:jd|usd|jod|sar|aed|eur|dollars?|dinars?|spend|spent|cost|profit|margin|price|revenue|income|earned|earnings|paid|fees?|sales|roas|roi|cpa|cpm|cpc|budget|break-?even)s?(?![a-z])/i;
 const MONEY_WORD = { test: (t: string): boolean => MONEY_AR.test(t) || MONEY_EN.test(t) };
 const FIGURE = /[0-9\u0660-\u0669\u06F0-\u06F9]/;
 /** the marks of the voice and the stretch: «تكلّف» is «تكلف» */
@@ -40,6 +40,8 @@ const onlyFigure = (line: string): boolean => FIGURE.test(line) && !/[\p{L}]{3,}
 /** The text without the sentences that hold a money figure; null when nothing is left (the screen says «—», never an empty line). */
 export function redactMoneyText(text: string | null | undefined): string | null {
   if (text == null) return null;
+  text = text.normalize("NFKC"); // full-width digits and letters are the plain ones
+  if (!FIGURE.test(text)) return text.trim() || null; // no figure: nothing to leave out
   const lines = text.split(/\r?\n/);
   // a label with its figure on the next line (a table, one cell per line): both go
   const gone = new Set<number>();

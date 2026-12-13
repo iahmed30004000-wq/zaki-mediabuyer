@@ -150,7 +150,7 @@ interface RunRow {
   nodeStates: unknown;
 }
 
-const asRun = (r: RunRow, jobKey: string, assignee: string | null = null, role: RoleKey | null = null): ViewRun => ({
+const asRun = (r: RunRow, jobKey: string, assignee: string | null, role: RoleKey | null): ViewRun => ({
   id: r.id,
   jobKey,
   status: r.status,
@@ -284,7 +284,7 @@ export async function dayBoard(day: string, opts: { now?: Date; who?: string | n
   }
   const [runs, data] = await Promise.all([
     runsWhere({ OR: [{ startedAt: { gte: bounds.from, lt: bounds.to } }, { scheduledFor: { gte: bounds.from, lt: bounds.to } }] }, 1500, jobs),
-    loadDay(day, now, { workday: true }),
+    loadDay(day, now, { workday: true, role: await viewerRole() }),
   ]);
   const board = buildDayBoard({ jobs: jobs.jobs, runs, bounds, now, names, filter });
   // what was done: the lines of the day — the run lines are the board's, so they are not said twice
@@ -623,7 +623,7 @@ export interface JobRunLine {
 }
 
 /** The last runs of a job (10), each as a small rope, its word, how long it took and its one line. */
-export async function loadJobRuns(job: ViewJob, jobId: string, now = new Date(), limit = 10, role: RoleKey | null = null): Promise<{ runs: JobRunLine[]; live: ViewRun | null; names: Names }> {
+export async function loadJobRuns(job: ViewJob, jobId: string, now = new Date(), limit = 10, role: RoleKey | null): Promise<{ runs: JobRunLine[]; live: ViewRun | null; names: Names }> {
   const [rows, names] = await Promise.all([db.workflowRun.findMany({ where: { workflowId: jobId }, orderBy: { startedAt: "desc" }, take: limit }), directoryNames().catch(() => ({}) as Names)]);
   const req = await openRequests();
   const runs = rows.map((r) => asRun(r, job.key, req.get(`${job.key}:${r.ref}`) ?? null, role));
@@ -648,7 +648,7 @@ export interface JobPageData {
 }
 
 /** What the page of a job needs: its view (the same one the old map reads), its last ten runs as small ropes, and — when one is going — that run with its sentence and its buttons. Null: no such job. */
-export async function loadJobPage(key: string, now = new Date(), role: RoleKey | null = null): Promise<JobPageData | null> {
+export async function loadJobPage(key: string, now: Date, role: RoleKey | null): Promise<JobPageData | null> {
   const { jobs, demo } = await loadJobs(now);
   const job = jobs.find((j) => j.key === key);
   if (!job) return null;
