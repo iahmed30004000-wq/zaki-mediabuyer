@@ -155,6 +155,12 @@ describe("log_run writes the rows with the run", () => {
     await call(input({ cards: [card({ key: undefined, title: "أ" })] }));
     expect(cardRows()).toHaveLength(1);
   });
+  it("an empty list of cards takes the run's rows with it", async () => {
+    await call(input({ cards: [card({ key: "a" }), card({ key: "b" })] }));
+    expect(cardRows()).toHaveLength(2);
+    await call(input({ cards: [] }));
+    expect(cardRows()).toHaveLength(0);
+  });
   it("the cards of a run that ended are not rewritten, and no row is", async () => {
     await call(input({ status: "ok", finished_at: new Date(NOW.getTime() + 1000).toISOString() }));
     await call(input({ status: "ok", cards: [card({ title: "غيّرتها" })] }));

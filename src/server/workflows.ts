@@ -309,6 +309,8 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
           ? await tx.workflowRun.findUniqueOrThrow({ where: { id: repaired.id } })
           : await tx.workflowRun.create({ data: { workflowId: wf.id, ref, source, ...data } });
       // v7 · 9-A2 (D273): the cards become rows (and their sources, and the tally) in the run's own transaction; an ended run's cards are not rewritten, so no row is either
+      // an empty list replaces the run's cards with none: its rows go with it (the two do not drift)
+      if (cardsToWrite && !cardsToWrite.length) await tx.resultCard.deleteMany({ where: { workflowId: wf.id, runId: run.id } });
       if (cardsToWrite?.length && cardNames) await writeCardRows(tx, { workflowId: wf.id, runId: run.id, runFailed: run.status === "failed", at: now }, cardsToWrite, input.cards!, cardNames);
       // the notice raised for the miss goes with it, if the hour's digest has not carried it yet (nothing is sent twice, nothing stale is sent)
       const repairedId = repaired?.id ?? (lateOwn ? existing!.id : null);
