@@ -14,8 +14,9 @@ export type CardJobResult = { skipped: string } | { posted: true; run: string; p
 export async function postProductionCard(now = new Date()): Promise<CardJobResult> {
   const cfg = productionSettingsOf(await getSetting("cards.production"));
   if (!cfg.taskKey) return { skipped: "ما في مهمة مسمّاة لبطاقة الإنتاج (الإعدادات)" };
-  const wf = await db.workflow.findUnique({ where: { key: cfg.taskKey }, select: { key: true } });
+  const wf = await db.workflow.findUnique({ where: { key: cfg.taskKey }, select: { key: true, enabled: true } });
   if (!wf) return { skipped: "المهمة المسمّاة لبطاقة الإنتاج مش موجودة" };
+  if (!wf.enabled) return { skipped: "المهمة المسمّاة لبطاقة الإنتاج مطفية" };
   const groups = await db.videoBankItem.groupBy({ by: ["productCode"], where: { status: BANK_READY_STATUS }, _count: { _all: true } });
   const codes = groups.map((g) => g.productCode);
   const econ = await db.productEconomics.findMany({ where: { productCode: { in: codes } }, select: { productCode: true, name: true } });

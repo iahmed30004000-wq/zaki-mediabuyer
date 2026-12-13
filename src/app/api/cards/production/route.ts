@@ -18,7 +18,7 @@ export async function GET() {
   }
 }
 
-const Body = z.object({ taskKey: z.string().trim().min(1).max(120).nullable(), lowLimit: z.number().int().positive().max(100_000).nullable() }).strict();
+const Body = z.object({ taskKey: z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,120}$/).nullable(), lowLimit: z.number().int().positive().max(100_000).nullable() }).strict();
 
 /** PUT /api/cards/production — the owner names the task (it must exist) and types the limit; both may be empty. Owner only; nothing is written in the demo. This door never creates a task. */
 export async function PUT(req: Request) {

@@ -112,6 +112,12 @@ describe("the job", () => {
     expect(rows("workflowRun")).toHaveLength(0);
     expect(rows("workflow")).toHaveLength(1);
   });
+  it("a task the owner switched off gets nothing", async () => {
+    h.settings["cards.production"] = { taskKey: "prod-card", lowLimit: 2 };
+    rows("workflow")[0]!.enabled = false;
+    expect(await postProductionCard(NOW)).toMatchObject({ skipped: expect.stringContaining("مطفية") });
+    expect(rows("workflowRun")).toHaveLength(0);
+  });
   it("posts one card to the named task, from the READY videos only, with its source; the same day again is the same run", async () => {
     h.settings["cards.production"] = { taskKey: "prod-card", lowLimit: 2 };
     expect(await postProductionCard(NOW)).toMatchObject({ posted: true, products: 2 });
@@ -148,6 +154,7 @@ describe("the door of the settings", () => {
     expect((await put({ taskKey: null, lowLimit: null })).status).toBe(200);
     expect(h.settings["cards.production"]).toEqual({ taskKey: null, lowLimit: null });
     expect((await put({ taskKey: "ghost", lowLimit: 5 })).status).toBe(400);
+    expect((await put({ taskKey: "has space", lowLimit: 5 })).status).toBe(400);
     expect((await put({ taskKey: "prod-card", lowLimit: 0 })).status).toBe(400);
     expect((await put({ taskKey: "prod-card", lowLimit: 5, extra: 1 })).status).toBe(400);
   });

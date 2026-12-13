@@ -79,10 +79,10 @@ export const DEFAULT_SETTINGS = {
   /** D134: the two columns a recurring task's card moves between, picked once by the owner */
   "workspace.jobs": { boardId: null, done: null, planned: null, since: null } as { boardId: string | null; done: string | null; planned: string | null; since: string | null },
   /** v7 · step 5 (D250): the silent guards — the working hours and the owner's limits (empty = not typed; the guards stay quiet), and what they said last (so each speaks once on a crossing and once on the return) */
-  /** v7 · step 6 (D251): the production card — the task whose runs carry it and the low-bank limit (both typed by the owner; empty = not posted / nobody judged) */
-  "cards.production": DEFAULT_PRODUCTION as ProductionSettings,
   "guards.settings": DEFAULT_GUARDS as GuardSettings,
   "guards.state": EMPTY_GUARD_STATE as GuardState,
+  /** v7 · step 6 (D251): the production card — the task whose runs carry it and the low-bank limit (both typed by the owner; empty = not posted / nobody judged) */
+  "cards.production": DEFAULT_PRODUCTION as ProductionSettings,
   /** the replies inbox limits (spec 9.3): above them message campaigns are not raised — src/core/replies.ts */
   "replies.limits": { maxUnanswered: 50, maxP50Min: 30, staleHours: 2 } as { maxUnanswered: number; maxP50Min: number; staleHours: number },
   /** audit A16: «the site runs these tasks» per agent — on, since when, and the task keys whose waking it took over (so switching off gives exactly those back) */
