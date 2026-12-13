@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { MAX_BATCH, countToolCalls, handleRpc, type ToolDef } from "@/core/mcp-rpc";
 import { wwwAuthenticate } from "@/core/oauth";
 import { makeLimiter, originAllowed } from "@/core/rate-limit";
-import { toolAllowed, TOOL_SCOPE } from "@/core/token-scopes";
+import { toolAllowed, TOOL_ALSO, TOOL_SCOPE } from "@/core/token-scopes";
 import { ContractError, requireToken } from "../api-token";
 import { audit } from "../audit";
 import { appOrigin } from "../env";
@@ -58,7 +58,7 @@ export function makeDoor(door: Door) {
     // a token with finer scopes sees only its tools; asking for another one is answered in words, so the agent knows which scope it lacks
     const one0 = Array.isArray(body) ? null : (body as { id?: unknown; method?: string; params?: { name?: string } });
     if (one0?.method === "tools/call" && typeof one0.params?.name === "string" && door.tools.some((t) => t.name === one0.params!.name) && !toolAllowed(token.scopes, one0.params.name)) {
-      const need = TOOL_SCOPE[one0.params.name] ?? "mcp";
+      const need = TOOL_ALSO[one0.params.name] ?? TOOL_SCOPE[one0.params.name] ?? "mcp";
       return NextResponse.json({ jsonrpc: "2.0", id: one0.id ?? null, result: { content: [{ type: "text", text: `هالتوكن ما إله صلاحية لهالأداة (بدها ${need}). المالك بيعطيه إياها من الإعدادات ← الفريق.` }], isError: true } }, { status: 200, headers: NO_STORE });
     }
     const visible = door.tools.filter((t) => toolAllowed(token.scopes, t.name));
