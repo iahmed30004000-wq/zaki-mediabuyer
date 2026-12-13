@@ -259,6 +259,9 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     productEconomics: makeTable(() => ({ stockDays: null }), [["productCode"]], clock),
     /** T11 · D182: a product's home market is read from the campaigns and the orders (`productHomeMarkets`) */
     campaign: makeTable(() => ({ parsedMarket: null, marketConfirmed: null, productCode: null }), [["metaId"]], clock),
+    /** v7 · step 5: the silent guards read today's spend of the message campaigns and the last good replies run */
+    insightDaily: makeTable(() => ({ currency: null, source: "api" }), [["level", "objectId", "date"]], clock),
+    jobRun: makeTable(() => ({ status: "ok", finishedAt: null, stats: null, error: null, attempt: 1 }), [["job", "slot"]], clock),
     attributedOrder: makeTable(() => ({ isFake: false, market: null, productCode: null }), [], clock),
     adAccount: makeTable(() => ({ market: null }), [["metaId"]], clock),
     stockSnapshot: makeTable(() => ({ units: null, source: "mcp" }), [], clock),

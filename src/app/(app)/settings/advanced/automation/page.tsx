@@ -1,5 +1,6 @@
 import { CircleDot } from "lucide-react";
 import { Panel } from "@/components/mb/section";
+import { GuardsPanel } from "@/components/settings/guards-panel";
 import { AgentHas } from "@/components/settings/agent-has";
 import { AgentAsleepHours } from "@/components/settings/agent-asleep-hours";
 import { StuckRulePanel } from "@/components/settings/stuck-rule-panel";
@@ -43,6 +44,7 @@ export default async function AutomationPage() {
       <TaskWindowStart />
       <AgentHas />
       <AgentAsleepHours />
+      <GuardsPanel />
       <StuckRulePanel />
     </div>
   );
