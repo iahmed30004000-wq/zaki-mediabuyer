@@ -42,6 +42,9 @@ export const KIND_TABLE: readonly NotifyKindInfo[] = [
   { kind: "routine.cut", label: "اتصال منفّذ Claude مقطوع", example: "الاتصال مع منفّذ Claude مقطوع", pref: "ring", asleep: "hold" },
   /** v7 · 3-B: the day's cap of requests to Claude for stuck steps is full — one alarm, nothing more opens until tomorrow */
   { kind: "stuck.cap", label: "سقف طلبات Claude للخطوات الواقفة", example: "وصل سقف طلبات Claude لهاليوم", pref: "silent", asleep: "hold" },
+  /** v7 · H2: a task given to an agent did not start (or was started and not finished) by its time — one notice per task, held while the owner sleeps */
+  { kind: "task.not_started", label: "مهمة وكيل ما بلّشت", example: "«هوكات» ما بلّشت", pref: "silent", asleep: "hold" },
+  { kind: "task.not_done", label: "مهمة وكيل بلّشت وما خلصت", example: "«هوكات» بلّشت وما خلصت", pref: "silent", asleep: "hold" },
 ];
 
 /** Kinds that are the same line on the settings page and the same choice: «run.lost» is «run.failed», the two alike are one row. */
