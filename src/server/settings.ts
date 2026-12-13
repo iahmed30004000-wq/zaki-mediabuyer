@@ -3,6 +3,7 @@
  * brings an old one back as a NEW version (history is never rewritten). Defaults come from the spec (16.2, 6.4,
  * 6.5) and are used until the owner changes a value.
  */
+import { DEFAULT_PULL, type PullSettings } from "@/core/video-pull";
 import { DEFAULT_HUB_AGENTS, type HubAgentsSettings } from "@/core/hub-agents";
 import { DEFAULT_HOME_CARDS, DEFAULT_PRODUCTION, type HomeCards, type ProductionSettings } from "@/core/site-cards";
 import { DEFAULT_GUARDS, EMPTY_GUARD_STATE, type GuardSettings, type GuardState } from "@/core/guards";
@@ -84,6 +85,8 @@ export const DEFAULT_SETTINGS = {
   "guards.state": EMPTY_GUARD_STATE as GuardState,
   /** v7 · step 6 (D251): the production card — the task whose runs carry it and the low-bank limit (both typed by the owner; empty = not posted / nobody judged) */
   "cards.production": DEFAULT_PRODUCTION as ProductionSettings,
+  // v7 · step 6 (D260): the clock time of each doer's registration of ready videos; empty until the owner types them
+  "video.pull": DEFAULT_PULL as PullSettings,
   /** v7 · H1 (D261): the media buyer as the hub — an agent reads and moves only its own tasks and decisions, and says «بلّشت»/«خلصت» with a proof. Off until the owner switches it on. */
   "hub.agents": DEFAULT_HUB_AGENTS as HubAgentsSettings,
   /** v7 · step 6 part 2 (D252): the cards of the media buyer's home screen, built by code and kept as a snapshot (src/core/site-cards.ts) */
