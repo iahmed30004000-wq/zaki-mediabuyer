@@ -3,7 +3,7 @@
  * brings an old one back as a NEW version (history is never rewritten). Defaults come from the spec (16.2, 6.4,
  * 6.5) and are used until the owner changes a value.
  */
-import { DEFAULT_PRODUCTION, type ProductionSettings } from "@/core/site-cards";
+import { DEFAULT_MORNING, DEFAULT_PRODUCTION, type CardTaskSettings, type ProductionSettings } from "@/core/site-cards";
 import { DEFAULT_GUARDS, EMPTY_GUARD_STATE, type GuardSettings, type GuardState } from "@/core/guards";
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
@@ -83,6 +83,8 @@ export const DEFAULT_SETTINGS = {
   "guards.state": EMPTY_GUARD_STATE as GuardState,
   /** v7 · step 6 (D251): the production card — the task whose runs carry it and the low-bank limit (both typed by the owner; empty = not posted / nobody judged) */
   "cards.production": DEFAULT_PRODUCTION as ProductionSettings,
+  /** v7 · step 6 part 2 (D252): the morning card «أرقام أمس» — only the task whose runs carry it (typed by the owner; empty = not posted) */
+  "cards.morning": DEFAULT_MORNING as CardTaskSettings,
   /** the replies inbox limits (spec 9.3): above them message campaigns are not raised — src/core/replies.ts */
   "replies.limits": { maxUnanswered: 50, maxP50Min: 30, staleHours: 2 } as { maxUnanswered: number; maxP50Min: number; staleHours: number },
   /** audit A16: «the site runs these tasks» per agent — on, since when, and the task keys whose waking it took over (so switching off gives exactly those back) */

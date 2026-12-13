@@ -2,8 +2,10 @@
  * CARDS BUILT BY THE SITE'S OWN CODE (v7 · step 6, D251) — pure. A card that used to be written by an agent every day is now built from the site's own numbers, with no model: the code counts, the card says. Each card
  * carries where it came from as data (`built_by`: the job and the sources, src/core/result-cards.ts). A number that cannot be read is «—» (null), never zero; a limit the owner has not typed judges nobody.
  *
+ *   morning — «أرقام أمس»: the account's spend, confirmed orders and cost per confirmed order, the same figures as the morning report (one source in code).
  *   production — «بطاقة الإنتاج وعدّ البنك»: ready videos per product, who is under the low-bank limit, and what the pieces are short of (the shortfall comes from «المشهد»'s door 2-ك: «—» until it exists).
  */
+import { costPerConfirmedText, spendText } from "./morning-text";
 import type { CardBuiltBy, CardInputT } from "./result-cards";
 
 /** The video bank's «ready» status is the one count of the production card (the coordinator's proposal for the one source: this site's bank; the owner names it — D251). */
@@ -53,5 +55,48 @@ export function productionCard(rows: readonly BankRow[], low: number | null): Ca
       { label: "ناقص من القطع", source: "المشهد" },
     ],
     ...(first ? { warn: `${nameOf(first)}: ${first.ready}${under!.length > 1 ? " وغيره" : ""}`.slice(0, 60) } : {}),
+  };
+}
+
+/** The task that carries a card built by the site (typed on the site; empty = the card is not posted). Both cards use this shape for the part they share. */
+export interface CardTaskSettings {
+  taskKey: string | null;
+}
+export const DEFAULT_MORNING: CardTaskSettings = { taskKey: null };
+export function morningSettingsOf(raw: unknown): CardTaskSettings {
+  return { taskKey: productionSettingsOf(raw).taskKey };
+}
+
+export const MORNING_BUILT_BY: CardBuiltBy = { job: "cards.morning", from: ["oms", "meta"] };
+
+export interface MorningFigures {
+  /** the account's spend in dollars; null = unknown (a currency has no rate) */
+  spend: number | null;
+  /** is there any spend row for the day at all */
+  hasSpendRows: boolean;
+  orders: number;
+  confirmed: number;
+  /** orders of the day that have matured */
+  mature: number;
+  /** true when the order system has not answered for over 3 hours: its figures are an estimate (src/core/freshness.ts) */
+  estimate: boolean;
+}
+
+/** The morning card: yesterday's spend, confirmed orders, and the cost of a confirmed order — the same words as the morning report's first line. An estimate says so in its warning. */
+export function morningCard(f: MorningFigures): CardInputT {
+  const spend = spendText(f.spend, f.hasSpendRows);
+  const cost = costPerConfirmedText({ spend: f.hasSpendRows ? f.spend : null, confirmed: f.confirmed, orders: f.orders, matureOrders: f.mature });
+  const dash = (v: string) => (v === "—" ? undefined : v);
+  return {
+    kind: "summary",
+    key: "morning:account",
+    title: "أرقام أمس",
+    state: "fyi",
+    facts: [
+      { label: "الصرف", value: dash(spend), source: "ميتا" },
+      { label: "مؤكد من الطلبات", value: `${f.confirmed} من ${f.orders}`, source: "نظام الطلبات" },
+      { label: "تكلفة المؤكد", value: dash(cost), source: "ميتا + نظام الطلبات" },
+    ],
+    ...(f.estimate ? { warn: "تقدير: نظام الطلبات ما ردّ من أكتر من 3 ساعات" } : {}),
   };
 }
