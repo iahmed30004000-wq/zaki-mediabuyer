@@ -58,16 +58,14 @@ describe("«فاتت» on /tasks and on the day board", () => {
   const fromLanes = now.lanes.filter((l) => l.key === "missed").flatMap((l) => l.cards.map((c) => c.jobKey)).sort();
   const fromBoard = [...new Set(board.rows.filter((r) => r.state === "missed").map((r) => r.jobKey))].sort();
 
-  it("name the same tasks (the same fixtures through both)", () => {
-    expect(fromBoard).toEqual(["derived", "later-ok", "written"]);
+  it("name the same tasks (the same fixtures through both) — ONE VERDICT (v7 · 1-A): only the row the clock wrote says «فاتت»", () => {
+    expect(fromBoard).toEqual(["written"]);
     expect(fromLanes).toEqual(fromBoard);
   });
 
-  it("a task that missed a moment with no run written still gets its card, which opens the task and offers no «تجاهل»", () => {
-    const card = now.lanes.find((l) => l.key === "missed")!.cards.find((c) => c.jobKey === "derived")!;
-    expect(card).toMatchObject({ state: "missed", runId: null, href: "/tasks/derived", more: 0 });
-    expect(card.actions.map((a) => a.key)).toEqual(["run_now"]);
-    // the one the watchdog wrote keeps its run: the page of the run and «تجاهل»
+  it("a moment with no row of the clock gets no «فاتت» card: the board reads it «بلا حكم» with its reason; the one the clock wrote keeps its run: the page of the run and «تجاهل»", () => {
+    expect(now.lanes.find((l) => l.key === "missed")!.cards.find((c) => c.jobKey === "derived")).toBeUndefined();
+    expect(board.rows.filter((r) => r.jobKey === "derived").map((r) => [r.state, r.line])).toEqual([["unjudged", "أقدم من نظر الساعة"]]);
     const written = now.lanes.find((l) => l.key === "missed")!.cards.find((c) => c.jobKey === "written")!;
     expect(written).toMatchObject({ runId: "m1" });
     expect(written.actions.map((a) => a.key)).toEqual(["run_now", "dismiss"]);
@@ -75,18 +73,19 @@ describe("«فاتت» on /tasks and on the day board", () => {
 
   it("a later good run does not un-miss an earlier moment (as today); a moment inside its grace, one older than the job, an answered one, a switched-off task and a manual one never miss", () => {
     const keys = missedMoments(lineJobs(jobs), lineRuns(runs), bounds, NOW).map((m) => m.jobKey).sort();
-    expect(keys).toEqual(["derived", "later-ok", "written"]);
+    expect(keys).toEqual(["written"]);
   });
 
   it("the home's count (needs) is the stuck lane plus these same missed tasks", () => {
     expect(now.needs).toBe(fromLanes.length);
   });
 
-  it("when the watchdog writes the missed run afterwards nothing changes: the same tasks, one card each", () => {
+  it("when the clock writes the missed run afterwards the task joins the «فاتت» ones: one card each, and the lanes and the board still name the same tasks", () => {
     const written: ViewRun[] = [...runs, run("m2", "derived", "missed", { scheduledFor: at("06:00"), startedAt: at("06:00"), endReason: "missed" })];
     const n2 = buildNow({ jobs, runs: written, tasks: [], names: {}, now: NOW });
     const b2 = buildDayBoard({ jobs, runs: written, bounds, now: NOW, names: {} });
-    expect(n2.lanes.find((l) => l.key === "missed")!.cards.map((c) => c.jobKey).sort()).toEqual(fromLanes);
-    expect([...new Set(b2.rows.filter((r) => r.state === "missed").map((r) => r.jobKey))].sort()).toEqual(fromBoard);
+    const lanes2 = n2.lanes.find((l) => l.key === "missed")!.cards.map((c) => c.jobKey).sort();
+    expect(lanes2).toEqual(["derived", "written"]);
+    expect([...new Set(b2.rows.filter((r) => r.state === "missed").map((r) => r.jobKey))].sort()).toEqual(lanes2);
   });
 });

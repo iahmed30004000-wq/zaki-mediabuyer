@@ -272,8 +272,10 @@ describe("the card's motion follows two real renders", () => {
 describe("S2c: the card says «فاتت» when the day board does (one rule)", () => {
   // 07:35 Amman = 04:35Z, four and a half hours before NOW (12:00 Amman): nothing ran
   const j = job("late", ["read"], { schedule: "35 7 * * *" });
-  it("a moment missed with no run written: the pill and the column say it", () => {
-    const m = mapTasks(input([j], []));
+  it("a moment the clock wrote «فاتت» for: the pill and the column say it — and with no row of the clock the card says nothing (ONE VERDICT, v7 · 1-A)", () => {
+    expect(mapTasks(input([j], [])).tasks[0]!.live).toEqual({ s: "none" });
+    const row = run(j, { id: "r-missed", status: "missed", scheduledFor: "2026-11-30T04:35:00.000Z", startedAt: "2026-11-30T04:35:00.000Z", finishedAt: "2026-11-30T04:50:00.000Z", endReason: "missed", states: {} });
+    const m = mapTasks(input([j], [row]));
     expect(m.tasks[0]!.live).toMatchObject({ s: "stop", note: "فاتت" });
     expect(m.extra.late).toMatchObject({ state: "missed" });
     expect(pillOf(m.tasks[0]!, m.extra.late!, m.A).text).toMatch(/^فاتت/);

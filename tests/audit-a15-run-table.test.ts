@@ -29,13 +29,13 @@ describe("the window", () => {
 });
 
 describe("the rows", () => {
-  it("a run that never arrived is «فاتت» after its grace, with its planned time; one still inside the grace is not", () => {
+  it("a slot with no row of the clock is «بلا حكم» after its grace (never «فاتت» by itself: v7 · 1-A), with its planned time and why; one still inside the grace is not", () => {
     const rows = table([job("a", 1, "0 14,16 * * *")]);
     expect(rows.map((r) => [r.state, r.word, r.planned])).toEqual([
-      ["missed", "فاتت", iso("2026-11-30T14:00:00")],
-      ["missed", "فاتت", iso("2026-11-30T16:00:00")],
+      ["unjudged", "بلا حكم", iso("2026-11-30T14:00:00")],
+      ["unjudged", "بلا حكم", iso("2026-11-30T16:00:00")],
     ]);
-    expect(rows[0]).toMatchObject({ started: null, ended: null, broke: "ما وصل تسجيل خلال 15 دقيقة من موعدها" });
+    expect(rows[0]).toMatchObject({ started: null, ended: null, broke: "الساعة لسا ما حكمت" });
     expect(table([job("a", 1, "10 16 * * *")])[0]!.state).toBe("next");
   });
 
@@ -47,14 +47,14 @@ describe("the rows", () => {
 
   it("a slot from before the task existed is not a row — a run it did send still is", () => {
     const j = job("a", 1, "0 9,15,20 * * *", { since: iso("2026-11-30T14:00:00") });
-    expect(table([j]).map((r) => r.state)).toEqual(["missed", "next"]);
-    expect(table([j], [run("r1", "a", "ok", "2026-11-30T09:00:00")]).map((r) => r.state)).toEqual(["done", "missed", "next"]);
+    expect(table([j]).map((r) => r.state)).toEqual(["unjudged", "next"]);
+    expect(table([j], [run("r1", "a", "ok", "2026-11-30T09:00:00")]).map((r) => r.state)).toEqual(["done", "unjudged", "next"]);
   });
 
   it("NEGATIVE: a switched-off task is one row, shows no run, and never «فاتت»", () => {
     const rows = table([job("a", 1, "0 9,11,13 * * *", { enabled: false }), job("b", 2, "0 9 * * *")], [run("r1", "a", "failed", "2026-11-30T09:00:00")]);
     expect(rows.filter((r) => r.jobKey === "a")).toEqual([expect.objectContaining({ state: "off", word: "مطفية", broke: null, planned: null, started: null })]);
-    expect(countRows(rows).missed).toBe(1);
+    expect(countRows(rows)).toMatchObject({ missed: 0, unjudged: 1 });
     expect(rows.at(-1)!.jobKey).toBe("a");
   });
 

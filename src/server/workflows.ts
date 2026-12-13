@@ -18,8 +18,9 @@ import { readWeek, runDays, weekdayOf, WeekSchema, type Week } from "@/core/week
 import { SEED_JOB_META } from "@/core/jobs";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { isHttpsUrl } from "@/core/safe-url";
-import { leaseUntil } from "@/core/handoff";
+import { actorOwnsAssignee, leaseUntil } from "@/core/handoff";
 import { answerExtras, planRun } from "@/core/run-log";
+import { REPAIR_WINDOW_H, pickRepair } from "@/core/slot-repair";
 import { isTerminalRun, type RunView as CoreRunView } from "@/core/run-state";
 import { AGENT_RUN_STATUSES, EXECUTORS, agentDoerRefusal, assigneeOfExecutor, GraphSchema, NODE_STATUSES, PERMISSIONS, SEED_WORKFLOWS, type NodeStates, type RunStatus, type WfGraph, type WfNode } from "@/core/workflow";
 import { eventSlots, eventWords, validateEvent } from "@/core/triggers";
@@ -212,9 +213,10 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         if (parsed?.success) runGraph = parsed.data;
       }
 
+      // a «missed» row met by the doer under the slot's own reference is a slot still waiting for its answer (it moves like a queued one: «running» is allowed, not refused as «ended»)
       const plan = planRun({
         existing: existing
-          ? { status: existing.status, startedAt: existing.startedAt, finishedAt: existing.finishedAt, trigger: existing.trigger, scheduledFor: existing.scheduledFor, heartbeatAt: existing.heartbeatAt, doneBy: existing.doneBy, endReason: existing.endReason, graphVersion: existing.graphVersion, nodeStates: (existing.nodeStates as unknown as NodeStates) ?? {} }
+          ? { status: existing.status === "missed" && !opts.site ? "queued" : existing.status, startedAt: existing.startedAt, finishedAt: existing.finishedAt, trigger: existing.trigger, scheduledFor: existing.scheduledFor, heartbeatAt: existing.heartbeatAt, doneBy: existing.doneBy, endReason: existing.endReason, graphVersion: existing.graphVersion, nodeStates: (existing.nodeStates as unknown as NodeStates) ?? {} }
           : null,
         input: { status: input.status, trigger: input.trigger, started_at: input.started_at, finished_at: input.finished_at, scheduled_for: input.scheduled_for, heartbeat: input.heartbeat, updates },
         runGraph,
@@ -228,8 +230,11 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
       });
       if (!plan.ok) throw new RunRefused(plan.error);
 
+      // the slot's own reference (the routine is handed it): the late word lands on the «missed» row itself — it reads «تمّت · متأخرة» from the real start, and the notice goes the same way
+      const lateOwn = !!existing && existing.status === "missed" && !opts.site;
       const data = {
         ...plan.data,
+        ...(lateOwn ? { startedAt: input.started_at ? new Date(input.started_at) : now } : {}),
         nodeStates: json(plan.data.nodeStates),
         ...(input.summary !== undefined ? { summary: input.summary } : {}),
         ...(input.report !== undefined ? { report: input.report } : {}),
@@ -238,8 +243,42 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         // D239 (08 §8): the cards of a run that has ended are not rewritten — a request a person made from a card keeps pointing at what that person saw
         ...(input.cards && !(existing && isTerminalRun(existing.status) && existing.cards) ? { cards: json(normalizeCards(input.cards)) } : {}),
       };
-      const run = existing ? await tx.workflowRun.update({ where: { id: existing.id }, data }) : await tx.workflowRun.create({ data: { workflowId: wf.id, ref, source, ...data } });
+      // v7 · 1-A — ONE RECORD PER SLOT: a run that comes for a slot the site already wrote «فاتت» repairs THAT row (it takes the doer's reference, so its later words land on it too),
+      // however it named the slot. The clock's own writes (`site`) never repair: they are the ones that write the «فاتت».
+      let repaired: { id: string; was: { id: string; scheduledFor: Date | null; ref: string; startedAt: Date } } | null = null;
+      if (!existing && !opts.site && plan.data.trigger === "schedule" && wf.kind !== "manual") {
+        // narrow: a doer that names its slot needs only the rows near it; one that does not needs the latest missed rows before its start
+        const named = input.scheduled_for ? plan.data.scheduledFor : null;
+        const tolMs = wf.graceMin * 60_000;
+        const near = named ? { gte: new Date(named.getTime() - tolMs), lte: new Date(named.getTime() + tolMs) } : { gte: new Date(now.getTime() - REPAIR_WINDOW_H * 3_600_000), lte: plan.data.startedAt };
+        // «missed» rows, and the queued row the clock opened when it asked the doer to log (`ask_log`: its reference is the slot's own) — the doer that came under another reference answers that one too
+        const missed = await tx.workflowRun.findMany({ where: { workflowId: wf.id, OR: [{ status: "missed" }, { status: "queued", ref: { startsWith: "slot-" } }], scheduledFor: near }, select: { id: true, scheduledFor: true, ref: true, startedAt: true }, orderBy: { scheduledFor: "desc" }, take: named ? 5 : 20 });
+        if (missed.length) {
+          const slotJob = { kind: wf.kind, schedule: wf.schedule, runsAt: wf.runsAt, endsAt: wf.endsAt, graceMin: wf.graceMin, weekdays: runDays(wf.week) };
+          // a doer that names no slot may only repair the slot of a job that is its own (or its fallback's): a throwaway ref must not silence another agent's miss
+          const mine = !!input.scheduled_for || !wf.assigneeKey || actorOwnsAssignee(opts.actorKey, wf.assigneeKey) || (!!wf.fallbackKey && actorOwnsAssignee(opts.actorKey, wf.fallbackKey)) || source === "ui";
+          const hit = !mine ? null : pickRepair(slotJob, { trigger: plan.data.trigger, scheduledFor: input.scheduled_for ? plan.data.scheduledFor : null, startedAt: plan.data.startedAt }, missed.map((m) => ({ id: m.id, scheduledFor: m.scheduledFor! })));
+          if (hit) repaired = { id: hit.id, was: missed.find((m) => m.id === hit.id)! };
+        }
+      }
+      // two late runs under different references can read the same «missed» row: only the one whose write still finds it «missed» repairs it, the other is a row of its own
+      if (repaired) {
+        // the row keeps its slot (`scheduledFor`): a doer that named none must not wipe it, or the clock would write «فاتت» for the same slot again
+        const won = await tx.workflowRun.updateMany({ where: { id: repaired.id, status: { in: ["missed", "queued"] } }, data: { ...data, scheduledFor: repaired.was.scheduledFor, ref, source, summary: input.summary ?? null, report: input.report ?? null } });
+        if (!won.count) repaired = null;
+      }
+      const run = existing
+        ? await tx.workflowRun.update({ where: { id: existing.id }, data })
+        : repaired
+          ? await tx.workflowRun.findUniqueOrThrow({ where: { id: repaired.id } })
+          : await tx.workflowRun.create({ data: { workflowId: wf.id, ref, source, ...data } });
+      // the notice raised for the miss goes with it, if the hour's digest has not carried it yet (nothing is sent twice, nothing stale is sent)
+      const repairedId = repaired?.id ?? (lateOwn ? existing!.id : null);
+      if (repairedId) await tx.notification.deleteMany({ where: { audience: "owner", key: `run.missed:${repairedId}`, sentAt: null } });
 
+      // the match is by task and slot, not by the reference alone: a doer that logged under a reference of its own still closes the request for the slot it answered
+      // only the clock's own «run it» request for that slot (`manual_run`: an owner's `needs_input` on the same slot is another matter), and only one nobody took (`open`): one another agent has claimed is theirs, and ends by its own reference or its lease
+      if ((plan.closeRequests || repairedId) && run.scheduledFor) await tx.handoff.updateMany({ where: { workflowKey: wf.key, status: "open", kind: "manual_run", scheduledFor: run.scheduledFor }, data: { status: "done", doneBy: opts.actorKey ?? "auto", doneAt: now, resultNote: isTerminalRun(run.status) ? "انتهى التشغيل" : "اشتغلت" } });
       if (plan.closeRequests) {
         // the run ended: a request for it that is still open has nothing left to ask
         // D216: the request for a missing proof outlives the run — it closes when the proof arrives
@@ -249,12 +288,14 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         await tx.handoff.updateMany({ where: { workflowKey: wf.key, runRef: ref, status: "claimed" }, data: { leaseUntil: leaseUntil(now, wf.maxRunMin) } });
       }
       const orders = await tx.standingOrder.aggregate({ _max: { updatedAt: true } });
-      return { run, wf, created: plan.created, stop: plan.stop, createdWorkflow, currentGraph, ordersAt: orders._max.updatedAt, was: existing?.status ?? null, cardsLocked: !!input.cards && !!existing && isTerminalRun(existing.status) && !!existing.cards };
+      return { run, wf, created: plan.created && !repaired, repaired: repaired ? { ref: repaired.was.ref, scheduledFor: repaired.was.scheduledFor, startedAt: repaired.was.startedAt } : lateOwn ? { ref: existing!.ref, scheduledFor: existing!.scheduledFor, startedAt: existing!.startedAt } : null, stop: plan.stop, createdWorkflow, currentGraph, ordersAt: orders._max.updatedAt, was: existing?.status ?? (repaired ? "missed" : null), cardsLocked: !!input.cards && !!existing && isTerminalRun(existing.status) && !!existing.cards };
     },
     { timeout: 15_000 },
   );
 
   if (out.createdWorkflow) await audit(actor, "workflow.create", { type: "workflow", id: out.wf.id }, { after: { key: out.wf.key, via: "log_run" } });
+  // the repair hides the miss from the screens, so the audit row is where it stays visible: what the row was, and when the doer really came
+  if (out.repaired) await audit(actor, "workflow.late_repair", { type: "workflow_run", id: out.run.id }, { before: { status: "missed", ref: out.repaired.ref, scheduledFor: out.repaired.scheduledFor?.toISOString() ?? null, startedAt: out.repaired.startedAt.toISOString() }, after: { job: out.wf.key, status: out.run.status, ref, at: now.toISOString() } });
   await audit(actor, "workflow.log_run", { type: "workflow_run", id: out.run.id }, { after: { job: out.wf.key, status: out.run.status, summary: input.summary } });
   // the run ended by the agent's word (or the owner's button): the owner hears of a failure — and of a success, when the job asks to be told (§10). Once per run.
   if ((out.run.status === "failed" || out.run.status === "ok") && out.was !== out.run.status) {

@@ -83,6 +83,8 @@ export function viewsInput(): TasksAdapterInput {
   const runs: ViewRun[] = [
     runOf(j("morning"), [8, 0], "done", "الصرف 412$، 61 طلب، التكلفة 6.7$ للطلب"),
     runOf(j("stock"), [6, 0], "done", "كل الأصناف فوق الحد"),
+    // v7 · 1-A: «فاتت» is the clock's own row — the 10:00 moment of the stock check is one it wrote
+    { ...runOf(j("stock"), [10, 0], "done"), id: "run-stock-missed", status: "missed", endReason: "missed", summary: "فاتت: ما وصل أي تسجيل", finishedAt: at(10, 15), nodeStates: {} },
     runOf(j("orders"), [11, 30], "done", "58 طلب انراجعوا"),
     runOf(j("report"), [13, 0], "running"),
     runOf(j("refund"), [9, 0], "failed", "وقفت عند قراءة المرتجعات"),

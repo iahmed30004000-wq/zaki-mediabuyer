@@ -134,15 +134,20 @@ export async function closeRun(key: string, runId: string, actor: Actor, now = n
   const { wf, run, states } = await load(key, runId);
   if (run.status === "ok") throw new HandoffRefused("التشغيل خلص تمام — ما في شي تسكّره", 409);
   if (run.status === "skipped") throw new HandoffRefused("التشغيل مسكّر من قبل", 409);
-  const moved = await db.workflowRun.updateMany({
-    where: { id: run.id, status: run.status },
-    data: { status: "skipped", endReason: "owner_closed", finishedAt: run.finishedAt ?? now, nodeStates: json(closeNodeStates(states, now.toISOString())) },
+  // v7 · 1-A: a one-time task that was closed by hand has no next moment to wait for: it is closed once, with the run (the card's «سكّرها») — both writes or neither
+  const moved = await db.$transaction(async (tx) => {
+    const m = await tx.workflowRun.updateMany({
+      where: { id: run.id, status: run.status },
+      data: { status: "skipped", endReason: "owner_closed", finishedAt: run.finishedAt ?? now, nodeStates: json(closeNodeStates(states, now.toISOString())) },
+    });
+    if (m.count && wf.kind === "once") await tx.workflow.updateMany({ where: { id: wf.id, finishedAt: null }, data: { finishedAt: now } });
+    return m;
   });
   if (!moved.count) throw new HandoffRefused("حدا غيّر التشغيل قبلك — حدّث الصفحة", 409);
   await closeOpenRequests(wf.key, run.ref, actor, now);
   // a decision this run was waiting for has nothing left to ask
   await db.approval.updateMany({ where: { workflowKey: wf.key, runRef: run.ref, status: { in: ["pending", "postponed"] } }, data: { status: "cancelled", decidedBy: actor.id ?? null, decidedAt: now, decisionNote: "المالك سكّر التشغيل" } });
-  await audit(actor, "run.close", { type: "workflow_run", id: run.id }, { before: { status: run.status }, after: { job: wf.key, status: "skipped", endReason: "owner_closed" } });
+  await audit(actor, "run.close", { type: "workflow_run", id: run.id }, { before: { status: run.status }, after: { job: wf.key, status: "skipped", endReason: "owner_closed", ...(wf.kind === "once" ? { jobFinished: true } : {}) } });
   return { run: runView(await db.workflowRun.findUniqueOrThrow({ where: { id: run.id } })) };
 }
 

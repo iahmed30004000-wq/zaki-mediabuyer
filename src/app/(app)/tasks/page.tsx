@@ -14,6 +14,8 @@ import { loadTasksInput } from "./load-list";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { countUnplaced } from "@/server/country-assign";
 import { selectedCountry } from "@/server/country";
+import { loadMissedWeek } from "@/server/missed-week";
+import { MissedWeekLine } from "@/components/tasks/missed-week";
 
 export const metadata = { title: "المهام" };
 export const dynamic = "force-dynamic";
@@ -41,10 +43,12 @@ export default async function TasksPage({
     selectedCountry(sp),
     countUnplaced(),
   ]);
-  const [input, catalog, assistantOn] = await Promise.all([
+  const [input, catalog, assistantOn, week] = await Promise.all([
     loadTasksInput(new Date(), undefined, country),
     loadPieceCatalog(),
     assistantOnNow(),
+    // v7 · 1-A: the weekly counter — nothing in the demo; «—» when it cannot be counted honestly (null)
+    me?.demo ? Promise.resolve(undefined) : loadMissedWeek().catch(() => null),
   ]);
   const data = mapTasks(input);
   const real = !!me && !me.demo;
@@ -59,7 +63,14 @@ export default async function TasksPage({
             owner={real && can(me!.role, "owner_only")}
             canCreate={!!me && can(me.role, "work.create")}
             initialView={parseView(v)}
-            banner={unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
+            banner={
+              unplaced > 0 || week !== undefined ? (
+                <>
+                  {unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
+                  {week !== undefined ? <MissedWeekLine week={week} /> : null}
+                </>
+              ) : null
+            }
             newTask={{
               assistantOn,
               systems: catalog.systems,

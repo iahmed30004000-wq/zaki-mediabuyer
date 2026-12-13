@@ -17,6 +17,7 @@ export const WORD_STATES = [
   "lost", //      the news stopped — انقطعت
   "skipped", //   انتخطت
   "queued", //    بانتظار <مين>
+  "unjudged", //  a past slot the clock wrote nothing for (older than its look-back, a draft, an agent not connected) — بلا حكم, with its reason (v7 · 1-A)
   "next", //      جاية
   "job_on", //    the job's switch is on — مفعّلة
   "job_off", //   the job's switch is off — مطفية
@@ -39,6 +40,7 @@ export const STATE_WORDS: Record<WordState, WordSpec> = {
   lost: { lamp: "fail", word: "انقطعت", tone: "danger" },
   skipped: { lamp: "off", word: "انتخطت", tone: "muted" },
   queued: { lamp: "wait", word: "بانتظار", tone: "warn" },
+  unjudged: { lamp: "off", word: "بلا حكم", tone: "muted" },
   next: { lamp: "off", word: "جاية", tone: "muted" },
   job_on: { lamp: "done", word: "مفعّلة", tone: "ok" },
   job_off: { lamp: "off", word: "مطفية", tone: "muted" },

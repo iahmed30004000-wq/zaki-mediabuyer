@@ -13,6 +13,7 @@ import { dueState } from "./tasks";
 import { dayLine, missedMoments, workdayBounds, type LineJob, type LineRun, type MissedMoment } from "./timeline";
 import type { NodeStates, WfGraph } from "./workflow";
 import { jobStanding } from "./alert-digest";
+import { LATE_WORD, isLateRun } from "./slot-repair";
 import { waitingOn as ownerWaitOn } from "./owner-wait";
 
 // ───────────────────────────── the rows the loaders hand in ─────────────────────────────
@@ -104,10 +105,10 @@ export function stripOf(job: Pick<ViewJob, "graph">, run: Pick<ViewRun, "nodeSta
 }
 
 /** The sentence under the rope for a run — `runSentence` with the name of whoever carries the job out. */
-export function sentenceOf(job: Pick<ViewJob, "graph" | "assigneeKey">, run: ViewRun, names: Names, now: Date): string {
+export function sentenceOf(job: Pick<ViewJob, "graph" | "assigneeKey"> & { graceMin?: number }, run: ViewRun, names: Names, now: Date): string {
   const who = run.assignee ?? run.doneBy ?? job.assigneeKey;
   // «فاتت: …» — the word is already drawn beside it (the state word), so the line says only the reason
-  return runSentence({ graph: job.graph, assigneeName: who ? whoIs(who, names) : null }, run, now).replace(/^فاتت: /, "");
+  return runSentence({ graph: job.graph, assigneeName: who ? whoIs(who, names) : null, ...(job.graceMin !== undefined ? { graceMin: job.graceMin } : {}) }, run, now).replace(/^فاتت: /, "");
 }
 
 // ───────────────────────────── the buttons of a card ─────────────────────────────
@@ -128,7 +129,7 @@ const OPEN = (label: string, variant: CardAction["variant"] = "ghost"): CardActi
  * there, with «وافق» and «ارفض»); a run that stopped or whose step failed offers «أعد المحاولة من هون» and «تخطّى هالخطوة»; a request nobody took offers «ألغِ التشغيل»; a missed slot
  * offers «شغّلها هلق» and «تجاهل». A run that is going, finished or yet to come has none (its card opens the run).
  */
-export function actionsFor(state: WordState, opts: { recipe?: boolean } = {}): CardAction[] {
+export function actionsFor(state: WordState, opts: { recipe?: boolean; once?: boolean } = {}): CardAction[] {
   switch (state) {
     case "stuck":
     case "fail":
@@ -146,6 +147,8 @@ export function actionsFor(state: WordState, opts: { recipe?: boolean } = {}): C
     case "queued":
       return [OPEN("شوف التشغيل", "primary"), { key: "cancel", label: "ألغِ التشغيل", variant: "ghost" }];
     case "missed":
+      // v7 · 1-A: a one-time task that did not run is ONE card — «ما اشتغلت: شغّلها هلق · سكّرها». Closing it closes the task (it has no next moment to wait for)
+      if (opts.once) return [{ key: "run_now", label: "شغّلها هلق", variant: "primary" }, { key: "close", label: "سكّرها", variant: "secondary" }];
       return [{ key: "run_now", label: "شغّلها هلق", variant: "primary" }, { key: "dismiss", label: "تجاهل", variant: "ghost" }];
     case "run":
       return [{ key: "cancel", label: "ألغِ التشغيل", variant: "ghost" }];
@@ -260,9 +263,9 @@ function cardOf(job: ViewJob, run: ViewRun, names: Names, now: Date, more = 0): 
     name: job.name,
     who: whoIs(who, names),
     state,
-    sentence: sentenceOf(job, run, names, now),
+    sentence: job.kind === "once" && state === "missed" ? "ما اشتغلت: شغّلها هلق أو سكّرها" : sentenceOf(job, run, names, now),
     steps: stripOf(job, run),
-    actions: actionsFor(state, { recipe: !!job.recipe }).filter((a) => !(slot && a.key === "dismiss")),
+    actions: actionsFor(state, { recipe: !!job.recipe, once: job.kind === "once" }).filter((a) => !(slot && (a.key === "dismiss" || a.key === "close"))),
     href: slot ? jobHref(job.key) : runHref(job.key, run.id),
     at: run.scheduledFor ?? run.startedAt,
     more,
@@ -271,7 +274,7 @@ function cardOf(job: ViewJob, run: ViewRun, names: Names, now: Date, more = 0): 
 }
 
 /** The jobs and runs as `dayLine` reads them: the one place that builds them, for the board and for the lanes, so they lay the same day out. */
-const lineJobsOf = (jobs: readonly ViewJob[]): LineJob[] => jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null, muted: jobStanding(j) !== "normal" }));
+const lineJobsOf = (jobs: readonly ViewJob[]): LineJob[] => jobs.map((j) => ({ key: j.key, name: j.name, schedule: j.schedule, enabled: j.enabled, kind: j.kind, runsAt: j.runsAt, endsAt: j.endsAt, graceMin: j.graceMin, weekdays: j.weekdays, since: j.since ?? null, muted: jobStanding(j) !== "normal", ...(jobStanding(j) !== "normal" ? { mutedWhy: jobStanding(j) as "draft" | "unlinked" } : {}) }));
 const lineRunsOf = (runs: readonly ViewRun[], jobOf: ReadonlyMap<string, unknown>): LineRun[] => runs.filter((r) => jobOf.has(r.jobKey)).map((r) => ({ id: r.id, jobKey: r.jobKey, startedAt: r.startedAt, status: r.status, trigger: r.trigger, scheduledFor: r.scheduledFor }));
 
 export interface NowInput {
@@ -513,9 +516,9 @@ export function buildDayBoard(input: BoardInput): DayBoardData {
     const job = jobOf.get(d.jobKey);
     if (!job) continue;
     const run = d.runId ? runOf.get(d.runId) : undefined;
-    const state: WordState = run ? stateOfRun(run, job.graph) : d.state === "missed" ? "missed" : d.state === "coming" ? "next" : "next";
+    const state: WordState = run ? stateOfRun(run, job.graph) : d.state === "missed" ? "missed" : d.state === "unjudged" ? "unjudged" : "next";
     // a finished or running run says what it did; a stuck one says why; a missed slot says nothing came; a moment yet to come says nothing
-    const text = run ? (state === "done" ? oneLine(run.summary) : state === "skipped" ? null : sentenceOf(job, run, names, now)) : state === "missed" ? "ما وصل أي تسجيل" : null;
+    const text = run ? (state === "done" ? (isLateRun(run, job.graceMin) ? [LATE_WORD, oneLine(run.summary)].filter(Boolean).join(" — ") : oneLine(run.summary)) : state === "skipped" ? null : sentenceOf(job, run, names, now)) : state === "missed" ? "ما وصل أي تسجيل" : state === "unjudged" ? (d.reason ?? null) : null;
     rows.push({
       id: run ? run.id : `slot:${d.jobKey}:${d.at}`,
       at: d.at,

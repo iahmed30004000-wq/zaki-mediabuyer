@@ -44,7 +44,7 @@ describe("the line of the day", () => {
   it("a slot that passed with no run is «فات» (after 15 minutes of grace); one that has not come yet is «جاي»", () => {
     const now = at("2026-11-16T10:00:00Z");
     const l = dayLine(jobs, [], bounds, now);
-    expect(l.dots.find((d) => d.jobKey === "daily-check")?.state).toBe("missed");
+    expect(l.dots.find((d) => d.jobKey === "daily-check")?.state).toBe("unjudged");
     expect(l.dots.find((d) => d.jobKey === "night-round")?.state).toBe("coming");
     // 5 minutes after the slot: not «فات» yet
     expect(dayLine(jobs, [], bounds, at("2026-11-16T06:05:00Z")).dots.find((d) => d.jobKey === "daily-check")?.state).toBe("coming");
@@ -66,14 +66,14 @@ describe("the line of the day", () => {
   it("one run is used for one slot only, and a run far from every slot is not stretched to fit", () => {
     const twice: LineJob[] = [{ key: "j", name: "ج", schedule: "0 9,10 * * *", enabled: true }];
     const l = dayLine(twice, [run("a", "j", "2026-11-16T06:01:00Z")], bounds, at("2026-11-16T12:00:00Z"));
-    expect(l.dots.map((d) => d.state)).toEqual(["done", "missed"]);
+    expect(l.dots.map((d) => d.state)).toEqual(["done", "unjudged"]);
     const far = dayLine(twice, [run("b", "j", "2026-11-16T09:00:00Z")], bounds, at("2026-11-16T12:00:00Z")); // 12:00 Amman: matches neither 09 nor 10
-    expect(far.counts).toMatchObject({ manual: 1, missed: 2 });
+    expect(far.counts).toMatchObject({ manual: 1, unjudged: 2 });
   });
 
   it("counts every state, and the dots come out in time order", () => {
     const l = dayLine(jobs, [run("r1", "daily-check", "2026-11-16T06:00:00Z"), run("m1", "manual-only", "2026-11-16T05:00:00Z", "failed", "manual")], bounds, at("2026-11-16T10:00:00Z"));
-    expect(l.counts).toEqual({ done: 1, failed: 1, running: 0, missed: 0, coming: 1, manual: 0 });
+    expect(l.counts).toEqual({ done: 1, failed: 1, running: 0, missed: 0, coming: 1, manual: 0, unjudged: 0 });
     expect(l.dots.map((d) => d.at)).toEqual([...l.dots.map((d) => d.at)].sort());
   });
 
