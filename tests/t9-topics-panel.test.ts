@@ -17,11 +17,11 @@ import { emptyBook } from "@/core/telegram-topics";
 const NOW = "2026-12-03T10:00:00.000Z";
 
 describe("the topics panel", () => {
-  it("an empty register: four groups, seventeen topics, every one «ناقص», nothing is said to be ready, and the screen says it sends nothing", () => {
+  it("an empty register: four groups, nineteen topics, every one «ناقص», nothing is said to be ready, and the screen says it sends nothing", () => {
     const html = render(h(TelegramTopicsPanel, { book: emptyBook(), last: {}, nowIso: NOW, demo: false }));
     for (const g of ["الادارة", "أبحاث", "انتاج المقاطع", "صحة بلس"]) expect(html).toContain(g);
     for (const t of ["ملخصات ميوز", "الموافقات", "تقارير وأداء", "المشاكل", "رادار", "نشرة السوق", "المؤثرين", "الموردين", "ترندات انستا", "بحث المنتجات", "صيد الصين", "صيد الأفكار", "تيك توك", "روابط فيديوهات التيست", "بنك المقاطع", "فريق التأكيد", "طلبات البنات"]) expect(html).toContain(t);
-    expect(html).toContain("0 من 17 توبيك جاهز");
+    expect(html).toContain("0 من 19 توبيك جاهز");
     expect(html).toContain("ناقص: رقم الجروب ورقم التوبيك");
     expect(html).toContain("ما بتبعت ولا رسالة");
     expect(html).toContain("احفظ التوبيكات");
@@ -32,7 +32,7 @@ describe("the topics panel", () => {
   it("with numbers saved: the topic is «جاهز», the group's number is in its box, and what happened last is said in words", () => {
     const book = { ...emptyBook(), chats: { management: "-900001" }, threads: { problems: 14 } };
     const html = render(h(TelegramTopicsPanel, { book, last: { problems: { status: "sent", at: "2026-12-03T09:50:00.000Z" } }, nowIso: NOW, demo: false }));
-    expect(html).toContain("1 من 17 توبيك جاهز");
+    expect(html).toContain("1 من 19 توبيك جاهز");
     expect(html).toContain("جاهز");
     expect(html).toContain('value="-900001"');
     expect(html).toContain("آخر رسالة انبعتت");
