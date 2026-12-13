@@ -158,7 +158,7 @@ const PAGE_RULES: readonly { test: RegExp; any: readonly Capability[]; place?: P
   { test: /^\/office(\/|$)/, any: ["work.view"], place: "home" },
   // the rules (LEGO PARITY · P2): the page that was «الإعدادات ← القواعد»; the capability and the bar are the settings' (`settings.view`)
   { test: /^\/rules(\/|$)/, any: ["settings.view"], place: "rules" },
-  // the dashboard (LEGO PARITY · P2): the numbers and the ads together; its two tabs are the numbers' and the ads' own screens, so a role is given the page with either place
+  // the dashboard (step 7: «الأهداف والتشغيل», the second tab of «النتائج»): the goals, the last results and the tasks' table; a role is given the page with either of the ads' or the operations' place
   { test: /^\/dashboard(\/|$)/, any: ["ads.view", "ops.view"], places: ["ads", "ops"] },
   { test: /^\/print\/(work|report|day)(\/|$)/, any: ["work.view"] },
   { test: /^\/print\/numbers(\/|$)/, any: ["money.view"] }, // every product's spend and revenue
