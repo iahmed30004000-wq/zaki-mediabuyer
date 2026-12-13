@@ -1638,3 +1638,31 @@ Written here from the owner's own message, relayed by the coordinator. Docs only
 - Decisions 11 and 12: the cards on the home screen are built from data it already reads, or from a stored snapshot, and add no query to it (the one-read-per-request budget, D197).
 - Decisions 20 and 22 are agent runs: the site gets no matching worker slot for them.
 - Decision 17 (if the site ever holds the «seen» log or the keyword bank; today they are agent work): the log stores only a hash of the normalized link, the source and the first-seen date, unique on the hash, checked a batch at a time, with a retention window the owner sets; the keyword bank is deduplicated, has a size setting, and each source reads a bounded page (ordered by last use), never the whole bank.
+
+## Owner request of 13 Dec, 18:18: the bank table «البنك» (23)
+
+Small; interface and read only. **No write to Meta, no money guard touched, no schema change planned** (a stored snapshot goes in a setting, as the home cards do). It joins the plan **after step 16** (the video bank), because it reads the bank; its home-screen card follows the same stored-snapshot rule as the morning and end-of-day cards (D252).
+
+**What it is.** A compact table on the media buyer: one row per **active product per country** (Syria, Jordan), with three counts: **can go down** (new + wronged once) · **running now** · **finished** (succeeded / failed / wronged twice). It appears in two places: a card on the home screen, and its own place under the video bank (a tab of the bank, not a new place: the four-places rule stands).
+
+**Where the numbers come from.**
+- The status of each video is the status column of **each country's sheet tab «بنك الفيديوهات»** (the sheet is the source of truth; read-only, through the existing sheets adapter).
+- Joined with the ads manager's runs **per video number**: ad names carry `{PRODUCT}_V{nnn}`; «JO» in the ad or campaign name = Jordan, otherwise Syria. A video that cannot be joined to a product or a country shows as «—», never zero and never guessed.
+- **Old archived videos are excluded** (an old box of an old product, for example): the owner marks which ranges are archived in the settings (S2); the repo names no product or range.
+
+**Definitions the owner approved** (the words are his; the numbers are his settings, S2, typed on the site, empty until he types them, and **never written in the repo**, G8):
+- **Wronged («مظلوم»):** a run where Meta spent under his «wronged limit» on that video. A video wronged **twice never returns**.
+- **Succeeded:** cost per **real order** at or under his «success limit», where a real order = the pixel's purchases divided by his pixel-to-real factor. **Failed:** above it.
+- Until a limit is typed, the rows that need it show «—» and the table says which setting is empty; nothing is judged on a guess (as the low-bank limit of the production card, D251).
+
+**Definition of Done**
+- [ ] The table is built by code (`src/core`): one pure function from the sheet's statuses and the per-video runs to the three counts per product per country; every count has its source and «ليش؟» (`src/lib/glossary.ts`).
+- [ ] A worker run computes it and stores a snapshot; the home card and the bank tab read the stored copy (one read, no Google call and no per-video query on a page view, D197). The snapshot says the hour it was built.
+- [ ] The sheet is read incrementally with a cap per run and a timeout; a failed read keeps the last snapshot and says it is old (never zero).
+- [ ] The wronged and success limits and the pixel factor are settings the owner types (S2); their old values stay in the settings version history.
+- [ ] The same stored numbers are Claude's **reference for every bank check** (read-only, numbers only: product, country, counts; no sheet link, no ad token): through the existing read door for agents, decided when built.
+- [ ] Interface rules: UI kit only, plain Arabic without jargon, «شو هاي الصفحة / الخطوة الجاية / فرجيني», 40/44/48/52 heights, a phone layout checked. Tests; G3 green; a draft PR of its own.
+- [ ] No write to the sheet, to Meta, or to the bank rows.
+
+**Waits for:** step 16 (the bank rows and their state) and the owner typing his limits (S2).
+
