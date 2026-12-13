@@ -10,7 +10,7 @@ import { selectedCountry } from "@/server/country";
 import { loadOfficeBundle } from "@/server/office-bundle";
 import { readEngineManifest } from "@/server/world-engine";
 
-export const metadata = { title: "المكتب" };
+export const metadata = { title: "الرئيسية" };
 export const dynamic = "force-dynamic";
 
 /**

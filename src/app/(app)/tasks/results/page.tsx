@@ -15,6 +15,7 @@ import { DOMAIN_AR } from "@/core/jobs";
 import { runWordState } from "@/core/state-word";
 import { loadBoard, loadResults } from "@/lib/tasks-view";
 import { cn } from "@/lib/utils";
+import { canOpenPath } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { countUnplaced } from "@/server/country-assign";
@@ -38,10 +39,12 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const domain = sp.domain === "ads" || sp.domain === "ops" ? sp.domain : undefined;
   const day = isKey(sp.day) ? sp.day : undefined;
   const job = /^[a-z0-9][a-z0-9_.-]{0,79}$/i.test(sp.job ?? "") ? sp.job : undefined;
-  const [country, unplaced] = await Promise.all([selectedCountry(sp), countUnplaced()]);
+  const me = await currentCaller();
+  // the strip leads to `/tasks/all`: a role that cannot open it neither sees nor is counted the tasks waiting for a country
+  const mayPlace = !me || canOpenPath(me.role, "/tasks/all");
+  const [country, unplaced] = await Promise.all([selectedCountry(sp), mayPlace ? countUnplaced() : Promise.resolve(0)]);
   // D239 (09 §2): three ways to see the same results behind one switch — the board (first), today's list, and the timeline
   const v: "board" | "list" | "timeline" = sp.v === "list" || sp.v === "timeline" ? sp.v : "board";
-  const me = await currentCaller();
   const now = new Date();
   const today = ammanKey(now);
   const board = v === "list" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now, withTimeline: v === "timeline" });

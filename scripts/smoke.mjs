@@ -27,7 +27,7 @@ export const SMOKE_PAGES = [
   "/tasks/results",
   "/rules",
   "/dashboard",
-  "/dashboard?tab=ads",
+  "/ads",
   "/numbers",
   "/numbers/products",
   "/numbers/ops",

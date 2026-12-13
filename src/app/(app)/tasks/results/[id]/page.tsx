@@ -7,7 +7,8 @@ import { StateWord } from "@/components/ui/state-word";
 import { runWordState } from "@/core/state-word";
 import { runHref } from "@/core/tasks-view";
 import { getReport } from "@/server/reports";
-import { requirePage } from "@/server/auth";
+import { canOpenPath } from "@/core/roles";
+import { currentCaller, requirePage } from "@/server/auth";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "نتيجة" };
@@ -17,6 +18,8 @@ const when = (iso: string) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZ
 /** One result: the sentence the run ended with, its report as sentences and a table, the numbers with the owner's names, the links it left — and a copy for paper. */
 export default async function TasksResultPage({ params: paramsP }: { params: Promise<{ id: string }> }) {
   await requirePage("work.view");
+  const me = await currentCaller();
+  const mayOpen = (href: string) => !me || canOpenPath(me.role, href);
   const params = await paramsP;
   const id = decodeURIComponent(params.id);
   const r = await getReport(id);
@@ -36,12 +39,12 @@ export default async function TasksResultPage({ params: paramsP }: { params: Pro
           <ButtonLink href={`/print/report/${encodeURIComponent(r.id)}`} variant="secondary" size="sm" target="_blank">
             نسخة للطباعة
           </ButtonLink>
-          {r.jobKey && runId ? (
+          {r.jobKey && runId && mayOpen(runHref(r.jobKey, runId)) ? (
             <ButtonLink href={runHref(r.jobKey, runId)} variant="ghost" size="sm">
               شوف التشغيل
             </ButtonLink>
           ) : null}
-          {r.jobKey ? (
+          {r.jobKey && mayOpen(`/tasks/${encodeURIComponent(r.jobKey)}`) ? (
             <ButtonLink href={`/tasks/${encodeURIComponent(r.jobKey)}`} variant="ghost" size="sm">
               صفحة المهمة
             </ButtonLink>

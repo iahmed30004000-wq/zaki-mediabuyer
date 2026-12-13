@@ -18,7 +18,7 @@ import type { DayData } from "./day-view";
 import { fmt } from "./format";
 import { GLOSSARY, SOURCE_AR, type Term } from "./glossary";
 import { PAGE_GUIDE } from "./guide";
-import { PLACES } from "./nav";
+import { ALL_PLACES } from "./nav";
 import type { BoardData } from "./videos-board";
 import type { TaskView } from "@/server/tasks";
 import type { WorkflowCard } from "@/server/workflows";
@@ -29,7 +29,7 @@ const GLOSS = GLOSSARY as Record<string, Term>;
 const num = (value: number | null | undefined, unit: "$" | "%" | "x" | "" = "") => ({ value: value ?? null, display: fmt(value, unit) });
 
 const qs = (q: RangeQuery) => (q.d === "custom" ? `d=custom&from=${q.from}&to=${q.to}` : `d=${q.d}`);
-export const numbersHref = (q: RangeQuery) => `/?tab=numbers&${qs(q)}`;
+export const numbersHref = (q: RangeQuery) => `/numbers?${qs(q)}`;
 export const adsHref = (q: RangeQuery) => `/ads?${qs(q)}`;
 
 // ───────────────────────────── «الأرقام» ─────────────────────────────
@@ -307,9 +307,9 @@ export function workflowsOutput(cards: WorkflowCard[], key?: string): ToolOutput
 
 // ───────────────────────────── «اشرح» ─────────────────────────────
 
-const PLACE_KEYS = [...PLACES.map((p) => p.key), "inbox", "settings"];
+const PLACE_KEYS = [...ALL_PLACES.map((p) => p.key), "inbox", "settings"];
 /** The names the old map used for its places: a model that learned them (or a saved conversation) still gets the right page. */
-const OLD_PLACE: Record<string, string> = { work: "tasks", ops: "dashboard", products: "dashboard", numbers: "dashboard", ads: "dashboard", workflow: "tasks", today: "office", home: "office" };
+const OLD_PLACE: Record<string, string> = { dashboard: "results", work: "tasks", ops: "numbers", products: "numbers", numbers: "numbers", ads: "ads", workflow: "tasks", today: "office", home: "office" };
 
 /** A screen's own explanation, and the formulas behind its numbers («قاعدة الاحتساب»). Nothing here is a number of the owner's. */
 export function explainOutput(a: { place?: string; term?: string }, current: string | null): ToolOutput {
@@ -317,7 +317,7 @@ export function explainOutput(a: { place?: string; term?: string }, current: str
   const asked = a.place ?? (a.term ? undefined : current ?? undefined);
   const wantPlace = asked ? (OLD_PLACE[asked] ?? asked) : undefined;
   if (wantPlace) {
-    const p = PLACES.find((x) => x.key === wantPlace || x.label === wantPlace);
+    const p = ALL_PLACES.find((x) => x.key === wantPlace || x.label === wantPlace);
     // the decisions list and the settings have a guide but are no place of the map
     const other = !p && (wantPlace === "inbox" || wantPlace === "settings") ? wantPlace : null;
     if (!p && !other && a.place) return toolError(`الصفحة «${wantPlace}» مش معروفة. الصفحات: ${PLACE_KEYS.join(" · ")}`);

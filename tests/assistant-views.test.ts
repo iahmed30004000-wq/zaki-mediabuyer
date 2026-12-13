@@ -68,8 +68,8 @@ describe("numbersOutput", () => {
   it("facts are the lines under the answer: label with the scope and the range, the printed value, the raw one, the source link", () => {
     const o = numbersOutput(numbers(), { q, product: { code: "TIN01", name: "قطرة طنين الأذن" }, stats: ["costPerOrder"] });
     expect(o.facts).toEqual([{ label: "تكلفة الطلب الجديد · قطرة طنين الأذن · امبارح (2026-11-14)", value: "5.88$", raw: 5.8764, source: "numbers:d=yesterday" }]);
-    expect(o.sources).toEqual([{ id: "numbers:d=yesterday", label: "الأرقام · امبارح (2026-11-14)", href: "/?tab=numbers&d=yesterday" }]);
-    expect(numbersHref({ d: "custom", from: "2026-11-01", to: "2026-11-07" })).toBe("/?tab=numbers&d=custom&from=2026-11-01&to=2026-11-07");
+    expect(o.sources).toEqual([{ id: "numbers:d=yesterday", label: "الأرقام · امبارح (2026-11-14)", href: "/numbers?d=yesterday" }]);
+    expect(numbersHref({ d: "custom", from: "2026-11-01", to: "2026-11-07" })).toBe("/numbers?d=custom&from=2026-11-01&to=2026-11-07");
   });
 
   it("a key that is not a number of the screen is dropped; repeats are one", () => {
@@ -191,12 +191,12 @@ describe("the day, the tasks, the workflows", () => {
 describe("explain", () => {
   it("a screen's own words; without any argument it is the screen the owner is on", () => {
     const o = explainOutput({ place: "ads" }, null);
-    expect((o.data as any).screen).toMatchObject({ key: "dashboard", name: "لوحة التحكم" });
+    expect((o.data as any).screen).toMatchObject({ key: "ads", name: "الإعلانات" });
     expect((o.data as any).screen.what).toContain("الحملات");
     // the place the owner is on (the key the page header knows), the old names of the places a model may still use, and the two screens that are no place
     expect((explainOutput({}, "tasks").data as any).screen.key).toBe("tasks");
     expect((explainOutput({ place: "work" }, null).data as any).screen).toMatchObject({ key: "tasks", name: "المهام" });
-    expect((explainOutput({ place: "ops" }, null).data as any).screen.key).toBe("dashboard");
+    expect((explainOutput({ place: "ops" }, null).data as any).screen.key).toBe("numbers");
     expect((explainOutput({ place: "home" }, null).data as any).screen.key).toBe("office");
     expect((explainOutput({}, "inbox").data as any).screen).toMatchObject({ key: "inbox", name: "بانتظارك" });
     expect((explainOutput({}, "settings").data as any).screen.key).toBe("settings");

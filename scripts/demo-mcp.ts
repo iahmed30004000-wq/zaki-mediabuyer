@@ -842,7 +842,7 @@ async function clean() {
     );
     const a1 = await ask("كم كلفة الطلب الحقيقي لمنتج أرقام تجريبي؟", q1);
     check(expected === "3.37$" && a1.answer.includes(expected) && a1.verified && a1.unsupported.length === 0, "assistant — the quality gate: «كم كلفة الطلب الحقيقي؟» is the number «الأرقام» shows (3.37$), on the real database", { expected, answer: a1.answer });
-    check(a1.facts[0]?.raw === mineN.current.costPerOrder && a1.facts[0]?.cited === true && a1.sources[0]?.href === `/?tab=numbers&d=custom&from=${Y}&to=${Y}`, "…its «الأرقام اللي جاوبت منها» is the code's line (raw value, cited) and links to the screen that holds it", a1.facts[0]);
+    check(a1.facts[0]?.raw === mineN.current.costPerOrder && a1.facts[0]?.cited === true && a1.sources[0]?.href === `/numbers?d=custom&from=${Y}&to=${Y}`, "…its «الأرقام اللي جاوبت منها» is the code's line (raw value, cited) and links to the screen that holds it", a1.facts[0]);
     const runs = await db.agentRun.findMany({ where: { agent: "M12", model: modelName }, orderBy: { createdAt: "asc" } });
     check(runs.length === 2 && runs.every((r) => r.ok && r.provider === "anthropic" && r.tokensIn === 4200 && r.tokensOut === 310 && Number(r.costUsd) > 0), "every call to the model is an AgentRun row (M12): tokens, cost, ok", runs.map((r) => [r.tokensIn, r.tokensOut, Number(r.costUsd)]));
 

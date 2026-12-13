@@ -10,7 +10,7 @@ import { withoutComments } from "../scripts/ui-rules";
 const root = path.resolve(__dirname, "..");
 
 /** A string that is, or starts with, an address of the old map: «/work…» · «/ops…» · «/products…» · «/ads/campaigns…» · «/p/…». */
-const OLD = /(["'`])\/(?:work|ops|products|ads\/campaigns|p)(?=[/?#$"'`]|\b)/;
+const OLD = /(["'`])\/(?:work|ops|products|ads\/campaigns|p)(?=[/?#$"'`]|\b)|(["'`])\/(?:\?tab=|dashboard\?(?:tab|p|from)=)/;
 
 /** Files whose text is NOT an address of this site: the OMS' own endpoints are named «/products» too. */
 const NOT_OURS = new Set(["src/adapters/oms.ts"]);
@@ -55,7 +55,7 @@ describe("no live code links to an old address", () => {
   });
 
   it("the check itself sees what it is for (a link to an old place, in any quote, is found; a comment, the settings and a new address are not)", () => {
-    for (const bad of ['<Link href="/work/tasks">', "router.push(`/ops/stock`)", "redirect('/products')", 'url: "/work/reports"', '{ href: "/ads/campaigns?open=1" }', 'href: "/p/pg-1"']) expect(OLD.test(bad), bad).toBe(true);
+    for (const bad of ['<Link href="/work/tasks">', "router.push(`/ops/stock`)", "redirect('/products')", 'url: "/work/reports"', '{ href: "/ads/campaigns?open=1" }', 'href: "/p/pg-1"', 'href: "/?tab=numbers&p=7"', 'href: `/dashboard?tab=ads`']) expect(OLD.test(bad), bad).toBe(true);
     for (const fine of ['href="/tasks/team"', 'href="/numbers/products/TRF01"', 'href="/settings/products"', 'href="/ads?open=1"', '"/api/products"', 'href="/operations"', 'href="/works"', 'href="/pages"']) expect(OLD.test(fine), fine).toBe(false);
   });
 });

@@ -16,7 +16,7 @@ import { isDemo, missingGroups, integrationOf } from "@/core/readiness";
 import { assigneeOfExecutor, stepOrder, GraphSchema, SEED_WORKFLOWS, type NodeStates, type WfGraph } from "@/core/workflow";
 import { stepsAreInferred, isLiveRun, isUnconfirmed, isNoProof, stepLamp, runLamp } from "@/core/run-state";
 import {
-  buildAll, buildDayBoard, buildNow, stuckOf, stateOfRun, stepTimeWords, durationWords, runHref, sentenceOf, stripOf, whoOptions, whoIs, actionsFor,
+  buildAll, buildDayBoard, buildNow, stuckOf, stateOfRun, stepTimeWords, durationWords, runHref, resultLinkFor, sentenceOf, stripOf, whoOptions, whoIs, actionsFor,
   type AllGroup, type DayBoardData, type NowData, type NowLine, type StuckData, type ViewJob, type ViewRun, type ViewTask, type Names, type AllKind, type CardAction,
 } from "@/core/tasks-view";
 import type { StripStep } from "@/core/light-strip";
@@ -452,7 +452,7 @@ export async function loadBoard(opts: { country?: string | null; domain?: "ads" 
     const latest = mine[0];
     const h = latest ? heavy.get(latest.id) : undefined;
     const view = latest && h ? asRun({ ...latest, ...h, costUsd: null }, j.key, req.get(`${j.key}:${h.ref}`) ?? null) : null;
-    if (opts.withTimeline) for (const r of mine) timeline.push({ id: r.id, jobKey: j.key, jobName: j.name, status: r.status, startedAt: r.startedAt.toISOString(), summary: seeResult ? r.summary : null, href: runHref(j.key, r.id) });
+    if (opts.withTimeline) for (const r of mine) timeline.push({ id: r.id, jobKey: j.key, jobName: j.name, status: r.status, startedAt: r.startedAt.toISOString(), summary: seeResult ? r.summary : null, href: resultLinkFor(opts.role, j.key, r.id) });
     return {
       key: j.key,
       name: j.name,
@@ -465,7 +465,7 @@ export async function loadBoard(opts: { country?: string | null; domain?: "ads" 
           : null,
       openDecision: waits.has(j.key),
       lamps: mine.slice(0, 7).map((r) => runLamp(r)).reverse(),
-      href: runHref(j.key, latest?.id ?? null),
+      href: resultLinkFor(opts.role, j.key, latest?.id ?? null),
     };
   });
   return { demo: false, tasks, runs: opts.withTimeline ? timeline.sort((a, b) => b.startedAt.localeCompare(a.startedAt)) : [], days, lookbackDays: BOARD_LOOKBACK_DAYS, truncated: recent.length >= BOARD_RUN_CEILING };
