@@ -84,7 +84,7 @@ describe("pure: the morning card", () => {
   });
   it("the stored snapshot is read back only when well-shaped: a day and at most three cards", () => {
     expect(homeCardsOf(null)).toEqual(DEFAULT_HOME_CARDS);
-    expect(homeCardsOf({ morning: { day: "yesterday", cards: [{}] } })).toEqual({ morning: { day: null, cards: [] } });
+    expect(homeCardsOf({ morning: { day: "yesterday", cards: [{}] } })).toEqual({ morning: { day: null, cards: [] }, evening: { day: null, cards: [] } });
     expect(homeCardsOf({ morning: { day: "2026-11-22", cards: [1, 2, 3, 4, 5] } }).morning.cards).toHaveLength(3);
   });
 });

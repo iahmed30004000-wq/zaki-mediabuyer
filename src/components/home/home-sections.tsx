@@ -279,18 +279,40 @@ export async function HomeCardsSection() {
   // the card carries the ads' own numbers (spend, cost of a confirmed order): it is for the roles that may see the ads
   const me = await currentCaller();
   if (!me || !can(me.role, "ads.view")) return null;
-  const kept = homeCardsOf(await getSetting("home.cards")).morning;
-  const cards = readCards(kept.cards);
-  if (!kept.day || !cards.length) return null;
+  const all = homeCardsOf(await getSetting("home.cards"));
+  const nowAt = new Date();
+  const today = ammanKey(nowAt);
+  // «اللي صار اليوم»: on the day it was built for, and after midnight until the new day's morning card exists (so the finished day's figures do not vanish when they become final); then the morning card says it
+  const yesterday = ammanKey(new Date(nowAt.getTime() - 86_400_000));
+  const eveningFresh = all.evening.day === today || (all.evening.day === yesterday && all.morning.day !== today);
+  const evening = eveningFresh ? readCards(all.evening.cards) : [];
+  const morning = readCards(all.morning.cards);
+  const showMorning = !!all.morning.day && morning.length > 0;
+  if (!evening.length && !showMorning) return null;
   return (
-    <section className="space-y-3" aria-label="اللي صار أمس وبالليل">
-      <SectionTitle>اللي صار أمس وبالليل (كل الحسابات)</SectionTitle>
-      {kept.day !== ammanKey(new Date()) ? <p className="m-0 text-sm text-fg-muted">هاي بطاقة يوم {kept.day}، لسا ما انبنت بطاقة اليوم.</p> : null}
-      <div className="space-y-3">
-        {cards.map((c, i) => (
-          <ResultCardView key={c.key ?? i} card={c} />
-        ))}
-      </div>
-    </section>
+    <>
+      {evening.length ? (
+        <section className="space-y-3" aria-label="اللي صار اليوم">
+          <SectionTitle>اللي صار اليوم (كل الحسابات)</SectionTitle>
+          {all.evening.day !== today ? <p className="m-0 text-sm text-fg-muted">هاي بطاقة يوم {all.evening.day}.</p> : null}
+          <div className="space-y-3">
+            {evening.map((c, i) => (
+              <ResultCardView key={c.key ?? i} card={c} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {showMorning ? (
+        <section className="space-y-3" aria-label="اللي صار أمس وبالليل">
+          <SectionTitle>اللي صار أمس وبالليل (كل الحسابات)</SectionTitle>
+          {all.morning.day !== today ? <p className="m-0 text-sm text-fg-muted">هاي بطاقة يوم {all.morning.day}، لسا ما انبنت بطاقة اليوم.</p> : null}
+          <div className="space-y-3">
+            {morning.map((c, i) => (
+              <ResultCardView key={c.key ?? i} card={c} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </>
   );
 }
