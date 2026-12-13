@@ -213,9 +213,10 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
         if (parsed?.success) runGraph = parsed.data;
       }
 
+      // a «missed» row met by the doer under the slot's own reference is a slot still waiting for its answer (it moves like a queued one: «running» is allowed, not refused as «ended»)
       const plan = planRun({
         existing: existing
-          ? { status: existing.status, startedAt: existing.startedAt, finishedAt: existing.finishedAt, trigger: existing.trigger, scheduledFor: existing.scheduledFor, heartbeatAt: existing.heartbeatAt, doneBy: existing.doneBy, endReason: existing.endReason, graphVersion: existing.graphVersion, nodeStates: (existing.nodeStates as unknown as NodeStates) ?? {} }
+          ? { status: existing.status === "missed" && !opts.site ? "queued" : existing.status, startedAt: existing.startedAt, finishedAt: existing.finishedAt, trigger: existing.trigger, scheduledFor: existing.scheduledFor, heartbeatAt: existing.heartbeatAt, doneBy: existing.doneBy, endReason: existing.endReason, graphVersion: existing.graphVersion, nodeStates: (existing.nodeStates as unknown as NodeStates) ?? {} }
           : null,
         input: { status: input.status, trigger: input.trigger, started_at: input.started_at, finished_at: input.finished_at, scheduled_for: input.scheduled_for, heartbeat: input.heartbeat, updates },
         runGraph,
@@ -245,7 +246,7 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
       // v7 · 1-A — ONE RECORD PER SLOT: a run that comes for a slot the site already wrote «فاتت» repairs THAT row (it takes the doer's reference, so its later words land on it too),
       // however it named the slot. The clock's own writes (`site`) never repair: they are the ones that write the «فاتت».
       let repaired: { id: string; was: { id: string; scheduledFor: Date | null; ref: string; startedAt: Date } } | null = null;
-      if (!existing && !opts.site) {
+      if (!existing && !opts.site && plan.data.trigger === "schedule" && wf.kind !== "manual") {
         // narrow: a doer that names its slot needs only the rows near it; one that does not needs the latest missed rows before its start
         const named = input.scheduled_for ? plan.data.scheduledFor : null;
         const tolMs = wf.graceMin * 60_000;
@@ -276,8 +277,8 @@ export async function logRun(input: LogRunCall, actor: Actor, source: "mcp" | "w
       if (repairedId) await tx.notification.deleteMany({ where: { audience: "owner", key: `run.missed:${repairedId}`, sentAt: null } });
 
       // the match is by task and slot, not by the reference alone: a doer that logged under a reference of its own still closes the request for the slot it answered
-      // only a request nobody took (`open`): one another agent has claimed is theirs, and ends by its own reference or its lease
-      if ((plan.closeRequests || repairedId) && run.scheduledFor) await tx.handoff.updateMany({ where: { workflowKey: wf.key, status: "open", kind: { not: PROOF_KIND }, scheduledFor: run.scheduledFor }, data: { status: "done", doneBy: opts.actorKey ?? "auto", doneAt: now, resultNote: "انتهى التشغيل" } });
+      // only the clock's own «run it» request for that slot (`manual_run`: an owner's `needs_input` on the same slot is another matter), and only one nobody took (`open`): one another agent has claimed is theirs, and ends by its own reference or its lease
+      if ((plan.closeRequests || repairedId) && run.scheduledFor) await tx.handoff.updateMany({ where: { workflowKey: wf.key, status: "open", kind: "manual_run", scheduledFor: run.scheduledFor }, data: { status: "done", doneBy: opts.actorKey ?? "auto", doneAt: now, resultNote: isTerminalRun(run.status) ? "انتهى التشغيل" : "اشتغلت" } });
       if (plan.closeRequests) {
         // the run ended: a request for it that is still open has nothing left to ask
         // D216: the request for a missing proof outlives the run — it closes when the proof arrives

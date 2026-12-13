@@ -174,8 +174,7 @@ export interface MissedMoment {
 }
 
 /**
- * THE ONE RULE OF «فاتت» (src/core/missed-rule.ts): the moments of the working day that missed, read from `dayLine`. The day board, «هلق» and the tasks cards all use this set, so they name the same tasks. A moment whose grace passed
- * with no run is missed whether or not the watchdog has written a `missed` run for it yet (a worker that was down); a `missed` run the watchdog wrote is the same moment. Superseding does not apply: a later good run does not un-miss the earlier slot.
+ * THE ONE RULE OF «فاتت» (src/core/missed-rule.ts): the moments of the working day that missed, read from `dayLine`. The day board, «هلق» and the tasks cards all use this set, so they name the same tasks. D241: a moment is missed only when the clock WROTE a `missed` run for it; a moment whose grace passed with no row is `unjudged` («بلا حكم»), never missed by itself. Superseding does not apply: a later good run does not un-miss the earlier slot.
  */
 export function missedMoments(jobs: readonly LineJob[], runs: readonly LineRun[], bounds: { from: Date; to: Date }, now: Date): MissedMoment[] {
   // D227: a task that is switched off (or muted) has nothing waiting for the owner: its missed row stays on the day line as history, but it is not a moment to act on

@@ -130,6 +130,12 @@ describe("the repaired slot STAYS the same slot (the clock must not write «فا
     expect(rows("notification")).toHaveLength(0);
     expect(rows("handoff")[0]).toMatchObject({ status: "done" });
   });
+  it("way 1 with a first word of «running» (not an end): the row is taken, no refusal, no notice; a call with no status does not just rewrite the start", async () => {
+    await logRun({ job: "daily", ref: `slot-${SLOT}`, status: "running" }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
+    expect(rows("workflowRun")).toHaveLength(1);
+    expect(rows("workflowRun")[0]).toMatchObject({ status: "running", ref: `slot-${SLOT}` });
+    expect(rows("notification").filter((n) => String(n.key ?? "").startsWith("run.missed"))).toHaveLength(0);
+  });
   it.each(["failed", "skipped", "waiting", "running"])("a late run that says «%s» repairs the same row too", async (status) => {
     await logRun({ job: "daily", ref: `late-${status}`, scheduled_for: SLOT, status: status as never }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
     expect(rows("workflowRun")).toHaveLength(1);
@@ -147,6 +153,11 @@ describe("the repaired slot STAYS the same slot (the clock must not write «فا
     expect(rows("workflowRun")).toHaveLength(1);
     expect(rows("workflowRun")[0]).toMatchObject({ ref: "mine-q", status: "ok" });
     expect(rows("handoff")[0]).toMatchObject({ status: "done" });
+  });
+  it("only the clock's «run it» request closes by slot: an owner's question on the same slot stays open", async () => {
+    await h.db.handoff.create({ data: { workflowKey: "daily", runRef: "ask-1", kind: "needs_input", title: "سؤال", assignee: "owner", status: "open", scheduledFor: new Date(SLOT), expiresAt: Z(12, 0) } });
+    await logRun({ job: "daily", ref: "mine-n", scheduled_for: SLOT, status: "ok" }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
+    expect(rows("handoff")[0]).toMatchObject({ status: "open" });
   });
   it("a second late run under yet another reference, after the slot is answered, is a row of its own (the slot has its record)", async () => {
     await logRun({ job: "daily", ref: "first", scheduled_for: SLOT, status: "ok" }, ACTOR, "mcp", Z(7, 45), { actorKey: "claude" });
