@@ -29,7 +29,7 @@ const MONEY_AR = /صرف|مصروف|مصاريف|تكلف|تكاليف|كلفة|
 /** the short Latin words stand alone («costume», «Europe», «Android» are not money) */
 const MONEY_EN = /(?<![a-z])(?:jd|usd|jod|sar|aed|eur|dollars?|dinars?|spend|spent|cost|profit|margin|price|revenue|income|earned|earnings|paid|fees?|sales|roas|roi|cpa|cpm|cpc|budget|break-?even)s?(?![a-z])/i;
 const MONEY_WORD = { test: (t: string): boolean => MONEY_AR.test(t) || MONEY_EN.test(t) };
-const FIGURE = /[0-9\u0660-\u0669\u06F0-\u06F9]/;
+const FIGURE = /[0-9\p{Nd}]/u;
 /** the marks of the voice and the stretch: «تكلّف» is «تكلف» */
 const plain = (s: string): string => s.replace(/[\u064B-\u065F\u0670\u0640]/g, "");
 const hasMoneyFigure = (sentence: string): boolean => FIGURE.test(sentence) && MONEY_WORD.test(plain(sentence));

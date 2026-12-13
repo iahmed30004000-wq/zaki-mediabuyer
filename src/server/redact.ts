@@ -18,7 +18,7 @@ export async function viewerRole(): Promise<RoleKey | null> {
 }
 
 /** Next says «called outside a request scope» when `cookies()` runs in a job or a test: that is the only failure that means «no caller, read the real numbers» */
-const outsideRequest = (e: unknown): boolean => /outside a request scope|request scope|static generation/i.test(e instanceof Error ? e.message : String(e));
+const outsideRequest = (e: unknown): boolean => /outside a request scope/i.test(e instanceof Error ? e.message : String(e));
 
 export async function forViewer<T>(data: T): Promise<T> {
   let caller;
