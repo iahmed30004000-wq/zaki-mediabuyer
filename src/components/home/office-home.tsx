@@ -10,6 +10,8 @@ import { homePlan } from "@/core/home";
 import { can } from "@/core/roles";
 import { resultsWaitingLine, seeAllWords, splitDecisions } from "@/core/office-home";
 import { currentCaller } from "@/server/auth";
+import { BankTableCard } from "@/components/bank/bank-table-card";
+import { readBankView } from "@/server/bank-table";
 
 /**
  * «بانتظار قرارك» on the home (v7 · step 8): the decisions that hold something up, each a `DecisionCard`, the first `HOME_DECISIONS` of them; the rest are counted behind one «شوف الكل».
@@ -43,6 +45,18 @@ export function DecisionsSection({ items, count, resultsWaiting = null }: { item
   );
 }
 
+/** «البنك» on the home (owner request 13/12, D270): the stored table, one read of one setting; for the roles that see the ads. Nothing is drawn until the first build. */
+export async function BankSection() {
+  const { snapshot: snap, nowMs } = await readBankView();
+  if (!snap.builtAt && !snap.error) return null;
+  return (
+    <div className="space-y-3">
+      <SectionTitle>البنك</SectionTitle>
+      <BankTableCard snapshot={snap} nowMs={nowMs} compact />
+    </div>
+  );
+}
+
 /**
  * THE HOME'S SECTIONS (step 8), in the order of the question «شو بدّه مني اليوم؟»: what holds something up first — the old requests, the open problems, the two-sources flag (`RequestNotes`),
  * what needs attention (the red alarms and the stopped runs, `TopStatus` without its line to the decisions), the decisions as cards, then today in one line. Each reads what it read on the
@@ -62,6 +76,11 @@ export async function OfficeHome({ items, count }: { items: readonly InboxItem[]
         <TopStatus plan={plan} decisionsLine={false} />
       </Suspense>
       {mayDecide ? <DecisionsSection items={items} count={count} /> : null}
+      {can(me.role, "ads.view") ? (
+        <Suspense fallback={null}>
+          <BankSection />
+        </Suspense>
+      ) : null}
       {plan.tasks ? (
         <Suspense fallback={null}>
           <TodayLine />
