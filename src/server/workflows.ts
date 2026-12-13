@@ -894,7 +894,8 @@ export type WorkflowCreateT = z.infer<typeof WorkflowCreate>;
 /** the keys of a copied task that are still accepted, in use (not hidden, not merged): a copy never carries a type or a source the owner has retired since */
 async function stillAccepted(table: "resultType" | "resultSource", keys: string[]): Promise<string[]> {
   if (!keys.length) return [];
-  const rows: { key: string }[] = await (db[table] as { findMany: (a: unknown) => Promise<{ key: string }[]> }).findMany({ where: { key: { in: keys }, status: "accepted", hidden: false, mergedInto: null }, select: { key: true } });
+  const where = { key: { in: keys }, status: "accepted", hidden: false, mergedInto: null };
+  const rows = table === "resultType" ? await db.resultType.findMany({ where, select: { key: true } }) : await db.resultSource.findMany({ where, select: { key: true } });
   const ok = new Set(rows.map((r) => r.key));
   return keys.filter((k) => ok.has(k));
 }

@@ -51,6 +51,14 @@ export async function ensureType(raw: string, origin: Origin, opts: { needs?: st
   return { ok: false, sentence: "ما قدرنا نكتب نوع النتيجة، جرّب مرة تانية" };
 }
 
+/** The register's own key of a topic named by key or by name; a second entry that points at the same chat and thread as a marked topic is that marked topic. null = the register does not know it. */
+function resolveTopic(all: ReturnType<typeof topicRows>, topicKey: string, marked: readonly string[]): string | null {
+  const row = all.find((t) => t.key === topicKey) ?? all.find((t) => nameKey(t.name) === nameKey(topicKey));
+  if (!row) return null;
+  const same = all.find((t) => marked.includes(t.key) && t.threadId !== null && t.threadId === row.threadId && t.chatId !== null && t.chatId === row.chatId);
+  return same ? same.key : row.key;
+}
+
 /** The source of that name (fenced like a type; a topic marked «فيه بيانات زباين» is refused on its key). */
 export async function ensureSource(raw: string, origin: Origin, opts: { kind?: SourceKind; topicKey?: string | null } = {}): Promise<Ensured> {
   // the text an agent sends is cut down before any filter runs on it (the filters cost more on a long string)
@@ -63,14 +71,9 @@ export async function ensureSource(raw: string, origin: Origin, opts: { kind?: S
   let topic = topicKey;
   if (kind === "topic" && topicKey) {
     const book = await loadBook();
-    const all = topicRows(book);
-    const row = all.find((t) => t.key === topicKey) ?? all.find((t) => nameKey(t.name) === nameKey(topicKey));
-    if (!row) return { ok: false, sentence: "هاد التوبيك مش معروف بالسجل (الإعدادات ← تيليجرام)" };
-    topic = row.key;
-    // a second register entry that points at the same chat and thread as a marked topic is that topic
-    const marked = await getSetting("results.customerTopics");
-    const same = all.find((t) => marked.includes(t.key) && t.threadId !== null && t.threadId === row.threadId && t.chatId !== null && t.chatId === row.chatId);
-    if (same) topic = same.key;
+    const resolved = resolveTopic(topicRows(book), topicKey, await getSetting("results.customerTopics"));
+    if (!resolved) return { ok: false, sentence: "هاد التوبيك مش معروف بالسجل (الإعدادات ← تيليجرام)" };
+    topic = resolved;
   }
   const refused = sourceRefusal(kind, topic, await getSetting("results.customerTopics"));
   if (refused) return { ok: false, sentence: refused };
@@ -81,7 +84,10 @@ export async function ensureSource(raw: string, origin: Origin, opts: { kind?: S
     if (fenced.existing) {
       // a source that exists is checked again on what it carries: the owner may have marked its topic since
       const have = rows.find((r) => r.key === fenced.existing!.key);
-      const again = have ? sourceRefusal(have.kind, have.topicKey, await getSetting("results.customerTopics")) : null;
+      const marked = await getSetting("results.customerTopics");
+      // its topic is looked at the way a new one is: the same chat and thread as a marked topic is that topic
+      const haveTopic = have?.kind === "topic" && have.topicKey ? (resolveTopic(topicRows(await loadBook()), have.topicKey, marked) ?? have.topicKey) : (have?.topicKey ?? null);
+      const again = have ? sourceRefusal(have.kind, haveTopic, marked) : null;
       if (again) return { ok: false, sentence: again };
       return { ok: true, key: fenced.existing.key, created: false, status: have?.status ?? "accepted" };
     }

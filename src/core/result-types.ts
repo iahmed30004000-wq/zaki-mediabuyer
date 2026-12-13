@@ -116,7 +116,7 @@ export function fenceName(raw: string, rows: readonly NameRow[], kind: "type" | 
   if (/[<>`{}\\]/.test(name) || name.startsWith("@")) return { ok: false, reason: "markup", sentence: `اسم ${what} نص عادي بلا رموز` };
   if (/\b[a-z]{3,10}:\S|www\.|:\/\/|\S\.\p{L}{2,}/iu.test(name)) return { ok: false, reason: "link", sentence: `اسم ${what} ما بيكون رابط` };
   const norm = normalizeName(name);
-  // a name has no use for a long run of digits: a phone number written with any separator ends here
+  // a name has no use for a long run of digits: a phone number written with any separator ends here (so a year range is written short: «2025-26»)
   if ((norm.match(/\d/g) ?? []).length >= 7) return { ok: false, reason: "markup", sentence: `اسم ${what} ما بيحمل أرقام طويلة` };
   if (!norm) return { ok: false, reason: "empty", sentence: `اسم ${what} فاضي` };
   if (reservedNorm(norm)) return { ok: false, reason: "reserved", sentence: `«${name}» كلمة محجوزة بالموقع، اختار اسم تاني لل${what}` };

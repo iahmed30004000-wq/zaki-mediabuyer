@@ -257,6 +257,13 @@ describe("ensureType / ensureSource: the one road a name becomes a row", () => {
     h.settings["results.customerTopics"] = ["t-a"];
     expect(await ensureSource("من ب", "person", { kind: "topic", topicKey: "t-b" })).toMatchObject({ ok: false });
   });
+  it("a source made under one topic is refused after the owner marks the other topic on the same chat and thread", async () => {
+    h.settings["telegram.topics"] = { since: null, chats: { g1: "-1001234567890" }, threads: { "t-a": 5, "t-b": 5 }, groups: [{ key: "g1", name: "مجموعة" }], topics: [{ key: "t-a", name: "توبيك أ", group: "g1" }, { key: "t-b", name: "توبيك ب", group: "g1" }] };
+    h.settings["results.customerTopics"] = [];
+    expect(await ensureSource("من ب", "person", { kind: "topic", topicKey: "t-b" })).toMatchObject({ ok: true, created: true });
+    h.settings["results.customerTopics"] = ["t-a"];
+    expect(await ensureSource("من ب", "agent", { kind: "site" })).toMatchObject({ ok: false });
+  });
   it("a name that is a key of one topic and the name of another takes the key first", async () => {
     h.settings["telegram.topics"] = { since: null, chats: {}, threads: {}, groups: [{ key: "g1", name: "مجموعة" }], topics: [{ key: "ideas", name: "توبيك أول", group: "g1" }, { key: "other", name: "ideas", group: "g1" }] };
     expect(await ensureSource("من الأفكار", "person", { kind: "topic", topicKey: "ideas" })).toMatchObject({ ok: true });
