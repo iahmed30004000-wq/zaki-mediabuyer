@@ -65,6 +65,7 @@ export async function loadRunTable(q: RunTableQuery, role: RoleKey | null, now =
     now,
     names,
     mayRead: (domain) => canReadRunResult(role, domain),
+    role,
   });
   const mine = filterRows(rows, { job, who });
   return { ...empty, rows: filterRows(mine, { state }), counts: countRows(mine), cut: runs.length > MAX_RUNS };

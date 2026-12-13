@@ -54,11 +54,13 @@ describe("the first screen of the dashboard", () => {
 describe("the page", () => {
   const src = read("src/app/(app)/dashboard/page.tsx");
 
-  it("puts the first screen first and every other section in a fold under it, with the numbers screen and the ads screen as they were", () => {
-    const at = ["<DashboardTop", "<GoalsSection", "<ResultsSection", "<RunsSection", "<NumbersTab", "<AdsTab"].map((s) => src.indexOf(s));
+  it("puts the first screen first and every other section in a fold under it; the numbers and the ads are pages of their own now (step 7, D266)", () => {
+    const at = ["<DashboardTop", "<GoalsSection", "<ResultsSection", "<RunsSection"].map((s) => src.indexOf(s));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(src.match(/<Fold /g)).toHaveLength(5);
+    expect(src.match(/<Fold /g)).toHaveLength(3);
+    expect(src).not.toContain("<NumbersTab");
+    expect(src).not.toContain("<AdsTab");
   });
 
   it("no inner tab bar any more (no tab inside a tab): the two screens are folds", () => {

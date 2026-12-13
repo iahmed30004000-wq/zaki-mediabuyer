@@ -51,9 +51,9 @@ async function Shell({ children }: { children: React.ReactNode }) {
   return (
     <MissionProvider>
       <PeopleProvider people={directory.map((d) => ({ key: d.key, label: d.name }))}>
-      <ShellProvider canEdit={canEdit} inbox={inbox} places={me ? ROLE_PLACES[me.role] : undefined} settings={!me || can(me.role, "settings.view")} caps={me ? capabilitiesOf(me.role) : undefined} stopAccounts={accounts}>
+      <ShellProvider canEdit={canEdit} inbox={inbox} places={me ? ROLE_PLACES[me.role] : undefined} role={me ? me.role : null} settings={!me || can(me.role, "settings.view")} caps={me ? capabilitiesOf(me.role) : undefined} stopAccounts={accounts}>
         <LegoShell
-          data={{ places: ROLE_PLACES[me.role], inbox, caps: capabilitiesOf(me.role), settings: can(me.role, "settings.view"), signedIn: !me.demo, roleLabel: ROLE_AR[me.role] }}
+          data={{ places: ROLE_PLACES[me.role], role: me.role, inbox, caps: capabilitiesOf(me.role), settings: can(me.role, "settings.view"), signedIn: !me.demo, roleLabel: ROLE_AR[me.role] }}
           country={<CountrySwitcher options={countries} initial={country} />}
           stop={can(me.role, "ads.pause") ? <KillSwitch compact accounts={accounts} /> : null}
           banner={

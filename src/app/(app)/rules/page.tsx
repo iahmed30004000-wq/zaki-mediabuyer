@@ -136,7 +136,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
             أهدافنا
             <span className="ms-2 text-base font-normal text-fg-muted">{goalList.length ? `${goalList.length} ${goalList.length === 1 ? "هدف" : "أهداف"}` : "ما في أهداف لسا"}</span>
           </span>
-          <span className="shrink-0 text-base font-semibold text-info">افتحها بلوحة التحكم</span>
+          <span className="shrink-0 text-base font-semibold text-info">افتحها بـ«الأهداف والتشغيل»</span>
         </Link>
       ) : null}
       <GeneralRulesFold rules={generalHere} />

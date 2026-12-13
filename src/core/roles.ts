@@ -115,7 +115,7 @@ export const isRoleKey = (v: unknown): v is RoleKey => typeof v === "string" && 
  * address answers «هالصفحة مش من صلاحياتك».
  */
 /**
- * `home` is «المكتب» (/office); `work` is «المهام»; `rules` is «القواعد» (/rules, the owner's and the manager's, like the settings it came from); «لوحة التحكم» (/dashboard) is the one a role that has `ads` or `ops` is given.
+ * `home` is «الرئيسية» (/office); `work` is «النتائج» and «المهام»; `rules` is «القواعد» (/rules, the owner's and the manager's, like the settings it came from); the numbers (`/numbers`) and the ads (`/ads`) are the places a role that has `ops` or `ads` is given.
  */
 export type PlaceId = "home" | "inbox" | "work" | "ads" | "ops" | "rules";
 export const ROLE_PLACES: Record<RoleKey, readonly PlaceId[]> = {
@@ -126,7 +126,7 @@ export const ROLE_PLACES: Record<RoleKey, readonly PlaceId[]> = {
   TEAM_LEAD: ["work", "ops"],
   MEMBER: ["work"],
   ANALYST: ["home", "work", "ads"],
-  // a viewer has no office: the office shows who is working and the decisions (the work place, which a viewer is not given); its numbers are the dashboard
+  // a viewer has no office: the office shows who is working and the decisions (the work place, which a viewer is not given); it reads «النتائج» (`/tasks/results`, by its own rule above) and its numbers
   VIEWER: ["ads", "ops"],
 };
 
@@ -139,7 +139,7 @@ export const ROLE_START: Record<RoleKey, string> = {
   TEAM_LEAD: "/numbers/ops",
   MEMBER: "/tasks/team",
   ANALYST: "/office",
-  VIEWER: "/dashboard",
+  VIEWER: "/numbers",
 };
 
 /**
@@ -153,12 +153,14 @@ const PAGE_RULES: readonly { test: RegExp; any: readonly Capability[]; place?: P
   { test: /^\/tasks\/team(\/|$)/, any: ["tasks.own", "tasks.manage"], place: "work" },
   // making a job (v6 · P4-1): the owner and the manager — the rest never see the screen, even though they may read the jobs
   { test: /^\/tasks\/new(\/|$)/, any: ["work.create"], place: "work" },
+  // «النتائج» (step 7, D266) is read, so a role with `work.view` that has the ads' or the numbers' place (the viewer) opens it too; «المهام» stays the work place's
+  { test: /^\/tasks\/results(\/|$)/, any: ["work.view"], places: ["work", "ads", "ops"] },
   { test: /^\/tasks(\/|$)/, any: ["work.view"], place: "work" },
   // the office (LEGO PARITY · P2): the home place's screen — who works now and the decisions
   { test: /^\/office(\/|$)/, any: ["work.view"], place: "home" },
   // the rules (LEGO PARITY · P2): the page that was «الإعدادات ← القواعد»; the capability and the bar are the settings' (`settings.view`)
   { test: /^\/rules(\/|$)/, any: ["settings.view"], place: "rules" },
-  // the dashboard (LEGO PARITY · P2): the numbers and the ads together; its two tabs are the numbers' and the ads' own screens, so a role is given the page with either place
+  // the dashboard (step 7: «الأهداف والتشغيل», the second tab of «النتائج»): the goals, the last results and the tasks' table; a role is given the page with either of the ads' or the operations' place
   { test: /^\/dashboard(\/|$)/, any: ["ads.view", "ops.view"], places: ["ads", "ops"] },
   { test: /^\/print\/(work|report|day)(\/|$)/, any: ["work.view"] },
   { test: /^\/print\/numbers(\/|$)/, any: ["money.view"] }, // every product's spend and revenue
