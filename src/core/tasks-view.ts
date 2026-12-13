@@ -9,6 +9,7 @@ import { KIND_AR, DOMAIN_AR, scheduleWords, type JobDomain, type JobKind } from 
 import type { StripStep } from "./light-strip";
 import { runLamp, runSentence, runSteps, stepLamp, isLiveRun, isUnconfirmed, isNoProof, type Lamp } from "./run-state";
 import { STATE_WORDS, runWordState, wordOf, type WordState } from "./state-word";
+import { canOpenPath, type RoleKey } from "./roles";
 import { dueState } from "./tasks";
 import { dayLine, missedMoments, workdayBounds, type LineJob, type LineRun, type MissedMoment } from "./timeline";
 import type { NodeStates, WfGraph } from "./workflow";
@@ -246,6 +247,16 @@ export interface NowData {
 
 export const runHref = (jobKey: string, runId: string | null): string => (runId ? `/tasks/${encodeURIComponent(jobKey)}/runs/${encodeURIComponent(runId)}` : `/tasks/${encodeURIComponent(jobKey)}`);
 export const jobHref = (jobKey: string): string => `/tasks/${encodeURIComponent(jobKey)}`;
+
+/**
+ * Where a card or a run of the board leads: the run's own page when the role may open it (the work place), otherwise the result's page (`/tasks/results/run:<id>`, read only), otherwise
+ * the results list of that job — never an address that answers «مش من صلاحياتك» (step 7: the viewer reads «النتائج» without the work place).
+ */
+export function resultLinkFor(role: RoleKey | null, jobKey: string, runId: string | null): string {
+  const own = runHref(jobKey, runId);
+  if (!role || canOpenPath(role, own)) return own;
+  return runId ? `/tasks/results/${encodeURIComponent(`run:${runId}`)}` : `/tasks/results?job=${encodeURIComponent(jobKey)}`;
+}
 
 const HOUR = 3_600_000;
 const T = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : 0);

@@ -10,7 +10,7 @@ export interface ShellData {
   /** the places of this role's bar (`ROLE_PLACES`) */
   places: readonly string[];
   /** the role: when given, the bar is built from its permissions (`barFor`: only places its role may open); without it, from `places` alone */
-  role?: RoleKey | null;
+  role: RoleKey | null;
   /** how many decisions wait for the owner */
   inbox: number;
   /** the capabilities of the role; null = the demo owner (everything) */

@@ -15,6 +15,7 @@ import { DOMAIN_AR } from "@/core/jobs";
 import { runWordState } from "@/core/state-word";
 import { loadBoard, loadResults } from "@/lib/tasks-view";
 import { cn } from "@/lib/utils";
+import { canOpenPath } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { countUnplaced } from "@/server/country-assign";
@@ -59,7 +60,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const chip = (on: boolean) => cn("h-10 max-md:h-11 px-3 text-sm", on && "border-accent bg-accent text-accent-fg");
   return (
     <div className="space-y-4">
-      <CountryStrip count={unplaced} />
+      <CountryStrip count={!me || canOpenPath(me.role, "/tasks/all") ? unplaced : 0} />
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="طريقة العرض">
         {(
           [
