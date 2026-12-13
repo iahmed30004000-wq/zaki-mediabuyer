@@ -69,7 +69,7 @@ export interface RegistrationPlan {
   dropped: number;
 }
 
-export function planRegistration(reading: readonly unknown[], knownNumbers: ReadonlySet<string>, cap = MAX_PER_RUN): RegistrationPlan {
+export function planRegistration(reading: readonly unknown[], knownNumbers: ReadonlySet<string>, cap = MAX_PER_RUN, knownProducts?: ReadonlySet<string>): RegistrationPlan {
   const plan: RegistrationPlan = { register: [], pieces: { clip: 0, hook: 0, voice: 0, scenario: 0, video: 0 }, known: 0, waiting: 0, dropped: 0 };
   const seen = new Set<string>();
   for (const r of reading) {
@@ -77,7 +77,7 @@ export function planRegistration(reading: readonly unknown[], knownNumbers: Read
     const number = typeof o?.number === "string" ? o.number.trim() : "";
     const product = typeof o?.productCode === "string" ? o.productCode.trim() : "";
     const kind = PIECE_KINDS.find((k) => k === o?.kind);
-    if (!o || !kind || !PLAIN.test(number) || !PLAIN.test(product) || seen.has(`${kind}:${number}`)) {
+    if (!o || !kind || !PLAIN.test(number) || !PLAIN.test(product) || (knownProducts && !knownProducts.has(product)) || seen.has(`${kind}:${number}`)) {
       plan.dropped++;
       continue;
     }

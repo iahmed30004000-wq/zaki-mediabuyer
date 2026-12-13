@@ -31,7 +31,7 @@ export function VideoPullPanel() {
 
   async function save() {
     const bad = PULL_DOERS.find((d) => times[d].trim() !== "" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(times[d].trim()));
-    if (bad) return toast(`وقت ${PULL_DOER_AR[bad]} لازم يكون بهالشكل 18:30، أو فضّي الخانة`, "error");
+    if (bad) return toast(`وقت ${PULL_DOER_AR[bad]} لازم يكون بهالشكل ساعة:دقيقة (مثلاً 07:05)، أو فضّي الخانة`, "error");
     setBusy(true);
     try {
       const body = { times: Object.fromEntries(PULL_DOERS.map((d) => [d, times[d].trim() || null])) };
@@ -52,7 +52,7 @@ export function VideoPullPanel() {
       <div className="flex flex-wrap items-end gap-3">
         {PULL_DOERS.map((d) => (
           <Field key={d} label={`وقت تسجيل ${PULL_DOER_AR[d]}`}>
-            <Input dir="ltr" placeholder="18:30" value={times[d]} onChange={(e) => setTimes((t) => ({ ...t, [d]: e.target.value }))} />
+            <Input dir="ltr" placeholder="HH:MM" value={times[d]} onChange={(e) => setTimes((t) => ({ ...t, [d]: e.target.value }))} />
           </Field>
         ))}
       </div>

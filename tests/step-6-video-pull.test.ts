@@ -23,12 +23,13 @@ vi.mock("@/server/auth", async (orig) => ({
 
 import { JOB_RETRIES } from "@/core/job-slot";
 import { DEFAULT_PULL, MAX_PER_RUN, dueDoers, planRegistration, pullSettingsOf } from "@/core/video-pull";
-import { registerReady } from "@/jobs/video-pull";
+import { READY_DOOR_OPEN, registerReady } from "@/jobs/video-pull";
 import { GET, PUT } from "@/app/api/video-pull/route";
 
 type Rows = Record<string, any>[];
 const bank = (): Rows => (h.db.videoBankItem as unknown as { rows: Rows }).rows;
 const NOW = new Date(Date.UTC(2026, 10, 22, 16, 0)); // 19:00 in Amman
+const products = (): Rows => (h.db.productEconomics as unknown as { rows: Rows }).rows;
 const P = (number: string, kind = "video", productCode = "A1") => ({ number, kind, productCode });
 
 describe("pure: the times", () => {
@@ -66,7 +67,11 @@ describe("pure: the plan", () => {
 });
 
 describe("the job", () => {
-  beforeEach(() => bank().splice(0));
+  beforeEach(() => {
+    bank().splice(0);
+    products().splice(0);
+    products().push({ productCode: "A1" });
+  });
   it("with no door nothing is registered and the run says why", async () => {
     const r = await registerReady("muse", NOW);
     expect(r).toEqual({ skipped: expect.stringContaining("باب «المشهد» لسا مش موجود") });
@@ -81,6 +86,33 @@ describe("the job", () => {
     expect(await registerReady("claude", NOW, reading)).toMatchObject({ registered: 0, known: 2 });
     expect(bank()).toHaveLength(2);
     expect(bank()[0]!.status).toBe("uploaded");
+  });
+});
+
+describe("the job: what the door says is checked against the site", () => {
+  beforeEach(() => {
+    bank().splice(0);
+    products().splice(0);
+    products().push({ productCode: "A1" });
+  });
+  it("a final video already in the bank under ANOTHER job is known, not a second ready row", async () => {
+    bank().push({ job: "drive", vName: "V1", productCode: "A1", status: "uploaded", source: "drive" });
+    expect(await registerReady("muse", NOW, async () => [P("V1"), P("V2")])).toMatchObject({ registered: 1, known: 1 });
+    expect(bank().map((b) => b.vName).sort()).toEqual(["V1", "V2"]);
+  });
+  it("a product code the site does not know is dropped and counted", async () => {
+    expect(await registerReady("muse", NOW, async () => [P("V1", "video", "ZZ9"), P("V2")])).toMatchObject({ registered: 1, dropped: 1 });
+    expect(bank().map((b) => b.vName)).toEqual(["V2"]);
+  });
+  it("many pieces of other kinds never push a known final video out of the lookup", async () => {
+    bank().push({ job: "mashhad", vName: "VX", productCode: "A1", status: "ready", source: "mashhad" });
+    const noise = Array.from({ length: 2000 }, (_, i) => P(`C${i}`, "clip"));
+    expect(await registerReady("muse", NOW, async () => [...noise, P("VX")])).toMatchObject({ registered: 0, known: 1 });
+  });
+  it("the door does not exist yet: the worker does not take the day's slot for it", () => {
+    expect(READY_DOOR_OPEN).toBe(false);
+    const line = readFileSync("worker/index.ts", "utf8").split("\n").find((l) => l.includes('runOnce("video.pull"'))!;
+    expect(line).toContain("READY_DOOR_OPEN");
   });
 });
 

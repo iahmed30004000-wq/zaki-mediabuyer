@@ -20,7 +20,7 @@ export async function GET() {
 const Time = z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
 const Body = z.object({ times: z.object(Object.fromEntries(PULL_DOERS.map((d) => [d, Time.optional()])) as Record<(typeof PULL_DOERS)[number], z.ZodOptional<typeof Time>>).strict() }).strict();
 
-/** PUT /api/video-pull — the owner types the three clock times (each may be empty = that doer registers nothing). Owner only; nothing is written in the demo. */
+/** PUT /api/video-pull — the owner types the three clock times (each may be empty = that doer registers nothing; the whole object is replaced, a doer left out is cleared). Owner only; nothing is written in the demo. */
 export async function PUT(req: Request) {
   try {
     const caller = await requireCapability("owner_only");

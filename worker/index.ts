@@ -73,7 +73,7 @@ import { readAlerts, queueAlerts } from "../src/jobs/alerts";
 import { dispatchDue } from "../src/jobs/notify-dispatch";
 import { guardMessages } from "../src/jobs/guards";
 import { buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
-import { registerReady } from "../src/jobs/video-pull";
+import { READY_DOOR_OPEN, registerReady } from "../src/jobs/video-pull";
 import { dueDoers, pullSettingsOf } from "../src/core/video-pull";
 import { productionSettingsOf } from "../src/core/site-cards";
 import { feedTopics } from "../src/jobs/topic-feed";
@@ -237,7 +237,7 @@ export async function tick(now = new Date()) {
   // the day's slot is taken only once a task is named for it: naming it at 10:00 still gives today's card
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && productionSettingsOf(await getSetting("cards.production")).taskKey) await runOnce("cards.production", t.date, async () => ({ ...(await postProductionCard(now)) }), { retries: JOB_RETRIES["cards.production"] });
   // v7 · step 6 (D260): a registration of ready videos for each doer whose own clock time has passed (typed by the owner; none typed = nothing runs and nothing is written)
-  for (const doer of dueDoers(pullSettingsOf(await getSetting("video.pull")), t.date, now)) await runOnce("video.pull", `${t.date}:${doer}`, async () => ({ ...(await registerReady(doer, now)) }), { retries: JOB_RETRIES["video.pull"] });
+  if (READY_DOOR_OPEN) for (const doer of dueDoers(pullSettingsOf(await getSetting("video.pull")), t.date, now)) await runOnce("video.pull", `${t.date}:${doer}`, async () => ({ ...(await registerReady(doer, now)) }), { retries: JOB_RETRIES["video.pull"] });
   // the home screen's morning card: built once a day inside the same window, no task needed (a run that fails retries inside the slot)
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12) await runOnce("cards.morning", t.date, async () => ({ ...(await buildMorningCard(now)) }), { retries: JOB_RETRIES["cards.morning"] });
   if (t.minute >= 25) await runOnce("goals.eval", `${t.date}T${t.hour}`, async () => ({ ...(await evaluateGoals(now)) }));
