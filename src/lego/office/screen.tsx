@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { searchDesks, type OfficeView } from "@/core/office";
 import type { InboxItem } from "@/core/inbox";
 import type { WorldSnapshot } from "@/core/world";
@@ -9,15 +8,13 @@ import { Icon } from "../icon";
 import { mapOffice } from "../adapter-office";
 import { GoalStrip } from "../rules";
 import type { Actor, LegoGoals } from "../types";
-import { AskCard } from "./ask-card";
-import { QUEUE_SHOWN, asksOfDesk, buildAsks, fromLine } from "./asks";
+import { asksOfDesk, buildAsks } from "./asks";
 import { ammanHM } from "./art";
 import { OfficeClock } from "./clock";
 import { LegoDeskSheet } from "./desk-sheet";
-import { OfficeSheet } from "./layer";
 import { LegoNewDeskSheet } from "./new-desk-sheet";
 import { LegoOrderSheet } from "./order-sheet";
-import { QueueFigure, Station, StationArt } from "./station";
+import { Station, StationArt } from "./station";
 import { LegoLogoPicker } from "../sheets";
 
 const hm = (iso: string): string => {
@@ -49,13 +46,12 @@ const counterWord = (n: number, one: string, many: string): string => (n === 1 ?
  * while the tab is hidden), the world snapshot and the owner's open decisions. The owner also sees «ترتيب» and «مكتب جديد».
  * The screen draws what it is given: the route's client part (src/app/(app)/office) keeps `view` and `world` fresh (`useOffice`, `useWorld`) and hands the 3D world of the site in `renderMap` — src/lego never imports the site's components.
  */
-export function LegoOfficeScreen({ view, world, isError = false, renderMap, items, decisionCount, goals, canEdit }: { view: OfficeView; world: WorldSnapshot | null; isError?: boolean; renderMap: (h: { onRoom?: (key: string) => void; onDesk: (key: string) => void }) => ReactNode; items: InboxItem[]; decisionCount: number; goals: LegoGoals; canEdit: boolean }) {
+export function LegoOfficeScreen({ view, world, isError = false, renderMap, items, decisionCount, goals, canEdit, top = null }: { /** step 8: the home's sections of the kit (the decisions, the alarms, the notes): drawn under the counters, above «مكتبك» */ top?: ReactNode; view: OfficeView; world: WorldSnapshot | null; isError?: boolean; renderMap: (h: { onRoom?: (key: string) => void; onDesk: (key: string) => void }) => ReactNode; items: InboxItem[]; decisionCount: number; goals: LegoGoals; canEdit: boolean }) {
   const liveWorld = world;
   const asked = useMemo(() => buildAsks(items, view.rooms.flatMap((r) => r.desks)), [items, view.rooms]);
   const data = useMemo(() => mapOffice({ office: view, world: liveWorld, approvals: [], decisions: items }), [view, liveWorld, items]);
 
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [askId, setAskId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [logoFor, setLogoFor] = useState<string | null>(null);
@@ -68,7 +64,6 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
   const bossKey = data.order.boss;
   const bossActor: Actor = (bossKey ? data.A[bossKey] : undefined) ?? { n: "أنت", k: "person", c: "#FFC533", boss: 1 };
   const bossState = asked.length ? "wait" : "idle";
-  const asking = asked.find((a) => a.id === askId) ?? null;
   const openDesk = openKey ? (all.find((d) => d.key === openKey) ?? null) : null;
   const logoOf = (k: string) => liveWorld?.desks.find((d) => d.key === k)?.logoUrl ?? null;
   const lines = liveWorld ? mapLines(liveWorld) : [];
@@ -130,6 +125,8 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
         </span>
       </div>
 
+      {top}
+
       <section className="room2 boss" data-tour="pending">
         <h2>مكتبك</h2>
         <div className="boss-in">
@@ -146,25 +143,6 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
               <span className="st2-s">{asked.length ? (total === 1 ? "قرار واحد ناطرك" : `${total} قرارات ناطرينك`) : "ما في شي ناطرك"}</span>
             </div>
           )}
-          {asked.length ? (
-            <div className="queue2">
-              <p>واقفين على بابك</p>
-              <div className="qrow">
-                {asked.slice(0, QUEUE_SHOWN).map((a, i) => {
-                  const who = a.who ? data.A[a.who] : undefined;
-                  const fig: Actor = who ?? { n: a.item.from?.label ?? "", k: "bot", c: "#8A9BBD" };
-                  return <QueueFigure key={a.id} k={a.who ?? "_ask"} a={fig} who={fig.n} index={i} label={`${fromLine(a)}: ${a.item.title}`} onTap={() => setAskId(a.id)} />;
-                })}
-              </div>
-              {total > QUEUE_SHOWN ? (
-                <p>
-                  <Link className="lnk" href="/inbox">
-                    كل القرارات ({total})
-                  </Link>
-                </p>
-              ) : null}
-            </div>
-          ) : null}
         </div>
       </section>
 
@@ -256,9 +234,6 @@ export function LegoOfficeScreen({ view, world, isError = false, renderMap, item
         onClose={() => setOpenKey(null)}
         onChanged={() => setOpenKey(null)}
       />
-      <OfficeSheet open={!!asking} title="بانتظار قرارك" onClose={() => setAskId(null)}>
-        <div className="chain">{asking ? <AskCard ask={asking} full onDecided={() => setAskId(null)} /> : null}</div>
-      </OfficeSheet>
       {canEdit ? <LegoNewDeskSheet open={adding} onClose={() => setAdding(false)} takenKeys={all.map((d) => d.key)} /> : null}
       {canEdit ? <LegoOrderSheet open={ordering} onClose={() => setOrdering(false)} view={view} A={data.A} /> : null}
       {logoFor ? <LegoLogoPicker kind="system" keyOf={logoFor} current={liveWorld?.systems.find((s) => s.key === logoFor)?.logoUrl ?? null} onClose={() => setLogoFor(null)} /> : null}

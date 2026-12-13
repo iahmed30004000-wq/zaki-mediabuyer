@@ -27,9 +27,10 @@ const root = path.resolve(__dirname, "..");
 const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
 
 describe("the first screen of the dashboard", () => {
-  it("draws the status bar (with the decisions line), «اللي صار أمس وبالليل», the four numbers, then the next moments — and nothing else", () => {
+  it("draws «اللي صار أمس وبالليل», the four numbers, then the next moments — and nothing else: the status bar and the decisions are the home's now (step 8)", () => {
     const html = top("OWNER");
-    const at = ["S-status", "S-homecards", "S-numbers:", "S-upcoming"].map((s) => html.indexOf(s));
+    expect(html).not.toContain("S-status");
+    const at = ["S-homecards", "S-numbers:", "S-upcoming"].map((s) => html.indexOf(s));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html).not.toContain("S-results");
@@ -40,12 +41,11 @@ describe("the first screen of the dashboard", () => {
     expect(top("OWNER")).toContain("S-numbers:null");
     expect(top("OWNER")).not.toContain("S-morning");
     const html = top("OWNER", { to: "x" });
-    expect(html.indexOf("S-morning")).toBeLessThan(html.indexOf("S-status"));
+    expect(html.indexOf("S-morning")).toBeLessThan(html.indexOf("S-homecards"));
   });
 
   it("gives a role only the sections whose screens it may open (no tasks: no «الجاي اليوم»)", () => {
     const html = top("VIEWER");
-    expect(html).toContain("S-status");
     expect(html).toContain("S-numbers:");
     expect(html).not.toContain("S-upcoming");
   });
@@ -77,7 +77,7 @@ describe("the page", () => {
     expect(fold.indexOf("{children}")).toBeGreaterThan(fold.indexOf("{open ? ("));
   });
 
-  it("the status bar is the first section, called by its own words", () => {
+  it("the status bar and the decisions line are sections of the sections file, drawn by the office page (step 8), no longer by the dashboard", () => {
     const sections = read("src/components/home/home-sections.tsx");
     expect(sections).toContain('aria-label="شو بدّه انتباهك"');
     expect(sections).toContain('aria-label="بانتظار قرارك"');

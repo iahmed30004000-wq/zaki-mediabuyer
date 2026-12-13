@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { LegoRoot, mapGoals } from "@/lego";
 import { posterVariantFor } from "@/components/ui/world/poster";
 import { THEME_COOKIE } from "@/lib/themes/registry";
+import { OfficeHome } from "@/components/home/office-home";
 import { OfficeLive } from "./office-live";
 import { LiveRefresh } from "@/components/tasks/live";
 import { can } from "@/core/roles";
@@ -30,7 +31,7 @@ export default async function OfficePage() {
   return (
     <LegoRoot>
       <LiveRefresh />
-      <OfficeLive initial={office} world={world} items={door.items} decisionCount={door.count} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} poster={poster} engine={world ? readEngineManifest() : null} />
+      <OfficeLive top={<OfficeHome items={door.items} count={door.count} />} initial={office} world={world} items={door.items} decisionCount={door.count} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} poster={poster} engine={world ? readEngineManifest() : null} />
     </LegoRoot>
   );
 }

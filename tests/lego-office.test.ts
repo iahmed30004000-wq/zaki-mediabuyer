@@ -381,15 +381,19 @@ describe("the office screen, in the mockup's order", () => {
     expect(out).toContain("<b>1</b>مقطوع<");
     expect(out).toContain('id="w3"');
   });
-  it("«مكتبك»: the owner's station says how many decisions wait (the site's own count), and the figures at the door are at most three", () => {
+  it("«مكتبك» keeps the owner's figure and the count of decisions only (step 8): the list of them is the home's section «بانتظار قرارك», never a second list on this screen", () => {
     const out = screen();
     expect(out).toContain("5 قرارات ناطرينك");
-    expect(out).toContain("واقفين على بابك");
-    expect(out.match(/class="qp"/g)).toHaveLength(2);
-    expect(out).toContain("كل القرارات (5)");
+    expect(out).not.toContain("واقفين على بابك");
+    expect(out).not.toContain('class="qp"');
+    expect(out).not.toContain("كل القرارات");
     const none = screen({ items: [], decisionCount: 0 });
     expect(none).toContain("ما في شي ناطرك");
-    expect(none).not.toContain("واقفين على بابك");
+  });
+  it("the home's sections (`top`) come under the counters and above «مكتبك»", () => {
+    const out = screen({ top: el("section", { id: "home-top" }, "TOP") });
+    expect(at(out, 'class="o2c"')).toBeLessThan(at(out, 'id="home-top"'));
+    expect(at(out, 'id="home-top"')).toBeLessThan(at(out, 'class="room2 boss"'));
   });
   it("a station per desk (the owner's apart), «ترتيب» and «مكتب جديد» only for the owner, the goals strip only when there are goals", () => {
     const out = screen();

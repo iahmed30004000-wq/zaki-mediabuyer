@@ -13,6 +13,7 @@ import { StateWord } from "@/components/ui/state-word";
 import type { HomePlan } from "@/core/home";
 import { ammanKey } from "@/core/dates";
 import { readCards } from "@/core/result-cards";
+import { todayLine } from "@/core/office-home";
 import { homeCardsOf } from "@/core/site-cards";
 import { getSetting } from "@/server/settings";
 import { unlinkedLine } from "@/core/market-link";
@@ -45,7 +46,7 @@ export async function RequestNotes() {
   if (!me || me.demo || !canOpenPath(me.role, "/inbox")) return null;
   const owner = can(me.role, "owner_only");
   // v7 · step 4-C: ONE card per summary published from two sources
-  const [old, ended, problems, sums] = await Promise.all([listOldRequests().catch(() => null), owner ? loadEndedNote().catch(() => null) : Promise.resolve(null), owner ? listProblems({ limit: 3 }).catch(() => []) : Promise.resolve([]), loadSummaryView().catch(() => null)]);
+  const [old, ended, problems, sums] = await Promise.all([dashMemo("old-requests", me, "", () => listOldRequests()).catch(() => null), owner ? loadEndedNote().catch(() => null) : Promise.resolve(null), owner ? listProblems({ limit: 3 }).catch(() => []) : Promise.resolve([]), dashMemo("summary-view", me, "", () => loadSummaryView()).catch(() => null)]);
   const conflicts = sums?.conflicts ?? [];
   if (!old?.count && !ended && !problems.length && !conflicts.length) return null;
   return (
@@ -79,14 +80,16 @@ export function SectionSkeleton({ rows = 2 }: { rows?: number }) {
  * informational ones as «للعلم». A shut ad account that spent nothing is not one of them: it is one grey folded line, «حسابات معطّلة (N)». With nothing wrong the bar says so in one line. Under it ONE line
  * «بانتظار قرارك N» that goes to the decisions (the cards are the inbox's, the same press). Everything is read once (`loadNeeds`), so the count and the inbox never disagree.
  */
-export async function TopStatus({ plan }: { plan: HomePlan }) {
+export async function TopStatus({ plan, decisionsLine = true }: { plan: HomePlan; /** step 8: the office draws the decisions as cards itself, so it asks for the status without the one line to them */ decisionsLine?: boolean }) {
   const me = await currentCaller();
   // T11 · D180: the header's country filters what waits (a decision or a stopped run takes its country from its task); what waits on a task without a country is counted in the strip
   const country = await selectedCountry();
-  const [{ decisions, stuck: stuckAll, urgent, warns, told, quiet, canControl }, waiting] = await Promise.all([loadNeeds(me, plan, { country }), loadNeeds(me, plan, { unplaced: true })]);
+  // step 8: the office draws the decisions from what its page already read, so for a role that has no kept summary the status bar does not read them again for the country; the owner's kept summary has them anyway
+  const statusPlan: HomePlan = !decisionsLine && me?.role !== "OWNER" ? { ...plan, decisions: false } : plan;
+  const [{ decisions, stuck: stuckAll, urgent, warns, told, quiet, canControl }, waiting] = await Promise.all([loadNeeds(me, statusPlan, { country }), loadNeeds(me, plan, { unplaced: true })]);
   const unplaced = waiting.decisions.length + waiting.stuck.length;
   // v7 · 1-B: a run that waits on the owner carries its decision on the row (read from the one read of the open requests)
-  const stuck = me ? attachDecisions(stuckAll, await rowDecisions(me).catch(() => new Map())) : stuckAll;
+  const stuck = me && stuckAll.length ? attachDecisions(stuckAll, await rowDecisions(me).catch(() => new Map())) : stuckAll;
   const alerts = [...urgent, ...warns];
   const attention = stuck.length + alerts.length;
   const red = urgent.length > 0;
@@ -125,7 +128,7 @@ export async function TopStatus({ plan }: { plan: HomePlan }) {
           </div>
         ) : null}
       </div>
-      {plan.decisions ? <DecisionsLine count={decisions.length} /> : null}
+      {plan.decisions && decisionsLine ? <DecisionsLine count={decisions.length} /> : null}
       {told.length > 0 ? <Told alerts={told} /> : null}
       {quiet.length > 0 ? <QuietAccounts accounts={quiet} /> : null}
     </section>
@@ -236,6 +239,22 @@ export async function UpcomingSection() {
         <DayBoard rows={rows} label="الجاي اليوم" />
       </div>
     </section>
+  );
+}
+
+/** The home's «today in one line» (step 8): the same read as «الجاي اليوم» (the minute summary for the owner, else the 4-second memo), drawn as one sentence. */
+export async function TodayLine() {
+  const me = await currentCaller();
+  const country = await selectedCountry();
+  const kept = me && me.role === "OWNER" && !me.demo ? await readStoredUpcoming(country ?? "") : null;
+  const upcoming = kept ?? (await dashMemo("upcoming", me, country ?? "", async () => loadHomeTasks(me ? await taskKeysFor(me) : [], { country }))).upcoming;
+  const line = todayLine(upcoming);
+  if (!line) return null;
+  return (
+    <Link href="/tasks/day" className="flex min-h-11 items-center justify-between gap-3 text-base text-fg-muted hover:underline">
+      <span className="min-w-0">{line}</span>
+      <span className="shrink-0 font-semibold text-info">جدول اليوم</span>
+    </Link>
   );
 }
 
