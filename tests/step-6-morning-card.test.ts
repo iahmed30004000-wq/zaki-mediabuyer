@@ -2,6 +2,7 @@
  * v7 · step 6 part 2 (D252) — the morning card «اللي صار أمس وبالليل»: built by code from the same figures the morning report reads, «—» for a figure that is not known, «تقدير» said when the order system is stale, the source as data,
  * and kept as a snapshot for the media buyer's home screen: not a run of any task, not on the results board.
  */
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { jobRow } from "./helpers/fake-db";
 
@@ -130,5 +131,21 @@ describe("the job", () => {
     const kept = homeCardsOf(h.settings["home.cards"]).morning;
     expect(kept.day).toBe("2026-11-23");
     expect(readCards(kept.cards)[0]!.warn).toContain("تقدير");
+  });
+});
+
+describe("the worker slot (a source guard, like the other worker tests)", () => {
+  const worker = readFileSync("worker/index.ts", "utf8");
+  const line = worker.split("\n").find((l) => l.includes('runOnce("cards.morning"'))!;
+  it("runs once a day from 09:30 to 12:00 Amman with its retries, and needs no task or other setting to run", () => {
+    expect(line).toBeDefined();
+    expect(line).toContain("t.hour === 9 && t.minute >= 30");
+    expect(line).toContain("t.hour < 12");
+    expect(line).toContain('JOB_RETRIES["cards.morning"]');
+    expect(line).not.toContain("getSetting");
+    expect(line).not.toContain("cards.production");
+  });
+  it("the production card's slot has its retries too", () => {
+    expect(worker).toContain('JOB_RETRIES["cards.production"]');
   });
 });

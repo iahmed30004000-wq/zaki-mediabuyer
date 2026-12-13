@@ -285,7 +285,7 @@ export async function HomeCardsSection() {
   return (
     <section className="space-y-3" aria-label="اللي صار أمس وبالليل">
       <SectionTitle>اللي صار أمس وبالليل (كل الحسابات)</SectionTitle>
-      {kept.day !== ammanKey(new Date()) ? <p className="m-0 text-sm text-fg-muted">هاي أرقام الصبح اللي قبل، لسا ما انبنت بطاقة اليوم.</p> : null}
+      {kept.day !== ammanKey(new Date()) ? <p className="m-0 text-sm text-fg-muted">هاي بطاقة يوم {kept.day}، لسا ما انبنت بطاقة اليوم.</p> : null}
       <div className="space-y-3">
         {cards.map((c, i) => (
           <ResultCardView key={c.key ?? i} card={c} />
