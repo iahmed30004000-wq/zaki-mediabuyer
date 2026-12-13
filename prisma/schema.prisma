@@ -536,7 +536,7 @@ model Alert {
 
 model Report {
   id        String    @id @default(cuid())
-  kind      String // morning | weekly | monthly
+  kind      String // morning | weekly | monthly | messages_night
   forDate   DateTime  @db.Date
   text      String
   sentAt    DateTime?

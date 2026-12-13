@@ -29,7 +29,7 @@
  *   workflow.timeouts every 5 min — a workflow step «running» past its own timeout goes to the handoff queue (once each)
  *   rules.release  every 5 min — a piece held by a rule's time window goes when the window opens (LEGO · L15)
  *   triggers.poll  every 5 min — jobs that start «لما …»: a task that ended, a number that crossed a limit (LEGO · L14)
- *   guards.messages every 2 h at :30 (even hours) — the silent messages guard (v7 · step 5): inside the owner's working hours only, one notice when a number crosses his limit and one when it is back; no model call (src/jobs/guards.ts). The girls' pull guard was cancelled on 13 Dec (D253)
+ *   messages.night 23:50 — «حملات الرسائل بالليل»: one line per message campaign (page · spend · orders · cost per order), saved as a report and sent nowhere (v7 · step 5 change 2, src/jobs/messages-night.ts)
  *   cards.production daily at 09:30 — the production card (ready videos per product, who is under the low limit) built by code and put on the results board (v7 · step 6, src/jobs/site-cards.ts)
  *   goals.eval     every hour at :25 — a goal that is behind says so once a day (a notice, or its task is asked for); LEGO · L8
  *   (watchdog)     every minute, no slot row (N-14): the site's one clock — asks for the runs of the jobs it wakes, writes «فاتت» and «انقطعت», src/jobs/watchdog.ts
@@ -69,7 +69,7 @@ import { storeAnalysis } from "../src/agents/analyst";
 import { weeklyCreativeRequests } from "../src/agents/strategist";
 import { readAlerts, queueAlerts } from "../src/jobs/alerts";
 import { dispatchDue } from "../src/jobs/notify-dispatch";
-import { guardMessages } from "../src/jobs/guards";
+import { messagesNight } from "../src/jobs/messages-night";
 import { postProductionCard } from "../src/jobs/site-cards";
 import { productionSettingsOf } from "../src/core/site-cards";
 import { feedTopics } from "../src/jobs/topic-feed";
@@ -227,8 +227,8 @@ export async function tick(now = new Date()) {
   await runOnce("workflow.timeouts", five, () => sweepTimeouts(now));
   await runOnce("rules.release", five, async () => ({ released: await releaseHeldRuns(now) }));
   await runOnce("triggers.poll", five, async () => ({ taskEnded: await pollTaskEnded(now), numbers: await pollNumbers(now), files: await pollFiles(now) }));
-  // v7 · step 5: the silent guards. A slot outside the working hours (or with no limit typed) is a skip with its reason, so the run log says why nothing was said.
-  if (t.hour % 2 === 0 && t.minute >= 30) await runOnce("guards.messages", `${t.date}T${t.hour}`, async () => ({ ...(await guardMessages(now)) }));
+  // v7 · step 5 change 2: the night line of the message campaigns — once a day from 23:50 Amman, no hourly check
+  if (t.hour === 23 && t.minute >= 50) await runOnce("messages.night", t.date, async () => ({ ...(await messagesNight(now)) }), { retries: JOB_RETRIES["messages.night"] });
   // v7 · step 6: the production card, 09:30 Amman (a task named for it in the settings; without one the run says so)
   // the day's slot is taken only once a task is named for it: naming it at 10:00 still gives today's card
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && productionSettingsOf(await getSetting("cards.production")).taskKey) await runOnce("cards.production", t.date, async () => ({ ...(await postProductionCard(now)) }));
