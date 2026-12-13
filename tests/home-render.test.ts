@@ -315,3 +315,46 @@ describe("«اللي صار أمس وبالليل» on the home (v7 · step 6 pa
     expect(await HomeCardsSection()).toBeNull();
   });
 });
+
+describe("«اللي صار اليوم» on the home (v7 · step 6 part 3, D256)", () => {
+  const ev = { kind: "summary", key: "evening:account", title: "أرقام اليوم لحد هلأ", state: "fyi", facts: [{ label: "الصرف", source: "ميتا" }] };
+  const mo = { kind: "summary", key: "morning:account", title: "أرقام أمس", state: "fyi", facts: [{ label: "الصرف", source: "ميتا" }] };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-22T19:30:00.000Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+  const draw = async () => render(await HomeCardsSection());
+
+  it("shows today's end-of-day card above the morning one", async () => {
+    state.homeCards = { morning: { day: "2026-11-22", cards: [mo] }, evening: { day: "2026-11-22", cards: [ev] } };
+    const html = await draw();
+    expect(html).toContain("اللي صار اليوم");
+    expect(html.indexOf("أرقام اليوم لحد هلأ")).toBeLessThan(html.indexOf("أرقام أمس"));
+  });
+  it("shows it alone when no morning card was kept", async () => {
+    state.homeCards = { morning: { day: null, cards: [] }, evening: { day: "2026-11-22", cards: [ev] } };
+    const html = await draw();
+    expect(html).toContain("أرقام اليوم لحد هلأ");
+    expect(html).not.toContain("أرقام أمس");
+  });
+  it("is for the roles that may see the ads only, the end-of-day card too", async () => {
+    state.homeCards = { morning: { day: null, cards: [] }, evening: { day: "2026-11-22", cards: [ev] } };
+    state.me = { id: "u2", role: "MEMBER", demo: false };
+    expect(await HomeCardsSection()).toBeNull();
+    state.me = { id: "owner", role: "OWNER", demo: false };
+  });
+  it("after midnight the finished day's card stays, with its day, until the new morning card exists", async () => {
+    state.homeCards = { morning: { day: "2026-11-21", cards: [mo] }, evening: { day: "2026-11-21", cards: [ev] } };
+    vi.setSystemTime(new Date("2026-11-21T22:30:00.000Z")); // 01:30 on the 22nd in Amman
+    const html = await draw();
+    expect(html).toContain("أرقام اليوم لحد هلأ");
+    expect(html).toContain("هاي بطاقة يوم 2026-11-21");
+  });
+  it("an end-of-day card of an older day is not shown (it would pass for today's)", async () => {
+    state.homeCards = { morning: { day: "2026-11-22", cards: [mo] }, evening: { day: "2026-11-21", cards: [ev] } };
+    const html = await draw();
+    expect(html).not.toContain("أرقام اليوم لحد هلأ");
+    expect(html).toContain("أرقام أمس");
+  });
+});

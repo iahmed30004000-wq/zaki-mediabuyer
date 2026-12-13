@@ -31,6 +31,7 @@
  *   triggers.poll  every 5 min — jobs that start «لما …»: a task that ended, a number that crossed a limit (LEGO · L14)
  *   guards.messages every 2 h at :30 (even hours) — the silent messages guard (v7 · step 5): inside the owner's working hours only, one notice when a number crosses his limit and one when it is back; no model call (src/jobs/guards.ts). The girls' pull guard was cancelled on 13 Dec (D253)
  *   cards.morning daily from 09:30 — «اللي صار أمس وبالليل»: yesterday's account figures (the same as the morning report) kept as a card for the media buyer's HOME screen; not on Telegram, not on the results board (v7 · step 6 part 2)
+ *   cards.evening daily from 22:15 (after the 22:10 truth run) — «اللي صار اليوم»: today's account figures kept as a card for the media buyer's HOME screen; not on Telegram, not on the results board (v7 · step 6 part 3, D256)
  *   cards.production daily at 09:30 — the production card (ready videos per product, who is under the low limit) built by code and put on the results board (v7 · step 6, src/jobs/site-cards.ts)
  *   goals.eval     every hour at :25 — a goal that is behind says so once a day (a notice, or its task is asked for); LEGO · L8
  *   (watchdog)     every minute, no slot row (N-14): the site's one clock — asks for the runs of the jobs it wakes, writes «فاتت» and «انقطعت», src/jobs/watchdog.ts
@@ -71,7 +72,7 @@ import { weeklyCreativeRequests } from "../src/agents/strategist";
 import { readAlerts, queueAlerts } from "../src/jobs/alerts";
 import { dispatchDue } from "../src/jobs/notify-dispatch";
 import { guardMessages } from "../src/jobs/guards";
-import { buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
+import { buildEveningCard, buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
 import { productionSettingsOf } from "../src/core/site-cards";
 import { feedTopics } from "../src/jobs/topic-feed";
 import { createNotification } from "../src/server/notify";
@@ -235,6 +236,7 @@ export async function tick(now = new Date()) {
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12 && productionSettingsOf(await getSetting("cards.production")).taskKey) await runOnce("cards.production", t.date, async () => ({ ...(await postProductionCard(now)) }), { retries: JOB_RETRIES["cards.production"] });
   // the home screen's morning card: built once a day inside the same window, no task needed (a run that fails retries inside the slot)
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12) await runOnce("cards.morning", t.date, async () => ({ ...(await buildMorningCard(now)) }), { retries: JOB_RETRIES["cards.morning"] });
+  if ((t.hour === 22 && t.minute >= 15) || t.hour === 23) await runOnce("cards.evening", t.date, async () => ({ ...(await buildEveningCard(now)) }), { retries: JOB_RETRIES["cards.evening"] });
   if (t.minute >= 25) await runOnce("goals.eval", `${t.date}T${t.hour}`, async () => ({ ...(await evaluateGoals(now)) }));
   await runOnce("workspace.sync", five, async () => {
     requireKeys("workspace");
