@@ -21,6 +21,8 @@ import { taskKeysFor } from "@/server/directory";
 import { dashMemo } from "@/server/dash-memo";
 import { rowDecisions } from "@/server/inbox";
 import { listOldRequests, loadEndedNote } from "@/server/old-requests";
+import { ProblemCard } from "@/components/tasks/problem-card";
+import { listProblems } from "@/server/stuck-rule";
 import { EndedNote, OldRequestsCard } from "@/components/home/request-notes";
 import { loadNeeds } from "@/server/needs";
 import { CountryStrip, waitingWords } from "@/components/tasks/country-strip";
@@ -34,12 +36,16 @@ import { cn } from "@/lib/utils";
 export async function RequestNotes() {
   const me = await currentCaller();
   if (!me || me.demo || !canOpenPath(me.role, "/inbox")) return null;
-  const [old, ended] = await Promise.all([listOldRequests().catch(() => null), can(me.role, "owner_only") ? loadEndedNote().catch(() => null) : Promise.resolve(null)]);
-  if (!old?.count && !ended) return null;
+  const owner = can(me.role, "owner_only");
+  const [old, ended, problems] = await Promise.all([listOldRequests().catch(() => null), owner ? loadEndedNote().catch(() => null) : Promise.resolve(null), owner ? listProblems({ limit: 3 }).catch(() => []) : Promise.resolve([])]);
+  if (!old?.count && !ended && !problems.length) return null;
   return (
     <div className="min-w-0 space-y-3">
       {old?.count ? <OldRequestsCard count={old.count} drawnAt={old.drawnAt.toISOString()} /> : null}
       {ended ? <EndedNote count={ended.count} names={ended.names} /> : null}
+      {problems.map((p) => (
+        <ProblemCard key={p.id} p={p} name={p.jobKey} />
+      ))}
     </div>
   );
 }

@@ -8,6 +8,7 @@
  * runs under an advisory lock so only one worker plans at a time, and there is no row per minute (N-14): the only thing written when nothing is due is
  * the heartbeat (`Setting watchdog.tick`, one row, updated in place).
  */
+import { stoppedForLaptop } from "@/core/stuck-rule";
 import { runDays } from "@/core/week";
 import { WATCH_LOOKBACK_H, countActions, silentKey, watchFloor, watchPlan, type WatchAction, type WatchSnapshot } from "@/core/watch-plan";
 import { HasMap, doersWith, hasSettingOf, isNeed, waitsForLaptop } from "@/core/needs";
@@ -293,6 +294,13 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           // nothing is told about the past: a run closed from before the floor is written down, not announced
           if (a.quiet) { done("lose"); break; }
           await emit({ kind: lost ? "run.lost" : "run.failed", runId: run.id, jobKey: wf.key, jobName: wf.name, scheduledFor: run.scheduledFor, minutes, who, detail: lost ? null : `انقطع الخبر من ${who}` }, wf.notifyOn);
+          // v7 · 3-B: a run that went silent past its limit while its doer is awake is a stuck step (the rule only counts until the owner turns it on)
+          if (lost) {
+            await import("@/server/stuck-rule").then((m) => {
+              const failedNode = m.stoppedStepOf(next);
+              return m.noteStuck({ jobKey: wf.key, nodeId: failedNode?.[0] ?? null, slot: run.scheduledFor?.toISOString() ?? run.ref, cause: "silent", laptop: stoppedForLaptop(next as never), doerKey: run.doneBy ?? wf.assigneeKey, runRef: run.ref, report: { lastError: failedNode?.[1]?.error ?? null }, now });
+            }).catch((e) => console.error("stuck rule failed:", e instanceof Error ? e.message : e));
+          }
           done("lose");
           break;
         }
@@ -317,6 +325,9 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
             const wf = await db.workflow.findUnique({ where: { key: r.jobKey } });
             const run = await db.workflowRun.findUnique({ where: { id: r.runId } });
             if (wf && run) await emit({ kind: "run.missed", runId: run.id, jobKey: wf.key, jobName: wf.name, scheduledFor: run.scheduledFor, who: await whoIs(wf.assigneeKey) }, wf.notifyOn);
+            // v7 · 3-B: a request nobody took in time, while its doer was awake, is a stuck step (the doer's awake-ness is read inside the rule)
+            const h = await db.handoff.findUnique({ where: { id: a.id }, select: { assignee: true, nodeId: true, runRef: true, scheduledFor: true } });
+            if (wf && run && h) await import("@/server/stuck-rule").then((m) => m.noteStuck({ jobKey: wf.key, nodeId: h.nodeId, slot: (h.scheduledFor ?? run.scheduledFor)?.toISOString() ?? run.ref, cause: "untaken", doerKey: h.assignee, runRef: h.runRef, now })).catch((e) => console.error("stuck rule failed:", e instanceof Error ? e.message : e));
           }
           done("expire_handoff");
           break;

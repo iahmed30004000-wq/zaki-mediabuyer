@@ -2718,6 +2718,39 @@
               "maxLength": 80,
               "description": "رمز الاستلام اللي إجاك بـ claim_handoff — بلاه بيطلب إنك تكون المكلّف"
             },
+            "problem": {
+              "type": "object",
+              "properties": {
+                "problem": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "cause": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "fix": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "who": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "problem",
+                "cause",
+                "fix",
+                "who"
+              ],
+              "additionalProperties": false,
+              "description": "جواب طلب «خطوة واقفة»: {problem, cause, fix, who} — سطر لكل وحدة. بيتخزّن على المشكلة بس لو الطلب فتحه الموقع"
+            },
             "id": {
               "type": "string",
               "minLength": 1,

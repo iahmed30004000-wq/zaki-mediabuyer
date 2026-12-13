@@ -1840,3 +1840,41 @@ model TelegramMessage {
   @@index([chatId, threadId, sentAt])
   @@index([createdAt])
 }
+
+/// v7 · step 3-B (D246) · one stuck step and what became of it: the task, the step, why it stuck, the request the rule opened to Claude (or the decision it put before the owner) and the one problem line the answer left. A step stuck again while its problem is open joins it (`repeats`).
+model TaskProblem {
+  id         String    @id @default(cuid())
+  /// one stuck step: task + step + slot (src/core/stuck-rule.ts `stuckKey`)
+  key        String    @unique
+  jobKey     String
+  nodeId     String?
+  /// failed · silent · untaken
+  cause      String
+  /// open (with Claude) · owner (waits for his decision) · answered (the problem line is in) · closed (the task ran well again)
+  status     String    @default("open")
+  /// do_and_fix · cause_only
+  mode       String?
+  handoffId  String?
+  approvalId String?
+  problem    String?
+  causeText  String?
+  fix        String?
+  who        String?
+  repeats    Int       @default(0)
+  openedAt   DateTime  @default(now())
+  answeredAt DateTime?
+  closedAt   DateTime?
+
+  @@index([jobKey, nodeId, status])
+  @@index([status, openedAt])
+  @@index([handoffId])
+}
+
+/// v7 · step 3-B (D246) · one row a day (Amman): the stuck steps the rule would have opened a request for while it was off, and how many it really opened (against the owner's cap)
+model StuckDay {
+  day       String   @id
+  wouldKeys Json     @default("[]")
+  opened    Int      @default(0)
+  capAlarm  Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
