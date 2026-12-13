@@ -38,7 +38,7 @@ describe("the agents' side", () => {
 
   it("the doors come from the tokens: a full `mcp` token opens all seven, a fine one only its own, no token none", () => {
     const m = agentMatrix([agent("full", ["mcp"]), agent("muse", ["mcp:read", "mcp:ask", "mcp:tasks"]), agent("bare")], []);
-    for (const d of ["door.read", "door.push", "door.run", "door.ask", "door.tasks", "door.handoff", "door.videos"]) expect(cell(m, d, "full").state, d).toBe("self");
+    for (const d of ["door.read", "door.push", "door.jobs", "door.run", "door.ask", "door.tasks", "door.handoff", "door.videos"]) expect(cell(m, d, "full").state, d).toBe("self");
     expect(["door.read", "door.ask", "door.tasks"].map((d) => cell(m, d, "muse").state)).toEqual(["self", "self", "self"]);
     expect(["door.push", "door.run", "door.handoff", "door.videos"].map((d) => cell(m, d, "muse").state)).toEqual(["no", "no", "no", "no"]);
     expect(cell(m, "door.read", "bare").state).toBe("no");

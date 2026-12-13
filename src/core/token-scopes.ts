@@ -3,7 +3,7 @@
  * scopes are finer, so an agent gets only the doors it needs: Muse takes `mcp:read` + `mcp:ask` + `mcp:tasks` and so cannot push ad numbers.
  * Pure: the MCP route filters its tool list by this, and the team screen prints the same table.
  */
-export const MCP_SCOPES = ["mcp:read", "mcp:push", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff", "mcp:videos", "mcp:telegram"] as const;
+export const MCP_SCOPES = ["mcp:read", "mcp:push", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff", "mcp:videos", "mcp:telegram", "mcp:jobs"] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
 export const SCOPE_AR: Record<McpScope | "mcp" | "handoff", string> = {
@@ -15,6 +15,7 @@ export const SCOPE_AR: Record<McpScope | "mcp" | "handoff", string> = {
   "mcp:tasks": "ينشئ ويحدّث مهام",
   "mcp:handoff": "يمسك الطلبات الواقفة ويكمّلها",
   "mcp:videos": "يمسك طلبات الفيديو ويسلّمها",
+  "mcp:jobs": "يبعت جدول شغلو بس (push_jobs): ما بيدفع أرقام إعلانات ولا مخزون",
   "mcp:telegram": "يقرا ويبعت على تيليجرام (بوت Claude): بس التوبيكات اللي فعّلها المالك للقراءة",
   handoff: "طابور الطلبات الواقفة بس",
 };
@@ -57,6 +58,9 @@ export const TOOL_SCOPE: Readonly<Record<string, McpScope>> = {
   tg_send: "mcp:telegram",
 };
 
+/** A tool a finer scope opens besides its own: `push_jobs` is also opened by `mcp:jobs` (an agent that may send its OWN map of jobs and nothing else of `mcp:push` — Muse). */
+export const TOOL_ALSO: Readonly<Record<string, McpScope>> = { push_jobs: "mcp:jobs" };
+
 /** Is this a token for the MCP door at all (the old `mcp` or any of the finer ones)? */
 export const isMcpToken = (scopes: readonly string[]): boolean => scopes.includes("mcp") || scopes.some((s) => (MCP_SCOPES as readonly string[]).includes(s));
 
@@ -64,7 +68,8 @@ export const isMcpToken = (scopes: readonly string[]): boolean => scopes.include
 export function toolAllowed(scopes: readonly string[], tool: string): boolean {
   if (scopes.includes("mcp")) return true;
   const need = TOOL_SCOPE[tool];
-  return !!need && scopes.includes(need);
+  const also = TOOL_ALSO[tool];
+  return (!!need && scopes.includes(need)) || (!!also && scopes.includes(also));
 }
 
 /** The scopes of a token as the owner chose them: only known ones, no duplicates; empty or `mcp` alone = the old full token. */
