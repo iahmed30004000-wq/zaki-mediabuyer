@@ -78,7 +78,7 @@ import { dispatchDue } from "../src/jobs/notify-dispatch";
 import { messagesNight } from "../src/jobs/messages-night";
 import { buildEveningCard, buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
 import { READY_DOOR_OPEN, registerReady } from "../src/jobs/video-pull";
-import { writeWorkLog } from "../src/server/work-log";
+import { pullSettled, writeWorkLog } from "../src/server/work-log";
 import { refreshBankSnapshot } from "../src/server/bank-table";
 import { dueDoers, pullSettingsOf } from "../src/core/video-pull";
 import { sendGirlsEvening, sendSupervisorEvening } from "../src/jobs/team-evening";
@@ -253,7 +253,8 @@ export async function tick(now = new Date()) {
   // item 14 (D271): at the same moment each doer's work-log entry is written (what it did that day) — with or without «المشهد»'s door, after the registration when the door is there
   for (const doer of dueDoers(pullSettingsOf(await getSetting("video.pull")), t.date, now)) {
     if (READY_DOOR_OPEN) await runOnce("video.pull", `${t.date}:${doer}`, async () => ({ ...(await registerReady(doer, now)) }), { retries: JOB_RETRIES["video.pull"] });
-    await runOnce("work.log", `${t.date}:${doer}`, async () => ({ ...(await writeWorkLog(doer, now)) }), { retries: JOB_RETRIES["work.log"] });
+    // the entry is written once the registration is settled (ok, or failed after its last try), so it carries the registration's result and a retry is never lost
+    if (await pullSettled(doer, t.date, READY_DOOR_OPEN, JOB_RETRIES["video.pull"] ?? 0)) await runOnce("work.log", `${t.date}:${doer}`, async () => ({ ...(await writeWorkLog(doer, now)) }), { retries: JOB_RETRIES["work.log"] });
   }
   // owner request 13/12 (D270): the bank table «البنك», every three hours; the sheet is read only when the owner typed its link, so a site with none typed does no Google call
   if (t.minute >= 20 && t.hour % 3 === 0) await runOnce("bank.table", `${t.date}T${t.hour}`, async () => { const r = await refreshBankSnapshot(now); if (!r.ok) return { skipped: "a try was made in the last ten minutes" }; const s = r.snapshot; if (s.error !== null) throw new JobFailure(s.error, { rows: s.table?.rows.length ?? 0 }); return { ok: true, rows: s.table?.rows.length ?? 0 }; });

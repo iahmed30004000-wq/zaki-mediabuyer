@@ -158,6 +158,7 @@ describe("the worker slot (source guard)", () => {
     const log = lines.find((l) => l.includes('runOnce("work.log"'))!;
     expect(log).toContain("`${t.date}:${doer}`");
     expect(lines.indexOf(log)).toBeGreaterThan(lines.findIndex((l) => l.includes('runOnce("video.pull"')));
-    expect(log).not.toContain("READY_DOOR_OPEN");
+    expect(log).not.toContain("if (READY_DOOR_OPEN)"); // the door only decides whether it waits for the registration
+    expect(lines.find((l) => l.includes("pullSettled("))).toContain('runOnce("work.log"'); // only once the registration is settled
   });
 });

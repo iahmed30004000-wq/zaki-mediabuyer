@@ -34,8 +34,8 @@ export interface WorkLogEntry {
   pieces: Record<PieceKind, number> | null;
   /** final videos the registration put in the bank this time; null = no registration happened */
   registered: number | null;
-  /** final videos appended to each country's sheet; null = nothing was appended (no sheet, no word, or no videos) */
-  appended: { SY: number; JO: number } | null;
+  /** final videos appended to each country's sheet; null (or a null country) = nothing was written there (no sheet, no word, a sheet that was not touched) */
+  appended: { SY: number | null; JO: number | null } | null;
   /** one sentence when something stopped the sheets part (never an address or a name) */
   note: string | null;
 }
@@ -73,9 +73,9 @@ export function workLogOf(raw: unknown): WorkLogEntry[] {
       at: o.at,
       runs: r ? { ok: n(r.ok), failed: n(r.failed), missed: n(r.missed), skipped: n(r.skipped), open: n(r.open) } : null,
       workflows: Array.isArray(o.workflows) ? o.workflows.filter((w): w is string => typeof w === "string").map((w) => w.slice(0, 60)).slice(0, MAX_NAMES) : [],
-      pieces: p ? (Object.fromEntries(PIECE_KINDS.map((k) => [k, n(p[k])])) as Record<PieceKind, number>) : null,
+      pieces: p && PIECE_KINDS.every((k) => typeof p[k] === "number") ? (Object.fromEntries(PIECE_KINDS.map((k) => [k, n(p[k])])) as Record<PieceKind, number>) : null,
       registered: typeof o.registered === "number" ? n(o.registered) : null,
-      appended: a ? { SY: n(a.SY), JO: n(a.JO) } : null,
+      appended: a ? { SY: typeof a.SY === "number" ? n(a.SY) : null, JO: typeof a.JO === "number" ? n(a.JO) : null } : null,
       note: typeof o.note === "string" ? o.note.slice(0, 160) : null,
     });
   }
@@ -91,7 +91,7 @@ export function withEntry(list: readonly WorkLogEntry[], entry: WorkLogEntry): W
 export function entryText(e: WorkLogEntry, doerAr: string): string {
   const runs = e.runs ? `${e.runs.ok} تشغيلة خلصت${e.runs.failed ? ` · ${e.runs.failed} فشلت` : ""}${e.runs.missed ? ` · ${e.runs.missed} فاتت` : ""}${e.runs.open ? ` · ${e.runs.open} لسا شغّالة` : ""}` : "التشغيلات —";
   const pieces = e.pieces ? `قطع: ${e.pieces.clip} مقطع · ${e.pieces.hook} هوك · ${e.pieces.voice} صوت · ${e.pieces.scenario} سيناريو · ${e.pieces.video} فيديو نهائي` : "قطع —";
-  return `${doerAr} ${e.day}: ${runs}. ${pieces}.${e.appended ? ` انكتبوا بالشيت: سوريا ${e.appended.SY} · الأردن ${e.appended.JO}.` : ""}${e.note ? ` ${e.note}` : ""}`;
+  return `${doerAr} ${e.day}: ${runs}. ${pieces}.${e.appended ? ` انكتبوا بالشيت: سوريا ${e.appended.SY ?? "—"} · الأردن ${e.appended.JO ?? "—"}.` : ""}${e.note ? ` ${e.note}` : ""}`;
 }
 
 /** a header cell is the column the owner named (same comparison the bank table uses: letters and digits only, no case) */
@@ -116,6 +116,8 @@ export function rowsForSheet(headers: readonly string[], cols: BankColumns, fres
   const seen = new Set<string>();
   for (const p of pieces) {
     const num = videoNumber(p.number);
+    // only what the bank table can read back (a product of letters and digits, a number it can parse, nothing that starts like a formula): otherwise the same row would be added at every registration
+    if (num === null || !/^[A-Za-z0-9]{1,12}$/.test(p.productCode) || !/^[A-Za-z0-9]/.test(p.number)) continue;
     const id = `${p.productCode.toUpperCase()}|${num ?? p.number}`;
     if (have.has(id) || seen.has(id)) continue;
     seen.add(id);

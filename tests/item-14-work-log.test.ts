@@ -14,7 +14,13 @@ const h = vi.hoisted(() => ({
 vi.mock("@/server/db", () => ({
   db: {
     workflow: { findMany: async () => h.workflows },
-    workflowRun: { findMany: async (a: { where: { workflowId: { in: string[] } } }) => h.runs.filter((r) => a.where.workflowId.in.includes(r.workflowId)) },
+    workflowRun: {
+      groupBy: async (a: { where: { workflowId: { in: string[] } } }) => {
+        const m = new Map<string, number>();
+        for (const r of h.runs.filter((x) => a.where.workflowId.in.includes(x.workflowId))) m.set(`${r.workflowId}|${r.status}`, (m.get(`${r.workflowId}|${r.status}`) ?? 0) + 1);
+        return [...m].map(([k, n]) => ({ workflowId: k.split("|")[0], status: k.split("|")[1], _count: { _all: n } }));
+      },
+    },
     jobRun: { findUnique: async (a: { where: { job_slot: { job: string; slot: string } } }) => h.jobRuns.get(`${a.where.job_slot.job}|${a.where.job_slot.slot}`) ?? null },
     setting: { upsert: async (a: { update: { value: unknown } }) => void (h.settings["work.log"] = a.update.value) },
   },
@@ -32,7 +38,7 @@ vi.mock("@/adapters/sheets", async () => {
 
 import { entryText, executorMatches, rowsForSheet, tallyRuns, withEntry, workLogOf, WORK_LOG_KEEP, type WorkLogEntry } from "@/core/work-log";
 import { planRegistration } from "@/core/video-pull";
-import { appendFinalsToSheets, readWorkLog, writeWorkLog } from "@/server/work-log";
+import { appendFinalsToSheets, pullSettled, readWorkLog, writeWorkLog } from "@/server/work-log";
 
 const cols = DEFAULT_BANK.columns;
 const HEAD = [cols.number, "ملاحظة", cols.product, cols.status];
@@ -65,7 +71,8 @@ describe("pure", () => {
   it("the sentence says «—» for what could not be read, never 0", () => {
     expect(entryText(entry(), "ميوز")).toContain("التشغيلات —");
     expect(entryText(entry(), "ميوز")).toContain("قطع —");
-    expect(entryText(entry({ runs: { ok: 2, failed: 1, missed: 0, skipped: 0, open: 0 }, pieces: { clip: 4, hook: 2, voice: 1, scenario: 1, video: 3 }, appended: { SY: 3, JO: 3 } }), "ميوز")).toContain("2 تشغيلة خلصت · 1 فشلت");
+    expect(entryText(entry({ runs: { ok: 2, failed: 1, missed: 0, skipped: 0, open: 0 }, pieces: { clip: 4, hook: 2, voice: 1, scenario: 1, video: 3 }, appended: { SY: 3, JO: null } }), "ميوز")).toContain("2 تشغيلة خلصت · 1 فشلت");
+    expect(entryText(entry({ appended: { SY: 3, JO: null } }), "ميوز")).toContain("سوريا 3 · الأردن —");
   });
   it("a row goes in the sheet's own columns with the owner's «new» word; a number the sheet has, or a repeat, is left out", () => {
     const rows = rowsForSheet(HEAD, cols, "جديد", [{ number: "AA_V012", productCode: "AA" }, { number: "AA_V013", productCode: "AA" }, { number: "AA_V013", productCode: "AA" }], new Set(["AA|12"]))!;
@@ -74,6 +81,10 @@ describe("pure", () => {
   it("a sheet without one of the three columns, or no «new» word typed, is not written to", () => {
     expect(rowsForSheet(["x", cols.product], cols, "جديد", [{ number: "AA_V1", productCode: "AA" }], new Set())).toBeNull();
     expect(rowsForSheet(HEAD, cols, " ", [{ number: "AA_V1", productCode: "AA" }], new Set())).toBeNull();
+  });
+  it("a piece the bank table cannot read back is never written (it would be added again at every registration)", () => {
+    const rows = rowsForSheet(HEAD, cols, "جديد", [{ number: "AA_V012", productCode: "AA_LONG-CODE_OVER_TWELVE" }, { number: "=AA_V013", productCode: "AA" }, { number: "AA_V014", productCode: "AA" }, { number: "nonumber", productCode: "AA" }], new Set())!;
+    expect(rows).toEqual([["AA_V014", "", "AA", "جديد"]]);
   });
   it("the plan carries every valid final video (in the bank or not), capped", () => {
     const p = planRegistration([{ number: "AA_V1", kind: "video", productCode: "AA" }, { number: "AA_V2", kind: "video", productCode: "AA" }, { number: "AA_C1", kind: "clip", productCode: "AA" }], new Set(["AA_V1"]), 1);
@@ -98,6 +109,13 @@ describe("the sheets part", () => {
     h.settings["bank.table"] = typed();
     h.drive = false;
     expect((await appendFinalsToSheets(fin)).note).toMatch(/جوجل/);
+    process.env.MOCK_MODE = "1";
+    try {
+      h.drive = true;
+      expect((await appendFinalsToSheets(fin)).note).toMatch(/التجريبي/);
+    } finally {
+      delete process.env.MOCK_MODE;
+    }
     expect(h.appended).toEqual([]);
     expect(await appendFinalsToSheets([])).toEqual({ appended: null, note: null });
   });
@@ -116,7 +134,7 @@ describe("the sheets part", () => {
     h.sheets["jo-sheet-id-xx!بنك"] = { headers: ["a", "b"], rows: [] };
     const r = await appendFinalsToSheets(fin);
     expect(h.appended).toEqual([]);
-    expect(r.appended).toEqual({ SY: 0, JO: 0 });
+    expect(r.appended).toEqual({ SY: null, JO: null }); // not touched = «—», never 0
     expect(r.note).toMatch(/بيانات زبون/);
     expect(r.note).toMatch(/أعمدة/);
   });
@@ -155,5 +173,20 @@ describe("the work log entry", () => {
     h.jobRuns.set("video.pull|2026-12-14:muse", { status: "failed", stats: null });
     await writeWorkLog("muse", now);
     expect((await readWorkLog())[0]).toMatchObject({ pieces: null, registered: null });
+  });
+  it("a piece count the run did not carry makes the whole set «—», never 0", async () => {
+    h.jobRuns.set("video.pull|2026-12-14:muse", { status: "ok", stats: { registered: 1, pieces: { clip: 4, hook: 2 }, sheets: { appended: { SY: 1 }, note: null } } });
+    await writeWorkLog("muse", now);
+    expect((await readWorkLog())[0]).toMatchObject({ pieces: null, registered: 1, appended: { SY: 1, JO: null } });
+  });
+  it("the entry waits for the registration to settle (ok, or failed after its last try); door closed = settled", async () => {
+    expect(await pullSettled("muse", "2026-12-14", false, 2)).toBe(true);
+    expect(await pullSettled("muse", "2026-12-14", true, 2)).toBe(false); // not run yet
+    h.jobRuns.set("video.pull|2026-12-14:muse", { status: "failed", attempt: 1, stats: null });
+    expect(await pullSettled("muse", "2026-12-14", true, 2)).toBe(false); // it will be tried again
+    h.jobRuns.set("video.pull|2026-12-14:muse", { status: "failed", attempt: 3, stats: null });
+    expect(await pullSettled("muse", "2026-12-14", true, 2)).toBe(true);
+    h.jobRuns.set("video.pull|2026-12-14:muse", { status: "ok", attempt: 1, stats: {} });
+    expect(await pullSettled("muse", "2026-12-14", true, 2)).toBe(true);
   });
 });
