@@ -19,12 +19,15 @@ export function StartWatchPanel() {
   const [minutes, setMinutes] = useState("");
   const [order, setOrder] = useState("");
   const [busy, setBusy] = useState(false);
+  const [hubOn, setHubOn] = useState(true);
   const load = useCallback(async () => {
     const r = await safeFetch("/api/start-watch");
     if (!r.ok) return;
     const x = (await r.json()) as { minutes: number | null; order: string[] };
     setMinutes(x.minutes === null ? "" : String(x.minutes));
     setOrder(x.order.join(", "));
+    const hub = await safeFetch("/api/hub-agents");
+    if (hub.ok) setHubOn(((await hub.json()) as { on: boolean }).on);
     setLoaded(true);
   }, []);
   useEffect(() => {
@@ -53,6 +56,7 @@ export function StartWatchPanel() {
     <Panel className="space-y-4">
       <p className="text-base font-bold text-fg">حارس البدء</p>
       <p className="text-base text-fg-muted">لو مهمة الوكيل إلها موعد وما بلّش فيها بعد الدقائق اللي بتكتبها، بيجيك إشعار واحد وبتنعرض على الوكيل اللي بعدو بالترتيب. ونفس الشي لو بلّش وعدّى موعدها وما خلّص. هو ما بيغيّر مين بينفّذ المهمة ولا حالتها. شغّال بس لما تشغّل «كل وكيل بيشوف مهامو بس». الخانة فاضية = طافي.</p>
+      {!hubOn && <p className="text-base text-fg">طافي هلأ لأنو «كل وكيل بيشوف مهامو بس» طافي.</p>}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="دقائق بعد الموعد">
           <Input dir="ltr" inputMode="numeric" placeholder="—" value={minutes} onChange={(e) => setMinutes(e.target.value)} />

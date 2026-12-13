@@ -26,7 +26,9 @@ export async function PUT(req: Request) {
     if (isDemo(process.env) || caller.demo) throw new HttpError(409, "بالوضع التجريبي ما بيتغيّر شي");
     const b = Body.safeParse(await req.json().catch(() => null));
     if (!b.success) throw new HttpError(400, "الطلب مش مفهوم");
-    const next = { on: b.data.on };
+    // the moment it went on is remembered (the start watchdog judges from it); switching on again starts a new moment
+    const was = hubAgentsOf(await getSetting("hub.agents"));
+    const next = { on: b.data.on, since: b.data.on ? (was.on ? was.since : new Date().toISOString()) : null };
     await setSetting("hub.agents", next, caller.id);
     return NextResponse.json({ ok: true, ...next });
   } catch (e) {

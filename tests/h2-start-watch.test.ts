@@ -31,13 +31,13 @@ const rows = (t: unknown): Rows => (t as { rows: Rows }).rows;
 const NOW = new Date("2026-12-14T10:00:00Z");
 const min = (m: number) => new Date(NOW.getTime() + m * 60_000);
 const T = (o: Partial<WatchTask> = {}): WatchTask => ({ id: "t1", title: "هوكات", status: "new", assignee: "hermes", dueAt: min(-45), startedAt: null, doneAt: null, archivedAt: null, notStartedFlaggedAt: null, notDoneFlaggedAt: null, ...o });
-const S = { minutes: 30, order: ["hermes", "muse", "claude"] };
+const S = { minutes: 30, order: ["hermes", "muse", "claude"], since: null as string | null };
 
 describe("pure: the settings", () => {
   it("empty by default; N inside its range or empty; order cleaned, Claude always last", () => {
     expect(startWatchOf(null)).toEqual(DEFAULT_START_WATCH);
-    expect(startWatchOf({ minutes: 2 })).toEqual({ minutes: null, order: [] });
-    expect(startWatchOf({ minutes: 30, order: ["claude", "hermes", "Bad Key", "hermes", 7] })).toEqual({ minutes: 30, order: ["hermes", "claude"] });
+    expect(startWatchOf({ minutes: 2 })).toEqual({ minutes: null, order: [], since: null });
+    expect(startWatchOf({ minutes: 30, order: ["claude", "hermes", "Bad Key", "hermes", 7, "ahmad"] })).toEqual({ minutes: 30, order: ["hermes", "claude"], since: null });
   });
   it("the next doer is the one after the task's own in the owner's order; none left = nobody; a Claude kind matches Claude", () => {
     expect(nextDoer(S.order, "hermes")).toBe("muse");
@@ -88,7 +88,7 @@ describe("the job", () => {
   it("does nothing while the hub switch is off or N is empty", async () => {
     seed(false, S);
     expect(await runStartWatch(NOW)).toEqual({ off: true });
-    seed(true, { minutes: null, order: ["hermes"] });
+    seed(true, { minutes: null, order: ["hermes"], since: null });
     expect(await runStartWatch(NOW)).toEqual({ off: true });
     expect(rows(h.db.notification)).toHaveLength(0);
   });
@@ -110,13 +110,68 @@ describe("the job", () => {
     expect(rows(h.db.handoff)).toHaveLength(1);
   });
   it("Claude is offered the work only when the owner's stuck rule is on and the day's cap has room; otherwise it is only flagged", async () => {
-    seed(true, { minutes: 30, order: ["hermes", "claude"] });
+    seed(true, { minutes: 30, order: ["hermes", "claude"], since: null });
     expect(await runStartWatch(NOW)).toEqual({ flagged: 1, offered: 0 });
     expect(rows(h.db.handoff)).toHaveLength(0);
-    seed(true, { minutes: 30, order: ["hermes", "claude"] });
+    seed(true, { minutes: 30, order: ["hermes", "claude"], since: null });
     h.settings["tasks.stuck_to_claude"] = { on: true, cap: 1, fix: "propose" };
     expect(await runStartWatch(NOW)).toEqual({ flagged: 1, offered: 1 });
     expect(rows(h.db.handoff).map((x) => x.assignee)).toEqual(["claude"]);
+  });
+  it("tasks due before the guard was switched on are never flagged", async () => {
+    seed(true, { ...S, since: min(-10).toISOString() });
+    expect(await runStartWatch(NOW)).toEqual({ flagged: 0, offered: 0 });
+    expect(rows(h.db.notification)).toHaveLength(0);
+  });
+  it("a failed flag gives its stamp back (the owner is told the next minute)", async () => {
+    seed(true, S);
+    const notifications = rows(h.db.notification);
+    const real = h.db.notification.create;
+    (h.db.notification as any).create = async () => {
+      throw new Error("db hiccup");
+    };
+    expect(await runStartWatch(NOW)).toEqual({ flagged: 0, offered: 0 });
+    expect(rows(h.db.task).find((x) => x.id === "t1")!.notStartedFlaggedAt).toBeNull();
+    (h.db.notification as any).create = real;
+    expect(await runStartWatch(min(1))).toEqual({ flagged: 1, offered: 1 });
+    expect(notifications).toHaveLength(1);
+  });
+  it("tasks due before the HUB switch went on are not flagged either (nobody could say «بلّشت» yet)", async () => {
+    seed(true, S);
+    h.settings["hub.agents"] = { on: true, since: min(-10).toISOString() };
+    expect(await runStartWatch(NOW)).toEqual({ flagged: 0, offered: 0 });
+  });
+  it("Claude's slot: a full cap gives a flag with no handoff and ONE alarm; a refused handoff gives the slot back", async () => {
+    seed(true, { minutes: 30, order: ["hermes", "claude"], since: null });
+    h.settings["tasks.stuck_to_claude"] = { on: true, cap: 1, fix: "propose" };
+    rows(h.db.stuckDay).push({ day: "2026-12-14", opened: 1, capAlarm: false });
+    expect(await runStartWatch(NOW)).toEqual({ flagged: 1, offered: 0 });
+    expect(rows(h.db.handoff)).toHaveLength(0);
+    expect(rows(h.db.notification).filter((n) => n.kind === "stuck.cap")).toHaveLength(1);
+    // a task whose title the privacy guard refuses: the handoff is refused, the slot is given back
+    seed(true, { minutes: 30, order: ["hermes", "claude"], since: null });
+    h.settings["tasks.stuck_to_claude"] = { on: true, cap: 3, fix: "propose" };
+    rows(h.db.task)[0]!.title = "اتصل 0791234567";
+    expect(await runStartWatch(NOW)).toEqual({ flagged: 1, offered: 0 });
+    expect(rows(h.db.stuckDay).map((d) => d.opened)).toEqual([0]);
+  });
+  it("«بلّشت وما خلصت» tells the owner but does not hand the work to somebody else", async () => {
+    seed(true, S);
+    Object.assign(rows(h.db.task)[0]!, { status: "doing", startedAt: min(-70), dueAt: min(-5) });
+    expect(await runStartWatch(NOW)).toEqual({ flagged: 1, offered: 0 });
+    expect(rows(h.db.handoff)).toHaveLength(0);
+  });
+  it("a task that was started a second ago is not flagged «ما بلّشت» (the claim re-checks the task)", async () => {
+    seed(true, S);
+    const real = h.db.task.updateMany;
+    (h.db.task as any).updateMany = async (a: any) => {
+      rows(h.db.task)[0]!.startedAt = NOW;
+      rows(h.db.task)[0]!.status = "doing";
+      return real.call(h.db.task, a);
+    };
+    expect(await runStartWatch(NOW)).toEqual({ flagged: 0, offered: 0 });
+    (h.db.task as any).updateMany = real;
+    expect(rows(h.db.notification)).toHaveLength(0);
   });
   it("«بلّشت وما خلصت» is flagged after its time, once", async () => {
     seed(true, S);
@@ -138,12 +193,22 @@ describe("the owner's door", () => {
     expect((await GET()).status).toBe(403);
     expect((await put({ minutes: 30, order: [] })).status).toBe(403);
     h.allowed = true;
-    expect(await (await GET()).json()).toEqual({ minutes: null, order: [] });
+    expect(await (await GET()).json()).toEqual({ minutes: null, order: [], since: null });
     expect((await put({ minutes: 45, order: ["hermes", "claude"] })).status).toBe(200);
-    expect(h.settings["hub.start_watch"]).toEqual({ minutes: 45, order: ["hermes", "claude"] });
+    expect(h.settings["hub.start_watch"]).toMatchObject({ minutes: 45, order: ["hermes", "claude"], since: expect.any(String) });
+    const since = (h.settings["hub.start_watch"] as { since: string }).since;
+    expect((await put({ minutes: 60, order: [] })).status).toBe(200);
+    expect((h.settings["hub.start_watch"] as { since: string }).since).toBe(since);
     expect((await put({ minutes: null, order: [] })).status).toBe(200);
+    // off and on again starts a new moment
+    await put({ minutes: null, order: [] });
+    expect((h.settings["hub.start_watch"] as { since: string | null }).since).toBe(since);
+    await new Promise((r) => setTimeout(r, 5));
+    await put({ minutes: 20, order: [] });
+    expect((h.settings["hub.start_watch"] as { since: string }).since).not.toBe(since);
     expect((await put({ minutes: 1, order: [] })).status).toBe(400);
     expect((await put({ minutes: 30, order: ["Bad Key"] })).status).toBe(400);
+    expect((await put({ minutes: 30, order: ["ahmad"] })).status).toBe(400);
     expect((await put({ minutes: 30, order: [], extra: 1 })).status).toBe(400);
   });
   it("the worker runs it beside the clock and a failure never stops the round (source guard)", () => {

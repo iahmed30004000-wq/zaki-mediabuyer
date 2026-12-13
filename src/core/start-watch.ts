@@ -12,20 +12,24 @@ export interface StartWatchSettings {
   minutes: number | null;
   /** who is offered the work next, first to last; Claude (any kind) is always last */
   order: string[];
+  /** when the owner switched the guard on (ISO): tasks due before it are never flagged, so switching on never raises a notice for every old task */
+  since: string | null;
 }
-export const DEFAULT_START_WATCH: StartWatchSettings = { minutes: null, order: [] };
+export const DEFAULT_START_WATCH: StartWatchSettings = { minutes: null, order: [], since: null };
 export const MINUTES_RANGE = { min: 5, max: 1440 } as const;
 const KEY = /^[a-z][a-z0-9_-]{1,30}$/;
 
 export function startWatchOf(raw: unknown): StartWatchSettings {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const m = typeof o.minutes === "number" && Number.isInteger(o.minutes) && o.minutes >= MINUTES_RANGE.min && o.minutes <= MINUTES_RANGE.max ? o.minutes : null;
-  const order = Array.isArray(o.order) ? [...new Set(o.order.filter((k): k is string => typeof k === "string" && KEY.test(k.trim())).map((k) => k.trim()))].slice(0, 10) : [];
-  return { minutes: m, order: [...order.filter((k) => !isClaude(k)), ...order.filter(isClaude)] };
+  const order = Array.isArray(o.order) ? [...new Set(o.order.filter((k): k is string => typeof k === "string" && KEY.test(k.trim()) && isAgentKey(k.trim())).map((k) => k.trim()))].slice(0, 10) : [];
+  const since = typeof o.since === "string" && !Number.isNaN(new Date(o.since).getTime()) ? new Date(o.since).toISOString() : null;
+  return { minutes: m, order: [...order.filter((k) => !isClaude(k)), ...order.filter(isClaude)], since };
 }
 
-/** The agents a task can be given to: the guard watches only these (a person's task never gets a «بلّشت»). */
-export const isAgentKey = (k: string | null | undefined): boolean => !!k && (k === "hermes" || k === "muse" || k === "n8n" || isClaude(k));
+/** The actor keys of the agents a task can be given to: the guard watches only these (a person's task never gets a «بلّشت»). */
+export const WATCHED_AGENTS = ["hermes", "muse", "n8n"] as const;
+export const isAgentKey = (k: string | null | undefined): boolean => !!k && ((WATCHED_AGENTS as readonly string[]).includes(k) || isClaude(k));
 
 /** Never look further back than this: switching the guard on must not raise a notice for every old task. */
 export const LOOKBACK_MS = 2 * 86_400_000;
@@ -53,11 +57,12 @@ export interface Flag {
 export function planFlags(tasks: readonly WatchTask[], s: StartWatchSettings, now: Date): Flag[] {
   if (s.minutes === null) return [];
   const out: Flag[] = [];
+  const since = s.since ? new Date(s.since).getTime() : null;
   for (const t of tasks) {
     if (out.length >= MAX_FLAGS_PER_TICK) break;
     if (t.archivedAt || t.doneAt || t.status === "done" || !t.dueAt || !isAgentKey(t.assignee)) continue;
     const late = now.getTime() - t.dueAt.getTime();
-    if (late > LOOKBACK_MS) continue;
+    if (late > LOOKBACK_MS || (since !== null && t.dueAt.getTime() < since)) continue;
     if (!t.startedAt && t.status === "new" && !t.notStartedFlaggedAt && late >= s.minutes * 60_000) out.push({ id: t.id, kind: "not_started" });
     else if (t.startedAt && t.status === "doing" && !t.notDoneFlaggedAt && late >= 0) out.push({ id: t.id, kind: "not_done" });
   }

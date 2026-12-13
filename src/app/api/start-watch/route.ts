@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { MINUTES_RANGE, startWatchOf } from "@/core/start-watch";
+import { MINUTES_RANGE, isAgentKey, startWatchOf } from "@/core/start-watch";
 import { isDemo } from "@/core/readiness";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { getSetting, setSetting } from "@/server/settings";
@@ -20,7 +20,7 @@ export async function GET() {
 const Body = z
   .object({
     minutes: z.number().int().min(MINUTES_RANGE.min).max(MINUTES_RANGE.max).nullable(),
-    order: z.array(z.string().trim().regex(/^[a-z][a-z0-9_-]{1,30}$/)).max(10),
+    order: z.array(z.string().trim().regex(/^[a-z][a-z0-9_-]{1,30}$/).refine(isAgentKey, "اسم وكيل")).max(10),
   })
   .strict();
 
@@ -30,8 +30,10 @@ export async function PUT(req: Request) {
     const caller = await requireCapability("owner_only");
     if (isDemo(process.env) || caller.demo) throw new HttpError(409, "بالوضع التجريبي ما بيتغيّر شي");
     const b = Body.safeParse(await req.json().catch(() => null));
-    if (!b.success) throw new HttpError(400, `الدقائق من ${MINUTES_RANGE.min} لـ${MINUTES_RANGE.max} (أو فضّي الخانة)، والترتيب أسماء إنجليزي بفواصل`);
-    const next = startWatchOf(b.data);
+    if (!b.success) throw new HttpError(400, `الدقائق من ${MINUTES_RANGE.min} لـ${MINUTES_RANGE.max} (أو فضّي الخانة)، والترتيب أسماء وكلاء (hermes · muse · claude) بفواصل`);
+    // the day the guard is switched on is remembered: nothing due before it is ever flagged
+    const was = startWatchOf(await getSetting("hub.start_watch"));
+    const next = startWatchOf({ ...b.data, since: b.data.minutes !== null && was.minutes === null ? new Date().toISOString() : was.since });
     await setSetting("hub.start_watch", next, caller.id);
     return NextResponse.json({ ok: true, ...next });
   } catch (e) {
