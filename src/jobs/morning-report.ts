@@ -20,19 +20,10 @@ import { spendConverter } from "@/server/money";
 const pct = (v: unknown) => (v === null || v === undefined ? null : Number(v) * 100);
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-export async function buildMorningReport(day: Date): Promise<string> {
-  const window = await getSetting("attribution.window");
-  const date = new Date(`${day.toISOString().slice(0, 10)}T00:00:00Z`);
+/** The account's figures of a day, once: the morning report's first line and the morning card both stand on this, so the two can never say different numbers (v7 · step 6). */
+export async function loadAccountFigures(date: Date) {
   const products = await db.truthDaily.findMany({ where: { level: "product", date } });
-  const ads = await db.truthDaily.findMany({ where: { level: "ad", date } });
-  const econRows = await db.productEconomics.findMany();
-  const econ = new Map(econRows.map((p) => [p.productCode, p]));
-  // U-08: a product is written by its Arabic name
-  const labels = productLabels(econRows, await db.productAlias.findMany({ select: { productCode: true, alias: true } }));
-  const adNames = new Map((await db.ad.findMany({ select: { metaId: true, name: true } })).map((a) => [a.metaId, a.name]));
   const insights = await db.insightDaily.findMany({ where: { level: "ad", date } });
-  const purchases = insights.reduce((s, i) => s + i.purchases, 0);
-
   const total = products.reduce(
     (s, p) => ({ spend: s.spend + (truthMoney(p).spend ?? 0), orders: s.orders + p.orders, confirmed: s.confirmed + p.confirmed, mature: s.mature + p.matureOrders }),
     { spend: 0, orders: 0, confirmed: 0, mature: 0 },
@@ -42,6 +33,21 @@ export async function buildMorningReport(day: Date): Promise<string> {
   const raw = sumUsd(insights.map((i) => ({ amount: String(i.spend), currency: money.currencyOf(i) })), money.rates);
   const noRate = mergeMissing(raw.missing, decodeGap(...products.map((p) => p.spendMissing)).fx);
   const accountSpend = noRate.length ? null : total.spend;
+  return { products, insights, total, raw, noRate, accountSpend };
+}
+
+export async function buildMorningReport(day: Date): Promise<string> {
+  const window = await getSetting("attribution.window");
+  const date = new Date(`${day.toISOString().slice(0, 10)}T00:00:00Z`);
+  const { products, insights, total, raw, noRate, accountSpend } = await loadAccountFigures(date);
+  const ads = await db.truthDaily.findMany({ where: { level: "ad", date } });
+  const econRows = await db.productEconomics.findMany();
+  const econ = new Map(econRows.map((p) => [p.productCode, p]));
+  // U-08: a product is written by its Arabic name
+  const labels = productLabels(econRows, await db.productAlias.findMany({ select: { productCode: true, alias: true } }));
+  const adNames = new Map((await db.ad.findMany({ select: { metaId: true, name: true } })).map((a) => [a.metaId, a.name]));
+  const purchases = insights.reduce((s, i) => s + i.purchases, 0);
+
   const orphanSpend = insights.length && raw.usd && !noRate.length ? raw.usd.toNumber() * 1.01 - total.spend : null;
   // only an ad whose orders all matured has a cost per confirmed worth ranking (R-15)
   const best = ads.filter((a) => !a.spendMissing && a.costPerConfirmed !== null && a.confirmed >= 3 && a.matureOrders >= a.orders).sort((a, b) => Number(a.costPerConfirmed) - Number(b.costPerConfirmed)).slice(0, 3);
