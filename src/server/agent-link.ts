@@ -13,7 +13,7 @@ export const LOG_AGENT_KEYS: readonly string[] = EXECUTORS.filter((e) => e.recei
 /** The agent a token with no agent of its own acts as. */
 const OLD_TOKEN_AGENT = "claude";
 
-export type AgentLinkInfo = AgentLink & { key: string; name: string; /** what the answer was read from (the agent test says it in words) */ facts: AgentFacts & { keys: number } };
+export type AgentLinkInfo = AgentLink & { key: string; name: string; /** how many whole runs he takes at once (v7 · 4-B) */ concurrency: number; /** what the answer was read from (the agent test says it in words) */ facts: AgentFacts & { keys: number } };
 
 /** `keys` that are agents of the team directory, with their link state. A key that is not an agent of the directory is left out (the site cannot say anything about it). */
 export async function loadAgentLinks(keys: readonly string[]): Promise<Map<string, AgentLinkInfo>> {
@@ -35,7 +35,7 @@ export async function loadAgentLinks(keys: readonly string[]): Promise<Map<strin
     const used = mine.map((t) => t.lastUsedAt).filter((d): d is Date => !!d).sort((x, y) => y.getTime() - x.getTime())[0] ?? null;
     const seen = [a.lastSeenAt, used].filter((d): d is Date => !!d).sort((x, y) => y.getTime() - x.getTime())[0] ?? null;
     const facts = { hasToken: mine.length > 0, lastSeenAt: seen, loggedRuns: logged.get(a.key) ?? 0 };
-    out.set(a.key, { ...agentLink(facts), key: a.key, name: a.name, facts: { ...facts, keys: mine.length } });
+    out.set(a.key, { ...agentLink(facts), key: a.key, name: a.name, concurrency: a.concurrency ?? 1, facts: { ...facts, keys: mine.length } });
   }
   return out;
 }

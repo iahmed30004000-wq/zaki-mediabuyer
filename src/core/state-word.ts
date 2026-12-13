@@ -20,6 +20,7 @@ export const WORD_STATES = [
   "lost", //      the news stopped — انقطعت
   "skipped", //   انتخطت
   "wait_agent", // a request for a doer who was not awake for it — مستنية الوكيل (v7 · 3-A)
+  "wait_queue", //  its doer is busy with another run and the task bends: it waits its turn — بالدور (v7 · 4-B)
   "wait_laptop", // a task that needs the laptop's browser: its doer is the laptop's and has not pulled it — مستنية اللابتوب (v7 · 4-A)
   "wait_link", //  the connection that wakes the doer is cut — مستنية الاتصال (v7 · 3-A)
   "queued", //    بانتظار <مين>
@@ -49,6 +50,7 @@ export const STATE_WORDS: Record<WordState, WordSpec> = {
   wait_agent: { lamp: "wait", word: "مستنية الوكيل", tone: "muted" },
   wait_link: { lamp: "wait", word: "مستنية الاتصال", tone: "warn" },
   wait_laptop: { lamp: "wait", word: "مستنية اللابتوب", tone: "muted" },
+  wait_queue: { lamp: "wait", word: "بالدور", tone: "muted" },
   queued: { lamp: "wait", word: "بانتظار", tone: "warn" },
   unjudged: { lamp: "off", word: "بلا حكم", tone: "muted" },
   next: { lamp: "off", word: "جاية", tone: "muted" },
@@ -76,7 +78,7 @@ export function runWordState(status: string, waitingOn?: "approval" | "step" | n
     case "queued": {
       // v7 · 3-A: a request that waits for a doer who cannot answer is not just «بانتظار»: it says what it waits on
       const why = waitingSummary(summary);
-      return why === "connection" ? "wait_link" : why === "laptop" ? "wait_laptop" : why === "agent" ? "wait_agent" : "queued";
+      return why === "connection" ? "wait_link" : why === "laptop" ? "wait_laptop" : why === "queue" ? "wait_queue" : why === "agent" ? "wait_agent" : "queued";
     }
     case "running":
       return "run";

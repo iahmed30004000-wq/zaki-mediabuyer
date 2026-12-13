@@ -28,6 +28,7 @@
  * was made, the day its schedule last changed — and never more than the last 6 hours. The same goes for the runs: a run whose last word is older than
  * that (a zombie from before the watchdog, or from a long outage) is not «lost» or «stuck» now — nothing is told about the past.
  */
+import { isRunKind } from "./executors";
 import { AWAKE_WITHIN_MIN, waitWhy, waitingSummary, type AsleepHours, type WaitWhy } from "./presence";
 import { jobSlots, nextSlotAfter, slotOfRun, type SlotJob } from "./slot-for";
 
@@ -98,6 +99,9 @@ export interface WatchJob extends SlotJob {
   agentWait?: { lastSeenAt: Date | null; hours: AsleepHours | null };
   /** v7 · step 4-A: it needs the laptop's browser and its own doer is not the laptop's — `agentWait` is the LAPTOP doer's (or none: nobody has it) and its slots wait «مستنية اللابتوب» */
   needsLaptop?: boolean;
+  /** v7 · step 4-B: the task bends (it may wait for its doer the same day) and how many runs its doer can hold at once: a slot of a doer who is full waits «بالدور» */
+  flexible?: boolean;
+  doerConcurrency?: number;
   /** D130: a task that must start on time and names a fallback doer: its request goes to the fallback when it runs out, so it is never held */
   fallbackOnExpiry?: boolean;
   /** v7 · 3-A: the connection to the routine that wakes this task is refused (nothing is sent until the owner repairs it) */
@@ -129,6 +133,8 @@ export interface WatchHandoff {
   leaseUntil: Date | null;
   /** D216: a request for a proof outlives its run (it is closed when the proof arrives, not when the run ends) */
   kind?: string;
+  /** v7 · step 4-B: who it was given to — a claimed whole run counts against that doer's room */
+  assignee?: string | null;
 }
 
 export interface WatchApproval {
@@ -178,7 +184,11 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
   for (const r of s.runs) runsOf.set(r.jobKey, [...(runsOf.get(r.jobKey) ?? []), r]);
   const runAt = new Map(s.runs.map((r) => [`${r.jobKey}\u0000${r.ref}`, r]));
   // v7 · 3-A: was this job's doer awake for this moment? `null` = he was (or the task has no doer to wait for): «فاتت» keeps its one meaning
-  const whyOf = (job: WatchJob, slot: Date): WaitWhy | null => waitWhy({ slot, now, agent: !!job.agentWait, lastSeenAt: job.agentWait?.lastSeenAt ?? null, hours: job.agentWait?.hours ?? null, cut: job.routineCut === true, laptop: job.needsLaptop === true });
+  // v7 · 4-B: whole runs each doer holds now (from the requests already read: no query) — a task that bends and whose doer is FULL waits its turn («بالدور»)
+  const holding = new Map<string, number>();
+  for (const h of s.handoffs) if (h.status === "claimed" && h.assignee && isRunKind(h.kind ?? "manual_run")) holding.set(h.assignee, (holding.get(h.assignee) ?? 0) + 1);
+  const busyOf = (job: WatchJob): boolean => job.flexible !== false && !!job.assigneeKey && job.assigneeKey !== "site" && (holding.get(job.assigneeKey) ?? 0) >= Math.max(1, job.doerConcurrency ?? 1);
+  const whyOf = (job: WatchJob, slot: Date): WaitWhy | null => waitWhy({ slot, now, agent: !!job.agentWait, lastSeenAt: job.agentWait?.lastSeenAt ?? null, hours: job.agentWait?.hours ?? null, cut: job.routineCut === true, laptop: job.needsLaptop === true, busy: busyOf(job) });
   // the agents with something waiting for them while they are silent: ONE notice each, whatever the number of slots
   const silentJobs = new Map<string, Set<string>>();
   const sawSilent = (job: WatchJob, why: WaitWhy) => {

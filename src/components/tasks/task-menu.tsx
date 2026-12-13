@@ -135,6 +135,8 @@ export function ChangeTimeSheet({ jobKey, open, onClose, current = null, onceAt 
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
+  // v7 · 4-B: the time lands on another task of the same doer: told before it is saved, the owner presses «احفظ رغم هيك»
+  const [warn, setWarn] = useState<string | null>(null);
   const onceWhen = (): When | null => {
     const s = onceAt ? splitInstant(onceAt) : null;
     return s ? { kind: "once", date: s.date, time: s.time } : null;
@@ -144,10 +146,11 @@ export function ChangeTimeSheet({ jobKey, open, onClose, current = null, onceAt 
   const [today] = useState(() => ammanKey(new Date()));
   const [when, setWhen] = useState<When>(() => onceWhen() ?? defaultWhen("daily", new Date()));
   const pickMode = (m: Mode) => {
+    setWarn(null);
     setMode(m);
     if (m !== "manual" && m !== "event") setWhen(defaultWhen(m === "daily" ? "daily" : m === "weekly" ? "weekly" : m === "once" ? "once" : "hourly", new Date(), when));
   };
-  const save = async () => {
+  const save = async (overlapOk = false) => {
     const clock = mode === "manual" ? { schedule: null, scheduleText: "بكبسة مني", kind: "manual" } : { schedule: toCron(when, new Date()), scheduleText: whenWords(when), kind: "recurring" };
     // «لما …» is written on the start piece; leaving it for a clock takes it off
     // «مرة وحدة»: the day and the hour, as an instant on the Amman clock; every other way of changing the time takes the moment off
@@ -160,7 +163,8 @@ export function ChangeTimeSheet({ jobKey, open, onClose, current = null, onceAt 
     } else if (mode !== "manual" && mode !== "once" && !clock.schedule) return toast("الوقت مش مضبوط — راجع الساعات", "error");
     setBusy(true);
     try {
-      const r = await callJson<Answer>(`/api/workflow/${encodeURIComponent(jobKey)}`, { method: "PATCH", body });
+      const r = await callJson<Answer & { overlap?: string[] }>(`/api/workflow/${encodeURIComponent(jobKey)}`, { method: "PATCH", body: overlapOk ? { ...body, overlapOk: true } : body });
+      if (!r.ok && r.status === 409 && r.data?.overlap) return setWarn(r.error);
       if (!r.ok) return toast(r.error ?? "صار خطأ", "error");
       if (r.data?.demo) return toast("بالوضع التجريبي ما تغيّر شي", "info");
       toast("اتغيّر الوقت", "success");
@@ -191,11 +195,12 @@ export function ChangeTimeSheet({ jobKey, open, onClose, current = null, onceAt 
               { value: "manual", label: "بكبسة مني" },
             ]}
           />
-          {mode === "manual" ? <p className="text-base text-fg-muted">ما بتشتغل لحالها: بتشتغل لما تضغط «شغّلها هلق».</p> : mode === "event" ? <EventFields value={ev} onChange={setEv} /> : <WhenFields when={when} onChange={setWhen} today={today} />}
+          {mode === "manual" ? <p className="text-base text-fg-muted">ما بتشتغل لحالها: بتشتغل لما تضغط «شغّلها هلق».</p> : mode === "event" ? <EventFields value={ev} onChange={setEv} /> : <WhenFields when={when} onChange={(w) => { setWarn(null); setWhen(w); }} today={today} />}
+          {warn ? <p className="text-base font-semibold text-fg">{warn}</p> : null}
         </SheetBody>
         <SheetFooter className="justify-stretch">
-          <Button block loading={busy} onClick={() => void save()}>
-            احفظ الوقت
+          <Button block loading={busy} onClick={() => void save(!!warn)}>
+            {warn ? "احفظ رغم هيك" : "احفظ الوقت"}
           </Button>
         </SheetFooter>
       </SheetContent>
