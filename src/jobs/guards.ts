@@ -1,5 +1,5 @@
 /**
- * THE SILENT GUARD (v7 · step 5, D250; the girls' pull guard was cancelled on 13 Dec, D253) — the job. It says nothing until a number crosses a limit the owner typed, then ONE notice, and ONE when it is back (the state of the last run is kept in `guards.state`).
+ * THE SILENT GUARD (v7 · step 5, D250; the girls' pull guard was cancelled on 13 Dec, D253 and D254) — the job. It says nothing until a number crosses a limit the owner typed, then ONE notice, and ONE when it is back (the state of the last run is kept in `guards.state`).
  * No model call. Nothing here writes to Meta or to the order system. See src/core/guards.ts for the rule.
  *
  *   guards.messages  every two hours inside the working hours — today's spend of the message campaigns, and the replies inbox (the numbers of the last `replies.sync`)

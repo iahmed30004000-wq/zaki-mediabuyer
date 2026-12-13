@@ -1,5 +1,5 @@
 /**
- * THE SILENT GUARD (v7 · step 5, D250; the girls' pull guard was cancelled by the owner on 13 Dec, D253) — pure. A job in site code that says nothing until a number crosses a limit the owner typed, then says it ONCE, and says once more when the number is back. No model call, no token spent.
+ * THE SILENT GUARD (v7 · step 5, D250; the girls' pull guard was cancelled by the owner on 13 Dec, D253 and D254) — pure. A job in site code that says nothing until a number crosses a limit the owner typed, then says it ONCE, and says once more when the number is back. No model call, no token spent.
  *
  *   • «حارس حملات الرسائل»: the day's spend of the message campaigns and the replies inbox (people waiting, minutes to the first answer), every two hours inside the working hours.
  *

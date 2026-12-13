@@ -1,6 +1,6 @@
 /**
- * v7 · step 5 (D250) — the two silent guards. The pure rule (hours, limits, one crossing and one return, the staff code), the jobs (quiet outside the hours and with no limit typed, one notice per crossing, one on the return, a number
- * that cannot be read judges nothing), and the owner-only door of the settings. The girls' pull guard was cancelled on 13 Dec (D253): a test says its pieces are gone.
+ * v7 · step 5 (D250) — the silent messages guard. The pure rule (hours, limits, one crossing and one return), the jobs (quiet outside the hours and with no limit typed, one notice per crossing, one on the return, a number
+ * that cannot be read judges nothing), and the owner-only door of the settings. The girls' pull guard was cancelled on 13 Dec (D253, D254): a test says its pieces are gone.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -66,7 +66,7 @@ describe("pure: settings and hours", () => {
   });
 });
 
-describe("pure: crossing, return, and and return", () => {
+describe("pure: crossing and return", () => {
   it("a number over its limit; one that cannot be read or has no limit is judged by nothing", () => {
     expect(overOf([{ key: "spend", value: 101, limit: 100 }, { key: "unanswered", value: null, limit: 5 }, { key: "first_reply", value: 99, limit: null }])).toEqual(["spend"]);
     expect(overOf([{ key: "spend", value: 100, limit: 100 }])).toEqual([]);
