@@ -5,21 +5,29 @@
  *   guards.messages  every two hours inside the working hours — today's spend of the message campaigns, and the replies inbox (the numbers of the last `replies.sync`)
  *   guards.pulls     every hour inside the working hours — a staff member who has not pulled an order for an hour; waits for the order system's counters (order 1-هـ): until then it says so and does nothing
  */
-import { ammanKey } from "@/core/dates";
+import { ammanClock, ammanKey } from "@/core/dates";
 import { edges, guardSettingsOf, guardStateOf, inWorkingHours, backSentence, crossedSentence, overOf, silentStaff, staffCode, MESSAGE_WORD, type GuardState, type MessageReading, type PullReading } from "@/core/guards";
 import { isMessageCampaign } from "@/core/today";
 import { db } from "@/server/db";
 import { spendConverter } from "@/server/money";
 import { createNotification } from "@/server/notify";
-import { getSetting, setSetting } from "@/server/settings";
+import { getSetting, mutateSetting } from "@/server/settings";
 
 const TOPIC_LINE = "girls_requests";
 
 export type GuardResult = { skipped: string } | { ok: true; crossed: string[]; back: string[]; unread: string[] };
 
+/** Writes the guards' state under the setting's lock, and only when it changed (a run that said nothing writes nothing). */
 async function saveState(patch: Partial<GuardState>): Promise<void> {
-  const now = guardStateOf(await getSetting("guards.state"));
-  await setSetting("guards.state", { ...now, ...patch }, null);
+  await mutateSetting(
+    "guards.state",
+    async (current) => {
+      const now = guardStateOf(current);
+      const next = { ...now, ...patch };
+      return JSON.stringify(next) === JSON.stringify(now) ? null : { value: next, result: null };
+    },
+    null,
+  );
 }
 
 /** Today's spend of the message campaigns in dollars; null when a row has no rate (never a partial sum, never zero for «unknown»). */
@@ -68,7 +76,7 @@ export async function guardMessages(now = new Date()): Promise<GuardResult> {
   const unread = readings.filter((r) => r.limit !== null && r.value === null).map((r) => r.key);
   const over = [...overOf(readings), ...state.messages.filter((k) => unread.includes(k))];
   const { crossed, back } = edges(state.messages, [...new Set(over)]);
-  const at = `${ammanKey(now)}T${String(now.getUTCHours()).padStart(2, "0")}`;
+  const at = `${ammanKey(now)}T${String(ammanClock(now).hour).padStart(2, "0")}`;
   for (const k of crossed) {
     const r = readings.find((x) => x.key === k)!;
     await createNotification({ urgency: "orange", audience: "owner", kind: "guard.messages", title: crossedSentence(r).slice(0, 200), body: "حارس حملات الرسائل: بيحكي مرة لما الرقم يتخطّى حدّك، ومرة لما يرجع.", href: "/ads", source: "guards", key: `guard.msg:over:${k}:${at}`, topic: "problems" });
@@ -94,7 +102,7 @@ export async function guardPulls(now = new Date(), read: PullReader = readPulls)
   const state = guardStateOf(await getSetting("guards.state"));
   const silent = silentStaff(readings, cfg.pulls.quietMin, now);
   const { crossed, back } = edges(state.pulls, silent);
-  const at = `${ammanKey(now)}T${String(now.getUTCHours()).padStart(2, "0")}`;
+  const at = `${ammanKey(now)}T${String(ammanClock(now).hour).padStart(2, "0")}`;
   for (const c of crossed) {
     const title = `${staffCode(c)} ما سحبت من ${cfg.pulls.quietMin} دقيقة`;
     // the supervisor's own message, and one line in the topic (the owner's notice that carries the topic): her CODE only, never her name

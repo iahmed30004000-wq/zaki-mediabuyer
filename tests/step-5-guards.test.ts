@@ -4,14 +4,21 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import("./helpers/fake-db").makeFakeDb>, settings: {} as Record<string, unknown>, notices: [] as Record<string, any>[], allowed: true, demo: false, rates: true }));
+const h = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import("./helpers/fake-db").makeFakeDb>, settings: {} as Record<string, unknown>, notices: [] as Record<string, any>[], allowed: true, demo: false, rates: true, writes: 0 }));
 vi.mock("@/server/db", async () => {
   const { makeFakeDb } = await import("./helpers/fake-db");
   h.db = makeFakeDb(new Date());
   return { db: h.db };
 });
 vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
-vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k in h.settings ? h.settings[k] : null), setSetting: async (k: string, v: unknown) => void (h.settings[k] = v) }));
+vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k in h.settings ? h.settings[k] : null), setSetting: async (k: string, v: unknown) => void (h.settings[k] = v),
+  mutateSetting: async (k: string, fn: (cur: unknown) => Promise<{ value: unknown; result: unknown } | null>) => {
+    h.writes++;
+    const made = await fn(k in h.settings ? h.settings[k] : null);
+    if (made) h.settings[k] = made.value;
+    return made;
+  },
+}));
 vi.mock("@/server/notify", () => ({
   createNotification: async (n: Record<string, any>) => {
     if (n.key && h.notices.some((x) => x.key === n.key && (x.audience ?? "owner") === (n.audience ?? "owner"))) return { id: n.key, created: false };
@@ -109,6 +116,14 @@ describe("the messages guard", () => {
     h.settings["guards.settings"] = { hours: HOURS };
     expect(await guardMessages(IN)).toMatchObject({ skipped: expect.stringContaining("حد") });
     expect(h.notices).toEqual([]);
+  });
+  it("a run that changed nothing writes nothing (the state is kept only when it moves)", async () => {
+    await campaign("m1");
+    await insight("m1", 40);
+    await replies({ ok: true, unanswered: 3, firstResponseMin: 4 });
+    await guardMessages(IN);
+    expect(h.settings["guards.state"]).toBeUndefined();
+    await insight("m1", 400).catch(() => undefined);
   });
   it("under every limit: no word at all", async () => {
     await campaign("m1");
