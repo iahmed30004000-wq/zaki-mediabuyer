@@ -69,7 +69,7 @@ describe("1 · the worker opens the request and tells Muse — once per slot", (
     for (const t of Object.values(h.db)) if (t && typeof t === "object" && "rows" in t) (t as { rows: unknown[] }).rows.length = 0;
     h.db.lock.held = false;
     await h.db.setting.create({ data: { key: WATCHDOG_SINCE_KEY, value: { at: OLD.toISOString() } } });
-    await h.db.actor.create({ data: { key: "muse", name: "ميوز", lastSeenAt: new Date("2026-11-21T00:00:00Z") } });
+    await h.db.actor.create({ data: { key: "muse", name: "ميوز", lastSeenAt: new Date("2026-12-31T00:00:00Z") } });
     await h.db.apiToken.create({ data: { name: "muse", tokenHash: "h-muse", prefix: "mb_muse", actorKey: "muse" } });
     await h.db.workflow.create({ data: { ...jobRow("muse-girls-orders-followup", ["read", "send"], { assigneeKey: "muse" }), schedule: "0 10 * * *", createdAt: OLD } });
   });

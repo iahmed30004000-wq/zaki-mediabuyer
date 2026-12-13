@@ -58,6 +58,8 @@ export const DEFAULT_SETTINGS = {
   "tasks.silence_rule": DEFAULT_SILENCE_RULE as SilenceRule,
   /** v7 · step 3-A (D245): the hours the owner marks as an agent's sleep, by agent key («23:00» ← «07:00», Amman clock). EMPTY until he writes them: nobody is «نايم», as before (src/core/presence.ts) */
   "agents.asleep_hours": DEFAULT_ASLEEP as AsleepSetting,
+  /** v7 · step 3-A (D245): the connection to the Claude routine was refused (a refusal that sending again cannot change: 400 · 401 · 403 · 404). Set by the sender, cleared when the owner repairs it. While set, nothing is sent and the slots read «مستنية الاتصال» (src/core/routine-cut.ts) */
+  "routine.cut": null as { at: string; status: number | null; note: string } | null,
   /** Workspace W2: which column of one board each stage of a person's task is (matched once by the owner) */
   "workspace.map": { boardId: null, columns: {} } as { boardId: string | null; columns: Record<string, string> },
   /** D134: the two columns a recurring task's card moves between, picked once by the owner */

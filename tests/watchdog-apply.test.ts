@@ -43,7 +43,7 @@ describe("the watchdog", () => {
     h.exec.mockReset();
     await setSince(OLD);
     // Claude is connected (a token that has been used): T4 — a job of an agent that never was connected is not «فاتت» a slot at a time (tests/alert-digest.test.ts)
-    await h.db.actor.create({ data: { key: "claude", name: "Claude الرئيسي", lastSeenAt: new Date("2026-11-21T00:00:00Z") } });
+    await h.db.actor.create({ data: { key: "claude", name: "Claude الرئيسي", lastSeenAt: new Date("2026-12-31T00:00:00Z") } });
     await h.db.apiToken.create({ data: { name: "claude", tokenHash: "h-claude", prefix: "mb_claude", actorKey: "claude" } });
   });
 

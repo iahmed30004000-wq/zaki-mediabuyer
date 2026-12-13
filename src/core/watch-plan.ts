@@ -15,6 +15,12 @@
  *   finish_job       a one-off that ran, or a window that ended: finished
  *   expire_approval  a request for the owner that ran out
  *   unlinked         a job's agent is not connected: ONE notice about the agent (never one per slot) — and nothing else is expected of its jobs
+ *   wait_slot        v7 · 3-A: a slot whose doer was not awake for it (silent · asleep) or whose connection is cut: ONE request for the latest such slot, which waits («مستنية الوكيل» / «مستنية الاتصال»)
+ *   skip_slot        the older such slots: a run «انتخطّت», with the reason, and no request (nothing piles up)
+ *   skip_waiting     a waiting request when a newer slot of the same task opens: it closes as «انتخطّت» at once, not when the doer is back
+ *   hold_handoff     a waiting request about to run out: it does not (a request for a doer who cannot answer is not «فاتت»); it names its end — the task's next slot, else it waits for its doer
+ *   release_hold     the doer is back: the request stops saying it waits
+ *   agent_silent     ONE notice about a silent agent (never one per slot)
  *
  * A DRAFT (every step «ناقص») is not watched at all, and neither are the slots of a job whose agent is not connected (T4 · D137, src/core/alert-digest.ts).
  *
@@ -22,7 +28,8 @@
  * was made, the day its schedule last changed — and never more than the last 6 hours. The same goes for the runs: a run whose last word is older than
  * that (a zombie from before the watchdog, or from a long outage) is not «lost» or «stuck» now — nothing is told about the past.
  */
-import { jobSlots, slotOfRun, type SlotJob } from "./slot-for";
+import { waitWhy, waitingSummary, type AsleepHours, type WaitWhy } from "./presence";
+import { jobSlots, nextSlotAfter, slotOfRun, type SlotJob } from "./slot-for";
 
 export const WATCH_LOOKBACK_H = 6;
 /** A run waiting on somebody for longer than this is «stuck» (a notification, once). */
@@ -49,7 +56,21 @@ export type WatchAction =
   | { type: "stuck"; runId: string; minutes: number }
   /** T6 · D157: waiting more than 30 minutes on the OWNER (an approval step) — not «واقفة»: told once, inside the hourly digest */
   | { type: "owner_wait"; runId: string; minutes: number }
-  | { type: "unlinked"; agentKey: string; jobs: number };
+  | { type: "unlinked"; agentKey: string; jobs: number }
+  | { type: "wait_slot"; jobKey: string; slot: string; why: WaitWhy }
+  | { type: "skip_slot"; jobKey: string; slot: string; why: WaitWhy }
+  | { type: "skip_waiting"; runId: string; why: WaitWhy; newer: string }
+  /** `until` null: it waits for its doer (a one-off request has no next slot) */
+  | { type: "hold_handoff"; id: string; why: WaitWhy; until: string | null }
+  | { type: "release_hold"; runId: string }
+  | { type: "agent_silent"; agentKey: string; jobs: number; since: string | null };
+
+/** A waiting request about to run out is held this long before it would have (the watchdog passes every minute; a reader that ends requests must never get there first). */
+export const HOLD_AHEAD_MIN = 5;
+
+/** The key of the one notice about a silent agent: one per spell of silence (his last word is what tells one spell from the next). */
+export const silentKey = (agentKey: string, lastSeenAt: Date | string | null): string => `agent.silent:${agentKey}:${lastSeenAt ? new Date(lastSeenAt).toISOString() : "never"}`;
+
 
 export interface WatchJob extends SlotJob {
   key: string;
@@ -71,6 +92,10 @@ export interface WatchJob extends SlotJob {
   agentLinked?: boolean;
   /** the minutes the whole task is expected to take (the sheet's own): the doer is asked to log once the slot is this old */
   expectedMin?: number | null;
+  /** v7 · 3-A: its doer is an agent the site hears from — when he last spoke, and the hours the owner marked as his sleep (none when he marked none) */
+  agentWait?: { lastSeenAt: Date | null; hours: AsleepHours | null };
+  /** v7 · 3-A: the connection to the routine that wakes this task is refused (nothing is sent until the owner repairs it) */
+  routineCut?: boolean;
 }
 
 export interface WatchRun {
@@ -83,6 +108,8 @@ export interface WatchRun {
   startedAt: Date;
   heartbeatAt: Date | null;
   updatedAt: Date;
+  /** what it says (the line a waiting run keeps) */
+  summary?: string | null;
   /** it is `waiting` and the step it waits on is the owner's approval (src/core/owner-wait.ts, told by the loader from the run's steps and the job's drawing) */
   waitsOnOwner?: boolean;
 }
@@ -114,6 +141,8 @@ export interface WatchSnapshot {
   since: Date;
   /** the agents already told about as «مش مربوط» (their notice exists): said once, never again */
   toldUnlinked?: readonly string[];
+  /** the notices about a silent agent that already exist (their keys, `silentKey`): said once per spell of silence */
+  toldSilent?: readonly string[];
 }
 
 const MIN = 60_000;
@@ -142,6 +171,16 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
   const runsOf = new Map<string, WatchRun[]>();
   for (const r of s.runs) runsOf.set(r.jobKey, [...(runsOf.get(r.jobKey) ?? []), r]);
   const runAt = new Map(s.runs.map((r) => [`${r.jobKey}\u0000${r.ref}`, r]));
+  // v7 · 3-A: was this job's doer awake for this moment? `null` = he was (or the task has no doer to wait for): «فاتت» keeps its one meaning
+  const whyOf = (job: WatchJob, slot: Date): WaitWhy | null => waitWhy({ slot, now, agent: !!job.agentWait, lastSeenAt: job.agentWait?.lastSeenAt ?? null, hours: job.agentWait?.hours ?? null, cut: job.routineCut === true });
+  // the agents with something waiting for them while they are silent: ONE notice each, whatever the number of slots
+  const silentJobs = new Map<string, Set<string>>();
+  const sawSilent = (job: WatchJob, why: WaitWhy) => {
+    if (why !== "agent" || !job.assigneeKey) return;
+    silentJobs.set(job.assigneeKey, (silentJobs.get(job.assigneeKey) ?? new Set()).add(job.key));
+  };
+  // the newest waiting slot of each job (this pass's, or an open request's): every older waiting one closes
+  const newestWaiting = new Map<string, number>();
 
   // ── the slots ──
   const unlinked = new Map<string, number>();
@@ -166,17 +205,33 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     }
     const asks = asksForLog(job);
     const askAfter = logAskAfterMin(job) * MIN;
+    // v7 · 3-A: a slot whose doer was not awake for it WAITS: it is never «فاتت». Only the latest keeps a request; the older ones are «انتخطّت» with the reason
+    const waiting: { slot: Date; why: WaitWhy; late: number }[] = [];
     for (const slot of slots) {
       if (answered.has(slot.getTime())) continue;
       const late = t - slot.getTime();
+      const why = whyOf(job, slot);
       // D216: the doer is asked first (its request holds the slot with a queued run); the site writes «فاتت» only when nobody takes the request
       if (asks) {
-        if (late > askAfter) out.push({ type: "ask_log", jobKey: job.key, slot: slot.toISOString() });
+        if (late <= askAfter) continue;
+        if (why) waiting.push({ slot, why, late });
+        else out.push({ type: "ask_log", jobKey: job.key, slot: slot.toISOString() });
         continue;
       }
-      if (job.wake !== "self" && late <= grace) out.push({ type: "fire", jobKey: job.key, slot: slot.toISOString() });
+      if (why && (job.wake !== "self" || late > grace)) waiting.push({ slot, why, late });
+      else if (job.wake !== "self" && late <= grace) out.push({ type: "fire", jobKey: job.key, slot: slot.toISOString() });
       else if (late > grace) out.push({ type: "miss", jobKey: job.key, slot: slot.toISOString() });
     }
+    waiting.sort((a, b) => a.slot.getTime() - b.slot.getTime());
+    const latest = waiting[waiting.length - 1];
+    for (const w of waiting) {
+      sawSilent(job, w.why);
+      if (w !== latest) out.push({ type: "skip_slot", jobKey: job.key, slot: w.slot.toISOString(), why: w.why });
+      // the latest, still inside its grace, is asked for the usual way (the site's own steps run, the routine is fired); only then does it wait
+      else if (!asks && job.wake !== "self" && w.late <= grace) out.push({ type: "fire", jobKey: job.key, slot: w.slot.toISOString() });
+      else out.push({ type: "wait_slot", jobKey: job.key, slot: w.slot.toISOString(), why: w.why });
+    }
+    if (latest) newestWaiting.set(job.key, latest.slot.getTime());
     // a one-off that ran is finished; a window past its end is finished
     if (job.kind === "once" && job.runsAt) {
       const at = new Date(job.runsAt);
@@ -209,9 +264,33 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
       // D216: a request that asks the doer to log a slot already late is waited for from the moment it was asked, not from the slot
       const since = (asksForLog(job) ? run.startedAt : (run.scheduledFor ?? run.startedAt)).getTime();
       const minutes = Math.floor((t - since) / MIN);
-      // a scheduled request that is about to end is «missed» in this very pass, not «stuck»
-      if (t - since > job.graceMin * MIN && !expiring.has(`${run.jobKey}\u0000${run.ref}`)) out.push({ type: "stuck", runId: run.id, minutes });
+      // a scheduled request that is about to end is «missed» in this very pass, not «stuck»; and a request for a doer who was not awake for it is not stuck: it waits, and the agent is told about once (below)
+      if (t - since > job.graceMin * MIN && !expiring.has(`${run.jobKey}\u0000${run.ref}`) && !whyOf(job, run.scheduledFor ?? run.startedAt)) out.push({ type: "stuck", runId: run.id, minutes });
     }
+  }
+
+  // ── the requests that wait (v7 · 3-A) ──
+  // a scheduled request queued for a doer who was not awake for it keeps its place only while it is the latest of its task: a newer waiting slot closes it at once
+  const queuedSlots = new Map<string, WatchRun[]>();
+  for (const r of s.runs) if (r.status === "queued" && r.trigger === "schedule" && r.scheduledFor) queuedSlots.set(r.jobKey, [...(queuedSlots.get(r.jobKey) ?? []), r]);
+  const closing = new Set<string>();
+  for (const [key, list] of [...queuedSlots.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const job = byKey.get(key);
+    if (!job) continue;
+    const newest = Math.max(newestWaiting.get(key) ?? 0, ...list.map((r) => r.scheduledFor!.getTime()));
+    for (const r of [...list].sort((a, b) => a.id.localeCompare(b.id))) {
+      const why = whyOf(job, r.scheduledFor!);
+      if (why && r.scheduledFor!.getTime() < newest) {
+        closing.add(r.id);
+        sawSilent(job, why);
+        out.push({ type: "skip_waiting", runId: r.id, why, newer: new Date(newest).toISOString() });
+      }
+    }
+  }
+  // the doer is back: a run that still says it waits for him stops saying so
+  for (const r of [...s.runs].sort((a, b) => a.id.localeCompare(b.id))) {
+    const job = byKey.get(r.jobKey);
+    if (job && r.status === "queued" && waitingSummary(r.summary) && !whyOf(job, r.scheduledFor ?? r.startedAt)) out.push({ type: "release_hold", runId: r.id });
   }
 
   // ── the requests ──
@@ -220,9 +299,30 @@ export function watchPlan(s: WatchSnapshot, now: Date): WatchAction[] {
     const run = h.runRef ? runAt.get(`${h.workflowKey}\u0000${h.runRef}`) : undefined;
     if (run && isEnded(run.status)) {
       if (h.kind !== "needs_proof") out.push({ type: "close_handoff", id: h.id });
+      continue;
     }
-    else if (h.status === "open" && h.expiresAt && h.expiresAt.getTime() <= t) out.push({ type: "expire_handoff", id: h.id });
+    // v7 · 3-A: a run that waits on the owner's decision has two clocks, and both stop: its request neither runs out nor reopens (step 1-B ends it, the owner's answer or its own end)
+    if (run?.waitsOnOwner) continue;
+    // a request for a doer who was not awake for it never «runs out» while it waits: about to, it is held — to the task's next slot, else until the doer is back
+    const job = byKey.get(h.workflowKey);
+    const why = job && run && run.status === "queued" && h.status === "open" && !closing.has(run.id) ? whyOf(job, run.scheduledFor ?? run.startedAt) : null;
+    if (job && why && h.expiresAt) {
+      sawSilent(job, why);
+      const next = run!.scheduledFor ? nextSlotAfter(job, run!.scheduledFor) : null;
+      if (h.expiresAt.getTime() <= t + HOLD_AHEAD_MIN * MIN && (next === null || next.getTime() > h.expiresAt.getTime())) {
+        out.push({ type: "hold_handoff", id: h.id, why, until: next ? next.toISOString() : null });
+        continue;
+      }
+    }
+    if (h.status === "open" && h.expiresAt && h.expiresAt.getTime() <= t) out.push({ type: "expire_handoff", id: h.id });
     else if (h.status === "claimed" && h.leaseUntil && h.leaseUntil.getTime() <= t) out.push({ type: "reopen_handoff", id: h.id });
+  }
+
+  // ── ONE notice about a silent agent, whatever the number of slots that wait for him ──
+  const toldSilent = new Set(s.toldSilent ?? []);
+  for (const [agentKey, keys] of [...silentJobs.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const seen = jobs.find((j) => j.assigneeKey === agentKey && j.agentWait)?.agentWait?.lastSeenAt ?? null;
+    if (!toldSilent.has(silentKey(agentKey, seen))) out.push({ type: "agent_silent", agentKey, jobs: keys.size, since: seen ? seen.toISOString() : null });
   }
 
   // ── the owner's decisions that ran out (a postponed one that is still asleep is not expired: it ends after it came back) ──

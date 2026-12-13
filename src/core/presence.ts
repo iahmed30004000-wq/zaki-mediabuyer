@@ -100,3 +100,10 @@ export function waitLine(why: WaitWhy, until?: { clock?: string | null; nextSlot
   const end = until?.clock ? ` · الوكيل نايم لحد ${until.clock}` : until?.nextSlot ? ` · لحد موعدها الجاي ${until.nextSlot}` : "";
   return `${WAIT_WORDS[why]}${end}`;
 }
+
+/** What a run says while it waits: «مستنية الوكيل · لحد …». The words are fixed, so a screen can tell a waiting run from its summary. */
+export const waitingSummary = (summary: string | null | undefined): WaitWhy | null => {
+  const t = summary ?? "";
+  if (t.startsWith(WAIT_WORDS.connection)) return "connection";
+  return t.startsWith(WAIT_WORDS.agent) ? "agent" : null;
+};

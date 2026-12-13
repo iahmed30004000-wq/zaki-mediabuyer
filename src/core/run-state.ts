@@ -7,6 +7,7 @@ import { waitingText } from "./handoff";
 import { LAPTOP_WORD, failedForLaptop } from "./laptop-marker";
 import { OWNER_WAIT_WORD, waitingOn as ownerWaitOn } from "./owner-wait";
 import { MISSED_DEFAULT_GRACE_MIN } from "./missed-rule";
+import { waitingSummary } from "./presence";
 import { LATE_WORD, isLateRun } from "./slot-repair";
 import { RUN_STATUSES, TERMINAL_RUN_STATUSES, stepOrder, type NodeState, type NodeStates, type RunStatus } from "./workflow-pure";
 import type { WfGraph, WfNode } from "./workflow";
@@ -129,6 +130,8 @@ export function runSentence(job: JobSteps, run: RunView, now: Date): string {
 
   switch (run.status) {
     case "queued": {
+      // v7 · 3-A: a request for a doer who cannot answer says what it waits on and when it ends («مستنية الوكيل · لحد موعدها الجاي 14:00»)
+      if (waitingSummary(run.summary)) return trim(run.summary, 160);
       const who = job.assigneeName ? `بانتظار ${job.assigneeName}` : "بانتظار حدا ياخدها";
       return `${who} ${waitingText(minutesBetween(run.scheduledFor ?? run.startedAt, now))}`;
     }
@@ -162,7 +165,8 @@ export function runSentence(job: JobSteps, run: RunView, now: Date): string {
     case "missed":
       return "فاتت: ما وصل أي تسجيل";
     case "skipped":
-      return run.endReason === "cancelled" ? "ألغيتها" : run.endReason === "owner_closed" ? "سكّرتها" : run.endReason === "owner_skipped" ? "تخطّيتها" : "انتخطّت";
+      // the reason the site wrote when it set a waiting slot aside («انتخطّت: الوكيل كان نايم…») is the sentence; every state but «خلصت» shows its reason
+      return run.endReason === "cancelled" ? "ألغيتها" : run.endReason === "owner_closed" ? "سكّرتها" : run.endReason === "owner_skipped" ? "تخطّيتها" : run.endReason === "skipped_waiting" && trim(run.summary).startsWith("انتخطّت") ? trim(run.summary, 160) : "انتخطّت";
     case "ok": {
       // v7 · 1-A: a run that came after its slot was «فاتت» repaired the same row: it reads «تمّت · متأخرة», not a second record
       const lead = isLateRun(run, job.graceMin ?? MISSED_DEFAULT_GRACE_MIN) ? LATE_WORD : "خلصت";

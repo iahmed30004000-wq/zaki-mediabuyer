@@ -36,7 +36,7 @@ async function boot() {
   for (const t of Object.values(h.db)) if (t && typeof t === "object" && "rows" in t) (t as { rows: unknown[] }).rows.length = 0;
   h.db.lock.held = false;
   await h.db.setting.create({ data: { key: WATCHDOG_SINCE_KEY, value: { at: OLD.toISOString() } } });
-  await h.db.actor.create({ data: { key: "claude", name: "Claude الرئيسي", lastSeenAt: new Date("2026-11-21T00:00:00Z") } });
+  await h.db.actor.create({ data: { key: "claude", name: "Claude الرئيسي", lastSeenAt: new Date("2026-12-31T00:00:00Z") } });
   await h.db.apiToken.create({ data: { name: "claude", tokenHash: "h-claude", prefix: "mb_claude", actorKey: "claude" } });
   // 10:00 Amman = 07:00Z
   await h.db.workflow.create({ data: { ...jobRow("daily", ["read", "judge"]), schedule: "0 10 * * *", createdAt: OLD } });
@@ -303,7 +303,7 @@ describe("one verdict: the day line never works «فاتت» out for itself", ()
     h.db.lock.held = false;
     await h.db.setting.create({ data: { key: WATCHDOG_SINCE_KEY, value: { at: Z(8, 0).toISOString() } } });
     await h.db.workflow.create({ data: { ...jobRow("daily", ["read"]), schedule: "0 10 * * *", createdAt: OLD } });
-    await h.db.actor.create({ data: { key: "claude", name: "Claude", lastSeenAt: new Date("2026-11-21T00:00:00Z") } });
+    await h.db.actor.create({ data: { key: "claude", name: "Claude", lastSeenAt: new Date("2026-12-31T00:00:00Z") } });
     await h.db.apiToken.create({ data: { name: "claude", tokenHash: "h", prefix: "mb_c", actorKey: "claude" } });
     const plan = watchPlan(await loadSnapshot(Z(8, 5)), Z(8, 5));
     expect(plan.filter((a) => a.type === "miss")).toEqual([]);
