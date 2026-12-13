@@ -85,7 +85,7 @@ async function splitJob(key: string, nameOf: (c: string) => string, lookup: Plac
         pageKeys: places.pageKeys,
       };
       await updateWorkflow(card.key, patch, actor);
-      // the columns the edit road does not write: straight from the original
+      // the columns copied straight from the original (the three result fields too: a split is the owner's own action)
       await db.workflow.update({ where: { key: card.key }, data: { ...Object.fromEntries(JOB_COPY_COLUMNS.map((c) => [c, src[c]])), ownerEdited: src.ownerEdited, source: src.source } });
       for (const r of rules) {
         const row = await db.sentenceRule.create({ data: { kind: r.kind, segs: r.segs as never, then: r.then, scope: card.key, enabled: r.enabled, order: r.order, source: r.source } });
