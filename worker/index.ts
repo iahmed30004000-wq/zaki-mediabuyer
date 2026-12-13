@@ -77,7 +77,7 @@ import { dispatchDue } from "../src/jobs/notify-dispatch";
 import { guardMessages } from "../src/jobs/guards";
 import { buildEveningCard, buildMorningCard, postProductionCard } from "../src/jobs/site-cards";
 import { READY_DOOR_OPEN, registerReady } from "../src/jobs/video-pull";
-import { buildBankSnapshot } from "../src/server/bank-table";
+import { refreshBankSnapshot } from "../src/server/bank-table";
 import { dueDoers, pullSettingsOf } from "../src/core/video-pull";
 import { sendGirlsEvening, sendSupervisorEvening } from "../src/jobs/team-evening";
 import { runStartWatch } from "../src/jobs/start-watch";
@@ -245,7 +245,7 @@ export async function tick(now = new Date()) {
   // v7 · step 6 (D260): a registration of ready videos for each doer whose own clock time has passed (typed by the owner; none typed = nothing runs and nothing is written)
   if (READY_DOOR_OPEN) for (const doer of dueDoers(pullSettingsOf(await getSetting("video.pull")), t.date, now)) await runOnce("video.pull", `${t.date}:${doer}`, async () => ({ ...(await registerReady(doer, now)) }), { retries: JOB_RETRIES["video.pull"] });
   // owner request 13/12 (D270): the bank table «البنك», every three hours; the sheet is read only when the owner typed its link, so a site with none typed does no Google call
-  if (t.minute >= 20 && t.hour % 3 === 0) await runOnce("bank.table", `${t.date}T${t.hour}`, async () => { const s = await buildBankSnapshot(now); if (s.error !== null) throw new JobFailure(s.error, { rows: s.table?.rows.length ?? 0 }); return { ok: true, rows: s.table?.rows.length ?? 0 }; });
+  if (t.minute >= 20 && t.hour % 3 === 0) await runOnce("bank.table", `${t.date}T${t.hour}`, async () => { const r = await refreshBankSnapshot(now); if (!r.ok) return { skipped: "a try was made in the last ten minutes" }; const s = r.snapshot; if (s.error !== null) throw new JobFailure(s.error, { rows: s.table?.rows.length ?? 0 }); return { ok: true, rows: s.table?.rows.length ?? 0 }; });
   // the home screen's morning card: built once a day inside the same window, no task needed (a run that fails retries inside the slot)
   if ((t.hour > 9 || (t.hour === 9 && t.minute >= 30)) && t.hour < 12) await runOnce("cards.morning", t.date, async () => ({ ...(await buildMorningCard(now)) }), { retries: JOB_RETRIES["cards.morning"] });
   if ((t.hour === 22 && t.minute >= 15) || t.hour === 23) await runOnce("cards.evening", t.date, async () => ({ ...(await buildEveningCard(now)) }), { retries: JOB_RETRIES["cards.evening"] });

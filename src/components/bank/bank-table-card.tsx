@@ -33,7 +33,7 @@ export function BankTableCard({ snapshot, nowMs, canRefresh = false, compact = f
     { key: "w2", header: "انظلمت مرتين", numeric: true, cell: (r) => <Num value={k?.wrongedTwice ? r.wrongedTwice : null} term="bankDone" /> },
   ];
   const all = t?.rows ?? [];
-  const shown = compact ? [...all].sort((a, b) => b.up - a.up).slice(0, HOME_ROWS) : all;
+  const shown = compact ? [...all].sort((a, b) => (k?.up ? b.up - a.up : 0) || a.product.localeCompare(b.product)).slice(0, HOME_ROWS) : all;
   const unknown = t ? t.rows.reduce((n, r) => n + r.unknown, 0) : 0;
   return (
     <section className="min-w-0 space-y-3" data-tour="bank-table" aria-label="جدول البنك">

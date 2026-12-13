@@ -30,7 +30,7 @@ describe("the paged reader", () => {
     expect(r.rows).toHaveLength(450);
     expect(r.rows[0]).toEqual({ الرقم: "AA_V1", المنتج: "AA", الحالة: "جديد" });
     expect(r.truncated).toBe(false);
-    expect(s.urls).toHaveLength(4); // the last page is empty: that is how the end is known
+    expect(s.urls).toHaveLength(6); // three pages with rows, then three empty ones in a row: that is how the end is known
     expect(s.urls[1]).toContain(`!A${PAGE_ROWS + 1}:L${PAGE_ROWS * 2}`);
   });
   it("stops at the cap and says so", async () => {
@@ -52,6 +52,17 @@ describe("the paged reader", () => {
     const r = await readRowsPaged(sheetOf(450, null, [150, 230]).o, `${ID}!بنك`, 5000);
     expect(r.rows).toHaveLength(450 - 81);
     expect(r.rows.at(-1)).toMatchObject({ الرقم: "AA_V450" });
+  });
+  it("a blank stretch of more than a page inside the tab does not lose the rows after it", async () => {
+    const r = await readRowsPaged(sheetOf(900, null, [101, 560]).o, `${ID}!بنك`, 5000);
+    expect(r.rows).toHaveLength(900 - 460);
+    expect(r.rows.at(-1)).toMatchObject({ الرقم: "AA_V900" });
+  });
+  it("a tab name typed already quoted is not quoted twice", async () => {
+    const s = sheetOf(3);
+    await readRowsPaged(s.o, `${ID}!'بنك الفيديوهات'`, 100);
+    expect(s.urls[0]).toContain("'بنك الفيديوهات'!A1:L200");
+    expect(s.urls[0]).not.toContain("''");
   });
   it("a tab name with a space is quoted in the range", async () => {
     const s = sheetOf(3);
