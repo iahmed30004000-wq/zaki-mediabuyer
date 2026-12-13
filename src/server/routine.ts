@@ -92,7 +92,7 @@ export async function dispatchRoutine(now = new Date(), opts: { handoffId?: stri
     take: 50,
   });
 
-  const hasSaved = hasSettingOf(await getSetting("agents.has"));
+  const hasSaved = asked.length ? hasSettingOf(await getSetting("agents.has")) : {};
   for (const h of asked) {
     if (!h.runRef || (h.createdBy ?? "").startsWith("agent") || (h.expiresAt && h.expiresAt.getTime() <= now.getTime())) continue;
     const wf = await db.workflow.findUnique({ where: { key: h.workflowKey } });

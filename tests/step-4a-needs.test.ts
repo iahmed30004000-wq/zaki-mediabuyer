@@ -23,6 +23,7 @@ import { DEFAULT_HAS, NEEDS, doerHas, doerStartsNone, doersWith, hasSettingOf, r
 import { WAIT_WORDS, waitWhy, waitingSummary } from "@/core/presence";
 import { runWordState, wordOf } from "@/core/state-word";
 import { runWatchdog } from "@/jobs/watchdog";
+import { claimHandoff, createHandoff, requestRun } from "@/server/handoffs";
 import { WorkflowPatch, updateWorkflow } from "@/server/workflows";
 
 type Rows = Record<string, any>[];
@@ -209,6 +210,46 @@ describe("the clock: a task that needs the laptop waits «مستنية اللا�
     await h.db.actor.update({ where: { key: "hermes" }, data: { lastSeenAt: Z(10, 15) } });
     await runWatchdog(Z(10, 20));
     expect(rows("workflowRun").filter((r) => waitingSummary(r.summary) === "laptop")).toHaveLength(0);
+  });
+});
+
+describe("the request itself: who may take a task that needs the laptop", () => {
+  const owner = { type: "user" as const, id: "u1" };
+  const agent = { type: "agent" as const, id: "mcp:x" };
+  beforeEach(async () => {
+    h.settings = {};
+    for (const t of Object.values(h.db)) if (t && typeof t === "object" && "rows" in t) (t as { rows: unknown[] }).rows.length = 0;
+    await h.db.workflow.create({ data: { ...jobRow("browse", ["read"]), assigneeKey: "claude", needs: "laptop_browser", createdAt: OLD } });
+  });
+  const open = () => rows("handoff").filter((x) => x.status === "open");
+
+  it("«شغّل هلق» goes to the laptop's doer when the owner named one, and the run says «مستنية اللابتوب»", async () => {
+    h.settings["agents.has"] = { hermes: ["laptop_browser"] };
+    const r = await requestRun("browse", owner, Z(10, 0));
+    expect(r.handoff.assignee).toBe("hermes");
+    expect(rows("workflowRun").some((x) => waitingSummary(x.summary) === "laptop")).toBe(true);
+  });
+  it("the clock's own request (it names the task's doer by default) is redirected the same way", async () => {
+    h.settings["agents.has"] = { hermes: ["laptop_browser"] };
+    const r = await createHandoff({ workflow: "browse", kind: "manual_run", title: "t", assignee: "claude" }, { type: "system", id: "watchdog" }, Z(10, 0));
+    expect(r.handoff.assignee).toBe("hermes");
+  });
+  it("an agent that has no laptop browser cannot take it (nobody named: it waits); the laptop's doer can, and so can the owner", async () => {
+    const r = await requestRun("browse", owner, Z(10, 0));
+    const id = open()[0]!.id as string;
+    expect(r.handoff.assignee).toBe("claude");
+    await expect(claimHandoff(id, "Claude", agent, Z(10, 1), { actorKey: "claude" })).rejects.toMatchObject({ status: 409 });
+    expect(open()).toHaveLength(1);
+    h.settings["agents.has"] = { claude: ["laptop_browser"] };
+    await claimHandoff(id, "Claude", agent, Z(10, 2), { actorKey: "claude" });
+    expect(rows("handoff")[0]!.status).toBe("claimed");
+  });
+  it("a task that never said what it needs is taken as always", async () => {
+    await h.db.workflow.create({ data: { ...jobRow("plain", ["read"]), assigneeKey: "claude", createdAt: OLD } });
+    await requestRun("plain", owner, Z(10, 0));
+    const id = open().find((x) => x.workflowKey === "plain")!.id as string;
+    await claimHandoff(id, "Claude", agent, Z(10, 1), { actorKey: "claude" });
+    expect(rows("handoff").find((x) => x.id === id)!.status).toBe("claimed");
   });
 });
 

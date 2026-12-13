@@ -35,7 +35,7 @@ export function hasSettingOf(raw: unknown): HasMap {
 }
 
 /** The owner's row for a doer replaces the built-in one; a doer neither has has nothing. */
-export const doerHas = (doer: string | null | undefined, saved: HasMap): readonly Need[] => (doer ? (Object.hasOwn(saved, doer) ? saved[doer]! : (DEFAULT_HAS[doer] ?? [])) : []);
+export const doerHas = (doer: string | null | undefined, saved: HasMap): readonly Need[] => (doer ? (Object.hasOwn(saved, doer) ? saved[doer]! : Object.hasOwn(DEFAULT_HAS, doer) ? DEFAULT_HAS[doer]! : []) : []);
 
 /** Can this doer meet this need? A task that never said what it needs, or needs nothing, is met by anyone. */
 export const reaches = (need: Need | null | undefined, doer: string | null | undefined, saved: HasMap): boolean => !need || need === "nothing" || doerHas(doer, saved).includes(need);

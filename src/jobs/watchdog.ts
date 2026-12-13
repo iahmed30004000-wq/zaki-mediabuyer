@@ -67,7 +67,7 @@ async function readSince(now: Date): Promise<Date> {
  */
 function waitFacts(w: { assigneeKey: string | null; wake: string; needs: string | null }, links: Awaited<ReturnType<typeof loadAgentLinks>>, asleep: Record<string, AsleepHours>, cut: unknown, has: HasMap) {
   if (waitsForLaptop({ needs: isNeed(w.needs) ? w.needs : null, assigneeKey: w.assigneeKey }, has)) {
-    const key = doersWith("laptop_browser", [...links.keys()], has)[0] ?? null;
+    const key = doersWith("laptop_browser", Object.keys(has), has)[0] ?? null;
     const link = key ? links.get(key) : undefined;
     return { needsLaptop: true, agentWait: { lastSeenAt: link?.linked ? link.facts.lastSeenAt : null, hours: key ? (asleep[key] ?? null) : null } };
   }
@@ -103,6 +103,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
   const has = hasSettingOf(hasRaw);
   const watched = wfs.filter((w) => w.enabled && !w.finishedAt && !w.mergedInto && !isEngineJob(w) && w.wake !== "site_run" && !w.recipe && w.assigneeKey);
   // v7 · 4-A: the laptop's doer is heard from too when some task waits for him (his last word is what the wait reads)
+  const watchedKeys = new Set(watched.map((w) => w.key));
   const laptopKeys = watched.some((w) => waitsForLaptop({ needs: isNeed(w.needs) ? w.needs : null, assigneeKey: w.assigneeKey }, has)) ? Object.keys(has).filter((k) => has[k]!.includes("laptop_browser")) : [];
   const links = await loadAgentLinks([...watched.map((w) => w.assigneeKey!), ...laptopKeys]);
   const toldRows = [...links.values()].some((l) => !l.linked) ? await db.notification.findMany({ where: { audience: "owner", key: { startsWith: "agent.unlinked:" } }, select: { key: true } }) : [];
@@ -123,7 +124,7 @@ export async function loadSnapshot(now: Date): Promise<WatchSnapshot> {
     since,
     toldUnlinked: toldRows.map((r) => (r.key ?? "").slice("agent.unlinked:".length)),
     toldSilent: silentRows.map((r) => r.key ?? ""),
-    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: silenceOf(w, rule).min, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin, ...(!w.flexible && w.fallbackKey ? { fallbackOnExpiry: true } : {}), ...waitFacts({ assigneeKey: w.assigneeKey, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), needs: w.needs }, links, asleep, cut, has) })),
+    jobs: wfs.map((w) => ({ key: w.key, kind: w.kind, schedule: w.schedule, runsAt: w.runsAt, endsAt: w.endsAt, graceMin: w.graceMin, enabled: w.enabled, archivedAt: w.archivedAt, finishedAt: w.finishedAt, mergedInto: w.mergedInto, permission: w.permission, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), maxRunMin: silenceOf(w, rule).min, createdAt: w.createdAt, scheduleChangedAt: w.scheduleChangedAt, weekdays: runDays(w.week), assigneeKey: w.assigneeKey, draft: isDraftGraph(w.graph as { nodes?: { type?: string; label?: string }[] } | null), agentLinked: w.assigneeKey && links.get(w.assigneeKey)?.linked === false ? false : true, expectedMin: w.expectedMin, ...(!w.flexible && w.fallbackKey ? { fallbackOnExpiry: true } : {}), ...waitFacts({ assigneeKey: w.assigneeKey, wake: effectiveWake(w.wake === "self" && siteWakes(w) ? "site" : w.wake, w.mode), needs: watchedKeys.has(w.key) ? w.needs : null }, links, asleep, cut, has) })),
     runs,
     handoffs: handoffs.map((h) => ({ id: h.id, workflowKey: h.workflowKey, runRef: h.runRef, status: h.status, expiresAt: h.expiresAt, leaseUntil: h.leaseUntil, kind: h.kind })),
     approvals: approvals.map((a) => ({ id: a.id, status: a.status, expiresAt: a.expiresAt, postponedUntil: a.postponedUntil })),
