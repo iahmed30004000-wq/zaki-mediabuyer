@@ -26,6 +26,8 @@ import { STATE_WORDS, type WordState } from "@/core/state-word";
 import { fromApproval } from "@/core/inbox";
 import { canReadRunResult, canSeeRunApproval, cardsFor, nodeStatesFor, runMetricsFor, runTextFor } from "@/core/run-access";
 import { can, type RoleKey } from "@/core/roles";
+import { lineChoiceOf, lineFilterOf, keysUnder, lineWordsByKey, type LineFilterView } from "@/core/business-lines";
+import { loadLines } from "@/server/business-lines";
 import { db } from "@/server/db";
 import { viewerRole } from "@/server/redact";
 import { directoryNames } from "@/server/directory";
@@ -67,6 +69,8 @@ interface JobRow {
   recipe?: string | null;
   /** T11 · D179 */
   countries?: string[] | null;
+  /** v7 · 9-C */
+  lines?: string[] | null;
   /** D221: the sheet's fields (absent in a row that does not carry them: the task is then not asked) */
   description?: string | null;
   rules?: string | null;
@@ -104,6 +108,7 @@ const asJob = (j: JobRow, links?: ReadonlyMap<string, { linked: boolean }>): Vie
   // D221: what the sheet of an ACTIVE task still lacks («ورقة ناقصة»); absent = complete (or not active)
   ...(missingOfRow(j) ? { sheetMissing: missingOfRow(j)! } : {}),
   countries: j.countries ?? [],
+  lines: j.lines ?? [],
   mode: modeOf(j.mode),
   ...(j.assigneeKey && links?.get(j.assigneeKey)?.linked === false && !j.recipe ? { agentLinked: false } : {}),
   graph: GraphSchema.safeParse(j.graph).data ?? EMPTY,
@@ -296,6 +301,8 @@ export async function dayBoard(day: string, opts: { now?: Date; who?: string | n
 
 export interface AllView {
   demo: boolean;
+  /** v7 · 9-C: the box of the lines (folded in memory from the one read of the jobs, over every job whatever the country); null in the demo or when the lines could not be read */
+  lineFilter: LineFilterView | null;
   groups: AllGroup[];
   who: { key: string; label: string }[];
   /** how many pairs look like one job written twice (the button «نظّف المكرّر» shows when there are) */
@@ -305,10 +312,10 @@ export interface AllView {
   merged: MergedLine[];
 }
 
-export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: string | null; taskKeys?: string[] | null; duplicates?: number; /** T11 · D179: only what belongs under this country (or «عام» = what is written `all`); what is not placed is in `loadUnplaced` */ country?: string | null } = {}): Promise<AllView> {
+export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: string | null; taskKeys?: string[] | null; duplicates?: number; /** T11 · D179: only what belongs under this country (or «عام» = what is written `all`); what is not placed is in `loadUnplaced` */ country?: string | null; /** v7 · 9-C: `?line=` — a line key or «none» */ line?: string | null; /** the owner sees the counts and the lines with no work */ owner?: boolean } = {}): Promise<AllView> {
   const now = opts.now ?? new Date();
-  const names = await directoryNames().catch(() => ({}) as Names);
-  const read = await readJobs();
+  // the lines are read once (small and steady, cached) together with the names and the jobs; the counts are folded over ALL the jobs, whatever the country and the other filters («بكل البلدان»)
+  const [names, read, lineRows] = await Promise.all([directoryNames().catch(() => ({}) as Names), readJobs(), isDemo(process.env) ? Promise.resolve(null) : loadLines().catch(() => null)]);
   const choice = opts.country && !read.demo ? opts.country : null;
   const jobs = choice ? inCountry(read, choice) : read;
   const last = new Map<string, Pick<ViewRun, "status" | "nodeStates">>();
@@ -326,15 +333,19 @@ export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: s
         last.set(key, { status: r.status, nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} });
       }
     }
-    const rows = await db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 300 });
+    // a line chosen hides the people's tasks (they carry no line): they are not even read
+    const lineChosen = !!lineRows && lineChoiceOf(opts.line, lineRows).kind !== "all";
+    const rows = lineChosen ? [] : await db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 300 });
     tasks = rows.map(asTask).filter((t) => !choice || showsIn(placementOf(t.countries), choice));
   }
-  const groups = buildAll({ jobs: jobs.jobs, last, tasks, names, now, filter: { kind: opts.kind ?? null, who: opts.who ?? null } });
+  const lineFilter = lineRows && !read.demo ? lineFilterOf(read.jobs, lineRows, { owner: !!opts.owner, chosen: lineChoiceOf(opts.line, lineRows) }) : null;
+  const only = lineRows && lineFilter ? keysUnder(jobs.jobs, lineRows, lineFilter.chosen) : null;
+  const groups = buildAll({ jobs: jobs.jobs, last, tasks, names, now, filter: { kind: opts.kind ?? null, who: opts.who ?? null }, ...(lineRows && !read.demo ? { lineWords: lineWordsByKey(jobs.jobs, lineRows) } : {}), ...(only ? { only } : {}) });
   const mergedRows = jobs.demo ? [] : await db.workflow.findMany({ select: { key: true, number: true, name: true, mergedInto: true, countries: true } });
   // the lines are worked out over ALL the rows (a job merged into one of another country still says where it went); the choice only picks which lines show
   const shownKeys = choice ? new Set(mergedRows.filter((m) => showsIn(placementOf(m.countries), choice)).map((m) => m.key)) : null;
   const merged = mergedLines(mergedRows).filter((m) => !shownKeys || shownKeys.has(m.key));
-  return { demo: jobs.demo, groups, who: whoOptions(jobs.jobs, tasks, names), duplicates: opts.duplicates ?? 0, total: jobs.jobs.length + tasks.length, merged };
+  return { demo: jobs.demo, lineFilter, groups, who: whoOptions(jobs.jobs, tasks, names), duplicates: opts.duplicates ?? 0, total: jobs.jobs.length + tasks.length, merged };
 }
 
 /** One thing that waits for a country: a job (its key) or a person's task (its id), and why («فاضية» / «مكتوب إلها أكتر من بلد»). Never placed by a guess. */

@@ -11,11 +11,13 @@ import { PERSON_REPEAT_REFUSAL, draftToJob, draftToTask, isPersonRepeat, isPerso
 import { findNameClash } from "@/core/job-map";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { checkRecipeTargets } from "@/core/recipes";
+import { checkTaskLines } from "@/core/business-lines";
 import { slotRef } from "@/core/slot-for";
 import { agentDoerRefusal } from "@/core/workflow";
 import { ensureLayout } from "@/core/workflow-edit";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
+import { loadLines } from "./business-lines";
 import { loadDirectory } from "./directory";
 import { contextOf, loadPieceCatalog, rememberSlotValues } from "./lego";
 import { HandoffRefused, createHandoff } from "./handoffs";
@@ -48,7 +50,7 @@ export type CreatedJob =
  * Saves a draft. Throws `DraftRefused` for anything the owner can fix (a time in the past, a name that is already a job, a person who is not in the directory). The number
  * is the next free one, given under the numbering lock; the job is made switched on, with the site as its clock (`wake = site`).
  */
-export async function createJobFromDraft(draft: JobDraft, actor: Actor, now = new Date()): Promise<CreatedJob> {
+export async function createJobFromDraft(draft: JobDraft, actor: Actor, now = new Date(), opts: { /** v7 · 9-C (D281): the form of a new job does not save without a line (the site's other roads — a goal's plan, a button's effect — never give one and never ask) */ needLine?: boolean } = {}): Promise<CreatedJob> {
   const d = normalizeDraft(draft);
   const check = validateDraft(d, now);
   if (!check.ok) throw new DraftRefused(check.message, 400, check.field);
@@ -78,6 +80,15 @@ export async function createJobFromDraft(draft: JobDraft, actor: Actor, now = ne
     const t = draftToTask(d, now);
     const task = await createTask({ title: t.title, ...(t.note ? { note: t.note } : {}), assignee: t.assignee, executor: "person", due_at: t.dueAt.toISOString() }, actor, "ui");
     return { kind: "task", id: task.id, title: task.title, href: "/tasks/team" };
+  }
+
+  // v7 · 9-C: the line(s) of a job made on the form: one of the owner's lines (or «عام»); none is refused here, at the field; the site's other roads leave it empty
+  let lines: string[] = [];
+  if (d.lines?.length || opts.needLine) {
+    if (!d.lines?.length) throw new DraftRefused("اختار خط للمهمة، أو «عام» إذا بتخدمهم كلهم", 400, "lines");
+    const checked = checkTaskLines(d.lines, await loadLines());
+    if (!checked.ok) throw new DraftRefused(checked.sentence, 400, "lines");
+    lines = checked.lines;
   }
 
   // a name is one job (the map's own rule): the owner is told which one has it
@@ -118,6 +129,7 @@ export async function createJobFromDraft(draft: JobDraft, actor: Actor, now = ne
         notifyOn: spec.notifyOn,
         ...(spec.recipe ? { recipe: spec.recipe, recipeParams: json(spec.recipeParams ?? {}) } : {}),
         source: "ui",
+        lines,
         // what the owner wrote here is his: a push of the agent's map does not write over it
         ownerEdited: OWNER_FIELDS_WRITTEN,
         scheduleChangedAt: now,
@@ -126,7 +138,7 @@ export async function createJobFromDraft(draft: JobDraft, actor: Actor, now = ne
     }),
   );
   await db.workflowVersion.create({ data: { workflowId: row.id, version: 1, graph: json(graph), note: "من «مهمة جديدة»", createdBy: actor.id ?? actor.type } });
-  await audit(actor, "workflow.create", { type: "workflow", id: row.id }, { after: { key, name: spec.name, from: "builder", kind: spec.kind, assignee: spec.assigneeKey } });
+  await audit(actor, "workflow.create", { type: "workflow", id: row.id }, { after: { key, name: spec.name, from: "builder", kind: spec.kind, assignee: spec.assigneeKey, lines } });
   await rememberSlotValues(graph);
 
   let asked: boolean | null = null;

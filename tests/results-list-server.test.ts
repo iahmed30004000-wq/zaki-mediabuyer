@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   groupSource: [] as { sourceKey: string; _count: { _all: number } }[],
   tasks: [] as Record<string, unknown>[],
   buttons: [] as Record<string, unknown>[],
+  lines: [] as Record<string, unknown>[],
 }));
 vi.mock("@/server/db", () => {
   const rec = (name: string, out: () => unknown) =>
@@ -28,6 +29,7 @@ vi.mock("@/server/db", () => {
       resultSource: { findMany: rec("resultSource.findMany", () => h.sources) },
       workflow: { findMany: rec("workflow.findMany", () => h.tasks) },
       resultButton: { findMany: rec("resultButton.findMany", () => h.buttons) },
+      businessLine: { findMany: rec("businessLine.findMany", () => h.lines) },
       resultCard: { groupBy: rec("resultCard.groupBy", () => h.groupType), findMany: rec("resultCard.findMany", () => h.cards) },
       resultCardSource: { groupBy: rec("resultCardSource.groupBy", () => h.groupSource) },
     },
@@ -52,7 +54,8 @@ beforeEach(() => {
   h.cards = [];
   h.groupType = [];
   h.groupSource = [];
-  h.tasks = [{ id: "w1", key: "night", name: "جولة الليل", domain: "ads", requestedBy: "owner", assigneeKey: "doer1" }, { id: "w2", key: "ship", name: "متابعة الشحن", domain: "ops", requestedBy: "schedule" }];
+  h.tasks = [{ id: "w1", key: "night", name: "جولة الليل", domain: "ads", requestedBy: "owner", assigneeKey: "doer1", lines: [] }, { id: "w2", key: "ship", name: "متابعة الشحن", domain: "ops", requestedBy: "schedule", lines: [] }];
+  h.lines = [];
 });
 
 describe("the reads", () => {
@@ -64,7 +67,8 @@ describe("the reads", () => {
     h.cards = Array.from({ length: 31 }, (_, i) => row(i + 1));
     await loadResultList(none, period, "OWNER");
     expect([...h.calls].sort()).toEqual(one);
-    expect(h.calls.length).toBeLessThanOrEqual(7);
+    // the seven of 9-B and the one read of the owner's lines (9-C): still no query per card, per line or per task
+    expect(h.calls.length).toBeLessThanOrEqual(8);
   });
   it("write nothing (the recorder has no write to call)", async () => {
     h.cards = [row(1)];
@@ -194,7 +198,7 @@ describe("area, money and sources a role may not read", () => {
     h.cards = [row(1, { links: ["http://plain.example.org/", "https://shop.example.org/p/1"], buttons: ["ans", "job"] }), row(2, { filterState: "decided", buttons: ["ans"] }), row(3, { links: [], buttons: ["ans", "ghost"] })];
     const before = h.calls.length;
     const r = await loadResultList(none, period, "OWNER");
-    expect(h.calls.length - before).toBeLessThanOrEqual(7);
+    expect(h.calls.length - before).toBeLessThanOrEqual(8);
     expect(r.cards[0]!.link).toEqual({ href: "https://shop.example.org/p/1", host: "shop.example.org" });
     expect(r.cards[0]!.buttons.map((b) => [b.key, b.words, b.why])).toEqual([["ans", "اسألو", null], ["job", "افتح شغلة", null]]);
     expect(r.cards[1]!.buttons).toEqual([]);
@@ -210,5 +214,60 @@ describe("area, money and sources a role may not read", () => {
     expect(r.sources).toEqual([{ key: "s1", name: "بحث الموردين", count: 0 }]);
     const viewer = await loadResultList(parseResultFilters({ source: "s9" }), period, "VIEWER");
     expect(viewer.sources.map((x) => x.key)).not.toContain("s9");
+  });
+});
+
+describe("the line filter (9-C, D281)", () => {
+  const line = (key: string, nameAr: string, over: Record<string, unknown> = {}) => ({ key, nameAr, nameNorm: nameAr, note: "ملاحظة المالك", countries: [], sortOrder: 0, hidden: false, mergedInto: null, ...over });
+  beforeEach(() => {
+    h.lines = [line("la", "خط أ", { sortOrder: 1 }), line("lb", "خط ب", { sortOrder: 2 }), line("lh", "خط مخفي", { hidden: true, sortOrder: 3 })];
+    h.tasks = [
+      { id: "w1", key: "night", name: "جولة الليل", domain: "ads", requestedBy: "owner", assigneeKey: "doer1", lines: ["la"] },
+      { id: "w2", key: "ship", name: "متابعة الشحن", domain: "ops", requestedBy: "schedule", lines: ["lb"] },
+      { id: "w3", key: "morning", name: "ملخص الصبح", domain: "ads", requestedBy: "schedule", lines: ["all"] },
+      { id: "w4", key: "plain", name: "بلا خط", domain: "ads", requestedBy: "schedule", lines: [] },
+    ];
+  });
+  it("narrows the page and the counts to the tasks that carry the line («عام» serves them all), worked out in memory: one read of the lines, never one per card", async () => {
+    await loadResultList(parseResultFilters({ line: "la" }), period, "OWNER");
+    const ids = (JSON.stringify(h.where["resultCard.findMany"]).match(/"workflowId":\{"in":\[[^\]]*\]\}/g) ?? []).join("|");
+    expect(ids).toContain('"w1"');
+    expect(ids).toContain('"w3"');
+    expect(ids).not.toContain('"w2"');
+    expect(ids).not.toContain('"w4"');
+    expect(h.calls.filter((c) => c === "businessLine.findMany")).toHaveLength(1);
+    expect(JSON.stringify(h.where["resultCard.groupBy"])).toContain('"w1"');
+  });
+  it("«بلا خط» keeps the tasks with none; a line nobody carries finds no card (an empty list of tasks, never every card)", async () => {
+    await loadResultList(parseResultFilters({ line: "none" }), period, "OWNER");
+    const flat = JSON.stringify(h.where["resultCard.findMany"]);
+    expect(flat).toContain('"w4"');
+    expect(flat).not.toContain('"w1"');
+    h.tasks = h.tasks.map((t) => ({ ...t, lines: [] }));
+    await loadResultList(parseResultFilters({ line: "lb" }), period, "OWNER");
+    expect(JSON.stringify(h.where["resultCard.findMany"])).toContain('"workflowId":{"in":[]}');
+  });
+  it("offers the owner every line of his (hidden ones not) and a manager only the lines of the tasks it reads; never a count or a note", async () => {
+    const owner = await loadResultList(none, period, "OWNER");
+    expect(owner.lineFilter?.options).toEqual([{ key: "la", nameAr: "خط أ" }, { key: "lb", nameAr: "خط ب" }]);
+    expect(owner.lineFilter?.none).toBe(true);
+    expect(JSON.stringify(owner.lineFilter)).not.toContain("ملاحظة المالك");
+    // an OPS_MANAGER reads the ops area only: the line of the ads tasks is not offered to it, and «بلا خط» only when a task it reads has none
+    const ops = await loadResultList(none, period, "OPS_MANAGER");
+    expect(ops.lineFilter?.options.map((o) => o.key)).toEqual(["lb"]);
+    expect(ops.lineFilter?.none).toBe(false);
+  });
+  it("«بلا خط» and the lines on offer come from the tasks that are alive: a put-away or merged task adds neither", async () => {
+    h.tasks = [{ id: "w1", key: "night", name: "جولة الليل", domain: "ads", requestedBy: "owner", assigneeKey: "d", lines: ["la"] }, { id: "w9", key: "old", name: "قديمة", domain: "ads", requestedBy: "owner", assigneeKey: "d", lines: [], archivedAt: new Date(0) }, { id: "w8", key: "merged", name: "مدموجة", domain: "ads", requestedBy: "owner", assigneeKey: "d", lines: [], mergedInto: "w1" }];
+    expect((await loadResultList(none, period, "OWNER")).lineFilter?.none).toBe(false);
+    h.tasks.push({ id: "w7", key: "live", name: "حيّة", domain: "ads", requestedBy: "owner", assigneeKey: "d", lines: [] });
+    expect((await loadResultList(none, period, "OWNER")).lineFilter?.none).toBe(true);
+  });
+  it("a merged line asked for by its old key stands as the line it was folded into; a key that is no line filters nothing", async () => {
+    h.lines.push(line("lm", "خط قديم", { mergedInto: "la" }));
+    const r = await loadResultList(parseResultFilters({ line: "lm" }), period, "OWNER");
+    expect(r.lineFilter?.chosen).toEqual({ kind: "line", key: "la" });
+    const x = await loadResultList(parseResultFilters({ line: "nothing-here" }), period, "OWNER");
+    expect(x.lineFilter?.chosen).toEqual({ kind: "all" });
   });
 });

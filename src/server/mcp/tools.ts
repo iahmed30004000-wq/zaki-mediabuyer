@@ -35,6 +35,8 @@ import { applyMetrics, applyStock, applyVideos } from "../push";
 import { getRules } from "../rules";
 import { TASK_STATUSES, TaskCreateInput, TaskRefused, TaskUpdateInput, createTask, listTasks, updateTask } from "../tasks";
 import { LogRunInput, RunRefused, UnknownJob, listWorkflows, logRun } from "../workflows";
+import { lineNamesOf } from "@/core/business-lines";
+import { loadLines } from "../business-lines";
 import { PushJobsInput, upsertJobs, type PushJobsInputT } from "../jobs";
 import { OrderInput, OrderRefused, createOrder, endOrder, standingOrdersForClaude, type OrderInputT } from "../orders";
 import { HANDOFF_STATUSES, actorOwnsAssignee } from "@/core/handoff";
@@ -273,7 +275,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
     name: "get_jobs",
     title: "شو جدولتي؟",
     description:
-      "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs. ورقة المهمة (T10): rules (قواعدها بنصها) · expected_min (دقايق) · result_topic · countries (رموز البلدان) · store · pages، ولكل خطوة started_by · handoff_to · result_to · expected_min · rules (null = ما انكتب). الملخصات المنشورة: لكل مهمة summary {name, source, flag, approved_source} (flag = conflict: نفس الملخص من مصدرين · not_approved: مصدرها مش المعتمد)، وبالجواب summary_conflicts وsummary_undeclared (مهام شغّالة بتنشر لنفس توبيك ملخص مكتوب وما حكت عن ملخصها)، ولو summary_unavailable=true ما انقرت الملخصات (مش معناها ما في تضارب): بلّغ المنسّق، وما بتغيّر شي منهم.",
+      "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs. ورقة المهمة (T10): rules (قواعدها بنصها) · expected_min (دقايق) · result_topic · countries (رموز البلدان) · store · pages، ولكل خطوة started_by · handoff_to · result_to · expected_min · rules (null = ما انكتب). الملخصات المنشورة: لكل مهمة summary {name, source, flag, approved_source} (flag = conflict: نفس الملخص من مصدرين · not_approved: مصدرها مش المعتمد)، وبالجواب summary_conflicts وsummary_undeclared (مهام شغّالة بتنشر لنفس توبيك ملخص مكتوب وما حكت عن ملخصها)، ولو summary_unavailable=true ما انقرت الملخصات (مش معناها ما في تضارب): بلّغ المنسّق، وما بتغيّر شي منهم. كل مهمة فيها lines: أسماء خطوط عملها (عام = بتخدمهم كلهم، [] = بلا خط؛ null = ما انقرت) — اسم بس، والمالك هو اللي بيحدّدها.",
     input: z
       .object({
         all: z.boolean().optional().describe("true: كل مهام الموقع مش بس مهامك"),
@@ -296,6 +298,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       const pctx = pieceContext(await loadPieceCatalog());
       const topicBook = mine.some((c) => c.resultTopic) ? await loadBook().catch(() => null) : null;
       const places = mine.some((c) => c.countries.length || c.storeKey || c.pageKeys.length) ? await loadPlaces().catch(() => null) : null;
+      // v7 · 9-C (D281): the lines are read ONCE per call, and only when some task here carries one (the same guard as the places); the names resolve in memory, never a query per task, and never the owner's note
+      const lineRows = mine.some((c) => c.lines.length) ? await loadLines().catch(() => null) : [];
       const cutSystems = new Set(ctx.actorKey ? (await db.actorReach.findMany({ where: { actorKey: ctx.actorKey, state: "cut" }, select: { system: true } })).map((r) => r.system) : []);
       // v7 · step 4-C: the summary each task publishes, its source and the one flag; and the tasks that post to the same topic and say nothing about their summary (the daily check reads them)
       // the same read the site's screens use (merged, archived and switched-off tasks count for nothing), so an agent never sees a flag the owner does not
@@ -327,6 +331,8 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         sheet_targets: c.sheetTargets,
         store: c.storeKey ? { key: c.storeKey, name: places?.stores.find((x) => x.key === c.storeKey)?.name ?? c.storeKey } : null,
         pages: c.pageKeys.map((k) => ({ key: k, name: places?.pages.find((x) => x.metaId === k)?.name ?? k })),
+        // v7 · 9-C: خطوط العمل اللي المهمة بتشتغل إلها (أسماء بس؛ «عام» = بتخدمهم كلهم؛ [] = بلا خط)؛ null = ما قدرت أقرا الخطوط. المالك هو اللي بيحدّدها، وما بتتغيّر بـ push على مهمة موجودة
+        lines: !c.lines.length ? [] : lineRows === null ? null : (lineNamesOf(c.lines, lineRows).length ? lineNamesOf(c.lines, lineRows) : null), // null = not read, or its line row is gone
         // «الأيام»: today's part of a task that differs by day (and whether it runs today at all)
         ...(c.week ? (() => { const d = dayBlock(c.week, now)!; return { runs_today: d.runs, today: dayText(d) }; })() : {}),
         schedule: c.schedule,

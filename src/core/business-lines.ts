@@ -142,3 +142,80 @@ export function lineWords(lines: readonly string[] | null | undefined, rows: rea
 
 /** a task has no line: nothing stored (the list «بدها خط» holds these) */
 export const needsLine = (lines: readonly string[] | null | undefined): boolean => !lines || lines.length === 0;
+
+// ───────────────────────────── the filter of «المهام» and «النتائج» (v7 · 9-C part 2) ─────────────────────────────
+
+/** `?line=none` = «بلا خط» (a line key is any other value) */
+export const LINE_FILTER_NONE = "none";
+
+export type LineChoice = { kind: "all" } | { kind: "none" } | { kind: "line"; key: string };
+
+/**
+ * What the address asks for: «الكل» (nothing, or a key that is no line), «بلا خط», or a line (a merged one stands as the line it was folded into). A hidden line may be asked for by an old address: it still filters, it is just not offered.
+ */
+export function lineChoiceOf(raw: string | null | undefined, rows: readonly Pick<LineRow, "key" | "mergedInto">[]): LineChoice {
+  const k = (raw ?? "").trim();
+  if (!k) return { kind: "all" };
+  if (k === LINE_FILTER_NONE) return { kind: "none" };
+  const stands = standingLine(rows, k);
+  return stands ? { kind: "line", key: stands.key } : { kind: "all" };
+}
+
+/** does a task with these stored lines show under the line `key`? «عام» serves them all (it shows under every line); a merged key counts as the line it stands for */
+export function carriesLine(lines: readonly string[] | null | undefined, rows: readonly Pick<LineRow, "key" | "mergedInto">[], key: string): boolean {
+  const list = lines ?? [];
+  if (list.includes(LINE_GENERAL)) return true;
+  return list.some((k) => standingLine(rows, k)?.key === key);
+}
+
+/** the keys of the tasks that show under a choice, in memory (never a query per line); `null` = no choice, everything shows */
+export function keysUnder<T extends { key: string; lines?: readonly string[] | null }>(jobs: readonly T[], rows: readonly Pick<LineRow, "key" | "mergedInto">[], choice: LineChoice): Set<string> | null {
+  if (choice.kind === "all") return null;
+  const key = choice.kind === "line" ? choice.key : null;
+  return new Set(jobs.filter((j) => (key ? carriesLine(j.lines, rows, key) : needsLine(j.lines))).map((j) => j.key));
+}
+
+export interface LineOption {
+  key: string;
+  nameAr: string;
+  /** how many tasks (over every task, whatever the country and the other filters); `null` when not shown to this reader */
+  count: number | null;
+}
+
+export interface LineFilterView {
+  /** the lines on offer in the owner's order (hidden and merged ones are not offered) */
+  options: LineOption[];
+  /** «بلا خط»: shown only when some task has none; the count only for the owner */
+  none: { count: number | null } | null;
+  chosen: LineChoice;
+}
+
+/**
+ * The filter box of the lines, folded in memory from the one read of the tasks. The owner sees every line he has with the zero beside the ones with no work; any other role is offered only the lines of the tasks it may see (no zero, no count, no note).
+ * A task with several lines counts under each of them and a «عام» task under all, so the counts never add up to «الكل» and no screen sums them.
+ */
+export function lineFilterOf(jobs: readonly { key?: string; lines?: readonly string[] | null }[], rows: readonly LineRow[], opts: { owner: boolean; chosen: LineChoice }): LineFilterView {
+  const options: LineOption[] = [];
+  for (const r of offeredLines(rows)) {
+    const n = jobs.filter((j) => carriesLine(j.lines, rows, r.key)).length;
+    if (opts.owner) options.push({ key: r.key, nameAr: r.nameAr, count: n });
+    else if (n > 0) options.push({ key: r.key, nameAr: r.nameAr, count: null });
+  }
+  const without = jobs.filter((j) => needsLine(j.lines)).length;
+  return { options, none: without > 0 ? { count: opts.owner ? without : null } : null, chosen: opts.chosen };
+}
+
+/** the words of each task's lines (names only, never the note), by task key: for the small label on a row */
+export function lineWordsByKey(jobs: readonly { key: string; lines?: readonly string[] | null }[], rows: readonly Pick<LineRow, "key" | "nameAr" | "mergedInto">[]): Map<string, string> {
+  return new Map(jobs.map((j) => [j.key, lineWords(j.lines, rows)] as const));
+}
+
+/** the names of a task's lines as a list (for an agent's read): «عام» as itself, merged ones as the line they stand for, no repeats; a stored key with no row is left out. Never the owner's note. */
+export function lineNamesOf(lines: readonly string[] | null | undefined, rows: readonly Pick<LineRow, "key" | "nameAr" | "mergedInto">[]): string[] {
+  const list = lines ?? [];
+  if (list.includes(LINE_GENERAL)) return [LINE_GENERAL_WORDS];
+  return [...new Set(list.map((k) => standingLine(rows, k)?.nameAr).filter((n): n is string => !!n))];
+}
+
+/** the lines are the owner's own plans: their counts, the lines with no work, the note and the «بدها خط» assign list are his alone (a manager controls tasks, not lines) */
+export const linesAreHis = (role: string | null | undefined, demo = false): boolean => role === "OWNER" && !demo;

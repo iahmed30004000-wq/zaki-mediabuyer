@@ -49,6 +49,8 @@ export interface ViewJob {
   sheetMissing?: string;
   /** T11 · D179: the one country (or `all`) the job is for; empty = not placed yet. It filters what is SHOWN, never what runs. */
   countries?: string[];
+  /** v7 · 9-C: the keys of the business lines it works for (`["all"]` = «عام», empty = «بلا خط»); a label and a filter, nothing runs on it */
+  lines?: string[];
   graph: Pick<WfGraph, "nodes" | "edges">;
 }
 
@@ -614,6 +616,8 @@ export interface AllRow {
   href: string;
   /** a job: «عارض» or «منفّذ» (T4 · D145) */
   mode?: "viewer" | "executor";
+  /** v7 · 9-C: the words of its lines (names only), a small label; absent on a person's task (the team's own tasks carry no line) */
+  line?: string;
 }
 
 export interface AllGroup {
@@ -630,6 +634,10 @@ export interface AllInput {
   names: Names;
   now: Date;
   filter?: { kind?: AllKind | null; who?: string | null };
+  /** v7 · 9-C: the words of each job's lines by key (the label on the row) */
+  lineWords?: ReadonlyMap<string, string>;
+  /** v7 · 9-C: a line is chosen (or «بلا خط»): only these jobs show, and a person's task (it carries no line) does not */
+  only?: ReadonlySet<string> | null;
 }
 
 const kindOfJob = (k: string): JobKind => (k === "once" || k === "window" || k === "manual" ? k : "recurring");
@@ -661,9 +669,10 @@ export function buildAll(input: AllInput): AllGroup[] {
       domain: j.domain,
       href: jobHref(j.key),
       mode: j.mode ?? "viewer",
+      ...(input.lineWords?.has(j.key) ? { line: input.lineWords.get(j.key)! } : {}),
     });
   }
-  for (const t of input.tasks) {
+  for (const t of input.only ? [] : input.tasks) {
     if (t.status === "done") continue;
     const due = dueState(t.dueAt, t.status, now);
     rows.push({
@@ -685,7 +694,7 @@ export function buildAll(input: AllInput): AllGroup[] {
     });
   }
   const f = input.filter;
-  const shown = rows.filter((r) => (!f?.kind || r.kind === f.kind) && (!f?.who || r.whoKey === f.who));
+  const shown = rows.filter((r) => (!f?.kind || r.kind === f.kind) && (!f?.who || r.whoKey === f.who) && (!input.only || (r.type === "job" && input.only.has(r.key))));
   const order = (a: AllRow, b: AllRow) => (a.number ?? 9999) - (b.number ?? 9999) || a.name.localeCompare(b.name, "ar");
   return (["ads", "ops"] as const)
     .map((d) => ({ domain: d, label: DOMAIN_AR[d], rows: shown.filter((r) => r.domain === d).sort(order) }))

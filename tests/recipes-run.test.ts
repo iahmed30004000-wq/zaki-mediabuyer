@@ -324,7 +324,7 @@ describe("«شغّلها هلق» on a recipe job", () => {
 
 describe("saving a recipe job from «مهمة جديدة»", () => {
   const post = (d: JobDraft) => makeJob(new Request("http://localhost/api/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ draft: d }) }));
-  const draft = (recipe: JobDraft["recipe"], over: Partial<JobDraft> = {}): JobDraft => ({ name: "تنبيه المخزون", domain: "ops", assigneeKey: "site", when: { kind: "daily", time: "09:30" }, steps: [], notifyOn: ["stuck", "missed", "failed"], recipe, ...over });
+  const draft = (recipe: JobDraft["recipe"], over: Partial<JobDraft> = {}): JobDraft => ({ name: "تنبيه المخزون", domain: "ops", assigneeKey: "site", when: { kind: "daily", time: "09:30" }, steps: [], notifyOn: ["stuck", "missed", "failed"], recipe, lines: ["all"], ...over });
 
   beforeEach(async () => {
     await state.db.productEconomics.create({ data: { productCode: "TIN01", name: "الطنين" } });

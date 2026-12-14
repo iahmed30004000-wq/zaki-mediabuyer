@@ -48,8 +48,8 @@ describe("the period of «النتائج»", () => {
 
 describe("the filters in the address", () => {
   it("keeps what is readable and drops the rest (never an error page)", () => {
-    expect(parseResultFilters({ type: "supplier", state: "waiting", source: "s-1", mine: "1", q: "  مورد   جديد " })).toEqual({ type: "supplier", state: "waiting", source: "s-1", mine: true, q: "مورد جديد", cursor: null });
-    expect(parseResultFilters({ type: "a b", state: "weird", source: "../x", mine: "yes", q: "   " })).toEqual({ type: null, state: null, source: null, mine: false, q: null, cursor: null });
+    expect(parseResultFilters({ type: "supplier", state: "waiting", source: "s-1", mine: "1", q: "  مورد   جديد " })).toEqual({ type: "supplier", state: "waiting", source: "s-1", line: null, mine: true, q: "مورد جديد", cursor: null });
+    expect(parseResultFilters({ type: "a b", state: "weird", source: "../x", mine: "yes", q: "   " })).toEqual({ type: null, state: null, source: null, line: null, mine: false, q: null, cursor: null });
     expect(parseResultFilters({ q: "x".repeat(200) }).q).toHaveLength(60);
   });
   it("builds an address with a filter changed or taken away, keeping the rest, and a cursor only when it is the change", () => {
