@@ -96,6 +96,12 @@ export function withMarket(query: string, market: string | null | undefined): st
   return q.toString();
 }
 
+/** A path with the chosen market kept on it: «/numbers» · «/numbers?market=JO». (`withMarket` takes a query, not a path.) */
+export function pathWithMarket(path: string, market: string | null | undefined): string {
+  const q = withMarket("", market);
+  return q ? `${path}?${q}` : path;
+}
+
 /** The address of a product's page: a line of a product seen in two markets opens on ITS market. */
 export function productHref(p: { code: string; market?: string | null; split?: boolean; key?: string }, query: string): string {
   const split = p.split ?? p.key !== undefined;

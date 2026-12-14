@@ -28,6 +28,7 @@ vi.mock("@/lib/source-facts", () => ({ loadSourceFacts: vi.fn(async () => ({})) 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, replace: () => undefined }), usePathname: () => "/numbers", useSearchParams: () => new URLSearchParams() }));
 
 import { ammanKey } from "@/core/dates";
+import { pathWithMarket } from "@/core/markets";
 import { FunnelSection, LeakSection } from "@/components/ops/ops-sections";
 
 const today = { period: "0", from: "2026-12-14", to: "2026-12-14", days: 1 };
@@ -89,6 +90,9 @@ describe("where they live now", () => {
   it("the old page does not draw them any more, and says where they went", () => {
     const old = readFileSync("src/app/(app)/numbers/ops/page.tsx", "utf8");
     expect(old).not.toMatch(/<FunnelSection|<LeakSection/);
-    expect(old).toContain('withMarket("/numbers", market)');
+    expect(old).toContain('pathWithMarket("/numbers", market)');
+    // the link itself: a path with the market kept (a query helper was once used as if it took a path)
+    expect(pathWithMarket("/numbers", null)).toBe("/numbers");
+    expect(pathWithMarket("/numbers", "JO")).toBe("/numbers?market=JO");
   });
 });

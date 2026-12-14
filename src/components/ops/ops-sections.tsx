@@ -47,10 +47,10 @@ export interface SummaryWindow {
 const dm = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}`;
 /** The days a section covers, in words: the presets by name («آخر 7 أيام»), a typed range by its dates (it is not «the last N days»). */
 const daysWords = (w: SummaryWindow) =>
-  w.period === "0" ? "اليوم لهلق" : w.period === "1" ? "أمس" : w.period === "7" || w.period === "30" ? `آخر ${w.days} ${w.days <= 10 ? "أيام" : "يوم"}` : `من ${dm(w.from)} إلى ${dm(w.to)}`;
+  w.period === "0" ? "اليوم لهلق" : w.period === "1" ? "أمس" : w.period === "7" || w.period === "30" ? `آخر ${w.days} ${w.days <= 10 ? "أيام" : "يوم"}` : w.from === w.to ? dm(w.from) : `من ${dm(w.from)} إلى ${dm(w.to)}`;
 
 /**
- * The orders by number (step 10-D, moved from the old «التأكيد والشحن» page to «الخلاصة»): دخل ← مؤكد ← نزل على الشحن ← انشحن ← تسلّم, each with its share of the step before, for the days the control chose (seven when none is passed). The «landed» step shows only when the shipments
+ * The orders by number (step 10-D, moved from the old «التأكيد والشحن» page to «الخلاصة»): دخل ← مؤكد ← نزل على الشحن ← انشحن ← تسلّم, each with its share of the step before, for the days the control chose. The «landed» step shows only when the shipments
  * check said it (its number has no day: it is the last check's, shown only for the whole country and said so). Nothing is read twice: the window's numbers come through the same loader the summary uses.
  */
 export async function FunnelSection({ market = null, window, now = new Date() }: { market?: string | null; window: SummaryWindow; now?: Date }) {
