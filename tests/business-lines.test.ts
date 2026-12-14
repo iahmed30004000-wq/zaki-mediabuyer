@@ -23,7 +23,8 @@ vi.mock("@/server/auth", async () => {
   };
 });
 
-import { LINES_PER_TASK, LineCall, MAX_LINES, checkTaskLines, fenceCountries, fenceLine, fenceNote, lineMergeRefusal, lineOrderRefusal, lineWords, needsLine, offeredLines, type LineRow } from "@/core/business-lines";
+import { LINES_PER_TASK, MAX_LINES, checkTaskLines, fenceCountries, fenceLine, fenceNote, lineMergeRefusal, lineOrderRefusal, lineWords, needsLine, offeredLines, type LineRow } from "@/core/business-lines";
+import { LineCall } from "@/core/business-lines-call";
 import { normalizeName } from "@/core/result-types";
 import { applyLineCall, checkLinesFor, loadLines } from "@/server/business-lines";
 import { GET, POST } from "@/app/api/lines/route";
@@ -197,5 +198,13 @@ describe("the door", () => {
     const read = await (await GET()).json();
     expect(read.lines).toHaveLength(1);
     expect(read.countries.map((c: { key: string }) => c.key)).toEqual(["SY", "JO"]);
+  });
+});
+
+describe("the read cache", () => {
+  it("holds the small table of lines for the steady seconds (a write clears it at once), as the other small tables are", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/server/read-cache.ts", "utf8");
+    expect(/const STEADY = new Set\(\[[^\]]*"BusinessLine"/.test(src)).toBe(true);
   });
 });

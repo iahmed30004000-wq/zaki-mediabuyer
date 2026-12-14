@@ -4,8 +4,8 @@
  * workflow does not run anything here: it is the owner's window on the work, and the switch that can stop it (a disabled
  * workflow tells Claude so in the answer of every `log_run`).
  */
-import { LINES_PER_TASK } from "@/core/business-lines";
-import { checkLinesFor } from "./business-lines";
+import { LINES_PER_TASK, checkTaskLines } from "@/core/business-lines";
+import { loadLines } from "./business-lines";
 import { randomBytes } from "node:crypto";
 import { executorOf } from "@/core/executors";
 import { z } from "zod";
@@ -721,8 +721,10 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   }
   // v7 · 9-C: the lines are ones the owner made (a hidden or merged one may stay where it is, never be added); anything else is refused with the sentence that says where lines are added
   if (patch.lines !== undefined) {
-    const cur = await db.workflow.findUnique({ where: { key }, select: { lines: true } });
-    const checked = await checkLinesFor(patch.lines, cur?.lines ?? []);
+    // a line is set by a person, never by an agent (every other road that calls this function is the site's own or an agent's)
+    if (actor.type !== "user") throw new RunRefused("الخط بيكتبو شخص مسجّل بس، مش وكيل");
+    const [cur, rows] = await Promise.all([db.workflow.findUnique({ where: { key }, select: { lines: true } }), loadLines()]);
+    const checked = checkTaskLines(patch.lines, rows, cur?.lines ?? []);
     if (!checked.ok) throw new RunRefused(checked.sentence);
     patch = { ...patch, lines: checked.lines };
   }

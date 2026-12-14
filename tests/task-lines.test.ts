@@ -61,6 +61,10 @@ describe("the owner's form", () => {
     await expect(updateWorkflow("jb", { lines: ["nope"] }, owner)).rejects.toBeInstanceOf(RunRefused);
     expect(wf("jb").lines).toEqual([]);
   });
+  it("an agent never sets a line, even through the shared function", async () => {
+    await expect(updateWorkflow("jb", { lines: ["la"] }, agent)).rejects.toThrow("بيكتبو شخص مسجّل");
+    expect(wf("jb").lines).toEqual([]);
+  });
   it("a line the owner hid later stays on the task and can be kept in a save, never added", async () => {
     wf("jb").lines = ["lh"];
     await updateWorkflow("jb", { lines: ["lh", "la"] }, owner);

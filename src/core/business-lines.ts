@@ -5,13 +5,12 @@
  * The fence is the one of the result types (names are compared after normalising, unique, not a reserved word, plain text, capped, never a link or a number long enough to be a phone) with the filter's own words reserved.
  * Pure: no database, no clock.
  */
-import { z } from "zod";
 import { GENERAL } from "./country-scope";
 import { RESERVED_NAMES, displayName, mergeRefusal, normalizeName, standingType } from "./result-types";
 
 // ───────────────────────────── the numbers (written in the pull request) ─────────────────────────────
 
-/** how many lines can exist (the owner listed eight) */
+/** how many lines can exist (a safety cap) */
 export const MAX_LINES = 24;
 export const NAME_MAX = 40;
 /** the note is the owner's own words about the line (where and when) */
@@ -90,21 +89,6 @@ export function fenceCountries(raw: readonly string[], known: readonly string[])
 }
 
 // ───────────────────────────── what the owner may do ─────────────────────────────
-
-const key = z.string().trim().min(1).max(40);
-
-/** One request of the owner: make a line, change one, or set the order. The server checks each again. */
-export const LineCall = z.union([
-  z.object({ op: z.literal("add"), name: z.string().trim().min(1).max(200), note: z.string().max(400).optional(), countries: z.array(z.string().max(8)).max(40).optional() }).strict(),
-  z.object({ op: z.literal("rename"), key, name: z.string().trim().min(1).max(200) }).strict(),
-  z.object({ op: z.literal("note"), key, note: z.string().max(400) }).strict(),
-  z.object({ op: z.literal("countries"), key, countries: z.array(z.string().max(8)).max(40) }).strict(),
-  z.object({ op: z.literal("hide"), key, hidden: z.boolean() }).strict(),
-  z.object({ op: z.literal("merge"), key, into: key }).strict(),
-  z.object({ op: z.literal("unmerge"), key }).strict(),
-  z.object({ op: z.literal("order"), order: z.array(key).min(1).max(100) }).strict(),
-]);
-export type LineCallT = z.infer<typeof LineCall>;
 
 /** merging a line into another: no loop, no self, one that exists, one the owner has not hidden (a retired line is no place to send the others) */
 export function lineMergeRefusal(rows: readonly Pick<LineRow, "key" | "hidden" | "mergedInto">[], from: string, to: string): string | null {

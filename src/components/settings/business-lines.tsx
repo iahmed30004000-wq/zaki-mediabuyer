@@ -77,7 +77,7 @@ const LineEditor = memo(function LineEditor({ l, all, countries, busy, onDo, mov
 });
 
 /**
- * «خطوط العمل» (v7 · 9-C, D280): the owner types his business lines (منتجات تصنيع، تداول …), gives each his own words and the countries it is for, orders, hides and merges them. A line is a label and a filter on a task: it is not a place,
+ * «خطوط العمل» (v7 · 9-C, D280): the owner types his business lines, gives each his own words and the countries it is for, orders, hides and merges them. A line is a label and a filter on a task: it is not a place,
  * it gives and takes no permission, and no number or rule reads it. Owner only: for anybody else the panel asks, is refused and says so.
  */
 export function BusinessLines() {

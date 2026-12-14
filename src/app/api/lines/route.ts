@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { LineCall } from "@/core/business-lines";
+import { LineCall } from "@/core/business-lines-call";
 import { isDemo } from "@/core/readiness";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { applyLineCall, loadLines } from "@/server/business-lines";

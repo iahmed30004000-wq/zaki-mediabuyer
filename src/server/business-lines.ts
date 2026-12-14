@@ -4,13 +4,14 @@
  */
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { LineCall, MAX_LINES, checkTaskLines, fenceCountries, fenceLine, fenceNote, lineMergeRefusal, lineOrderRefusal, type LineCallT, type LineRow } from "@/core/business-lines";
+import { MAX_LINES, checkTaskLines, fenceCountries, fenceLine, fenceNote, lineMergeRefusal, lineOrderRefusal, type LineRow } from "@/core/business-lines";
 import { refuseIfPrivate } from "@/core/refuse-private";
 import { displayName, normalizeName } from "@/core/result-types";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { loadPlaces } from "./places";
 
+import { LineCall, type LineCallT } from "@/core/business-lines-call";
 export { LineCall };
 export type LineResult = { ok: true; changed: boolean; key?: string } | { ok: false; sentence: string };
 const refuse = (sentence: string): LineResult => ({ ok: false, sentence });

@@ -12,7 +12,7 @@ import { currentStore } from "./timing";
  * `READ_CACHE=off` switches it off. Nothing here knows a meaning: it never decides what a row says.
  */
 const READS = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy"]);
-const STEADY = new Set(["Setting", "Country", "Store", "Page", "AdAccount", "Actor", "ActorReach", "SystemRow", "SystemObject", "SlotValue", "SentenceRule", "ProductEconomics", "ProductAlias", "Goal", "StandingOrder", "Workflow", "MetaConnection", "ConnectionSetting", "AccountHealth"]);
+const STEADY = new Set(["Setting", "Country", "Store", "Page", "AdAccount", "Actor", "ActorReach", "SystemRow", "SystemObject", "SlotValue", "SentenceRule", "ProductEconomics", "ProductAlias", "Goal", "BusinessLine", "StandingOrder", "Workflow", "MetaConnection", "ConnectionSetting", "AccountHealth"]);
 const LIVE = new Set(["Approval", "ChangeSet", "JobRun", "Handoff", "WorkflowRun", "AgentRun", "Task", "Alert"]);
 export const STEADY_MS = 15_000;
 export const LIVE_MS = 4_000;

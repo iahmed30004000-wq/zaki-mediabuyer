@@ -128,10 +128,9 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   // T10: the sheet of the task — the «الفعلي» from its run log, and who is who (data)
   const [actual, sheetPeople, book] = demo ? [{ job: null, steps: {} }, { names: {}, people: [] }, null] : await Promise.all([loadActual(job.key).catch(() => ({ job: null, steps: {} })), loadSheetPeople().catch(() => ({ names: {}, people: [] })), loadBook().catch(() => null)]);
   // T10 · D174: where the task works (its countries, store and pages) — a badge for everybody, the picker for the owner
-  const places = demo ? null : await loadPlaces().catch(() => null);
+  const [places, lineRows] = demo ? [null, []] : await Promise.all([loadPlaces().catch(() => null), loadLines().catch(() => [])]);
   const place = places ? { words: placeWords({ countries: card.countries, storeKey: card.storeKey }, places), pages: card.pageKeys.map((k) => places.pages.find((p) => p.metaId === k)?.name ?? k), pick: owner ? { jobKey: job.key, countries: card.countries, storeKey: card.storeKey, pageKeys: card.pageKeys, book: places } : null } : undefined;
   // v7 · 9-C: the business lines of the task: a small label for everybody who sees the task (never the owner's note), the picker for who edits it
-  const lineRows = demo ? [] : await loadLines().catch(() => []);
   const lineLabel = lineWords(card.lines, lineRows);
   const orders = demo ? [] : await listOrders({ job: { key: job.key, domain: job.domain } });
   // v7 · step 2: the measured length (stored on the task) and the silence limit that follows it — no query per task
@@ -231,7 +230,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
             <div className="flex flex-wrap items-end gap-4">
               {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
               {owner && timing ? <ResultTopicPick jobKey={job.key} value={timing.resultTopic} topics={topics} /> : null}
-              {!demo ? <LinesPick jobKey={job.key} lines={card.lines} offered={offeredLines(lineRows).map((l) => ({ key: l.key, nameAr: l.nameAr }))} kept={lineRows.filter((l) => card.lines.includes(l.key)).map((l) => ({ key: l.key, nameAr: l.nameAr }))} /> : null}
+              {owner && !demo ? <LinesPick jobKey={job.key} lines={card.lines} offered={offeredLines(lineRows).map((l) => ({ key: l.key, nameAr: l.nameAr }))} kept={lineRows.filter((l) => card.lines.includes(l.key)).map((l) => ({ key: l.key, nameAr: l.nameAr }))} /> : null}
               {timing ? <NeedsPick jobKey={job.key} value={card.needs} canEdit={owner && !demo} /> : null}
               {timing && sums ? <SummaryPick jobKey={job.key} name={card.summaryName} source={card.summarySource} names={sums.book.names} sources={sums.book.sources} canEdit={owner} /> : null}
               {owner && timing ? <RequestEndPick jobKey={job.key} value={card.approvalEnds} /> : null}

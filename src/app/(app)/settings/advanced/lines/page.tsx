@@ -5,7 +5,7 @@ import { currentCaller, requirePage } from "@/server/auth";
 export const metadata = { title: "خطوط العمل" };
 export const dynamic = "force-dynamic";
 
-/** الإعدادات ← متقدّم ← خطوط العمل: المالك بيكتب خطوطو (تصنيع، تداول …) وبيرتّبها وبيخبّيها وبيدمجها (v7 · 9-C). */
+/** الإعدادات ← متقدّم ← خطوط العمل: المالك بيكتب خطوطو وبيرتّبها وبيخبّيها وبيدمجها (v7 · 9-C). */
 export default async function BusinessLinesPage() {
   await requirePage("settings.view");
   const me = await currentCaller();

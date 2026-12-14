@@ -78,6 +78,7 @@ describe("the files a first look takes carry no schema library and no decimal li
     "src/core/numbers-readiness.ts",
     "src/core/run-rules.ts",
     "src/core/ads-levels.ts",
+    "src/core/business-lines.ts",
   ];
   it("(the walk itself works: the files that keep the schemas do reach the libraries)", () => {
     expect(closure("src/core/workflow.ts").packages.has("zod")).toBe(true);
