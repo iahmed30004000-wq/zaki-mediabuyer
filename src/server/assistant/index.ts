@@ -28,6 +28,8 @@ import { AssistantError, runLoop, type Llm, type LlmResponse } from "./loop";
 import { NO_KEY, OFF_BY_PRIVACY, assistantModel, assistantProvider, compatConfig, compatUsdPer1k, externalModelsOff } from "./config";
 import { makeCompatLlm } from "./openai-compat";
 import { resolveKey } from "./key";
+import { staffMask } from "../ai-staff";
+import type { StaffMask } from "@/core/staff-mask";
 import { canWrite, defaultDeps, makeTools, type Tool, type ToolCtx } from "./tools";
 
 export { AssistantError } from "./loop";
@@ -79,6 +81,8 @@ export interface AskHooks {
   now?: Date;
   model?: string;
   products?: () => Promise<{ code: string; name: string }[]>;
+  /** a stand-in for the staff-names mask (tests); left out, the owner's setting decides */
+  mask?: StaffMask;
 }
 
 export interface AssistantReply {
@@ -221,6 +225,8 @@ async function runAssistant(spec: RunSpec, caller: Caller, hooks: AskHooks): Pro
   if (!beginRun(caller.id, now.getTime())) throw new AssistantError(429, BUSY, "busy");
   let held: string | null = null;
   try {
+    // step 18: what a model reads for a staff member is decided here, before anything is sent (a directory that cannot be read stops the question: nothing goes out unmasked)
+    const mask = hooks.mask ?? (await staffMask());
     const products = await (hooks.products ?? defaultDeps.products)();
     const ctx: ToolCtx = { caller, now, place: spec.place };
     const per1k = compatConfig() && !hooks.llm ? compatUsdPer1k() : null;
@@ -253,6 +259,7 @@ async function runAssistant(spec: RunSpec, caller: Caller, hooks: AskHooks): Pro
         },
         onStatus: hooks.onStatus,
         signal: hooks.signal,
+        mask,
       },
       { question: spec.question, history: spec.history },
     );
