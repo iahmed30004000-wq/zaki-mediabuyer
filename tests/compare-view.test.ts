@@ -58,6 +58,29 @@ describe("the window", () => {
   });
 });
 
+describe("«اليوم لهلق» (step 10-B)", () => {
+  it("one read of today alone, with the earlier side emptied: no window before it, every «كنا» is «—», no spend gap of earlier days", async () => {
+    h.numbers.mockResolvedValue({ ...answer(set({ ordersIn: 12, spend: 60, costPerOrder: 5 }), set({ ordersIn: 40, spend: 300, costPerOrder: 7 }), [{ code: "P1", name: "P-one", current: set({ ordersIn: 12, costPerOrder: 5 }), prev: set({ ordersIn: 40, costPerOrder: 7 }), breakeven: null, hasData: true }]), prevSpendGapDays: ["2026-11-20"] });
+    const c = await loadCompare({ now: NOW, period: { p: "0" } });
+    expect(h.numbers).toHaveBeenCalledTimes(1);
+    expect(h.numbers.mock.calls[0]![0]).toEqual({ d: "custom", from: "2026-11-22", to: "2026-11-22", noPrev: true });
+    expect(c.period).toBe("0");
+    expect(c.prev).toBeNull();
+    expect(c.range.days).toBe(1);
+    const orders = c.tiles.find((t) => t.key === "orders")!;
+    expect([orders.now, orders.was, orders.words]).toEqual([12, null, null]);
+    expect(c.tiles.every((t) => t.was === null && t.delta === null)).toBe(true);
+    expect(c.products[0]!.orders.was).toBeNull();
+    expect(c.facts.prevSpendGap ?? []).toEqual([]);
+  });
+  it("the other choices still read two windows, and never carry the flag", async () => {
+    h.numbers.mockResolvedValue(answer(set({ ordersIn: 70 }), set({ ordersIn: 35 })));
+    const c = await loadCompare({ now: NOW, period: { p: "1" } });
+    expect(h.numbers.mock.calls[0]![0]).toEqual({ d: "custom", from: "2026-11-21", to: "2026-11-21" });
+    expect(c.prev).toEqual({ from: "2026-11-20", to: "2026-11-20" });
+  });
+});
+
 describe("the tiles", () => {
   it("six, with the day's averages for the orders and the spend, and the words of the difference", async () => {
     h.numbers.mockResolvedValue(answer(set({ ordersIn: 70, confirmedDay: 35, spend: 2814, costPerOrder: 2.96, costPerConfirmedDay: 5.92, confirmRate: 57 }), set({ ordersIn: 56, confirmedDay: 28, spend: 3017, costPerOrder: 3.42, costPerConfirmedDay: 6.84, confirmRate: 50 })));

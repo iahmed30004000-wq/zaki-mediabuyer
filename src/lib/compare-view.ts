@@ -61,7 +61,7 @@ export function withoutPrev<T extends Pick<NumbersData, "totals" | "products"> &
 
 /** The numbers of a day window as the screens read them: «اليوم لهلق» comes without an earlier side. */
 export async function loadWindowNumbers(w: { period: string; from: string; to: string }, market: string | null | undefined, now: Date): Promise<NumbersData> {
-  const data = await loadNumbers({ d: "custom", from: w.from, to: w.to, ...(market ? { market } : {}) }, now);
+  const data = await loadNumbers({ d: "custom", from: w.from, to: w.to, ...(market ? { market } : {}), ...(w.period === "0" ? { noPrev: true } : {}) }, now);
   return w.period === "0" ? withoutPrev(data) : data;
 }
 

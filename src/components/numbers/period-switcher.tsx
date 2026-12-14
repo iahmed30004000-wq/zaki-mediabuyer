@@ -12,8 +12,8 @@ const OPTIONS: readonly { value: string; label: string }[] = DAY_PERIODS.map((p)
 const PERIOD_PARAMS = ["p", "from", "to", "day", "cursor"];
 
 /**
- * The period of the numbers screens: «أمس مقابل اللي قبله» · «آخر 7 أيام» · «آخر 30 يوم» · مخصص (docs/rebuild-v6/04-numbers.md §2). The choice lives in the address (`?p=…&from=…&to=…`), so Back, a
- * refresh and a shared link all land on the same days. A window always ends yesterday: the day that is not finished never takes part in a comparison — the page says so in the line under the switcher.
+ * The period of the numbers screens: «اليوم لهلق» · «أمس مقابل اللي قبله» · «آخر 7 أيام» · «آخر 30 يوم» · مخصص (docs/rebuild-v6/04-numbers.md §2). The choice lives in the address (`?p=…&from=…&to=…`), so Back, a
+ * refresh and a shared link all land on the same days. A window ends yesterday at the latest, except «اليوم لهلق» (step 10-B), which is compared with nothing — the page says so in the line under the switcher.
  */
 export function PeriodSwitcher({
   period,

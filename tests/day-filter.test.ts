@@ -2,10 +2,18 @@
  * The day control of the numbers (step 10-B): «اليوم لهلق» is a choice on the summary, the products and a product's page, the others are `comparePeriod`'s reading; today is compared with NOTHING (every «كنا» is «—», no
  * difference is drawn), and the loader does not hand an earlier side to the screens. Synthetic numbers.
  */
-import { describe, expect, it } from "vitest";
+import { createElement as h } from "react";
+import { renderToStaticMarkup as render } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }), usePathname: () => "/numbers", useSearchParams: () => new URLSearchParams("market=SY&p=0") }));
+
 import { comparePeriod, dayWindow, homeTiles, nullSet, periodQuery, productCompares } from "@/core/compare";
 import { SET_KEYS } from "@/core/numbers";
 import { withoutPrev } from "@/lib/compare-view";
+import { RangeLine } from "@/components/numbers/summary";
+import { PeriodSwitcher } from "@/components/numbers/period-switcher";
 import type { SourceFacts } from "@/core/numbers-readiness";
 
 const NOW = new Date("2026-12-14T09:00:00Z");
@@ -55,5 +63,24 @@ describe("today has no earlier side", () => {
     expect(out.products[0]!.prev.ordersIn).toBeNull();
     expect(out.prevSpendGapDays).toEqual([]);
     expect(d.totals.prev.ordersIn).toBe(10); // the input is not changed
+  });
+});
+
+describe("what the screens say for today", () => {
+  it("the line under the control says there is no comparison; the other choices keep their two windows", () => {
+    const today = render(h(RangeLine, { line: "x", range: { from: "2026-12-14", to: "2026-12-14" }, prev: null }));
+    expect(today).toContain("بلا مقارنة");
+    expect(today).not.toContain("ومقابلها");
+    const week = render(h(RangeLine, { line: "x", range: { from: "2026-12-07", to: "2026-12-13" }, prev: { from: "2026-11-30", to: "2026-12-06" } }));
+    expect(week).toContain("ومقابلها");
+  });
+  it("the control has the five choices, «اليوم لهلق» first", () => {
+    const html = render(h(PeriodSwitcher, { period: "0", from: "2026-12-14", to: "2026-12-14", yesterday: "2026-12-13" }));
+    expect(html.indexOf("اليوم لهلق")).toBeGreaterThan(-1);
+    expect(html.indexOf("اليوم لهلق")).toBeLessThan(html.indexOf("أمس مقابل اللي قبله"));
+  });
+  it("the numbers tabs carry the choice in the address, and the summary does not read today twice", () => {
+    expect(readFileSync("src/app/(app)/numbers/layout.tsx", "utf8")).toContain('keep={["market", "p", "from", "to"]}');
+    expect(readFileSync("src/components/dashboard/numbers-tab.tsx", "utf8")).toMatch(/dayWindow\(search, now\)\.period !== "0"/);
   });
 });

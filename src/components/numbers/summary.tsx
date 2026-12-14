@@ -185,7 +185,7 @@ export function ReadinessBlock({ c, canOpen }: { c: CompareData; canOpen: (href:
 
 /**
  * The lines under the switcher: when the numbers last moved and where each side comes from; the window and the one before it (the dates are written left to right, whatever the page's direction, so
- * «2026-11-15» is never read backwards). The window always ends yesterday: the day that is not finished takes no part in a comparison.
+ * «2026-11-15» is never read backwards). A window ends yesterday at the latest: the day that is not finished takes no part in a comparison («اليوم لهلق» is shown on its own, `prev` is null).
  */
 export function RangeLine({ line, range, prev }: { line: string; range: { from: string; to: string }; prev: { from: string; to: string } | null }) {
   const day = (d: string) => (

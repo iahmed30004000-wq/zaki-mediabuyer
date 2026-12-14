@@ -284,6 +284,7 @@ export function teamPeriod(q: { p?: string | null; from?: string | null; to?: st
  * The one day control of the numbers screens (step 10): «الخلاصة», «المنتجات», a product's page and «الفريق» all read the days with `teamPeriod`, so «اليوم لهلق» is a choice everywhere and the others are `comparePeriod`'s own.
  * `dayWindow` is the same reading with the shape the numbers loaders take (`Range`). For `0` there is NO earlier window to compare with («اليوم لهلق» is unfinished: it shows no difference), so the screens read it with `nullSet`.
  */
+// the label of «1» differs on purpose: the summary and the products compare yesterday with the day before, «الفريق» has no comparison
 export const DAY_PERIODS = TEAM_PERIODS;
 export const DAY_PERIOD_AR: Record<TeamPeriodKey, string> = { ...TEAM_PERIOD_AR, "1": PERIOD_AR["1"] };
 export function dayWindow(q: { p?: string | null; from?: string | null; to?: string | null }, now: Date): Range & { period: TeamPeriodKey } {

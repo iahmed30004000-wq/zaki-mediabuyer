@@ -33,7 +33,7 @@ export async function ProductsScreen({ search }: { search: { p?: string; from?: 
         <RangeLine line={freshness(facts).line} range={w} prev={w.period === "0" ? null : previousRange(w)} />
       </div>
       <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} noProduct={data.noProduct ?? []} spendGap={data.spendGapDays ?? []} />
-      <NumbersView data={data} facts={facts} query={`d=custom&from=${w.from}&to=${w.to}${market ? `&market=${market}` : ""}`} linkQuery={withMarket(periodQuery(w), market)} {...(pasteDay ? { pasteDay } : {})} />
+      <NumbersView data={data} facts={facts} compared={w.period !== "0"} query={`d=custom&from=${w.from}&to=${w.to}${market ? `&market=${market}` : ""}`} linkQuery={withMarket(periodQuery(w), market)} {...(pasteDay ? { pasteDay } : {})} />
     </div>
   );
 }

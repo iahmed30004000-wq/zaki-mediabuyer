@@ -4,7 +4,7 @@ import { selectedMarket } from "@/server/country";
 import { SectionTitle } from "@/components/ui/section-title";
 import { isMarket, withMarket } from "@/core/markets";
 import { missingCount } from "@/core/numbers-readiness";
-import { periodQuery } from "@/core/compare";
+import { dayWindow, periodQuery } from "@/core/compare";
 import { addDays, ammanKey } from "@/core/dates";
 import { compareForRole, seesAdsNumbers } from "@/core/numbers-scope";
 import { canOpenPath } from "@/core/roles";
@@ -16,7 +16,7 @@ import { currentCaller } from "@/server/auth";
 /**
  * لوحة التحكم ← الأرقام (the summary of «الأرقام», v6 · P6, docs/rebuild-v6/04-numbers.md §7): the period switcher and the line that says when the numbers last moved → four «كنا ← صرنا» tiles (or what is missing for them, in a card) → the
  * big chart of the cost of a real order with what we did on its days → «كل منتج: كنا وصرنا» with its verdict → «رحلة الطلب». Every number is computed by the code and carries its source; the window always
- * ends yesterday, and «اليوم لهلق» is shown on its own, with no difference.
+ * ends yesterday except «اليوم لهلق», which is a choice of its own and is compared with nothing (step 10-B).
  */
 export interface NumbersSearch {
   p?: string;
@@ -35,7 +35,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
   const [loaded, events, today] = await Promise.all([
     loadCompare({ now, period: search, market }),
     ads ? loadEvents(chartRange(now)).catch(() => []) : Promise.resolve([]),
-    ads && search.p !== "0" ? loadNumbers({ d: "today", market }, now).catch(() => null) : Promise.resolve(null),
+    ads && dayWindow(search, now).period !== "0" ? loadNumbers({ d: "today", market }, now).catch(() => null) : Promise.resolve(null),
   ]);
   const c = me ? compareForRole(loaded, me.role) : compareForRole(loaded, "MEMBER");
   const canOpen = (href: string) => !!me && canOpenPath(me.role, href);
@@ -66,7 +66,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
 
       {ads ? (
         <section className="space-y-3" data-tour="products" aria-label="كل منتج: كنا وصرنا">
-          <SectionTitle hint={`آخر ${c.range.days === 1 ? "يوم" : `${c.range.days} يوم`} مقابل اللي قبلهم`} href={`/numbers/products${query ? `?${query}` : ""}`} linkLabel="كل الأرقام">
+          <SectionTitle hint={c.prev ? `آخر ${c.range.days === 1 ? "يوم" : `${c.range.days} يوم`} مقابل اللي قبلهم` : "اليوم لهلق، بلا مقارنة"} href={`/numbers/products${query ? `?${query}` : ""}`} linkLabel="كل الأرقام">
             كل منتج: كنا وصرنا
           </SectionTitle>
           <ProductsCompareTable rows={c.products} query={query} />
