@@ -123,6 +123,8 @@ export interface JobDraft {
   steps: DraftStep[];
   notifyOn: NotifyEvent[];
   recipe?: { name: RecipeName; params: Record<string, unknown> };
+  /** v7 · 9-C (D281): the business lines the task works for (keys of the owner's lines, or ["all"] = «عام»). The form of a new job does not save without one; a person's one-time task carries none */
+  lines?: string[];
 }
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "الساعة بصيغة 09:30");
@@ -164,6 +166,9 @@ export const JobDraftSchema = z
     recipe: z.object({ name: z.enum(RECIPES), params: z.record(z.string(), z.unknown()) }).strict().optional(),
   })
   .strict();
+
+/** The draft the FORM sends: the same strict shape plus the line(s) the owner picked on it (v7 · 9-C, D281). The model's own draft (`JobDraftSchema`, what the assistant is told) has no such field: a model never gives a task a line. */
+export const JobDraftFormSchema = JobDraftSchema.extend({ lines: z.array(z.string().max(40)).max(12).optional() }).strict();
 
 /** The empty draft the builder starts from. */
 export function emptyDraft(over: Partial<JobDraft> = {}): JobDraft {

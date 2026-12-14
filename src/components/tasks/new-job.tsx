@@ -18,6 +18,7 @@ import {
   defaultWhen,
   draftSentence,
   emptyDraft,
+  isPersonTask,
   joinInstant,
   normalizeDraft,
   presetOf,
@@ -42,6 +43,7 @@ import { TASK_TYPES, taskType, typeDraft, typeMinutesWords, typeResultWords } fr
 import { RECIPE_DOMAIN, suggestRecipeName } from "@/core/recipes";
 import { callJson } from "@/lib/call";
 import type { PieceCatalog } from "@/server/lego";
+import { LINE_GENERAL, LINE_GENERAL_WORDS } from "@/core/business-lines";
 import { takeJobDraft } from "@/lib/job-draft-handoff";
 import { RecipeFields, defaultRecipe, type RecipeProduct, type RecipeValue } from "./recipe-fields";
 import { PieceBuilder } from "./piece-builder";
@@ -81,6 +83,7 @@ const DOMAINS = [
 ] as const;
 
 /** The panel a message about a field belongs to (the screen scrolls to it). */
+const LINE_ASK = "اختار خط للمهمة، أو «عام» إذا بتخدمهم كلهم";
 const PANEL_OF = (field: string | undefined): string => (!field ? "q-save" : field.startsWith("assignee") ? "q-who" : field.startsWith("when") ? "q-when" : field.startsWith("steps") || field === "recipe" ? "q-steps" : field.startsWith("notify") ? "q-tell" : "q-name");
 
 function Question({ n, title, id, tour, children }: { n: number | null; title: string; id: string; tour?: string; children: React.ReactNode }) {
@@ -213,7 +216,7 @@ export function WhenFields({ when, onChange, today }: { when: When; onChange: (w
  * screen puts next to the question it is about. The times are on the Amman clock. «اكتبها بجملة» (P4-2) is the third way: a sentence the assistant turns into a draft, shown as «هيك فهمتها — صح؟»;
  * it needs the assistant's key, and without one the tab says so (the other two ways do not). When the owner picks «الموقع لحاله», the third question is the four recipes and their fields, not blocks.
  */
-export function NewJob({ people, products = [], assistant = { on: false, message: "" }, catalog = starterCatalog() }: { people: DoerOption[]; products?: RecipeProduct[]; assistant?: { on: boolean; message: string }; catalog?: PieceCatalog }) {
+export function NewJob({ people, products = [], assistant = { on: false, message: "" }, catalog = starterCatalog(), lines = [] }: { people: DoerOption[]; /** v7 · 9-C: the owner's lines on offer (null: they could not be read) */ lines?: { key: string; nameAr: string }[] | null; products?: RecipeProduct[]; assistant?: { on: boolean; message: string }; catalog?: PieceCatalog }) {
   const router = useRouter();
   const { toast } = useToast();
   const [mode, setMode] = useState<"build" | "write" | "tpl">("build");
@@ -327,6 +330,15 @@ export function NewJob({ people, products = [], assistant = { on: false, message
         return toast(check.message, "error");
       }
       return fail(check.message, check.field);
+    }
+    // v7 · 9-C: a job made here carries a line (or «عام»); a person's one-time task carries none (the server says the same)
+    const who = people.find((p) => p.key === d.assigneeKey);
+    if (!d.lines?.length && !(who && isPersonTask(d, who.kind === "person" ? "person" : "agent"))) {
+      if (from !== draft) {
+        openForEdit(from);
+        return toast(LINE_ASK, "error");
+      }
+      return fail(LINE_ASK, "lines");
     }
     setSaving(true);
     try {
@@ -470,6 +482,32 @@ export function NewJob({ people, products = [], assistant = { on: false, message
               <span className="block text-base font-semibold text-fg">نوعها</span>
               <Segmented label="نوع المهمة" value={draft.domain} onChange={(domain) => edit({ domain })} options={DOMAINS} />
             </div>
+            {/* v7 · 9-C: the line of the task — one, several, or «عام»; a person's one-time task has none */}
+            {isPersonTask(draft, people.find((p) => p.key === draft.assigneeKey)?.kind === "person" ? "person" : "agent") ? null : (
+              <div className="space-y-1.5" data-tour="new-line">
+                <span className="block text-base font-semibold text-fg">الخط</span>
+                {lines === null ? (
+                  <p className="text-base text-fg-muted">ما قدرت أقرا خطوطك هلق. حدّث الصفحة.</p>
+                ) : (
+                  <div role="group" aria-label="الخط" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {[...lines, { key: LINE_GENERAL, nameAr: LINE_GENERAL_WORDS }].map((l) => {
+                      const on = !!draft.lines?.includes(l.key);
+                      const general = !!draft.lines?.includes(LINE_GENERAL);
+                      return (
+                        <ChoiceTile
+                          key={l.key}
+                          title={l.nameAr}
+                          pressed={on}
+                          disabled={general && l.key !== LINE_GENERAL}
+                          onClick={() => edit({ lines: on ? (draft.lines ?? []).filter((x) => x !== l.key) : l.key === LINE_GENERAL ? [LINE_GENERAL] : [...(draft.lines ?? []).filter((x) => x !== LINE_GENERAL), l.key] })}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+                {lines?.length === 0 ? <p className="text-base text-fg-muted">ما في خطوط لسا: ضيفها من الإعدادات ← متقدّم ← خطوط العمل، أو اختار «عام».</p> : <p className="text-base text-fg-muted">الخط عنوان وفلتر بس: ما بيغيّر شي بشغل المهمة.</p>}
+              </div>
+            )}
           </Question>
         </>
       )}

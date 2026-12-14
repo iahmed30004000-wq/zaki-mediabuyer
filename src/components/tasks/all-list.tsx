@@ -18,6 +18,7 @@ function Row({ r, canSwitch }: { r: AllRow; canSwitch: boolean }) {
         <b className="block text-base font-extrabold leading-6 text-fg">{r.name}</b>
         <span className="block text-base text-fg-muted">
           {r.when} · {r.who}
+          {r.line ? <> · <span>الخط: {r.line}</span></> : null}
         </span>
       </Link>
       <Pill>{r.kindLabel}</Pill>

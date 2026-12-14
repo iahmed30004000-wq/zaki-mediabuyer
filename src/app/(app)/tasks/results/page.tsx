@@ -35,7 +35,7 @@ const when = (iso: string) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZ
  * المهام ← النتائج: what every run said when it finished, and the periodic reports — newest first; filter by job, area and day. A report with nothing in it is not listed: one line at the end
  * counts them and says why. The same result twice in a row is one line with a count. Never a bracket of JSON: a report of the code is read as sentences on its own page.
  */
-export default async function TasksResultsPage({ searchParams: searchParamsP }: { searchParams: Promise<{ r?: string; v?: string; job?: string; domain?: string; day?: string; country?: string; market?: string; p?: string; from?: string; to?: string; type?: string; state?: string; source?: string; mine?: string; q?: string; cursor?: string }> }) {
+export default async function TasksResultsPage({ searchParams: searchParamsP }: { searchParams: Promise<{ r?: string; v?: string; job?: string; domain?: string; day?: string; country?: string; market?: string; p?: string; from?: string; to?: string; type?: string; state?: string; source?: string; line?: string; mine?: string; q?: string; cursor?: string }> }) {
   await requirePage("work.view");
   const sp = await searchParamsP;
   // an old address of a report (`/work/reports?r=<id>`) arrives here with its query: it opens that report
@@ -55,7 +55,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const filters = parseResultFilters(sp);
   const period = resultsPeriod({ p: sp.p, from: sp.from, to: sp.to, day: sp.day }, now);
   // the address of the cards view without its cursor: every filter and the period (a change of one keeps the rest)
-  const cardsBase: Record<string, string | undefined> = { q: filters.q ?? undefined, type: filters.type ?? undefined, state: filters.state ?? undefined, source: filters.source ?? undefined, mine: filters.mine ? "1" : undefined, ...Object.fromEntries(new URLSearchParams(resultsPeriodQuery(period)).entries()) };
+  const cardsBase: Record<string, string | undefined> = { q: filters.q ?? undefined, type: filters.type ?? undefined, state: filters.state ?? undefined, source: filters.source ?? undefined, line: filters.line ?? undefined, mine: filters.mine ? "1" : undefined, ...Object.fromEntries(new URLSearchParams(resultsPeriodQuery(period)).entries()) };
   // the list starts at once (it does not wait for the country and the count of tasks without one, which it does not use)
   const cardsRead = v === "cards" ? loadResultList(filters, period, me?.role ?? "VIEWER") : null;
   const [country, unplaced, cards] = await Promise.all([selectedCountry(sp), mayPlace ? countUnplaced() : Promise.resolve(0), cardsRead]);
@@ -96,6 +96,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
           all={cards.all}
           chips={cards.chips}
           sources={cards.sources}
+          lineFilter={cards.lineFilter}
           period={period}
           today={today}
           owner={me?.role === "OWNER"}

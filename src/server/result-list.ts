@@ -12,7 +12,9 @@ import { canReadRunResult, cardsFor } from "@/core/run-access";
 import { can, type RoleKey } from "@/core/roles";
 import { offerButtons, sourceLink, type OfferedButton, type SourceLink } from "@/core/result-actions";
 import { ownHosts } from "@/core/auth-guards";
+import { carriesLine, lineChoiceOf, needsLine, offeredLines, type LineChoice } from "@/core/business-lines";
 import { db } from "./db";
+import { loadLines } from "./business-lines";
 
 export interface SourceOption {
   key: string;
@@ -36,7 +38,16 @@ export interface ListedCard {
   link: SourceLink | null;
 }
 
+/** v7 · 9-C: the lines the filter offers — the owner's lines in his order (no count: «النتايج» carries none), and «بلا خط» when a task this reader may see has none */
+export interface ResultLineFilter {
+  options: { key: string; nameAr: string }[];
+  none: boolean;
+  chosen: LineChoice;
+}
+
 export interface ResultList {
+  /** v7 · 9-C: null when the lines could not be read */
+  lineFilter: ResultLineFilter | null;
   /** every card the role may read in the window (with the filters but the type) */
   all: number;
   chips: Chip[];
@@ -56,13 +67,15 @@ const SOURCE_GROUPS = 200;
 
 export async function loadResultList(f: ResultFilters, period: ResultPeriod, role: RoleKey | null): Promise<ResultList> {
   const { start, end } = windowOf(period);
-  const [types, sources, tasks, buttons] = await Promise.all([
+  const [types, sources, tasks, buttons, lineRows] = await Promise.all([
     db.resultType.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: TYPE_ROWS }),
     db.resultSource.findMany({ select: { key: true, nameAr: true, status: true, mergedInto: true, hidden: true }, take: SOURCE_ROWS }),
     // the tasks once: their names for the labels, the area each belongs to (a role reads only the results of the areas it may), and who asked for them («طلباتي»)
-    db.workflow.findMany({ select: { id: true, key: true, name: true, domain: true, requestedBy: true, assigneeKey: true }, take: TASK_ROWS }),
+    db.workflow.findMany({ select: { id: true, key: true, name: true, domain: true, requestedBy: true, assigneeKey: true, lines: true }, take: TASK_ROWS }),
     // the words and the effect of every button, once (a card only carries the keys it picked)
     db.resultButton.findMany({ select: { key: true, typeKey: true, words: true, effect: true, hidden: true, sortOrder: true }, where: { hidden: false }, orderBy: [{ typeKey: "asc" }, { sortOrder: "asc" }], take: BUTTON_ROWS }),
+    // v7 · 9-C: the owner's lines (small, steady, cached): the filter box, and the line chosen resolved in memory into the keys of the tasks that carry it
+    loadLines().catch(() => null),
   ]);
   // the types this role reads: the type itself AND the one it stands for after a merge (a type merged into one that needs a capability is read by those who hold it)
   const visible = types.filter((t) => typeVisibleTo(role, t) && (() => { const end = standingType(types, t.key); return !!end && typeVisibleTo(role, end); })());
@@ -71,6 +84,10 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const everyTask = readable.length === tasks.length;
   const mine = f.mine && (role === "OWNER" || role === null) ? readable.filter((w) => w.requestedBy === "owner") : null;
   const taskScope: Prisma.ResultCardWhereInput[] = everyTask ? [] : [{ workflowId: { in: readable.map((w) => w.id) } }];
+  // v7 · 9-C: a line chosen = the tasks (of those this role reads) that carry it, worked out here in memory, never a query per line; a result is under the line of its task («عام» serves them all)
+  const lineChoice: LineChoice = lineRows ? lineChoiceOf(f.line, lineRows) : { kind: "all" };
+  const lineTasks = lineRows && lineChoice.kind !== "all" ? readable.filter((w) => (lineChoice.kind === "none" ? needsLine(w.lines) : carriesLine(w.lines, lineRows, lineChoice.key))) : null;
+  const lineScope: Prisma.ResultCardWhereInput[] = lineTasks ? [{ workflowId: { in: lineTasks.map((w) => w.id) } }] : [];
   const visibleKeys = visible.map((t) => t.key);
   const typeScope: Prisma.ResultCardWhereInput = { OR: [{ typeKey: "" }, { typeKey: { in: visibleKeys } }] };
   // Prisma passes the search word to `ILIKE` as it is (it does not escape `%` and `_`), so the wildcards are escaped here with Postgres' own escape character
@@ -84,6 +101,7 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const base: Prisma.ResultCardWhereInput[] = [
     typeScope,
     ...taskScope,
+    ...lineScope,
     { cardDate: { gte: start, lt: end } },
     ...(f.state === "new" ? [{ state: { in: ["new", "changed"] } }] : f.state ? [{ filterState: f.state }] : []),
     ...(f.source ? [{ sources: { some: { sourceKey: { in: sourceOk ? sourceKeysOf(sources, f.source) : [] }, cardDate: { gte: start, lt: end } } } }] : []),
@@ -117,7 +135,18 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const sourcePicked = f.source && !sourceOptions0.some((o) => o.key === f.source) ? sources.find((x) => x.key === f.source && !x.mergedInto && seeSource(x)) : undefined;
   const sourceOptions = sourcePicked ? [...sourceOptions0, { key: sourcePicked.key, name: sourcePicked.nameAr, count: 0 }] : sourceOptions0;
   const last = page[page.length - 1];
+  const lineFilter: ResultLineFilter | null = lineRows
+    ? {
+        // the lines on offer; a role is offered only the lines of the tasks it reads (the owner: every line he has)
+        options: offeredLines(lineRows)
+          .filter((l) => role === "OWNER" || role === null || readable.some((w) => carriesLine(w.lines, lineRows, l.key)))
+          .map((l) => ({ key: l.key, nameAr: l.nameAr })),
+        none: readable.some((w) => needsLine(w.lines)),
+        chosen: lineChoice,
+      }
+    : null;
   return {
+    lineFilter,
     all,
     chips,
     sources: sourceOptions,

@@ -8,6 +8,8 @@ import { requirePage } from "@/server/auth";
 import { db } from "@/server/db";
 import { loadDirectory } from "@/server/directory";
 import { loadPieceCatalog } from "@/server/lego";
+import { offeredLines } from "@/core/business-lines";
+import { loadLines } from "@/server/business-lines";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "مهمة جديدة" };
@@ -27,7 +29,7 @@ export default async function NewTaskPage() {
   // the site itself is a doer only when the directory has its row (the migration puts it there) — its jobs are recipes
   if (directory.some((e) => e.key === SITE_KEY && e.active)) people.push({ key: SITE_KEY, name: "الموقع لحاله", kind: "agent", hint: "وصفات جاهزة" });
   const products = demo ? [] : (await db.productEconomics.findMany({ select: { productCode: true, name: true }, orderBy: { productCode: "asc" } })).map((p) => ({ code: p.productCode, name: p.name }));
-  const catalog = await loadPieceCatalog();
+  const [catalog, lineRows] = await Promise.all([loadPieceCatalog(), demo ? Promise.resolve([]) : loadLines().catch(() => null)]);
   const on = !demo && (await assistantConfigured()) && !externalModelsOff();
   return (
     <div className="space-y-4">
@@ -36,7 +38,7 @@ export default async function NewTaskPage() {
         <h2 className="font-display text-lg font-extrabold text-fg">مهمة جديدة</h2>
         <p className="text-base text-fg-muted">احكيها بكلامك، أو ابدأ من قالب، أو ابدأ فاضي وركّبها قطعة قطعة. ما بينحفظ شي قبل ما تضغط «اعتمد المهمة».</p>
       </header>
-      <NewJob people={people} products={products} assistant={{ on, message: DRAFT_NEEDS_KEY }} catalog={catalog} />
+      <NewJob people={people} products={products} assistant={{ on, message: DRAFT_NEEDS_KEY }} catalog={catalog} lines={lineRows ? offeredLines(lineRows).map((l) => ({ key: l.key, nameAr: l.nameAr })) : null} />
     </div>
   );
 }

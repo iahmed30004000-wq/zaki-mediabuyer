@@ -1224,6 +1224,16 @@
                     "maxItems": 12,
                     "description": "ملف ونتيجة الشيت (D222): وين المهمة بتكتب نتيجتها بالشيتات — لكل بلد من بلدان المهمة مدخل {country: SY|JO|all, file: SY|JO|general, tab: اسم التاب}؛ المهمة اللي خطوة منها نتيجتها «شيت» لازم تكمّله؛ [] بيشيله. الموقع ما بيكتب على الشيتات (ميوز بتكتب)"
                   },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "maxItems": 8,
+                    "description": "خط/خطوط العمل اللي المهمة بتشتغل إلها (D281): مفتاح خط أو اسمه من خطوط المالك (إعدادات ← متقدّم ← خطوط العمل)، أو [\"all\"] لـ«عام». بتنكتب لما الـpush بينشئ المهمة بس؛ على مهمة موجودة ما بتتغيّر أبداً (المالك بيحدّدها) والجواب بيقول kept_yours؛ خط مش موجود بينرفض هو بس"
+                  },
                   "result_topic": {
                     "type": "string",
                     "minLength": 1,
@@ -1897,7 +1907,7 @@
       {
         "name": "get_jobs",
         "title": "شو جدولتي؟",
-        "description": "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs. ورقة المهمة (T10): rules (قواعدها بنصها) · expected_min (دقايق) · result_topic · countries (رموز البلدان) · store · pages، ولكل خطوة started_by · handoff_to · result_to · expected_min · rules (null = ما انكتب). الملخصات المنشورة: لكل مهمة summary {name, source, flag, approved_source} (flag = conflict: نفس الملخص من مصدرين · not_approved: مصدرها مش المعتمد)، وبالجواب summary_conflicts وsummary_undeclared (مهام شغّالة بتنشر لنفس توبيك ملخص مكتوب وما حكت عن ملخصها)، ولو summary_unavailable=true ما انقرت الملخصات (مش معناها ما في تضارب): بلّغ المنسّق، وما بتغيّر شي منهم.",
+        "description": "اقرا مهامك من الموقع: الموقع هو الساعة والسجل، وجدولتك بتنقرا من هون مش بالعكس. لكل مهمة: المفتاح (نفس مفتاح log_run) · الرقم · الاسم · النوع · الموعد (cron أو كلام أو runs_at) · wake (self: بتصحى لحالك · site: الموقع بيطلبها منك بالطابور فاقرا get_handoffs) · الخطوات (id · title · enabled: اللي enabled=false تخطّاها) · الموعد الجاي · آخر تشغيل. الافتراضي: المهام المكلّف فيها وكيل توكنك؛ all=true بيجيبها كلها. اقراها بأول كل جولة، وبعد أي تغيير ابعث push_jobs. ورقة المهمة (T10): rules (قواعدها بنصها) · expected_min (دقايق) · result_topic · countries (رموز البلدان) · store · pages، ولكل خطوة started_by · handoff_to · result_to · expected_min · rules (null = ما انكتب). الملخصات المنشورة: لكل مهمة summary {name, source, flag, approved_source} (flag = conflict: نفس الملخص من مصدرين · not_approved: مصدرها مش المعتمد)، وبالجواب summary_conflicts وsummary_undeclared (مهام شغّالة بتنشر لنفس توبيك ملخص مكتوب وما حكت عن ملخصها)، ولو summary_unavailable=true ما انقرت الملخصات (مش معناها ما في تضارب): بلّغ المنسّق، وما بتغيّر شي منهم. كل مهمة فيها lines: أسماء خطوط عملها (عام = بتخدمهم كلهم، [] = بلا خط؛ null = ما انقرت) — اسم بس، والمالك هو اللي بيحدّدها.",
         "inputSchema": {
           "type": "object",
           "properties": {
