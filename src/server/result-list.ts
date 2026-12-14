@@ -10,6 +10,8 @@ import { standingType, typeVisibleTo } from "@/core/result-types";
 import { readCards, type ResultCard } from "@/core/result-cards";
 import { canReadRunResult, cardsFor } from "@/core/run-access";
 import { can, type RoleKey } from "@/core/roles";
+import { offerButtons, sourceLink, type OfferedButton, type SourceLink } from "@/core/result-actions";
+import { ownHosts } from "@/core/auth-guards";
 import { db } from "./db";
 
 export interface SourceOption {
@@ -28,8 +30,10 @@ export interface ListedCard {
   /** «اسم المهمة · اسم المصدر»: drawn by code from the keys */
   label: string;
   at: string;
-  /** the keys of the buttons it offers (the words and the effects come with the press) */
-  buttons: string[];
+  /** the buttons it offers this reader, with the words of the owner and the reason one is disabled */
+  buttons: OfferedButton[];
+  /** «اضغط هنا»: the page where the thing was found (https, never this site) */
+  link: SourceLink | null;
 }
 
 export interface ResultList {
@@ -44,17 +48,20 @@ export interface ResultList {
 const TYPE_ROWS = 200;
 const SOURCE_ROWS = 300;
 const TASK_ROWS = 2000;
+const BUTTON_ROWS = 400;
 /** what a card of the list reads: not its history, which only the card's own page needs */
 const CARD_COLUMNS = { id: true, workflowId: true, thingKey: true, typeKey: true, kind: true, title: true, state: true, filterState: true, facts: true, warn: true, changed: true, image: true, details: true, links: true, builtBy: true, buttons: true, cardDate: true, sources: { select: { sourceKey: true } } } as const;
 const SOURCE_GROUPS = 200;
 
 export async function loadResultList(f: ResultFilters, period: ResultPeriod, role: RoleKey | null): Promise<ResultList> {
   const { start, end } = windowOf(period);
-  const [types, sources, tasks] = await Promise.all([
+  const [types, sources, tasks, buttons] = await Promise.all([
     db.resultType.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: TYPE_ROWS }),
     db.resultSource.findMany({ select: { key: true, nameAr: true, status: true, mergedInto: true, hidden: true }, take: SOURCE_ROWS }),
     // the tasks once: their names for the labels, the area each belongs to (a role reads only the results of the areas it may), and who asked for them («طلباتي»)
-    db.workflow.findMany({ select: { id: true, key: true, name: true, domain: true, requestedBy: true }, take: TASK_ROWS }),
+    db.workflow.findMany({ select: { id: true, key: true, name: true, domain: true, requestedBy: true, assigneeKey: true }, take: TASK_ROWS }),
+    // the words and the effect of every button, once (a card only carries the keys it picked)
+    db.resultButton.findMany({ select: { key: true, typeKey: true, words: true, effect: true, hidden: true, sortOrder: true }, where: { hidden: false }, take: BUTTON_ROWS }),
   ]);
   // the types this role reads: the type itself AND the one it stands for after a merge (a type merged into one that needs a capability is read by those who hold it)
   const visible = types.filter((t) => typeVisibleTo(role, t) && (() => { const end = standingType(types, t.key); return !!end && typeVisibleTo(role, end); })());
@@ -94,6 +101,7 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   ]);
   const more = rows.length > PAGE_SIZE;
   const page = rows.slice(0, PAGE_SIZE);
+  const own = ownHosts({ host: null, forwardedHost: null, appUrl: process.env.APP_URL });
   const wf = new Map(tasks.map((w) => [w.id, w]));
   const names = new Map(types.map((t) => [t.key, t.nameAr]));
   const { all, chips } = chipsOf(types, new Map(byType.map((g) => [g.typeKey, g._count._all])), role);
@@ -115,7 +123,8 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
         taskKey: w?.key ?? "",
         label: sourceLabel(w?.name ?? "—", r.sources.map((s) => s.sourceKey), sources, role),
         at: r.cardDate.toISOString(),
-        buttons: asKeys(r.buttons),
+        buttons: offerButtons({ typeKey: r.typeKey, filterState: r.filterState, buttons: asKeys(r.buttons) }, buttons, role, w?.assigneeKey ?? null),
+        link: sourceLink(asStrings(r.links), own),
       };
     }),
     nextCursor: more && last ? encodeCursor(f, period, { at: last.cardDate, id: last.id }) : null,
@@ -161,6 +170,7 @@ function sourcesOffered<S extends { key: string; nameAr: string; status: string;
   return [...sum].map(([key, count]) => ({ key, name: by.get(key)!.nameAr, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
+const asStrings = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").slice(0, 3) : []);
 const asKeys = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").slice(0, 3) : []);
 
 /** the row as the shape `readCards` reads (it validates every part again: a row with a bad part is shown as its title alone) */

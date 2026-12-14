@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   groupType: [] as { typeKey: string; _count: { _all: number } }[],
   groupSource: [] as { sourceKey: string; _count: { _all: number } }[],
   tasks: [] as Record<string, unknown>[],
+  buttons: [] as Record<string, unknown>[],
 }));
 vi.mock("@/server/db", () => {
   const rec = (name: string, out: () => unknown) =>
@@ -26,6 +27,7 @@ vi.mock("@/server/db", () => {
       resultType: { findMany: rec("resultType.findMany", () => h.types) },
       resultSource: { findMany: rec("resultSource.findMany", () => h.sources) },
       workflow: { findMany: rec("workflow.findMany", () => h.tasks) },
+      resultButton: { findMany: rec("resultButton.findMany", () => h.buttons) },
       resultCard: { groupBy: rec("resultCard.groupBy", () => h.groupType), findMany: rec("resultCard.findMany", () => h.cards) },
       resultCardSource: { groupBy: rec("resultCardSource.groupBy", () => h.groupSource) },
     },
@@ -50,7 +52,7 @@ beforeEach(() => {
   h.cards = [];
   h.groupType = [];
   h.groupSource = [];
-  h.tasks = [{ id: "w1", key: "night", name: "جولة الليل", domain: "ads", requestedBy: "owner" }, { id: "w2", key: "ship", name: "متابعة الشحن", domain: "ops", requestedBy: "schedule" }];
+  h.tasks = [{ id: "w1", key: "night", name: "جولة الليل", domain: "ads", requestedBy: "owner", assigneeKey: "doer1" }, { id: "w2", key: "ship", name: "متابعة الشحن", domain: "ops", requestedBy: "schedule" }];
 });
 
 describe("the reads", () => {
@@ -62,7 +64,7 @@ describe("the reads", () => {
     h.cards = Array.from({ length: 31 }, (_, i) => row(i + 1));
     await loadResultList(none, period, "OWNER");
     expect([...h.calls].sort()).toEqual(one);
-    expect(h.calls.length).toBeLessThanOrEqual(6);
+    expect(h.calls.length).toBeLessThanOrEqual(7);
   });
   it("write nothing (the recorder has no write to call)", async () => {
     h.cards = [row(1)];
@@ -186,5 +188,19 @@ describe("area, money and sources a role may not read", () => {
     expect(JSON.stringify(h.where["resultCard.findMany"])).not.toContain('"title"');
     await loadResultList(parseResultFilters({ q: "7.5" }), period, "OWNER");
     expect(JSON.stringify(h.where["resultCard.findMany"])).toContain('"title"');
+  });
+  it("hands each card the link of where it was found and the buttons of its type, from the same reads (no read per card)", async () => {
+    h.buttons = [{ key: "ans", typeKey: "supplier", words: "اسألو", effect: "answer_task", hidden: false, sortOrder: 0 }, { key: "job", typeKey: "supplier", words: "افتح شغلة", effect: "open_job", hidden: false, sortOrder: 1 }];
+    h.cards = [row(1, { links: ["http://plain.example.org/", "https://shop.example.org/p/1"], buttons: ["ans", "job"] }), row(2, { filterState: "decided", buttons: ["ans"] }), row(3, { links: [], buttons: ["ans", "ghost"] })];
+    const before = h.calls.length;
+    const r = await loadResultList(none, period, "OWNER");
+    expect(h.calls.length - before).toBeLessThanOrEqual(7);
+    expect(r.cards[0]!.link).toEqual({ href: "https://shop.example.org/p/1", host: "shop.example.org" });
+    expect(r.cards[0]!.buttons.map((b) => [b.key, b.words, b.why])).toEqual([["ans", "اسألو", null], ["job", "افتح شغلة", null]]);
+    expect(r.cards[1]!.buttons).toEqual([]);
+    expect(r.cards[2]!.link).toBeNull();
+    expect(r.cards[2]!.buttons.map((b) => b.key)).toEqual(["ans"]);
+    const viewer = await loadResultList(none, period, "VIEWER");
+    expect(viewer.cards[0]!.buttons.every((b) => !!b.why)).toBe(true);
   });
 });

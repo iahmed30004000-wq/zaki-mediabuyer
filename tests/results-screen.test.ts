@@ -62,7 +62,7 @@ describe("the chips and the filter box", () => {
   });
 });
 
-const listed = (over: Partial<ListedCard> = {}): ListedCard => ({ id: "c1", card: { kind: "supplier", key: "k", title: "مورد بسعر مناسب", state: "needs_decision", facts: [], warn: null, changed: null, image: null, details: null, links: [], built_by: null } as never, filterState: "waiting", typeName: "مورد", taskKey: "night", label: "جولة الليل · بحث الموردين", at: "2026-12-14T06:00:00.000Z", buttons: [], ...over });
+const listed = (over: Partial<ListedCard> = {}): ListedCard => ({ id: "c1", card: { kind: "supplier", key: "k", title: "مورد بسعر مناسب", state: "needs_decision", facts: [], warn: null, changed: null, image: null, details: null, links: [], built_by: null } as never, filterState: "waiting", typeName: "مورد", taskKey: "night", label: "جولة الليل · بحث الموردين", at: "2026-12-14T06:00:00.000Z", buttons: [], link: null, ...over });
 
 describe("the cards", () => {
   it("each carries the label of where it came from (task · source), its type and when, linked to its task", () => {
@@ -89,5 +89,18 @@ describe("the one date control", () => {
     const html = view();
     for (const w of ["اليوم", "أمس", "آخر 7 أيام", "مخصص"]) expect(html).toContain(w);
     expect(html).not.toContain("آخر 30 يوم");
+  });
+  it("«اضغط هنا» opens in a new tab with the host beside it, and a card without a link has none", () => {
+    const html = render(h(ResultCardList, { cards: [listed({ link: { href: "https://shop.example.org/p/1", host: "shop.example.org" } }), listed({ id: "c2" })] }));
+    expect(html).toMatch(/<a [^>]*href="https:\/\/shop\.example\.org\/p\/1"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>/);
+    expect(html).toContain("اضغط هنا · shop.example.org");
+    expect(html.match(/اضغط هنا/g)).toHaveLength(1);
+  });
+  it("shows the owner's words on the buttons, and a disabled one says why in words", () => {
+    const html = render(h(ResultCardList, { cards: [listed({ buttons: [{ key: "ans", words: "اسألو", effect: "answer_task", why: null }, { key: "job", words: "افتح شغلة", effect: "open_job", why: "المهمة بلا منفّذ معروف" }] })] }));
+    expect(html).toContain("اسألو");
+    expect(html).toContain("«افتح شغلة»: المهمة بلا منفّذ معروف");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*(<[^>]*>)*افتح شغلة/);
+    expect(render(h(ResultCardList, { cards: [listed()] }))).not.toContain("card-buttons");
   });
 });
