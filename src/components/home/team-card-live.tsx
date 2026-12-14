@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TeamFresh, TeamTable } from "@/components/ops/team-view";
 import { Segmented } from "@/components/ui/segmented";
 import { callJson } from "@/lib/call";
@@ -16,22 +16,43 @@ export function TeamCardLive({ initial, options, owner, canOpen }: { initial: Te
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function choose(p: string) {
-    setPeriod(p);
-    setBusy(true);
-    setError(null);
+  // the newest ask wins: an answer that comes back after a later tap is dropped (the card never shows the days of one button under another)
+  const ask = useRef(0);
+
+  async function load(p: string, quiet: boolean) {
+    const mine = ++ask.current;
+    if (!quiet) {
+      setPeriod(p);
+      setBusy(true);
+      setError(null);
+    }
     const r = await callJson<TeamCardData>(`/api/team-numbers?p=${encodeURIComponent(p)}`);
+    if (mine !== ask.current) return;
     setBusy(false);
-    if (r.ok && r.data) setData(r.data);
-    else {
+    if (r.ok && r.data) {
+      setData(r.data);
+      setPeriod(r.data.period);
+    } else if (!quiet) {
       setError(r.error ?? "ما قدرت أجيب أرقام الفريق");
       setPeriod(data.period);
     }
   }
 
+  // the page was refreshed by the office's own heartbeat: the card takes the new numbers (for the days it shows) without a tap
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (period === initial.period) setData(initial);
+    else void load(period, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
+
   return (
     <div className="space-y-3" aria-busy={busy}>
-      <Segmented<string> label="الفترة" value={period} onChange={(p) => void choose(p)} options={options} className="max-w-full flex-wrap" />
+      <Segmented<string> label="الفترة" value={period} onChange={(p) => void load(p, false)} options={options} className="max-w-full flex-wrap" />
       <p className="m-0 text-base text-fg-muted">{data.covers}</p>
       {error ? <p role="alert" className="text-base text-danger">{error}</p> : null}
       <TeamFresh filledAt={data.filledAt} rules={data.rules} reachesToday={data.reachesToday} owner={owner} canOpen={canOpen} />

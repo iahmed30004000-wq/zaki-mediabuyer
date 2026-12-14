@@ -1,7 +1,7 @@
 /** Step 10-C: the owner's limits beside the team are an editable setting (they were missing from the list, so the form answered «not found»): owner only, checked, and a save drops the kept team. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ saved: [] as unknown[], caps: [] as string[], role: "OWNER" as string, forgot: [] as string[] }));
+const h = vi.hoisted(() => ({ saved: [] as unknown[], caps: [] as string[], role: "OWNER" as string }));
 vi.mock("@/server/auth", async () => {
   const actual = await vi.importActual<typeof import("@/server/auth")>("@/server/auth");
   return {
@@ -14,7 +14,6 @@ vi.mock("@/server/auth", async () => {
   };
 });
 vi.mock("@/server/settings", () => ({ getSetting: async () => null, setSetting: async (_k: string, v: unknown) => { h.saved.push(v); return 3; } }));
-vi.mock("@/server/memo", () => ({ forget: (p: string) => h.forgot.push(p) }));
 vi.mock("@/server/topics", () => ({ loadBook: async () => ({}) }));
 vi.mock("@/server/market-links", () => ({ relinkCampaigns: async () => undefined }));
 vi.mock("@/server/demo", () => ({ rememberDemoSwitch: () => undefined }));
@@ -28,20 +27,19 @@ beforeEach(() => {
   h.saved = [];
   h.caps = [];
   h.role = "OWNER";
-  h.forgot = [];
 });
 
 describe("the ops.rules setting", () => {
-  it("saves the five fields, keeps a cleared limit as null, and drops the kept team", async () => {
+  it("saves the five fields and keeps a cleared limit as null", async () => {
     expect((await put(ok)).status).toBe(200);
     expect((await put({ ...ok, teamStaleMin: null, teamFillTask: "" })).status).toBe(200);
     expect(h.saved[1]).toMatchObject({ teamStaleMin: null, teamFillTask: "" });
-    expect(h.forgot).toEqual(["team:", "team:"]);
   });
   it("refuses minutes that are not a whole number of at least one, and a task key that is not a key", async () => {
     expect((await put({ ...ok, teamStaleMin: 0 })).status).toBe(400);
     expect((await put({ ...ok, teamStaleMin: 1.5 })).status).toBe(400);
     expect((await put({ ...ok, teamFillTask: "a/b" })).status).toBe(400);
+    expect((await put({ ...ok, teamFillTask: ".." })).status).toBe(400);
     expect((await put({ ...ok, teamFillTask: "x".repeat(61) })).status).toBe(400);
     expect(h.saved).toEqual([]);
   });

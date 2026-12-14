@@ -147,7 +147,7 @@ export async function loadTeam(range: { from: string; to: string }, opts: { peop
  */
 async function lastFilledBefore(to: string): Promise<string | null> {
   if (to < ammanKey(new Date())) return null;
-  const last = await db.personDay.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } });
+  const last = await db.personDay.findFirst({ orderBy: [{ date: "desc" }, { updatedAt: "desc" }], select: { updatedAt: true } }); // by the indexed date first: the last day that was filled
   return last ? last.updatedAt.toISOString() : null;
 }
 

@@ -192,6 +192,7 @@ export async function setSetting(key: SettingKey, value: unknown, by: string | n
   });
   epoch++;
   forget("numbers:");
+  if (key === "ops.rules") forget("team:"); // the kept team's flags stand on these limits (a save, a restore, any way in)
   await audit(by ? { type: "user", id: by } : { type: "system" }, "setting.set", { type: "setting", id: key }, { after: value });
   return version;
 }
@@ -222,6 +223,7 @@ export async function mutateSetting<K extends SettingKey, R>(
   );
   epoch++;
   forget("numbers:");
+  if (key === "ops.rules") forget("team:");
   if (out) await audit(by ? { type: "user", id: by } : { type: "system" }, "setting.set", { type: "setting", id: key }, { after: out.value });
   return out;
 }
