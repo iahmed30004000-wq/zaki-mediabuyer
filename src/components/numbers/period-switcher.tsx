@@ -5,9 +5,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { PERIODS, PERIOD_AR } from "@/core/compare";
+import { DAY_PERIODS, DAY_PERIOD_AR } from "@/core/compare";
 
-const OPTIONS: readonly { value: string; label: string }[] = PERIODS.map((p) => ({ value: p, label: PERIOD_AR[p] }));
+const OPTIONS: readonly { value: string; label: string }[] = DAY_PERIODS.map((p) => ({ value: p, label: DAY_PERIOD_AR[p] }));
 // the words of the address that belong to the period (the rest of the address is kept when the screen asks for it)
 const PERIOD_PARAMS = ["p", "from", "to", "day", "cursor"];
 
@@ -39,8 +39,9 @@ export function PeriodSwitcher({
   const router = useRouter();
   const path = usePathname() ?? "/numbers";
   const [custom, setCustom] = useState(period === "custom");
-  const [a, setA] = useState(from);
-  const [b, setB] = useState(to);
+  // «اليوم لهلق» is not a range the picker may hold (its end is yesterday at the latest): the picked days start from yesterday
+  const [a, setA] = useState(period === "0" ? yesterday : from);
+  const [b, setB] = useState(period === "0" ? yesterday : to);
 
   const params = useSearchParams();
   // the market chosen stays while the period changes

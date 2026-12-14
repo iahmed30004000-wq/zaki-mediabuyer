@@ -187,7 +187,7 @@ export function ReadinessBlock({ c, canOpen }: { c: CompareData; canOpen: (href:
  * The lines under the switcher: when the numbers last moved and where each side comes from; the window and the one before it (the dates are written left to right, whatever the page's direction, so
  * «2026-11-15» is never read backwards). The window always ends yesterday: the day that is not finished takes no part in a comparison.
  */
-export function RangeLine({ line, range, prev }: { line: string; range: { from: string; to: string }; prev: { from: string; to: string } }) {
+export function RangeLine({ line, range, prev }: { line: string; range: { from: string; to: string }; prev: { from: string; to: string } | null }) {
   const day = (d: string) => (
     <bdi dir="ltr" className="font-display tabular-nums">
       {d}
@@ -196,9 +196,13 @@ export function RangeLine({ line, range, prev }: { line: string; range: { from: 
   return (
     <div className="space-y-0.5 text-sm text-fg-muted">
       <p>{line}</p>
-      <p>
-        الفترة من {day(range.from)} لـ {day(range.to)}، ومقابلها من {day(prev.from)} لـ {day(prev.to)} · بتخلص عند أمس
-      </p>
+      {prev ? (
+        <p>
+          الفترة من {day(range.from)} لـ {day(range.to)}، ومقابلها من {day(prev.from)} لـ {day(prev.to)} · بتخلص عند أمس
+        </p>
+      ) : (
+        <p>اليوم لهلق: {day(range.from)}، بلا مقارنة لأنو اليوم ما خلص.</p>
+      )}
     </div>
   );
 }

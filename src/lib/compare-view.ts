@@ -7,19 +7,20 @@
  * (`loadSeriesMany`, one read for all four): if it cannot be read the tiles are drawn without it — a line is a picture, never the reason a number is missing.
  */
 import { addDays, ammanKey, parseRange, previousRange, type Range } from "@/core/dates";
-import { comparePeriod, funnelCompare, HOME_METRICS, homeTiles, productCompares, type FunnelStepCompare, type MetricKey, type PeriodKey, type ProductCompare, type WasNow } from "@/core/compare";
+import { dayWindow, funnelCompare, nullSet, HOME_METRICS, homeTiles, productCompares, type FunnelStepCompare, type MetricKey, type TeamPeriodKey, type ProductCompare, type WasNow } from "@/core/compare";
 import { freshness, type Freshness } from "@/core/freshness";
 import { numbersReadiness, type ReadinessItem, type SourceFacts } from "@/core/numbers-readiness";
-import { loadNumbers, loadSeriesMany } from "./numbers-view";
+import { loadNumbers, loadSeriesMany, type NumbersData } from "./numbers-view";
 import { loadSourceFacts } from "./source-facts";
 
 export interface CompareData {
   demo: boolean;
   /** the window and the one before it */
   range: Range;
-  prev: { from: string; to: string };
+  /** the window before it; null for «اليوم لهلق», which is compared with nothing */
+  prev: { from: string; to: string } | null;
   /** which of the choices of the switcher this window is */
-  period: PeriodKey;
+  period: TeamPeriodKey;
   tiles: WasNow[];
   facts: SourceFacts;
   /** where each side comes from and how old it is: the mark of the tiles, the reports and the exports */
@@ -50,6 +51,20 @@ export interface CompareData {
   unlinked?: { spend: number; orders: number };
 }
 
+/**
+ * «اليوم لهلق» has no window before it to be compared with (it is unfinished): the same numbers with the earlier side emptied, so every «كنا» reads «—» and no difference is drawn. The spend gaps of the earlier days go with it.
+ * Only the earlier side is touched; today's own numbers are what the loader read.
+ */
+export function withoutPrev<T extends Pick<NumbersData, "totals" | "products"> & { prevSpendGapDays?: string[] }>(d: T): T {
+  return { ...d, totals: { ...d.totals, prev: nullSet() }, products: d.products.map((p) => ({ ...p, prev: nullSet() })), prevSpendGapDays: [] };
+}
+
+/** The numbers of a day window as the screens read them: «اليوم لهلق» comes without an earlier side. */
+export async function loadWindowNumbers(w: { period: string; from: string; to: string }, market: string | null | undefined, now: Date): Promise<NumbersData> {
+  const data = await loadNumbers({ d: "custom", from: w.from, to: w.to, ...(market ? { market } : {}) }, now);
+  return w.period === "0" ? withoutPrev(data) : data;
+}
+
 /** The window of the home: seven days ending yesterday. */
 export function homeRange(now: Date): Range {
   const today = ammanKey(now);
@@ -66,9 +81,9 @@ export function commonBreakeven(products: readonly { hasData: boolean; breakeven
 
 export async function loadCompare(opts: { now?: Date; period?: { p?: string | null; from?: string | null; to?: string | null }; series?: boolean; market?: string | null } = {}): Promise<CompareData> {
   const now = opts.now ?? new Date();
-  const { period, ...range } = comparePeriod(opts.period ?? {}, now);
+  const { period, ...range } = dayWindow(opts.period ?? {}, now);
   const [numbers, series] = await Promise.all([
-    loadNumbers({ d: "custom", from: range.from, to: range.to, ...(opts.market ? { market: opts.market } : {}) }, now),
+    loadWindowNumbers({ period, from: range.from, to: range.to }, opts.market, now),
     opts.series === false ? Promise.resolve({}) : loadSeriesMany(HOME_METRICS, { now, ...(opts.market ? { market: opts.market } : {}) }).catch(() => ({})),
   ]);
   const read = await loadSourceFacts({ now, products: numbers.products });
@@ -79,7 +94,7 @@ export async function loadCompare(opts: { now?: Date; period?: { p?: string | nu
   return {
     demo: numbers.demo,
     range,
-    prev: previousRange(range),
+    prev: period === "0" ? null : previousRange(range),
     period,
     tiles,
     facts,

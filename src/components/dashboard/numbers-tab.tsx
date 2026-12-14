@@ -35,7 +35,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
   const [loaded, events, today] = await Promise.all([
     loadCompare({ now, period: search, market }),
     ads ? loadEvents(chartRange(now)).catch(() => []) : Promise.resolve([]),
-    ads ? loadNumbers({ d: "today", market }, now).catch(() => null) : Promise.resolve(null),
+    ads && search.p !== "0" ? loadNumbers({ d: "today", market }, now).catch(() => null) : Promise.resolve(null),
   ]);
   const c = me ? compareForRole(loaded, me.role) : compareForRole(loaded, "MEMBER");
   const canOpen = (href: string) => !!me && canOpenPath(me.role, href);
