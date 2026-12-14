@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { SectionSkeleton } from "@/components/home/home-sections";
-import { FunnelSection, LeakSection, OpsJobs, OpsOrders, ShippingPage } from "@/components/ops/ops-sections";
+import { OpsJobs, OpsOrders, ShippingPage } from "@/components/ops/ops-sections";
 import { selectedMarket } from "@/server/country";
 import { CouriersSection } from "@/components/ops/couriers-section";
 import { isMarket } from "@/core/markets";
@@ -25,14 +25,12 @@ export default async function NumbersOpsPage({ searchParams: searchParamsP }: { 
         <Link href="/numbers/team" className="inline-flex min-h-11 items-center px-1 font-semibold text-fg hover:underline">
           الفريق
         </Link>
-        .
+        ، ورحلة الطلب والتسريب صارت بـ
+        <Link href="/numbers" className="inline-flex min-h-11 items-center px-1 font-semibold text-fg hover:underline">
+          الخلاصة
+        </Link>
+        (بتتبع الأيام اللي بتختارها).
       </p>
-      <Suspense fallback={<SectionSkeleton rows={1} />}>
-        <FunnelSection market={market} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <LeakSection />
-      </Suspense>
       <Suspense fallback={<SectionSkeleton rows={2} />}>
         <ShippingPage market={market} />
       </Suspense>

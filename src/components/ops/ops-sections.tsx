@@ -14,6 +14,7 @@ import { can, type RoleKey } from "@/core/roles";
 import { runTextFor } from "@/core/run-access";
 import { fmt } from "@/lib/format";
 import { loadJobs } from "@/lib/jobs-view";
+import { loadWindowNumbers } from "@/lib/compare-view";
 import { loadNumbers } from "@/lib/numbers-view";
 import { loadSourceFacts } from "@/lib/source-facts";
 import { currentCaller } from "@/server/auth";
@@ -35,15 +36,31 @@ function ShipGaps({ data }: { data: { demo: boolean; deliveredNoShipDate: number
   );
 }
 
-/** The funnel: دخل ← مؤكد ← نزل على الشحن ← انشحن ← تسلّم, each with its share of the step before. The «landed» step shows only when the shipments check said it. */
-export async function FunnelSection({ market = null }: { market?: string | null } = {}) {
+/** The days a section of «الخلاصة» takes: the control's choice (`dayWindow`), the same window the tiles read. */
+export interface SummaryWindow {
+  period: string;
+  from: string;
+  to: string;
+  days: number;
+}
+
+const dm = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}`;
+/** The days a section covers, in words: the presets by name («آخر 7 أيام»), a typed range by its dates (it is not «the last N days»). */
+const daysWords = (w: SummaryWindow | null) =>
+  !w ? "آخر 7 أيام" : w.period === "0" ? "اليوم لهلق" : w.period === "1" ? "أمس" : w.period === "7" || w.period === "30" ? `آخر ${w.days} ${w.days <= 10 ? "أيام" : "يوم"}` : `من ${dm(w.from)} إلى ${dm(w.to)}`;
+
+/**
+ * The orders by number (step 10-D, moved from the old «التأكيد والشحن» page to «الخلاصة»): دخل ← مؤكد ← نزل على الشحن ← انشحن ← تسلّم, each with its share of the step before, for the days the control chose (seven when none is passed). The «landed» step shows only when the shipments
+ * check said it (its number has no day: it is the last check's, shown only for the whole country and said so). Nothing is read twice: the window's numbers come through the same loader the summary uses.
+ */
+export async function FunnelSection({ market = null, window = null, now = new Date() }: { market?: string | null; window?: SummaryWindow | null; now?: Date } = {}) {
   // the shipments check's «landed» carries no market: it is not shown beside one market's numbers
-  const [data, landed] = await Promise.all([loadNumbers({ d: "7d", market }), market ? Promise.resolve(null) : latestMetric("shipments-check", "landed")]);
+  const [data, landed] = await Promise.all([window ? loadWindowNumbers(window, market, now) : loadNumbers({ d: "7d", market }), market ? Promise.resolve(null) : latestMetric("shipments-check", "landed")]);
   const c = data.totals.current;
   const steps = funnel({ ordersIn: c.ordersIn, confirmed: c.confirmed, landed: landed?.value ?? null, shippedOrders: c.shippedOrders, delivered: c.delivered });
   return (
-    <section className="space-y-3" data-tour="funnel">
-      <SectionTitle hint="آخر 7 أيام — كل مرحلة وتحتها نسبتها من اللي قبلها">رحلة الطلب</SectionTitle>
+    <section className="space-y-3" data-tour="order-count" aria-label="الطلبات بالعدد">
+      <SectionTitle hint={`${daysWords(window)} — كل مرحلة وتحتها نسبتها من اللي قبلها`}>الطلبات بالعدد</SectionTitle>
       <div className={`grid grid-cols-2 gap-3 ${steps.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         {steps.map((s) => (
           <Stat key={s.key} label={s.label} value={s.value} note={s.pctOfPrev === null ? undefined : `${s.pctOfPrev}% من اللي قبله`} />
@@ -54,17 +71,20 @@ export async function FunnelSection({ market = null }: { market?: string | null 
   );
 }
 
-/** The leak: orders open over 24 hours, the last 7 days. Hidden when the plan never said it (no tile, no guess). */
-export async function LeakSection() {
-  const series = await metricSeries("leak-plan", "open_over_24h", 7);
+/**
+ * The leak: orders open over 24 hours, one bar a day, for the days the control chose (seven when none is passed; at most 30 bars). Hidden when the plan never said it (no tile, no guess). The series ends on the window's last day.
+ */
+export async function LeakSection({ window = null }: { window?: SummaryWindow | null } = {}) {
+  const days = window ? Math.min(Math.max(window.days, 1), 30) : 7;
+  const series = await metricSeries("leak-plan", "open_over_24h", days, window ? new Date(`${window.to}T09:00:00Z`) : new Date());
   if (series.every((p) => p.value === null)) return null;
   const max = Math.max(1, ...series.map((p) => p.value ?? 0));
   return (
     <section className="space-y-3">
-      <SectionTitle hint="طلبات مفتوحة أكتر من 24 ساعة، كل يوم">التسريب</SectionTitle>
+      <SectionTitle hint={`طلبات مفتوحة أكتر من 24 ساعة، كل يوم — ${daysWords(window)}${window && window.days > 30 ? " (آخر 30 يوم منها)" : ""}`}>التسريب</SectionTitle>
       <Card>
         <CardBody>
-          <ul className="flex items-end gap-2" aria-label="التسريب آخر 7 أيام">
+          <ul className="flex items-end gap-2" aria-label={`التسريب ${daysWords(window)}`}>
             {series.map((p) => (
               <li key={p.day} className="flex flex-1 flex-col items-center gap-1">
                 <span dir="ltr" className="text-sm font-bold tabular-nums text-fg">{p.value === null ? "—" : p.value}</span>
