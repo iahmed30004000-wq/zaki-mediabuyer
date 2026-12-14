@@ -18,6 +18,8 @@ export const SOURCE_NAMES_PER_CALL = 10;
 
 /** where a decision stands: waiting (asked, not made) · decided (a button was pressed) · problem (a danger, or the run failed) · other. Decided wins: a pressed card is done. */
 export type FilterState = "waiting" | "decided" | "problem" | "other";
+/** what a stored row may hold: the four above, and «deciding» while a press is on its way (9-A3b) */
+export type StoredFilterState = FilterState | "deciding";
 export function filterStateOf(state: CardState, o: { pressed?: boolean; runFailed?: boolean } = {}): FilterState {
   if (o.pressed) return "decided";
   if (state === "needs_decision") return "waiting";
@@ -44,7 +46,7 @@ export interface CardRowData {
   kind: string;
   title: string;
   state: CardState;
-  filterState: FilterState;
+  filterState: StoredFilterState;
   facts: ResultCard["facts"];
   warn: string | null;
   changed: string | null;
@@ -94,7 +96,8 @@ export function cardRow(c: ResultCard & { links?: readonly string[] }, ctx: { wo
     kind: (CARD_KINDS as readonly string[]).includes(ctx.kind) ? ctx.kind : "",
     title: c.title,
     state: c.state,
-    filterState: filterStateOf(c.state, { pressed: ctx.existing?.filterState === "decided" || ctx.existing?.filterState === "deciding", runFailed: ctx.runFailed }),
+    // a card whose press is on its way stays «deciding» when an agent logs it again (the press finishes or gives it back); a decided one stays decided
+    filterState: ctx.existing?.filterState === "deciding" ? "deciding" : filterStateOf(c.state, { pressed: ctx.existing?.filterState === "decided", runFailed: ctx.runFailed }),
     facts: c.facts,
     warn: c.warn,
     changed: c.changed,

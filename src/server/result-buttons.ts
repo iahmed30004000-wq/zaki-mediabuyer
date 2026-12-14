@@ -16,9 +16,9 @@ import { emptyDraft } from "@/core/job-draft";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
 import { requestApproval } from "./approvals";
-import { createJobFromDraft } from "./jobs-create";
+import { DraftRefused, createJobFromDraft } from "./jobs-create";
 import { recordCardPress } from "./result-cards";
-import { createTask } from "./tasks";
+import { TaskRefused, createTask } from "./tasks";
 
 export type ButtonResult = { ok: true; changed: boolean; key?: string } | { ok: false; sentence: string };
 const refuse = (sentence: string): ButtonResult => ({ ok: false, sentence });
@@ -147,14 +147,14 @@ export async function pressCardButton(cardId: string, buttonKey: string, actor: 
   } catch (e) {
     if (effectDone) {
       // the thing was opened: the card is decided (best effort), the person is told it was done
-      await db.resultCard.updateMany({ where: { id: card.id, filterState: "deciding" }, data: { filterState: "decided" } }).catch(() => undefined);
+      await db.resultCard.updateMany({ where: { id: card.id, filterState: "deciding" }, data: { filterState: "decided" } }).catch(() => console.warn("result.button_press: the card could not be marked decided after its effect ran"));
       return { ok: true, did: pressLine(effect), href: null };
     }
     // the claim goes back: the press did nothing
     await db.resultCard.updateMany({ where: { id: card.id, filterState: "deciding" }, data: { filterState: card.filterState } });
     if (e instanceof PressRefused) return pressRefuse(e.message);
-    // the doors of a task and of a job refuse with a sentence of their own (matched by name: they are the other modules' classes)
-    if (e instanceof Error && (e.constructor.name === "TaskRefused" || e.constructor.name === "DraftRefused")) return pressRefuse(e.message);
+    // the doors of a task and of a job refuse with a sentence of their own
+    if (e instanceof TaskRefused || e instanceof DraftRefused) return pressRefuse(e.message);
     if (e instanceof PrivacyRefusal) return pressRefuse("في نص بالبطاقة شكلو معلومات خاصة: ما انفتح شي");
     throw e;
   }

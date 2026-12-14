@@ -25,12 +25,13 @@ vi.mock("@/server/audit", () => ({
     hh.audits.push(a);
   },
 }));
-vi.mock("@/server/tasks", () => ({ createTask: async (...a: unknown[]) => void hh.tasks.push(a) }));
+vi.mock("@/server/tasks", () => ({ TaskRefused: class TaskRefused extends Error {}, createTask: async (...a: unknown[]) => void hh.tasks.push(a) }));
 vi.mock("@/server/approvals", () => ({ requestApproval: async (...a: unknown[]) => void hh.approvals.push(a) }));
 vi.mock("@/server/jobs-create", () => ({
+  DraftRefused: class DraftRefused extends Error {},
   createJobFromDraft: async (...a: unknown[]) => {
     if (hh.refuseJob) {
-      class DraftRefused extends Error {}
+      const { DraftRefused } = await import("@/server/jobs-create");
       throw new DraftRefused("موعد بالماضي");
     }
     if (hh.failJob) throw new Error("boom");
@@ -267,11 +268,11 @@ describe("the cases the reviews found", () => {
     expect(fenceButtonWords("انشُر", []).ok).toBe(false);
     expect(fenceButtonWords("اطلِق", []).ok).toBe(false);
   });
-  it("a card that is being pressed stays so when an agent logs it again; a card whose type changed does not keep the old type's buttons", () => {
+  it("a card whose press is on its way stays «deciding» when an agent logs it again; a card whose type changed does not keep the old type's buttons", () => {
     const base = { title: "x", key: null, state: "needs_decision" as const, facts: [], warn: null, changed: null, image: null, details: null, kind: "supplier" as const, built_by: null };
     const ctx = { workflowId: "w", runId: "r2", index: 0, kind: "", runFailed: false, at: new Date() };
     const same = cardRow(base, { ...ctx, typeKey: "a", existing: { id: "c", typeKey: "a", filterState: "deciding", history: [], sourceKeys: [], buttons: ["b-1"] } });
-    expect(same.filterState).toBe("decided");
+    expect(same.filterState).toBe("deciding");
     expect(same.buttons).toEqual(["b-1"]);
     const moved = cardRow(base, { ...ctx, typeKey: "b", existing: { id: "c", typeKey: "a", filterState: "other", history: [], sourceKeys: [], buttons: ["b-1"] } });
     expect(moved.buttons).toEqual([]);
