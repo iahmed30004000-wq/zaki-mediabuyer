@@ -73,6 +73,7 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const taskScope: Prisma.ResultCardWhereInput[] = everyTask ? [] : [{ workflowId: { in: readable.map((w) => w.id) } }];
   const visibleKeys = visible.map((t) => t.key);
   const typeScope: Prisma.ResultCardWhereInput = { OR: [{ typeKey: "" }, { typeKey: { in: visibleKeys } }] };
+  // Prisma passes the search word to `ILIKE` as it is (it does not escape `%` and `_`), so the wildcards are escaped here with Postgres' own escape character
   const words = f.q?.toLowerCase() ?? null;
   // a role without `money.view` reads the card with its figures blanked, so the search does not look in the title (a figure typed would tell it that a card holding it exists): the type's name only
   const searchTitle = !role || can(role, "money.view");
@@ -108,8 +109,13 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const buttonByKey = new Map(buttons.map((b) => [b.key, b]));
   const wf = new Map(tasks.map((w) => [w.id, w]));
   const names = new Map(types.map((t) => [t.key, t.nameAr]));
-  const { all, chips } = chipsOf(types, new Map(byType.map((g) => [g.typeKey, g._count._all])), role);
-  const sourceOptions = sourcesOffered(sources, seeSource, bySource.map((g) => ({ key: g.sourceKey, count: g._count._all })));
+  const { all, chips: counted } = chipsOf(types, new Map(byType.map((g) => [g.typeKey, g._count._all])), role);
+  // the type or the source chosen stays in its row with a zero when the window leaves it without a card: the screen keeps saying what is on
+  const chipPicked = f.type && !counted.some((c) => c.key === f.type) ? visible.find((t) => t.key === f.type && !t.mergedInto) : undefined;
+  const chips = chipPicked ? [...counted, { key: chipPicked.key, name: chipPicked.nameAr, count: 0 }] : counted;
+  const sourceOptions0 = sourcesOffered(sources, seeSource, bySource.map((g) => ({ key: g.sourceKey, count: g._count._all })));
+  const sourcePicked = f.source && !sourceOptions0.some((o) => o.key === f.source) ? sources.find((x) => x.key === f.source && !x.mergedInto && seeSource(x)) : undefined;
+  const sourceOptions = sourcePicked ? [...sourceOptions0, { key: sourcePicked.key, name: sourcePicked.nameAr, count: 0 }] : sourceOptions0;
   const last = page[page.length - 1];
   return {
     all,

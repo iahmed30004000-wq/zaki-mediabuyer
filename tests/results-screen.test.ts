@@ -101,6 +101,6 @@ describe("the one date control", () => {
     expect(html).toContain("اسألو");
     expect(html).toContain("«افتح شغلة»: المهمة بلا منفّذ معروف");
     expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*(<[^>]*>)*افتح شغلة/);
-    expect(render(h(ResultCardList, { cards: [listed()] }))).not.toContain("card-buttons");
+    expect(render(h(ResultCardList, { cards: [listed()] }))).not.toContain("<button");
   });
 });

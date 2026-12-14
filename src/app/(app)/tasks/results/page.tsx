@@ -49,7 +49,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const mayPlace = !me || canOpenPath(me.role, "/tasks/all");
   // D239 (09 §2): three ways to see the same results behind one switch — the board (first), today's list, and the timeline
   // v7 · 9-B: the cards are the results (chips, filters, source label); the three ways of looking that were here stay beside them
-  const v: "cards" | "board" | "list" | "timeline" = sp.v === "board" || sp.v === "list" || sp.v === "timeline" ? sp.v : "cards";
+  const v: "cards" | "board" | "list" | "timeline" = sp.v === "board" || sp.v === "list" || sp.v === "timeline" ? sp.v : domain || job ? "list" : "cards";
   const now = new Date();
   const today = ammanKey(now);
   const filters = parseResultFilters(sp);
@@ -121,7 +121,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
             اعرض
           </Button>
           {day || job ? (
-            <Link href={domain ? `/tasks/results?domain=${domain}` : "/tasks/results"} className="text-base font-semibold text-info hover:underline">
+            <Link href={domain ? `/tasks/results?v=list&domain=${domain}` : "/tasks/results?v=list"} className="text-base font-semibold text-info hover:underline">
               الكل
             </Link>
           ) : null}

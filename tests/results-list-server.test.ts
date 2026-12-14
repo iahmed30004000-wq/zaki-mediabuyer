@@ -203,4 +203,12 @@ describe("area, money and sources a role may not read", () => {
     const viewer = await loadResultList(none, period, "VIEWER");
     expect(viewer.cards.every((c) => c.buttons.length === 0)).toBe(true);
   });
+  it("the type or the source chosen stays in its row with a zero when the window leaves it without a card", async () => {
+    h.groupType = [];
+    const r = await loadResultList(parseResultFilters({ type: "supplier", source: "s1" }), period, "OWNER");
+    expect(r.chips).toEqual([{ key: "supplier", name: "مورد", count: 0 }]);
+    expect(r.sources).toEqual([{ key: "s1", name: "بحث الموردين", count: 0 }]);
+    const viewer = await loadResultList(parseResultFilters({ source: "s9" }), period, "VIEWER");
+    expect(viewer.sources.map((x) => x.key)).not.toContain("s9");
+  });
 });

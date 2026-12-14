@@ -53,7 +53,7 @@ export function CardButtons({ cardId, buttons }: { cardId: string; buttons: read
 
   const reasons = [...new Set(buttons.filter((b) => b.why).map((b) => `«${b.words}»: ${b.why}`))];
   return (
-    <div className="space-y-1" data-tour="card-buttons">
+    <div className="space-y-1">
       <div className="flex flex-wrap gap-2">
         {buttons.map((b) => (
           <Button key={b.key} size="sm" variant="secondary" disabled={!!b.why || !!busy} loading={busy === b.key} onClick={() => press(b.key)}>
