@@ -95,11 +95,11 @@ vi.mock("@/meta/read", () => ({ readCampaigns: async () => [] }));
 vi.mock("@/meta/write", async (orig) => ({
   ...(await orig<typeof import("@/meta/write")>()),
   writeMode: () => s.mode,
-  applyItem: async (item: { objectId: string }, mode: string) => {
+  applyItem: async (item: { objectId: string; op?: string; after?: { ref?: string } }, mode: string) => {
     s.calls.push({ mode, objectId: item.objectId });
     s.log.push(`${mode} ${item.objectId}`);
     if (mode === "dry_run" && s.failDry) throw new Error("التجربة رفضت العنصر");
-    return { verified: true, response: { ok: true }, readBack: {} };
+    return { verified: true, response: { ok: true }, readBack: {}, ...(item.op === "create" && item.after?.ref ? { createdId: `NEW-${item.after.ref}` } : {}) };
   },
 }));
 
@@ -204,6 +204,21 @@ describe("a write to a «قراءة» account is refused on the server", () => {
     const cs = await run(prop([only("act_1"), only("act_2")], "safety_pause", "act_1"));
     expect(live()).toEqual(["X-act_1"]);
     expect(cs.state).toBe("executed");
+  });
+
+  it("a launch on a writable account: the «resume» items on the objects it just created (`{{ref:x}}`) go with it, on a «قراءة» account none of it does", async () => {
+    s.accounts.get("act_1")!.realWriteCleanAt = clean;
+    const launch = (): ChangeItemDraft[] => [
+      { op: "create", objectType: "campaign", objectId: "{{ref:campaign}}", before: {}, after: { ref: "campaign" } },
+      { op: "resume", objectType: "campaign", objectId: "{{ref:campaign}}", before: { status: "PAUSED" }, after: { status: "ACTIVE" } },
+    ];
+    const ok = await run(prop(launch(), "raise_step", "act_1"));
+    expect(live()).toEqual(["{{ref:campaign}}", "NEW-campaign"]);
+    expect(ok.state).toBe("executed");
+    s.calls.length = 0;
+    const no = await run(prop(launch(), "raise_step", "act_2"));
+    expect(live()).toEqual([]);
+    expect(no.state).toBe("failed");
   });
 
   it("the owner setting an account back to «قراءة» while a change runs: the items after it that are not a lowering are not sent", async () => {

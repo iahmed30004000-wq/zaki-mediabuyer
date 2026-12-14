@@ -197,7 +197,8 @@ export async function runRules(now = new Date()) {
     if (changeSetId) stats.changes++;
   }
   // step 11: a «قراءة» account with ads running is not covered by this job — said by name in the run's own stats and, once a day each, as an alert (never fails the watch above)
-  const unprotected = await raiseUnprotectedAlerts(midnightOf(now)).catch(() => []);
+  // only while real writing is on: on trial nothing is written for any account, so "the safety does not protect it" would be untrue
+  const unprotected = writeMode() === "live" ? await raiseUnprotectedAlerts(midnightOf(now)).catch(() => []) : [];
   if (unprotected.length) stats.unprotected = unprotected;
   return stats;
 }

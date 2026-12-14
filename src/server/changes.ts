@@ -320,6 +320,8 @@ async function accountsOfObjects(items: { objectType: string; objectId: string }
 function accountOfItem(cs: { accountMetaId: string | null }, i: ExecItem, owners: Map<string, string>): string | null {
   if (i.objectType === "account") return i.objectId;
   if (i.op === "create" || i.objectType === "rule" || i.objectType === "creative") return cs.accountMetaId;
+  // an object created earlier in the SAME change (`{{ref:x}}`, e.g. the «resume» items of a launch) is in the change's own account
+  if (i.objectId.includes("{{ref:")) return cs.accountMetaId;
   return owners.get(`${i.objectType}:${i.objectId}`) ?? (i.after as { accountMetaId?: string } | null)?.accountMetaId ?? null;
 }
 
