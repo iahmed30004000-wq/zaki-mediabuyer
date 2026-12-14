@@ -8,7 +8,7 @@ import { ProductName } from "@/components/ui/product-name";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Stat } from "@/components/ui/stat";
 import { productHref } from "@/core/markets";
-import { funnel, type PersonFlag } from "@/core/ops";
+import { funnel, noAnswerRate, type PersonFlag } from "@/core/ops";
 import { can, type RoleKey } from "@/core/roles";
 import { runTextFor } from "@/core/run-access";
 import { fmt } from "@/lib/format";
@@ -104,7 +104,7 @@ async function mayNames(): Promise<boolean> {
 
 /** One row for the whole team, for a role that may not see names. */
 const wholeTeam = (t: TeamData): TeamRow[] =>
-  t.total.claims === null && t.total.confirmed === null ? [] : [{ key: "all", name: "كل الفريق", claims: t.total.claims, confirmed: t.total.confirmed, rejected: t.total.rejected, noAnswer: t.total.noAnswer, noAnswerRate: t.medianNoAnswer, firstClaimSec: null, stuck48h: t.total.stuck48h, reactivated: null, daysOfData: 0, flag: null }];
+  t.total.claims === null && t.total.confirmed === null ? [] : [{ key: "all", name: "كل الفريق", claims: t.total.claims, confirmed: t.total.confirmed, rejected: t.total.rejected, noAnswer: t.total.noAnswer, noAnswerRate: noAnswerRate({ claims: t.total.claims, noAnswer: t.total.noAnswer }), firstClaimSec: null, stuck48h: t.total.stuck48h, reactivated: null, daysOfData: 0, flag: null }];
 
 
 interface StockRow {

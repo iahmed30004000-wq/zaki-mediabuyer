@@ -100,3 +100,11 @@ describe("the loader", () => {
     expect(h.reads[0]!.where.date.gte.toISOString().slice(0, 10)).toBe("2026-12-10");
   });
 });
+
+describe("the old team section is gone from the ops page", () => {
+  it("«/numbers/ops» does not render the team any more, and it points at «الفريق»", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("src/app/(app)/numbers/ops/page.tsx", "utf8")).not.toMatch(/ConfirmPage|TeamPage/);
+    expect(readFileSync("src/app/(app)/numbers/ops/page.tsx", "utf8")).toContain("/numbers/team");
+  });
+});

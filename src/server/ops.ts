@@ -81,7 +81,7 @@ const sum = (xs: (number | null)[]): number | null => (xs.every((x) => x === nul
 /**
  * The confirmation team over a range of days (`from`..`to`, Amman dates, both ends in; at most `MAX_PERIOD_DAYS`): a row per person (summed), the flag by the owner's limits, the reasons for rejection. ONE read of the stored rows,
  * by date, with only the columns that are summed (never a customer's data: the rows hold counts). Without `people: true` (the caller lacks `ops.people`, or did not say) no row is returned — the team's totals only, decided HERE on the
- * server, never hidden by the screen. The same loader serves the team tab and the home card, so the two cannot show different numbers.
+ * server, never hidden by the screen. The home card (step 10-C) will read this same loader, so the two cannot show different numbers.
  */
 export async function loadTeam(range: { from: string; to: string }, opts: { people?: boolean } = {}): Promise<TeamData> {
   const people = opts.people === true;
@@ -102,7 +102,11 @@ export async function loadTeam(range: { from: string; to: string }, opts: { peop
     people ? directoryNames() : Promise.resolve({} as Record<string, string>),
   ]);
   const by = new Map<string, typeof rows>();
-  for (const r of rows) by.set(r.actorKey, [...(by.get(r.actorKey) ?? []), r]);
+  for (const r of rows) {
+    const list = by.get(r.actorKey);
+    if (list) list.push(r);
+    else by.set(r.actorKey, [r]);
+  }
   const reasonSum = new Map<string, number>();
   const team: Omit<TeamRow, "flag">[] = [...by.entries()].map(([key, list]) => {
     for (const r of list) for (const x of (Array.isArray(r.rejectReasons) ? r.rejectReasons : []) as { reason?: string; count?: number }[]) if (x?.reason) reasonSum.set(x.reason, (reasonSum.get(x.reason) ?? 0) + (Number(x.count) || 0));
@@ -130,7 +134,7 @@ export async function loadTeam(range: { from: string; to: string }, opts: { peop
     reasons: [...reasonSum.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, 8),
     total: { claims: sum(team.map((t) => t.claims)), confirmed: sum(team.map((t) => t.confirmed)), rejected: sum(team.map((t) => t.rejected)), noAnswer: sum(team.map((t) => t.noAnswer)), stuck48h: sum(team.map((t) => t.stuck48h)) },
     medianNoAnswer: med,
-    filledAt: rows.length ? new Date(Math.max(...rows.map((r) => r.updatedAt.getTime()))).toISOString() : null,
+    filledAt: rows.length ? new Date(rows.reduce((m, r) => Math.max(m, r.updatedAt.getTime()), 0)).toISOString() : null,
   };
 }
 

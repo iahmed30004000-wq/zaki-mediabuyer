@@ -4,6 +4,7 @@ import { FunnelSection, LeakSection, OpsJobs, OpsOrders, ShippingPage } from "@/
 import { selectedMarket } from "@/server/country";
 import { CouriersSection } from "@/components/ops/couriers-section";
 import { isMarket } from "@/core/markets";
+import Link from "next/link";
 import { requirePage } from "@/server/auth";
 
 export const metadata = { title: "التأكيد والشحن" };
@@ -19,6 +20,13 @@ export default async function NumbersOpsPage({ searchParams: searchParamsP }: { 
   const market = await selectedMarket(await searchParamsP);
   return (
     <div className="space-y-8">
+      <p className="text-base text-fg-muted">
+        فريق التأكيد وأسباب الرفض صارت بـ
+        <Link href="/numbers/team" className="inline-flex min-h-11 items-center px-1 font-semibold text-fg hover:underline">
+          الفريق
+        </Link>
+        .
+      </p>
       <Suspense fallback={<SectionSkeleton rows={1} />}>
         <FunnelSection market={market} />
       </Suspense>
