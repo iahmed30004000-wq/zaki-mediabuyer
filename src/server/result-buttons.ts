@@ -40,7 +40,7 @@ export async function applyButtonCall(call: ButtonCallT, actor: Actor): Promise<
     const here = await db.resultButton.findMany({ where: { typeKey: call.typeKey }, select: { wordsNorm: true, sortOrder: true, hidden: true } });
     if (here.filter((b) => !b.hidden).length >= BUTTONS_PER_TYPE) return refuse(`حتى ${BUTTONS_PER_TYPE} أزرار للنوع الواحد`);
     // the hidden ones keep their words (a retired name is not taken again silently) but they are not endless
-    if (here.length >= BUTTONS_PER_TYPE * 2) return refuse("وصل النوع حدّو الأقصى من الأزرار (مع المخفية)");
+    if (here.length >= BUTTONS_PER_TYPE * 2) return refuse("وصل النوع حدّو الأقصى من الأزرار (مع المخفية): غيّر كلمات واحد مخفي بدل ما تضيف");
     const fenced = fenceButtonWords(call.words, here);
     if (!fenced.ok) return refuse(fenced.sentence);
     const key = newKey();
@@ -118,9 +118,9 @@ export async function pressCardButton(cardId: string, buttonKey: string, actor: 
   const effect = button.effect as Effect;
   // once the effect has run it is never run again by this press: a failure after it finishes the card as decided, it does not give the claim back
   let effectDone = false;
+  let href: string | null = null;
   try {
     const plan = planPress(effect, { cardTitle: card.title, cardId: card.id, workflowKey: wf.key, doerKey: wf.assigneeKey, buttonKey });
-    let href: string | null = null;
     if (plan.effect === "answer_task") {
       assertClean([plan.title, plan.note]);
       await createTask({ title: plan.title, note: plan.note, assignee: plan.assignee ?? undefined, link_type: "workflow", link_id: wf.key }, actor, "workflow");
@@ -148,7 +148,9 @@ export async function pressCardButton(cardId: string, buttonKey: string, actor: 
     if (effectDone) {
       // the thing was opened: the card is decided (best effort), the person is told it was done
       await db.resultCard.updateMany({ where: { id: card.id, filterState: "deciding" }, data: { filterState: "decided" } }).catch(() => console.warn("result.button_press: the card could not be marked decided after its effect ran"));
-      return { ok: true, did: pressLine(effect), href: null };
+      // the name of the error only (never its message or the card's text), so a failure after the effect leaves a trace
+      console.warn(`result.button_press: failed after the effect ran (${e instanceof Error ? e.name : "unknown"})`);
+      return { ok: true, did: pressLine(effect), href };
     }
     // the claim goes back: the press did nothing
     await db.resultCard.updateMany({ where: { id: card.id, filterState: "deciding" }, data: { filterState: card.filterState } });
