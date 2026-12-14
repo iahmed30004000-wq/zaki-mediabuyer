@@ -253,7 +253,9 @@ export function makeFakeDb(start = new Date("2026-11-22T09:00:00Z")) {
     resultType: makeTable(() => ({ sortOrder: 0, hidden: false, mergedInto: null, needs: "", numbersOnly: false, status: "accepted", origin: "seed" }), [["key"]], clock),
     resultSource: makeTable(() => ({ kind: "site", topicKey: null, hidden: false, mergedInto: null, status: "accepted", origin: "person" }), [["key"]], clock),
     /** v7 · 9-A2 (D273) */
-    resultCard: makeTable(() => ({ typeKey: "", kind: "", state: "fyi", filterState: "other", facts: [], warn: null, changed: null, image: null, details: null, links: [], builtBy: null, history: [] }), [["workflowId", "thingKey"]], clock),
+    resultCard: makeTable(() => ({ typeKey: "", kind: "", state: "fyi", filterState: "other", facts: [], warn: null, changed: null, image: null, details: null, links: [], buttons: [], builtBy: null, history: [] }), [["workflowId", "thingKey"]], clock),
+    /** v7 · 9-A3b (D275) */
+    resultButton: makeTable(() => ({ sortOrder: 0, hidden: false }), [["key"], ["typeKey", "wordsNorm"]], clock),
     resultCardSource: makeTable(() => ({ typeKey: "" }), [["cardId", "sourceKey"]], clock),
     resultSourceDay: makeTable(() => ({ typeKey: "", sourceKey: "", cards: 0, pressed: 0 }), [["workflowId", "typeKey", "sourceKey", "day"]], clock),
     store: makeTable(() => ({ omsStoreId: null, active: true }), [["key"]], clock),

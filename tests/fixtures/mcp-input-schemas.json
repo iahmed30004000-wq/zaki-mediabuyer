@@ -744,6 +744,15 @@
                 "pattern": "^https:\\/\\/"
               },
               "maxItems": 3
+            },
+            "buttons": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "maxItems": 3
             }
           },
           "required": [

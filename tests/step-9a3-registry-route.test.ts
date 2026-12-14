@@ -13,6 +13,7 @@ vi.mock("@/server/auth", async () => {
   };
 });
 vi.mock("@/server/result-admin", () => ({ applyAdmin: async () => { h.applied += 1; return { ok: true, changed: true }; } }));
+vi.mock("@/server/result-buttons", () => ({ loadButtons: async () => [] }));
 vi.mock("@/server/result-cards", () => ({ loadSourceTally: async () => ({ rows: [], withoutSource: 0, truncated: false }) }));
 vi.mock("@/server/db", () => ({ db: { resultType: { findMany: async () => [] }, resultSource: { findMany: async () => [] } } }));
 vi.mock("@/server/settings", () => ({ getSetting: async () => [] }));
