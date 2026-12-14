@@ -127,10 +127,13 @@ describe("the video registration's own sheet check keeps reading the product col
     const src = readFileSync("src/server/work-log.ts", "utf8");
     expect(src).toContain("{ columnFirst: true }");
   });
-  it("the writer does not guess a column from a LIST of status names: it writes nothing (the note says the columns are missing)", async () => {
+  it("a list of status names writes into the first name this sheet has (each country's sheet its own), and nothing when none is there", async () => {
     const { rowsForSheet } = await import("@/core/work-log");
     const cols = { number: "اسم ميتا", product: "المنتج", status: "الحالة، الحالة بالأردن" };
-    expect(rowsForSheet(["المنتج", "اسم ميتا", "الحالة"], cols, "جديد", [{ number: "V190", productCode: "KAMAA" }], new Set())).toBeNull();
+    const one = [{ number: "V190", productCode: "KAMAA" }];
+    expect(rowsForSheet(["المنتج", "اسم ميتا", "الحالة"], cols, "جديد", one, new Set())).toEqual([["KAMAA", "V190", "جديد"]]);
+    expect(rowsForSheet(["المنتج", "اسم ميتا", "الحالة بالأردن"], cols, "جديد", one, new Set())).toEqual([["KAMAA", "V190", "جديد"]]);
+    expect(rowsForSheet(["المنتج", "اسم ميتا", "شي تاني"], cols, "جديد", one, new Set())).toBeNull();
   });
 });
 
@@ -153,8 +156,5 @@ describe("a sheet that worked before keeps working", () => {
     expect(kept).toHaveLength(1);
     expect(kept[0]!.product).toBe("AA");
     expect(readFileSync("src/server/bank-table.ts", "utf8")).toContain("!known.has(v.alt) ? v : { ...v, product: v.alt }");
-  });
-  it("the registration says plainly that a list of status names writes nothing", () => {
-    expect(readFileSync("src/server/work-log.ts", "utf8")).toContain("عمود الحالة فيه أكتر من اسم: ما انكتب شي بالشيت.");
   });
 });

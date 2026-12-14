@@ -50,10 +50,6 @@ export async function appendFinalsToSheets(finals: readonly SheetPiece[]): Promi
         continue;
       }
       const have = new Set(sheetVideos(c, rows, s.columns, { columnFirst: true }).videos.map((v) => `${v.product}|${v.number}`));
-      if (/[،,]/.test(s.columns.status)) {
-        notes.push("عمود الحالة فيه أكتر من اسم: ما انكتب شي بالشيت.");
-        continue;
-      }
       const add = rowsForSheet(headers, s.columns, fresh, finals, have);
       if (add === null) {
         notes.push(`شيت ${c === "SY" ? "سوريا" : "الأردن"} ما فيه أعمدة الرقم والمنتج والحالة.`);
