@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
   cards: [] as Record<string, unknown>[],
   groupType: [] as { typeKey: string; _count: { _all: number } }[],
   groupSource: [] as { sourceKey: string; _count: { _all: number } }[],
-  mine: [] as { id: string }[],
+  tasks: [] as Record<string, unknown>[],
 }));
 vi.mock("@/server/db", () => {
   const rec = (name: string, out: () => unknown) =>
@@ -25,7 +25,7 @@ vi.mock("@/server/db", () => {
     db: {
       resultType: { findMany: rec("resultType.findMany", () => h.types) },
       resultSource: { findMany: rec("resultSource.findMany", () => h.sources) },
-      workflow: { findMany: vi.fn(async (a: { where: { requestedBy?: string; id?: unknown } }) => (h.calls.push(a.where.requestedBy ? "workflow.mine" : "workflow.names"), a.where.requestedBy ? h.mine : [{ id: "w1", key: "night", name: "جولة الليل" }])) },
+      workflow: { findMany: rec("workflow.findMany", () => h.tasks) },
       resultCard: { groupBy: rec("resultCard.groupBy", () => h.groupType), findMany: rec("resultCard.findMany", () => h.cards) },
       resultCardSource: { groupBy: rec("resultCardSource.groupBy", () => h.groupSource) },
     },
@@ -50,7 +50,7 @@ beforeEach(() => {
   h.cards = [];
   h.groupType = [];
   h.groupSource = [];
-  h.mine = [];
+  h.tasks = [{ id: "w1", key: "night", name: "جولة الليل", domain: "ads", requestedBy: "owner" }, { id: "w2", key: "ship", name: "متابعة الشحن", domain: "ops", requestedBy: "schedule" }];
 });
 
 describe("the reads", () => {
@@ -62,7 +62,7 @@ describe("the reads", () => {
     h.cards = Array.from({ length: 31 }, (_, i) => row(i + 1));
     await loadResultList(none, period, "OWNER");
     expect([...h.calls].sort()).toEqual(one);
-    expect(h.calls.length).toBeLessThanOrEqual(7);
+    expect(h.calls.length).toBeLessThanOrEqual(6);
   });
   it("write nothing (the recorder has no write to call)", async () => {
     h.cards = [row(1)];
@@ -118,10 +118,12 @@ describe("the filters", () => {
     expect(w).toContain('"typeKey":{"in":["supplier"]}');
   });
   it("«طلباتي» keeps only the tasks the owner asked for", async () => {
-    h.mine = [{ id: "w1" }];
     await loadResultList(parseResultFilters({ mine: "1" }), period, "OWNER");
-    expect(h.calls).toContain("workflow.mine");
     expect(JSON.stringify(h.where["resultCard.findMany"])).toContain('"workflowId":{"in":["w1"]}');
+  });
+  it("«طلباتي» is the owner's alone: any other role is read as if it were not asked", async () => {
+    await loadResultList(parseResultFilters({ mine: "1" }), period, "MANAGER");
+    expect(JSON.stringify(h.where["resultCard.findMany"])).not.toContain('"workflowId"');
   });
 });
 
@@ -137,5 +139,46 @@ describe("the page", () => {
     expect(JSON.stringify(h.where["resultCard.findMany"])).not.toContain('"id":{"lt"');
     h.cards = [row(1)];
     expect((await loadResultList(none, period, "OWNER")).nextCursor).toBeNull();
+  });
+});
+
+describe("area, money and sources a role may not read", () => {
+  it("a role reads only the results of the areas it holds: the cards, the chips and the source counts are narrowed to those tasks", async () => {
+    await loadResultList(none, period, "ADS_MANAGER"); // ads.view, not ops.view
+    expect(JSON.stringify(h.where["resultCard.findMany"])).toContain('"workflowId":{"in":["w1"]}');
+    expect(JSON.stringify(h.where["resultCard.groupBy"])).toContain('"workflowId":{"in":["w1"]}');
+    expect(JSON.stringify(h.where["resultCardSource.groupBy"])).toContain('"workflowId":{"in":["w1"]}');
+    await loadResultList(none, period, "OWNER"); // every area: no narrowing
+    expect(JSON.stringify(h.where["resultCard.findMany"])).not.toContain('"workflowId"');
+  });
+  it("blanks the figures of a card for a role without `money.view`, the title and the warning included", async () => {
+    h.cards = [row(1, { title: "سعر الشحن 7.5 دولار", facts: [{ label: "التكلفة", value: "12 دولار", source: null }, { label: "المخزون", value: "40 قطعة", source: null }], warn: "الصرف 300 دولار" })];
+    const viewer = await loadResultList(none, period, "VIEWER");
+    const flat = JSON.stringify(viewer.cards[0]!.card);
+    expect(flat).not.toContain("12 دولار");
+    expect(flat).not.toContain("300");
+    expect(flat).toContain("40 قطعة");
+    const owner = await loadResultList(none, period, "OWNER");
+    expect(JSON.stringify(owner.cards[0]!.card)).toContain("12 دولار");
+  });
+  it("a source the role may not see finds no card (as the options and the label hide it), and a hidden one reads «مصدر جديد»", async () => {
+    h.sources.push({ key: "s8", nameAr: "مخفي", status: "accepted", mergedInto: null, hidden: true });
+    await loadResultList(parseResultFilters({ source: "s9" }), period, "VIEWER");
+    expect(JSON.stringify(h.where["resultCard.findMany"])).toContain('"sourceKey":{"in":[]}');
+    h.cards = [row(1, { sources: [{ sourceKey: "s8" }] })];
+    expect((await loadResultList(none, period, "VIEWER")).cards[0]!.label).toBe("جولة الليل · مصدر جديد");
+  });
+  it("a type merged into one that needs a capability is read by those who hold it only", async () => {
+    h.types.push(type("old", { nameAr: "قديم", mergedInto: "costs" }));
+    await loadResultList(none, period, "VIEWER");
+    expect(JSON.stringify(h.where["resultCard.findMany"])).not.toContain('"old"');
+    await loadResultList(none, period, "OWNER");
+    expect(JSON.stringify(h.where["resultCard.findMany"])).toContain('"old"');
+  });
+  it("escapes the wildcards of a search, and the window of the source filter is the same window", async () => {
+    await loadResultList(parseResultFilters({ q: "100%_x", source: "s1" }), period, "OWNER");
+    const w = JSON.stringify(h.where["resultCard.findMany"]);
+    expect(w).toContain('"contains":"100\\\\%\\\\_x"');
+    expect(w).toMatch(/"sourceKey":\{"in":\["s1"\]\},"cardDate":\{"gte"/);
   });
 });

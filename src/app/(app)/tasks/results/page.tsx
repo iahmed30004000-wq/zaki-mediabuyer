@@ -57,7 +57,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const period = resultsPeriod({ p: sp.p, from: sp.from, to: sp.to, day: sp.day }, now);
   // the address of the cards view without its cursor: every filter and the period (a change of one keeps the rest)
   const cardsBase: Record<string, string | undefined> = { q: filters.q ?? undefined, type: filters.type ?? undefined, state: filters.state ?? undefined, source: filters.source ?? undefined, mine: filters.mine ? "1" : undefined, ...Object.fromEntries(new URLSearchParams(resultsPeriodQuery(period)).entries()) };
-  const cards = v === "cards" ? await loadResultList(filters, period, me?.role ?? null) : null;
+  const cards = v === "cards" ? await loadResultList(filters, period, me?.role ?? "VIEWER") : null;
   const board = v === "list" || v === "cards" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now, withTimeline: v === "timeline" });
   const view = v === "list" ? await loadResults({ limit: 60, country, ...(domain ? { domain } : {}), ...(day ? { day } : {}), ...(job ? { jobKey: job } : {}) }) : null;
   const q = (extra: Record<string, string | undefined>) => {
@@ -100,7 +100,8 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
           owner={me?.role === "OWNER"}
         />
       ) : null}
-      <div className={cn("flex flex-wrap items-center gap-2", v === "cards" && "hidden")} role="group" aria-label="المجال" hidden={v === "cards"}>
+      {v !== "cards" ? (
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="المجال">
         {([undefined, "ads", "ops"] as const).map((d) => (
           <Link key={d ?? "all"} href={href(d)} aria-current={d === domain ? "true" : undefined}>
             <Chip className={chip(d === domain)}>{d ? DOMAIN_AR[d] : "الكل"}</Chip>
@@ -126,6 +127,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
         </form>
         ) : null}
       </div>
+      ) : null}
       {cards && v === "cards" ? (
         <div className="space-y-3">
           {cards.cards.length ? <ResultCardList cards={cards.cards} /> : <EmptyState title="ما في نتائج" hint="ما في نتيجة بهالفترة والفلاتر. غيّر الفترة أو شيل فلتر." />}

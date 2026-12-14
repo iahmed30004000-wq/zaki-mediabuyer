@@ -71,10 +71,11 @@ export function chipsOf(types: readonly TypeView[], byType: ReadonlyMap<string, 
       continue;
     }
     const t = types.find((x) => x.key === key);
-    if (!t || !typeVisibleTo(role, t)) continue;
-    all += n;
     const end = standingType(types, key);
-    if (end) under.set(end.key, (under.get(end.key) ?? 0) + n);
+    // a type is read when it is, AND the type it stands for after a merge is (a merge into a type that needs a capability does not open it)
+    if (!t || !end || !typeVisibleTo(role, t) || !typeVisibleTo(role, end)) continue;
+    all += n;
+    under.set(end.key, (under.get(end.key) ?? 0) + n);
   }
   return { all, chips: chipTypes(types, role).filter((t) => (under.get(t.key) ?? 0) > 0).map((t) => ({ key: t.key, name: t.nameAr, count: under.get(t.key) ?? 0 })) };
 }
@@ -91,6 +92,7 @@ export interface SourceName {
   nameAr: string;
   status: string;
   mergedInto: string | null;
+  hidden?: boolean;
 }
 
 /**
@@ -112,7 +114,8 @@ export function sourceLabel(task: string, sourceKeys: readonly string[], sources
   const named = [...new Set(sourceKeys.map((k) => stand(k)?.key).filter((k): k is string => !!k))];
   if (!named.length) return `${task} · —`;
   const first = by.get(named[0]!)!;
-  const word = first.status === "new" && role !== "OWNER" && role !== null ? "مصدر جديد" : first.nameAr;
+  // a source the role may not see (not accepted yet, hidden) reads «مصدر جديد», the same predicate the options use
+  const word = (first.status !== "accepted" || first.hidden) && role !== "OWNER" && role !== null ? "مصدر جديد" : first.nameAr;
   return `${task} · ${word}${named.length > 1 ? ` +${named.length - 1}` : ""}`;
 }
 
@@ -129,8 +132,10 @@ export function decodeCursor(f: ResultFilters, p: Pick<ResultPeriod, "from" | "t
   if (!f.cursor) return null;
   try {
     const o = JSON.parse(Buffer.from(f.cursor, "base64url").toString("utf8")) as { f?: unknown; t?: unknown; i?: unknown };
-    if (o.f !== filterKey(f, p) || typeof o.t !== "number" || !Number.isFinite(o.t) || typeof o.i !== "string" || o.i.length > 60) return null;
-    return { at: new Date(o.t), id: o.i };
+    if (o.f !== filterKey(f, p) || typeof o.t !== "number" || typeof o.i !== "string" || o.i.length > 60) return null;
+    // a date Postgres can hold (a forged one is the first page, never an error)
+    const at = new Date(o.t);
+    return Number.isFinite(at.getTime()) && at.getUTCFullYear() >= 2000 && at.getUTCFullYear() <= 2200 ? { at, id: o.i } : null;
   } catch {
     return null;
   }

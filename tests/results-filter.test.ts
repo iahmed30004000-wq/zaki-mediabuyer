@@ -79,6 +79,11 @@ describe("the chips", () => {
     expect(owner.chips.map((c) => c.key).sort()).toEqual(["a", "m", "n"]);
     expect(owner.all).toBe(15);
   });
+  it("a type merged into one the role may not read is not read through the old name", () => {
+    const t = [T({ key: "costs", needs: "money.view" }), T({ key: "old", mergedInto: "costs" })];
+    expect(chipsOf(t, new Map([["old", 4], ["costs", 2]]), "VIEWER")).toEqual({ all: 0, chips: [] });
+    expect(chipsOf(t, new Map([["old", 4]]), "OWNER").chips).toEqual([{ key: "costs", name: "costs", count: 4 }]);
+  });
   it("a chip stands for its type and every type merged into it", () => {
     expect(keysOfChip(types, "a").sort()).toEqual(["a", "old"]);
     expect(keysOfChip(types, "b")).toEqual(["b"]);
@@ -100,6 +105,12 @@ describe("the source label", () => {
     expect(sourceLabel("م", ["s2"], sources, "MANAGER")).toBe("م · مصدر جديد");
     expect(sourceLabel("م", ["s2"], sources, "OWNER")).toBe("م · مصدر جديد كتبو وكيل");
   });
+  it("reads «مصدر جديد» for a hidden or not accepted source too, to a role that may not see it", () => {
+    const hidden = [{ key: "h", nameAr: "مخفي", status: "accepted", mergedInto: null, hidden: true }, { key: "r", nameAr: "مرفوض", status: "rejected", mergedInto: null }];
+    expect(sourceLabel("م", ["h"], hidden, "MANAGER")).toBe("م · مصدر جديد");
+    expect(sourceLabel("م", ["r"], hidden, "MANAGER")).toBe("م · مصدر جديد");
+    expect(sourceLabel("م", ["h"], hidden, "OWNER")).toBe("م · مخفي");
+  });
   it("shows the first and «+N» for more, following a merge to the source that stands (the same source twice is one)", () => {
     expect(sourceLabel("م", ["s1", "s2"], sources, "OWNER")).toBe("م · بحث الموردين +1");
     expect(sourceLabel("م", ["s3", "s1"], sources, "OWNER")).toBe("م · بحث الموردين");
@@ -116,5 +127,13 @@ describe("the page cursor", () => {
     expect(decodeCursor({ ...f, cursor: c }, { from: "2026-12-01", to: "2026-12-14" })).toBeNull();
     expect(decodeCursor({ ...f, cursor: "%%%" }, p)).toBeNull();
     expect(decodeCursor(f, p)).toBeNull();
+  });
+  it("a forged one (a date no database holds, a wrong shape) is the first page, never an error", () => {
+    const f = parseResultFilters({ type: "supplier" });
+    const forge = (o: object) => Buffer.from(JSON.stringify(o), "utf8").toString("base64url");
+    const good = decodeCursor({ ...f, cursor: encodeCursor(f, p, { at: new Date("2026-12-13T10:00:00Z"), id: "c1" }) }, p);
+    expect(good).not.toBeNull();
+    const key = JSON.parse(Buffer.from(encodeCursor(f, p, { at: new Date(0), id: "x" }), "base64url").toString()).f;
+    for (const t of [1e20, -1e20, 1e300, 0]) expect(decodeCursor({ ...f, cursor: forge({ f: key, t, i: "c1" }) }, p), String(t)).toBeNull();
   });
 });

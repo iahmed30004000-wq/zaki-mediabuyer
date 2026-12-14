@@ -6,8 +6,9 @@
 import type { Prisma } from "@prisma/client";
 import { windowOf, chipsOf, decodeCursor, encodeCursor, keysOfChip, sourceLabel, PAGE_SIZE, type Chip, type ResultFilters } from "@/core/results-filter";
 import type { ResultPeriod } from "@/core/compare";
-import { typeVisibleTo } from "@/core/result-types";
+import { standingType, typeVisibleTo } from "@/core/result-types";
 import { readCards, type ResultCard } from "@/core/result-cards";
+import { canReadRunResult, cardsFor } from "@/core/run-access";
 import type { RoleKey } from "@/core/roles";
 import { db } from "./db";
 
@@ -42,29 +43,41 @@ export interface ResultList {
 
 const TYPE_ROWS = 200;
 const SOURCE_ROWS = 300;
-const MINE_TASKS = 500;
+const TASK_ROWS = 2000;
+/** what a card of the list reads: not its history, which only the card's own page needs */
+const CARD_COLUMNS = { id: true, workflowId: true, thingKey: true, typeKey: true, kind: true, title: true, state: true, filterState: true, facts: true, warn: true, changed: true, image: true, details: true, links: true, builtBy: true, buttons: true, cardDate: true, sources: { select: { sourceKey: true } } } as const;
 const SOURCE_GROUPS = 200;
 
 export async function loadResultList(f: ResultFilters, period: ResultPeriod, role: RoleKey | null): Promise<ResultList> {
   const { start, end } = windowOf(period);
-  const [types, sources, mine] = await Promise.all([
+  const [types, sources, tasks] = await Promise.all([
     db.resultType.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: TYPE_ROWS }),
     db.resultSource.findMany({ select: { key: true, nameAr: true, status: true, mergedInto: true, hidden: true }, take: SOURCE_ROWS }),
-    f.mine ? db.workflow.findMany({ where: { requestedBy: "owner" }, select: { id: true }, take: MINE_TASKS }) : Promise.resolve(null),
+    // the tasks once: their names for the labels, the area each belongs to (a role reads only the results of the areas it may), and who asked for them («طلباتي»)
+    db.workflow.findMany({ select: { id: true, key: true, name: true, domain: true, requestedBy: true }, take: TASK_ROWS }),
   ]);
-  // the types this role reads, and the one search by the type's name
-  const visible = types.filter((t) => typeVisibleTo(role, t));
+  // the types this role reads: the type itself AND the one it stands for after a merge (a type merged into one that needs a capability is read by those who hold it)
+  const visible = types.filter((t) => typeVisibleTo(role, t) && (() => { const end = standingType(types, t.key); return !!end && typeVisibleTo(role, end); })());
+  // the tasks this role reads the results of; «طلباتي» is the owner's alone
+  const readable = tasks.filter((w) => canReadRunResult(role, w.domain));
+  const everyTask = readable.length === tasks.length;
+  const mine = f.mine && (role === "OWNER" || role === null) ? readable.filter((w) => w.requestedBy === "owner") : null;
+  const taskScope: Prisma.ResultCardWhereInput[] = everyTask ? [] : [{ workflowId: { in: readable.map((w) => w.id) } }];
   const visibleKeys = visible.map((t) => t.key);
   const typeScope: Prisma.ResultCardWhereInput = { OR: [{ typeKey: "" }, { typeKey: { in: visibleKeys } }] };
   const words = f.q?.toLowerCase() ?? null;
   const byName = words ? visible.filter((t) => t.nameAr.toLowerCase().includes(words)).map((t) => t.key) : [];
+  // a source the role may not see filters nothing in: it finds no card (the label and the options hide it the same way)
+  const seeSource = (x: { status: string; hidden: boolean; mergedInto: string | null }) => role === "OWNER" || role === null || (x.status === "accepted" && !x.hidden && !x.mergedInto);
+  const sourceOk = !f.source || sources.some((x) => x.key === f.source && seeSource(x));
   const base: Prisma.ResultCardWhereInput[] = [
     typeScope,
+    ...taskScope,
     { cardDate: { gte: start, lt: end } },
     ...(f.state === "new" ? [{ state: { in: ["new", "changed"] } }] : f.state ? [{ filterState: f.state }] : []),
-    ...(f.source ? [{ sources: { some: { sourceKey: { in: sourceKeysOf(sources, f.source) } } } }] : []),
+    ...(f.source ? [{ sources: { some: { sourceKey: { in: sourceOk ? sourceKeysOf(sources, f.source) : [] }, cardDate: { gte: start, lt: end } } } }] : []),
     ...(mine ? [{ workflowId: { in: mine.map((w) => w.id) } }] : []),
-    ...(words && f.q ? [{ OR: [{ title: { contains: f.q, mode: "insensitive" as const } }, ...(byName.length ? [{ typeKey: { in: byName } }] : [])] }] : []),
+    ...(words && f.q ? [{ OR: [{ title: { contains: f.q.replace(/[\\%_]/g, (c) => `\\${c}`), mode: "insensitive" as const } }, ...(byName.length ? [{ typeKey: { in: byName } }] : [])] }] : []),
   ];
   // the chip chosen narrows the page; the counts of the chips are made WITHOUT it (so the others stay visible)
   const chipKeys = f.type ? keysOfChip(visible, f.type) : null;
@@ -74,17 +87,14 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const [byType, bySource, rows] = await Promise.all([
     db.resultCard.groupBy({ by: ["typeKey"], where: { AND: base }, _count: { _all: true } }),
     // the sources offered are made from the cards the role may read in the window (the source filter itself is not applied to its own counts)
-    db.resultCardSource.groupBy({ by: ["sourceKey"], where: { cardDate: { gte: start, lt: end }, OR: [{ typeKey: "" }, { typeKey: { in: visibleKeys } }] }, _count: { _all: true }, orderBy: { _count: { sourceKey: "desc" } }, take: SOURCE_GROUPS }),
-    db.resultCard.findMany({ where: pageWhere, orderBy: [{ cardDate: "desc" }, { id: "desc" }], take: PAGE_SIZE + 1, include: { sources: { select: { sourceKey: true } } } }),
+    db.resultCardSource.groupBy({ by: ["sourceKey"], where: { cardDate: { gte: start, lt: end }, OR: [{ typeKey: "" }, { typeKey: { in: visibleKeys } }], ...(everyTask ? {} : { workflowId: { in: readable.map((w) => w.id) } }) }, _count: { _all: true }, orderBy: { _count: { sourceKey: "desc" } }, take: SOURCE_GROUPS }),
+    db.resultCard.findMany({ where: pageWhere, orderBy: [{ cardDate: "desc" }, { id: "desc" }], take: PAGE_SIZE + 1, select: CARD_COLUMNS }),
   ]);
   const more = rows.length > PAGE_SIZE;
   const page = rows.slice(0, PAGE_SIZE);
-  const taskIds = [...new Set(page.map((r) => r.workflowId))];
-  const workflows = taskIds.length ? await db.workflow.findMany({ where: { id: { in: taskIds } }, select: { id: true, key: true, name: true } }) : [];
-  const wf = new Map(workflows.map((w) => [w.id, w]));
+  const wf = new Map(tasks.map((w) => [w.id, w]));
   const names = new Map(types.map((t) => [t.key, t.nameAr]));
   const { all, chips } = chipsOf(types, new Map(byType.map((g) => [g.typeKey, g._count._all])), role);
-  const seeSource = (s: { status: string; hidden: boolean; mergedInto: string | null }) => role === "OWNER" || role === null || (s.status === "accepted" && !s.hidden && !s.mergedInto);
   const sourceOptions = sourcesOffered(sources, seeSource, bySource.map((g) => ({ key: g.sourceKey, count: g._count._all })));
   const last = page[page.length - 1];
   return {
@@ -93,10 +103,11 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
     sources: sourceOptions,
     cards: page.map((r) => {
       const w = wf.get(r.workflowId);
-      const card = readCards([toCardInput(r)])[0];
+      // a card a role may not read the money of is read as the run lines read it: the figures are blanked (a row that does not read as a card is shown by its title alone, through the same redaction)
+      const parsed = readCards([toCardInput(r)])[0] ?? ({ kind: "summary", key: null, title: r.title, state: "fyi", facts: [], warn: null, changed: null, image: null, details: null, links: [], built_by: null } as unknown as ResultCard);
       return {
         id: r.id,
-        card: card ?? { kind: "summary", key: null, title: r.title, state: "fyi", facts: [], warn: null, changed: null, image: null, details: null, links: [], built_by: null } as unknown as ResultCard,
+        card: cardsFor(role, [parsed])[0]!,
         filterState: r.filterState,
         typeName: r.typeKey ? (names.get(r.typeKey) ?? null) : null,
         taskKey: w?.key ?? "",

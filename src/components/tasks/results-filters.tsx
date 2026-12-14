@@ -8,6 +8,7 @@ import { STATE_FILTERS, STATE_FILTER_AR, resultsAddress, type Chip as TypeChip, 
 import type { SourceOption } from "@/server/result-list";
 import { cn } from "@/lib/utils";
 
+const SOURCES_SHOWN = 30;
 const OPTIONS = RESULT_PERIODS.map((p) => ({ value: p, label: RESULT_PERIOD_AR[p] }));
 const chip = (on: boolean) => cn("h-10 max-md:h-11 shrink-0 px-3 text-sm", on && "border-accent bg-accent text-accent-fg");
 const dm = (day: string): string => `${day.slice(8)}/${day.slice(5, 7)}`;
@@ -22,6 +23,8 @@ export const coversWords = (p: ResultPeriod): string => (p.from === p.to ? `${RE
 export function ResultsFilters({ base, filters, all, chips, sources, period, today, owner }: { base: Record<string, string | undefined>; filters: ResultFilters; all: number; chips: readonly TypeChip[]; sources: readonly SourceOption[]; period: ResultPeriod; today: string; owner: boolean }) {
   const go = (change: Record<string, string | undefined>) => resultsAddress(base, change);
   const picked = sources.find((s) => s.key === filters.source);
+  // the biggest few; the one picked is always among them
+  const shown = [...sources.slice(0, SOURCES_SHOWN), ...(picked && !sources.slice(0, SOURCES_SHOWN).includes(picked) ? [picked] : [])];
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="النوع" data-tour="results-chips">
@@ -52,9 +55,11 @@ export function ResultsFilters({ base, filters, all, chips, sources, period, tod
             <Chip className={chip(filters.state === s)}>{STATE_FILTER_AR[s]}</Chip>
           </Link>
         ))}
-        <Link href={go({ mine: filters.mine ? undefined : "1" })} aria-current={filters.mine ? "true" : undefined} className="shrink-0">
-          <Chip className={chip(filters.mine)}>طلباتي</Chip>
-        </Link>
+        {owner ? (
+          <Link href={go({ mine: filters.mine ? undefined : "1" })} aria-current={filters.mine ? "true" : undefined} className="shrink-0">
+            <Chip className={chip(filters.mine)}>طلباتي</Chip>
+          </Link>
+        ) : null}
       </div>
       <details className="rounded-2xl border border-border bg-surface-1 px-4 py-2" open={!!filters.source}>
         <summary className="min-h-11 cursor-pointer list-none text-base font-bold text-fg">المصدر{picked ? `: ${picked.name}` : ""}</summary>
@@ -63,7 +68,7 @@ export function ResultsFilters({ base, filters, all, chips, sources, period, tod
             <Link href={go({ source: undefined })} aria-current={!filters.source ? "true" : undefined}>
               <Chip className={chip(!filters.source)}>كل المصادر</Chip>
             </Link>
-            {sources.map((s) => (
+            {shown.map((s) => (
               <Link key={s.key} href={go({ source: s.key })} aria-current={filters.source === s.key ? "true" : undefined}>
                 <Chip className={chip(filters.source === s.key)}>
                   {s.name} · {s.count}

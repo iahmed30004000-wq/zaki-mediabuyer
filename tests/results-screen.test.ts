@@ -35,11 +35,20 @@ describe("the chips and the filter box", () => {
     expect(coversWords(resultsPeriod({ p: "y" }, NOW))).toBe("أمس · 13/12");
   });
   it("has the four states, «طلباتي», the source filter (with counts) and a search that keeps the other filters", () => {
-    const html = view({ filters: parseResultFilters({ q: "مورد", mine: "1", state: "waiting" }), base: { type: "supplier", p: "y" } });
+    const html = view({ owner: true, filters: parseResultFilters({ q: "مورد", mine: "1", state: "waiting" }), base: { type: "supplier", p: "y" } });
     for (const w of ["جديد", "بانتظار قرارك", "اتقرّر", "فيها مشكلة", "طلباتي", "بحث الموردين · 4", "كل المصادر", 'name="q"', 'role="search"']) expect(html).toContain(w);
     expect(html).toContain('name="type" value="supplier"');
     expect(html).toContain('name="p" value="y"');
     expect(html).not.toMatch(/type="hidden"[^>]*name="q"|name="q"[^>]*type="hidden"/); // the search word is the field itself, not a second hidden copy
+  });
+  it("shows «طلباتي» to the owner alone, and at most thirty sources (the one picked is always there)", () => {
+    expect(view()).not.toContain("طلباتي");
+    expect(view({ owner: true })).toContain("طلباتي");
+    const many = Array.from({ length: 40 }, (_, i) => ({ key: `s${i}`, name: `مصدر${i}`, count: 40 - i }));
+    const html = view({ sources: many, filters: parseResultFilters({ source: "s39" }) });
+    expect(html).toContain("مصدر29 ·");
+    expect(html).not.toContain("مصدر35 ·");
+    expect(html).toContain("مصدر39 ·");
   });
   it("shows «رتّب الأنواع» to the owner alone, and a sentence when no source is on the window's results", () => {
     expect(view({ owner: true })).toContain("رتّب الأنواع");
