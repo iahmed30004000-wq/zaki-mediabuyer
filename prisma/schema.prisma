@@ -2003,6 +2003,8 @@ model ResultCard {
   @@index([typeKey, filterState, cardDate])
   @@index([workflowId, cardDate])
   @@index([runId])
+  /// v7 · 9-B: the window of «النتائج» (a range of days, newest first) reads by date alone
+  @@index([cardDate, id])
 }
 
 /// v7 · 9-A2 (D273) · the sources of a card, one row each (a thing found again from another source keeps every source that brought it). A card with no source has its «—» row (`sourceKey` = ""), so "the cards of this task with no source among these" is one indexed read.
@@ -2018,6 +2020,8 @@ model ResultCardSource {
   @@id([cardId, sourceKey])
   @@index([sourceKey, cardDate])
   @@index([workflowId, cardDate])
+  /// v7 · 9-B: the counts of the sources over a window of days
+  @@index([cardDate])
 }
 
 /// v7 · 9-A2 (D273) · the tally per task, type, source and day: how many cards a source brought and how many decisions were pressed on them. Written as one atomic add when a card lands or a button is pressed, never by a page read. `sourceKey` "" = cards with no source («—»).

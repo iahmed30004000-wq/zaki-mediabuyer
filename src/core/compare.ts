@@ -254,6 +254,45 @@ export function comparePeriod(q: { p?: string | null; from?: string | null; to?:
   return mk("7", 7);
 }
 
+// ───────────────────────────── the same control on «النتائج» (9-B) ─────────────────────────────
+
+/**
+ * The period control as «النتائج» uses it. Results are EVENTS, so here every choice may include today (the numbers' rule that a window ends yesterday is not this screen's): `0` today · `y` yesterday · `7` the last seven days ending today (the default,
+ * what the screen read before) · `custom` a picked range that may end today. An old address with `?day=` is that one day. Read here by the one reader, every range put in order, cut at today and capped at `MAX_PERIOD_DAYS`; anything unreadable is the default.
+ * `comparePeriod` above is not touched: the numbers screens answer what they always did.
+ */
+export const RESULT_PERIODS = ["0", "y", "7", "custom"] as const;
+export type ResultPeriodKey = (typeof RESULT_PERIODS)[number];
+export const RESULT_PERIOD_AR: Record<ResultPeriodKey, string> = { "0": "اليوم", y: "أمس", "7": "آخر 7 أيام", custom: "مخصص" };
+
+export interface ResultPeriod {
+  period: ResultPeriodKey;
+  from: string;
+  to: string;
+  days: number;
+}
+
+export function resultsPeriod(q: { p?: string | null; from?: string | null; to?: string | null; day?: string | null }, now: Date): ResultPeriod {
+  const today = ammanKey(now);
+  const one = (period: ResultPeriodKey, day: string): ResultPeriod => ({ period, from: day, to: day, days: 1 });
+  if (q.p === "0") return one("0", today);
+  if (q.p === "y") return one("y", addDays(today, -1));
+  if (q.p === "custom" && isKey(q.from) && isKey(q.to)) {
+    let [from, to] = q.from <= q.to ? [q.from, q.to] : [q.to, q.from];
+    if (to > today) to = today;
+    if (from > to) from = to;
+    const days = eachDay(from, to).length;
+    return days > MAX_PERIOD_DAYS ? { period: "custom", from: addDays(to, -(MAX_PERIOD_DAYS - 1)), to, days: MAX_PERIOD_DAYS } : { period: "custom", from, to, days };
+  }
+  if (!q.p && isKey(q.day)) return one("custom", q.day > today ? today : q.day);
+  return { period: "7", from: addDays(today, -6), to: today, days: 7 };
+}
+
+/** The query string that gives a results window back (`""` for the default). */
+export function resultsPeriodQuery(w: ResultPeriod): string {
+  return w.period === "7" ? "" : w.period === "custom" ? `p=custom&from=${w.from}&to=${w.to}` : `p=${w.period}`;
+}
+
 /** The query string that gives a window back (`""` for the default seven days): a link from one numbers screen to another keeps the period. */
 export function periodQuery(w: { period: PeriodKey; from: string; to: string }): string {
   return w.period === "7" ? "" : w.period === "custom" ? `p=custom&from=${w.from}&to=${w.to}` : `p=${w.period}`;
