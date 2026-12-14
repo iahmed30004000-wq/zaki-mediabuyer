@@ -36,7 +36,7 @@ export function WorkerJobs({ initial }: { initial: WorkerJobView[] }) {
             <span className="block text-base font-semibold text-fg">{j.title}</span>
             <span className="block text-sm text-fg-muted">{j.on ? j.line : "مطفية من عندك — ما بتشتغل لحد ما ترجّعها"}</span>
           </span>
-          <Switch checked={j.on} onCheckedChange={(v) => void change(j, v)} label={j.title} disabled={busy === j.key} />
+          <Switch checked={j.on} onCheckedChange={(v) => void change(j, v)} label={j.title} disabled={busy !== null} />
         </li>
       ))}
     </ul>

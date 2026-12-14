@@ -27,7 +27,7 @@ export async function setWorkerJob(key: string, on: boolean, userId: string): Pr
     async (current) => {
       const before = parseJobsOff(current);
       const next = withJob(before, key, on);
-      if (next.length === before.length && next.every((k) => before.includes(k))) return null;
+      if (Array.isArray(current) && next.length === before.length && next.every((k) => before.includes(k))) return null; // a stored value that is not a list is rewritten (it holds the worker back)
       return { value: next, result: null };
     },
     userId,

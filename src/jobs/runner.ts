@@ -34,6 +34,7 @@ let off: ReadonlySet<string> = new Set();
 /** True only when the very first read of this process failed (or found something that is not a list): until one read succeeds, the jobs that have a switch wait instead of guessing «nothing is off». */
 let unreadable = false;
 let readOnce = false;
+let warned = false;
 export function setJobsOff(keys: readonly string[]) {
   off = new Set(keys);
   unreadable = false;
@@ -45,9 +46,11 @@ export async function refreshJobsOff(read: () => Promise<unknown>) {
     if (raw != null && !Array.isArray(raw)) throw new Error("worker.jobs_off is not a list");
     setJobsOff(parseJobsOff(raw));
     readOnce = true;
+    warned = false;
   } catch (e) {
     if (!readOnce) unreadable = true;
-    console.warn("[worker] could not read worker.jobs_off:", e instanceof Error ? e.message : String(e));
+    if (!warned) console.warn("[worker] could not read worker.jobs_off:", e instanceof Error ? e.message : String(e));
+    warned = true;
   }
 }
 

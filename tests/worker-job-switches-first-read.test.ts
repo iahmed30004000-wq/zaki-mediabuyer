@@ -32,11 +32,15 @@ describe("a read that fails before any read ever worked", () => {
     await runOnce("cards.morning", "d1", sw);
     expect(sw).toHaveBeenCalledTimes(1);
   });
-  it("a stored value that is not a list counts as unreadable, not as «nothing is off» (only before a first good read)", async () => {
-    // module state already saw a good read above: a bad value now keeps the last answer
+  it("a stored value that is not a list on the FIRST read holds the switchable jobs too, until a good read", async () => {
+    vi.resetModules();
+    const fresh = await import("@/jobs/runner");
     const sw = vi.fn(async () => ({}));
-    await refreshJobsOff(async () => "garbage");
-    await runOnce("cards.evening", "d1", sw);
+    await fresh.refreshJobsOff(async () => "garbage");
+    expect(await fresh.runOnce("cards.evening", "d1", sw)).toBeNull();
+    expect(sw).not.toHaveBeenCalled();
+    await fresh.refreshJobsOff(async () => []);
+    await fresh.runOnce("cards.evening", "d1", sw);
     expect(sw).toHaveBeenCalledTimes(1);
   });
 });
