@@ -52,14 +52,14 @@ describe("hub-read core", () => {
 });
 
 // ── the doors ────────────────────────────────────────────────────────────────────────────────────────────────────────
-const h = vi.hoisted(() => ({ token: null as null | { id: string; scopes: string[]; revokedAt: Date | null; expiresAt: Date | null; lastUsedAt: Date | null }, on: true, videos: [] as unknown[], lastWhere: null as unknown, seq: 0 }));
+const h = vi.hoisted(() => ({ token: null as null | { id: string; scopes: string[]; revokedAt: Date | null; expiresAt: Date | null; lastUsedAt: Date | null }, on: true, copy: null as unknown, videos: [] as unknown[], lastWhere: null as unknown, seq: 0 }));
 vi.mock("@/server/db", () => ({
   db: {
     apiToken: { findUnique: vi.fn(async () => h.token), update: vi.fn(async () => ({})) },
     videoBankItem: { findMany: vi.fn(async (a: { where: unknown }) => ((h.lastWhere = a.where), h.videos)) },
   },
 }));
-vi.mock("@/server/settings", () => ({ getSetting: vi.fn(async () => ({ on: h.on })), setSetting: vi.fn() }));
+vi.mock("@/server/settings", () => ({ getSetting: vi.fn(async (k: string) => (k === "bank.videos" ? h.copy : { on: h.on })), setSetting: vi.fn() }));
 
 const call = async (path: "videos" | "test-results", qs = "", auth: string | null = "Bearer mbr_x") => {
   const mod = path === "videos" ? await import("@/app/api/v1/hub/videos/route") : await import("@/app/api/v1/hub/test-results/route");
@@ -120,11 +120,26 @@ describe("the doors", () => {
     }
     expect(last).toBe(429);
   });
-  it("the results door is not built: scope-checked, then 501 (never an empty answer)", async () => {
+  it("the results door reads the stored copy: rows per country, builtAt, a cursor round trip, and the off switch", async () => {
+    h.token = tok(["hub:read:results"]);
+    h.copy = { builtAt: "2026-12-14T06:00:00.000Z", ruleVersion: 2, products: ["AA"], rows: [[0, 0, 1, 0, 20000], [0, 0, 2, 4, 20001], [1, 0, 1, 0, 20002]] };
+    const first = await (await call("test-results", "?limit=2")).json();
+    expect(first).toMatchObject({ builtAt: "2026-12-14T06:00:00.000Z" });
+    expect(first.items.map((i: { country: string; number: string }) => `${i.country}${i.number}`)).toEqual(["JOAA_V001", "SYAA_V001"]);
+    const second = await (await call("test-results", `?limit=2&cursor=${first.nextCursor}`)).json();
+    expect(second.items).toHaveLength(1);
+    expect(second.nextCursor).toBeNull();
+    h.on = false;
+    expect((await call("test-results")).status).toBe(404);
+    h.on = true;
+    h.copy = null;
+  });
+  it("the results door answers from the stored copy (never built = no rows and builtAt null, not a guess); the scope still decides who may ask", async () => {
     h.token = tok(["hub:read:results"]);
     const r = await call("test-results");
-    expect(r.status).toBe(501);
-    expect(((await r.json()) as { code: string }).code).toBe("not_built");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ schema: "hub-read.v1", items: [], nextCursor: null, builtAt: null });
+    expect((await call("test-results", "?country=XX")).status).toBe(400);
     h.token = tok(["hub:read:videos"]);
     expect((await call("test-results")).status).toBe(403);
     expect(hashToken("a")).toHaveLength(64);
