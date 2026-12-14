@@ -48,7 +48,8 @@ export interface ResultList {
 const TYPE_ROWS = 200;
 const SOURCE_ROWS = 300;
 const TASK_ROWS = 2000;
-const BUTTON_ROWS = 400;
+/** every button there can be: six a type (the cap of `BUTTONS_PER_TYPE`) over the types read, so the read has no silent cut */
+const BUTTON_ROWS = 6 * TYPE_ROWS;
 /** what a card of the list reads: not its history, which only the card's own page needs */
 const CARD_COLUMNS = { id: true, workflowId: true, thingKey: true, typeKey: true, kind: true, title: true, state: true, filterState: true, facts: true, warn: true, changed: true, image: true, details: true, links: true, builtBy: true, buttons: true, cardDate: true, sources: { select: { sourceKey: true } } } as const;
 const SOURCE_GROUPS = 200;
@@ -61,7 +62,7 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
     // the tasks once: their names for the labels, the area each belongs to (a role reads only the results of the areas it may), and who asked for them («طلباتي»)
     db.workflow.findMany({ select: { id: true, key: true, name: true, domain: true, requestedBy: true, assigneeKey: true }, take: TASK_ROWS }),
     // the words and the effect of every button, once (a card only carries the keys it picked)
-    db.resultButton.findMany({ select: { key: true, typeKey: true, words: true, effect: true, hidden: true, sortOrder: true }, where: { hidden: false }, take: BUTTON_ROWS }),
+    db.resultButton.findMany({ select: { key: true, typeKey: true, words: true, effect: true, hidden: true, sortOrder: true }, where: { hidden: false }, orderBy: [{ typeKey: "asc" }, { sortOrder: "asc" }], take: BUTTON_ROWS }),
   ]);
   // the types this role reads: the type itself AND the one it stands for after a merge (a type merged into one that needs a capability is read by those who hold it)
   const visible = types.filter((t) => typeVisibleTo(role, t) && (() => { const end = standingType(types, t.key); return !!end && typeVisibleTo(role, end); })());
@@ -101,7 +102,8 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   ]);
   const more = rows.length > PAGE_SIZE;
   const page = rows.slice(0, PAGE_SIZE);
-  const own = ownHosts({ host: null, forwardedHost: null, appUrl: process.env.APP_URL });
+  // this site's own address (the same fallback the rest of the site uses when `APP_URL` is not set), so a link back to the site is never offered as a source
+  const own = ownHosts({ host: null, forwardedHost: null, appUrl: process.env.APP_URL?.trim() || "https://mediabuyer.zakiai.io" });
   const wf = new Map(tasks.map((w) => [w.id, w]));
   const names = new Map(types.map((t) => [t.key, t.nameAr]));
   const { all, chips } = chipsOf(types, new Map(byType.map((g) => [g.typeKey, g._count._all])), role);
@@ -124,7 +126,7 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
         label: sourceLabel(w?.name ?? "—", r.sources.map((s) => s.sourceKey), sources, role),
         at: r.cardDate.toISOString(),
         buttons: offerButtons({ typeKey: r.typeKey, filterState: r.filterState, buttons: asKeys(r.buttons) }, buttons, role, w?.assigneeKey ?? null),
-        link: sourceLink(asStrings(r.links), own),
+        link: sourceLink(asStrings(r.links), own, !role || can(role, "money.view")),
       };
     }),
     nextCursor: more && last ? encodeCursor(f, period, { at: last.cardDate, id: last.id }) : null,

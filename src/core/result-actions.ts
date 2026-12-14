@@ -4,6 +4,7 @@
  *  · the decision buttons: the keys the card picked, in the words and with the effect the owner set for its type (data, `ResultButton`). A button is shown disabled WITH its reason when this person may not press it; a decided card
  *    offers none. The press itself is `/api/results/press` (one writer wins, the effect is one of five fixed in code).
  */
+import { redactMoneyText } from "./redact-money";
 import { can, type RoleKey } from "./roles";
 import { BUTTONS_PER_CARD, isEffect, type Effect } from "./result-buttons";
 
@@ -13,11 +14,13 @@ export interface SourceLink {
   host: string;
 }
 
-const hostOf = (u: URL) => u.hostname.toLowerCase().replace(/^www\./, "");
+/** a host as compared: lower case, no `www.`, no closing dot (`app.example.com.` is the same site) */
+const plain = (h: string) => h.toLowerCase().replace(/\.+$/, "").replace(/^www\./, "");
+const hostOf = (u: URL) => plain(u.hostname);
 
 /** the first link of the card that is an https page of somewhere else (never a sign-in inside the address, never this site) */
-export function sourceLink(links: readonly string[] | null | undefined, own: readonly string[]): SourceLink | null {
-  const mine = new Set(own.map((h) => h.toLowerCase().replace(/^www\./, "").replace(/:\d+$/, "")));
+export function sourceLink(links: readonly string[] | null | undefined, own: readonly string[], mayReadMoney = true): SourceLink | null {
+  const mine = new Set(own.map((h) => plain(h.replace(/:\d+$/, ""))));
   for (const raw of links ?? []) {
     let u: URL;
     try {
@@ -28,6 +31,8 @@ export function sourceLink(links: readonly string[] | null | undefined, own: rea
     if (u.protocol !== "https:" || u.username || u.password || !u.hostname) continue;
     const host = hostOf(u);
     if (mine.has(host)) continue;
+    // a role that may not read the money does not get an address that carries a figure (a price or a spend in its path or its query)
+    if (!mayReadMoney && redactMoneyText(u.toString()) !== u.toString()) continue;
     return { href: u.toString(), host };
   }
   return null;
@@ -56,12 +61,15 @@ const OPEN_STATES = ["waiting", "problem", "other"];
 /** the buttons of one card for one role (at most three, the card's own order); none once decided or while a press is running */
 export function offerButtons(card: { typeKey: string; filterState: string; buttons: readonly string[] }, rows: readonly ButtonData[], role: RoleKey | null, doerKey: string | null): OfferedButton[] {
   if (!OPEN_STATES.includes(card.filterState) || !card.typeKey) return [];
+  // a role that may not decide anywhere is offered no button at all (the same refusal on every card would only be noise); the reasons left are the card's own
+  if (role && !can(role, "tasks.manage")) return [];
   const out: OfferedButton[] = [];
+  const byKey = new Map(rows.map((r) => [r.key, r]));
   for (const key of card.buttons) {
-    const b = rows.find((r) => r.key === key);
+    const b = byKey.get(key);
     if (!b || b.hidden || b.typeKey !== card.typeKey || !isEffect(b.effect)) continue;
     // the same doors the press has: the capability of the screen, and a job needs its own and a doer
-    const why = role && !can(role, "tasks.manage") ? "دورك ما بيسمح تقرّر هون" : b.effect === "open_job" && role && !can(role, "work.create") ? "دورك ما بيسمح تفتح شغلة" : b.effect === "open_job" && !doerKey ? "المهمة بلا منفّذ معروف" : null;
+    const why = b.effect === "open_job" && role && !can(role, "work.create") ? "دورك ما بيسمح تفتح شغلة" : b.effect === "open_job" && !doerKey ? "المهمة بلا منفّذ معروف" : null;
     out.push({ key, words: b.words, effect: b.effect, why });
     if (out.length >= BUTTONS_PER_CARD) break;
   }

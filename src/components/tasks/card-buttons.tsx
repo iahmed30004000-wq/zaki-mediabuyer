@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { pressCard } from "@/lib/card-press";
 import type { OfferedButton } from "@/core/result-actions";
@@ -16,6 +16,7 @@ export function CardButtons({ cardId, buttons }: { cardId: string; buttons: read
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<{ did: string; href: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
 
   if (!buttons.length && !done) return null;
   if (done) {
@@ -42,11 +43,12 @@ export function CardButtons({ cardId, buttons }: { cardId: string; buttons: read
     setBusy(null);
     if (!r.ok) {
       setError(r.error);
-      router.refresh();
+      // no network: a new read of the page would only fail again
+      if (!r.offline) startTransition(() => router.refresh());
       return;
     }
     setDone({ did: r.did, href: r.href });
-    router.refresh();
+    startTransition(() => router.refresh());
   }
 
   const reasons = [...new Set(buttons.filter((b) => b.why).map((b) => `«${b.words}»: ${b.why}`))];

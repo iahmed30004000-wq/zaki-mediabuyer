@@ -32,7 +32,7 @@ export function ResultCardList({ cards }: { cards: readonly ListedCard[] }) {
               اضغط هنا · {c.link.host}
             </a>
           ) : null}
-          <CardButtons cardId={c.id} buttons={c.buttons} />
+          {c.buttons.length ? <CardButtons cardId={c.id} buttons={c.buttons} /> : null}
         </li>
       ))}
     </ul>

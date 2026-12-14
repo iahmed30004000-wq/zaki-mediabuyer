@@ -201,6 +201,6 @@ describe("area, money and sources a role may not read", () => {
     expect(r.cards[2]!.link).toBeNull();
     expect(r.cards[2]!.buttons.map((b) => b.key)).toEqual(["ans"]);
     const viewer = await loadResultList(none, period, "VIEWER");
-    expect(viewer.cards[0]!.buttons.every((b) => !!b.why)).toBe(true);
+    expect(viewer.cards.every((c) => c.buttons.length === 0)).toBe(true);
   });
 });

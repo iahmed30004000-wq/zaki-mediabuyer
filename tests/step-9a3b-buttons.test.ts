@@ -227,6 +227,14 @@ describe("the cases the reviews found", () => {
     expect(state(c).filterState).toBe("other");
     expect((await pressCardButton(c.id, "b-1", actor, "MANAGER")).ok).toBe(true);
   });
+  it("a card of an area the role may not read is not pressed by it (the same door as the list)", async () => {
+    await btn("b-1", "a", "سكّر", "close_card");
+    const c = await card();
+    hh.db.workflow.rows[0]!.domain = "ops";
+    expect((await pressCardButton(c.id, "b-1", actor, "ADS_MANAGER")).ok).toBe(false);
+    expect(state(c).filterState).toBe("other");
+    expect((await pressCardButton(c.id, "b-1", actor, "OPS_MANAGER")).ok).toBe(true);
+  });
   it("the job's step fits its limit with a real-length card id, and names the card for the agent", () => {
     const p = planPress("open_job", { cardTitle: "ا".repeat(80), cardId: "c" + "x".repeat(24), workflowKey: "w", doerKey: "claude", buttonKey: "b-12345678" });
     if (p.effect !== "open_job") throw new Error();

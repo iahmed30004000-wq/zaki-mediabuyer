@@ -11,6 +11,7 @@ import { BUTTONS_PER_TYPE, planPress, pressLine, fenceButtonWords, type ButtonCa
 import { typeVisibleTo } from "@/core/result-types";
 import { HISTORY_PER_CARD } from "@/core/result-card-rows";
 import { can, type RoleKey } from "@/core/roles";
+import { canReadRunResult } from "@/core/run-access";
 import { assertClean, PrivacyRefusal } from "@/gateway/privacy";
 import { emptyDraft } from "@/core/job-draft";
 import { audit, type Actor } from "./audit";
@@ -103,8 +104,10 @@ export async function pressCardButton(cardId: string, buttonKey: string, actor: 
   if (!button || button.hidden || button.typeKey !== card.typeKey || !isEffect(button.effect)) return pressRefuse("الزر مش شغّال");
   const type = card.typeKey ? await db.resultType.findUnique({ where: { key: card.typeKey }, select: { needs: true, status: true } }) : null;
   if (!type || !typeVisibleTo(role, type)) return pressRefuse("هاي البطاقة مش إلك");
-  const wf = await db.workflow.findUnique({ where: { id: card.workflowId }, select: { key: true, assigneeKey: true } });
+  const wf = await db.workflow.findUnique({ where: { id: card.workflowId }, select: { key: true, assigneeKey: true, domain: true } });
   if (!wf) return pressRefuse("المهمة مش موجودة");
+  // the same area door as the list: a card of an area the role may not read is not pressed by it
+  if (!canReadRunResult(role, wf.domain)) return pressRefuse("هاي البطاقة مش إلك");
 
   // a job is made only by who may make one anywhere else (the same door as `POST /api/jobs`)
   if (button.effect === "open_job" && !can(role, "work.create")) return pressRefuse("دورك ما بيسمح تفتح شغلة");
