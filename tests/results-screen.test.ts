@@ -80,10 +80,12 @@ describe("the cards", () => {
 });
 
 describe("the one date control", () => {
-  it("is the numbers' own, with its four choices by default and none of «النتائج»'s", () => {
+  it("is the numbers' own, with its five choices by default («اليوم لهلق» first, step 10-B) and none of «النتائج»'s", () => {
     const html = render(h(PeriodSwitcher, { period: "7", from: "2026-12-07", to: "2026-12-13", yesterday: "2026-12-13" }));
-    for (const w of ["أمس مقابل اللي قبله", "آخر 7 أيام", "آخر 30 يوم", "مخصص"]) expect(html).toContain(w);
-    expect(html).not.toContain("اليوم");
+    for (const w of ["اليوم لهلق", "أمس مقابل اللي قبله", "آخر 7 أيام", "آخر 30 يوم", "مخصص"]) expect(html).toContain(w);
+    // «النتائج»'s own words for the same choices are not the numbers': its «اليوم» alone and its «أمس» alone
+    expect(html).not.toMatch(/>اليوم</);
+    expect(html).not.toMatch(/>أمس</);
   });
   it("takes «النتائج»'s choices (today, yesterday, seven, picked) and prints the dates it covers", () => {
     const html = view();

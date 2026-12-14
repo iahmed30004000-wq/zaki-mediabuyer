@@ -5,15 +5,15 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { PERIODS, PERIOD_AR } from "@/core/compare";
+import { DAY_PERIODS, DAY_PERIOD_AR } from "@/core/compare";
 
-const OPTIONS: readonly { value: string; label: string }[] = PERIODS.map((p) => ({ value: p, label: PERIOD_AR[p] }));
+const OPTIONS: readonly { value: string; label: string }[] = DAY_PERIODS.map((p) => ({ value: p, label: DAY_PERIOD_AR[p] }));
 // the words of the address that belong to the period (the rest of the address is kept when the screen asks for it)
 const PERIOD_PARAMS = ["p", "from", "to", "day", "cursor"];
 
 /**
- * The period of the numbers screens: «أمس مقابل اللي قبله» · «آخر 7 أيام» · «آخر 30 يوم» · مخصص (docs/rebuild-v6/04-numbers.md §2). The choice lives in the address (`?p=…&from=…&to=…`), so Back, a
- * refresh and a shared link all land on the same days. A window always ends yesterday: the day that is not finished never takes part in a comparison — the page says so in the line under the switcher.
+ * The period of the numbers screens: «اليوم لهلق» · «أمس مقابل اللي قبله» · «آخر 7 أيام» · «آخر 30 يوم» · مخصص (docs/rebuild-v6/04-numbers.md §2). The choice lives in the address (`?p=…&from=…&to=…`), so Back, a
+ * refresh and a shared link all land on the same days. A window ends yesterday at the latest, except «اليوم لهلق» (step 10-B), which is compared with nothing — the page says so in the line under the switcher.
  */
 export function PeriodSwitcher({
   period,
@@ -29,7 +29,7 @@ export function PeriodSwitcher({
   to: string;
   /** the last day a range may reach (an Amman date): yesterday on the numbers, today on «النتائج» */
   yesterday: string;
-  /** the choices: the numbers' four by default; «النتائج» passes its own (today · yesterday · 7 · custom) */
+  /** the choices: the numbers' five by default; «النتائج» passes its own (today · yesterday · 7 · custom) */
   options?: readonly { value: string; label: string }[];
   /** what of the address stays when the period changes: only the market (the numbers) or everything but the period's own words («النتائج», where the filters stay) */
   keep?: "market" | "all";
@@ -39,8 +39,9 @@ export function PeriodSwitcher({
   const router = useRouter();
   const path = usePathname() ?? "/numbers";
   const [custom, setCustom] = useState(period === "custom");
-  const [a, setA] = useState(from);
-  const [b, setB] = useState(to);
+  // «اليوم لهلق» is not a range the picker may hold (its end is yesterday at the latest): the picked days start from yesterday
+  const [a, setA] = useState(period === "0" ? yesterday : from);
+  const [b, setB] = useState(period === "0" ? yesterday : to);
 
   const params = useSearchParams();
   // the market chosen stays while the period changes

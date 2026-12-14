@@ -187,7 +187,7 @@ function Share({ query }: { query: string }) {
  * «الأرقام ← المنتجات» (v6 · P6): the six numbers of the total first, then a card per product — closed until tapped, open on six numbers, the 31 behind «كل الأرقام». Every number is a «كنا ← صرنا» tile
  * with its difference in words, always shown (the «قارن» box is gone). Every figure explains itself with a tap and carries its source.
  */
-export function NumbersView({ data, facts, query, pasteDay, linkQuery }: { data: NumbersData; facts: SourceFacts; /** the window as the share and print addresses read it (`d=custom&from=…&to=…`) */ query: string; /** set only for the owner: the day «ألصق أرقام» starts from */ pasteDay?: string; /** the period query the links to a product's page keep */ linkQuery: string }) {
+export function NumbersView({ data, facts, query, pasteDay, linkQuery, compared = true }: { /** false for «اليوم لهلق»: it is compared with nothing */ compared?: boolean; data: NumbersData; facts: SourceFacts; /** the window as the share and print addresses read it (`d=custom&from=…&to=…`) */ query: string; /** set only for the owner: the day «ألصق أرقام» starts from */ pasteDay?: string; /** the period query the links to a product's page keep */ linkQuery: string }) {
   const [all, setAll] = useState(false);
   const { current, prev, avg7 } = data.totals;
   const total = { current, prev, avg7, breakeven: null, rejectReasons: data.products.flatMap((p) => p.rejectReasons), offers: [], stockUrgency: null };
@@ -201,7 +201,7 @@ export function NumbersView({ data, facts, query, pasteDay, linkQuery }: { data:
       </div>
 
       <section aria-label="الإجمالي" className="space-y-3">
-        <SectionTitle hint={data.range.days === 1 ? "أمس مقابل اللي قبله" : `آخر ${data.range.days} يوم مقابل اللي قبلهم`}>الإجمالي</SectionTitle>
+        <SectionTitle hint={!compared ? "اليوم لهلق، بلا مقارنة" : data.range.days === 1 ? "أمس مقابل اللي قبله" : `آخر ${data.range.days} يوم مقابل اللي قبلهم`}>الإجمالي</SectionTitle>
         <Six p={total} facts={facts} target={data.target} />
         <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)} aria-expanded={all}>
           {all ? "سكّر أرقام الإجمالي" : "كل أرقام الإجمالي"}

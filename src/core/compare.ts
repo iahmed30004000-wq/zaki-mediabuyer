@@ -12,7 +12,7 @@ import { addDays, ammanKey, eachDay, isKey, type Range } from "./dates";
 import { sourceAfter } from "./freshness";
 import { refusalLine } from "./rejection";
 import { DEFAULT_CONFIRM_WINDOW_H } from "./maturity";
-import type { NumbersSet, SetKey } from "./numbers";
+import { SET_KEYS, type NumbersSet, type SetKey } from "./numbers";
 import { omsFresh, omsPullAgeHours, type SourceFacts, neverPulled } from "./numbers-readiness";
 import { productVerdict, type Verdict } from "./verdict";
 
@@ -280,6 +280,23 @@ export function teamPeriod(q: { p?: string | null; from?: string | null; to?: st
   return { period: w.period, from: w.from, to: w.to, days: w.days };
 }
 
+/**
+ * The one day control of the numbers screens (step 10): «الخلاصة», «المنتجات», a product's page and «الفريق» all read the days with `teamPeriod`, so «اليوم لهلق» is a choice everywhere and the others are `comparePeriod`'s own.
+ * `dayWindow` is the same reading with the shape the numbers loaders take (`Range`). For `0` there is NO earlier window to compare with («اليوم لهلق» is unfinished: it shows no difference), so the screens read it with `nullSet`.
+ */
+// the label of «1» differs on purpose: the summary and the products compare yesterday with the day before, «الفريق» has no comparison
+export const DAY_PERIODS = TEAM_PERIODS;
+export const DAY_PERIOD_AR: Record<TeamPeriodKey, string> = { ...TEAM_PERIOD_AR, "1": PERIOD_AR["1"] };
+export function dayWindow(q: { p?: string | null; from?: string | null; to?: string | null }, now: Date): Range & { period: TeamPeriodKey } {
+  const w = teamPeriod(q, now);
+  return { key: "custom", from: w.from, to: w.to, days: w.days, period: w.period };
+}
+
+/** A set of numbers where nothing is known: the «كنا» of a window with no earlier window to compare with. Every figure is null, never zero. */
+export function nullSet(): NumbersSet {
+  return Object.fromEntries(SET_KEYS.map((k) => [k, null])) as NumbersSet;
+}
+
 const dmOf = (day: string): string => `${day.slice(8)}/${day.slice(5, 7)}`;
 
 /** «آخر 7 أيام · 07/12 – 13/12»: the dates the team's choice covers, said beside the control. */
@@ -325,7 +342,7 @@ export function resultsPeriodQuery(w: ResultPeriod): string {
 }
 
 /** The query string that gives a window back (`""` for the default seven days): a link from one numbers screen to another keeps the period. */
-export function periodQuery(w: { period: PeriodKey; from: string; to: string }): string {
+export function periodQuery(w: { period: PeriodKey | TeamPeriodKey; from: string; to: string }): string {
   return w.period === "7" ? "" : w.period === "custom" ? `p=custom&from=${w.from}&to=${w.to}` : `p=${w.period}`;
 }
 

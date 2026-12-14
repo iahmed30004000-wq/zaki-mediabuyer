@@ -13,13 +13,14 @@ import { Pill } from "@/components/ui/pill";
 import { ProductName } from "@/components/ui/product-name";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Stat } from "@/components/ui/stat";
-import { comparePeriod, periodQuery } from "@/core/compare";
+import { dayWindow, periodQuery } from "@/core/compare";
 import { addDays, ammanKey, previousRange } from "@/core/dates";
 import { freshness } from "@/core/freshness";
 import { STATS, costTone } from "@/core/numbers";
 import { can } from "@/core/roles";
 import { productVerdict } from "@/core/verdict";
-import { loadNumbers, loadSeries } from "@/lib/numbers-view";
+import { loadWindowNumbers } from "@/lib/compare-view";
+import { loadSeries } from "@/lib/numbers-view";
 import { loadSourceFacts } from "@/lib/source-facts";
 import { loadBoard } from "@/lib/videos-board";
 import { currentCaller } from "@/server/auth";
@@ -34,9 +35,9 @@ const stat = (k: (typeof STATS)[number]["key"]) => STATS.find((s) => s.key === k
  */
 export async function ProductScreen({ code, search }: { code: string; search: { p?: string; from?: string; to?: string; market?: string; country?: string } }) {
   const now = new Date();
-  const w = comparePeriod(search, now);
+  const w = dayWindow(search, now);
   const market = await selectedMarket(search);
-  const [data, board, me] = await Promise.all([loadNumbers({ d: "custom", from: w.from, to: w.to, market }, now), loadBoard().catch(() => null), currentCaller()]);
+  const [data, board, me] = await Promise.all([loadWindowNumbers(w, market, now), loadBoard().catch(() => null), currentCaller()]);
   // a product seen in two markets has a line per market: this page shows ONE of them and says which — never the two folded together
   const lines = data.products.filter((x) => x.code === code);
   const p = lines.find((x) => (x.key ?? x.code) === code) ?? lines[0];
@@ -58,7 +59,7 @@ export async function ProductScreen({ code, search }: { code: string; search: { 
       </div>
       <div className="space-y-2">
         <PeriodSwitcher period={w.period} from={w.from} to={w.to} yesterday={addDays(ammanKey(now), -1)} />
-        <RangeLine line={freshness(facts).line} range={w} prev={previousRange(w)} />
+        <RangeLine line={freshness(facts).line} range={w} prev={w.period === "0" ? null : previousRange(w)} />
       </div>
       <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} noProduct={data.noProduct ?? []} spendGap={data.spendGapDays ?? []} />
       {p.split && !market ? <p className="rounded-card border border-warn/45 bg-warn/[0.06] p-3 text-base text-fg">هالمنتج ظاهر بأكتر من سوق. الأرقام تحت لـ {marketLabel(p.market)} بس — اختار السوق من فوق لتشوف غيره.</p> : null}

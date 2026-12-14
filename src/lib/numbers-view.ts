@@ -503,6 +503,8 @@ export interface NumbersQuery {
   to?: string | null;
   /** one market (SY · JO · …); anything else is every market */
   market?: string | null;
+  /** «اليوم لهلق»: the earlier window is not shown, so what only IT is missing (a rate for its days) is not told either */
+  noPrev?: boolean;
 }
 
 async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<NumbersData> {
@@ -555,7 +557,7 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
     stockLevels: rules.stock,
     rulesMissing: rules.targetCost === null || !Object.keys(rules.breakeven).length,
     market,
-    missingRates: mergeMissing(...parts.flatMap((p) => [p.cur.fxMissing, p.prev.fxMissing, missingIn(p.code, range), missingIn(p.code, prevW)])),
+    missingRates: mergeMissing(...parts.flatMap((p) => (q.noPrev ? [p.cur.fxMissing, missingIn(p.code, range)] : [p.cur.fxMissing, p.prev.fxMissing, missingIn(p.code, range), missingIn(p.code, prevW)]))),
     unplacedPushed: [...unplaced].map((code) => nameOf(labels, code)),
     deliveredNoShipDate: parts.reduce((n, p) => n + deliveredNoShipDate(p.code, range), 0),
     noProduct: noProductIn(range),

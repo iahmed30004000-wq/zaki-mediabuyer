@@ -12,7 +12,7 @@ export default async function NumbersLayout({ children }: { children: React.Reac
   const items = NUMBERS_TABS.filter((t) => !me || canOpenPath(me.role, t.href.split("?")[0]!)).map((t) => ({ href: t.href, label: t.label }));
   return (
     <>
-      {items.length > 1 ? <Tabs items={items} label="الأرقام" className="mb-4" keep={["market"]} /> : null}
+      {items.length > 1 ? <Tabs items={items} label="الأرقام" className="mb-4" keep={["market", "p", "from", "to"]} /> : null}
       {children}
     </>
   );
