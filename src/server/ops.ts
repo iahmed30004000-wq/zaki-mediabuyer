@@ -3,7 +3,7 @@
  * (`metricSeries`), and the owner's limits for the flags (`ops.rules`). Read only; nothing here writes an order or a shipment.
  */
 import { MAX_PERIOD_DAYS } from "@/core/compare";
-import { ammanKey, addDays, eachDay } from "@/core/dates";
+import { ammanKey, addDays, daysBetween } from "@/core/dates";
 import { isDemo } from "@/core/readiness";
 import { median, noAnswerRate, personFlag, readOpsRules, type OpsRules, type PersonFlag } from "@/core/ops";
 import { db } from "./db";
@@ -87,7 +87,7 @@ export async function loadTeam(range: { from: string; to: string }, opts: { peop
   const people = opts.people === true;
   const from = range.from <= range.to ? range.from : range.to;
   const to = range.from <= range.to ? range.to : range.from;
-  const wanted = eachDay(from, to).length;
+  const wanted = daysBetween(from, to) + 1;
   const days = Math.min(wanted, MAX_PERIOD_DAYS);
   const first = wanted > days ? addDays(to, -(days - 1)) : from;
   const empty: TeamData = { days, rows: [], reasons: [], total: { claims: null, confirmed: null, rejected: null, noAnswer: null, stuck48h: null }, medianNoAnswer: null, filledAt: null };
