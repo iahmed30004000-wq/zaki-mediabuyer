@@ -9,6 +9,6 @@ export const dynamic = "force-dynamic";
 export default async function BusinessLinesPage() {
   await requirePage("settings.view");
   const me = await currentCaller();
-  if (!me || !can(me.role, "owner_only") || me.demo) return <p className="rounded-card border border-dashed border-border p-4 text-base text-fg-muted">خطوط العمل للمالك، وبعد ما يسجّل دخول.</p>;
+  if (!me || !can(me.role, "owner_only") || me.demo) return <p className="rounded-card border border-dashed border-border p-4 text-base text-fg-muted">خطوط العمل للمالك بس، بعد ما يسجّل دخول.</p>;
   return <BusinessLines />;
 }

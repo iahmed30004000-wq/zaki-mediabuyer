@@ -4,7 +4,7 @@
  * workflow does not run anything here: it is the owner's window on the work, and the switch that can stop it (a disabled
  * workflow tells Claude so in the answer of every `log_run`).
  */
-import { LINES_PER_TASK, checkTaskLines } from "@/core/business-lines";
+import { checkTaskLines } from "@/core/business-lines";
 import { loadLines } from "./business-lines";
 import { randomBytes } from "node:crypto";
 import { executorOf } from "@/core/executors";
@@ -621,7 +621,7 @@ export const WorkflowPatch = z
     storeKey: z.string().trim().min(1).max(40).nullable().optional(),
     pageKeys: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional(),
     /** v7 · 9-C (D280): the business lines the task works for (keys of the owner's lines, or "all" = «عام»); an empty list = «بلا خط». Checked against the lines that exist; a hidden or merged line is never added */
-    lines: z.array(z.string().trim().min(1).max(40)).max(LINES_PER_TASK).optional(),
+    lines: z.array(z.string().trim().min(1).max(40)).optional(), // the cap (LINES_PER_TASK) is checked by checkTaskLines, in Arabic
     /** D222 — «ملف ونتيجة الشيت»: the file and tab the result goes to, one entry for each country of the task; an empty list takes them off */
     sheetTargets: SheetTargetsSchema.optional(),
     /** «الأيام»; null takes them off and the task runs as its schedule says */

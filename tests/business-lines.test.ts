@@ -101,6 +101,20 @@ describe("the owner's edits", () => {
     }
     expect(hh.db.businessLine.rows).toHaveLength(1);
   });
+  it("refuses a note with a phone or an email, on add and on note (only the privacy filter guards the note)", async () => {
+    const k = ((await applyLineCall({ op: "add", name: "خط الأول" }, actor)) as { key: string }).key;
+    for (const note of ["اتصل 0791234567", "راسل ok@example.com"]) {
+      expect((await applyLineCall({ op: "add", name: "خط ثاني", note }, actor)).ok, note).toBe(false);
+      expect((await applyLineCall({ op: "note", key: k, note }, actor)).ok, note).toBe(false);
+    }
+    expect(hh.db.businessLine.rows).toHaveLength(1);
+    expect(stored(k).note).toBe("");
+  });
+  it("a merge target must stand visible: one folded into a hidden line is refused too", () => {
+    const rows = [{ key: "a", hidden: false, mergedInto: null }, { key: "b", hidden: false, mergedInto: "h" }, { key: "h", hidden: true, mergedInto: null }];
+    expect(lineMergeRefusal(rows, "a", "b")).toBe("ادمج بخط ظاهر");
+    expect(lineMergeRefusal(rows, "a", "h")).toBe("ادمج بخط ظاهر");
+  });
   it("renames, notes, countries, hide and un-hide change that row only; a no-op logs nothing", async () => {
     const k = ((await applyLineCall({ op: "add", name: "خط الأول" }, actor)) as { key: string }).key;
     expect((await applyLineCall({ op: "rename", key: k, name: "خط أول جديد" }, actor)).ok).toBe(true);
@@ -164,13 +178,13 @@ describe("what a task may carry", () => {
 
 describe("the words a task reads as", () => {
   const rows = [row("a", "خط أ"), row("b", "خط ب", { mergedInto: "a" }), row("c", "خط ج")];
-  it("«بلا خط» for none (never given one), «عام», the names, a merged line as the one it stands for, and nothing guessed for a key with no row", () => {
+  it("«بلا خط» for none (never given one), «عام», the names, a merged line as the one it stands for, and «—» (never «بلا خط») for a key with no row", () => {
     expect(lineWords([], rows)).toBe("بلا خط");
     expect(lineWords(null, rows)).toBe("بلا خط");
     expect(lineWords(["all"], rows)).toBe("عام");
     expect(lineWords(["a", "c"], rows)).toBe("خط أ · خط ج");
     expect(lineWords(["b", "a"], rows)).toBe("خط أ");
-    expect(lineWords(["ghost"], rows)).toBe("بلا خط");
+    expect(lineWords(["ghost"], rows)).toBe("—");
     expect(needsLine([])).toBe(true);
     expect(needsLine(["a"])).toBe(false);
   });

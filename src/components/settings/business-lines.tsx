@@ -136,7 +136,7 @@ export function BusinessLines() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-tour="business-lines">
       <Panel className="space-y-3">
         <p className="text-base font-bold text-fg">خطوط العمل</p>
         <p className="text-base text-fg-muted">كل مهمة بتنربط بخط أو أكتر من خطوطك (أو «عام» إذا بتخدمهم كلهم). الخط بس عنوان وفلتر: ما بيفتح ولا بيسكّر شي، وما في رقم بيقراه. وحدك بتضيف وبتسمّي وبتخبّي وبتدمج، وبتفكّ الدمج بضغطة.</p>

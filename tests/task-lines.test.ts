@@ -1,6 +1,6 @@
 /**
  * v7 · 9-C (D280): the business lines ON a task. The owner's form (the PATCH road) sets them against the lines that exist and the change is audited with the line before and after; a task with no line is still listed and still saves;
- * a push never makes, sets or clears a line (nothing in `push_jobs` names one yet); the page shows the label to everybody and the picker to who edits.
+ * a push never makes, sets or clears a line (nothing in `push_jobs` names one yet). The page's label and gate (owner only, nothing when the read of the lines failed) are read in review, not rendered here.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -59,6 +59,7 @@ describe("the owner's form", () => {
       await expect(updateWorkflow("jb", { lines: bad }, owner), JSON.stringify(bad)).rejects.toBeInstanceOf(Error);
     }
     await expect(updateWorkflow("jb", { lines: ["nope"] }, owner)).rejects.toBeInstanceOf(RunRefused);
+    await expect(updateWorkflow("jb", { lines: Array.from({ length: 9 }, (_, i) => `k${i}`) }, owner)).rejects.toThrow("أكتر من 8 خطوط");
     expect(wf("jb").lines).toEqual([]);
   });
   it("an agent never sets a line, even through the shared function", async () => {

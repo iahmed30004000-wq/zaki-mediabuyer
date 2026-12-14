@@ -94,7 +94,8 @@ export function fenceCountries(raw: readonly string[], known: readonly string[])
 export function lineMergeRefusal(rows: readonly Pick<LineRow, "key" | "hidden" | "mergedInto">[], from: string, to: string): string | null {
   const refused = mergeRefusal(rows, from, to);
   if (refused) return refused;
-  const target = rows.find((r) => r.key === to)!;
+  // the line it stands for after its own merges is the real target: a hidden one (or one folded into a hidden one) is no place to send the others
+  const target = standingLine(rows, to) ?? rows.find((r) => r.key === to)!;
   return target.hidden ? "ادمج بخط ظاهر" : null;
 }
 
@@ -135,8 +136,8 @@ export function lineWords(lines: readonly string[] | null | undefined, rows: rea
   if (!list.length) return NO_LINE_WORDS;
   if (list.includes(LINE_GENERAL)) return LINE_GENERAL_WORDS;
   const names = [...new Set(list.map((k) => standingLine(rows, k)?.nameAr).filter((n): n is string => !!n))];
-  // a stored key with no row (a row that was lost) reads as nothing rather than as a guess
-  return names.length ? names.join(" · ") : NO_LINE_WORDS;
+  // a stored key with no row (a row that was lost) reads «—», never «بلا خط» (the task does have a line, we just cannot name it)
+  return names.length ? names.join(" · ") : "—";
 }
 
 /** a task has no line: nothing stored (the list «بدها خط» holds these) */
