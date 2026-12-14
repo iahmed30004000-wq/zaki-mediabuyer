@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { JobDraftSchema } from "@/core/job-draft";
+import { JobDraftFormSchema } from "@/core/job-draft";
 import { isDemo } from "@/core/readiness";
 import { errorResponse, requireCapability } from "@/server/auth";
 import { DraftRefused, createJobFromDraft } from "@/server/jobs-create";
@@ -17,10 +17,10 @@ export async function POST(req: Request) {
     if (isDemo(process.env) || caller.demo) return NextResponse.json({ ok: true, demo: true });
     const body: unknown = await req.json().catch(() => null);
     const raw = body && typeof body === "object" && "draft" in body ? (body as { draft: unknown }).draft : body;
-    const parsed = JobDraftSchema.safeParse(raw);
+    const parsed = JobDraftFormSchema.safeParse(raw);
     if (!parsed.success) return NextResponse.json({ ok: false, error: "المسودة مش مفهومة — حدّث الصفحة وجرّب كمان مرة", field: parsed.error.issues[0]?.path.join(".") || undefined }, { status: 400 });
     try {
-      const created = await createJobFromDraft(parsed.data, { type: "user", id: caller.id });
+      const created = await createJobFromDraft(parsed.data, { type: "user", id: caller.id }, new Date(), { needLine: true });
       return NextResponse.json({ ok: true, ...created }, { status: 201 });
     } catch (e) {
       if (e instanceof DraftRefused) return NextResponse.json({ ok: false, error: e.message, ...(e.field ? { field: e.field } : {}) }, { status: e.status });

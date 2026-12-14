@@ -5,7 +5,8 @@ import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { RESULT_PERIODS, RESULT_PERIOD_AR, type ResultPeriod } from "@/core/compare";
 import { STATE_FILTERS, STATE_FILTER_AR, resultsAddress, type Chip as TypeChip, type ResultFilters } from "@/core/results-filter";
-import type { SourceOption } from "@/server/result-list";
+import { LINE_FILTER_NONE } from "@/core/business-lines";
+import type { ResultLineFilter, SourceOption } from "@/server/result-list";
 import { cn } from "@/lib/utils";
 
 const SOURCES_SHOWN = 30;
@@ -20,7 +21,7 @@ export const coversWords = (p: ResultPeriod): string => (p.from === p.to ? `${RE
  * «النتائج»: the chips (the types that have a result in the window, with their counts), the filter box (date · state · source · search) and «طلباتي». Every choice lives in the address and narrows the same list. Rendered on the server;
  * the date control is the one the numbers screens use (it only gets its own choices). The chips scroll sideways on a phone.
  */
-export function ResultsFilters({ base, filters, all, chips, sources, period, today, owner }: { base: Record<string, string | undefined>; filters: ResultFilters; all: number; chips: readonly TypeChip[]; sources: readonly SourceOption[]; period: ResultPeriod; today: string; owner: boolean }) {
+export function ResultsFilters({ base, filters, all, chips, sources, lineFilter = null, period, today, owner }: { /** v7 · 9-C: the lines (no count on «النتايج») */ lineFilter?: ResultLineFilter | null; base: Record<string, string | undefined>; filters: ResultFilters; all: number; chips: readonly TypeChip[]; sources: readonly SourceOption[]; period: ResultPeriod; today: string; owner: boolean }) {
   const go = (change: Record<string, string | undefined>) => resultsAddress(base, change);
   const picked = sources.find((s) => s.key === filters.source);
   // the biggest few; the one picked is always among them
@@ -61,6 +62,23 @@ export function ResultsFilters({ base, filters, all, chips, sources, period, tod
           </Link>
         ) : null}
       </div>
+      {lineFilter && (lineFilter.options.length || lineFilter.none) ? (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="الخط" data-tour="results-lines">
+          <Link href={go({ line: undefined })} aria-current={!filters.line ? "true" : undefined} className="shrink-0">
+            <Chip className={chip(!filters.line)}>كل الخطوط</Chip>
+          </Link>
+          {lineFilter.options.map((l) => (
+            <Link key={l.key} href={go({ line: l.key })} aria-current={lineFilter.chosen.kind === "line" && lineFilter.chosen.key === l.key ? "true" : undefined} className="shrink-0">
+              <Chip className={chip(lineFilter.chosen.kind === "line" && lineFilter.chosen.key === l.key)}>{l.nameAr}</Chip>
+            </Link>
+          ))}
+          {lineFilter.none ? (
+            <Link href={go({ line: LINE_FILTER_NONE })} aria-current={lineFilter.chosen.kind === "none" ? "true" : undefined} className="shrink-0">
+              <Chip className={chip(lineFilter.chosen.kind === "none")}>بلا خط</Chip>
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       <details className="rounded-2xl border border-border bg-surface-1 px-4 py-2" open={!!filters.source}>
         <summary className="min-h-11 cursor-pointer list-none text-base font-bold text-fg">المصدر{picked ? `: ${picked.name}` : ""}</summary>
         {sources.length ? (

@@ -40,6 +40,8 @@ const draft = (over: Partial<JobDraft> = {}): JobDraft => ({
     { verb: "tell", text: "ابعتلي تنبيه" },
   ],
   notifyOn: ["stuck", "missed", "failed"],
+  // v7 · 9-C: the form of a new job does not save without a line («عام» serves them all)
+  lines: ["all"],
   ...over,
 });
 const post = (body: unknown) => POST(new Request("http://localhost/api/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
@@ -221,5 +223,45 @@ describe("what is refused — and nothing is written", () => {
   it("DraftRefused carries its status and field to the caller", async () => {
     await expect(createJobFromDraft(draft({ when: { kind: "once", date: "2020-01-01", time: "09:00" } }), owner, NOW)).rejects.toMatchObject({ status: 400, field: "when.date" });
     await expect(createJobFromDraft(draft({ name: "مهمة old" }), owner, NOW)).rejects.toBeInstanceOf(DraftRefused);
+  });
+});
+
+describe("the line of a new job (9-C, D281)", () => {
+  const line = (key: string, nameAr: string, over: Record<string, unknown> = {}) => (state.db as unknown as { businessLine: { create: (a: unknown) => Promise<unknown> } }).businessLine.create({ data: { key, nameAr, nameNorm: nameAr, ...over } });
+  it("the form of a new job does not save without a line: 400 at the field, nothing written; «عام» or one of the owner's lines saves, and the audit row carries it", async () => {
+    await line("la", "خط أ");
+    const before = rows("workflow").length;
+    const none = await post({ draft: draft({ name: "بلا خط", when: FUTURE, lines: undefined }) });
+    expect(none.status).toBe(400);
+    expect(await none.json()).toMatchObject({ ok: false, field: "lines" });
+    const empty = await post({ draft: draft({ name: "بلا خط 2", when: FUTURE, lines: [] }) });
+    expect(empty.status).toBe(400);
+    expect(rows("workflow")).toHaveLength(before);
+    const ok = await post({ draft: draft({ name: "بخط", when: FUTURE, lines: ["la"] }) });
+    expect(ok.status).toBe(201);
+    const key = (await ok.json()).key as string;
+    expect(rows("workflow").find((w) => w.key === key)!.lines).toEqual(["la"]);
+    expect(state.audits.find((a) => a.action === "workflow.create" && (a.after as { key?: string })?.key === key)?.after).toMatchObject({ lines: ["la"] });
+    expect((await post({ draft: draft({ name: "عام", when: FUTURE, lines: ["all"] }) })).status).toBe(201);
+  });
+  it("a line that does not exist, a hidden one, «عام» mixed with a line, and too many are refused at the field", async () => {
+    await line("la", "خط أ");
+    await line("lh", "خط مخفي", { hidden: true });
+    for (const lines of [["nope"], ["lh"], ["all", "la"], Array.from({ length: 9 }, (_, i) => `k${i}`)]) {
+      const r = await post({ draft: draft({ name: `م ${lines.length}`, when: FUTURE, lines }) });
+      expect(r.status, JSON.stringify(lines)).toBe(400);
+    }
+  });
+  it("a person's one-time task carries none and asks for none; the site's other roads (a goal's plan, a button's effect) ask for none and give none", async () => {
+    const task = await post({ draft: draft({ name: "ردّ", assigneeKey: "member1", when: { kind: "once", date: "2099-01-05", time: "09:00" }, steps: [{ verb: "do", text: "ردّ" }], lines: undefined }) });
+    expect(task.status).toBe(201);
+    expect(await task.json()).toMatchObject({ kind: "task" });
+    const out = await createJobFromDraft(draft({ name: "من خطة", when: FUTURE, lines: undefined }), owner, NOW);
+    if (out.kind !== "job") throw new Error();
+    expect(rows("workflow").find((w) => w.key === out.key)!.lines).toEqual([]);
+  });
+  it("the model's own draft has no field for a line: the assistant never gives a task one", async () => {
+    const { JobDraftSchema } = await import("@/core/job-draft");
+    expect(JobDraftSchema.safeParse({ ...draft(), lines: ["la"] }).success).toBe(false);
   });
 });

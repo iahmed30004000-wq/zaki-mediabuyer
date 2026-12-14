@@ -1,6 +1,6 @@
 /**
  * v7 · 9-C (D280): the business lines ON a task. The owner's form (the PATCH road) sets them against the lines that exist and the change is audited with the line before and after; a task with no line is still listed and still saves;
- * a push never makes, sets or clears a line (nothing in `push_jobs` names one yet). The page's label and gate (owner only, nothing when the read of the lines failed) are read in review, not rendered here.
+ * a push names a line only when it creates the task and never sets, changes or clears the line of one that exists. The page's label and gate (owner only, nothing when the read of the lines failed) are read in review, not rendered here.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -74,13 +74,51 @@ describe("the owner's form", () => {
   });
 });
 
-describe("a push", () => {
-  it("never makes, sets or clears a line: a task that has one keeps it, and the push has no field for one", async () => {
+describe("a push (D281)", () => {
+  const T = new Date("2026-12-03T10:00:00.000Z");
+  const push = (jobs: Record<string, unknown>[], extra: Record<string, unknown> = {}) => upsertJobs(PushJobsInput.parse({ jobs: jobs.map((j) => ({ domain: "ads", kind: "recurring", ...j })), ...extra }), agent, T);
+  it("names a line only when it CREATES the task: by key, by name or «عام»; the field is strict and capped", async () => {
+    expect(PushJobsInput.safeParse({ jobs: [{ key: "nw-1", name: "جديدة", domain: "ads", kind: "recurring", lines: Array.from({ length: 9 }, (_, i) => `k${i}`) }] }).success).toBe(false);
+    const r = await push([{ key: "nw-1", name: "جديدة أ", lines: ["la", "خط ب"] }, { key: "nw-2", name: "جديدة ب", lines: ["عام"] }]);
+    expect(r.jobs.map((x) => x.ok)).toEqual([true, true]);
+    expect(wf("nw-1").lines).toEqual(["la", "lb"]);
+    expect(wf("nw-2").lines).toEqual(["all"]);
+    expect(r.jobs[0]!.wrote).toContain("lines");
+  });
+  it("a wrong line (unknown, hidden) refuses that field only: the task is still made, without a line, and the answer says why", async () => {
+    const r = await push([{ key: "nw-3", name: "جديدة ج", lines: ["nope"] }, { key: "nw-4", name: "جديدة د", lines: ["خط مخفي"] }]);
+    for (const x of r.jobs) expect(x).toMatchObject({ ok: true, created: true, rejected: [{ field: "lines" }] });
+    expect(wf("nw-3").lines).toEqual([]);
+    expect(wf("nw-4").lines).toEqual([]);
+  });
+  it("never sets, changes or clears the line of a task that exists: it is kept and the answer says so (dry run too)", async () => {
     wf("jb").lines = ["la"];
-    expect(PushJobsInput.safeParse({ jobs: [{ key: "jb", name: "مهمة", domain: "ads", kind: "recurring", lines: ["lb"] }] }).success).toBe(false);
-    await upsertJobs(PushJobsInput.parse({ jobs: [{ key: "jb", name: "مهمة جديدة", domain: "ads", kind: "recurring" }] }), agent, new Date("2026-12-03T10:00:00.000Z"));
+    const r = await push([{ key: "jb", name: "مهمة", lines: ["lb"] }]);
     expect(wf("jb").lines).toEqual(["la"]);
-    expect(hh.db.businessLine.rows).toHaveLength(3);
+    expect(r.jobs[0]!.kept_yours).toContain("lines");
+    const cleared = await push([{ key: "jb", name: "مهمة", lines: [] }], { dry_run: true });
+    expect(cleared.jobs[0]!.kept_yours).toContain("lines");
+    expect(wf("jb").lines).toEqual(["la"]);
+  });
+  it("reads the lines once for the whole push and not at all when no task names one", async () => {
+    const reads: string[] = [];
+    const rows = hh.db.businessLine as unknown as { findMany: (...a: unknown[]) => Promise<unknown> };
+    const orig = rows.findMany.bind(rows);
+    rows.findMany = (...a: unknown[]) => (reads.push("lines"), orig(...a));
+    await push([{ key: "nw-5", name: "ه 1" }, { key: "nw-6", name: "ه 2" }]);
+    expect(reads).toHaveLength(0);
+    await push([{ key: "nw-7", name: "ه 3", lines: ["la"] }, { key: "nw-8", name: "ه 4", lines: ["lb"] }, { key: "nw-9", name: "ه 5", lines: ["la"] }]);
+    expect(reads).toHaveLength(1);
+    // tasks that already exist are only told «kept»: the lines are not read for them
+    reads.length = 0;
+    wf("jb").lines = ["la"];
+    await push([{ key: "jb", name: "مهمة", lines: ["lb"] }]);
+    expect(reads).toHaveLength(0);
+  });
+  it("a line word that looks like a phone or an address is refused like any private text", async () => {
+    const r = await push([{ key: "nw-10", name: "ه 6", lines: ["0791234567"] }]);
+    expect(r.jobs[0]!.ok).toBe(false);
+    expect(hh.db.workflow.rows.some((w: Record<string, unknown>) => w.key === "nw-10")).toBe(false);
   });
 });
 

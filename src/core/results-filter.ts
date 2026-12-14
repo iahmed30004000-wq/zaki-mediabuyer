@@ -22,6 +22,8 @@ export interface ResultFilters {
   type: string | null;
   state: StateFilter | null;
   source: string | null;
+  /** v7 · 9-C: a line (a key) or `none` = «بلا خط»: only the results of the tasks that carry it */
+  line: string | null;
   /** «طلباتي»: only the tasks the owner himself asked for */
   mine: boolean;
   /** the search words (matched on the server against the title and the type's name) */
@@ -36,6 +38,7 @@ export function parseResultFilters(sp: Record<string, string | undefined>): Resu
     type: sp.type && KEY.test(sp.type) ? sp.type : null,
     state: (STATE_FILTERS as readonly string[]).includes(sp.state ?? "") ? (sp.state as StateFilter) : null,
     source: sp.source && KEY.test(sp.source) ? sp.source : null,
+    line: sp.line && KEY.test(sp.line) ? sp.line : null,
     mine: sp.mine === "1",
     q: q || null,
     cursor: sp.cursor && sp.cursor.length <= 120 ? sp.cursor : null,
@@ -122,7 +125,7 @@ export function sourceLabel(task: string, sourceKeys: readonly string[], sources
 
 // ───────────────────────────── the page cursor and the address ─────────────────────────────
 
-const filterKey = (f: ResultFilters, p: Pick<ResultPeriod, "from" | "to">): string => createHash("sha256").update(JSON.stringify([f.type, f.state, f.source, f.mine, f.q, p.from, p.to])).digest("hex").slice(0, 12);
+const filterKey = (f: ResultFilters, p: Pick<ResultPeriod, "from" | "to">): string => createHash("sha256").update(JSON.stringify([f.type, f.state, f.source, f.line, f.mine, f.q, p.from, p.to])).digest("hex").slice(0, 12);
 
 export function encodeCursor(f: ResultFilters, p: Pick<ResultPeriod, "from" | "to">, last: { at: Date; id: string }): string {
   return Buffer.from(JSON.stringify({ f: filterKey(f, p), t: last.at.getTime(), i: last.id }), "utf8").toString("base64url");

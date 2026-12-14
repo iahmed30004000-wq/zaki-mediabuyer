@@ -29,6 +29,9 @@ import { loadPieceCatalog, type PieceCatalog } from "./lego";
 import { loadBook } from "./topics";
 import { loadPlaces } from "./places";
 import { MAX_PLACES_PER_TASK, checkPlaces, refusedField, type PlaceField } from "@/core/places";
+import { LINES_PER_TASK, LINE_GENERAL, LINE_GENERAL_WORDS, checkTaskLines } from "@/core/business-lines";
+import { normalizeName } from "@/core/result-types";
+import { loadLines } from "./business-lines";
 import { RunRefused, updateWorkflow } from "./workflows";
 import type { Prisma } from "@prisma/client";
 
@@ -96,6 +99,7 @@ const JobIn = z
     store: z.string().trim().min(1).max(40).nullable().optional().describe("مفتاح المتجر (من إعدادات البلدان والمتاجر)؛ null بيشيله"),
     pages: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional().describe("رقم الصفحات من ميتا اللي المهمة بتستعملها (لازم تكون موجودة)؛ [] بتشيلها"),
     sheet_targets: SheetTargetsSchema.optional().describe("ملف ونتيجة الشيت (D222): وين المهمة بتكتب نتيجتها بالشيتات — لكل بلد من بلدان المهمة مدخل {country: SY|JO|all, file: SY|JO|general, tab: اسم التاب}؛ المهمة اللي خطوة منها نتيجتها «شيت» لازم تكمّله؛ [] بيشيله. الموقع ما بيكتب على الشيتات (ميوز بتكتب)"),
+    lines: z.array(z.string().trim().min(1).max(40)).max(LINES_PER_TASK).optional().describe("خط/خطوط العمل اللي المهمة بتشتغل إلها (D281): مفتاح خط أو اسمه من خطوط المالك (إعدادات ← متقدّم ← خطوط العمل)، أو [\"all\"] لـ«عام». بتنكتب لما الـpush بينشئ المهمة بس؛ على مهمة موجودة ما بتتغيّر أبداً (المالك بيحدّدها) والجواب بيقول kept_yours؛ خط مش موجود بينرفض هو بس"),
     result_topic: z.string().trim().min(1).max(60).nullable().optional().describe("اسم التوبيك (من سجل إعدادات تيليجرام) اللي نتيجة المهمة بتروح له؛ اسم مش بالسجل بينرفض هو بس"),
   })
   .strict();
@@ -153,7 +157,7 @@ export interface PushJobsResult {
 /** The sheet fields of a step node (for the report). */
 const SHEET_KEYS = ["startedBy", "handoffTo", "resultTo", "expectedMin", "rules"] as const;
 
-const texts = (j: JobInT) => [j.name, j.schedule_text, j.runs_from, j.origin, j.description, j.note, j.advice_text, ...(j.touches ?? []), ...(j.talks_to ?? []), ...(j.branches ?? []).flatMap((b) => [b.label, b.desc, b.otherwise, ...Object.values(b.slots ?? {}), b.rules, b.result_to?.name, b.result_to?.ref]), j.rules, ...(j.countries ?? []), j.store, ...(j.pages ?? [])];
+const texts = (j: JobInT) => [j.name, j.schedule_text, j.runs_from, j.origin, j.description, j.note, j.advice_text, ...(j.touches ?? []), ...(j.talks_to ?? []), ...(j.branches ?? []).flatMap((b) => [b.label, b.desc, b.otherwise, ...Object.values(b.slots ?? {}), b.rules, b.result_to?.name, b.result_to?.ref]), j.rules, ...(j.countries ?? []), j.store, ...(j.pages ?? []), ...(j.lines ?? [])];
 
 /** A new job's drawing: the trigger, then its branches in a straight line. */
 function drawing(j: { schedule_text?: string; branches?: BranchIn[] }, executor?: WfNode["executor"]): WfGraph {
@@ -208,6 +212,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
   let knownActors: Set<string> | null = null;
   const loadCatalog = () => (catalogOnce ??= loadPieceCatalog());
   const names = await db.workflow.findMany({ where: { archivedAt: null }, select: { key: true, name: true } });
+  // v7 · 9-C (D281): the owner's lines are read ONCE before the loop, and only when a pushed task that does not exist yet names a line (never per task)
+  const lineRows = input.jobs.some((j) => j.lines?.length && !names.some((n) => n.key === j.key)) ? await loadLines().catch(() => null) : undefined;
   // every key the agent listed is «still there» — also one that is refused below, and the job a merged key lands on: `replace` finishes only what the list does not mention
   const landed = new Set<string>(input.jobs.map((j) => j.key));
   if (input.replace) {
@@ -260,6 +266,21 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         if (j.store !== undefined) refused.has("store") ? say("store", "store") : (storeKey = checked.storeKey ?? null);
         if (j.pages !== undefined) refused.has("pages") ? say("pages", "pages") : (pageKeys = checked.pageKeys ?? []);
       }
+      // v7 · 9-C (D281): a line is named only when this push CREATES the task (one of the owner's lines, by key or by name, or «عام»); on a task that exists it is never set, changed or cleared (kept_yours says so); a wrong one refuses this field only
+      let lines: string[] | undefined;
+      if (j.lines !== undefined && !existing) {
+        if (lineRows === null) rejected.push({ field: "lines", error: "ما قدرت أقرا خطوط العمل هلق، ابعتها كمان مرة" });
+        else {
+          const asKeys = j.lines.map((x) => {
+            const n = normalizeName(x);
+            if (x === LINE_GENERAL || n === normalizeName(LINE_GENERAL_WORDS)) return LINE_GENERAL;
+            return (lineRows ?? []).find((r) => r.key === x || r.nameNorm === n)?.key ?? x;
+          });
+          const checked = checkTaskLines(asKeys, lineRows ?? []);
+          if (checked.ok) lines = checked.lines;
+          else rejected.push({ field: "lines", error: checked.sentence });
+        }
+      }
       // D222: the file + tab of the sheet — the entries fit the countries the task ends with (this field only is refused when they do not)
       let sheetTargets: ReturnType<typeof normalizeTargets> | undefined;
       if (j.sheet_targets !== undefined) {
@@ -292,11 +313,14 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         ...(sheetTargets !== undefined ? { sheetTargets: json(sheetTargets) } : {}),
       };
       const { data: fields, kept } = withoutOwnerEdited(wanted, mine);
+      // D281: the line of a task that exists is the owner's: a push that names one is told it was kept
+      if (existing && j.lines !== undefined) kept.push("lines");
       // finished: true closes it (once); finished: false opens it again; saying nothing leaves it as it is
       const finishing = j.finished === true ? { finishedAt: existing?.finishedAt ?? now } : j.finished === false ? { finishedAt: null } : {};
       // the fields whose value really changes (a created job writes them all)
       const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
       const wrote = Object.entries(fields).filter(([k, v]) => !existing || !same(v, (existing as unknown as Record<string, unknown>)[k])).map(([k]) => k);
+      if (lines !== undefined) wrote.push("lines");
       // D194: closing or reopening a job is a write too — it shows in `wrote` (as «finished») and the answer says where the job stands, so «finished: true» is never silent
       if (j.finished !== undefined && (j.finished ? !existing?.finishedAt : !!existing?.finishedAt)) wrote.push("finished");
 
@@ -350,12 +374,12 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
         const startWindow = await startingColumns({ assigneeKey: carrier });
         const row = await withNumberLock(async (tx) => {
           const number = j.number !== undefined && !(await numberTaken(j.number, null, tx)) ? j.number : await nextJobNumber(tx);
-          const made = await tx.workflow.create({ data: { ...startWindow, key: j.key, name: j.name, executor, dataSource: "mcp", permission: "green", enabled: true, source: "mcp", graph: json(graph), assigneeKey: carrier, ...(fields as object), ...finishing, number } });
+          const made = await tx.workflow.create({ data: { ...startWindow, key: j.key, name: j.name, executor, dataSource: "mcp", permission: "green", enabled: true, source: "mcp", graph: json(graph), assigneeKey: carrier, ...(fields as object), ...(lines !== undefined ? { lines } : {}), ...finishing, number } });
           await tx.workflowVersion.create({ data: { workflowId: made.id, version: 1, graph: json(graph), note: "من خريطة Claude", createdBy: actor.id ?? actor.type } });
           return made;
         });
         names.push({ key: row.key, name: row.name });
-        await audit(actor, "workflow.push_jobs", { type: "workflow", id: row.id }, { after: { key: row.key, created: true, number: row.number } });
+        await audit(actor, "workflow.push_jobs", { type: "workflow", id: row.id }, { after: { key: row.key, created: true, number: row.number, ...(lines?.length ? { lines } : {}) } });
         results.push({ key: row.key, ok: true, created: true, enabled: row.enabled, finished: row.finishedAt !== null, number: row.number, decision: row.decision, branches: branches.map((b) => ({ id: b.id, enabled: b.enabled !== false })), wrote, ...sheetReport });
         continue;
       }
