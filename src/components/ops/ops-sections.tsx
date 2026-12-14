@@ -7,8 +7,9 @@ import { Pill } from "@/components/ui/pill";
 import { ProductName } from "@/components/ui/product-name";
 import { SectionTitle } from "@/components/ui/section-title";
 import { Stat } from "@/components/ui/stat";
+import { ammanKey } from "@/core/dates";
 import { productHref } from "@/core/markets";
-import { funnel, noAnswerRate, type PersonFlag } from "@/core/ops";
+import { funnel } from "@/core/ops";
 import { can, type RoleKey } from "@/core/roles";
 import { runTextFor } from "@/core/run-access";
 import { fmt } from "@/lib/format";
@@ -16,14 +17,11 @@ import { loadJobs } from "@/lib/jobs-view";
 import { loadNumbers } from "@/lib/numbers-view";
 import { loadSourceFacts } from "@/lib/source-facts";
 import { currentCaller } from "@/server/auth";
-import { lastStockAlert, latestMetric, loadOpsRules, loadTeam, metricSeries, type TeamData, type TeamRow } from "@/server/ops";
+import { lastStockAlert, latestMetric, loadOpsRules, loadTeam, metricSeries, wholeTeam } from "@/server/ops";
 import { listOrders } from "@/server/orders";
 import { OpsRulesForm } from "./ops-rules-form";
+import { TeamFresh, TeamTable } from "./team-view";
 
-/** «14/12 10:42» in Amman time: when the numbers push last filled the rows of the window. */
-const filledWords = (iso: string): string => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso)).replace(",", "");
-
-const pctText = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const num = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
 
 /** What the OMS leaves out of the shipping figures, said under them. */
@@ -81,31 +79,11 @@ export async function LeakSection() {
   );
 }
 
-const flagPill = (f: PersonFlag | null) => (f ? <Pill tone={f.tone}>{f.label}</Pill> : <span className="text-fg-muted">—</span>);
-
-/** The team table: a row per person, or one row for the whole team when the caller may not see names (the loader decides, not this table). */
-export function TeamTable({ rows }: { rows: TeamRow[] }) {
-  const cols: Column<TeamRow>[] = [
-    { key: "name", header: "الموظف", cell: (r) => <span className="font-bold text-fg">{r.name}</span> },
-    { key: "claims", header: "مسكات", numeric: true, cell: (r) => num(r.claims) },
-    { key: "confirmed", header: "مؤكد", numeric: true, cell: (r) => num(r.confirmed) },
-    { key: "noAnswer", header: "ما ردّ", numeric: true, cell: (r) => (r.noAnswer === null ? "—" : `${r.noAnswer} (${pctText(r.noAnswerRate)})`) },
-    { key: "stuck", header: "عالق +48", numeric: true, cell: (r) => num(r.stuck48h) },
-    { key: "flag", header: "الوضع", cell: (r) => flagPill(r.flag) },
-  ];
-  return <DataTable columns={cols} rows={rows} rowKey={(r) => r.key} label="فريق التأكيد" />;
-}
-
 /** May this caller see a person by name? (`ops.people`; the demo caller is an owner.) */
 async function mayNames(): Promise<boolean> {
   const me = await currentCaller();
   return !!me && can(me.role, "ops.people");
 }
-
-/** One row for the whole team, for a role that may not see names. */
-const wholeTeam = (t: TeamData): TeamRow[] =>
-  t.total.claims === null && t.total.confirmed === null ? [] : [{ key: "all", name: "كل الفريق", claims: t.total.claims, confirmed: t.total.confirmed, rejected: t.total.rejected, noAnswer: t.total.noAnswer, noAnswerRate: noAnswerRate({ claims: t.total.claims, noAnswer: t.total.noAnswer }), firstClaimSec: null, stuck48h: t.total.stuck48h, reactivated: null, daysOfData: 0, flag: null }];
-
 
 interface StockRow {
   /** the line's key (a product in two markets has one per market) */
@@ -192,7 +170,7 @@ export async function TeamPage({ days }: { days: { from: string; to: string } })
     <div className="space-y-6">
       <section className="space-y-3">
         <SectionTitle {...(people ? {} : { hint: "المجموع بس: الأسماء مش من صلاحياتك" })}>فريق التأكيد</SectionTitle>
-        <p className="text-base text-fg-muted">{team.filledAt ? `آخر مرة انملت فيها الأرقام: ${filledWords(team.filledAt)}` : "لسا ما انبعت أي رقم لهالأيام."}</p>
+        <TeamFresh filledAt={team.filledAt} rules={rules} reachesToday={days.to >= ammanKey(new Date())} owner={!!me && !me.demo && can(me.role, "owner_only")} canOpen={!!me && can(me.role, "work.view")} />
         {shown.length ? <TeamTable rows={shown} /> : <p className="rounded-card border border-dashed border-border p-4 text-sm text-fg-muted">ما في أرقام للفريق بهالأيام. لما Claude يبعتها بتظهر هون.</p>}
       </section>
       {team.reasons.length ? (

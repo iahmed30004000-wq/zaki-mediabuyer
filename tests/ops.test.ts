@@ -22,7 +22,7 @@ describe("the funnel", () => {
 describe("the owner's limits", () => {
   it("empty by default; a bad value is dropped to null", () => {
     expect(readOpsRules(undefined)).toEqual(EMPTY_OPS_RULES);
-    expect(readOpsRules({ stuckMax: 5, noAnswerMargin: -1, newDays: "x" })).toEqual({ stuckMax: 5, noAnswerMargin: null, newDays: null });
+    expect(readOpsRules({ stuckMax: 5, noAnswerMargin: -1, newDays: "x" })).toEqual({ stuckMax: 5, noAnswerMargin: null, newDays: null, teamStaleMin: 120, teamFillTask: "" });
   });
 });
 

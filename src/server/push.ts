@@ -155,6 +155,7 @@ async function upsertPersonDay(row: MetricRowT, source: string): Promise<void> {
   };
   const key = { actorKey: row.id, date: new Date(`${row.date}T00:00:00Z`) };
   await db.personDay.upsert({ where: { actorKey_date: key }, create: { ...key, ...data }, update: data });
+  forget("team:"); // the home card keeps the team 30 s: a push is seen at once
 }
 
 /** Writes (or fills in) one product's day. What the push did not say stays as it was. */

@@ -10,6 +10,7 @@ import { homePlan } from "@/core/home";
 import { can } from "@/core/roles";
 import { resultsWaitingLine, seeAllWords, splitDecisions } from "@/core/office-home";
 import { currentCaller } from "@/server/auth";
+import { TeamHomeCard } from "@/components/home/team-card";
 import { BankTableCard } from "@/components/bank/bank-table-card";
 import { readBankView } from "@/server/bank-table";
 
@@ -79,6 +80,11 @@ export async function OfficeHome({ items, count }: { items: readonly InboxItem[]
       {can(me.role, "ads.view") ? (
         <Suspense fallback={null}>
           <BankSection />
+        </Suspense>
+      ) : null}
+      {can(me.role, "ops.view") ? (
+        <Suspense fallback={<Skeleton className="h-40 w-full rounded-card" />}>
+          <TeamHomeCard />
         </Suspense>
       ) : null}
       {plan.tasks ? (
