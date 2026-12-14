@@ -15,6 +15,7 @@ import {
   LIMITS, addUsage, buildMessages, costUsd, dateNumbers, markCited, noUsage, numbersIn, repairMessage, resultText, scrubForModel, toolSpecs, unsupportedNumbers,
   type Artifact, type AssistantTool, type ChatTurn, type Fact, type SourceRef, type ToolOutput, type Usage,
 } from "@/core/assistant";
+import type { StaffMask } from "@/core/staff-mask";
 
 // ───────────────────────────── the model, as the loop needs it ─────────────────────────────
 
@@ -118,6 +119,8 @@ export interface LoopDeps<C> {
   wrote?: (e: { tool: string; ok: boolean }) => Promise<void>;
   onStatus?: (text: string) => void;
   signal?: AbortSignal;
+  /** step 18: the staff names for the AI — REQUIRED, so a new caller cannot forget it (pass NO_MASK on purpose when the owner chose real names, or in a test). What goes to the model passes `out` (a name or a key becomes a code); a code in a tool's input becomes the key; a code in the answer becomes the name. Left out = nothing is masked */
+  mask: StaffMask;
 }
 
 export interface LoopInput {
@@ -150,12 +153,14 @@ const usageOf = (u: LlmUsage): Usage => ({ input: u.input_tokens ?? 0, output: u
 const failed = (message: string): ToolOutput => ({ data: { error: message }, sources: [], facts: [], isError: true });
 
 export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<LoopResult> {
-  const messages: LlmMessage[] = buildMessages(input.history, input.question);
-  const specs = toolSpecs(deps.tools);
+  const mask = deps.mask;
+  // the question, the history, the instructions and the tools' own words are masked before the first call, the same as every result below
+  const messages: LlmMessage[] = mask.out(buildMessages(input.history, input.question));
+  const specs = mask.out(toolSpecs(deps.tools));
   const byName = new Map(deps.tools.map((t) => [t.name, t]));
 
   // the numbers an answer may stand on: the person's own, the days around today, and (below) whatever the tools return
-  const allowed: number[] = [...numbersIn(input.question), ...input.history.flatMap((h) => numbersIn(h.text)), ...dateNumbers(deps.now)];
+  const allowed: number[] = [...numbersIn(input.question), ...input.history.flatMap((h) => numbersIn(h.text)), ...dateNumbers(deps.now), ...Object.values(mask.codes).flatMap((c) => numbersIn(c))];
 
   const facts: Fact[] = [];
   const seen = new Set<string>();
@@ -182,6 +187,7 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
   };
 
   const finish = (answer: string, stop: LoopStop, unsupported: string[] = []): LoopResult => {
+    answer = mask.toName(answer);
     const marked = markCited(facts, answer);
     const ordered = [...marked.filter((f) => f.cited), ...marked.filter((f) => !f.cited)].slice(0, LIMITS.facts);
     return { answer, facts: ordered, sources: [...sources.values()], artifacts, verified: unsupported.length === 0, unsupported, steps, usage, costUsd: cost, tools: log, stop };
@@ -195,7 +201,7 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
     calls.set(tool.name, n);
     if (n > LIMITS.callsPerTool) return { out: failed("استعملت هالأداة كتير بهالسؤال — جاوب من اللي معك."), ms: 0 };
     if (tool.access === "write" && !deps.canWrite) return { out: failed("دورك ما بيسمح بهالإجراء (بدو صلاحية اقتراح التغييرات)."), ms: 0 };
-    const parsed = tool.input.safeParse(use.input ?? {});
+    const parsed = tool.input.safeParse(mask.toKey(use.input ?? {}));
     if (!parsed.success) return { out: failed(`الطلب مش صحيح: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "الطلب"}: ${i.message}`).join(" · ")}`), ms: 0 };
     const dedupe = tool.access === "write" ? `${tool.name}:${JSON.stringify(parsed.data)}` : null;
     if (dedupe && writes.has(dedupe)) {
@@ -228,7 +234,7 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
     const t0 = Date.now();
     let res: LlmResponse;
     try {
-      res = await deps.llm.create({ model: deps.model, max_tokens: LIMITS.maxTokens, system: [{ type: "text", text: deps.system, cache_control: { type: "ephemeral" } }], tools: specs, messages }, { signal: deps.signal });
+      res = await deps.llm.create({ model: deps.model, max_tokens: LIMITS.maxTokens, system: [{ type: "text", text: mask.out(deps.system), cache_control: { type: "ephemeral" } }], tools: specs, messages }, { signal: deps.signal });
     } catch (e) {
       await deps.record?.({ ok: false, ms: Date.now() - t0, usage: noUsage(), costUsd: 0, error: String((e as Error | null)?.message ?? e).slice(0, 300) }).catch(() => undefined);
       throw toAssistantError(e);
@@ -254,7 +260,7 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
         const { out, ms } = results[i]!;
         absorb(out, byName.get(use.name)?.opinion);
         log.push({ name: use.name, ok: !out.isError, ms });
-        return { type: "tool_result", tool_use_id: use.id, content: resultText(scrubForModel(out.data)), ...(out.isError ? { is_error: true } : {}) };
+        return { type: "tool_result", tool_use_id: use.id, content: resultText(scrubForModel(mask.out(out.data))), ...(out.isError ? { is_error: true } : {}) };
       });
       messages.push({ role: "user", content: blocks });
       continue;

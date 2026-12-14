@@ -62,3 +62,13 @@ export const FIRST_TRIAL_NOTE = "تجربة: ما انبعت شي، وما ان�
 
 /** The sentence that says how many items a change skipped because their account is «قراءة». */
 export const skippedSentence = (n: number): string => (n === 1 ? "تخطّيت عنصر واحد لأنو حسابه «قراءة»" : `تخطّيت ${n} عناصر لأنّ حساباتها «قراءة»`);
+
+/**
+ * A «قراءة» account with ads running on it is NOT covered by the automatic safety (the hourly cap stop and spike cut write nothing to it): the site says so, with the fix beside it, wherever it shows the account
+ * and in the hourly safety run. An account with nothing running has nothing to protect: no warning.
+ */
+export const UNPROTECTED_WARNING = "⚠️ الأمان التلقائي ما بيحمي هالحساب";
+export const UNPROTECTED_FIX = "🔧 حوّله قراءة وكتابة";
+export const isUnprotected = (permission: AccountPermission, liveAds: number): boolean => permission !== "write" && liveAds > 0;
+export const unprotectedSentence = (name: string, liveAds: number): string =>
+  `${UNPROTECTED_WARNING}: «${name}» عليه ${liveAds === 1 ? "إعلان واحد شغّال" : `${liveAds} إعلانات شغّالة`}. ${UNPROTECTED_FIX}`;

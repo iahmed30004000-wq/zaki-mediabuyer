@@ -16,6 +16,7 @@ vi.mock("@/server/db", () => ({
       findMany: async () => [h.acct],
       update: async ({ data }: { data: Record<string, unknown> }) => void Object.assign(h.acct, data),
     },
+    ad: { count: async () => 0 },
     user: { findMany: async () => [{ id: "u-owner", name: "أحمد" }] },
   },
 }));

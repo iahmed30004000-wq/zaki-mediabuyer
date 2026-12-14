@@ -29,6 +29,7 @@ import { getRules } from "./rules";
 import { listSentenceRules } from "./sentence-rules";
 import { scopeApplies } from "@/core/sentence-rules";
 import { logRun } from "./workflows";
+import { staffMask } from "./ai-staff";
 import { renderRule } from "@/core/sentence-rules";
 import { pieceContext } from "@/core/pieces";
 import { loadPieceCatalog } from "./lego";
@@ -215,6 +216,8 @@ export async function runEngine(now = new Date(), deps: { llm?: Llm; tools?: Too
   const tools = deps.tools ?? engineTools(ref, wf.key, now, undefined, brainOf(wf) === "claude_api" ? { id: next.id, jobName: wf.name } : null);
   const system = engineSystem({ name: wf.name, description: day?.topic ? `${wf.description ?? ""}\nموضوع اليوم: ${day.topic}`.trim() : wf.description, rules: await (deps.rules ?? rulesText)(wf.key), today: ammanKey(now) });
   const ctx: ToolCtx = { caller: { id: SITE_DOER, role: "OWNER", demo: false }, now, place: null };
+  // step 18: the server-side model reads staff as codes too (the owner's setting); its report comes back with the real names
+  const mask = await staffMask();
 
   const results: string[] = [];
   let unchecked = false;
@@ -223,7 +226,7 @@ export async function runEngine(now = new Date(), deps: { llm?: Llm; tools?: Too
     if (step.id) await write({ node: { id: step.id, status: "running" } });
     let answer: string;
     try {
-      const r = await runLoop<ToolCtx>({ llm, model, system, tools, ctx, canWrite: true, now, price: () => 0 }, { question: stepQuestion(step, i + 1, steps.length, results), history: [] });
+      const r = await runLoop<ToolCtx>({ llm, model, system, tools, ctx, canWrite: true, now, price: () => 0, mask }, { question: stepQuestion(step, i + 1, steps.length, results), history: [] });
       if (r.stop !== "answered") return fail(r.stop === "limit" ? `«${step.title}»: وصلت لحد المحاولات بلا نتيجة` : `«${step.title}»: ${engineError(null)}`, step.id);
       answer = r.answer;
       unchecked ||= !r.verified;

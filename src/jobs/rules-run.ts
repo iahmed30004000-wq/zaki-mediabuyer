@@ -19,7 +19,7 @@ import type { ChangeItemDraft } from "@/core/changeset";
 import { loadRates } from "@/server/money";
 import { getSetting } from "@/server/settings";
 import { propose } from "@/server/changes";
-import { loadAccountStates } from "@/server/account-permission";
+import { loadAccountStates, raiseUnprotectedAlerts } from "@/server/account-permission";
 import { writeMode } from "@/meta/write";
 import { lastSuccess } from "./runner";
 
@@ -174,7 +174,7 @@ async function act(a: Alert, rule: SafetyRule, w: Watched, atCap: boolean, now: 
 export async function runRules(now = new Date()) {
   const { alerts, accounts } = await gatherAlerts(now);
   const atCap = new Set(alerts.filter((a) => a.rule === "daily_cap").map((a) => a.targetId));
-  const stats = { alerts: 0, skipped: 0, changes: 0 };
+  const stats: { alerts: number; skipped: number; changes: number; unprotected?: string[] } = { alerts: 0, skipped: 0, changes: 0 };
   for (const a of alerts) {
     let sentence = a.sentence;
     let changeSetId: string | null = null;
@@ -196,5 +196,8 @@ export async function runRules(now = new Date()) {
     stats.alerts++;
     if (changeSetId) stats.changes++;
   }
+  // step 11: a «قراءة» account with ads running is not covered by this job — said by name in the run's own stats and, once a day each, as an alert (never fails the watch above)
+  const unprotected = await raiseUnprotectedAlerts(midnightOf(now)).catch(() => []);
+  if (unprotected.length) stats.unprotected = unprotected;
   return stats;
 }

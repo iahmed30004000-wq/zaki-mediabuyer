@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/modal";
 import { Pill } from "@/components/ui/pill";
 import { useToast } from "@/components/ui/toast";
 import { callJson } from "@/lib/call";
-import { PERMISSION_AR } from "@/core/account-permission";
+import { isUnprotected, PERMISSION_AR, UNPROTECTED_FIX, UNPROTECTED_WARNING } from "@/core/account-permission";
 import type { AccountPermissionView } from "@/server/account-permission";
 
 type Listing = { accounts: AccountPermissionView[]; siteLive: boolean };
@@ -55,12 +55,19 @@ export function AccountPermissions() {
       <p className="text-base text-fg-muted">الكتابة على ميتا بتوصل بس للحسابات اللي إذنها «قراءة وكتابة» وكمان لما الكتابة الحقيقية تكون مفتوحة. الحساب الجديد بيبدأ «قراءة».</p>
       <ul className="space-y-2">
         {list.accounts.map((a) => (
-          <li key={a.metaId} className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-base text-fg">{a.name}</span>
-            <Pill tone={a.permission === "write" ? "warn" : "ok"}>{PERMISSION_AR[a.permission]}</Pill>
-            <Button size="sm" variant="secondary" onClick={() => setAsking(a)}>
-              {a.permission === "write" ? "رجّعه قراءة" : "خلّيه قراءة وكتابة"}
-            </Button>
+          <li key={a.metaId} className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-base text-fg">{a.name}</span>
+              <Pill tone={a.permission === "write" ? "warn" : "ok"}>{PERMISSION_AR[a.permission]}</Pill>
+              <Button size="sm" variant="secondary" onClick={() => setAsking(a)}>
+                {a.permission === "write" ? "رجّعه قراءة" : "خلّيه قراءة وكتابة"}
+              </Button>
+            </div>
+            {isUnprotected(a.permission, a.liveAds) ? (
+              <p className="text-base leading-7 text-warn" role="status">
+                {UNPROTECTED_WARNING} ({a.liveAds === 1 ? "إعلان واحد شغّال" : `${a.liveAds} إعلانات شغّالة`}). {UNPROTECTED_FIX}
+              </p>
+            ) : null}
           </li>
         ))}
       </ul>

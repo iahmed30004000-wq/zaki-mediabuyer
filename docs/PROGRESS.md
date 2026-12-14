@@ -519,3 +519,10 @@
 
 ## الخطوة 11 جزء أ — إذن كتابة لكل حساب إعلاني (14/12/2026، مسودة لكلمة أحمد)
 `claude/step-11-account-permissions` (D287): ترحيل إضافي (أربعة أعمدة بـ`AdAccount` + ترحيل الحسابات حسب المفتاح يوم النشر)، `src/core/account-permission.ts` (نقي: الإذن، `itemVerdict`، `lowersSpendOnly`)، `src/server/account-permission.ts` (تحميل، علامة «أول تغيير» بتحديث ذرّي، تغيير الإذن للمالك بتأكيد وسجل)، `execute()` بيفحص لكل عنصر ويعمل تجربة أول تغيير ويخزّنها قبل أي إرسال، `stopResult` بيعدّ المتخطّى، وباب `/api/ad-accounts` (قراءة) و`/api/ad-accounts/<id>/permission` (تغيير، للمالك)، وقائمة «إذن كل حساب إعلاني» بالإعدادات ← الربط ← ميتا. التأشيرة «جرّبت على الحساب التجريبي» انشالت (المفتاح بيطلب `confirmed`). اختبارات: `account-permission.test.ts` و`account-permission-route.test.ts`، وتحديث مشروع لمحاكيات `changes-p10` و`rules-run-watch` (حسابات بإذن كتابة) و`meta-write-mode` و`kill-switch-result`. ما انلمست مهمة ولا ميتا. جزء ب (شارات وأزرار معطّلة) بعدو.
+
+## الخطوة 18-أ — أسماء الموظفات للذكاء (14/12/2026)
+`claude/step-18a-staff-codes` (D288): `src/core/staff-mask.ts` (القناع النقي)، `src/server/ai-staff.ts` (الإعداد والقناع وحفظ المالك)، `/api/ai-staff-names`، بطاقة «أسماء الموظفات للذكاء» بالربط ← ربط Claude، والحجب بـ`runLoop` وبـ`askClaude`. بلا ترحيل، بلا كتابة على ميتا. اختبار بيثبت إنو مع «أكواد» ولا اسم ولا مفتاح بيوصل للموديل. باقي 18 (قائمة الشيتات والمكتبة) بيستنى أمر 5-أ وكلمة أحمد.
+
+
+## مفاتيح مهام الموقع اللي بتمشي لحالها (14/12/2026)
+`claude/worker-job-switches` (D289): `src/core/worker-jobs.ts`، إعداد `worker.jobs_off`، `setJobsOff` بـ`src/jobs/runner.ts` وسطر القراءة بأول `tick`، `src/server/worker-jobs.ts`، `/api/worker-jobs` (للمالك)، بطاقة «شغل الموقع اللي بيمشي لحاله» بالإعدادات ← متقدّم، واختبارات (`worker-job-switches*.test.ts`): المطفية ما بتشتغل وبتكتب «مطفية من المالك»، غير المطفية بتشتغل متل اليوم. بلا ترحيل.

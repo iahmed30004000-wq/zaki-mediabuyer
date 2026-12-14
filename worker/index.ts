@@ -47,7 +47,7 @@
  *   report.weekly  Saturday 10:00 · report.monthly the 1st at 10:00 — built by code, sent to Telegram
  *   `npm run worker`
  */
-import { JobFailure, runOnce, stopStarting, sweepInterrupted } from "../src/jobs/runner";
+import { JobFailure, refreshJobsOff, runOnce, stopStarting, sweepInterrupted } from "../src/jobs/runner";
 import { JOB_RETRIES } from "../src/core/job-slot";
 import { WORKER_ERROR_KEY, WORKER_TICK_KEY, workerErrorSay } from "../src/core/health";
 import { startOverlay } from "../src/server/connections";
@@ -142,6 +142,8 @@ export async function tick(now = new Date()) {
   await refreshHealthFacts(now);
   // D215: the dashboard's four numbers and computed alerts are made here once a minute, and only read by the first screen
   await refreshDashSnapshot(now);
+  // the owner's on/off switches of the jobs that have no task row (Settings → متقدّم): read from the database every round; untouched = every job runs as always, and a read that fails keeps the last round's answer
+  await refreshJobsOff(() => getSetting("worker.jobs_off"));
   const t = amman(now);
   const yesterday = iso(new Date(utcDay(t.date).getTime() - DAY));
   const halfHour = `${t.date}T${String(t.hour).padStart(2, "0")}:${t.minute < 30 ? "00" : "30"}`;

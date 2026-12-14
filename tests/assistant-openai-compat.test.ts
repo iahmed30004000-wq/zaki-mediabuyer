@@ -1,3 +1,4 @@
+import { NO_MASK } from "@/core/staff-mask";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AssistantTool, ToolOutput } from "@/core/assistant";
@@ -101,7 +102,7 @@ describe("the client", () => {
     ]);
     let ran: unknown = null;
     const r = await runLoop(
-      { llm: makeCompatLlm({ baseUrl: "https://glm.example/v1", apiKey: KEY }, s.fetchImpl), model: "glm-test", system: "s", tools: [tool("product_day", (a) => ((ran = a), out({ orders: 12 })))], ctx: {}, canWrite: false, now: NOW, price: (u) => ((u.input + u.output) / 1000) * 0.5 },
+      { llm: makeCompatLlm({ baseUrl: "https://glm.example/v1", apiKey: KEY }, s.fetchImpl), model: "glm-test", system: "s", tools: [tool("product_day", (a) => ((ran = a), out({ orders: 12 })))], ctx: {}, canWrite: false, now: NOW, mask: NO_MASK, price: (u) => ((u.input + u.output) / 1000) * 0.5 },
       { question: "كم طلب للطنين؟", history: [] },
     );
     expect(ran).toEqual({ code: "TIN01" });

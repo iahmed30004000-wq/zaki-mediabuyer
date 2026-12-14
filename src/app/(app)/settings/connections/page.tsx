@@ -1,4 +1,5 @@
 import { FoldCard } from "@/components/settings/fold-card";
+import { AiStaffNames } from "@/components/settings/ai-staff-names";
 import { AnthropicLink } from "@/components/settings/anthropic-link";
 import { ClaudeCap } from "@/components/settings/claude-cap";
 import { ClaudeLink } from "@/components/settings/claude-link";
@@ -48,6 +49,7 @@ export default async function ConnectionsPage() {
         <FoldCard id="claude" title="ربط Claude" summary="مفتاح المساعد، وتوكن الموصّل اللي بيستعمله Claude">
           <div className="space-y-3">
             <AnthropicLink />
+            <AiStaffNames />
             <ClaudeLink mock={demo} />
             {demo ? null : <ClaudeCap />}
           </div>

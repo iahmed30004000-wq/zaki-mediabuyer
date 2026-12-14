@@ -4,7 +4,7 @@
  * `loadAccountStates` is what `execute()` reads right before it sends: per account, «قراءة» or «قراءة وكتابة» and whether its first real change already went clean.
  * `setAccountPermission` is the only writer: owner only (the route checks), one confirmation, logged with before → after, undone by setting it back.
  */
-import { parsePermission, PERMISSION_AR, type AccountPermission, type AccountState } from "@/core/account-permission";
+import { isUnprotected, parsePermission, PERMISSION_AR, UNPROTECTED_WARNING, unprotectedSentence, type AccountPermission, type AccountState } from "@/core/account-permission";
 import { audit } from "./audit";
 import { HttpError } from "./auth";
 import { db } from "./db";
@@ -41,14 +41,44 @@ export interface AccountPermissionView {
   firstDone: boolean;
   changedAt: string | null;
   changedBy: string | null;
+  /** ads running on it (only counted for a «قراءة» account — a writable one is covered, so 0) */
+  liveAds: number;
+}
+
+/** Ads running (`ACTIVE`) per account id, for the accounts asked about: one count each (a handful of accounts), never a read of every ad. */
+async function liveAdCounts(accounts: readonly { id: string }[]): Promise<Map<string, number>> {
+  const counts = await Promise.all(accounts.map((a) => db.ad.count({ where: { status: "ACTIVE", adSet: { campaign: { accountId: a.id } } } })));
+  return new Map(accounts.map((a, i) => [a.id, counts[i]!]));
+}
+
+/** The «قراءة» accounts that have ads running: the safety does not cover them. */
+export async function unprotectedAccounts(): Promise<{ metaId: string; name: string; liveAds: number }[]> {
+  const read = await db.adAccount.findMany({ where: { writePermission: { not: "write" } }, select: { id: true, metaId: true, name: true } });
+  const live = await liveAdCounts(read);
+  return read.map((a) => ({ metaId: a.metaId, name: a.name ?? a.metaId, liveAds: live.get(a.id) ?? 0 })).filter((a) => isUnprotected("read", a.liveAds));
+}
+
+/**
+ * The hourly safety run says it: ONE alert per such account per day (the hourly run lists them all every time in its own stats, the alert is not repeated 24 times). `since` is the start of the Amman day.
+ * Returns the names of the unprotected accounts. It reads and writes alerts only: nothing reaches Meta.
+ */
+export async function raiseUnprotectedAlerts(since: Date): Promise<string[]> {
+  const list = await unprotectedAccounts();
+  for (const a of list) {
+    const lead = `${UNPROTECTED_WARNING}: «${a.name}»`;
+    const seen = await db.alert.findFirst({ where: { kind: "safety.read_account", text: { startsWith: lead }, createdAt: { gte: since } }, select: { id: true } });
+    if (!seen) await db.alert.create({ data: { kind: "safety.read_account", tone: "warn", text: unprotectedSentence(a.name, a.liveAds), href: "/settings/connections#account-permissions" } });
+  }
+  return list.map((a) => a.name);
 }
 
 export async function accountPermissionViews(): Promise<AccountPermissionView[]> {
-  const rows = await db.adAccount.findMany({ select: { metaId: true, name: true, writePermission: true, realWriteCleanAt: true, permissionChangedAt: true, permissionChangedBy: true }, orderBy: { name: "asc" } });
+  const rows = await db.adAccount.findMany({ select: { id: true, metaId: true, name: true, writePermission: true, realWriteCleanAt: true, permissionChangedAt: true, permissionChangedBy: true }, orderBy: { name: "asc" } });
+  const live = await liveAdCounts(rows.filter((r) => parsePermission(r.writePermission) !== "write"));
   const ids = [...new Set(rows.map((r) => r.permissionChangedBy).filter((x): x is string => !!x))];
   const users = ids.length ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
   const names = new Map(users.map((u) => [u.id, u.name]));
-  return rows.map((r) => ({ metaId: r.metaId, name: r.name ?? r.metaId, permission: parsePermission(r.writePermission), firstDone: r.realWriteCleanAt !== null, changedAt: r.permissionChangedAt?.toISOString() ?? null, changedBy: r.permissionChangedBy ? (names.get(r.permissionChangedBy) ?? null) : null }));
+  return rows.map((r) => ({ metaId: r.metaId, name: r.name ?? r.metaId, permission: parsePermission(r.writePermission), firstDone: r.realWriteCleanAt !== null, changedAt: r.permissionChangedAt?.toISOString() ?? null, changedBy: r.permissionChangedBy ? (names.get(r.permissionChangedBy) ?? null) : null, liveAds: live.get(r.id) ?? 0 }));
 }
 
 /**
@@ -71,7 +101,7 @@ export async function setAccountPermission(
     await db.adAccount.update({ where: { metaId: p.metaId }, data: { writePermission: p.permission, realWriteCleanAt: null, permissionChangedAt: new Date(), permissionChangedBy: p.userId } });
     await audit({ type: "user", id: p.userId }, "account.permission", { type: "ad_account", id: p.metaId }, { before: { permission: before }, after: { permission: p.permission } });
   }
-  return (await accountPermissionViews()).find((v) => v.metaId === p.metaId) ?? { metaId: p.metaId, name: account.name ?? p.metaId, permission: p.permission, firstDone: false, changedAt: null, changedBy: null };
+  return (await accountPermissionViews()).find((v) => v.metaId === p.metaId) ?? { metaId: p.metaId, name: account.name ?? p.metaId, permission: p.permission, firstDone: false, changedAt: null, changedBy: null, liveAds: 0 };
 }
 
 export const permissionWords = (p: AccountPermission): string => PERMISSION_AR[p];
