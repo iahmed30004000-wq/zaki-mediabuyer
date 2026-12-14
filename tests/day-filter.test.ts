@@ -2,6 +2,7 @@
  * The day control of the numbers (step 10-B): «اليوم لهلق» is a choice on the summary, the products and a product's page, the others are `comparePeriod`'s reading; today is compared with NOTHING (every «كنا» is «—», no
  * difference is drawn), and the loader does not hand an earlier side to the screens. Synthetic numbers.
  */
+import { keepQuery } from "@/components/ui/tabs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { readFileSync } from "node:fs";
@@ -81,6 +82,9 @@ describe("what the screens say for today", () => {
   });
   it("the numbers tabs carry the choice in the address, and the summary does not read today twice", () => {
     expect(readFileSync("src/app/(app)/numbers/layout.tsx", "utf8")).toContain('keep={["market", "p", "from", "to"]}');
+    // what the tabs do with that list: the choice rides along to the next tab, anything else does not
+    const q = new URLSearchParams("p=0&market=JO&x=1");
+    expect(keepQuery("/numbers/products", q, ["market", "p", "from", "to"])).toBe("/numbers/products?market=JO&p=0");
     expect(readFileSync("src/components/dashboard/numbers-tab.tsx", "utf8")).toMatch(/dayWindow\(search, now\)\.period !== "0"/);
   });
 });

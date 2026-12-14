@@ -29,7 +29,7 @@ export function PeriodSwitcher({
   to: string;
   /** the last day a range may reach (an Amman date): yesterday on the numbers, today on «النتائج» */
   yesterday: string;
-  /** the choices: the numbers' four by default; «النتائج» passes its own (today · yesterday · 7 · custom) */
+  /** the choices: the numbers' five by default; «النتائج» passes its own (today · yesterday · 7 · custom) */
   options?: readonly { value: string; label: string }[];
   /** what of the address stays when the period changes: only the market (the numbers) or everything but the period's own words («النتائج», where the filters stay) */
   keep?: "market" | "all";
