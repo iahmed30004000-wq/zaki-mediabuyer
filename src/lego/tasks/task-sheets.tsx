@@ -132,7 +132,7 @@ export function TaskSheets({
           {owner ? <Row ic="copy" label="انسخها" sub="نسخة تانية تعدّل عليها" onClick={() => void (async () => { if (busy) return; setBusy(true); try { const r = await copyJob(jobKey, name); finish(r, r.key ? () => router.push(`/tasks/${encodeURIComponent(r.key!)}`) : undefined); } finally { setBusy(false); } })()} /> : null}
           {owner ? <Row ic="stack" label="النسخ السابقة" sub="كل حفظ للقطع نسخة جديدة" onClick={() => go("versions")} /> : null}
           <Row ic="shield-check" label="القواعد اللي بتنطبق" sub={`${rules.length} قاعدة`} onClick={() => go("rules")} />
-          <Row ic="receipt" label="كل التشغيلات والنتائج" sub="اللي قالته كل مرة اشتغلت فيها" href={`/tasks/results?job=${enc}`} />
+          <Row ic="receipt" label="كل التشغيلات والنتائج" sub="اللي قالته كل مرة اشتغلت فيها" href={`/tasks/results?v=list&job=${enc}`} />
           <Row ic="clock" label="جدول اليوم" href="/tasks/day" />
           <Row ic="stack" label="كل المهام" href="/tasks/all" />
           <Row ic="users-three" label="مهام الفريق" href="/tasks/team" />

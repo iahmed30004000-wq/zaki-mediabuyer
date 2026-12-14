@@ -181,4 +181,10 @@ describe("area, money and sources a role may not read", () => {
     expect(w).toContain('"contains":"100\\\\%\\\\_x"');
     expect(w).toMatch(/"sourceKey":\{"in":\["s1"\]\},"cardDate":\{"gte"/);
   });
+  it("a role without `money.view` does not search in the titles (a figure typed would reveal a card), the owner does", async () => {
+    await loadResultList(parseResultFilters({ q: "7.5" }), period, "VIEWER");
+    expect(JSON.stringify(h.where["resultCard.findMany"])).not.toContain('"title"');
+    await loadResultList(parseResultFilters({ q: "7.5" }), period, "OWNER");
+    expect(JSON.stringify(h.where["resultCard.findMany"])).toContain('"title"');
+  });
 });

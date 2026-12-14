@@ -9,7 +9,7 @@ import type { ResultPeriod } from "@/core/compare";
 import { standingType, typeVisibleTo } from "@/core/result-types";
 import { readCards, type ResultCard } from "@/core/result-cards";
 import { canReadRunResult, cardsFor } from "@/core/run-access";
-import type { RoleKey } from "@/core/roles";
+import { can, type RoleKey } from "@/core/roles";
 import { db } from "./db";
 
 export interface SourceOption {
@@ -66,6 +66,8 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const visibleKeys = visible.map((t) => t.key);
   const typeScope: Prisma.ResultCardWhereInput = { OR: [{ typeKey: "" }, { typeKey: { in: visibleKeys } }] };
   const words = f.q?.toLowerCase() ?? null;
+  // a role without `money.view` reads the card with its figures blanked, so the search does not look in the title (a figure typed would tell it that a card holding it exists): the type's name only
+  const searchTitle = !role || can(role, "money.view");
   const byName = words ? visible.filter((t) => t.nameAr.toLowerCase().includes(words)).map((t) => t.key) : [];
   // a source the role may not see filters nothing in: it finds no card (the label and the options hide it the same way)
   const seeSource = (x: { status: string; hidden: boolean; mergedInto: string | null }) => role === "OWNER" || role === null || (x.status === "accepted" && !x.hidden && !x.mergedInto);
@@ -77,7 +79,7 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
     ...(f.state === "new" ? [{ state: { in: ["new", "changed"] } }] : f.state ? [{ filterState: f.state }] : []),
     ...(f.source ? [{ sources: { some: { sourceKey: { in: sourceOk ? sourceKeysOf(sources, f.source) : [] }, cardDate: { gte: start, lt: end } } } }] : []),
     ...(mine ? [{ workflowId: { in: mine.map((w) => w.id) } }] : []),
-    ...(words && f.q ? [{ OR: [{ title: { contains: f.q.replace(/[\\%_]/g, (c) => `\\${c}`), mode: "insensitive" as const } }, ...(byName.length ? [{ typeKey: { in: byName } }] : [])] }] : []),
+    ...(words && f.q ? [{ OR: [...(searchTitle ? [{ title: { contains: f.q.replace(/[\\%_]/g, (c) => `\\${c}`), mode: "insensitive" as const } }] : []), ...(byName.length ? [{ typeKey: { in: byName } }] : [])] }] : []),
   ];
   // the chip chosen narrows the page; the counts of the chips are made WITHOUT it (so the others stay visible)
   const chipKeys = f.type ? keysOfChip(visible, f.type) : null;
@@ -104,7 +106,7 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
     cards: page.map((r) => {
       const w = wf.get(r.workflowId);
       // a card a role may not read the money of is read as the run lines read it: the figures are blanked (a row that does not read as a card is shown by its title alone, through the same redaction)
-      const parsed = readCards([toCardInput(r)])[0] ?? ({ kind: "summary", key: null, title: r.title, state: "fyi", facts: [], warn: null, changed: null, image: null, details: null, links: [], built_by: null } as unknown as ResultCard);
+      const parsed = readCards([toCardInput(r)])[0] ?? titleOnly(r.title);
       return {
         id: r.id,
         card: cardsFor(role, [parsed])[0]!,
@@ -118,6 +120,11 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
     }),
     nextCursor: more && last ? encodeCursor(f, period, { at: last.cardDate, id: last.id }) : null,
   };
+}
+
+/** a row that does not read as a card: shown by its title alone */
+function titleOnly(title: string): ResultCard {
+  return { kind: "summary", key: null, title, state: "fyi", facts: [], warn: null, changed: null, image: null, details: null, links: [], built_by: null } as ResultCard;
 }
 
 /** the key a source filter means: itself and every source merged into it (a card keeps the key it was written with) */
