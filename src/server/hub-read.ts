@@ -6,6 +6,7 @@ import { RATE_PER_MIN, hubReadOf, type VideoQuery, type VideoRowIn } from "@/cor
 import { makeLimiter } from "@/core/rate-limit";
 import { ContractError } from "./api-token";
 import { db } from "./db";
+export { readVideoVerdicts } from "./bank-table";
 import { getSetting } from "./settings";
 
 /** ONE limiter for every door of the hub: a token that carries both doors still gets RATE_PER_MIN a minute in all (contract §1). */
