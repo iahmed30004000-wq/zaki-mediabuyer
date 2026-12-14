@@ -43,6 +43,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
   ]);
   const c = me ? compareForRole(loaded, me.role) : compareForRole(loaded, "MEMBER");
   const canOpen = (href: string) => !!me && canOpenPath(me.role, href);
+  const win = { period: c.period, from: c.range.from, to: c.range.to, days: c.range.days };
   const query = withMarket(periodQuery({ period: c.period, from: c.range.from, to: c.range.to }), market);
   return (
     <div className="space-y-6">
@@ -83,10 +84,10 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
       {ops ? (
         <>
           <Suspense fallback={<SectionSkeleton rows={1} />}>
-            <FunnelSection market={market} window={{ period: c.period, from: c.range.from, to: c.range.to, days: c.range.days }} now={now} />
+            <FunnelSection market={market} window={win} now={now} />
           </Suspense>
           <Suspense fallback={null}>
-            <LeakSection window={{ period: c.period, from: c.range.from, to: c.range.to, days: c.range.days }} />
+            <LeakSection window={win} />
           </Suspense>
         </>
       ) : null}

@@ -3,7 +3,7 @@ import { SectionSkeleton } from "@/components/home/home-sections";
 import { OpsJobs, OpsOrders, ShippingPage } from "@/components/ops/ops-sections";
 import { selectedMarket } from "@/server/country";
 import { CouriersSection } from "@/components/ops/couriers-section";
-import { isMarket } from "@/core/markets";
+import { isMarket, withMarket } from "@/core/markets";
 import Link from "next/link";
 import { requirePage } from "@/server/auth";
 
@@ -26,7 +26,7 @@ export default async function NumbersOpsPage({ searchParams: searchParamsP }: { 
           الفريق
         </Link>
         ، ورحلة الطلب والتسريب صارت بـ
-        <Link href="/numbers" className="inline-flex min-h-11 items-center px-1 font-semibold text-fg hover:underline">
+        <Link href={withMarket("/numbers", market)} className="inline-flex min-h-11 items-center px-1 font-semibold text-fg hover:underline">
           الخلاصة
         </Link>
         (بتتبع الأيام اللي بتختارها).
