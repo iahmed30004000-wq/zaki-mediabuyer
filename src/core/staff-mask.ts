@@ -3,8 +3,8 @@
  * owner always sees it. «بالأسماء» (the real names to the model) is the owner's own choice, with a confirmation, logged.
  *
  * How it works: everything that goes to a model passes `out` (a name or a key becomes the person's code); what comes back from a model passes `toKey` (a code in a tool's input becomes the key, so «موظفة ٢» can be an assignee)
- * and `toName` (a code in an answer becomes the real name, for the owner's screen). A name is matched as a plain piece of text on purpose (Arabic attaches letters to a word: «لأميرة»): it can over-mask, never under-mask.
- * Keys are matched as whole words. Only people are masked (the agents' keys are not staff).
+ * and `toName` (a code in an answer becomes the real name, for the owner's screen). A name is matched as a plain piece of text on purpose (Arabic attaches letters to a word: «لأميرة»): it can over-mask; a spelling the owner types differently (إيمان / ايمان) still matches.
+ * Keys and Latin names are matched as whole words; Arabic names forgive alef/ya/ta-marbuta forms and marks. Only people are masked (the agents' keys are not staff).
  */
 export type StaffNames = "codes" | "names";
 
@@ -54,7 +54,19 @@ const walk = (v: unknown, f: (s: string) => string): unknown => {
 
 export const NO_MASK: StaffMask = { out: (v) => v, toKey: (v) => v, toName: (t) => t, codes: {} };
 
-/** The mask of these people. The code of a person follows the order of their keys, so it is the same every time. */
+/** A name as a pattern that forgives how Arabic is written: the forms of alef, ya and ta marbuta are one letter each, and a mark or a tatweel may sit between letters. */
+const MARKS = "[\\u064B-\\u065F\\u0670\\u0640]*";
+function loose(text: string): string {
+  return [...text]
+    .map((ch) => {
+      const c = /[اأإآٱ]/.test(ch) ? "[اأإآٱ]" : /[ىيئ]/.test(ch) ? "[ىيئ]" : /[ةه]/.test(ch) ? "[ةه]" : escape(ch);
+      return c;
+    })
+    .join(MARKS);
+}
+const hasArabic = (s: string) => /[\u0600-\u06FF]/.test(s);
+
+/** The mask of these people. The code of a person follows the order of their keys, so it is the same every time; a code lives for one call (a history is masked again from the directory of that moment). */
 export function buildStaffMask(people: readonly StaffPerson[]): StaffMask {
   const sorted = [...people].filter((p) => p.key).sort((a, b) => a.key.localeCompare(b.key));
   const codes: Record<string, string> = {};
@@ -63,25 +75,42 @@ export function buildStaffMask(people: readonly StaffPerson[]): StaffMask {
     codes[p.key] = `موظفة ${arabicNumber(i + 1)}`;
     byNumber.set(i + 1, p);
   });
-  // what to hide for each person: the key (a whole word), the whole name, and each word of the name that is long enough to be a name of its own
-  const needles: { re: RegExp; code: string; len: number }[] = [];
+  // what to hide for each person: the key and a Latin name (whole words), the whole Arabic name and each word of it that is long enough to be a name of its own (as plain text: Arabic attaches letters to a word)
+  const needles: { pattern: string; code: string; len: number }[] = [];
+  const add = (text: string, code: string) => {
+    const t = text.trim();
+    if (t.length < 2) return;
+    needles.push({ pattern: hasArabic(t) ? loose(t) : `(?<![A-Za-z0-9_])${escape(t)}(?![A-Za-z0-9_])`, code, len: t.length });
+  };
   for (const p of sorted) {
     const code = codes[p.key]!;
-    needles.push({ re: new RegExp(`(?<![A-Za-z0-9_])${escape(p.key)}(?![A-Za-z0-9_])`, "giu"), code, len: p.key.length });
-    const name = p.name.trim();
-    if (name.length >= 2 && name.toLowerCase() !== p.key.toLowerCase()) needles.push({ re: new RegExp(escape(name), "giu"), code, len: name.length });
-    for (const word of name.split(/\s+/)) if (word.length >= 3 && word !== name) needles.push({ re: new RegExp(escape(word), "giu"), code, len: word.length });
+    add(p.key, code);
+    if (p.name.trim().toLowerCase() !== p.key.toLowerCase()) add(p.name, code);
+    for (const word of p.name.trim().split(/\s+/)) if (word.length >= 3 && word !== p.name.trim()) add(word, code);
   }
   needles.sort((a, b) => b.len - a.len);
-  const hide = (s: string) => needles.reduce((t, n) => t.replace(n.re, n.code), s);
+  const byPattern = new Map<string, string>();
+  // ONE pass over the text, longest first: a code that was just written is never read again by another needle
+  const re = needles.length ? new RegExp(needles.map((n, k) => `(?<n${k}>${n.pattern})`).join("|"), "giu") : null;
+  needles.forEach((n, k) => byPattern.set(`n${k}`, n.code));
+  const hide = (s: string): string =>
+    re
+      ? s.replace(re, (...args) => {
+          const groups = args[args.length - 1] as Record<string, string | undefined>;
+          const hit = Object.keys(groups).find((g) => groups[g] !== undefined);
+          return hit ? byPattern.get(hit)! : args[0];
+        })
+      : s;
+  const whole = new RegExp(`^\\s*${CODE.source}\\s*$`);
   const swap = (s: string, as: (p: StaffPerson) => string) =>
-    s.replace(CODE, (whole, num: string) => {
+    s.replace(CODE, (all, num: string) => {
       const p = byNumber.get(westernNumber(num));
-      return p ? as(p) : whole;
+      return p ? as(p) : all;
     });
   return {
     out: <T,>(v: T) => walk(v, hide) as T,
-    toKey: <T,>(v: T) => walk(v, (s) => swap(s, (p) => p.key)) as T,
+    // a tool's input: a value that IS a code is the person's key; a code inside a sentence is their name (a title the model wrote is read by people)
+    toKey: <T,>(v: T) => walk(v, (s) => (whole.test(s) ? swap(s, (p) => p.key) : swap(s, (p) => p.name))) as T,
     toName: (text) => swap(text, (p) => p.name),
     codes,
   };

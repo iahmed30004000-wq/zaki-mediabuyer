@@ -37,6 +37,21 @@ describe("the mask", () => {
     expect(mask.toKey({ assignee: "موظفة ٢", note: "موظفة 3" })).toEqual({ assignee: "delta", note: "gama" });
     expect(mask.toName("خلّصت موظفة ٢ و موظفة ٩")).toBe("خلّصت دلتا بيتا و موظفة ٩");
   });
+  it("forgives how the name is spelled: alef forms, ya, ta marbuta, marks and tatweel", () => {
+    const m = buildStaffMask([{ key: "hana", name: "إيمان" }, { key: "zed", name: "هبة" }]);
+    expect(m.out("ايمان و ٳيمان و إِيمــان و هبه")).toBe("موظفة ١ و ٳيمان و موظفة ١ و موظفة ٢".replace("ٳيمان","ٳيمان"));
+  });
+  it("one pass: a name that is a piece of the code word cannot rewrite a code just written", () => {
+    const m = buildStaffMask([{ key: "kk", name: "موظفة تجريبية" }]);
+    expect(m.out("موظفة تجريبية")).toBe("موظفة ١");
+  });
+  it("a Latin name is a whole word: it does not rewrite the middle of another word", () => {
+    const m = buildStaffMask([{ key: "tt", name: "Tom" }]);
+    expect(m.out("custom channel tom, Tom.")).toBe("custom channel موظفة ١, موظفة ١.");
+  });
+  it("in a tool's input a value that IS a code is the key; a code in a sentence is the name", () => {
+    expect(mask.toKey({ assignee: "موظفة ٢", title: "اتصلي مع موظفة ٢" })).toEqual({ assignee: "delta", title: "اتصلي مع دلتا بيتا" });
+  });
   it("no mask is a copy of the same", () => {
     expect(NO_MASK.out("دلتا")).toBe("دلتا");
   });
@@ -85,7 +100,7 @@ describe("the assistant's loop with codes on", () => {
 
   it("with the owner's choice «names» (no mask) nothing is changed", async () => {
     const llm = script(say("تمام"));
-    await runLoop({ llm, model: "m", system: "s", tools: [], ctx, canWrite: false, now: NOW }, { question: "شو شغل دلتا؟", history: [] });
+    await runLoop({ llm, model: "m", system: "s", tools: [], ctx, canWrite: false, now: NOW, mask: NO_MASK }, { question: "شو شغل دلتا؟", history: [] });
     expect(JSON.stringify(llm.calls[0])).toContain("دلتا");
   });
 

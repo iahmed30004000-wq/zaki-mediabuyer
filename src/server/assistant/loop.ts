@@ -15,7 +15,7 @@ import {
   LIMITS, addUsage, buildMessages, costUsd, dateNumbers, markCited, noUsage, numbersIn, repairMessage, resultText, scrubForModel, toolSpecs, unsupportedNumbers,
   type Artifact, type AssistantTool, type ChatTurn, type Fact, type SourceRef, type ToolOutput, type Usage,
 } from "@/core/assistant";
-import { NO_MASK, type StaffMask } from "@/core/staff-mask";
+import type { StaffMask } from "@/core/staff-mask";
 
 // ───────────────────────────── the model, as the loop needs it ─────────────────────────────
 
@@ -119,8 +119,8 @@ export interface LoopDeps<C> {
   wrote?: (e: { tool: string; ok: boolean }) => Promise<void>;
   onStatus?: (text: string) => void;
   signal?: AbortSignal;
-  /** step 18: the staff names for the AI. What goes to the model passes `out` (a name or a key becomes a code); a code in a tool's input becomes the key; a code in the answer becomes the name. Left out = nothing is masked */
-  mask?: StaffMask;
+  /** step 18: the staff names for the AI — REQUIRED, so a new caller cannot forget it (pass NO_MASK on purpose when the owner chose real names, or in a test). What goes to the model passes `out` (a name or a key becomes a code); a code in a tool's input becomes the key; a code in the answer becomes the name. Left out = nothing is masked */
+  mask: StaffMask;
 }
 
 export interface LoopInput {
@@ -153,7 +153,7 @@ const usageOf = (u: LlmUsage): Usage => ({ input: u.input_tokens ?? 0, output: u
 const failed = (message: string): ToolOutput => ({ data: { error: message }, sources: [], facts: [], isError: true });
 
 export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<LoopResult> {
-  const mask = deps.mask ?? NO_MASK;
+  const mask = deps.mask;
   // the question, the history, the instructions and the tools' own words are masked before the first call, the same as every result below
   const messages: LlmMessage[] = mask.out(buildMessages(input.history, input.question));
   const specs = mask.out(toolSpecs(deps.tools));

@@ -1,3 +1,4 @@
+import { NO_MASK } from "@/core/staff-mask";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import type Anthropic from "@anthropic-ai/sdk";
@@ -105,7 +106,7 @@ describe("the request, as the SDK sends it", () => {
         ? { status: 200, json: message([think, { type: "tool_use", id: "toolu_1", name: "calculate", input: { expression: "4.15 - 3.8" } }], "tool_use") }
         : { status: 200, json: message([{ type: "text", text: "الفرق 0.35$" }], "end_turn") };
     const r = await runLoop(
-      { llm: makeLlm("k", base), model: "claude-opus-5-5", system: "sys", tools: makeTools(), ctx: { caller: { id: "u", role: "OWNER", demo: false }, now: new Date("2026-11-15T09:00:00Z"), place: null }, canWrite: true, now: new Date("2026-11-15T09:00:00Z") },
+      { llm: makeLlm("k", base), model: "claude-opus-5-5", system: "sys", tools: makeTools(), ctx: { caller: { id: "u", role: "OWNER", demo: false }, now: new Date("2026-11-15T09:00:00Z"), place: null }, canWrite: true, now: new Date("2026-11-15T09:00:00Z"), mask: NO_MASK },
       { question: "كم الفرق بين 4.15 و 3.8؟", history: [] },
     );
     expect(r.answer).toBe("الفرق 0.35$");
