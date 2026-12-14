@@ -1923,6 +1923,24 @@ model ResultType {
   @@index([status, sortOrder])
 }
 
+/// v7 · 9-A3b (D275) · a decision button of a result type: its words (the owner renames them) and ONE effect of the closed list in code (`src/core/result-buttons.ts`). A card only picks among its type's buttons by key.
+model ResultButton {
+  key       String   @id
+  typeKey   String
+  words     String
+  /// the words as they are compared (unique inside a type)
+  wordsNorm String
+  /// answer_task · open_job · open_team_task · open_proposal · close_card
+  effect    String
+  sortOrder Int      @default(0)
+  hidden    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([typeKey, wordsNorm])
+  @@index([typeKey, sortOrder])
+}
+
 /// v7 · 9-A (D269) · where a task found one thing (a top-ads page, a search, a shopping site, a Telegram topic): a row of data like a type, never a list in code.
 model ResultSource {
   key        String   @id
@@ -1969,6 +1987,8 @@ model ResultCard {
   links       Json     @default("[]")
   /// set by the site's own card jobs only
   builtBy     Json?
+  /// v7 · 9-A3b: the keys of the type's buttons this card offers (up to three, picked by the agent, kept to the type's visible ones)
+  buttons     Json     @default("[]")
   /// newest first, capped: { runId, at, state, changed }
   history     Json     @default("[]")
   /// the card's date (the run that last wrote it)

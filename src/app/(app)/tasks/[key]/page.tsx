@@ -23,6 +23,8 @@ import { getSetting } from "@/server/settings";
 import { DEFAULT_SILENCE_RULE, MEASURED_MIN_RUNS, silenceOf } from "@/core/task-window";
 import { loadSilenceRule } from "@/server/task-window";
 import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
+import { SourceTally } from "@/components/tasks/source-tally";
+import { loadSourceTally } from "@/server/result-cards";
 import { topicRows } from "@/core/telegram-topics";
 import { loadBook } from "@/server/topics";
 import { OrdersSection } from "@/components/work/orders-section";
@@ -105,7 +107,9 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       nodeRun[n.id] = { lamp: stepLamp(st), note: st?.note ?? null, error: st?.error ?? null, proof: st?.proof ?? null, ...(isUnconfirmed(st) ? { unconfirmed: true } : {}), ...(isNoProof(st) ? { noProof: true } : {}) };
     }
   }
-  const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, resultTopic: true, week: true, mode: true, version: true, tryAt: true, tryOk: true, tryVersion: true, tryReport: true } });
+  const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { id: true, flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, resultTopic: true, week: true, mode: true, version: true, tryAt: true, tryOk: true, tryVersion: true, tryReport: true } });
+  // v7 · 9-A3b: where this task's results came from (the last 30 days), only from cards this role may see; one bounded read
+  const sourceTallyP = demo || !timing ? null : loadSourceTally(timing.id, role).catch(() => null);
   const days = timing ? { week: readWeek(timing.week) } : null;
   const topics = owner && !demo ? topicRows(await loadBook()).map((t) => ({ key: t.key, name: t.name, groupName: t.groupName, ready: t.gap === null })) : [];
   const lineRead = graphToSteps(job.graph);
@@ -130,6 +134,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const myFlag = sums && Object.hasOwn(sums.flags, job.key) ? sums.flags[job.key]! : null;
   const myConflict = myFlag === "conflict" && card.summaryName ? (sums?.conflicts.find((c) => c.summary === card.summaryName) ?? null) : null;
   const myApproved = card.summaryName && sums && Object.hasOwn(sums.approved, card.summaryName) ? sums.approved[card.summaryName]! : null;
+  // started above, finished here: the page's other reads do not wait for the numbers
+  const sourceTally = sourceTallyP ? await sourceTallyP : null;
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
@@ -226,6 +232,14 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
           </summary>
           <div className="mt-3">
             <OrdersSection bare orders={orders} scope={{ domain: job.domain, jobKeys: [job.key] }} canCreate={canControl} canEnd={owner} />
+          </div>
+        </details>
+      ) : null}
+      {sourceTally ? (
+        <details className="rounded-2xl border border-border bg-surface-1 px-4 py-3">
+          <summary className="min-h-11 cursor-pointer text-base font-bold text-fg">من وين إجت النتايج</summary>
+          <div className="mt-3">
+            <SourceTally rows={sourceTally.rows} withoutSource={sourceTally.withoutSource} truncated={sourceTally.truncated} />
           </div>
         </details>
       ) : null}
