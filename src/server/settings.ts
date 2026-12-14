@@ -115,6 +115,8 @@ export const DEFAULT_SETTINGS = {
   "routine.claude": { on: false, since: null, switched: [] } as { on: boolean; since: string | null; switched: string[] },
   "routine.muse": { on: false, since: null, switched: [] } as { on: boolean; since: string | null; switched: string[] },
   "capi.purchase_on": "confirmed",
+  /** the site's own clock jobs the owner switched OFF (src/core/worker-jobs.ts); empty = all run as always */
+  "worker.jobs_off": [] as string[],
   /** T5 · D144 — the owner's «تجريبي / حقيقي» switch for writes to Meta (src/core/meta-write-mode.ts). A trial until he confirms «حقيقي» from «الربط» (who + when are kept); the server environment is not read */
   /** step 18: what a model reads for a staff member — «codes» (موظفة ١ · ٢) until the owner chooses «names» (src/core/staff-mask.ts); anything incomplete counts as codes */
   "ai.staff_names": { mode: "codes", by: null, at: null } as { mode: "codes" | "names"; by: string | null; at: string | null },
