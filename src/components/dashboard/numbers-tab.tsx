@@ -1,4 +1,7 @@
 import { FunnelView, PeriodSwitcher, ProductsCompareTable, RangeLine, ReadinessBlock, SummaryChart, TileView, TodaySoFar } from "@/components/numbers/summary";
+import { Suspense } from "react";
+import { SectionSkeleton } from "@/components/home/home-sections";
+import { FunnelSection, LeakSection } from "@/components/ops/ops-sections";
 import { FxNotice } from "@/components/numbers/fx-notice";
 import { selectedMarket } from "@/server/country";
 import { SectionTitle } from "@/components/ui/section-title";
@@ -7,7 +10,7 @@ import { missingCount } from "@/core/numbers-readiness";
 import { dayWindow, periodQuery } from "@/core/compare";
 import { addDays, ammanKey } from "@/core/dates";
 import { compareForRole, seesAdsNumbers } from "@/core/numbers-scope";
-import { canOpenPath } from "@/core/roles";
+import { can, canOpenPath } from "@/core/roles";
 import { loadCompare } from "@/lib/compare-view";
 import { chartRange, loadEvents } from "@/lib/events-view";
 import { loadNumbers } from "@/lib/numbers-view";
@@ -30,6 +33,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
   const me = await currentCaller();
   // the ads' side (spend, cost, products, «شو عملنا») is for a role with `ads.view`; a role that only has the operations' numbers is never handed it (src/core/numbers-scope.ts)
   const ads = !!me && seesAdsNumbers(me.role);
+  const ops = !!me && can(me.role, "ops.view");
   const now = new Date();
   const market = await selectedMarket(search);
   const [loaded, events, today] = await Promise.all([
@@ -39,6 +43,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
   ]);
   const c = me ? compareForRole(loaded, me.role) : compareForRole(loaded, "MEMBER");
   const canOpen = (href: string) => !!me && canOpenPath(me.role, href);
+  const win = { period: c.period, from: c.range.from, to: c.range.to, days: c.range.days };
   const query = withMarket(periodQuery({ period: c.period, from: c.range.from, to: c.range.to }), market);
   return (
     <div className="space-y-6">
@@ -74,6 +79,18 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
       ) : null}
 
       <FunnelView steps={c.funnel} />
+
+      {/* the old «التأكيد والشحن» page's order road and leak, moved here (step 10-D): for the same days as the rest; a role with the operations only */}
+      {ops ? (
+        <>
+          <Suspense fallback={<SectionSkeleton rows={1} />}>
+            <FunnelSection market={market} window={win} now={now} />
+          </Suspense>
+          <Suspense fallback={null}>
+            <LeakSection window={win} />
+          </Suspense>
+        </>
+      ) : null}
 
       {!c.allMissing && missingCount(c.readiness) > 0 ? <ReadinessBlock c={c} canOpen={canOpen} /> : null}
     </div>
