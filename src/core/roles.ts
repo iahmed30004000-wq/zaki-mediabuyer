@@ -166,7 +166,7 @@ const PAGE_RULES: readonly { test: RegExp; any: readonly Capability[]; place?: P
   { test: /^\/print\/numbers(\/|$)/, any: ["money.view"] }, // every product's spend and revenue
   { test: /^\/ring\//, any: ["inbox.view"] }, // the full-screen approval a push opens
   // the new place «الأرقام» (v6 · P6): its summary and the products are the ads' numbers, its confirmation, shipping and stock screens are the operations'; the summary is for a role that has either
-  { test: /^\/numbers\/(ops|stock)(\/|$)/, any: ["ops.view"], place: "ops" },
+  { test: /^\/numbers\/(ops|team|stock)(\/|$)/, any: ["ops.view"], place: "ops" },
   { test: /^\/numbers\/products(\/|$)/, any: ["ads.view"], place: "ads" },
   { test: /^\/numbers$/, any: ["ads.view", "ops.view"], places: ["ads", "ops"] },
   { test: /^\/ads(\/|$)/, any: ["ads.view"], place: "ads" },

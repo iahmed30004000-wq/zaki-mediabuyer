@@ -4,7 +4,7 @@
  *   النتائج       «شو طلع معنا؟»                         /tasks/results   what the tasks brought back
  *   ＋             (the add button, not a place)
  *   الإعلانات     «وين مصاريي بكل حساب، وشو بغيّر؟»      /ads         campaigns · videos · tests
- *   الأرقام       «وين كنا، وكيف صرنا؟»                  /numbers     summary · products · confirmation and shipping · stock
+ *   الأرقام       «وين كنا، وكيف صرنا؟»                  /numbers     summary · products · team · stock
  *   —— under «المزيد» ——
  *   المهام        «مين عم يشتغل شو، ووين وصل؟»           /tasks       هلق · جدول اليوم · كل المهام
  *   القواعد       «شو ممنوع، وشو لازم، وشو بدّه موافقتي؟»  /rules
@@ -95,7 +95,7 @@ export const PLACES: readonly Place[] = [
     tabs: [
       { href: "/numbers", label: "الخلاصة" },
       { href: "/numbers/products", label: "المنتجات" },
-      { href: "/numbers/ops", label: "التأكيد والشحن" },
+      { href: "/numbers/team", label: "الفريق", prefixes: ["/numbers/ops"] },
       { href: "/numbers/stock", label: "المخزون" },
     ],
     roles: ["ads", "ops"],
