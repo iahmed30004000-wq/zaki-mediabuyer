@@ -65,6 +65,7 @@ export async function loadWorkflowCards(now = new Date()): Promise<{ cards: Work
       resultTypes: [],
       resultSources: [],
       requestedBy: "schedule",
+      lines: [],
       countries: [],
       storeKey: null,
       pageKeys: [], sheetTargets: [],

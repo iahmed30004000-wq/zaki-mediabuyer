@@ -1157,6 +1157,8 @@ model Workflow {
   countries         String[] @default([])
   storeKey          String?
   pageKeys          String[] @default([])
+  /// v7 · 9-C (D280): the business lines the task works for (BusinessLine.key), or ["all"] where it serves them all. Empty = «بلا خط»: never given one by code or by a model, never stops the task
+  lines             String[] @default([])
   /// D222 — the file + tab of the Google sheet the result goes to, one entry per country: [{country, file, tab}]; null = not written
   sheetTargets      Json?
   runs         WorkflowRun[]
@@ -2031,4 +2033,24 @@ model ResultSourceDay {
   @@id([workflowId, typeKey, sourceKey, day])
   @@index([workflowId, day])
   @@index([day])
+}
+
+/// v7 · 9-C (D280) · a business line of the owner (منتجات تصنيع، تداول …): a LABEL and a FILTER on a task, never a place, a permission or a rule. A row typed by him on the settings (no seed, no migration carries one); an agent never makes one.
+model BusinessLine {
+  key        String   @id
+  nameAr     String
+  /// the name as it is compared (same fence as the result types): unique
+  nameNorm   String   @unique
+  /// his own words about it (where and when); shown to the owner only
+  note       String   @default("")
+  /// Country.key codes it is for (only countries the site has a row for)
+  countries  String[] @default([])
+  sortOrder  Int      @default(0)
+  hidden     Boolean  @default(false)
+  /// the key of the line this one was folded into (undone by un-merging; no task is rewritten)
+  mergedInto String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([sortOrder])
 }

@@ -72,6 +72,9 @@ import { loadPieceCatalog } from "@/server/lego";
 import { listOrders } from "@/server/orders";
 import { listSentenceRules } from "@/server/sentence-rules";
 import { loadTasksInput } from "../load-list";
+import { LinesPick } from "@/components/tasks/lines-pick";
+import { lineWords, offeredLines } from "@/core/business-lines";
+import { loadLines } from "@/server/business-lines";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "مهمة" };
@@ -127,6 +130,9 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   // T10 · D174: where the task works (its countries, store and pages) — a badge for everybody, the picker for the owner
   const places = demo ? null : await loadPlaces().catch(() => null);
   const place = places ? { words: placeWords({ countries: card.countries, storeKey: card.storeKey }, places), pages: card.pageKeys.map((k) => places.pages.find((p) => p.metaId === k)?.name ?? k), pick: owner ? { jobKey: job.key, countries: card.countries, storeKey: card.storeKey, pageKeys: card.pageKeys, book: places } : null } : undefined;
+  // v7 · 9-C: the business lines of the task: a small label for everybody who sees the task (never the owner's note), the picker for who edits it
+  const lineRows = demo ? [] : await loadLines().catch(() => []);
+  const lineLabel = lineWords(card.lines, lineRows);
   const orders = demo ? [] : await listOrders({ job: { key: job.key, domain: job.domain } });
   // v7 · step 2: the measured length (stored on the task) and the silence limit that follows it — no query per task
   const silenceNow = silenceOf(card, demo ? DEFAULT_SILENCE_RULE : await loadSilenceRule());
@@ -162,6 +168,9 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
       {chain ? <ChainBlock chain={chain} /> : null}
+      <p className="m-0 text-base text-fg-muted" data-tour="task-line">
+        الخط: <span className="font-semibold text-fg">{lineLabel}</span>
+      </p>
       {/* v7 · 1-B: the decision is on the page of its task: the card's own buttons, no trip to another page */}
       {decisionNodes[job.key] ?? null}
       {/* v7 · step 4-A: the doer on the task starts none of its steps — it will never run */}
@@ -222,6 +231,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
             <div className="flex flex-wrap items-end gap-4">
               {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}
               {owner && timing ? <ResultTopicPick jobKey={job.key} value={timing.resultTopic} topics={topics} /> : null}
+              {!demo ? <LinesPick jobKey={job.key} lines={card.lines} offered={offeredLines(lineRows).map((l) => ({ key: l.key, nameAr: l.nameAr }))} kept={lineRows.filter((l) => card.lines.includes(l.key)).map((l) => ({ key: l.key, nameAr: l.nameAr }))} /> : null}
               {timing ? <NeedsPick jobKey={job.key} value={card.needs} canEdit={owner && !demo} /> : null}
               {timing && sums ? <SummaryPick jobKey={job.key} name={card.summaryName} source={card.summarySource} names={sums.book.names} sources={sums.book.sources} canEdit={owner} /> : null}
               {owner && timing ? <RequestEndPick jobKey={job.key} value={card.approvalEnds} /> : null}

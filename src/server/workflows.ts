@@ -4,6 +4,8 @@
  * workflow does not run anything here: it is the owner's window on the work, and the switch that can stop it (a disabled
  * workflow tells Claude so in the answer of every `log_run`).
  */
+import { LINES_PER_TASK } from "@/core/business-lines";
+import { checkLinesFor } from "./business-lines";
 import { randomBytes } from "node:crypto";
 import { executorOf } from "@/core/executors";
 import { z } from "zod";
@@ -445,6 +447,8 @@ export interface WorkflowCard {
   resultTypes: string[];
   resultSources: string[];
   requestedBy: string;
+  /** v7 · 9-C (D280): the keys of its business lines, or ["all"] = «عام»; empty = «بلا خط» */
+  lines: string[];
   /** T10 · D174 — where the task works: its countries, its store and its pages */
   countries: string[];
   storeKey: string | null;
@@ -540,6 +544,7 @@ export async function listWorkflows(now = new Date(), only?: { key: string }): P
       resultTypes: w.resultTypes ?? [],
       resultSources: w.resultSources ?? [],
       requestedBy: w.requestedBy ?? "schedule",
+      lines: w.lines ?? [],
       countries: w.countries ?? [],
       storeKey: w.storeKey ?? null,
       pageKeys: w.pageKeys ?? [],
@@ -615,6 +620,8 @@ export const WorkflowPatch = z
     countries: z.array(z.string().trim().min(1).max(8)).max(MAX_PLACES_PER_TASK).optional(),
     storeKey: z.string().trim().min(1).max(40).nullable().optional(),
     pageKeys: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional(),
+    /** v7 · 9-C (D280): the business lines the task works for (keys of the owner's lines, or "all" = «عام»); an empty list = «بلا خط». Checked against the lines that exist; a hidden or merged line is never added */
+    lines: z.array(z.string().trim().min(1).max(40)).max(LINES_PER_TASK).optional(),
     /** D222 — «ملف ونتيجة الشيت»: the file and tab the result goes to, one entry for each country of the task; an empty list takes them off */
     sheetTargets: SheetTargetsSchema.optional(),
     /** «الأيام»; null takes them off and the task runs as its schedule says */
@@ -711,6 +718,13 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
     const mine = checked.issues.filter((i) => refusedField(i, sent) !== null);
     if (mine.length) throw new RunRefused(mine[0]!.text);
     patch = { ...patch, ...(patch.countries !== undefined ? { countries: checked.countries ?? [] } : {}), ...(patch.storeKey !== undefined ? { storeKey: checked.storeKey ?? null } : {}), ...(patch.pageKeys !== undefined ? { pageKeys: checked.pageKeys ?? [] } : {}) };
+  }
+  // v7 · 9-C: the lines are ones the owner made (a hidden or merged one may stay where it is, never be added); anything else is refused with the sentence that says where lines are added
+  if (patch.lines !== undefined) {
+    const cur = await db.workflow.findUnique({ where: { key }, select: { lines: true } });
+    const checked = await checkLinesFor(patch.lines, cur?.lines ?? []);
+    if (!checked.ok) throw new RunRefused(checked.sentence);
+    patch = { ...patch, lines: checked.lines };
   }
   // D222: the sheet entries fit the countries of the task (an entry for a country it does not work in, or the same one twice, is refused)
   if (patch.sheetTargets !== undefined && patch.sheetTargets.length) {
@@ -859,6 +873,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
           ...(patch.countries !== undefined ? { countries: patch.countries } : {}),
           ...(patch.storeKey !== undefined ? { storeKey: patch.storeKey } : {}),
           ...(patch.pageKeys !== undefined ? { pageKeys: patch.pageKeys } : {}),
+          ...(patch.lines !== undefined ? { lines: patch.lines } : {}),
           ...(patch.sheetTargets !== undefined ? { sheetTargets: patch.sheetTargets.length ? json(normalizeTargets(patch.sheetTargets)) : Prisma.DbNull } : {}),
           // a change of days is a change of time: nothing before it reads «فاتت»
           ...(patch.week !== undefined ? { week: patch.week === null ? Prisma.DbNull : json(patch.week), ...(JSON.stringify(runDays(patch.week)) !== JSON.stringify(runDays(before.week)) ? { scheduleChangedAt: now } : {}) } : {}),
@@ -875,7 +890,7 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   if (!done) return null;
   const { before, after } = done;
   if (patch.graph && actor.type === "user") await rememberSlotValues(patch.graph);
-  await audit(actor, "workflow.update", { type: "workflow", id: after.id }, { before: { enabled: before.enabled, schedule: before.schedule, permission: before.permission, version: before.version, graceMin: before.graceMin, maxRunMin: before.maxRunMin, silenceMin: before.silenceMin, resultTypes: before.resultTypes, resultSources: before.resultSources, requestedBy: before.requestedBy }, after: { enabled: after.enabled, schedule: after.schedule, permission: after.permission, version: after.version, graceMin: after.graceMin, maxRunMin: after.maxRunMin, silenceMin: after.silenceMin, resultTypes: after.resultTypes, resultSources: after.resultSources, requestedBy: after.requestedBy } });
+  await audit(actor, "workflow.update", { type: "workflow", id: after.id }, { before: { enabled: before.enabled, schedule: before.schedule, permission: before.permission, version: before.version, graceMin: before.graceMin, maxRunMin: before.maxRunMin, silenceMin: before.silenceMin, resultTypes: before.resultTypes, resultSources: before.resultSources, requestedBy: before.requestedBy, lines: before.lines }, after: { enabled: after.enabled, schedule: after.schedule, permission: after.permission, version: after.version, graceMin: after.graceMin, maxRunMin: after.maxRunMin, silenceMin: after.silenceMin, resultTypes: after.resultTypes, resultSources: after.resultSources, requestedBy: after.requestedBy, lines: after.lines } });
   return (await listWorkflows(now, { key }))[0] ?? null;
 }
 
