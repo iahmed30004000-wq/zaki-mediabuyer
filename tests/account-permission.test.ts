@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 /**
  * Step 11 — a write permission per ad account. A real write needs the site switch AND the account's own permission, checked on the server per item;
  * the first real change on an account is tried first (a trial of the site's own, stored BEFORE any real send); a stop skips «قراءة» accounts and says so.
@@ -239,6 +240,23 @@ describe("a write to a «قراءة» account is refused on the server", () => {
     const cs = await run(prop([raise("S2")], "raise_step", "act_2"));
     expect(cs.state).toBe("executed");
     expect(s.calls.every((c) => c.mode === "dry_run")).toBe(true);
+  });
+});
+
+describe("the migration of step 11", () => {
+  const sql = readFileSync("prisma/migrations/20261231090000_account_write_permission/migration.sql", "utf8");
+  it("an existing account starts on what the confirmed live switch says, then is marked as already tried — in that order, and the rollback drops the same four columns", () => {
+    const writable = sql.indexOf(`SET "writePermission" = 'write'`);
+    const tried = sql.indexOf(`SET "realWriteCleanAt" = NOW()`);
+    expect(writable).toBeGreaterThan(0);
+    expect(tried).toBeGreaterThan(writable);
+    expect(sql).toContain(`'meta.write_mode'`);
+    expect(sql).toContain(`"value"->>'mode' = 'live'`);
+    const back = readFileSync("prisma/migrations/20261231090000_account_write_permission/rollback.sql", "utf8");
+    for (const c of ["writePermission", "permissionChangedAt", "permissionChangedBy", "realWriteCleanAt"]) {
+      expect(sql).toContain(`ADD COLUMN "${c}"`);
+      expect(back).toContain(`DROP COLUMN "${c}"`);
+    }
   });
 });
 

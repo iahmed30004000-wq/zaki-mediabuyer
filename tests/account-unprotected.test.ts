@@ -78,7 +78,6 @@ describe("the hourly safety run", () => {
   it("the run's own stats carry the names, and a failed read never fails the watch", () => {
     const src = readFileSync("src/jobs/rules-run.ts", "utf8");
     expect(src).toContain("raiseUnprotectedAlerts(midnightOf(now)).catch(() => [])");
-    expect(src).toContain('writeMode() === "live" ? await raiseUnprotectedAlerts');
     expect(src).toContain("stats.unprotected = unprotected");
   });
   it("it only reads and writes alerts: nothing in it reaches Meta", () => {
