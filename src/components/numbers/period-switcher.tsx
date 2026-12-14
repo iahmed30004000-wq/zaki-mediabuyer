@@ -5,15 +5,37 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { PERIODS, PERIOD_AR, type PeriodKey } from "@/core/compare";
+import { PERIODS, PERIOD_AR } from "@/core/compare";
 
-const OPTIONS = PERIODS.map((p) => ({ value: p, label: PERIOD_AR[p] }));
+const OPTIONS: readonly { value: string; label: string }[] = PERIODS.map((p) => ({ value: p, label: PERIOD_AR[p] }));
+// the words of the address that belong to the period (the rest of the address is kept when the screen asks for it)
+const PERIOD_PARAMS = ["p", "from", "to", "day", "cursor"];
 
 /**
  * The period of the numbers screens: «أمس مقابل اللي قبله» · «آخر 7 أيام» · «آخر 30 يوم» · مخصص (docs/rebuild-v6/04-numbers.md §2). The choice lives in the address (`?p=…&from=…&to=…`), so Back, a
  * refresh and a shared link all land on the same days. A window always ends yesterday: the day that is not finished never takes part in a comparison — the page says so in the line under the switcher.
  */
-export function PeriodSwitcher({ period, from, to, yesterday }: { period: PeriodKey; from: string; to: string; /** the last day a range may reach (an Amman date) */ yesterday: string }) {
+export function PeriodSwitcher({
+  period,
+  from,
+  to,
+  yesterday,
+  options = OPTIONS,
+  keep = "market",
+  covers,
+}: {
+  period: string;
+  from: string;
+  to: string;
+  /** the last day a range may reach (an Amman date): yesterday on the numbers, today on «النتائج» */
+  yesterday: string;
+  /** the choices: the numbers' four by default; «النتائج» passes its own (today · yesterday · 7 · custom) */
+  options?: readonly { value: string; label: string }[];
+  /** what of the address stays when the period changes: only the market (the numbers) or everything but the period's own words («النتائج», where the filters stay) */
+  keep?: "market" | "all";
+  /** the dates the choice covers, printed beside it (so a seven that ends today and one that ends yesterday cannot be mistaken) */
+  covers?: string;
+}) {
   const router = useRouter();
   const path = usePathname() ?? "/numbers";
   const [custom, setCustom] = useState(period === "custom");
@@ -23,8 +45,12 @@ export function PeriodSwitcher({ period, from, to, yesterday }: { period: Period
   const params = useSearchParams();
   // the market chosen stays while the period changes
   const market = params?.get("market");
-  const go = (q: Record<string, string>) => router.replace(`${path}?${new URLSearchParams({ ...q, ...(market ? { market } : {}) }).toString()}`, { scroll: false });
-  const choose = (p: PeriodKey) => {
+  const rest = keep === "all" ? Object.fromEntries([...(params?.entries() ?? [])].filter(([k]) => !PERIOD_PARAMS.includes(k))) : market ? { market } : {};
+  const go = (q: Record<string, string>) => {
+    const qs = new URLSearchParams({ ...rest, ...q }).toString();
+    router.replace(qs ? `${path}?${qs}` : path, { scroll: false });
+  };
+  const choose = (p: string) => {
     if (p === "custom") return setCustom(true);
     setCustom(false);
     go(p === "7" ? {} : { p });
@@ -32,7 +58,8 @@ export function PeriodSwitcher({ period, from, to, yesterday }: { period: Period
 
   return (
     <div className="space-y-2" data-tour="range">
-      <Segmented<PeriodKey> label="الفترة" value={custom ? "custom" : period} onChange={choose} options={OPTIONS} className="max-w-full flex-wrap" />
+      <Segmented<string> label="الفترة" value={custom ? "custom" : period} onChange={choose} options={options} className="max-w-full flex-wrap" />
+      {covers ? <p className="m-0 text-base text-fg-muted">{covers}</p> : null}
       {custom ? (
         <div className="flex flex-wrap items-center gap-2 text-base text-fg-muted">
           من

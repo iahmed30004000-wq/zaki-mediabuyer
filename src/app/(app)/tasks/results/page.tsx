@@ -14,6 +14,11 @@ import { oldReportAddress } from "@/core/legacy-links";
 import { DOMAIN_AR } from "@/core/jobs";
 import { runWordState } from "@/core/state-word";
 import { loadBoard, loadResults } from "@/lib/tasks-view";
+import { ResultsFilters } from "@/components/tasks/results-filters";
+import { ResultCardList } from "@/components/tasks/result-card-list";
+import { resultsPeriod, resultsPeriodQuery } from "@/core/compare";
+import { parseResultFilters, resultsAddress } from "@/core/results-filter";
+import { loadResultList } from "@/server/result-list";
 import { cn } from "@/lib/utils";
 import { canOpenPath } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
@@ -30,7 +35,7 @@ const when = (iso: string) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZ
  * المهام ← النتائج: what every run said when it finished, and the periodic reports — newest first; filter by job, area and day. A report with nothing in it is not listed: one line at the end
  * counts them and says why. The same result twice in a row is one line with a count. Never a bracket of JSON: a report of the code is read as sentences on its own page.
  */
-export default async function TasksResultsPage({ searchParams: searchParamsP }: { searchParams: Promise<{ r?: string; v?: string; job?: string; domain?: string; day?: string; country?: string; market?: string }> }) {
+export default async function TasksResultsPage({ searchParams: searchParamsP }: { searchParams: Promise<{ r?: string; v?: string; job?: string; domain?: string; day?: string; country?: string; market?: string; p?: string; from?: string; to?: string; type?: string; state?: string; source?: string; mine?: string; q?: string; cursor?: string }> }) {
   await requirePage("work.view");
   const sp = await searchParamsP;
   // an old address of a report (`/work/reports?r=<id>`) arrives here with its query: it opens that report
@@ -44,13 +49,19 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const mayPlace = !me || canOpenPath(me.role, "/tasks/all");
   const [country, unplaced] = await Promise.all([selectedCountry(sp), mayPlace ? countUnplaced() : Promise.resolve(0)]);
   // D239 (09 §2): three ways to see the same results behind one switch — the board (first), today's list, and the timeline
-  const v: "board" | "list" | "timeline" = sp.v === "list" || sp.v === "timeline" ? sp.v : "board";
+  // v7 · 9-B: the cards are the results (chips, filters, source label); the three ways of looking that were here stay beside them
+  const v: "cards" | "board" | "list" | "timeline" = sp.v === "board" || sp.v === "list" || sp.v === "timeline" ? sp.v : "cards";
   const now = new Date();
   const today = ammanKey(now);
-  const board = v === "list" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now, withTimeline: v === "timeline" });
+  const filters = parseResultFilters(sp);
+  const period = resultsPeriod({ p: sp.p, from: sp.from, to: sp.to, day: sp.day }, now);
+  // the address of the cards view without its cursor: every filter and the period (a change of one keeps the rest)
+  const cardsBase: Record<string, string | undefined> = { q: filters.q ?? undefined, type: filters.type ?? undefined, state: filters.state ?? undefined, source: filters.source ?? undefined, mine: filters.mine ? "1" : undefined, ...Object.fromEntries(new URLSearchParams(resultsPeriodQuery(period)).entries()) };
+  const cards = v === "cards" ? await loadResultList(filters, period, me?.role ?? null) : null;
+  const board = v === "list" || v === "cards" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now, withTimeline: v === "timeline" });
   const view = v === "list" ? await loadResults({ limit: 60, country, ...(domain ? { domain } : {}), ...(day ? { day } : {}), ...(job ? { jobKey: job } : {}) }) : null;
   const q = (extra: Record<string, string | undefined>) => {
-    const all: Record<string, string | undefined> = { v: v === "board" ? undefined : v, domain, day, job, ...extra };
+    const all: Record<string, string | undefined> = { v: v === "cards" ? undefined : v, domain, day, job, ...extra };
     const qs = Object.entries(all)
       .filter(([, x]) => x)
       .map(([k, x]) => `${k}=${encodeURIComponent(x!)}`)
@@ -66,17 +77,30 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="طريقة العرض">
         {(
           [
+            ["cards", "بطاقات"],
             ["board", "سبورة"],
             ["list", "قائمة"],
             ["timeline", "خط زمني"],
           ] as const
         ).map(([k, label]) => (
-          <Link key={k} href={q({ v: k === "board" ? undefined : k, day: k === "list" || k === "timeline" ? day : undefined, job: k === "list" ? job : undefined })} aria-current={k === v ? "true" : undefined}>
+          <Link key={k} href={q({ v: k === "cards" ? undefined : k, day: k === "list" || k === "timeline" ? day : undefined, job: k === "list" ? job : undefined })} aria-current={k === v ? "true" : undefined}>
             <Chip className={chip(k === v)}>{label}</Chip>
           </Link>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="المجال">
+      {cards && v === "cards" ? (
+        <ResultsFilters
+          base={cardsBase}
+          filters={filters}
+          all={cards.all}
+          chips={cards.chips}
+          sources={cards.sources}
+          period={period}
+          today={today}
+          owner={me?.role === "OWNER"}
+        />
+      ) : null}
+      <div className={cn("flex flex-wrap items-center gap-2", v === "cards" && "hidden")} role="group" aria-label="المجال" hidden={v === "cards"}>
         {([undefined, "ads", "ops"] as const).map((d) => (
           <Link key={d ?? "all"} href={href(d)} aria-current={d === domain ? "true" : undefined}>
             <Chip className={chip(d === domain)}>{d ? DOMAIN_AR[d] : "الكل"}</Chip>
@@ -102,6 +126,16 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
         </form>
         ) : null}
       </div>
+      {cards && v === "cards" ? (
+        <div className="space-y-3">
+          {cards.cards.length ? <ResultCardList cards={cards.cards} /> : <EmptyState title="ما في نتائج" hint="ما في نتيجة بهالفترة والفلاتر. غيّر الفترة أو شيل فلتر." />}
+          {cards.nextCursor ? (
+            <Link href={resultsAddress(cardsBase, { cursor: cards.nextCursor })} className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">
+              كمان نتايج
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       {board?.truncated ? <p className="text-base text-fg-muted">في تشغيلات كتير هالأسبوع، فممكن تكون بعض النتايج القديمة ناقصة.</p> : null}
       {board && v === "board" ? <ResultsBoard {...buildBoard(board.tasks, now, { doneShown: 8 })} /> : null}
       {board && v === "timeline" ? (
