@@ -54,7 +54,7 @@ export function LineAssignPanel({ items, offered, canAssign }: { items: LineAssi
       for (const f of r.data?.failed ?? []) (failedCount++, (firstFailure ||= f.error));
     }
     setBusy(false);
-    if (failedCount) toast(`${failedCount} ما انحدّد: ${firstFailure}`, "error");
+    if (failedCount) toast(`${done ? `انحدّد ${done} و` : ""}${failedCount} ما انحدّد: ${firstFailure}`, "error");
     else toast(`انحدّد الخط لـ ${done}`, "success");
     setPicked(new Set());
     router.refresh();

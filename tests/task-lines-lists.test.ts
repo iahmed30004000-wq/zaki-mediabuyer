@@ -184,6 +184,24 @@ describe("«بدها خط»: the owner puts a line on the tasks that have none",
     expect(a).toHaveLength(2);
     expect(a[0]![3]).toMatchObject({ before: { lines: [] }, after: { lines: ["lb"] } });
   });
+  it("a line set on a task meanwhile (its own page, an earlier request) is not overwritten: the row is read again right before its write", async () => {
+    await seed();
+    const table = h.db.workflow as unknown as { update: (...a: any[]) => Promise<unknown> };
+    const orig = table.update;
+    // while the first task is being written, the owner sets a line on the second from its own page
+    table.update = async (...a: any[]) => {
+      wf("t5").lines = ["lb"];
+      return orig.apply(table, a);
+    };
+    try {
+      const r = await assignLines(["t4", "t5"], ["la"], owner);
+      expect(r.done).toBe(1);
+      expect(r.failed.map((f) => f.key)).toEqual(["t5"]);
+      expect(wf("t5").lines).toEqual(["lb"]);
+    } finally {
+      table.update = orig;
+    }
+  });
   it("refuses a hidden line and an unknown one with the sentence, and sets none", async () => {
     await seed();
     const r = await assignLines(["t4"], ["lh"], owner);

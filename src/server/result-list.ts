@@ -86,7 +86,7 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const taskScope: Prisma.ResultCardWhereInput[] = everyTask ? [] : [{ workflowId: { in: readable.map((w) => w.id) } }];
   // v7 · 9-C: a line chosen = the tasks (of those this role reads) that carry it, worked out here in memory, never a query per line; a result is under the line of its task («عام» serves them all)
   const lineChoice: LineChoice = lineRows ? lineChoiceOf(f.line, lineRows) : { kind: "all" };
-  const lineTasks = lineRows && lineChoice.kind !== "all" ? readable.filter((w) => (lineChoice.kind === "none" ? needsLine(w.lines) : carriesLine(w.lines, lineRows, lineChoice.key))) : null;
+  const lineTasks = lineRows && lineChoice.kind !== "all" ? readable.filter((w) => !w.archivedAt && !w.mergedInto).filter((w) => (lineChoice.kind === "none" ? needsLine(w.lines) : carriesLine(w.lines, lineRows, lineChoice.key))) : null;
   const lineScope: Prisma.ResultCardWhereInput[] = lineTasks ? [{ workflowId: { in: lineTasks.map((w) => w.id) } }] : [];
   const visibleKeys = visible.map((t) => t.key);
   const typeScope: Prisma.ResultCardWhereInput = { OR: [{ typeKey: "" }, { typeKey: { in: visibleKeys } }] };
