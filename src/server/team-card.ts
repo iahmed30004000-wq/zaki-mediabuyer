@@ -4,9 +4,10 @@
  */
 import { teamCoversWords, teamPeriod } from "@/core/compare";
 import { ammanKey } from "@/core/dates";
+import { isDemo } from "@/core/readiness";
 import { can, type RoleKey } from "@/core/roles";
-import { wholeTeam } from "@/components/ops/team-view";
-import { loadOpsRules, loadTeam, loadTeamKept, type TeamRow } from "./ops";
+
+import { loadOpsRules, loadTeam, loadTeamKept, wholeTeam, type TeamRow } from "./ops";
 
 export interface TeamCardData {
   period: string;
@@ -27,5 +28,5 @@ export async function loadTeamCard(q: { p?: string | null; from?: string | null;
   const people = can(role, "ops.people");
   const read = PRESETS.has(w.period) ? loadTeamKept : loadTeam;
   const [team, rules] = await Promise.all([read(w, { people }), loadOpsRules()]);
-  return { period: w.period, from: w.from, to: w.to, covers: teamCoversWords(w), rows: people ? team.rows : wholeTeam(team), filledAt: team.filledAt, reachesToday: w.to >= ammanKey(now), rules: { teamStaleMin: rules.teamStaleMin, teamFillTask: rules.teamFillTask } };
+  return { period: w.period, from: w.from, to: w.to, covers: teamCoversWords(w), rows: people ? team.rows : wholeTeam(team), filledAt: team.filledAt, reachesToday: w.to >= ammanKey(now), rules: { teamStaleMin: isDemo(process.env) ? null : rules.teamStaleMin, teamFillTask: rules.teamFillTask } };
 }

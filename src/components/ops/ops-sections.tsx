@@ -9,8 +9,7 @@ import { SectionTitle } from "@/components/ui/section-title";
 import { Stat } from "@/components/ui/stat";
 import { ammanKey } from "@/core/dates";
 import { productHref } from "@/core/markets";
-import { funnel, noAnswerRate, teamFreshness, teamRateWhy, type OpsRules, type PersonFlag } from "@/core/ops";
-import { Num } from "@/components/mb/num";
+import { funnel } from "@/core/ops";
 import { can, type RoleKey } from "@/core/roles";
 import { runTextFor } from "@/core/run-access";
 import { fmt } from "@/lib/format";
@@ -18,14 +17,11 @@ import { loadJobs } from "@/lib/jobs-view";
 import { loadNumbers } from "@/lib/numbers-view";
 import { loadSourceFacts } from "@/lib/source-facts";
 import { currentCaller } from "@/server/auth";
-import { lastStockAlert, latestMetric, loadOpsRules, loadTeam, metricSeries, type TeamData, type TeamRow } from "@/server/ops";
+import { lastStockAlert, latestMetric, loadOpsRules, loadTeam, metricSeries, wholeTeam } from "@/server/ops";
 import { listOrders } from "@/server/orders";
 import { OpsRulesForm } from "./ops-rules-form";
-import { TeamFresh, TeamTable, wholeTeam } from "./team-view";
+import { TeamFresh, TeamTable } from "./team-view";
 
-export { TeamFresh, TeamTable, wholeTeam };
-
-const pctText = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const num = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
 
 /** What the OMS leaves out of the shipping figures, said under them. */
@@ -84,7 +80,7 @@ export async function LeakSection() {
 }
 
 /** May this caller see a person by name? (`ops.people`; the demo caller is an owner.) */
-export async function mayNames(): Promise<boolean> {
+async function mayNames(): Promise<boolean> {
   const me = await currentCaller();
   return !!me && can(me.role, "ops.people");
 }

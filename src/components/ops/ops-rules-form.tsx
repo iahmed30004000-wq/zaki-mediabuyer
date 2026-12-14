@@ -12,7 +12,7 @@ import { safeFetch } from "@/lib/call";
 const show = (n: number | null) => (n === null ? "" : String(n));
 const read = (s: string): number | null => (s.trim() === "" || !Number.isFinite(Number(s)) ? null : Number(s));
 
-/** The owner's three limits for the flags beside the team («عالق كتير» · «ما ردّ عالي» · «جديد»). Empty = no flag from that limit. They are his, not ours. */
+/** The owner's limits beside the team: the three for the flags («عالق كتير» · «ما ردّ عالي» · «جديد»; empty = no flag from that limit), how old the numbers may be before they turn «قديمة», and the task that fills them. They are his, not ours. */
 export function OpsRulesForm({ initial }: { initial: OpsRules }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -27,7 +27,9 @@ export function OpsRulesForm({ initial }: { initial: OpsRules }) {
     setBusy(true);
     try {
       const m = read(margin);
-      const r = await safeFetch("/api/settings/ops.rules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: { stuckMax: read(stuck), noAnswerMargin: m === null ? null : m / 100, newDays: read(days), teamStaleMin: (() => { const v = read(stale); return v === null ? null : Math.round(v); })(), teamFillTask: fill.trim() } }) });
+      const staleRead = read(stale);
+      const staleMin = staleRead === null ? null : Math.round(staleRead);
+      const r = await safeFetch("/api/settings/ops.rules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: { stuckMax: read(stuck), noAnswerMargin: m === null ? null : m / 100, newDays: read(days), teamStaleMin: staleMin, teamFillTask: fill.trim() } }) });
       const d = (await r.json().catch(() => ({}))) as { error?: string; demo?: boolean };
       if (!r.ok) return toast(d.error ?? "صار خطأ", "error");
       toast(d.demo ? "بالوضع التجريبي ما تغيّر شي" : "انحفظت حدودك ✓", d.demo ? "info" : "success");

@@ -165,3 +165,7 @@ export async function lastStockAlert(): Promise<{ title: string; at: string } | 
 export function loadTeamKept(range: { from: string; to: string }, opts: { people?: boolean } = {}): Promise<TeamData> {
   return memo(`team:${range.from}:${range.to}:${opts.people === true ? 1 : 0}`, 30_000, () => loadTeam(range, opts));
 }
+
+/** One row for the whole team, for a role that may not see names. */
+export const wholeTeam = (t: TeamData): TeamRow[] =>
+  t.total.claims === null && t.total.confirmed === null ? [] : [{ key: "all", name: "كل الفريق", claims: t.total.claims, confirmed: t.total.confirmed, rejected: t.total.rejected, confirmRate: t.total.confirmRate, noAnswer: t.total.noAnswer, noAnswerRate: noAnswerRate({ claims: t.total.claims, noAnswer: t.total.noAnswer }), firstClaimSec: null, stuck48h: t.total.stuck48h, reactivated: null, daysOfData: 0, flag: null }];

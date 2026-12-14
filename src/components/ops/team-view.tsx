@@ -34,7 +34,7 @@ export function TeamFresh({ filledAt, rules, reachesToday, owner, canOpen = true
             ) : rules.teamFillTask ? (
               "المهمة اللي بتعبّي أرقام الفريق محدّدة؛ اطلب من المسؤول يشغّلها."
             ) : owner ? (
-              "اكتب مفتاح المهمة اللي بتعبّي أرقام الفريق بآخر هالصفحة (حدود الشارات)."
+              "اكتب مفتاح المهمة اللي بتعبّي أرقام الفريق بصفحة الفريق (الأرقام ← الفريق) بآخرها، تحت حدود الشارات."
             ) : (
               "المالك بيحدّد أي مهمة بتعبّي أرقام الفريق."
             )}
@@ -58,9 +58,4 @@ export function TeamTable({ rows }: { rows: TeamRow[] }) {
   ];
   return <DataTable columns={cols} rows={rows} rowKey={(r) => r.key} label="فريق التأكيد" />;
 }
-
-/** One row for the whole team, for a role that may not see names. */
-export const wholeTeam = (t: TeamData): TeamRow[] =>
-  t.total.claims === null && t.total.confirmed === null ? [] : [{ key: "all", name: "كل الفريق", claims: t.total.claims, confirmed: t.total.confirmed, rejected: t.total.rejected, confirmRate: t.total.confirmRate, noAnswer: t.total.noAnswer, noAnswerRate: noAnswerRate({ claims: t.total.claims, noAnswer: t.total.noAnswer }), firstClaimSec: null, stuck48h: t.total.stuck48h, reactivated: null, daysOfData: 0, flag: null }];
-
 
