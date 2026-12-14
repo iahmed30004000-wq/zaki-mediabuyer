@@ -37,13 +37,13 @@ const numOrNull = (s: string): number | null | "bad" => (s.trim() === "" ? null 
 export function BankPanel() {
   const { toast } = useToast();
   const [loaded, setLoaded] = useState(false);
-  const [v, setV] = useState({ sy: "", jo: "", number: "", product: "", status: "", fresh: "", running: "", done: "", wronged: "", success: "", factor: "", times: "", archived: "" });
+  const [v, setV] = useState({ sy: "", jo: "", number: "", product: "", status: "", fresh: "", running: "", done: "", ignore: "", wronged: "", success: "", factor: "", times: "", archived: "" });
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const r = await safeFetch("/api/bank");
     if (!r.ok) return;
     const s = (await r.json()) as BankSettings;
-    setV({ sy: s.sheets.SY ?? "", jo: s.sheets.JO ?? "", number: s.columns.number, product: s.columns.product, status: s.columns.status, fresh: s.words.fresh.join("، "), running: s.words.running.join("، "), done: s.words.done.join("، "), wronged: s.wrongedLimit === null ? "" : String(s.wrongedLimit), success: s.successLimit === null ? "" : String(s.successLimit), factor: s.pixelFactor === null ? "" : String(s.pixelFactor), times: s.wrongedTimes === null ? "" : String(s.wrongedTimes), archived: rangesText(s.archived) });
+    setV({ sy: s.sheets.SY ?? "", jo: s.sheets.JO ?? "", number: s.columns.number, product: s.columns.product, status: s.columns.status, fresh: s.words.fresh.join("، "), running: s.words.running.join("، "), done: s.words.done.join("، "), ignore: s.words.ignore.join("، "), wronged: s.wrongedLimit === null ? "" : String(s.wrongedLimit), success: s.successLimit === null ? "" : String(s.successLimit), factor: s.pixelFactor === null ? "" : String(s.pixelFactor), times: s.wrongedTimes === null ? "" : String(s.wrongedTimes), archived: rangesText(s.archived) });
     setLoaded(true);
   }, []);
   useEffect(() => {
@@ -63,7 +63,7 @@ export function BankPanel() {
     if (a.bad) return toast(`السطر «${a.bad}» مش مفهوم. اكتبو هيك: AA: 1-40, 90`, "error");
     setBusy(true);
     try {
-      const body = { sheets: { SY: v.sy.trim() || null, JO: v.jo.trim() || null }, columns: { number: v.number.trim() || "الرقم", product: v.product.trim() || "المنتج", status: v.status.trim() || "الحالة" }, words: { fresh: list(v.fresh), running: list(v.running), done: list(v.done) }, archived: a.out, wrongedLimit: w, successLimit: s, pixelFactor: f, wrongedTimes: t };
+      const body = { sheets: { SY: v.sy.trim() || null, JO: v.jo.trim() || null }, columns: { number: v.number.trim() || "الرقم", product: v.product.trim() || "المنتج", status: v.status.trim() || "الحالة" }, words: { fresh: list(v.fresh), running: list(v.running), done: list(v.done), ignore: list(v.ignore) }, archived: a.out, wrongedLimit: w, successLimit: s, pixelFactor: f, wrongedTimes: t };
       const r = await safeFetch("/api/bank", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const b = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) return toast(b.error ?? "صار خطأ", "error");
@@ -83,13 +83,14 @@ export function BankPanel() {
         <Field label="شيت الأردن" hint="بالشكل: المعرّف!اسم التبويب"><Input dir="ltr" value={v.jo} onChange={set("jo")} /></Field>
         <Field label="عمود الرقم"><Input value={v.number} onChange={set("number")} /></Field>
         <Field label="عمود المنتج"><Input value={v.product} onChange={set("product")} /></Field>
-        <Field label="عمود الحالة"><Input value={v.status} onChange={set("status")} /></Field>
+        <Field label="عمود الحالة" hint="لو اسمو مختلف بين الشيتين اكتب الاسمين بفاصلة"><Input value={v.status} onChange={set("status")} /></Field>
         <Field label="عدد مرات الظلم اللي بيسكّر الفيديو"><Input inputMode="numeric" dir="ltr" value={v.times} onChange={set("times")} /></Field>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-4">
         <Field label="كلمات «جديد» بالشيت" hint="افصل بفاصلة"><Input value={v.fresh} onChange={set("fresh")} /></Field>
         <Field label="كلمات «شغّال» بالشيت"><Input value={v.running} onChange={set("running")} /></Field>
         <Field label="كلمات «خلص التجربة» بالشيت"><Input value={v.done} onChange={set("done")} /></Field>
+        <Field label="كلمات «ما بتنعدّ» بالشيت" hint="مرفوض، محذوف، مؤرشف…: بتطلع برا العدّ"><Input value={v.ignore} onChange={set("ignore")} /></Field>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
         <Field label="حد «المظلوم» (دولار)" hint="ميتا صرفت أقل منو على الفيديو = مظلوم"><Input inputMode="decimal" dir="ltr" value={v.wronged} onChange={set("wronged")} /></Field>

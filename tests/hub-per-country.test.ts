@@ -8,7 +8,7 @@ import { EMPTY_VIDEOS, packVideos, parseResultQuery, resultPage, unpackVideos, v
 import { assertSafe } from "@/core/command-snapshot";
 
 const T = new Date("2026-12-14T09:00:00Z");
-const typed = (over: Partial<BankSettings> = {}): BankSettings => ({ ...DEFAULT_BANK, sheets: { SY: "sy!tab", JO: "jo!tab" }, words: { fresh: ["جديد"], running: ["شغّال"], done: ["تم"] }, wrongedLimit: 2, successLimit: 8, pixelFactor: 2, wrongedTimes: 2, ...over });
+const typed = (over: Partial<BankSettings> = {}): BankSettings => ({ ...DEFAULT_BANK, sheets: { SY: "sy!tab", JO: "jo!tab" }, words: { fresh: ["جديد"], running: ["شغّال"], done: ["تم"], ignore: [] }, wrongedLimit: 2, successLimit: 8, pixelFactor: 2, wrongedTimes: 2, ...over });
 const vid = (country: "SY" | "JO", number: number, status = "جديد", product = "AA"): SheetVideo => ({ country, product, number, status });
 const run = (country: "SY" | "JO", number: number, over: Partial<AdRun> = {}): AdRun => ({ country, product: "AA", number, active: false, spendUsd: 1, purchases: 0, at: 1, ...over });
 
@@ -17,7 +17,7 @@ describe("the verdict of one video", () => {
   it("is «new» for a video that never had an ad, and null when the owner's words cannot place it", () => {
     expect(verdictOf("جديد", [], s)).toBe("new");
     expect(verdictOf("كلمة ما حدا كتبها", [], s)).toBeNull();
-    expect(verdictOf("جديد", [], typed({ words: { fresh: [], running: [], done: [] } }))).toBeNull();
+    expect(verdictOf("جديد", [], typed({ words: { fresh: [], running: [], done: [], ignore: [] } }))).toBeNull();
   });
   it("follows the ads and the sheet: running, wronged once, wronged twice, succeeded, failed", () => {
     expect(verdictOf("جديد", [run("SY", 1, { active: true })], s)).toBe("running");

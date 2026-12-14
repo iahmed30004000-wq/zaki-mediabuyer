@@ -8,7 +8,7 @@ vi.mock("@/server/bank-table", () => ({ readBankSnapshot: async () => h.snap, re
 import { TOOLS } from "@/server/mcp/tools";
 
 const tool = TOOLS.find((t) => t.name === "get_bank_table")!;
-const typed = { ...DEFAULT_BANK, sheets: { SY: "sy-sheet-id-xx!bank", JO: null }, words: { fresh: ["جديد"], running: [], done: ["تم"] }, wrongedLimit: 1.5, successLimit: 7.5, pixelFactor: 3, wrongedTimes: 2 };
+const typed = { ...DEFAULT_BANK, sheets: { SY: "sy-sheet-id-xx!bank", JO: null }, words: { fresh: ["جديد"], running: [], done: ["تم"], ignore: [] }, wrongedLimit: 1.5, successLimit: 7.5, pixelFactor: 3, wrongedTimes: 2 };
 
 describe("get_bank_table", () => {
   it("is read only and takes nothing", () => {
