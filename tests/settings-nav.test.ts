@@ -8,7 +8,7 @@ const pageFile = (href: string) => join(process.cwd(), "src", "app", "(app)", ..
 describe("the settings are a list of seven pages and seven more under «متقدّم», and one more for the result types (02 §3.7; «الإشعارات» came with v6 · P7, 9-A3)", () => {
   it("seven pages, in the owner's order", () => {
     expect(SETTINGS_PAGES.map((p) => p.href)).toEqual(["/settings/connections", "/settings/team", "/rules", "/settings/products", "/settings/notifications", "/settings/look", "/settings/advanced"]);
-    expect(ADVANCED_PAGES.map((p) => p.href)).toEqual(["/settings/advanced/customize", "/settings/advanced/results", "/settings/advanced/places", "/settings/advanced/telegram", "/settings/advanced/automation", "/settings/advanced/manual", "/settings/advanced/log", "/settings/advanced/guide"]);
+    expect(ADVANCED_PAGES.map((p) => p.href)).toEqual(["/settings/advanced/customize", "/settings/advanced/results", "/settings/advanced/lines", "/settings/advanced/places", "/settings/advanced/telegram", "/settings/advanced/automation", "/settings/advanced/manual", "/settings/advanced/log", "/settings/advanced/guide"]);
   });
   it("every page of the list exists as a screen, and so does the list itself", () => {
     for (const p of [...SETTINGS_PAGES, ...ADVANCED_PAGES, { href: "/settings" }, { href: "/settings/advanced" }]) expect(existsSync(pageFile(p.href)), p.href).toBe(true);

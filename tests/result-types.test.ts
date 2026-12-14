@@ -341,7 +341,7 @@ describe("the task's own fields (the owner's door)", () => {
     expect(h.db.workflow.rows.find((r: any) => r.key === copy.key)).toMatchObject({ resultTypes: ["supplier"], resultSources: ["s-ok"], requestedBy: "owner" });
   });
   it("a split copies them to the new tasks", () => {
-    for (const c of ["resultTypes", "resultSources", "requestedBy"]) expect(JOB_COPY_COLUMNS as readonly string[]).toContain(c);
+    for (const c of ["resultTypes", "resultSources", "requestedBy", "lines"]) expect(JOB_COPY_COLUMNS as readonly string[]).toContain(c);
   });
   it("no tool of the agents sets them: push_jobs has no such field, and its jobs are strict (a field it does not know is refused)", () => {
     const job = { key: "hunt", name: "مهمة", number: 1, domain: "ads", kind: "recurring", branches: [{ id: "a", label: "خطوة" }] };

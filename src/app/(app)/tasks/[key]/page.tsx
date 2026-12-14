@@ -72,6 +72,9 @@ import { loadPieceCatalog } from "@/server/lego";
 import { listOrders } from "@/server/orders";
 import { listSentenceRules } from "@/server/sentence-rules";
 import { loadTasksInput } from "../load-list";
+import { LinesPick } from "@/components/tasks/lines-pick";
+import { lineWords, offeredLines } from "@/core/business-lines";
+import { loadLines } from "@/server/business-lines";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "مهمة" };
@@ -125,8 +128,11 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   // T10: the sheet of the task — the «الفعلي» from its run log, and who is who (data)
   const [actual, sheetPeople, book] = demo ? [{ job: null, steps: {} }, { names: {}, people: [] }, null] : await Promise.all([loadActual(job.key).catch(() => ({ job: null, steps: {} })), loadSheetPeople().catch(() => ({ names: {}, people: [] })), loadBook().catch(() => null)]);
   // T10 · D174: where the task works (its countries, store and pages) — a badge for everybody, the picker for the owner
-  const places = demo ? null : await loadPlaces().catch(() => null);
+  const [places, lineRows] = demo ? [null, [] as Awaited<ReturnType<typeof loadLines>>] : await Promise.all([loadPlaces().catch(() => null), loadLines().catch(() => null)]);
   const place = places ? { words: placeWords({ countries: card.countries, storeKey: card.storeKey }, places), pages: card.pageKeys.map((k) => places.pages.find((p) => p.metaId === k)?.name ?? k), pick: owner ? { jobKey: job.key, countries: card.countries, storeKey: card.storeKey, pageKeys: card.pageKeys, book: places } : null } : undefined;
+  // v7 · 9-C: the business lines of the task: a small label for everybody who sees the task (never the owner's note), the picker for who edits it
+  // a failed read shows «—» (never «بلا خط» for a task that has lines) and no picker
+  const lineLabel = lineRows ? lineWords(card.lines, lineRows) : "—";
   const orders = demo ? [] : await listOrders({ job: { key: job.key, domain: job.domain } });
   // v7 · step 2: the measured length (stored on the task) and the silence limit that follows it — no query per task
   const silenceNow = silenceOf(card, demo ? DEFAULT_SILENCE_RULE : await loadSilenceRule());
@@ -162,6 +168,9 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
       {chain ? <ChainBlock chain={chain} /> : null}
+      <p className="m-0 text-base text-fg-muted" data-tour="task-line">
+        الخط: <span className="font-semibold text-fg">{lineLabel}</span>
+      </p>
       {/* v7 · 1-B: the decision is on the page of its task: the card's own buttons, no trip to another page */}
       {decisionNodes[job.key] ?? null}
       {/* v7 · step 4-A: the doer on the task starts none of its steps — it will never run */}
@@ -227,6 +236,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
               {owner && timing ? <RequestEndPick jobKey={job.key} value={card.approvalEnds} /> : null}
             </div>
           ) : null}
+          {/* v7 · 9-C: the line is set by the owner on any task (a task-list row too), never by the site */}
+          {owner && !demo && lineRows ? <div className="flex flex-wrap items-end gap-4"><LinesPick jobKey={job.key} lines={card.lines} offered={offeredLines(lineRows).map((l) => ({ key: l.key, nameAr: l.nameAr }))} kept={lineRows.filter((l) => card.lines.includes(l.key)).map((l) => ({ key: l.key, nameAr: l.nameAr }))} /></div> : null}
           {/* v7 · step 2: the task's own window — its grace and its silence limit, from the kind of its doer and its measured length */}
           {owner && !demo && !card.recipe ? <SafeTwice jobKey={job.key} steps={card.graph.nodes.filter((n) => n.type !== "trigger" && !n.disabled).map((n) => ({ id: n.id, label: n.label }))} marked={card.graph.nodes.filter((n) => safeKeys.includes(safeKey(job.key, n.id))).map((n) => n.id)} canEdit green={card.permission === "green"} /> : null}
           <WindowEdit jobKey={job.key} graceMin={card.graceMin} silenceMin={silenceNow.min} typedSilence={card.silenceMin} silenceSource={silenceNow.source} canEdit={owner && !demo} />

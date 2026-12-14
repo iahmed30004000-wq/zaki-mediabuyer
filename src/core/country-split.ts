@@ -88,4 +88,4 @@ export function taskCopy(src: TaskCopyRow, part: SplitPart): TaskCopyRow & { cou
 }
 
 /** The scalar columns of a job that a copy takes straight from the original (a split is the owner's own action, so the three result fields go with them as they are). */
-export const JOB_COPY_COLUMNS = ["domain", "endsAt", "touches", "talksTo", "note", "runsFrom", "origin", "wake", "graceMin", "maxRunMin", "silenceMin", "notifyOn", "resultTypes", "resultSources", "requestedBy"] as const;
+export const JOB_COPY_COLUMNS = ["domain", "endsAt", "touches", "talksTo", "note", "runsFrom", "origin", "wake", "graceMin", "maxRunMin", "silenceMin", "notifyOn", "resultTypes", "resultSources", "requestedBy", "lines"] as const;
