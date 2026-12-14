@@ -83,7 +83,7 @@ export function BankPanel() {
         <Field label="شيت الأردن" hint="بالشكل: المعرّف!اسم التبويب"><Input dir="ltr" value={v.jo} onChange={set("jo")} /></Field>
         <Field label="عمود الرقم"><Input value={v.number} onChange={set("number")} /></Field>
         <Field label="عمود المنتج"><Input value={v.product} onChange={set("product")} /></Field>
-        <Field label="عمود الحالة" hint="لو اسمو مختلف بين الشيتين اكتب الاسمين بفاصلة"><Input value={v.status} onChange={set("status")} /></Field>
+        <Field label="عمود الحالة" hint="لو اسمو مختلف بين الشيتين اكتب الاسمين بفاصلة (كل اسم لحد 24 حرف)"><Input value={v.status} onChange={set("status")} /></Field>
         <Field label="عدد مرات الظلم اللي بيسكّر الفيديو"><Input inputMode="numeric" dir="ltr" value={v.times} onChange={set("times")} /></Field>
       </div>
       <div className="grid gap-3 md:grid-cols-4">

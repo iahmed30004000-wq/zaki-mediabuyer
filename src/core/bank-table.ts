@@ -112,6 +112,7 @@ export function bankOf(raw: unknown): BankSettings {
  */
 export const wordKey = (s: string): string =>
   s
+    .slice(0, 200) // a word and a cell are far shorter: the cut keeps the regexes below linear
     .normalize("NFKC")
     .replace(/(?<=\S)\s*[(（][^()（）]*[)）]\s*$/, "")
     .replace(/\s*[‐‑‒–—―−-]+\s*/g, " - ")
