@@ -183,7 +183,7 @@ export interface BankTable {
   known: { up: boolean; running: boolean; won: boolean; failed: boolean; wrongedTwice: boolean };
 }
 
-const inArchive = (s: BankSettings, product: string, n: number): boolean => (s.archived[product] ?? []).some(([a, b]) => n >= a && n <= b);
+export const inArchive = (s: BankSettings, product: string, n: number): boolean => (s.archived[product] ?? []).some(([a, b]) => n >= a && n <= b);
 
 /** How one run ended, on the owner's three definitions. null = it cannot be told with the numbers typed so far. */
 export function judgeRun(run: AdRun, s: BankSettings): "wronged" | "won" | "failed" | null {
