@@ -5,10 +5,10 @@ ALTER TABLE "AdAccount" ADD COLUMN "permissionChangedBy" TEXT;
 ALTER TABLE "AdAccount" ADD COLUMN "realWriteCleanAt" TIMESTAMP(3);
 
 -- Nothing changes on deploy: an existing account starts on what the site-wide switch says on the day of the deploy. A switch that is «حقيقي» (confirmed, with who and when) makes
--- the existing accounts «قراءة وكتابة» and marks them as already written to (they are not asked for a first trial they never needed); anything else, or no saved switch, leaves them «قراءة».
--- A new account starts «قراءة» (the column's default).
+-- the existing accounts «قراءة وكتابة»; anything else, or no saved switch, leaves them «قراءة». A new account starts «قراءة» (the column's default).
+-- Only an account that really had a verified real change is marked as already written to; the others still start with the trial of their first change.
 UPDATE "AdAccount"
-SET "writePermission" = 'write', "realWriteCleanAt" = NOW()
+SET "writePermission" = 'write'
 WHERE EXISTS (
   SELECT 1 FROM "Setting"
   WHERE "key" = 'meta.write_mode'
@@ -16,3 +16,11 @@ WHERE EXISTS (
     AND COALESCE("value"->>'confirmedAt', '') <> ''
     AND COALESCE("value"->>'by', '') <> ''
 );
+
+UPDATE "AdAccount" a
+SET "realWriteCleanAt" = NOW()
+WHERE a."writePermission" = 'write'
+  AND EXISTS (
+    SELECT 1 FROM "ChangeSet" c
+    WHERE c."accountMetaId" = a."metaId" AND c."writeMode" = 'live' AND c."state" IN ('executed', 'rolled_back') AND c."verifiedAt" IS NOT NULL
+  );

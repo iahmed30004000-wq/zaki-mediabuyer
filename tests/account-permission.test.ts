@@ -26,7 +26,7 @@ vi.mock("@/server/db", () => {
     return { ...r, ...(include?.items ? {} : { items: undefined }) };
   };
   const noop = { updateMany: async () => ({ count: 1 }) };
-  const parent = (table: "adSet" | "campaign") => ({ findUnique: async ({ where }: { where: { metaId: string } }) => (s.ownerOf.has(where.metaId) ? (table === "campaign" ? { account: { metaId: s.ownerOf.get(where.metaId) } } : { campaign: { account: { metaId: s.ownerOf.get(where.metaId) } } }) : null) });
+  const owned = (where: { metaId?: { in?: string[] } } | undefined) => (where?.metaId?.in ?? []).filter((id) => s.ownerOf.has(id)).map((metaId) => ({ metaId, owner: s.ownerOf.get(metaId)! }));
   return {
     db: {
       changeSet: {
@@ -56,6 +56,10 @@ vi.mock("@/server/db", () => {
           for (const r of s.sets.values()) for (const i of r.items as Record<string, unknown>[]) if (i.id === where.id) Object.assign(i, data);
           return {};
         },
+        updateMany: async ({ where, data }: { where: { id: { in: string[] } }; data: Record<string, unknown> }) => {
+          for (const r of s.sets.values()) for (const i of r.items as Record<string, unknown>[]) if (where.id.in.includes(i.id as string)) Object.assign(i, data);
+          return { count: where.id.in.length };
+        },
         findMany: async () => [],
       },
       adAccount: {
@@ -77,9 +81,9 @@ vi.mock("@/server/db", () => {
       freeze: { create: async () => ({}) },
       experiment: { updateMany: async () => ({ count: 0 }), findFirst: async () => null },
       killSwitchEvent: { create: async () => ({}) },
-      campaign: { findMany: async () => s.mirror, ...noop, ...parent("campaign") },
-      adSet: { ...noop, ...parent("adSet") },
-      ad: { ...noop, findUnique: async () => null },
+      campaign: { findMany: async ({ where }: { where?: { metaId?: { in?: string[] } } } = {}) => (where?.metaId?.in ? owned(where).map((r) => ({ metaId: r.metaId, account: { metaId: r.owner } })) : s.mirror), ...noop },
+      adSet: { ...noop, findUnique: async ({ where }: { where: { metaId: string } }) => (s.ownerOf.has(where.metaId) ? { campaign: { account: { metaId: s.ownerOf.get(where.metaId) } } } : null), findMany: async ({ where }: { where?: { metaId?: { in?: string[] } } }) => owned(where).map((r) => ({ metaId: r.metaId, campaign: { account: { metaId: r.owner } } })) },
+      ad: { ...noop, findUnique: async () => null, findMany: async () => [] },
     },
   };
 });
@@ -167,24 +171,52 @@ describe("a write to a «قراءة» account is refused on the server", () => {
     expect(items[1]!.apiResponse).toMatchObject({ sent: false });
   });
 
-  it("an item whose account the site does not know is refused unless it only lowers spend", async () => {
+  it("an item whose account nobody knows is refused, a stop included; a «قراءة» account refuses everything", async () => {
     const a = (permission: "write" | "read") => ({ permission, cleanAt: clean });
     expect(itemVerdict(raise("S9"), null, false)).toMatchObject({ send: false, reason: "unknown_account" });
-    expect(itemVerdict(pause("C9"), null, false)).toEqual({ send: true });
+    expect(itemVerdict(pause("C9"), null, false)).toMatchObject({ send: false, reason: "unknown_account" });
     expect(itemVerdict(raise("S1"), a("read"), true)).toMatchObject({ send: false, reason: "read_account" });
     expect(itemVerdict(pause("C1"), a("read"), true)).toMatchObject({ send: false, reason: "read_account" });
     expect(itemVerdict(raise("S1"), a("write"), true)).toEqual({ send: true });
     s.accounts.get("act_1")!.realWriteCleanAt = clean;
     s.ownerOf.delete("C9");
     const stop = await run(prop([pause("C9")], "safety_pause", "act_1"));
-    expect(stop.state).toBe("executed");
-    expect(live()).toEqual(["C9"]);
+    expect(stop.state).toBe("failed");
+    expect(live()).toEqual([]);
   });
 
   it("the hourly safety is held too: an automatic pause on a «قراءة» account sends nothing (S1b — the owner decides whether this stays)", async () => {
     const cs = await run(prop([pause("C2")], "safety_pause", "act_2"));
     expect(cs.state).toBe("failed");
     expect(live()).toEqual([]);
+  });
+
+  it("an existing object the site does not list is never judged by the change's own account: a raise on it is refused", async () => {
+    s.accounts.get("act_1")!.realWriteCleanAt = clean;
+    const cs = await run(prop([raise("S9")], "raise_step", "act_1"));
+    expect(cs.state).toBe("failed");
+    expect(live()).toEqual([]);
+  });
+
+  it("a campaign found only on Meta carries its account: on a «قراءة» account its stop is skipped, on a writable one it goes", async () => {
+    s.accounts.get("act_1")!.realWriteCleanAt = clean;
+    const only = (account: string): ChangeItemDraft => ({ op: "pause", objectType: "campaign", objectId: `X-${account}`, before: { status: "ACTIVE" }, after: { status: "PAUSED", accountMetaId: account } });
+    const cs = await run(prop([only("act_1"), only("act_2")], "safety_pause", "act_1"));
+    expect(live()).toEqual(["X-act_1"]);
+    expect(cs.state).toBe("executed");
+  });
+
+  it("the owner setting an account back to «قراءة» while a change runs: the items after it that are not a lowering are not sent", async () => {
+    s.accounts.get("act_1")!.realWriteCleanAt = clean;
+    const cs = await propose(prop([raise("S1")]), { type: "user", id: "u-owner" });
+    const planned = s.accounts.get("act_1")!;
+    // the plan is made when execution starts; the permission is read again right before the raise goes
+    let reads = 0;
+    Object.defineProperty(planned, "writePermission", { configurable: true, get: () => (++reads > 1 ? "read" : "write"), set: () => undefined });
+    const done = await approve(cs.id as string, owner);
+    expect(live()).toEqual([]);
+    expect(done.state).toBe("failed"); // nothing was written, and it says so
+    expect(done.error).toContain("ما انكتب شي");
   });
 
   it("in a trial nothing is blocked by the permission: it is recorded as a trial, nothing is sent", async () => {
@@ -235,13 +267,27 @@ describe("the first real change on an account is tried first", () => {
     expect(live()).toEqual(["S1"]);
   });
 
-  it("a failed trial does not hold a change that only lowers spend: it is sent, and the alarm says so", async () => {
+  it("a failed trial does not hold a change that only lowers spend: it is sent, the alarm says so, and the mark stays empty (the next change starts with a trial again)", async () => {
     s.failDry = true;
     const cs = await run(prop([lower("S1")], "safety_reduce"));
     expect(cs.state).toBe("executed");
     expect(live()).toEqual(["S1"]);
     expect(s.alerts[0]!).toMatchObject({ text: expect.stringContaining("بينزّل الصرف بس") });
-    expect(s.accounts.get("act_1")!.realWriteCleanAt).not.toBeNull();
+    expect(s.accounts.get("act_1")!.realWriteCleanAt).toBeNull();
+    s.failDry = false;
+    s.calls.length = 0;
+    await run(prop([lower("S1")], "safety_reduce"));
+    expect(dry()).toEqual(["S1"]);
+  });
+
+  it("a failed trial holds a mixed change: a pause beside a raise on another account is not a lowering", async () => {
+    s.accounts.get("act_1")!.realWriteCleanAt = null;
+    s.accounts.set("act_3", { writePermission: "write", realWriteCleanAt: clean });
+    s.ownerOf.set("S3", "act_3");
+    s.failDry = true;
+    const cs = await run(prop([{ op: "pause", objectType: "campaign", objectId: "C1", before: { status: "ACTIVE" }, after: { status: "PAUSED" } }, raise("S3")], "raise_step", "act_1"));
+    expect(cs.state).toBe("failed");
+    expect(live()).toEqual([]);
   });
 
   it("a trial of a change that does not verify on the real send leaves the mark empty", async () => {

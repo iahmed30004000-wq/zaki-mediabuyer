@@ -48,11 +48,11 @@ export const READ_ACCOUNT_SENTENCE = "الحساب «قراءة» — ما ان�
 export const UNKNOWN_ACCOUNT_SENTENCE = "ما انعرف لأي حساب بينتمي هالعنصر — ما انكتب شي";
 
 /**
- * May this item be sent to Meta? `account` is the account its object belongs to (null when the site does not know it). A «قراءة» account refuses. An item whose account is unknown is refused too, except one that only lowers spend (a stop of a campaign the
- * site's copy does not list must still go through: a stop only ever lowers).
+ * May this item be sent to Meta? `account` is the account its object belongs to (null when the site does not know it). A «قراءة» account refuses. An item whose account is unknown is refused too, a stop included: a kill-switch item carries the account it was
+ * read from, so nothing legitimate is unknown.
  */
-export function itemVerdict(item: ChangeItemDraft, account: AccountState | null | undefined, knownAccount: boolean): ItemVerdict {
-  if (!knownAccount) return lowersSpendOnly([item]) ? { send: true } : { send: false, reason: "unknown_account", sentence: UNKNOWN_ACCOUNT_SENTENCE };
+export function itemVerdict(_item: ChangeItemDraft, account: AccountState | null | undefined, knownAccount: boolean): ItemVerdict {
+  if (!knownAccount) return { send: false, reason: "unknown_account", sentence: UNKNOWN_ACCOUNT_SENTENCE };
   if (!account || account.permission !== "write") return { send: false, reason: "read_account", sentence: READ_ACCOUNT_SENTENCE };
   return { send: true };
 }

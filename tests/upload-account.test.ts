@@ -57,7 +57,7 @@ import { accountChoices, uploadAccount, videoProblem, type LaunchAccount } from 
 import { uploadReadyCreatives } from "@/jobs/creative-upload";
 import { prepareLaunch } from "@/server/launch";
 
-const a = (metaId: string, market: string | null, currency = "USD"): LaunchAccount & Row => ({ metaId, name: metaId, market, currency });
+const a = (metaId: string, market: string | null, currency = "USD"): LaunchAccount & Row => ({ metaId, name: metaId, market, currency, writePermission: "write" });
 const asset = (crCode: string, productCode: string | null, over: Row = {}): Row => ({ id: crCode, crCode, productCode, status: "ready", metaVideoId: null, metaAccountId: null, fileName: `${crCode}.mp4`, notes: null, policyFlag: "green", thumbnailHash: null, hookType: null, angle: null, conceptId: null, ...over });
 const file = (crCode: string) => {
   mkdirSync(path.join(s.dir, crCode), { recursive: true });
@@ -114,6 +114,19 @@ describe("the upload job", () => {
     s.chosen = { SY: "sy2" };
     await uploadReadyCreatives();
     expect(s.assets[0]).toMatchObject({ metaAccountId: "sy2", status: "uploaded" });
+  });
+});
+
+describe("the upload job and the account's write permission (step 11)", () => {
+  it("a «قراءة» account is never uploaded to: the video stays ready and the owner is told", async () => {
+    s.accounts = [{ ...a("sy1", "SY"), writePermission: "read" }];
+    s.assets = [asset("CR00001", "TRF01")];
+    file("CR00001");
+    const r = await uploadReadyCreatives();
+    expect(s.uploads).toEqual([]);
+    expect(r).toMatchObject({ uploaded: 0, unplaced: 1 });
+    expect(s.assets[0]!.metaVideoId).toBeNull();
+    expect(s.alerts[0]!.text).toContain("«قراءة»");
   });
 });
 

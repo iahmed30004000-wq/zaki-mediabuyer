@@ -88,7 +88,8 @@ export type Held =
   | "cap_first" // the account is at its cap: the stop decides, not the cut
   | "stale_meta" // a cut is computed from budgets; old ones are not good enough
   | "foreign_money" // the site writes dollars only
-  | "nothing_running";
+  | "nothing_running"
+  | "read_account"; // real writing is open but this account is «قراءة» (step 11): nothing is written to it, and it is not tried again
 
 /** What really happened. `state` is the stored change's own state. */
 export type Outcome =
@@ -106,6 +107,7 @@ export function outcomeSentence(rule: SafetyRule, o: Outcome): string {
       stale_meta: "ما خفّضت: أرقام ميتا متأخرة. شوف الحساب.",
       foreign_money: `ما خفّضت: الحساب بعملة ${o.currency ?? "غير الدولار"} والموقع بيغيّر ميزانيات الدولار بس. وقّف من الموقع إذا بدك.`,
       nothing_running: "ما لقيت شي شغّال بنسخة الموقع. شوف الحساب بمدير الإعلانات.",
+      read_account: `ما ${pause ? "وقّفت" : "خفّضت"}: إذن الحساب «قراءة» وما بينكتب عليه. ${pause ? "وقّف" : "خفّض"} من مدير الإعلانات إذا بدك.`,
     };
     return why[o.held];
   }

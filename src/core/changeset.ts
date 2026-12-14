@@ -36,7 +36,7 @@ export interface ChangeItemDraft {
   /** daily budget in USD for set_budget */
   before: { status?: string; dailyBudget?: number; spendCap?: number };
   /** for create: the POST target, the exact payload and the ref the new id is kept under; dailyBudget counts as new spend */
-  after: { status?: string; dailyBudget?: number; endpoint?: string; payload?: Record<string, unknown>; ref?: string; name?: string; spendCap?: number; reset?: boolean };
+  after: { status?: string; dailyBudget?: number; endpoint?: string; payload?: Record<string, unknown>; ref?: string; name?: string; spendCap?: number; reset?: boolean; /** the account the object belongs to, when the site's own copy does not list it (a campaign found only on Meta) — read by the write permission check */ accountMetaId?: string };
 }
 
 /** The money a change moves per day (positive = more spend). Pausing an ad set saves its budget. */

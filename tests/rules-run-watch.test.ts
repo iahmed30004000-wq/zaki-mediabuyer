@@ -43,8 +43,8 @@ vi.mock("@/server/db", () => {
       attributedOrder: { findMany: async () => s.orders },
       adAccount: { findMany: async () => s.accounts, findUnique: async ({ where }: Row) => s.accounts.find((a) => a.metaId === where.metaId) ?? null },
       insightDaily: { aggregate: async ({ where }: Row) => (s.spendDates.push(where.date), { _sum: { spend: where.objectId.in.reduce((n: number, id: string) => n + (s.spend[id] ?? 0), 0) } }), findMany: async () => s.foreign },
-      campaign: { findUnique: async ({ where }: Row) => campaigns().find((c) => c.metaId === where.metaId) ?? null, updateMany: async ({ where, data }: Row) => patch(s.accounts.flatMap((a) => a.campaigns), where.metaId, data) },
-      adSet: { findUnique: async ({ where }: Row) => sets().find((x) => x.metaId === where.metaId) ?? null, updateMany: async ({ where, data }: Row) => patch(s.accounts.flatMap((a) => a.campaigns.flatMap((c: Row) => c.adsets)), where.metaId, data) },
+      campaign: { findMany: async ({ where }: Row) => campaigns().filter((c) => where.metaId.in.includes(c.metaId)), findUnique: async ({ where }: Row) => campaigns().find((c) => c.metaId === where.metaId) ?? null, updateMany: async ({ where, data }: Row) => patch(s.accounts.flatMap((a) => a.campaigns), where.metaId, data) },
+      adSet: { findMany: async ({ where }: Row) => sets().filter((x) => where.metaId.in.includes(x.metaId)), findUnique: async ({ where }: Row) => sets().find((x) => x.metaId === where.metaId) ?? null, updateMany: async ({ where, data }: Row) => patch(s.accounts.flatMap((a) => a.campaigns.flatMap((c: Row) => c.adsets)), where.metaId, data) },
       changeSet: {
         create: async ({ data }: Row) => {
           const id = `cs${s.changes.length + 1}`;
@@ -190,6 +190,15 @@ describe("the daily cap stops the account (D82)", () => {
     expect(s.accounts[0].campaigns[0].status).toBe("PAUSED");
     expect(last()).toContain("وقّفت 1 حملة");
     expect(last()).toContain("لحد ما ترجّعها إنت");
+  });
+  it("live, on a «قراءة» account: nothing is proposed or sent, the alarm says why, and the next hours do not try again (step 11)", async () => {
+    atCap();
+    s.writeMode = "live";
+    s.accounts[0].writePermission = "read";
+    await run();
+    expect(s.sent).toEqual([]);
+    expect(s.changes).toHaveLength(0);
+    expect(last()).toContain("«قراءة»");
   });
   it("once a day: the next hours change nothing, and later it only reminds", async () => {
     atCap();

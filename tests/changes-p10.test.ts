@@ -62,8 +62,8 @@ vi.mock("@/server/db", () => {
       experiment: { updateMany: async () => ({ count: 0 }), findFirst: async () => null },
       killSwitchEvent: { create: async () => ({}) },
       campaign: { findMany: async () => s.mirror, ...rec("campaign") },
-      adSet: { ...rec("adSet"), findUnique: async () => null },
-      ad: { ...rec("ad"), findUnique: async () => null },
+      adSet: { ...rec("adSet"), findUnique: async () => null, findMany: async ({ where }: { where: { metaId: { in: string[] } } }) => where.metaId.in.map((metaId) => ({ metaId, campaign: { account: { metaId: "act_1" } } })) },
+      ad: { ...rec("ad"), findUnique: async () => null, findMany: async ({ where }: { where: { metaId: { in: string[] } } }) => where.metaId.in.map((metaId) => ({ metaId, adSet: { campaign: { account: { metaId: "act_1" } } } })) },
     },
   };
 });
