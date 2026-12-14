@@ -47,7 +47,6 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const me = await currentCaller();
   // the strip leads to `/tasks/all`: a role that cannot open it neither sees nor is counted the tasks waiting for a country
   const mayPlace = !me || canOpenPath(me.role, "/tasks/all");
-  const [country, unplaced] = await Promise.all([selectedCountry(sp), mayPlace ? countUnplaced() : Promise.resolve(0)]);
   // D239 (09 §2): three ways to see the same results behind one switch — the board (first), today's list, and the timeline
   // v7 · 9-B: the cards are the results (chips, filters, source label); the three ways of looking that were here stay beside them
   const v: "cards" | "board" | "list" | "timeline" = sp.v === "board" || sp.v === "list" || sp.v === "timeline" ? sp.v : "cards";
@@ -57,7 +56,9 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const period = resultsPeriod({ p: sp.p, from: sp.from, to: sp.to, day: sp.day }, now);
   // the address of the cards view without its cursor: every filter and the period (a change of one keeps the rest)
   const cardsBase: Record<string, string | undefined> = { q: filters.q ?? undefined, type: filters.type ?? undefined, state: filters.state ?? undefined, source: filters.source ?? undefined, mine: filters.mine ? "1" : undefined, ...Object.fromEntries(new URLSearchParams(resultsPeriodQuery(period)).entries()) };
-  const cards = v === "cards" ? await loadResultList(filters, period, me?.role ?? "VIEWER") : null;
+  // the list starts at once (it does not wait for the country and the count of tasks without one, which it does not use)
+  const cardsRead = v === "cards" ? loadResultList(filters, period, me?.role ?? "VIEWER") : null;
+  const [country, unplaced, cards] = await Promise.all([selectedCountry(sp), mayPlace ? countUnplaced() : Promise.resolve(0), cardsRead]);
   const board = v === "list" || v === "cards" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now, withTimeline: v === "timeline" });
   const view = v === "list" ? await loadResults({ limit: 60, country, ...(domain ? { domain } : {}), ...(day ? { day } : {}), ...(job ? { jobKey: job } : {}) }) : null;
   const q = (extra: Record<string, string | undefined>) => {

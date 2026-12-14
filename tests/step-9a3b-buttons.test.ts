@@ -235,6 +235,30 @@ describe("the cases the reviews found", () => {
     expect(state(c).filterState).toBe("other");
     expect((await pressCardButton(c.id, "b-1", actor, "OPS_MANAGER")).ok).toBe(true);
   });
+  it("a role without money.view makes a task out of the card WITHOUT its figures (the title is blanked as the list blanks it)", async () => {
+    await btn("b-1", "a", "اسألو", "open_team_task");
+    const c = await card({ title: "مورد بكلفة 12.5 دولار وصرف 300" });
+    hh.db.workflow.rows[0]!.domain = "ops";
+    const first = await pressCardButton(c.id, "b-1", actor, "OPS_MANAGER");
+    expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+    const made = JSON.stringify(hh.tasks[0]);
+    expect(made).not.toContain("12.5");
+    expect(made).not.toContain("300");
+    const d = await card({ title: "مورد بكلفة 12.5 دولار", thingKey: "k:2" });
+    hh.tasks.length = 0;
+    expect((await pressCardButton(d.id, "b-1", actor, "OWNER")).ok).toBe(true);
+    expect(JSON.stringify(hh.tasks[0])).toContain("12.5");
+  });
+  it("a type merged into one the role may not read is not pressed by it, as the list does not show it", async () => {
+    await btn("b-1", "a", "سكّر", "close_card");
+    await type("costs", "كلف", { needs: "money.view" });
+    await hh.db.resultType.update({ where: { key: "a" }, data: { mergedInto: "costs" } });
+    const c = await card();
+    hh.db.workflow.rows[0]!.domain = "ops";
+    expect(await pressCardButton(c.id, "b-1", actor, "OPS_MANAGER")).toEqual({ ok: false, sentence: "هاي البطاقة مش إلك" });
+    expect(state(c).filterState).toBe("other");
+    expect((await pressCardButton(c.id, "b-1", actor, "OWNER")).ok).toBe(true);
+  });
   it("the job's step fits its limit with a real-length card id, and names the card for the agent", () => {
     const p = planPress("open_job", { cardTitle: "ا".repeat(80), cardId: "c" + "x".repeat(24), workflowKey: "w", doerKey: "claude", buttonKey: "b-12345678" });
     if (p.effect !== "open_job") throw new Error();

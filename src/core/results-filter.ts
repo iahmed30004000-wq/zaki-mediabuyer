@@ -99,8 +99,9 @@ export interface SourceName {
  * «اسم المهمة · اسم المصدر», drawn by code from the stored keys (never an agent's words): «—» for the source when the card named none; a source the owner has not accepted yet reads «مصدر جديد» for everybody but him; more than one source shows the
  * first and «+N». A merged source is followed to the one that stands.
  */
-export function sourceLabel(task: string, sourceKeys: readonly string[], sources: readonly SourceName[], role: RoleKey | null): string {
-  const by = new Map(sources.map((s) => [s.key, s]));
+export function sourceLabel(task: string, sourceKeys: readonly string[], sources: readonly SourceName[] | ReadonlyMap<string, SourceName>, role: RoleKey | null): string {
+  // a page builds the map once for all its cards and hands it in
+  const by = sources instanceof Map ? sources : new Map((sources as readonly SourceName[]).map((s) => [s.key, s]));
   const stand = (k: string): SourceName | null => {
     let cur = by.get(k) ?? null;
     const seen = new Set<string>();

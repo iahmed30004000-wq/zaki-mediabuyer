@@ -59,12 +59,13 @@ export interface OfferedButton {
 const OPEN_STATES = ["waiting", "problem", "other"];
 
 /** the buttons of one card for one role (at most three, the card's own order); none once decided or while a press is running */
-export function offerButtons(card: { typeKey: string; filterState: string; buttons: readonly string[] }, rows: readonly ButtonData[], role: RoleKey | null, doerKey: string | null): OfferedButton[] {
+export function offerButtons(card: { typeKey: string; filterState: string; buttons: readonly string[] }, rows: readonly ButtonData[] | ReadonlyMap<string, ButtonData>, role: RoleKey | null, doerKey: string | null): OfferedButton[] {
   if (!OPEN_STATES.includes(card.filterState) || !card.typeKey) return [];
   // a role that may not decide anywhere is offered no button at all (the same refusal on every card would only be noise); the reasons left are the card's own
   if (role && !can(role, "tasks.manage")) return [];
   const out: OfferedButton[] = [];
-  const byKey = new Map(rows.map((r) => [r.key, r]));
+  // a page builds the map once for all its cards and hands it in
+  const byKey = rows instanceof Map ? rows : new Map((rows as readonly ButtonData[]).map((r) => [r.key, r]));
   for (const key of card.buttons) {
     const b = byKey.get(key);
     if (!b || b.hidden || b.typeKey !== card.typeKey || !isEffect(b.effect)) continue;

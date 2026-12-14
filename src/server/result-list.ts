@@ -104,6 +104,8 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const page = rows.slice(0, PAGE_SIZE);
   // this site's own address (the same fallback the rest of the site uses when `APP_URL` is not set), so a link back to the site is never offered as a source
   const own = ownHosts({ host: null, forwardedHost: null, appUrl: process.env.APP_URL?.trim() || "https://mediabuyer.zakiai.io" });
+  const sourceByKey = new Map(sources.map((x) => [x.key, x]));
+  const buttonByKey = new Map(buttons.map((b) => [b.key, b]));
   const wf = new Map(tasks.map((w) => [w.id, w]));
   const names = new Map(types.map((t) => [t.key, t.nameAr]));
   const { all, chips } = chipsOf(types, new Map(byType.map((g) => [g.typeKey, g._count._all])), role);
@@ -123,9 +125,9 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
         filterState: r.filterState,
         typeName: r.typeKey ? (names.get(r.typeKey) ?? null) : null,
         taskKey: w?.key ?? "",
-        label: sourceLabel(w?.name ?? "—", r.sources.map((s) => s.sourceKey), sources, role),
+        label: sourceLabel(w?.name ?? "—", r.sources.map((s) => s.sourceKey), sourceByKey, role),
         at: r.cardDate.toISOString(),
-        buttons: offerButtons({ typeKey: r.typeKey, filterState: r.filterState, buttons: asKeys(r.buttons) }, buttons, role, w?.assigneeKey ?? null),
+        buttons: offerButtons({ typeKey: r.typeKey, filterState: r.filterState, buttons: asKeys(r.buttons) }, buttonByKey, role, w?.assigneeKey ?? null),
         link: sourceLink(asStrings(r.links), own, !role || can(role, "money.view")),
       };
     }),
