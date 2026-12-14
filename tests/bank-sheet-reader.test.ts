@@ -72,6 +72,9 @@ describe("3 · a closing bracket and any dash are left out when words are compar
     expect(wordKey("بالإعلانات — أول مرة")).toBe(wordKey("بالإعلانات-أول مرة"));
     expect(videoState("جديد - بالبنك", [], typed())).toBe("up");
   });
+  it("a dash left behind by the bracket goes too", () => {
+    expect(wordKey("جديد - (3/12)")).toBe(wordKey("جديد"));
+  });
   it("only the CLOSING bracket goes: a word that is only a bracket, or a bracket in the middle, stays", () => {
     expect(wordKey("(3/12)")).toBe("(3/12)");
     expect(wordKey("أ (ب) ج")).toContain("(ب)");
@@ -112,5 +115,46 @@ describe("4 · «ما بتنعدّ»: left out of every count and said apart", (
   it("the settings card has the field and the route lets it through", () => {
     expect(readFileSync("src/components/settings/bank-panel.tsx", "utf8")).toContain("كلمات «ما بتنعدّ»");
     expect(readFileSync("src/app/api/bank/route.ts", "utf8")).toContain("ignore: Words.default([])");
+  });
+});
+
+describe("the video registration's own sheet check keeps reading the product column first", () => {
+  it("what the registration writes (the product column's code) is still found on the sheet, so a row is not added twice", () => {
+    const cols = { number: "اسم ميتا", product: "المنتج", status: "الحالة" };
+    const rows = [{ المنتج: "KAMAA", "اسم ميتا": "KamaaEye_V183", الحالة: "جديد" }];
+    expect(sheetVideos("SY", rows, cols, { columnFirst: true }).videos[0]!.product).toBe("KAMAA");
+    expect(sheetVideos("SY", rows, cols).videos[0]!.product).toBe("KAMAAEYE");
+    const src = readFileSync("src/server/work-log.ts", "utf8");
+    expect(src).toContain("{ columnFirst: true }");
+  });
+  it("the writer does not guess a column from a LIST of status names: it writes nothing (the note says the columns are missing)", async () => {
+    const { rowsForSheet } = await import("@/core/work-log");
+    const cols = { number: "اسم ميتا", product: "المنتج", status: "الحالة، الحالة بالأردن" };
+    expect(rowsForSheet(["المنتج", "اسم ميتا", "الحالة"], cols, "جديد", [{ number: "V190", productCode: "KAMAA" }], new Set())).toBeNull();
+  });
+});
+
+describe("the same answers after the per-build keys: a word list is read once per settings object", () => {
+  it("a build of many videos counts every kind of dash the same, with the lists keyed once", () => {
+    const s = typed();
+    const many = Array.from({ length: 300 }, (_, i) => ({ country: "SY" as const, product: "KAMAAEYE", number: i + 1, status: i % 3 === 0 ? "جديد - بالبنك" : i % 3 === 1 ? "مرفوض – ما بيرجع" : "بالإعلانات — أول مرة" }));
+    const t = buildBankTable(many, [], s);
+    expect(t.rows[0]).toMatchObject({ up: 100, running: 100, unknown: 0 });
+    expect(t.ignored).toBe(100);
+  });
+});
+
+describe("a sheet that worked before keeps working", () => {
+  it("a name whose family the site does not know falls back to the product column's code when that is known (the build's filter)", () => {
+    const { videos } = sheetVideos("SY", [{ المنتج: "AA", "اسم ميتا": "Rana_V12", الحالة: "جديد - بالبنك" }], typed().columns);
+    expect(videos[0]).toMatchObject({ product: "RANA", alt: "AA" });
+    const known = new Set(["AA"]);
+    const kept = videos.map((v) => (known.has(v.product) || !v.alt || !known.has(v.alt) ? v : { ...v, product: v.alt })).filter((v) => known.has(v.product));
+    expect(kept).toHaveLength(1);
+    expect(kept[0]!.product).toBe("AA");
+    expect(readFileSync("src/server/bank-table.ts", "utf8")).toContain("!known.has(v.alt) ? v : { ...v, product: v.alt }");
+  });
+  it("the registration says plainly that a list of status names writes nothing", () => {
+    expect(readFileSync("src/server/work-log.ts", "utf8")).toContain("عمود الحالة فيه أكتر من اسم: ما انكتب شي بالشيت.");
   });
 });

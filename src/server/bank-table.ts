@@ -125,7 +125,10 @@ export async function buildBankSnapshot(now: Date): Promise<BankSnapshot> {
         if (capped) next = afterTry(prev, { error: "حسابات الإعلانات أكبر من الحد: الجدول ما انبنى" }, now.toISOString());
         else {
           const known = new Set([...(await db.productEconomics.findMany({ select: { productCode: true } })).map((p) => p.productCode.toUpperCase()), ...runs.map((r) => r.product)]);
-          const videos = sheet.videos.filter((v) => known.has(v.product));
+          // the Meta name's family is the product; a name whose family the site does not know falls back to the product column's code when THAT is known (so a sheet that worked before keeps working)
+          const videos = sheet.videos
+            .map((v) => (known.has(v.product) || !v.alt || !known.has(v.alt) ? v : { ...v, product: v.alt }))
+            .filter((v) => known.has(v.product));
           const table = buildBankTable(videos, runs, s, sheet.skipped + (sheet.videos.length - videos.length));
           next = afterTry(prev, { table }, now.toISOString());
           // the rows the hub's second door reads: per country, from that country's own sheet and ads (a failed try above keeps the last copy as it was)

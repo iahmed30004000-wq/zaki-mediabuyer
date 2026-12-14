@@ -108,19 +108,20 @@ export function bankOf(raw: unknown): BankSettings {
 
 /**
  * a sheet word, compared the way a person reads it: no case, no tashkeel, one alef, no spaces around, every kind of dash the same, and a closing bracket group left off
- * («شغّال بالأردن (3/12)» is «شغّال بالأردن»: the sheet writes a date there). A word that is only a bracket keeps it.
+ * («شغّال بالأردن (3/12)» is «شغّال بالأردن»: the sheet writes a date there). ANY closing bracket group goes, not only a date (the owner's words carry none); a word that is only a bracket keeps it.
  */
 export const wordKey = (s: string): string =>
   s
     .slice(0, 200) // a word and a cell are far shorter: the cut keeps the regexes below linear
     .normalize("NFKC")
     .replace(/(?<=\S)\s*[(（][^()（）]*[)）]\s*$/, "")
-    .replace(/\s*[‐‑‒–—―−-]+\s*/g, " - ")
+    .replace(/[‐‑‒–—―−-]+/g, " - ")
     .replace(/[ً-ْٰـ]/g, "")
     .replace(/[أإآ]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/\s+/g, " ")
     .trim()
+    .replace(/ -$/, "") // «جديد - (3/12)» leaves a dash behind the bracket: it goes too
     .toLowerCase();
 
 /** `SP_V012`, `V12`, `12` → 12; anything that carries no number → null */
@@ -146,6 +147,8 @@ export interface SheetVideo {
   number: number;
   /** the sheet's own status word, as typed */
   status: string;
+  /** the code the product COLUMN says, when it is not the one the Meta name gave (the build falls back to it for a name whose family the site does not know) */
+  alt?: string;
 }
 
 export interface AdRun {
@@ -208,10 +211,22 @@ export function judgeRun(run: AdRun, s: BankSettings): "wronged" | "won" | "fail
   return run.spendUsd / real <= s.successLimit ? "won" : "failed";
 }
 
+/** the owner's four word lists, keyed ONCE per settings object (a build asks about thousands of videos: the lists are not normalised again for each) */
+const listKeys = new WeakMap<BankSettings, Record<keyof BankWords, Set<string>>>();
+function keysOf(s: BankSettings): Record<keyof BankWords, Set<string>> {
+  let k = listKeys.get(s);
+  if (!k) {
+    const of = (l: string[]) => new Set(l.map(wordKey));
+    k = { fresh: of(s.words.fresh), running: of(s.words.running), done: of(s.words.done), ignore: of(s.words.ignore) };
+    listKeys.set(s, k);
+  }
+  return k;
+}
+
 /** the owner said this word does not count (rejected · deleted · archived…) */
 export const isIgnoredWord = (sheetWord: string, s: BankSettings): boolean => {
   const k = wordKey(sheetWord);
-  return k !== "" && s.words.ignore.some((w) => wordKey(w) === k);
+  return k !== "" && keysOf(s).ignore.has(k);
 };
 
 /** What the table says about ONE video. */
@@ -219,16 +234,16 @@ export function videoState(sheetWord: string, runs: readonly AdRun[], s: BankSet
   if (runs.some((r) => r.active)) return "running"; // the ads manager says it delivers now
   if (isIgnoredWord(sheetWord, s)) return "unknown"; // it does not count: never «can go up» from its old runs
   const k = wordKey(sheetWord);
-  const has = (list: string[]) => list.some((w) => wordKey(w) === k);
-  if (has(s.words.running)) return "running";
+  const lists = keysOf(s);
+  if (lists.running.has(k)) return "running";
   const finished = runs.filter((r) => !r.active).map((r, i) => ({ r, i })).sort((a, b) => (a.r.at ?? -Infinity) - (b.r.at ?? -Infinity) || a.i - b.i).map((x) => x.r);
   const verdicts = finished.map((r) => judgeRun(r, s));
   if (verdicts.some((v) => v === null)) return "unknown"; // a finished run that cannot be judged with the numbers typed so far: not «up», not counted
   const wronged = verdicts.filter((v) => v === "wronged").length;
   if (wronged > 0 && s.wrongedTimes === null) return "unknown"; // how many times closes a video is the owner's number: not typed, not guessed
   if (s.wrongedTimes !== null && wronged >= s.wrongedTimes) return "wronged_twice"; // never returns
-  if (has(s.words.fresh)) return "up";
-  if (has(s.words.done)) {
+  if (lists.fresh.has(k)) return "up";
+  if (lists.done.has(k)) {
     // the last finished run decides how it ended; a wronged one with room left can go up again
     const last = verdicts[verdicts.length - 1] ?? null;
     if (last === "wronged") return "up";
@@ -262,14 +277,14 @@ export function buildBankTable(sheet: readonly SheetVideo[], runs: readonly AdRu
     const id = `${v.country}|${v.product}|${v.number}`;
     if (seen.has(id)) continue; // a number twice on a sheet counts once
     seen.add(id);
-    if (isIgnoredWord(v.status, s) && !(byKey.get(id) ?? []).some((r) => r.active)) {
+    const mine = byKey.get(id) ?? [];
+    if (isIgnoredWord(v.status, s) && !mine.some((r) => r.active)) {
       ignored++;
       continue;
     }
     const rk = `${v.country}|${v.product}`;
     const row = rows.get(rk) ?? { country: v.country, product: v.product, up: 0, running: 0, won: 0, failed: 0, wrongedTwice: 0, unknown: 0 };
     rows.set(rk, row);
-    const mine = byKey.get(id) ?? [];
     const st = videoState(v.status, mine, s);
     if (st === "up") row.up++;
     else if (st === "running") row.running++;
@@ -313,37 +328,43 @@ export function knownOf(s: BankSettings): BankTable["known"] {
   };
 }
 
-const wordsSaysDone = (word: string, s: BankSettings): boolean => s.words.done.some((w) => wordKey(w) === wordKey(word));
+const wordsSaysDone = (word: string, s: BankSettings): boolean => keysOf(s).done.has(wordKey(word));
 
 /** A row's «done» total: won + failed + wronged twice (the videos it could not place are counted apart, never inside it). */
 export const doneOf = (r: BankRow): number => r.won + r.failed + r.wrongedTwice;
 
 /** The sheet's rows as videos: a row with no number or no product code is left out and counted. Header words are the owner's (`columns`). */
-export function sheetVideos(country: BankCountry, rows: readonly Record<string, string>[], cols: BankColumns): { videos: SheetVideo[]; skipped: number } {
+export function sheetVideos(country: BankCountry, rows: readonly Record<string, string>[], cols: BankColumns, opts: { columnFirst?: boolean } = {}): { videos: SheetVideo[]; skipped: number } {
   const videos: SheetVideo[] = [];
   let skipped = 0;
-  const key = (h: string) => wordKey(h).replace(/[^\p{L}\p{N}]/gu, "");
-  // a setting may name several headers (a comma between): the first one that has a value in this row is the one
-  const pick = (row: Record<string, string>, header: string): string => {
-    for (const name of header.split(/[،,]/)) {
-      const want = key(name);
-      if (!want) continue;
-      const hit = Object.keys(row).find((h) => key(h) === want && row[h] !== "");
+  // a header is keyed once however many rows carry it, and a column setting is split once (a setting may name several headers, a comma between: the first one that has a value in the row is the one)
+  const keyOf = new Map<string, string>();
+  const key = (h: string): string => keyOf.get(h) ?? (keyOf.set(h, wordKey(h).replace(/[^\p{L}\p{N}]/gu, "")), keyOf.get(h)!);
+  const wants = (header: string): string[] => header.split(/[،,]/).map(key).filter(Boolean);
+  const numWants = wants(cols.number);
+  const prodWants = wants(cols.product);
+  const statWants = wants(cols.status);
+  const pick = (row: Record<string, string>, want: readonly string[]): string => {
+    const heads = Object.keys(row);
+    for (const w of want) {
+      const hit = heads.find((h) => row[h] !== "" && key(h) === w);
       if (hit) return row[hit]!;
     }
     return "";
   };
   for (const r of rows) {
-    const numCell = pick(r, cols.number);
+    const numCell = pick(r, numWants);
     const n = videoNumber(numCell);
     const fromName = adVideo(numCell);
     // the product is the one the ad's name says (`KamaaEye_V183` → KAMAAEYE): it is the code every ad of that video carries, so the video and its ads meet. The product column is the fallback for a cell with no `_V` name.
-    const product = (fromName?.product || pick(r, cols.product).trim() || "").toUpperCase();
+    const column = pick(r, prodWants).trim();
+    const product = ((opts.columnFirst ? column || fromName?.product : fromName?.product || column) || "").toUpperCase();
     if (n === null || !PRODUCT.test(product)) {
       skipped++;
       continue;
     }
-    videos.push({ country, product, number: fromName?.number ?? n, status: pick(r, cols.status) });
+    const alt = column.toUpperCase();
+    videos.push({ country, product, number: fromName?.number ?? n, status: pick(r, statWants), ...(alt && alt !== product && PRODUCT.test(alt) ? { alt } : {}) });
   }
   return { videos, skipped };
 }
