@@ -59,7 +59,7 @@ export async function runCourierCheck(now = new Date(), deps: CheckDeps = {}) {
     if (LOGESTECHS_STATUSES[status] && !agreesWithShipped(status)) {
       mismatches++;
       const text = mismatchText(p.barcode!, c.name, status);
-      if (!(await db.alert.findFirst({ where: { kind: "courier.mismatch", text }, select: { id: true } }))) await db.alert.create({ data: { kind: "courier.mismatch", tone: "warn", text, href: "/numbers/ops" } });
+      if (!(await db.alert.findFirst({ where: { kind: "courier.mismatch", text }, select: { id: true } }))) await db.alert.create({ data: { kind: "courier.mismatch", tone: "warn", text, href: "/numbers" } });
     }
   }
   if (!checked && failed && inARow >= MAX_FAILS_IN_A_ROW) throw new Error("شركة الشحن ما ردّت على ولا طرد");

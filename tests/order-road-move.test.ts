@@ -87,11 +87,9 @@ describe("where they live now", () => {
     expect(tab).toMatch(/<FunnelSection market=\{market\} window=\{win\}/);
     expect(tab).toMatch(/<LeakSection window=/);
   });
-  it("the old page does not draw them any more, and says where they went", () => {
+  it("the old page does not draw them any more: it sends on to the summary (step 10-D part 2 pins that)", () => {
     const old = readFileSync("src/app/(app)/numbers/ops/page.tsx", "utf8");
     expect(old).not.toMatch(/<FunnelSection|<LeakSection/);
-    expect(old).toContain('pathWithMarket("/numbers", market)');
-    // the link itself: a path with the market kept (a query helper was once used as if it took a path)
     expect(pathWithMarket("/numbers", null)).toBe("/numbers");
     expect(pathWithMarket("/numbers", "JO")).toBe("/numbers?market=JO");
   });

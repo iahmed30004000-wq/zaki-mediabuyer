@@ -103,9 +103,8 @@ describe("the loader", () => {
 });
 
 describe("the old team section is gone from the ops page", () => {
-  it("«/numbers/ops» does not render the team any more, and it points at «الفريق»", async () => {
+  it("«/numbers/ops» does not render the team any more (it only sends on to the summary since 10-D; the team has its own tab)", async () => {
     const { readFileSync } = await import("node:fs");
     expect(readFileSync("src/app/(app)/numbers/ops/page.tsx", "utf8")).not.toMatch(/ConfirmPage|TeamPage/);
-    expect(readFileSync("src/app/(app)/numbers/ops/page.tsx", "utf8")).toContain("/numbers/team");
   });
 });
