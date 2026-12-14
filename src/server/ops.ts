@@ -5,8 +5,9 @@
 import { MAX_PERIOD_DAYS } from "@/core/compare";
 import { ammanKey, addDays, daysBetween } from "@/core/dates";
 import { isDemo } from "@/core/readiness";
-import { median, noAnswerRate, personFlag, readOpsRules, type OpsRules, type PersonFlag } from "@/core/ops";
+import { median, noAnswerRate, personFlag, readOpsRules, teamRate, type OpsRules, type PersonFlag } from "@/core/ops";
 import { db } from "./db";
+import { memo } from "./memo";
 import { directoryNames } from "./directory";
 import { getSetting } from "./settings";
 
@@ -56,6 +57,8 @@ export interface TeamRow {
   confirmed: number | null;
   rejected: number | null;
   noAnswer: number | null;
+  /** step 10-C: confirmed ÷ pulled over the same days; null when nothing was pulled */
+  confirmRate: number | null;
   noAnswerRate: number | null;
   firstClaimSec: number | null;
   stuck48h: number | null;
@@ -70,7 +73,7 @@ export interface TeamData {
   /** the rejection reasons summed over the window, most frequent first */
   reasons: { reason: string; count: number }[];
   /** the team's totals (for someone who may not see names) */
-  total: { claims: number | null; confirmed: number | null; rejected: number | null; noAnswer: number | null; stuck48h: number | null };
+  total: { claims: number | null; confirmed: number | null; rejected: number | null; noAnswer: number | null; stuck48h: number | null; confirmRate: number | null };
   medianNoAnswer: number | null;
   /** when the newest row of the window was filled (the numbers push); null when the window has no row */
   filledAt: string | null;
@@ -90,7 +93,7 @@ export async function loadTeam(range: { from: string; to: string }, opts: { peop
   const wanted = daysBetween(from, to) + 1;
   const days = Math.min(wanted, MAX_PERIOD_DAYS);
   const first = wanted > days ? addDays(to, -(days - 1)) : from;
-  const empty: TeamData = { days, rows: [], reasons: [], total: { claims: null, confirmed: null, rejected: null, noAnswer: null, stuck48h: null }, medianNoAnswer: null, filledAt: null };
+  const empty: TeamData = { days, rows: [], reasons: [], total: { claims: null, confirmed: null, rejected: null, noAnswer: null, stuck48h: null, confirmRate: null }, medianNoAnswer: null, filledAt: null };
   if (isDemo(process.env)) return empty;
   const [rows, rules, names] = await Promise.all([
     db.personDay.findMany({
@@ -119,6 +122,7 @@ export async function loadTeam(range: { from: string; to: string }, opts: { peop
       claims,
       confirmed: sum(list.map((r) => r.confirmed)),
       rejected: sum(list.map((r) => r.rejected)),
+      confirmRate: teamRate({ confirmed: sum(list.map((r) => r.confirmed)), claims }),
       noAnswer,
       noAnswerRate: noAnswerRate({ claims, noAnswer }),
       firstClaimSec: fcs.length ? Math.round(fcs.reduce((s, x) => s + x, 0) / fcs.length) : null,
@@ -132,7 +136,7 @@ export async function loadTeam(range: { from: string; to: string }, opts: { peop
     days,
     rows: !people ? [] : team.map((t) => ({ ...t, flag: personFlag({ claims: t.claims, noAnswer: t.noAnswer, stuck48h: t.stuck48h, daysOfData: t.daysOfData }, med, rules) })).sort((a, b) => a.name.localeCompare(b.name)),
     reasons: [...reasonSum.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, 8),
-    total: { claims: sum(team.map((t) => t.claims)), confirmed: sum(team.map((t) => t.confirmed)), rejected: sum(team.map((t) => t.rejected)), noAnswer: sum(team.map((t) => t.noAnswer)), stuck48h: sum(team.map((t) => t.stuck48h)) },
+    total: { claims: sum(team.map((t) => t.claims)), confirmed: sum(team.map((t) => t.confirmed)), rejected: sum(team.map((t) => t.rejected)), noAnswer: sum(team.map((t) => t.noAnswer)), stuck48h: sum(team.map((t) => t.stuck48h)), confirmRate: teamRate({ confirmed: sum(team.map((t) => t.confirmed)), claims: sum(team.map((t) => t.claims)) }) },
     medianNoAnswer: med,
     filledAt: rows.length ? new Date(rows.reduce((m, r) => Math.max(m, r.updatedAt.getTime()), 0)).toISOString() : null,
   };
@@ -143,4 +147,12 @@ export async function lastStockAlert(): Promise<{ title: string; at: string } | 
   if (isDemo(process.env)) return null;
   const n = await db.notification.findFirst({ where: { key: { startsWith: "stock:" } }, orderBy: { createdAt: "desc" }, select: { title: true, createdAt: true } });
   return n ? { title: n.title, at: n.createdAt.toISOString() } : null;
+}
+
+/**
+ * The team for the home card: the same loader, kept for 30 seconds per window (the home redraws by itself and must not read the team's rows each time). Keys: `team:<from>:<to>:<names 0|1>` — one per window a person picks, never per person.
+ * The tab reads fresh (`loadTeam`).
+ */
+export function loadTeamKept(range: { from: string; to: string }, opts: { people?: boolean } = {}): Promise<TeamData> {
+  return memo(`team:${range.from}:${range.to}:${opts.people === true ? 1 : 0}`, 30_000, () => loadTeam(range, opts));
 }

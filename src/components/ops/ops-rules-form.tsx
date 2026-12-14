@@ -19,13 +19,15 @@ export function OpsRulesForm({ initial }: { initial: OpsRules }) {
   const [stuck, setStuck] = useState(show(initial.stuckMax));
   const [margin, setMargin] = useState(show(initial.noAnswerMargin === null ? null : Math.round(initial.noAnswerMargin * 100)));
   const [days, setDays] = useState(show(initial.newDays));
+  const [stale, setStale] = useState(show(initial.teamStaleMin));
+  const [fill, setFill] = useState(initial.teamFillTask);
   const [busy, setBusy] = useState(false);
 
   async function save() {
     setBusy(true);
     try {
       const m = read(margin);
-      const r = await safeFetch("/api/settings/ops.rules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: { stuckMax: read(stuck), noAnswerMargin: m === null ? null : m / 100, newDays: read(days) } }) });
+      const r = await safeFetch("/api/settings/ops.rules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: { stuckMax: read(stuck), noAnswerMargin: m === null ? null : m / 100, newDays: read(days), teamStaleMin: read(stale), teamFillTask: fill.trim() } }) });
       const d = (await r.json().catch(() => ({}))) as { error?: string; demo?: boolean };
       if (!r.ok) return toast(d.error ?? "صار خطأ", "error");
       toast(d.demo ? "بالوضع التجريبي ما تغيّر شي" : "انحفظت حدودك ✓", d.demo ? "info" : "success");
@@ -47,6 +49,12 @@ export function OpsRulesForm({ initial }: { initial: OpsRules }) {
         </Field>
         <Field label="«جديد» لو أقل من" hint="عدد الأيام">
           <Input inputMode="numeric" dir="ltr" value={days} onChange={(e) => setDays(e.target.value)} />
+        </Field>
+        <Field label="أرقام الفريق «قديمة» لو آخر تعبئة أقدم من" hint="دقيقة. فاضي = ما بنبّه">
+          <Input inputMode="numeric" dir="ltr" value={stale} onChange={(e) => setStale(e.target.value)} />
+        </Field>
+        <Field label="المهمة اللي بتعبّي أرقام الفريق" hint="مفتاحها (اسمها بالرابط). بنفتحها لك لما الأرقام تقدم">
+          <Input dir="ltr" value={fill} onChange={(e) => setFill(e.target.value)} />
         </Field>
       </div>
       <Button loading={busy} onClick={() => void save()}>

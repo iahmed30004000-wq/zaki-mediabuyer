@@ -23,6 +23,7 @@ export function PeriodSwitcher({
   options = OPTIONS,
   keep = "market",
   covers,
+  fallback = "7",
 }: {
   period: string;
   from: string;
@@ -35,6 +36,8 @@ export function PeriodSwitcher({
   keep?: "market" | "all";
   /** the dates the choice covers, printed beside it (so a seven that ends today and one that ends yesterday cannot be mistaken) */
   covers?: string;
+  /** the choice that is the page's own default (it leaves no mark in the address): the numbers' seven days, the home card's today */
+  fallback?: string;
 }) {
   const router = useRouter();
   const path = usePathname() ?? "/numbers";
@@ -54,7 +57,7 @@ export function PeriodSwitcher({
   const choose = (p: string) => {
     if (p === "custom") return setCustom(true);
     setCustom(false);
-    go(p === "7" ? {} : { p });
+    go(p === fallback ? {} : { p });
   };
 
   return (

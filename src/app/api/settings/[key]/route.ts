@@ -24,6 +24,14 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
     .array(z.object({ productCode: code, lpCode: z.string().regex(/^LP\d$/), url: z.string().url().startsWith("https://") }))
     .max(60)
     .refine((list) => new Set(list.map((l) => `${l.productCode}:${l.lpCode}`)).size === list.length, "نفس صفحة الهبوط مكررة لنفس المنتج"),
+  // the owner's limits beside the team (step 10-C adds how old the team's numbers may be and which task fills them)
+  "ops.rules": z.object({
+    stuckMax: z.number().min(0).max(100_000).nullable(),
+    noAnswerMargin: z.number().min(0).max(1).nullable(),
+    newDays: z.number().min(0).max(365).nullable(),
+    teamStaleMin: z.number().int().min(1).max(10_080).nullable(),
+    teamFillTask: z.string().trim().max(60),
+  }),
   "capi.purchase_on": z.enum(["confirmed", "delivered"]),
   "creative.upload_accounts": z.partialRecord(z.enum(MARKETS), z.string().regex(/^act_[A-Za-z0-9_]{1,60}$/)),
   "agents.daily_caps": z.record(z.string().regex(/^[MH]\d{2}$/), z.number().min(0).max(50)),

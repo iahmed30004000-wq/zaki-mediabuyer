@@ -10,6 +10,7 @@ import { homePlan } from "@/core/home";
 import { can } from "@/core/roles";
 import { resultsWaitingLine, seeAllWords, splitDecisions } from "@/core/office-home";
 import { currentCaller } from "@/server/auth";
+import { TeamHomeCard } from "@/components/home/team-card";
 import { BankTableCard } from "@/components/bank/bank-table-card";
 import { readBankView } from "@/server/bank-table";
 
@@ -62,7 +63,7 @@ export async function BankSection() {
  * what needs attention (the red alarms and the stopped runs, `TopStatus` without its line to the decisions), the decisions as cards, then today in one line. Each reads what it read on the
  * dashboard before (the minute summary for the owner, the 4-second memo for the rest); the decisions are the ones the office page already read: the status bar does not read them again for a role without a kept summary, and the kept summary is read once per request. «شوف الكل» and the old requests are counted by what the page read (the old requests and the summary flag are kept 4 s like the rest).
  */
-export async function OfficeHome({ items, count }: { items: readonly InboxItem[]; count: number }) {
+export async function OfficeHome({ items, count, team = {} }: { items: readonly InboxItem[]; count: number; /** the address's own words for the team card's days (`p`, `from`, `to`) */ team?: { p?: string; from?: string; to?: string } }) {
   const me = await currentCaller();
   if (!me) return null;
   const plan = homePlan(me.role);
@@ -79,6 +80,11 @@ export async function OfficeHome({ items, count }: { items: readonly InboxItem[]
       {can(me.role, "ads.view") ? (
         <Suspense fallback={null}>
           <BankSection />
+        </Suspense>
+      ) : null}
+      {can(me.role, "ops.view") ? (
+        <Suspense fallback={<Skeleton className="h-40 w-full rounded-card" />}>
+          <TeamHomeCard search={team} />
         </Suspense>
       ) : null}
       {plan.tasks ? (
