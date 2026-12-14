@@ -20,6 +20,9 @@ import { lastStockAlert, latestMetric, loadOpsRules, loadTeam, metricSeries, typ
 import { listOrders } from "@/server/orders";
 import { OpsRulesForm } from "./ops-rules-form";
 
+/** «14/12 10:42» in Amman time: when the numbers push last filled the rows of the window. */
+const filledWords = (iso: string): string => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso)).replace(",", "");
+
 const pctText = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const num = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
 
@@ -140,6 +143,7 @@ export async function StockPage({ market = null }: { market?: string | null } = 
   const [rows, alert, facts] = await Promise.all([stockRows(market), lastStockAlert(), loadSourceFacts()]);
   return (
     <div className="space-y-4">
+      <p className="text-base text-fg-muted">المخزون قراءة هلق، ما بتتأثر باختيار الأيام.</p>
       {rows.length && !facts.stockFresh ? <p className="rounded-card border border-warn/45 bg-warn/[0.06] p-3 text-base text-fg">قراءة المخزون أقدم من 24 ساعة: الأيام اللي بتكفي تقدير لحد ما Claude يبعت قراءة جديدة.</p> : null}
       <StockTable rows={rows.sort((a, b) => (a.cover ?? 9e9) - (b.cover ?? 9e9))} />
       {alert ? <p className="text-sm text-fg-muted">آخر تنبيه مخزون: <span className="font-semibold text-fg">{alert.title}</span></p> : null}
@@ -174,17 +178,22 @@ export async function OpsOrders() {
   return <OrdersSection orders={orders} scope={{ domain: "ops" }} canCreate={!!me && !me.demo && can(me.role, "orders.restrict")} canEnd={!!me && !me.demo && can(me.role, "owner_only")} />;
 }
 
-/** The confirmation page: the team, the reasons for rejection, the manager's comment, and the owner's limits for the flags. */
-export async function ConfirmPage() {
+/**
+ * «الفريق» (numbers · step 10): the team of the chosen days, the reasons for rejection, the manager's comment and the owner's limits for the flags. `days` is the one range of the control (`teamPeriod`); the loader reads it once, and
+ * says by itself whether a name may be shown (a caller that does not say so gets the team's totals only). «مسكات» is the stored count of orders each person took. The rate of confirmation is NOT drawn: the base it is read from
+ * (confirmed out of pulled?) waits for the owner's word (BUILD-ORDER step 10, S6), and a number that is guessed is not shown.
+ */
+export async function TeamPage({ days }: { days: { from: string; to: string } }) {
   const people = await mayNames();
   const me = await currentCaller();
-  const [team, rules, comment] = await Promise.all([loadTeam(7, new Date(), { people }), loadOpsRules(), latestComment(me?.role ?? null)]);
+  const [team, rules, comment] = await Promise.all([loadTeam(days, { people }), loadOpsRules(), latestComment(me?.role ?? null)]);
   const shown = people ? team.rows : wholeTeam(team);
   return (
     <div className="space-y-6">
       <section className="space-y-3">
-        <SectionTitle hint="آخر 7 أيام">فريق التأكيد</SectionTitle>
-        {shown.length ? <TeamTable rows={shown} /> : <p className="rounded-card border border-dashed border-border p-4 text-sm text-fg-muted">Claude لسا ما بعت أرقام الفريق. لما يبعتها بتظهر هون.</p>}
+        <SectionTitle {...(people ? {} : { hint: "المجموع بس: الأسماء مش من صلاحياتك" })}>فريق التأكيد</SectionTitle>
+        <p className="text-base text-fg-muted">{team.filledAt ? `آخر مرة انملت فيها الأرقام: ${filledWords(team.filledAt)}` : "لسا ما انبعت أي رقم لهالأيام."}</p>
+        {shown.length ? <TeamTable rows={shown} /> : <p className="rounded-card border border-dashed border-border p-4 text-sm text-fg-muted">ما في أرقام للفريق بهالأيام. لما Claude يبعتها بتظهر هون.</p>}
       </section>
       {team.reasons.length ? (
         <section className="space-y-3">

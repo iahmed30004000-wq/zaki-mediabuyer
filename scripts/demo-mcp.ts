@@ -941,7 +941,7 @@ async function clean() {
     check(series.length === 7 && series[6]!.value === 12 && series.slice(0, 6).every((p) => p.value === null), "metricSeries: today has the value, the days with none are null (no guess)", series.map((p) => p.value));
     check((await metricSeries("leak-plan", "no_such_key", 3)).every((p) => p.value === null), "…and a metric the job never sent is null on every day");
 
-    const team = await loadTeam(7, new Date(day + "T12:00:00Z"));
+    const team = await loadTeam({ from: addDays(day, -6), to: day }, { people: true });
     const row = team.rows.find((r) => r.key === "abdullah");
     check(!!row && row.claims === 20 && row.noAnswerRate === 0.2 && row.flag === null, "the team page: the row, the «ما ردّ» rate, and no flag while the owner has written no limits", row);
     check(team.reasons[0]?.reason === "السعر" && team.reasons[0].count === 2, "…and the reasons for rejection are summed");
@@ -1663,8 +1663,8 @@ async function clean() {
     check((await asTool(pushTk, "log_run", { workflow: "demo-mcp-flow", status: "ok" })).isError, "…while the same token cannot log a run (not its scope)");
 
     // names only with ops.people: the loader decides, not the screen
-    const withNames = await loadTeam(7, new Date(), { people: true });
-    const without = await loadTeam(7, new Date(), { people: false });
+    const withNames = await loadTeam({ from: addDays(ammanKey(new Date()), -6), to: ammanKey(new Date()) }, { people: true });
+    const without = await loadTeam({ from: addDays(ammanKey(new Date()), -6), to: ammanKey(new Date()) }, { people: false });
     check(withNames.rows.length >= 1 && without.rows.length === 0 && without.total.claims !== null && without.total.claims === withNames.total.claims, "loadTeam without ops.people returns the totals and no row (no name leaves the server)", { a: withNames.rows.length, b: without.rows.length });
     await db.personDay.deleteMany({ where: { date: new Date(dayP + "T00:00:00Z") } });
 

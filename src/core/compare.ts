@@ -254,6 +254,37 @@ export function comparePeriod(q: { p?: string | null; from?: string | null; to?:
   return mk("7", 7);
 }
 
+// ───────────────────────────── the same control on «الفريق» (10-A) ─────────────────────────────
+
+/**
+ * The days of «الفريق» (step 10): the numbers' control with «اليوم» as its own choice. `0` today (so far: «اليوم لهلق», no difference against an earlier day) · `1` yesterday · `7` the seven days that END YESTERDAY (the default, as on
+ * the other numbers tabs) · `30` · `custom` a picked day or range that ends yesterday at the latest. Everything but `0` is `comparePeriod`'s own reading, so the two cannot disagree; anything unreadable is the default.
+ */
+export const TEAM_PERIODS = ["0", "1", "7", "30", "custom"] as const;
+export type TeamPeriodKey = (typeof TEAM_PERIODS)[number];
+export const TEAM_PERIOD_AR: Record<TeamPeriodKey, string> = { "0": "اليوم لهلق", "1": "أمس", "7": "آخر 7 أيام", "30": "آخر 30 يوم", custom: "مخصص" };
+
+export interface TeamPeriod {
+  period: TeamPeriodKey;
+  from: string;
+  to: string;
+  days: number;
+}
+
+export function teamPeriod(q: { p?: string | null; from?: string | null; to?: string | null }, now: Date): TeamPeriod {
+  if (q.p === "0") {
+    const today = ammanKey(now);
+    return { period: "0", from: today, to: today, days: 1 };
+  }
+  const w = comparePeriod(q, now);
+  return { period: w.period, from: w.from, to: w.to, days: w.days };
+}
+
+const dmOf = (day: string): string => `${day.slice(8)}/${day.slice(5, 7)}`;
+
+/** «آخر 7 أيام · 07/12 – 13/12»: the dates the team's choice covers, said beside the control. */
+export const teamCoversWords = (p: TeamPeriod): string => (p.from === p.to ? `${TEAM_PERIOD_AR[p.period]} · ${dmOf(p.from)}` : `${TEAM_PERIOD_AR[p.period]} · ${dmOf(p.from)} – ${dmOf(p.to)}`);
+
 // ───────────────────────────── the same control on «النتائج» (9-B) ─────────────────────────────
 
 /**

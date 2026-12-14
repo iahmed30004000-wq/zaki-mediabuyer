@@ -21,7 +21,7 @@ describe("canOpenPath — the new addresses", () => {
   });
 
   it("confirmation, shipping and stock: the operations' roles", () => {
-    for (const p of ["/numbers/ops", "/numbers/stock"]) expect(opens(p), p).toEqual(["OWNER", "MANAGER", "OPS_MANAGER", "TEAM_LEAD", "VIEWER"]);
+    for (const p of ["/numbers/ops", "/numbers/team", "/numbers/stock"]) expect(opens(p), p).toEqual(["OWNER", "MANAGER", "OPS_MANAGER", "TEAM_LEAD", "VIEWER"]);
     expect(opens("/numbers/ops")).toEqual(["OWNER", "MANAGER", "OPS_MANAGER", "TEAM_LEAD", "VIEWER"]);
   });
 

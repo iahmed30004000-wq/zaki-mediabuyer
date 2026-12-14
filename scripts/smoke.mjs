@@ -30,6 +30,7 @@ export const SMOKE_PAGES = [
   "/ads",
   "/numbers",
   "/numbers/products",
+  "/numbers/team",
   "/numbers/ops",
   "/numbers/stock",
   "/ads",

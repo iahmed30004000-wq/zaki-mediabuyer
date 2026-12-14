@@ -74,10 +74,10 @@ describe("the map (v7 · step 7, D266): الرئيسية · النتائج · ا
     expect(labels("tasks")).toEqual(["هلق", "جدول اليوم", "كل المهام"]);
     expect(labels("results")).toEqual(["النتائج", "الأهداف والتشغيل"]);
     expect(labels("ads")).toEqual(["الحملات", "الفيديوهات", "الاختبارات"]);
-    expect(labels("numbers")).toEqual(["الخلاصة", "المنتجات", "التأكيد والشحن", "المخزون"]);
+    expect(labels("numbers")).toEqual(["الخلاصة", "المنتجات", "الفريق", "المخزون"]);
     expect(labels("office")).toEqual([]);
     expect(labels("rules")).toEqual([]);
-    expect(NUMBERS_TABS.map((t) => t.label)).toEqual(["الخلاصة", "المنتجات", "التأكيد والشحن", "المخزون"]);
+    expect(NUMBERS_TABS.map((t) => t.label)).toEqual(["الخلاصة", "المنتجات", "الفريق", "المخزون"]);
     expect(ADS_TABS.map((t) => t.label)).toEqual(["الحملات", "الفيديوهات", "الاختبارات"]);
     for (const p of ALL_PLACES) {
       expect(pageExists(p.href), p.href).toBe(true);
@@ -85,7 +85,7 @@ describe("the map (v7 · step 7, D266): الرئيسية · النتائج · ا
     }
     for (const t of [...NUMBERS_TABS, ...ADS_TABS]) expect(pageExists(t.href.split("?")[0]!), t.href).toBe(true);
     for (const t of INBOX_TABS) expect(pageExists(t.href), t.href).toBe(true);
-    for (const a of ["/settings", "/ads/health", "/ads/scale", "/tasks/new", "/tasks/team", "/tasks/:key", "/tasks/:key/edit", "/tasks/:key/runs/:id", "/tasks/results/:id", "/numbers/products/:code", "/numbers/products", "/numbers/ops", "/numbers/stock", "/ads/videos", "/ads/tests"]) expect(pageExists(a), a).toBe(true);
+    for (const a of ["/settings", "/ads/health", "/ads/scale", "/tasks/new", "/tasks/team", "/tasks/:key", "/tasks/:key/edit", "/tasks/:key/runs/:id", "/tasks/results/:id", "/numbers/products/:code", "/numbers/products", "/numbers/ops", "/numbers/team", "/numbers/stock", "/ads/videos", "/ads/tests"]) expect(pageExists(a), a).toBe(true);
   });
 
   it("the old roots are redirects, not pages: «/» and «/settings/rules» are gone as screens (`/numbers` and `/ads` are pages of their own again, step 7)", () => {
@@ -128,7 +128,8 @@ describe("the map (v7 · step 7, D266): الرئيسية · النتائج · ا
     expect(tabOf("/dashboard")?.href).toBe("/dashboard");
     expect(tabOf("/numbers")?.href).toBe("/numbers");
     expect(tabOf("/numbers/products/TRF01")?.href).toBe("/numbers/products");
-    expect(tabOf("/numbers/ops")?.href).toBe("/numbers/ops");
+    expect(tabOf("/numbers/ops")?.href).toBe("/numbers/team");
+    expect(tabOf("/numbers/team")?.href).toBe("/numbers/team");
     expect(tabOf("/ads/videos")?.href).toBe("/ads/videos");
     expect(tabOf("/ads/health")?.href).toBe("/ads");
     expect(tabOf("/office")).toBeNull();

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { SectionSkeleton } from "@/components/home/home-sections";
-import { ConfirmPage, FunnelSection, LeakSection, OpsJobs, OpsOrders, ShippingPage } from "@/components/ops/ops-sections";
+import { FunnelSection, LeakSection, OpsJobs, OpsOrders, ShippingPage } from "@/components/ops/ops-sections";
 import { selectedMarket } from "@/server/country";
 import { CouriersSection } from "@/components/ops/couriers-section";
 import { isMarket } from "@/core/markets";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * الأرقام ← التأكيد والشحن (v6 · P6): what the old «التشغيل» had on three screens, on one page with sections — the road of an order, the leak, the confirmation team and the reasons for rejection, the
- * shipping (what did not land, what is stuck and returned), the operations jobs and the standing orders that touch them. Read only: no button changes an order or a shipment. A section whose numbers
+ * shipping (what did not land, what is stuck and returned), the operations jobs and the standing orders that touch them. The confirmation team and the reasons for rejection moved to «الفريق» (`/numbers/team`, step 10-A); this page is no tab any more, only an address under «الفريق» until the owner says where each of its sections lives. Read only: no button changes an order or a shipment. A section whose numbers
  * Claude never sent says so, in words, or is not drawn — nothing is made up.
  */
 export default async function NumbersOpsPage({ searchParams: searchParamsP }: { searchParams: Promise<{ market?: string; country?: string }> }) {
@@ -24,9 +24,6 @@ export default async function NumbersOpsPage({ searchParams: searchParamsP }: { 
       </Suspense>
       <Suspense fallback={null}>
         <LeakSection />
-      </Suspense>
-      <Suspense fallback={<SectionSkeleton rows={2} />}>
-        <ConfirmPage />
       </Suspense>
       <Suspense fallback={<SectionSkeleton rows={2} />}>
         <ShippingPage market={market} />
