@@ -70,7 +70,8 @@ export function videoVerdicts(sheet: readonly SheetVideo[], runs: readonly AdRun
   return out.sort(byId);
 }
 
-const byId = (a: VideoVerdictRow, b: VideoVerdictRow): number => (a.country < b.country ? -1 : a.country > b.country ? 1 : a.product < b.product ? -1 : a.product > b.product ? 1 : a.number - b.number);
+type RowId = Pick<VideoVerdictRow, "country" | "product" | "number">;
+const byId = (a: RowId, b: RowId): number => (a.country < b.country ? -1 : a.country > b.country ? 1 : a.product < b.product ? -1 : a.product > b.product ? 1 : a.number - b.number);
 
 // ───────────────────────────── the stored copy ─────────────────────────────
 
@@ -103,7 +104,7 @@ export function unpackVideos(raw: unknown): StoredVideos {
     rows.push({ country: c === 0 ? "SY" : "JO", product, number: n, verdict: v === -1 ? null : (VERDICTS[v] ?? null), changedDay: d });
   }
   const iso = typeof o.builtAt === "string" && !Number.isNaN(Date.parse(o.builtAt)) ? o.builtAt : null;
-  return { builtAt: iso, ruleVersion: typeof o.ruleVersion === "number" && Number.isInteger(o.ruleVersion) && o.ruleVersion >= 0 ? o.ruleVersion : null, rows: rows.sort(byId) };
+  return { builtAt: iso, ruleVersion: typeof o.ruleVersion === "number" && Number.isInteger(o.ruleVersion) && o.ruleVersion >= 0 ? o.ruleVersion : null, rows: rows.every((r, i) => i === 0 || byId(rows[i - 1]!, r) <= 0) ? rows : rows.sort(byId) };
 }
 
 // ───────────────────────────── the door ─────────────────────────────
@@ -115,12 +116,11 @@ export interface ResultQuery {
   since: Date | null;
   sinceDay: string | null;
   limit: number;
-  /** the id of the last row of the previous page */
-  after: string | null;
+  /** the last row of the previous page, as the order of the rows names it (country, product, number) */
+  after: Pick<VideoVerdictRow, "country" | "product" | "number"> | null;
 }
 
 const filterKey = (q: Pick<ResultQuery, "product" | "country" | "sinceDay">): string => createHash("sha256").update(JSON.stringify([q.product, q.country, q.sinceDay])).digest("hex").slice(0, 12);
-const idOf = (r: Pick<VideoVerdictRow, "country" | "product" | "number">): string => `${r.country}|${r.product}|${String(r.number).padStart(7, "0")}`;
 
 /** The query string of the door. A sentence on a bad one (400), the query on a good one. A cursor is only good for the filters it was made with. */
 export function parseResultQuery(sp: URLSearchParams): ResultQuery | string {
@@ -145,8 +145,11 @@ export function parseResultQuery(sp: URLSearchParams): ResultQuery | string {
   if (rawCursor) {
     try {
       const o = JSON.parse(Buffer.from(rawCursor, "base64url").toString("utf8")) as { f?: unknown; a?: unknown };
-      if (o.f !== filterKey(q) || typeof o.a !== "string" || o.a.length > 80) return "الـcursor مش لهالفلاتر";
-      q.after = o.a;
+      const a = Array.isArray(o.a) ? (o.a as unknown[]) : [];
+      if (o.f !== filterKey(q) || a.length !== 3) return "الـcursor مش لهالفلاتر";
+      const [c, p, n] = a;
+      if ((c !== "SY" && c !== "JO") || typeof p !== "string" || !PLAIN.test(p) || typeof n !== "number" || !Number.isInteger(n) || n < 0) return "الـcursor مش مفهوم";
+      q.after = { country: c, product: p, number: n };
     } catch {
       return "الـcursor مش مفهوم";
     }
@@ -173,7 +176,7 @@ const dayString = (d: number): string => new Date(d * 86_400_000).toISOString().
 export function resultPage(q: ResultQuery, stored: StoredVideos, now: Date): HubPage<ResultRowOut> & { builtAt: string | null } {
   const sinceDay = q.since ? dayOf(q.since) : null;
   const basis = `owner_rule_v${stored.ruleVersion ?? 0}`;
-  const rows = stored.rows.filter((r) => (!q.product || r.product === q.product) && (!q.country || r.country === q.country) && (sinceDay === null || r.changedDay >= sinceDay) && (!q.after || idOf(r) > q.after));
+  const rows = stored.rows.filter((r) => (!q.product || r.product === q.product) && (!q.country || r.country === q.country) && (sinceDay === null || r.changedDay >= sinceDay) && (!q.after || byId(r, q.after!) > 0));
   const page = rows.slice(0, q.limit);
   const items: ResultRowOut[] = [];
   let skipped = 0;
@@ -186,6 +189,6 @@ export function resultPage(q: ResultQuery, stored: StoredVideos, now: Date): Hub
     items.push({ number, productCode: r.product, country: r.country, verdict: r.verdict, decidedOn: CLOSING.includes(r.verdict) ? dayString(r.changedDay) : null, basis, confirmedOrders: null });
   }
   const last = page[page.length - 1];
-  const nextCursor = rows.length > q.limit && last ? Buffer.from(JSON.stringify({ f: filterKey(q), a: idOf(last) }), "utf8").toString("base64url") : null;
+  const nextCursor = rows.length > q.limit && last ? Buffer.from(JSON.stringify({ f: filterKey(q), a: [last.country, last.product, last.number] }), "utf8").toString("base64url") : null;
   return { schema: HUB_SCHEMA, generatedAt: now.toISOString(), items, nextCursor, skipped, builtAt: stored.builtAt };
 }

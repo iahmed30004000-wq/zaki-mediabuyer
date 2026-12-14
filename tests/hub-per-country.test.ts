@@ -106,8 +106,21 @@ describe("the door's page", () => {
     expect(third.nextCursor).toBeNull();
     expect(typeof parseResultQuery(new URLSearchParams(`limit=2&country=SY&cursor=${first.nextCursor}`))).toBe("string");
   });
+  it("walks every row when one product code is the start of another (the cursor follows the order of the rows)", () => {
+    const row = (product: string, number: number) => ({ country: "SY" as const, product, number, verdict: "new" as const, changedDay: 20000 });
+    const prefix: StoredVideos = unpackVideos(packVideos({ builtAt: T.toISOString(), ruleVersion: 1, rows: [row("AB", 1), row("AB", 2), row("AB_C", 1), row("ABC", 1), row("ABC", 2), row("AB-D", 3)] }));
+    const seen: string[] = [];
+    let cursor = "";
+    for (let i = 0; i < 10; i++) {
+      const p = resultPage(q(`limit=1${cursor}`), prefix, T);
+      seen.push(...p.items.map((x) => x.number));
+      if (!p.nextCursor) break;
+      cursor = `&cursor=${p.nextCursor}`;
+    }
+    expect(seen.sort()).toEqual(["AB-D_V003", "ABC_V001", "ABC_V002", "AB_C_V001", "AB_V001", "AB_V002"].sort());
+  });
   it("refuses a bad query with a sentence; a never-built copy is empty with builtAt null", () => {
-    for (const bad of ["country=XX", "product=a b", "since=2026-02-31", "limit=0", "cursor=%%%"]) expect(typeof parseResultQuery(new URLSearchParams(bad))).toBe("string");
+    for (const bad of ["country=XX", "product=a b", "since=2026-02-31", "limit=0", "cursor=%%%", `cursor=${Buffer.from(JSON.stringify({ f: "x", a: ["XX", "AA", 1] })).toString("base64url")}`]) expect(typeof parseResultQuery(new URLSearchParams(bad))).toBe("string");
     expect(resultPage(q(), EMPTY_VIDEOS, T)).toMatchObject({ items: [], builtAt: null, nextCursor: null });
   });
 });

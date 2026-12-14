@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const q = parseResultQuery(new URL(req.url).searchParams);
     if (typeof q === "string") throw new ContractError(400, "invalid_query", q);
     const page = resultPage(q, await readVideoVerdicts(), new Date());
-    assertSafe(page);
+    assertSafe(page.items); // the rows only: the cursor is our own base64, never a field a customer could be in
     return NextResponse.json(page, { headers: NO_STORE });
   } catch (e) {
     const r = contractResponse(e);
