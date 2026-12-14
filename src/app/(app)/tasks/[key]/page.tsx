@@ -1,6 +1,6 @@
 import { SheetTargets } from "@/components/tasks/sheet-targets";
 import { writesToSheet } from "@/core/sheet-guard";
-import { targetCountriesOf } from "@/core/sheet-target";
+import { targetCountriesOf, targetWords } from "@/core/sheet-target";
 import { notFound, redirect } from "next/navigation";
 import { LiveRefresh } from "@/components/tasks/live";
 import { JobModeBar } from "@/components/tasks/job-mode-bar";
@@ -24,6 +24,11 @@ import { DEFAULT_SILENCE_RULE, MEASURED_MIN_RUNS, silenceOf } from "@/core/task-
 import { loadSilenceRule } from "@/server/task-window";
 import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
 import { SourceTally } from "@/components/tasks/source-tally";
+import { ChainBlock } from "@/components/tasks/chain-block";
+import { chainPlaces, chainResult, chainRules, chainSteps } from "@/core/job-chain";
+import { STATE_WORDS } from "@/core/state-word";
+import { stateOfRun } from "@/core/tasks-view";
+import { atWords } from "@/lego/tasks/live";
 import { loadSourceTally } from "@/server/result-cards";
 import { topicRows } from "@/core/telegram-topics";
 import { loadBook } from "@/server/topics";
@@ -136,9 +141,21 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const myApproved = card.summaryName && sums && Object.hasOwn(sums.approved, card.summaryName) ? sums.approved[card.summaryName]! : null;
   // started above, finished here: the page's other reads do not wait for the numbers
   const sourceTally = sourceTallyP ? await sourceTallyP : null;
+  // v7 · «السلسلة»: the whole task as one chain on top, from the data the page already read (nothing new is read, nothing is guessed)
+  const chain = {
+    name: job.name,
+    on: job.enabled,
+    schedule: job.words ?? null,
+    countries: place?.words ?? null,
+    steps: chainSteps(card.graph, sheetPeople.names, job.assigneeName ?? null),
+    rules: chainRules(card.rules),
+    result: chainResult(run ? { word: STATE_WORDS[stateOfRun(run, card.graph)].word, at: atWords(run.startedAt, now) ?? null, summary: run.summary, nodeStates: run.nodeStates ?? {} } : null, card.graph),
+    places: chainPlaces({ graph: card.graph, resultTopic: timing?.resultTopic ?? null, sheetTargets: card.sheetTargets.map(targetWords), book, links: canControl, siteHref: "/tasks/results" }),
+  };
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
+      <ChainBlock chain={chain} />
       {/* v7 · 1-B: the decision is on the page of its task: the card's own buttons, no trip to another page */}
       {decisionNodes[job.key] ?? null}
       {/* v7 · step 4-A: the doer on the task starts none of its steps — it will never run */}
