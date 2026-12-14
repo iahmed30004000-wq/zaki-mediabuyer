@@ -23,6 +23,7 @@ import {
   type BankSnapshot,
   type SheetVideo,
 } from "@/core/bank-table";
+import { packVideos, unpackVideos, videoVerdicts, type StoredVideos } from "@/core/hub-results";
 
 /** at most this many ads are looked at in one run (a technical bound: a bigger account says so instead of reading it all) */
 const MAX_ADS = 20_000;
@@ -108,7 +109,10 @@ export async function buildBankSnapshot(now: Date): Promise<BankSnapshot> {
   let next: BankSnapshot;
   try {
     // nothing typed: no Google call and no query over the ads either; the table says the sheet is missing
-    if (!BANK_COUNTRIES.some((c) => s.sheets[c])) next = afterTry(prev, { table: buildBankTable([], [], s) }, now.toISOString());
+    if (!BANK_COUNTRIES.some((c) => s.sheets[c])) {
+      next = afterTry(prev, { table: buildBankTable([], [], s) }, now.toISOString());
+      await storeVideoVerdicts([], [], s, now); // no sheet typed: no row, none left from a sheet the owner took away
+    }
     else {
       await claimTry(prev, now);
       const sheet = await loadSheets();
@@ -122,6 +126,8 @@ export async function buildBankSnapshot(now: Date): Promise<BankSnapshot> {
           const videos = sheet.videos.filter((v) => known.has(v.product));
           const table = buildBankTable(videos, runs, s, sheet.skipped + (sheet.videos.length - videos.length));
           next = afterTry(prev, { table }, now.toISOString());
+          // the rows the hub's second door reads: per country, from that country's own sheet and ads (a failed try above keeps the last copy as it was)
+          await storeVideoVerdicts(videos, runs, s, now);
         }
       }
     }
@@ -139,3 +145,17 @@ export async function refreshBankSnapshot(now: Date): Promise<{ ok: boolean; sna
   if (prev.triedAt && now.getTime() - Date.parse(prev.triedAt) < REFRESH_MIN_GAP_MS) return { ok: false, snapshot: prev, waitedMin: Math.max(1, Math.ceil((REFRESH_MIN_GAP_MS - (now.getTime() - Date.parse(prev.triedAt))) / 60_000)) };
   return { ok: true, snapshot: await buildBankSnapshot(now) };
 }
+
+/** the stored per-video copy, for the hub's door and for tests */
+export async function readVideoVerdicts(): Promise<StoredVideos> {
+  return unpackVideos(await getSetting("bank.videos"));
+}
+
+/** One row of the settings, rewritten whole: the rows of the owner's two sheets with their verdicts. A verdict that did not change keeps the day it was first seen. */
+async function storeVideoVerdicts(videos: readonly SheetVideo[], runs: readonly AdRun[], s: ReturnType<typeof bankOf>, now: Date): Promise<void> {
+  const prev = await readVideoVerdicts();
+  const row = await db.setting.findUnique({ where: { key: "bank.table" }, select: { version: true } });
+  const next: StoredVideos = { builtAt: now.toISOString(), ruleVersion: row?.version ?? null, rows: videoVerdicts(videos, runs, s, prev, now) };
+  await db.setting.upsert({ where: { key: "bank.videos" }, create: { key: "bank.videos", value: packVideos(next) as never, version: 1, updatedBy: null }, update: { value: packVideos(next) as never } });
+}
+

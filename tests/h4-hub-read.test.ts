@@ -120,11 +120,12 @@ describe("the doors", () => {
     }
     expect(last).toBe(429);
   });
-  it("the results door is not built: scope-checked, then 501 (never an empty answer)", async () => {
+  it("the results door answers from the stored copy (never built = no rows and builtAt null, not a guess); the scope still decides who may ask", async () => {
     h.token = tok(["hub:read:results"]);
     const r = await call("test-results");
-    expect(r.status).toBe(501);
-    expect(((await r.json()) as { code: string }).code).toBe("not_built");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ schema: "hub-read.v1", items: [], nextCursor: null, builtAt: null });
+    expect((await call("test-results", "?country=XX")).status).toBe(400);
     h.token = tok(["hub:read:videos"]);
     expect((await call("test-results")).status).toBe(403);
     expect(hashToken("a")).toHaveLength(64);

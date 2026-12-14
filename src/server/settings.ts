@@ -7,6 +7,7 @@ import { DEFAULT_START_WATCH, type StartWatchSettings } from "@/core/start-watch
 import { DEFAULT_PULL, type PullSettings } from "@/core/video-pull";
 import type { WorkLogEntry } from "@/core/work-log";
 import { DEFAULT_BANK, EMPTY_SNAPSHOT, type BankSettings, type BankSnapshot } from "@/core/bank-table";
+import { EMPTY_VIDEOS } from "@/core/hub-results";
 import { DEFAULT_HUB_AGENTS, type HubAgentsSettings } from "@/core/hub-agents";
 import { DEFAULT_HUB_READ, type HubReadSettings } from "@/core/hub-read";
 import { DEFAULT_HOME_CARDS, DEFAULT_PRODUCTION, type HomeCards, type ProductionSettings } from "@/core/site-cards";
@@ -97,6 +98,8 @@ export const DEFAULT_SETTINGS = {
   "bank.table": DEFAULT_BANK as BankSettings,
   /** D270: the stored copy of the bank table (the hour it was built, the table, the last failure). Written by the worker, read by every screen and by Claude; no version history */
   "bank.snapshot": EMPTY_SNAPSHOT as BankSnapshot,
+  /** v7 · hub per country (D276): a row per (video, country) with the owner's rule's verdict, built with the bank table and read by `/api/v1/hub/test-results`; packed, no version history */
+  "bank.videos": EMPTY_VIDEOS as unknown,
   /** owner request 13/12, item 14 (D271): what each executor did, one entry per doer per day written at the end of its window; display only, newest last, at most 90 */
   "work.log": { entries: [] } as { entries: WorkLogEntry[] },
   /** v7 · H4 (D265): the doors for OTHER systems to read the bank of videos (and later the test results) with their own tokens. Off until the owner switches it on. */

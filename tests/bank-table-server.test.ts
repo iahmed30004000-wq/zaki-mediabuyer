@@ -21,10 +21,11 @@ vi.mock("@/server/db", () => ({
     productEconomics: { findMany: async () => h.products.map((p) => ({ productCode: p })) },
     insightDaily: { groupBy: async (a: { where: { objectId: { in: string[] } } }) => h.insights.filter((i) => a.where.objectId.in.includes(i.objectId)) },
     setting: {
-      upsert: async (a: { update: { value: unknown } }) => {
-        h.stored = a.update.value;
-        h.settings["bank.snapshot"] = a.update.value;
+      upsert: async (a: { where: { key: string }; update: { value: unknown } }) => {
+        if (a.where.key === "bank.snapshot") h.stored = a.update.value;
+        h.settings[a.where.key] = a.update.value;
       },
+      findUnique: async () => ({ version: 3 }),
     },
   },
 }));
@@ -45,7 +46,7 @@ vi.mock("@/adapters/sheets", async () => {
   };
 });
 
-import { buildBankSnapshot, loadAdRuns, readBankSnapshot, refreshBankSnapshot } from "@/server/bank-table";
+import { buildBankSnapshot, loadAdRuns, readBankSnapshot, readVideoVerdicts, refreshBankSnapshot } from "@/server/bank-table";
 
 const now = new Date("2026-12-14T06:00:00Z");
 const typed = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_BANK, sheets: { SY: "sy-sheet-id-xx!bank", JO: null }, words: { fresh: ["جديد"], running: ["شغّال"], done: ["تم"] }, wrongedLimit: 1.5, successLimit: 7.5, pixelFactor: 3, wrongedTimes: 2, ...over });
@@ -98,6 +99,35 @@ describe("the bank table's worker run", () => {
     expect(s).toMatchObject({ builtAt: now.toISOString(), error: null });
     expect(s.table!.rows).toEqual([{ country: "SY", product: "AA", up: 1, running: 0, won: 1, failed: 0, wrongedTwice: 0, unknown: 0 }]);
     expect((await readBankSnapshot()).builtAt).toBe(now.toISOString());
+  });
+
+  it("stores a row per (video, country) for the hub's door: each country from its own sheet, a video that never had an ad is «new», and the setting's version is the rule's version", async () => {
+    h.settings["bank.table"] = typed({ sheets: { SY: "sy-sheet-id-xx!bank", JO: "jo-sheet-id-xx!bank" } });
+    h.sheets["sy-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "تم" }];
+    h.sheets["jo-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "جديد" }, { الرقم: "AA_V002", المنتج: "AA", الحالة: "جديد" }];
+    h.ads = [ad("9", "AA_V001", "PAUSED", "SY · AA")];
+    h.insights = [{ objectId: "9", currency: "USD", source: "meta", _sum: { spend: 15, purchases: 6 } }];
+    await buildBankSnapshot(now);
+    const v = await readVideoVerdicts();
+    expect(v.ruleVersion).toBe(3);
+    expect(v.builtAt).toBe(now.toISOString());
+    expect(v.rows.map((r) => `${r.country}:${r.number}:${r.verdict}`)).toEqual(["JO:1:new", "JO:2:new", "SY:1:succeeded"]);
+  });
+
+  it("a failed try keeps the last stored rows; a sheet the owner takes away takes its rows away", async () => {
+    h.settings["bank.table"] = typed({ sheets: { SY: "sy-sheet-id-xx!bank", JO: "jo-sheet-id-xx!bank" } });
+    h.sheets["sy-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "جديد" }];
+    h.sheets["jo-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "جديد" }];
+    await buildBankSnapshot(now);
+    h.sheets["jo-sheet-id-xx!bank"] = new Error("down");
+    await buildBankSnapshot(new Date(now.getTime() + 3 * 3_600_000));
+    expect((await readVideoVerdicts()).rows).toHaveLength(2);
+    h.settings["bank.table"] = typed({ sheets: { SY: "sy-sheet-id-xx!bank", JO: null } });
+    await buildBankSnapshot(new Date(now.getTime() + 6 * 3_600_000));
+    expect((await readVideoVerdicts()).rows.map((r) => r.country)).toEqual(["SY"]);
+    h.settings["bank.table"] = typed({ sheets: { SY: null, JO: null } });
+    await buildBankSnapshot(new Date(now.getTime() + 9 * 3_600_000));
+    expect((await readVideoVerdicts()).rows).toEqual([]);
   });
 
   it("a failed read keeps the last good table and says it is old", async () => {
