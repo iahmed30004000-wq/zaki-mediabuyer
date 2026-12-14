@@ -22,7 +22,7 @@ export interface TaskChainData {
 const Field = ({ label, v }: { label: string; v: ChainValue }) => (
   <p className="m-0 flex flex-wrap gap-x-2 text-base">
     <span className="text-fg-muted">{label}</span>
-    {v.missing !== undefined ? <span className="text-fg-muted">{v.missing}</span> : <span className="break-words text-fg">{v.text}</span>}
+    {v.missing !== undefined ? <span className="text-fg-muted">{v.missing}</span> : <span className="min-w-0 [overflow-wrap:anywhere] text-fg">{v.text}</span>}
   </p>
 );
 
@@ -53,7 +53,7 @@ export function ChainBlock({ chain }: { chain: TaskChainData }) {
                   {s.off ? <span className="font-normal text-fg-muted"> · موقوفة</span> : null}
                 </p>
                 <Field label="مين:" v={s.who} />
-                <Field label="استلم:" v={s.receives.text === "—" ? { text: "—" } : s.receives} />
+                <Field label="استلم:" v={s.receives} />
                 <Field label="شو:" v={s.what} />
                 <Field label="بيسلّم لـ:" v={s.handsTo} />
               </div>
@@ -99,9 +99,9 @@ export function ChainBlock({ chain }: { chain: TaskChainData }) {
         {result ? (
           <div className="space-y-1">
             <p className="m-0 text-base text-fg">
-              آخر تشغيل: {result.at ?? "—"} · {result.word}
+              {result.live ? "التشغيل الحالي" : "آخر تشغيل"}: {result.at ?? "—"} · {result.word}
             </p>
-            {result.summary ? <p className="m-0 break-words text-base text-fg">{result.summary}</p> : <p className="m-0 text-base text-fg-muted">ناقص: ملخص التشغيل</p>}
+            {result.summary ? <p className="m-0 break-words text-base text-fg">{result.summary}</p> : <p className="m-0 text-base text-fg-muted">{result.live ? "—" : "ناقص: ملخص التشغيل"}</p>}
             {result.proofs.length ? (
               <ul className="m-0 list-none space-y-1 p-0">
                 {result.proofs.map((p, i) => (
@@ -112,7 +112,7 @@ export function ChainBlock({ chain }: { chain: TaskChainData }) {
                 ))}
               </ul>
             ) : (
-              <p className="m-0 text-base text-fg-muted">ناقص: إثبات</p>
+              <p className="m-0 text-base text-fg-muted">{result.live ? "—" : "ناقص: إثبات"}</p>
             )}
           </div>
         ) : (
@@ -124,13 +124,13 @@ export function ChainBlock({ chain }: { chain: TaskChainData }) {
             <ul className="m-0 list-none space-y-1 p-0">
               {places.map((p, i) => (
                 <li key={i} className="flex flex-wrap items-center gap-x-2 text-base">
-                  <span className="break-words text-fg">
+                  <span className="min-w-0 [overflow-wrap:anywhere] text-fg">
                     {p.kind}: {p.name}
                   </span>
                   {p.gap ? <span className="text-fg-muted">{p.gap}</span> : null}
                   {p.link ? (
                     <a href={p.link} target={p.link.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-medium text-accent hover:underline">
-                      الرابط ←
+                      {p.host ? `${p.host} ←` : "الرابط ←"}
                     </a>
                   ) : p.noLink ? (
                     <span className="text-fg-muted">{p.noLink}</span>

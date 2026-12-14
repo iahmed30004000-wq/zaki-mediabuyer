@@ -25,7 +25,7 @@ import { loadSilenceRule } from "@/server/task-window";
 import { ResultTopicPick } from "@/components/tasks/result-topic-pick";
 import { SourceTally } from "@/components/tasks/source-tally";
 import { ChainBlock } from "@/components/tasks/chain-block";
-import { chainPlaces, chainResult, chainRules, chainSteps } from "@/core/job-chain";
+import { chainPlaces, chainResult, chainRules, chainSteps, gateRun } from "@/core/job-chain";
 import { STATE_WORDS } from "@/core/state-word";
 import { stateOfRun } from "@/core/tasks-view";
 import { atWords } from "@/lego/tasks/live";
@@ -42,7 +42,7 @@ import { isLiveRun, isUnconfirmed, isNoProof, stepLamp } from "@/core/run-state"
 import { isDemo } from "@/core/readiness";
 import { can } from "@/core/roles";
 import { stripMoneyText } from "@/core/redact-money";
-import { runTextFor } from "@/core/run-access";
+import { canReadRunResult, runTextFor } from "@/core/run-access";
 import { renderRule, scopeApplies } from "@/core/sentence-rules";
 import { placeWords } from "@/core/places";
 import { loadPlaces } from "@/server/places";
@@ -142,20 +142,26 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   // started above, finished here: the page's other reads do not wait for the numbers
   const sourceTally = sourceTallyP ? await sourceTallyP : null;
   // v7 · «السلسلة»: the whole task as one chain on top, from the data the page already read (nothing new is read, nothing is guessed)
-  const chain = {
-    name: job.name,
-    on: job.enabled,
-    schedule: job.words ?? null,
-    countries: place?.words ?? null,
-    steps: chainSteps(card.graph, sheetPeople.names, job.assigneeName ?? null),
-    rules: chainRules(card.rules),
-    result: chainResult(run ? { word: STATE_WORDS[stateOfRun(run, card.graph)].word, at: atWords(run.startedAt, now) ?? null, summary: run.summary, nodeStates: run.nodeStates ?? {} } : null, card.graph),
-    places: chainPlaces({ graph: card.graph, resultTopic: timing?.resultTopic ?? null, sheetTargets: card.sheetTargets.map(targetWords), book, links: canControl, siteHref: "/tasks/results" }),
-  };
+  // a drawing the block cannot read must not take the page down: the page below stays
+  let chain: Parameters<typeof ChainBlock>[0]["chain"] | null = null;
+  try {
+    chain = {
+      name: job.name,
+      on: job.enabled,
+      schedule: job.words ?? null,
+      countries: place?.words ?? null,
+      steps: chainSteps(card.graph, sheetPeople.names, job.assigneeName ?? null),
+      rules: chainRules(card.rules),
+      result: chainResult(gateRun(run ? { live: isLiveRun(run.status), word: STATE_WORDS[stateOfRun(run, card.graph)].word, at: atWords(run.startedAt, now) ?? null, summary: run.summary, nodeStates: run.nodeStates ?? {} } : null, canReadRunResult(role, job.domain)), card.graph),
+      places: chainPlaces({ graph: card.graph, resultTopic: timing?.resultTopic ?? null, sheetTargets: card.sheetTargets.map(targetWords), book, links: canControl, siteHref: "/tasks/results" }),
+    };
+  } catch {
+    chain = null;
+  }
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />
-      <ChainBlock chain={chain} />
+      {chain ? <ChainBlock chain={chain} /> : null}
       {/* v7 · 1-B: the decision is on the page of its task: the card's own buttons, no trip to another page */}
       {decisionNodes[job.key] ?? null}
       {/* v7 · step 4-A: the doer on the task starts none of its steps — it will never run */}

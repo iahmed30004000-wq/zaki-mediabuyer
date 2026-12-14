@@ -6,7 +6,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ChainBlock, type TaskChainData } from "@/components/tasks/chain-block";
-import { chainPlaces, chainResult, chainRules, chainSteps, topicLink } from "@/core/job-chain";
+import { chainPlaces, chainResult, chainRules, chainSteps, gateRun, topicLink } from "@/core/job-chain";
 import { normalizeBook } from "@/core/telegram-topics";
 import type { WfGraph } from "@/core/workflow";
 
@@ -29,12 +29,33 @@ describe("the steps", () => {
     expect(s).toHaveLength(3); // the start is not a step
     expect(s[0]).toMatchObject({ n: 1, who: { text: "Claude" }, receives: { text: "حسابات الإعلانات" }, what: { text: "بتقرا أرقام اليوم" }, handsTo: { text: "موظفة1" } });
     expect(s[1]).toMatchObject({ who: { text: "موظفة1" }, receives: { text: "توبيك تيليجرام: المشاكل" }, handsTo: { text: "المالك" } });
-    expect(s[2]).toMatchObject({ who: { text: "المنفّذ" }, receives: { text: "الموقع: بطاقة" }, handsTo: { text: "الموقع" } }); // nobody starts it: the task's doer
+    expect(s[2]).toMatchObject({ who: { text: "المنفّذ (منفّذ المهمة)" }, receives: { text: "الموقع: بطاقة" }, handsTo: { text: "الموقع" } }); // nobody starts it: the task's doer
   });
   it("an empty sheet: nothing is guessed — every field is the grey «ناقص» sentence (or «—» for what it receives)", () => {
     const s = chainSteps(empty, {}, null);
     for (const x of s) expect([x.who, x.what, x.handsTo].map((v) => v.missing)).toEqual(["ناقص: مين", "ناقص: شو", "ناقص: لمين"]);
     expect(s.map((x) => x.receives.text)).toEqual(["—", "—"]);
+  });
+});
+
+describe("what a step receives, by the arrows", () => {
+  const g = (extra: object[], edges: { from: string; to: string }[]): WfGraph => ({ nodes: [{ id: "start", type: "trigger", label: "x" }, ...(extra as WfGraph["nodes"])], edges });
+  it("its own written input wins; two arrows into it say nothing single; a step before it that is switched off never ran", () => {
+    const own = chainSteps(g([{ id: "a", type: "step", label: "أ", resultTo: { kind: "site", name: "بطاقة" } }, { id: "b", type: "step", label: "ب", inputs: "مكتوب عنده" }], [{ from: "start", to: "a" }, { from: "a", to: "b" }]), {}, null);
+    expect(own[1]!.receives.text).toBe("مكتوب عنده");
+    const two = chainSteps(g([{ id: "a", type: "step", label: "أ", outputs: "ناتج أ" }, { id: "b", type: "step", label: "ب", outputs: "ناتج ب" }, { id: "c", type: "step", label: "ج" }], [{ from: "start", to: "a" }, { from: "start", to: "b" }, { from: "a", to: "c" }, { from: "b", to: "c" }]), {}, null);
+    expect(two[2]!.receives.text).toBe("—");
+    const off = chainSteps(g([{ id: "a", type: "step", label: "أ", outputs: "ناتج أ", disabled: true }, { id: "b", type: "step", label: "ب" }], [{ from: "start", to: "a" }, { from: "a", to: "b" }]), {}, null);
+    expect(off[0]).toMatchObject({ off: true });
+    expect(off[1]!.receives.text).toBe("—");
+  });
+  it("it reads the step the arrow comes from, not the one drawn just before it", () => {
+    const s = chainSteps(g([{ id: "a", type: "step", label: "أ", outputs: "ناتج أ" }, { id: "x", type: "step", label: "س", outputs: "ناتج س" }, { id: "b", type: "step", label: "ب" }], [{ from: "start", to: "a" }, { from: "start", to: "x" }, { from: "a", to: "b" }]), {}, null);
+    expect(s.find((x) => x.id === "b")!.receives.text).toBe("ناتج أ");
+  });
+  it("a step nobody wrote «مين» for shows the task's doer and says so; with no doer it is the grey sentence", () => {
+    expect(chainSteps(empty, {}, "منفّذ")[0]!.who).toEqual({ text: "منفّذ (منفّذ المهمة)" });
+    expect(chainSteps(empty, {}, null)[0]!.who).toEqual({ missing: "ناقص: مين" });
   });
 });
 
@@ -64,9 +85,20 @@ describe("where the result shows", () => {
     expect(p[0]!.gap).toContain("ناقص");
     expect(chainPlaces({ ...base, book: null })[0]!.gap).toContain("ناقص");
   });
+  it("a switched-off step writes no place; a workspace card keeps its kind; one name once; no site path without links", () => {
+    const g: WfGraph = { nodes: [{ id: "start", type: "trigger", label: "x" }, { id: "a", type: "step", label: "أ", resultTo: { kind: "ws_card", name: "كرت", ref: "https://example.com/c" } }, { id: "b", type: "step", label: "ب", resultTo: { kind: "ws_card", name: "كرت" } }, { id: "c", type: "step", label: "ج", disabled: true, resultTo: { kind: "sheet", name: "مطفي" } }], edges: [] };
+    const p = chainPlaces({ ...base, graph: g, resultTopic: null, sheetTargets: [] });
+    expect(p.map((x) => `${x.kind}: ${x.name}`)).toEqual(["كرت الورك سبيس: كرت"]);
+    expect(chainPlaces({ ...base, graph: { ...g, nodes: [...g.nodes, { id: "d", type: "step", label: "د", resultTo: { kind: "site", name: "بطاقة" } }] }, resultTopic: null, sheetTargets: [], links: false }).every((x) => x.link === null)).toBe(true);
+  });
   it("those who may not work the task see the places but no link and no register number", () => {
     const p = chainPlaces({ ...base, links: false });
     expect(p.every((x) => x.link === null && x.noLink === null)).toBe(true);
+  });
+  it("a sheet pointer is a link only when it is a plain https address: javascript:, data:, http:, a user part, quotes, angle brackets and new lines give none", () => {
+    const place = (ref: string) => chainPlaces({ ...base, resultTopic: null, graph: { nodes: [{ id: "start", type: "trigger", label: "x" }, { id: "a", type: "step", label: "s", resultTo: { kind: "sheet", name: "تبويب", ref } }], edges: [{ from: "start", to: "a" }] }, sheetTargets: [] })[0]!;
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "http://example.com/a", "https://a.com@evil.example/", 'https://example.com/a"b', "https://example.com/<b>", "https://example.com/a\nb", "//example.com", "https://localhost"]) expect(place(bad).link, bad).toBeNull();
+    expect(place("https://example.com/s?x=1")).toMatchObject({ link: "https://example.com/s?x=1", host: "example.com" });
   });
   it("a chat number of another shape has no link (never built by a guess)", () => {
     expect(topicLink("-1009999999999", 7)).toBe("https://t.me/c/9999999999/7");
@@ -76,8 +108,17 @@ describe("where the result shows", () => {
 });
 
 describe("the last run", () => {
+  it("a role that may not read this area's results gets no summary and no proof; a live run says it is live", () => {
+    const run = { live: true, word: "شغّالة", at: "08:14", summary: "تمام", nodeStates: { a: { proof: "إثبات" } } };
+    expect(gateRun(run, true)).toBe(run);
+    const closed = chainResult(gateRun(run, false), full)!;
+    expect(closed).toMatchObject({ live: true, summary: null, proofs: [] });
+    expect(render(h(ChainBlock, { chain: { ...data(full), result: closed } }))).toContain("التشغيل الحالي");
+    expect(render(h(ChainBlock, { chain: { ...data(full), result: closed } }))).not.toContain("ناقص: ملخص التشغيل");
+    expect(gateRun(null, false)).toBeNull();
+  });
   it("its word, time, first summary line and the proof of each step", () => {
-    const r = chainResult({ word: "خلصت", at: "08:14", summary: "\nتمام اليوم\nسطر تاني", nodeStates: { a: { proof: "رابط الإثبات" }, b: {}, start: { proof: "x" } } }, full)!;
+    const r = chainResult({ live: false, word: "خلصت", at: "08:14", summary: "\nتمام اليوم\nسطر تاني", nodeStates: { a: { proof: "رابط الإثبات" }, b: {}, start: { proof: "x" } } }, full)!;
     expect(r).toMatchObject({ word: "خلصت", at: "08:14", summary: "تمام اليوم" });
     expect(r.proofs).toEqual([{ title: "اقرا الحملات", proof: "رابط الإثبات" }]);
   });
@@ -93,7 +134,7 @@ const data = (g: WfGraph, over: Partial<TaskChainData> = {}): TaskChainData => (
   countries: "سوريا والأردن",
   steps: chainSteps(g, names, "المنفّذ"),
   rules: chainRules("قاعدة 1\nقاعدة 2\nقاعدة 3\nقاعدة 4\nقاعدة 5"),
-  result: chainResult({ word: "خلصت", at: "08:14", summary: "تمام", nodeStates: { a: { proof: "إثبات 1" } } }, g),
+  result: chainResult({ live: false, word: "خلصت", at: "08:14", summary: "تمام", nodeStates: { a: { proof: "إثبات 1" } } }, g),
   places: chainPlaces({ graph: g, resultTopic: "problems", sheetTargets: [], book, links: true, siteHref: "/tasks/results" }),
   ...over,
 });
@@ -110,13 +151,28 @@ describe("the block as drawn", () => {
     for (const w of ["ناقص: مين", "ناقص: شو", "ناقص: لمين", "ناقص: قواعد المهمة", "ناقص: وين بتنعرض النتيجة"]) expect(html).toContain(w);
     expect(html).not.toContain("الرابط ←");
   });
+  it("a switched-off step stays on the chain, marked", () => {
+    const html = render(h(ChainBlock, { chain: data({ nodes: [{ id: "start", type: "trigger", label: "x" }, { id: "a", type: "step", label: "مطفية", disabled: true }], edges: [{ from: "start", to: "a" }] }) }));
+    expect(html).toContain("مطفية");
+    expect(html).toContain("موقوفة");
+  });
   it("a job that never ran says so, and a stopped one says it is stopped", () => {
     const html = render(h(ChainBlock, { chain: data(full, { result: null, on: false }) }));
     expect(html).toContain("ما اشتغلت لسا");
     expect(html).toContain("موقوفة");
   });
+  it("an outside link carries rel/target and shows where it leads; a person who may not work the task gets no href and no Telegram address at all", () => {
+    const html = render(h(ChainBlock, { chain: data(full) }));
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain("t.me ←");
+    const hidden = render(h(ChainBlock, { chain: data(full, { places: chainPlaces({ graph: full, resultTopic: "problems", sheetTargets: [], book, links: false, siteHref: "/tasks/results" }) }) }));
+    expect(hidden).not.toContain("href=");
+    expect(hidden).not.toContain("t.me");
+    expect(hidden).not.toContain("9999999999");
+  });
   it("a place with no link says «ناقص: رابط»", () => {
-    const html = render(h(ChainBlock, { chain: data(full, { places: [{ kind: "شيت", name: "تبويب", link: null, noLink: "ناقص: رابط", gap: null }] }) }));
+    const html = render(h(ChainBlock, { chain: data(full, { places: [{ kind: "شيت", name: "تبويب", link: null, host: null, noLink: "ناقص: رابط", gap: null }] }) }));
     expect(html).toContain("ناقص: رابط");
   });
   it("a task with no steps written says so", () => {

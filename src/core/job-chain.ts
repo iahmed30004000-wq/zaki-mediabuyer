@@ -27,23 +27,30 @@ export interface ChainStep {
   handsTo: ChainValue;
 }
 
-/** the steps of the drawing in the order the work goes (the start is not a step); the first receives «—» (or the source it names), each next one what the step before it hands over */
+/** the steps of the drawing in the order the work goes (the start is not a step). What a step receives: its own written input; else where the ONE step before it (by the arrows) wrote its result, else what that step says it outputs; else «—». The first step: its own input, else «—». */
 export function chainSteps(graph: WfGraph, names: Readonly<Record<string, string>>, jobDoer: string | null): ChainStep[] {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const steps = sheetSteps(graph).filter((s) => s.type !== "trigger");
+  const sheet = new Map(steps.map((s) => [s.id, s]));
+  const before = new Map<string, string[]>();
+  for (const e of graph.edges) if (sheet.has(e.from) && sheet.has(e.to)) before.set(e.to, [...(before.get(e.to) ?? []), e.from]);
   return steps.map((s, i) => {
     const node = byId.get(s.id);
-    const prev = i > 0 ? steps[i - 1]! : null;
-    const prevNode = prev ? byId.get(prev.id) : null;
-    // the first step: its own written input, else «—»; the next ones: where the step before wrote its result, else what it says it outputs, else «—» (read from the drawing, never from a guess)
-    const receivesText = prev ? (prev.resultTo ? resultWords(prev.resultTo) : has(prevNode?.outputs, 160)) : has(node?.inputs, 160);
+    const from = before.get(s.id) ?? [];
+    // a step with no arrow into it (a drawing without edges) follows the one before it in the order of the work; two arrows into it say nothing single, and a step that is switched off never ran
+    const prevId = from.length === 1 ? from[0]! : from.length === 0 && i > 0 ? steps[i - 1]!.id : null;
+    const prev = prevId ? sheet.get(prevId) : null;
+    const fromPrev = prev && !prev.off ? (prev.resultTo ? resultWords(prev.resultTo) : has(byId.get(prev.id)?.outputs, 160)) : null;
+    const receivesText = has(node?.inputs, 160) ?? fromPrev;
+    const doer = has(jobDoer, 60);
     return {
       n: i + 1,
       id: s.id,
       title: s.title,
       off: s.off,
-      who: val(s.startedBy ? whoWords(s.startedBy, names) : has(jobDoer, 60), "ناقص: مين"),
-      receives: receivesText ? { text: receivesText } : { text: "—" },
+      // nobody wrote who starts it: the task's own doer, said so (never a bare name that looks written)
+      who: s.startedBy ? { text: whoWords(s.startedBy, names) } : doer ? { text: `${doer} (منفّذ المهمة)` } : { missing: "ناقص: مين" },
+      receives: { text: receivesText ?? "—" },
       what: val(has(node?.desc, 300), "ناقص: شو"),
       handsTo: val(s.handoffTo ? whoWords(s.handoffTo, names) : null, "ناقص: لمين"),
     };
@@ -76,6 +83,8 @@ export interface ChainPlace {
   name: string;
   /** a tappable link (https, or a path of the site), or null */
   link: string | null;
+  /** the address a link goes to, shown beside it (an agent can write a sheet's pointer: the one who taps sees where it leads); null for a path of the site */
+  host: string | null;
   /** why there is no link: the sentence to show grey; null when there is a link or the viewer may not see links */
   noLink: string | null;
   /** a topic the register does not know or has no numbers for */
@@ -103,7 +112,8 @@ export function chainPlaces(i: PlaceInput): ChainPlace[] {
     const k = `${kind}|${nameKey(name)}`;
     if (seen.has(k)) return;
     seen.add(k);
-    out.push({ kind, name, link: i.links ? link : null, noLink: i.links && !link ? "ناقص: رابط" : null, gap });
+    const shown = i.links ? link : null;
+    out.push({ kind, name, link: shown, host: shown && shown.startsWith("https://") ? new URL(shown).hostname : null, noLink: i.links && !link ? "ناقص: رابط" : null, gap });
   };
   const topic = (ref: string) => {
     if (!i.book) return add(RESULT_KIND_WORDS.telegram_topic, ref, null, missingTopicSentence(ref));
@@ -126,6 +136,8 @@ export function chainPlaces(i: PlaceInput): ChainPlace[] {
 // ───────────────────────────── the last run ─────────────────────────────
 
 export interface ChainRunIn {
+  /** the run is going now: it is «التشغيل الحالي» and has no summary yet, which is not a gap */
+  live: boolean;
   /** the run's state in the owner's word («خلصت» · «وقفت»…) and when it began (already in the Amman clock words) */
   word: string;
   at: string | null;
@@ -133,6 +145,7 @@ export interface ChainRunIn {
   nodeStates: Readonly<Record<string, { proof?: string } | undefined>>;
 }
 export interface ChainResult {
+  live: boolean;
   word: string;
   at: string | null;
   /** the first line of the run's summary, or null */
@@ -148,5 +161,8 @@ export function chainResult(run: ChainRunIn | null, graph: WfGraph): ChainResult
     const p = has(run.nodeStates[s.id]?.proof, 200);
     if (p && s.type !== "trigger") proofs.push({ title: s.title, proof: p });
   }
-  return { word: run.word, at: run.at, summary: has((run.summary ?? "").split(/\r?\n/).find((l) => l.trim()) ?? "", 200), proofs };
+  return { live: run.live, word: run.word, at: run.at, summary: has((run.summary ?? "").split(/\r?\n/).find((l) => l.trim()) ?? "", 200), proofs };
 }
+
+/** a role that may not read this area's results reads no summary and no proof of the run (the same rule the run lines of the page follow) */
+export const gateRun = (run: ChainRunIn | null, canRead: boolean): ChainRunIn | null => (run && !canRead ? { ...run, summary: null, nodeStates: {} } : run);
