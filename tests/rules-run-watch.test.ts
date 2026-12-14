@@ -99,7 +99,7 @@ const run = (at: Date = NOW) => ((s.now = at), runRules(at));
 const set = (metaId: string, dailyBudget: number | null, ads: string[], status = "ACTIVE") => ({ metaId, status, dailyBudget, ads: ads.map((x) => ({ metaId: x })) });
 const campaign = (metaId: string, adsets: ReturnType<typeof set>[], dailyBudget: number | null = null, status = "ACTIVE") => ({ metaId, status, dailyBudget, adsets });
 /** One dollar account: C1 (an ad set of 60) and, already paused, C0. */
-const acc = (over: Row = {}) => ({ metaId: "act_1", dailyCap: 100, currency: "USD", autonomyLevel: 1, campaigns: [campaign("C1", [set("S1", 60, ["AD1"])]), campaign("C0", [set("S0", 40, ["AD0"], "PAUSED")], null, "PAUSED")], ...over });
+const acc = (over: Row = {}) => ({ metaId: "act_1", dailyCap: 100, currency: "USD", autonomyLevel: 1, writePermission: "write", realWriteCleanAt: new Date("2026-12-01T00:00:00Z"), campaigns: [campaign("C1", [set("S1", 60, ["AD1"])]), campaign("C0", [set("S0", 40, ["AD0"], "PAUSED")], null, "PAUSED")], ...over });
 /** C1 (ad set budget 60) and C2 (campaign budget 40), no cap: the spike's account. */
 const spiky = (over: Row = {}) => acc({ dailyCap: null, campaigns: [campaign("C1", [set("S1", 60, ["AD1"])]), campaign("C2", [set("S2", null, ["AD2"])], 40)], ...over });
 

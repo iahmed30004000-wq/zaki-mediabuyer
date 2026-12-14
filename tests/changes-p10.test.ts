@@ -55,7 +55,7 @@ vi.mock("@/server/db", () => {
         },
         findMany: async (q: { where?: { changeSet?: { state?: { in?: string[] } } } }) => (q.where?.changeSet?.state?.in?.includes("executed") ? s.history : []),
       },
-      adAccount: { findUnique: async () => ({ autonomyLevel: 2, dailyCap: s.cap, campaigns: s.accountCampaigns }), findMany: async () => [{ metaId: "act_1" }] },
+      adAccount: { findUnique: async () => ({ autonomyLevel: 2, dailyCap: s.cap, campaigns: s.accountCampaigns }), findMany: async () => [{ metaId: "act_1", writePermission: "write", realWriteCleanAt: new Date("2026-12-01T00:00:00Z") }] },
       metaConnection: { findFirst: async () => null },
       ruleRun: { findFirst: async () => null },
       freeze: { create: async () => ({}) },
@@ -63,7 +63,7 @@ vi.mock("@/server/db", () => {
       killSwitchEvent: { create: async () => ({}) },
       campaign: { findMany: async () => s.mirror, ...rec("campaign") },
       adSet: { ...rec("adSet"), findUnique: async () => null },
-      ad: rec("ad"),
+      ad: { ...rec("ad"), findUnique: async () => null },
     },
   };
 });

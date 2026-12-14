@@ -149,6 +149,6 @@ export async function loadReadiness(env: Record<string, string | undefined> = pr
     rows.push({ key: i.key, label: i.label, why: i.why, writes: i.writes, later: !!i.later, linked: missing.length === 0, missing: missing.map(keyWords), last, broken });
   }
   const line =
-    gate.mode === "live" ? "حقيقية — كل قرار بيوصل لميتا" : gate.error ? gate.error : "تجريبية — كل قرار بيتسجّل شو كان رح ينبعت وما بينبعت. بتتفتح لما تضغط «حقيقي» بالربط ← ميتا وتأكّد إنك جرّبت على الحساب التجريبي.";
+    gate.mode === "live" ? "حقيقية — كل قرار بيوصل لميتا" : gate.error ? gate.error : "تجريبية — كل قرار بيتسجّل شو كان رح ينبعت وما بينبعت. بتتفتح لما تضغط «حقيقي» بالربط ← ميتا وتأكّد.";
   return { demo: isDemo(env), rows, env: envProblems(env, process.env.NODE_ENV === "production", { ownerEmail: await getSetting("owner.email").then((v) => (typeof v === "string" ? v : null)).catch(() => null) }), metaWrite: { mode: gate.mode, line } };
 }

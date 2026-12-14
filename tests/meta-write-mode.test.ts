@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
-const h = vi.hoisted(() => ({ settings: new Map<string, Row>(), versions: [] as Row[], audits: [] as Row[], token: null as string | null, caller: { id: "u-owner", role: "OWNER" }, dbDown: false }));
+const h = vi.hoisted(() => ({ marksCleared: 0, settings: new Map<string, Row>(), versions: [] as Row[], audits: [] as Row[], token: null as string | null, caller: { id: "u-owner", role: "OWNER" }, dbDown: false }));
 
 vi.mock("@/server/db", () => {
   const tx = {
@@ -18,6 +18,7 @@ vi.mock("@/server/db", () => {
     },
     settingVersion: { create: async ({ data }: { data: Row }) => void h.versions.push(data) },
     user: { findUnique: async ({ where }: { where: { id: string } }) => ({ name: where.id === "u-owner" ? "أحمد" : "x" }) },
+    adAccount: { updateMany: async () => (h.marksCleared++, { count: 0 }) },
     $transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
   };
   return { db: tx };
@@ -45,6 +46,7 @@ beforeEach(() => {
   h.audits.length = 0;
   h.token = null;
   h.dbDown = false;
+  h.marksCleared = 0;
   setCurrentSavedWriteMode(TRIAL);
   delete process.env.META_WRITE_MODE;
   delete process.env.META_LIVE_VERIFIED;
@@ -91,10 +93,10 @@ describe("the switch is a trial by default", () => {
 describe("flipping to «حقيقي» is an explicit, confirmed owner action", () => {
   it("is refused without the confirmation, and without a Meta key — nothing is saved", async () => {
     h.token = "t";
-    await expect(saveWriteMode({ mode: "live" }, "u-owner")).rejects.toThrow(/جرّبت|جرّب|الحساب التجريبي/);
-    await expect(saveWriteMode({ mode: "live", testedOnTestAccount: "yes" }, "u-owner")).rejects.toThrow();
+    await expect(saveWriteMode({ mode: "live" }, "u-owner")).rejects.toThrow(/أيوه، افتحها/);
+    await expect(saveWriteMode({ mode: "live", confirmed: "yes" }, "u-owner")).rejects.toThrow();
     h.token = null;
-    await expect(saveWriteMode({ mode: "live", testedOnTestAccount: true }, "u-owner")).rejects.toThrow(/مفتاح ميتا/);
+    await expect(saveWriteMode({ mode: "live", confirmed: true }, "u-owner")).rejects.toThrow(/مفتاح ميتا/);
     expect(h.settings.size).toBe(0);
     expect(writeMode()).toBe("dry_run");
     expect((await post({ mode: "live" })).status).toBe(400);
@@ -103,7 +105,7 @@ describe("flipping to «حقيقي» is an explicit, confirmed owner action", ()
 
   it("with the confirmation and a key: saved as a setting version with who and when, audited, and read back", async () => {
     h.token = "t";
-    const r = await post({ mode: "live", testedOnTestAccount: true });
+    const r = await post({ mode: "live", confirmed: true });
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ mode: "live", by: "أحمد", hasToken: true });
     expect(writeMode()).toBe("live");
@@ -116,15 +118,25 @@ describe("flipping to «حقيقي» is an explicit, confirmed owner action", ()
     expect(outbound).not.toHaveBeenCalled();
   });
 
+  it("going from trial to «حقيقي» clears every account's first-change mark (each starts with a trial of its own again); saving the same state does not", async () => {
+    h.token = "t";
+    await saveWriteMode({ mode: "live", confirmed: true }, "u-owner");
+    expect(h.marksCleared).toBe(1);
+    await saveWriteMode({ mode: "live", confirmed: true }, "u-owner");
+    expect(h.marksCleared).toBe(1);
+    await saveWriteMode({ mode: "dry_run" }, "u-owner");
+    expect(h.marksCleared).toBe(1);
+  });
+
   it("the key going missing after the flip makes the gate refuse out loud (live is never quiet)", async () => {
     h.token = "t";
-    await saveWriteMode({ mode: "live", testedOnTestAccount: true }, "u-owner");
+    await saveWriteMode({ mode: "live", confirmed: true }, "u-owner");
     expect(metaWriteGate(await refreshWriteMode(), false)).toMatchObject({ mode: "dry_run", error: expect.stringContaining("توكن ميتا") });
   });
 
   it("going back to «تجريبي» needs nothing, takes effect at once, and is audited", async () => {
     h.token = "t";
-    await saveWriteMode({ mode: "live", testedOnTestAccount: true }, "u-owner");
+    await saveWriteMode({ mode: "live", confirmed: true }, "u-owner");
     h.token = null;
     const back = await saveWriteMode({ mode: "dry_run" }, "u-owner");
     expect(back.mode).toBe("dry_run");
@@ -139,9 +151,9 @@ describe("flipping to «حقيقي» is an explicit, confirmed owner action", ()
   it("only the pure check decides: both words, the confirmation, the key", () => {
     const ctx = { hasToken: true, by: "u1", now: new Date("2026-12-02T10:00:00Z") };
     expect(checkSwitch({ mode: "dry_run" }, { ...ctx, hasToken: false })).toEqual({ ok: true, next: TRIAL });
-    expect(checkSwitch({ mode: "live", testedOnTestAccount: true }, ctx)).toEqual({ ok: true, next: { mode: "live", confirmedAt: "2026-12-02T10:00:00.000Z", by: "u1" } });
-    for (const bad of [{ mode: "live" }, { mode: "live", testedOnTestAccount: 1 }, { mode: "LIVE", testedOnTestAccount: true }, {}]) expect(checkSwitch(bad, ctx).ok).toBe(false);
-    expect(checkSwitch({ mode: "live", testedOnTestAccount: true }, { ...ctx, hasToken: false }).ok).toBe(false);
+    expect(checkSwitch({ mode: "live", confirmed: true }, ctx)).toEqual({ ok: true, next: { mode: "live", confirmedAt: "2026-12-02T10:00:00.000Z", by: "u1" } });
+    for (const bad of [{ mode: "live" }, { mode: "live", confirmed: 1 }, { mode: "LIVE", confirmed: true }, {}]) expect(checkSwitch(bad, ctx).ok).toBe(false);
+    expect(checkSwitch({ mode: "live", confirmed: true }, { ...ctx, hasToken: false }).ok).toBe(false);
     expect(writeModeOf(TRIAL)).toBe("dry_run");
   });
 });

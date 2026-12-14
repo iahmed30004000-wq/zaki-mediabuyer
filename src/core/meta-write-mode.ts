@@ -36,8 +36,8 @@ export const writeModeOf = (saved: SavedWriteMode): WriteMode => (saved.mode ===
 
 export interface SwitchRequest {
   mode?: unknown;
-  /** the owner ticked «جرّبت على الحساب التجريبي وشفت الكتابة اشتغلت» */
-  testedOnTestAccount?: unknown;
+  /** the owner pressed «أيوه، افتحها» in the confirmation window (step 11: the old tick «جرّبت على الحساب التجريبي» is gone — the first change on each account is a trial of its own instead) */
+  confirmed?: unknown;
 }
 
 export type SwitchChecked = { ok: true; next: SavedWriteMode } | { ok: false; error: string };
@@ -49,7 +49,7 @@ export type SwitchChecked = { ok: true; next: SavedWriteMode } | { ok: false; er
 export function checkSwitch(req: SwitchRequest, ctx: { hasToken: boolean; by: string; now: Date }): SwitchChecked {
   if (req.mode === "dry_run") return { ok: true, next: TRIAL };
   if (req.mode !== "live") return { ok: false, error: "اختار تجريبي أو حقيقي" };
-  if (req.testedOnTestAccount !== true) return { ok: false, error: "لازم تأكّد إنك جرّبت على الحساب التجريبي وشفت الكتابة اشتغلت قبل ما تفتح الكتابة الحقيقية" };
+  if (req.confirmed !== true) return { ok: false, error: "لازم تأكّد فتح الكتابة الحقيقية بالضغط على «أيوه، افتحها»" };
   if (!ctx.hasToken) return { ok: false, error: "ما فيك تفتح الكتابة الحقيقية قبل ما تلصق مفتاح ميتا بنفس البطاقة" };
   return { ok: true, next: { mode: "live", confirmedAt: ctx.now.toISOString(), by: ctx.by } };
 }

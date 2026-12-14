@@ -7,6 +7,7 @@ import { checkSwitch, parseSavedWriteMode, setCurrentSavedWriteMode, TRIAL, WRIT
 import { audit } from "./audit";
 import { HttpError } from "./auth";
 import { db } from "./db";
+import { clearCleanMarks } from "./account-permission";
 import { setSetting } from "./settings";
 
 /** Re-read the saved switch from the database. A database that does not answer, or a row that is not a complete «live», is a TRIAL — never the old value, never live by accident. */
@@ -49,8 +50,10 @@ export async function saveWriteMode(req: SwitchRequest, userId: string): Promise
   if (!checked.ok) throw new HttpError(400, checked.error);
   if (checked.next.mode !== before.mode) {
     await setSetting(WRITE_MODE_SETTING as "meta.write_mode", checked.next, userId);
-    await audit({ type: "user", id: userId }, "meta.write_mode", { type: "setting", id: WRITE_MODE_SETTING }, { before: { mode: before.mode }, after: { mode: checked.next.mode, testedOnTestAccount: checked.next.mode === "live" } });
+    await audit({ type: "user", id: userId }, "meta.write_mode", { type: "setting", id: WRITE_MODE_SETTING }, { before: { mode: before.mode }, after: { mode: checked.next.mode, confirmed: checked.next.mode === "live" } });
   }
+  // step 11: every writable account starts again with a trial of its own when real writing goes from trial to live
+  if (before.mode !== "live" && checked.next.mode === "live") await clearCleanMarks();
   setCurrentSavedWriteMode(checked.next);
   return writeModeView();
 }

@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Bell, Brain, ChevronDown, CircleAlert, Clock, Cog, Cpu, Globe, HardDrive, LayoutGrid, Megaphone, MessageCircle, Plug, Send, ShoppingBag, Video, CheckCircle2, type LucideIcon } from "lucide-react";
 import { TelegramHook } from "@/components/setup/telegram-hook";
 import { CapiSendSwitch } from "@/components/settings/capi-send-switch";
+import { AccountPermissions } from "@/components/settings/account-permissions";
 import { MetaWriteSwitch } from "@/components/settings/meta-write-switch";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -269,6 +270,7 @@ function SystemForm({ row, masterKey, extra, onChanged }: { row: RowView; master
           {row.key === "meta" ? (
             <>
               <MetaWriteSwitch />
+              <AccountPermissions />
               <CapiSendSwitch />
             </>
           ) : null}
