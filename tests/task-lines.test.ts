@@ -113,7 +113,7 @@ describe("a push (D281)", () => {
   it("a line word that looks like a phone or an address is refused like any private text", async () => {
     const r = await push([{ key: "nw-10", name: "ه 6", lines: ["0791234567"] }]);
     expect(r.jobs[0]!.ok).toBe(false);
-    expect(hh.db.workflow.rows.some((w: { key: string }) => w.key === "nw-10")).toBe(false);
+    expect(hh.db.workflow.rows.some((w: Record<string, unknown>) => w.key === "nw-10")).toBe(false);
   });
 });
 

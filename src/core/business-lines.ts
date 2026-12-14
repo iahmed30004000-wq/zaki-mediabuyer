@@ -194,7 +194,7 @@ export interface LineFilterView {
  * The filter box of the lines, folded in memory from the one read of the tasks. The owner sees every line he has with the zero beside the ones with no work; any other role is offered only the lines of the tasks it may see (no zero, no count, no note).
  * A task with several lines counts under each of them and a «عام» task under all, so the counts never add up to «الكل» and no screen sums them.
  */
-export function lineFilterOf(jobs: readonly { lines?: readonly string[] | null }[], rows: readonly LineRow[], opts: { owner: boolean; chosen: LineChoice }): LineFilterView {
+export function lineFilterOf(jobs: readonly { key?: string; lines?: readonly string[] | null }[], rows: readonly LineRow[], opts: { owner: boolean; chosen: LineChoice }): LineFilterView {
   const options: LineOption[] = [];
   for (const r of offeredLines(rows)) {
     const n = jobs.filter((j) => carriesLine(j.lines, rows, r.key)).length;
