@@ -212,8 +212,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
   let knownActors: Set<string> | null = null;
   const loadCatalog = () => (catalogOnce ??= loadPieceCatalog());
   const names = await db.workflow.findMany({ where: { archivedAt: null }, select: { key: true, name: true } });
-  // v7 · 9-C (D281): the owner's lines are read ONCE before the loop, and only when some pushed task names a line (never per task)
-  const lineRows = input.jobs.some((j) => j.lines?.length) ? await loadLines().catch(() => null) : undefined;
+  // v7 · 9-C (D281): the owner's lines are read ONCE before the loop, and only when a pushed task that does not exist yet names a line (never per task)
+  const lineRows = input.jobs.some((j) => j.lines?.length && !names.some((n) => n.key === j.key)) ? await loadLines().catch(() => null) : undefined;
   // every key the agent listed is «still there» — also one that is refused below, and the job a merged key lands on: `replace` finishes only what the list does not mention
   const landed = new Set<string>(input.jobs.map((j) => j.key));
   if (input.replace) {

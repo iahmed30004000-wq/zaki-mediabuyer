@@ -71,7 +71,7 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
     db.resultType.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: TYPE_ROWS }),
     db.resultSource.findMany({ select: { key: true, nameAr: true, status: true, mergedInto: true, hidden: true }, take: SOURCE_ROWS }),
     // the tasks once: their names for the labels, the area each belongs to (a role reads only the results of the areas it may), and who asked for them («طلباتي»)
-    db.workflow.findMany({ select: { id: true, key: true, name: true, domain: true, requestedBy: true, assigneeKey: true, lines: true }, take: TASK_ROWS }),
+    db.workflow.findMany({ select: { id: true, key: true, name: true, domain: true, requestedBy: true, assigneeKey: true, lines: true, archivedAt: true, mergedInto: true }, take: TASK_ROWS }),
     // the words and the effect of every button, once (a card only carries the keys it picked)
     db.resultButton.findMany({ select: { key: true, typeKey: true, words: true, effect: true, hidden: true, sortOrder: true }, where: { hidden: false }, orderBy: [{ typeKey: "asc" }, { sortOrder: "asc" }], take: BUTTON_ROWS }),
     // v7 · 9-C: the owner's lines (small, steady, cached): the filter box, and the line chosen resolved in memory into the keys of the tasks that carry it
@@ -135,13 +135,15 @@ export async function loadResultList(f: ResultFilters, period: ResultPeriod, rol
   const sourcePicked = f.source && !sourceOptions0.some((o) => o.key === f.source) ? sources.find((x) => x.key === f.source && !x.mergedInto && seeSource(x)) : undefined;
   const sourceOptions = sourcePicked ? [...sourceOptions0, { key: sourcePicked.key, name: sourcePicked.nameAr, count: 0 }] : sourceOptions0;
   const last = page[page.length - 1];
+  // the lines on offer come from the tasks that are alive (a put-away or merged task adds neither a line nor «بلا خط»), the same tasks «المهام» counts
+  const alive = readable.filter((w) => !w.archivedAt && !w.mergedInto);
   const lineFilter: ResultLineFilter | null = lineRows
     ? {
         // the lines on offer; a role is offered only the lines of the tasks it reads (the owner: every line he has)
         options: offeredLines(lineRows)
-          .filter((l) => role === "OWNER" || role === null || readable.some((w) => carriesLine(w.lines, lineRows, l.key)))
+          .filter((l) => role === "OWNER" || role === null || alive.some((w) => carriesLine(w.lines, lineRows, l.key)))
           .map((l) => ({ key: l.key, nameAr: l.nameAr })),
-        none: readable.some((w) => needsLine(w.lines)),
+        none: alive.some((w) => needsLine(w.lines)),
         chosen: lineChoice,
       }
     : null;

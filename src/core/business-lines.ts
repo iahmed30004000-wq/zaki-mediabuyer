@@ -216,3 +216,6 @@ export function lineNamesOf(lines: readonly string[] | null | undefined, rows: r
   if (list.includes(LINE_GENERAL)) return [LINE_GENERAL_WORDS];
   return [...new Set(list.map((k) => standingLine(rows, k)?.nameAr).filter((n): n is string => !!n))];
 }
+
+/** the lines are the owner's own plans: their counts, the lines with no work, the note and the «بدها خط» assign list are his alone (a manager controls tasks, not lines) */
+export const linesAreHis = (role: string | null | undefined, demo = false): boolean => role === "OWNER" && !demo;

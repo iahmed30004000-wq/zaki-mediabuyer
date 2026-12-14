@@ -27,7 +27,7 @@ vi.mock("@/server/auth", async () => {
   };
 });
 
-import { carriesLine, keysUnder, lineChoiceOf, lineFilterOf, lineNamesOf, LINE_FILTER_NONE, type LineRow } from "@/core/business-lines";
+import { carriesLine, keysUnder, lineChoiceOf, lineFilterOf, lineNamesOf, linesAreHis, LINE_FILTER_NONE, type LineRow } from "@/core/business-lines";
 import { loadAll } from "@/lib/tasks-view";
 import { normalizeName } from "@/core/result-types";
 import { assignLines } from "@/server/line-assign";
@@ -41,6 +41,11 @@ const line = (key: string, nameAr: string, over: Partial<LineRow> = {}): LineRow
 const LINES: LineRow[] = [line("la", "خط أ", { sortOrder: 1 }), line("lb", "خط ب", { sortOrder: 2 }), line("lh", "خط مخفي", { hidden: true, sortOrder: 3 }), line("lm", "خط قديم", { mergedInto: "la", sortOrder: 4 })];
 
 describe("the pure filter", () => {
+  it("the counts, the empty lines and the assign list are the owner's alone: a manager (who controls tasks) is not him, nor is the demo", () => {
+    expect(linesAreHis("OWNER")).toBe(true);
+    for (const role of ["MANAGER", "OPS_MANAGER", "ADS_MANAGER", "TEAM_LEAD", "VIEWER", null, undefined]) expect(linesAreHis(role)).toBe(false);
+    expect(linesAreHis("OWNER", true)).toBe(false);
+  });
   const jobs = [{ key: "j1", lines: ["la"] }, { key: "j2", lines: ["lb", "la"] }, { key: "j3", lines: ["all"] }, { key: "j4", lines: [] }, { key: "j5", lines: ["lm"] }, { key: "j6", lines: ["lh"] }];
   it("a line is asked by key (a merged one stands as the line it was folded into), «بلا خط», or nothing", () => {
     expect(lineChoiceOf("la", LINES)).toEqual({ kind: "line", key: "la" });
@@ -121,9 +126,29 @@ describe("«المهام» with a line chosen", () => {
   });
   it("gives another role no count and no line with no task", async () => {
     await seed();
+    wf("t3").lines = ["la"]; // a «عام» task serves every line, so it would give the empty one work
+    await h.db.businessLine.create({ data: line("lz", "خط بلا شغل", { sortOrder: 9 }) });
+    const owned = (await loadAll({ owner: true })).lineFilter!;
+    expect(owned.options.find((o) => o.key === "lz")).toEqual({ key: "lz", nameAr: "خط بلا شغل", count: 0 });
+    expect((await loadAll({ owner: false })).lineFilter!.options.some((o) => o.key === "lz")).toBe(false);
     const view = (await loadAll({ owner: false })).lineFilter!;
     expect(view.options.every((o) => o.count === null)).toBe(true);
     expect(view.none?.count).toBeNull();
+  });
+  it("when the lines cannot be read the list still shows every task and the filter row is not drawn: no count, never a zero", async () => {
+    await seed();
+    const table = h.db.businessLine as unknown as { findMany: (...a: unknown[]) => Promise<unknown> };
+    const orig = table.findMany;
+    table.findMany = async () => {
+      throw new Error("down");
+    };
+    try {
+      const v = await loadAll({ owner: true, line: "la" });
+      expect(v.lineFilter).toBeNull();
+      expect(v.groups.flatMap((g) => g.rows).length).toBeGreaterThanOrEqual(5);
+    } finally {
+      table.findMany = orig;
+    }
   });
   it("reads the lines ONCE and the tasks once whatever the line chosen: the filter, its counts and «بدها خط» ride the reads the screen already makes", async () => {
     await seed();
@@ -142,7 +167,8 @@ describe("«المهام» with a line chosen", () => {
     };
     const plain = await count({ owner: true });
     expect(plain.filter((x) => x === "businessLine")).toHaveLength(1);
-    for (const line of ["la", "lb", LINE_FILTER_NONE]) expect(await count({ owner: true, line })).toEqual(plain);
+    // a line chosen hides the people's tasks, so they are not even read: the reads are the same but for that one
+    for (const line of ["la", "lb", LINE_FILTER_NONE]) expect(await count({ owner: true, line })).toEqual(plain.filter((x) => x !== "task"));
   });
 });
 

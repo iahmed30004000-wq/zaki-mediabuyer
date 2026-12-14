@@ -332,7 +332,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
         store: c.storeKey ? { key: c.storeKey, name: places?.stores.find((x) => x.key === c.storeKey)?.name ?? c.storeKey } : null,
         pages: c.pageKeys.map((k) => ({ key: k, name: places?.pages.find((x) => x.metaId === k)?.name ?? k })),
         // v7 · 9-C: خطوط العمل اللي المهمة بتشتغل إلها (أسماء بس؛ «عام» = بتخدمهم كلهم؛ [] = بلا خط)؛ null = ما قدرت أقرا الخطوط. المالك هو اللي بيحدّدها، وما بتتغيّر بـ push على مهمة موجودة
-        lines: !c.lines.length ? [] : lineRows === null ? null : lineNamesOf(c.lines, lineRows),
+        lines: !c.lines.length ? [] : lineRows === null ? null : (lineNamesOf(c.lines, lineRows).length ? lineNamesOf(c.lines, lineRows) : null),
         // «الأيام»: today's part of a task that differs by day (and whether it runs today at all)
         ...(c.week ? (() => { const d = dayBlock(c.week, now)!; return { runs_today: d.runs, today: dayText(d) }; })() : {}),
         schedule: c.schedule,

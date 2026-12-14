@@ -21,7 +21,7 @@ import { loadPlaces } from "@/server/places";
 import { countryName } from "@/core/places";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { LineAssignPanel } from "@/components/tasks/line-assign-panel";
-import { LINE_FILTER_NONE } from "@/core/business-lines";
+import { LINE_FILTER_NONE, linesAreHis } from "@/core/business-lines";
 import { UnplacedPanel, type UnplacedItem } from "@/components/tasks/unplaced-panel";
 import { countryChoices, selectedCountry } from "@/server/country";
 import { countUnplaced } from "@/server/country-assign";
@@ -40,6 +40,8 @@ export default async function TasksAllPage({ searchParams: searchParamsP }: { se
   const sp = await searchParamsP;
   const me = await currentCaller();
   const owner = !!me && !me.demo && can(me.role, "work.control");
+  // the lines are the owner's own plans: their counts, the lines with no work and the assign list are his alone (a manager controls tasks, not lines)
+  const isOwner = linesAreHis(me?.role, me?.demo);
   const kind = (ALL_KINDS as readonly string[]).includes(sp.kind ?? "") ? (sp.kind as AllKind) : null;
   const who = /^[a-z][a-z0-9_-]{1,31}$/.test(sp.who ?? "") ? (sp.who as string) : null;
   // T11 · D179: the country is the header's (address, else the last choice, else Syria); «عام» shows what is written «عام»; what has no country is in `?unplaced=1`
@@ -47,7 +49,7 @@ export default async function TasksAllPage({ searchParams: searchParamsP }: { se
   const keys = me ? await taskKeysFor(me) : [];
   const live = !isDemo(process.env);
   const [pairs, neverRun] = owner && live ? await Promise.all([listDuplicates(), listNeverRun()]) : [[], []];
-  const view = await loadAll({ kind, who, taskKeys: keys, duplicates: pairs.length, country, line: sp.line ?? null, owner });
+  const view = await loadAll({ kind, who, taskKeys: keys, duplicates: pairs.length, country, line: sp.line ?? null, owner: isOwner });
   const unplaced: UnplacedItem[] | null = sp.unplaced ? (await loadUnplaced({ taskKeys: keys })).map((u) => ({ type: u.type, key: u.key, number: u.number, name: u.name, written: u.countries.map((c) => countryName(c, places?.countries ?? [])).join(" + "), why: u.why, who: u.who, countries: u.countries })) : null;
   const lf = view.lineFilter;
   const chosenLine = lf?.chosen.kind === "line" ? lf.chosen.key : lf?.chosen.kind === "none" ? LINE_FILTER_NONE : null;
@@ -101,22 +103,22 @@ export default async function TasksAllPage({ searchParams: searchParamsP }: { se
       ) : null}
       {lf && (lf.options.length || lf.none) ? (
         <div className="space-y-1" data-tour="line-filter">
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="الخط">
-            <Link href={href({ line: null })} aria-current={!chosenLine ? "true" : undefined}>
+          <div className="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="الخط">
+            <Link href={href({ line: null })} aria-current={!chosenLine ? "true" : undefined} className="shrink-0">
               <Chip className={chip(!chosenLine)}>كل الخطوط</Chip>
             </Link>
             {lf.options.map((o) => (
-              <Link key={o.key} href={href({ line: o.key === chosenLine ? null : o.key })} aria-current={o.key === chosenLine ? "true" : undefined}>
+              <Link key={o.key} href={href({ line: o.key === chosenLine ? null : o.key })} aria-current={o.key === chosenLine ? "true" : undefined} className="shrink-0">
                 <Chip className={chip(o.key === chosenLine)}>{o.count === null ? o.nameAr : `${o.nameAr} (${o.count})`}</Chip>
               </Link>
             ))}
             {lf.none ? (
-              <Link href={href({ line: chosenLine === LINE_FILTER_NONE ? null : LINE_FILTER_NONE })} aria-current={chosenLine === LINE_FILTER_NONE ? "true" : undefined}>
+              <Link href={href({ line: chosenLine === LINE_FILTER_NONE ? null : LINE_FILTER_NONE })} aria-current={chosenLine === LINE_FILTER_NONE ? "true" : undefined} className="shrink-0">
                 <Chip className={chip(chosenLine === LINE_FILTER_NONE)}>{lf.none.count === null ? "بدها خط" : `بدها خط (${lf.none.count})`}</Chip>
               </Link>
             ) : null}
           </div>
-          {owner && lf.options.some((o) => o.count !== null) ? <p className="m-0 text-base text-fg-muted">الأرقام بكل البلدان. المهمة بأكتر من خط بتنعدّ تحت كل واحد، و«عام» بتنعدّ تحت الكل.</p> : null}
+          {isOwner && lf.options.some((o) => o.count !== null) ? <p className="m-0 text-base text-fg-muted">الأرقام بكل البلدان. المهمة بأكتر من خط بتنعدّ تحت كل واحد، و«عام» بتنعدّ تحت الكل.</p> : null}
         </div>
       ) : null}
       {sheet ? <DecideAll jobs={sheet} /> : null}
@@ -130,7 +132,7 @@ export default async function TasksAllPage({ searchParams: searchParamsP }: { se
       {unplaced ? (
         <UnplacedPanel items={unplaced} options={options} canAssign={owner} />
       ) : lf?.chosen.kind === "none" ? (
-        <LineAssignPanel items={view.groups.flatMap((g) => g.rows).filter((r) => r.type === "job").map((r) => ({ key: r.key, number: r.number, name: r.name, who: r.who }))} offered={lf.options.map((o) => ({ key: o.key, nameAr: o.nameAr }))} canAssign={owner} />
+        <LineAssignPanel items={view.groups.flatMap((g) => g.rows).filter((r) => r.type === "job").map((r) => ({ key: r.key, number: r.number, name: r.name, who: r.who }))} offered={lf.options.map((o) => ({ key: o.key, nameAr: o.nameAr }))} canAssign={isOwner} />
       ) : (
         <AllList groups={view.groups} canSwitch={owner} merged={kind || who || chosenLine ? [] : view.merged} />
       )}

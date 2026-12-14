@@ -12,6 +12,7 @@
  */
 import { eventSlots, eventWords, validateEvent } from "./triggers";
 import { z } from "zod";
+import { LINES_PER_TASK } from "./business-lines";
 import { addDays, ammanClock, ammanInstant, ammanKey, isKey, keyMs } from "./dates";
 import type { JobDomain, JobKind } from "./jobs";
 import { HandoffToSchema, StartedBySchema, StepMinSchema, carrySheet } from "./job-sheet";
@@ -168,7 +169,7 @@ export const JobDraftSchema = z
   .strict();
 
 /** The draft the FORM sends: the same strict shape plus the line(s) the owner picked on it (v7 · 9-C, D281). The model's own draft (`JobDraftSchema`, what the assistant is told) has no such field: a model never gives a task a line. */
-export const JobDraftFormSchema = JobDraftSchema.extend({ lines: z.array(z.string().max(40)).max(12).optional() }).strict();
+export const JobDraftFormSchema = JobDraftSchema.extend({ lines: z.array(z.string().max(40)).max(LINES_PER_TASK).optional() }).strict();
 
 /** The empty draft the builder starts from. */
 export function emptyDraft(over: Partial<JobDraft> = {}): JobDraft {

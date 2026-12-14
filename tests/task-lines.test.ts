@@ -109,6 +109,11 @@ describe("a push (D281)", () => {
     expect(reads).toHaveLength(0);
     await push([{ key: "nw-7", name: "ه 3", lines: ["la"] }, { key: "nw-8", name: "ه 4", lines: ["lb"] }, { key: "nw-9", name: "ه 5", lines: ["la"] }]);
     expect(reads).toHaveLength(1);
+    // tasks that already exist are only told «kept»: the lines are not read for them
+    reads.length = 0;
+    wf("jb").lines = ["la"];
+    await push([{ key: "jb", name: "مهمة", lines: ["lb"] }]);
+    expect(reads).toHaveLength(0);
   });
   it("a line word that looks like a phone or an address is refused like any private text", async () => {
     const r = await push([{ key: "nw-10", name: "ه 6", lines: ["0791234567"] }]);

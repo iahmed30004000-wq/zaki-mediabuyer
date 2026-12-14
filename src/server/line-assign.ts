@@ -19,14 +19,13 @@ export async function assignLines(keys: readonly string[], lines: readonly strin
   if (!list.length) throw new RunRefused("اختار مهمة");
   if (list.length > MAX_ASSIGN) throw new RunRefused(`أكتر من ${MAX_ASSIGN} مهمة مرة وحدة`);
   if (!lines.length) throw new RunRefused("اختار خط أو «عام»");
-  // one read of what they carry now: a task that has a line is left as it is
-  const rows = await db.workflow.findMany({ where: { key: { in: list } }, select: { key: true, lines: true } });
-  const have = new Map(rows.map((r) => [r.key, r.lines ?? []] as const));
   const out: LineAssignResult = { done: 0, failed: [] };
   for (const key of list) {
     try {
-      if (!have.has(key)) throw new RunRefused("المهمة مش موجودة");
-      if (!needsLine(have.get(key))) throw new RunRefused("عندها خط، غيّرو من صفحتها");
+      // read right before the write (a line set meanwhile, from the task's own page or an earlier request, is never overwritten from this list)
+      const cur = await db.workflow.findUnique({ where: { key }, select: { lines: true } });
+      if (!cur) throw new RunRefused("المهمة مش موجودة");
+      if (!needsLine(cur.lines)) throw new RunRefused("عندها خط، غيّرو من صفحتها");
       const card = await updateWorkflow(key, WorkflowPatch.parse({ lines: [...lines] }), actor);
       if (!card) throw new RunRefused("المهمة مش موجودة");
       out.done++;

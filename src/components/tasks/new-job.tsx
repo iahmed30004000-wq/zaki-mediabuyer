@@ -82,8 +82,9 @@ const DOMAINS = [
   { value: "ops", label: "فريق وتشغيل" },
 ] as const;
 
-/** The panel a message about a field belongs to (the screen scrolls to it). */
 const LINE_ASK = "اختار خط للمهمة، أو «عام» إذا بتخدمهم كلهم";
+
+/** The panel a message about a field belongs to (the screen scrolls to it). */
 const PANEL_OF = (field: string | undefined): string => (!field ? "q-save" : field.startsWith("assignee") ? "q-who" : field.startsWith("when") ? "q-when" : field.startsWith("steps") || field === "recipe" ? "q-steps" : field.startsWith("notify") ? "q-tell" : "q-name");
 
 function Question({ n, title, id, tour, children }: { n: number | null; title: string; id: string; tour?: string; children: React.ReactNode }) {

@@ -18,6 +18,9 @@ export interface LineAssignItem {
   who: string;
 }
 
+/** the most tasks one request carries (the door's own cap) */
+const BATCH = 60;
+
 interface Answer {
   done?: number;
   failed?: { key: string; error: string }[];
@@ -36,12 +39,23 @@ export function LineAssignPanel({ items, offered, canAssign }: { items: LineAssi
   async function send(list: LineAssignItem[], line: string) {
     if (!line || !list.length) return;
     setBusy(true);
-    const r = await callJson<Answer>("/api/lines/assign", { method: "POST", body: { keys: list.map((i) => i.key), lines: [line] } });
+    // the door takes at most BATCH tasks at once: «الكل» on a long list goes in batches, one after the other, and stops at the first request that fails
+    let done = 0;
+    let firstFailure = "";
+    let failedCount = 0;
+    for (let i = 0; i < list.length; i += BATCH) {
+      const r = await callJson<Answer>("/api/lines/assign", { method: "POST", body: { keys: list.slice(i, i + BATCH).map((x) => x.key), lines: [line] } });
+      if (!r.ok) {
+        firstFailure = r.error ?? "صار خطأ";
+        failedCount += list.length - i;
+        break;
+      }
+      done += r.data?.done ?? 0;
+      for (const f of r.data?.failed ?? []) (failedCount++, (firstFailure ||= f.error));
+    }
     setBusy(false);
-    if (!r.ok) return toast(r.error ?? "صار خطأ", "error");
-    const failed = r.data?.failed ?? [];
-    if (failed.length) toast(`${failed.length} ما انحدّد: ${failed[0]!.error}`, "error");
-    else toast(`انحدّد الخط لـ ${r.data?.done ?? list.length}`, "success");
+    if (failedCount) toast(`${failedCount} ما انحدّد: ${firstFailure}`, "error");
+    else toast(`انحدّد الخط لـ ${done}`, "success");
     setPicked(new Set());
     router.refresh();
   }
@@ -52,7 +66,7 @@ export function LineAssignPanel({ items, offered, canAssign }: { items: LineAssi
   const options = [...offered.map((o) => ({ key: o.key, label: o.nameAr })), { key: LINE_GENERAL, label: LINE_GENERAL_WORDS }];
   return (
     <section className="space-y-3" aria-label="بدها خط">
-      <p className="text-base text-fg-muted">هدول المهام ما إلها خط. اختار خط من خطوطك، أو «عام» إذا بتخدمهم كلهم، لكل واحدة أو للمختارين. الخط عنوان وفلتر بس: ما بيغيّر شي بشغل المهمة. {canAssign && !offered.length ? "ما في خطوط لسا: ضيفها من الإعدادات ← متقدّم ← خطوط العمل." : ""}</p>
+      <p className="text-base text-fg-muted">هدول المهام ما إلها خط. اختار خط من خطوطك، أو «عام» إذا بتخدمهم كلهم، لكل واحدة أو للمختارين (بخط واحد؛ اللي بتخدم أكتر من خط عدّلها من صفحتها). الخط عنوان وفلتر بس: ما بيغيّر شي بشغل المهمة. {canAssign && !offered.length ? "ما في خطوط لسا: ضيفها من الإعدادات ← متقدّم ← خطوط العمل." : ""}</p>
       {canAssign ? (
         <div className="flex flex-wrap items-center gap-2">
           <Checkbox label="الكل" checked={picked.size === items.length} onChange={() => setPicked(picked.size === items.length ? new Set() : new Set(items.map((i) => i.key)))} />

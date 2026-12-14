@@ -43,6 +43,10 @@ describe("get_jobs and the lines", () => {
     expect(by).toEqual({ j1: ["خط أ"], j2: ["خط أ"], j3: ["عام"], j4: [] });
     expect(JSON.stringify(r)).not.toContain("ملاحظة المالك السرية");
   });
+  it("says null (not []) for a task that has a line whose row is gone: it has one, we cannot name it", async () => {
+    await h.db.workflow.create({ data: jobRow("j5", ["a"], { lines: ["ghost"] }) });
+    expect((await call({ key: "j5" })).jobs[0].lines).toBeNull();
+  });
   it("reads the lines once per call (never one per task), and not at all when no task of the answer carries one", async () => {
     const rows = h.db.businessLine as unknown as { findMany: (...a: unknown[]) => Promise<unknown> };
     const orig = rows.findMany.bind(rows);

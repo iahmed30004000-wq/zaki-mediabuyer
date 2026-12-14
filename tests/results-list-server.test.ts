@@ -257,6 +257,12 @@ describe("the line filter (9-C, D281)", () => {
     expect(ops.lineFilter?.options.map((o) => o.key)).toEqual(["lb"]);
     expect(ops.lineFilter?.none).toBe(false);
   });
+  it("«بلا خط» and the lines on offer come from the tasks that are alive: a put-away or merged task adds neither", async () => {
+    h.tasks = [{ id: "w1", key: "night", name: "جولة الليل", domain: "ads", requestedBy: "owner", assigneeKey: "d", lines: ["la"] }, { id: "w9", key: "old", name: "قديمة", domain: "ads", requestedBy: "owner", assigneeKey: "d", lines: [], archivedAt: new Date(0) }, { id: "w8", key: "merged", name: "مدموجة", domain: "ads", requestedBy: "owner", assigneeKey: "d", lines: [], mergedInto: "w1" }];
+    expect((await loadResultList(none, period, "OWNER")).lineFilter?.none).toBe(false);
+    h.tasks.push({ id: "w7", key: "live", name: "حيّة", domain: "ads", requestedBy: "owner", assigneeKey: "d", lines: [] });
+    expect((await loadResultList(none, period, "OWNER")).lineFilter?.none).toBe(true);
+  });
   it("a merged line asked for by its old key stands as the line it was folded into; a key that is no line filters nothing", async () => {
     h.lines.push(line("lm", "خط قديم", { mergedInto: "la" }));
     const r = await loadResultList(parseResultFilters({ line: "lm" }), period, "OWNER");

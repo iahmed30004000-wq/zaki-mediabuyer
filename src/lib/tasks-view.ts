@@ -333,7 +333,9 @@ export async function loadAll(opts: { now?: Date; kind?: AllKind | null; who?: s
         last.set(key, { status: r.status, nodeStates: (r.nodeStates as unknown as NodeStates) ?? {} });
       }
     }
-    const rows = await db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 300 });
+    // a line chosen hides the people's tasks (they carry no line): they are not even read
+    const lineChosen = !!lineRows && lineChoiceOf(opts.line, lineRows).kind !== "all";
+    const rows = lineChosen ? [] : await db.task.findMany({ where: { archivedAt: null, status: { not: "done" }, ...(opts.taskKeys ? { assignee: { in: opts.taskKeys } } : {}) }, orderBy: { dueAt: "asc" }, take: 300 });
     tasks = rows.map(asTask).filter((t) => !choice || showsIn(placementOf(t.countries), choice));
   }
   const lineFilter = lineRows && !read.demo ? lineFilterOf(read.jobs, lineRows, { owner: !!opts.owner, chosen: lineChoiceOf(opts.line, lineRows) }) : null;
