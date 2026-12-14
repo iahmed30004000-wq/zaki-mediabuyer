@@ -728,7 +728,7 @@ export function TaskRuns({ jobKey, runs, live, canControl, ps, T }: { jobKey: st
         ) : (
           <p className="note">ما اشتغلت لسا. أول ما تشتغل بتظهر تشغيلاتها هون.</p>
         )}
-        <Link href={`/tasks/results?job=${encodeURIComponent(jobKey)}`} className="lnk">
+        <Link href={`/tasks/results?v=list&job=${encodeURIComponent(jobKey)}`} className="lnk">
           <Icon n="receipt" />
           كل التشغيلات والنتائج
         </Link>
