@@ -5,6 +5,7 @@ import { DemoSwitch } from "@/components/settings/demo-switch";
 import { FoldCard } from "@/components/settings/fold-card";
 import { TaskMapPanel } from "@/components/settings/task-map-panel";
 import { WorkerJobs } from "@/components/settings/worker-jobs";
+import { workerJobsView } from "@/server/worker-jobs";
 import { StepsImportPanel } from "@/components/settings/steps-import-panel";
 import { can } from "@/core/roles";
 import { isDemo } from "@/core/readiness";
@@ -47,7 +48,7 @@ export default async function AdvancedPage() {
     ) : null}
     {owner ? (
       <FoldCard id="worker-jobs" title="شغل الموقع اللي بيمشي لحاله" summary="بطاقات الرئيسية، رسايل المساء، تقرير الليل، جدول البنك… طفّي اللي ما بدك ياه">
-        <WorkerJobs />
+        <WorkerJobs initial={await workerJobsView()} />
       </FoldCard>
     ) : null}
     {owner ? <DemoSwitch initial={demoOn} /> : null}

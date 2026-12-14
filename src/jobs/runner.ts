@@ -9,7 +9,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/server/db";
 import { STALE_RUNNING_MS, slotAction } from "@/core/job-slot";
-import { OFF_NOTE, parseJobsOff } from "@/core/worker-jobs";
+import { OFF_NOTE, WORKER_JOB_KEYS, parseJobsOff } from "@/core/worker-jobs";
 
 export type JobResult = Record<string, unknown> | void;
 
@@ -31,21 +31,34 @@ export function isStopping() {
 
 /** The jobs the owner switched off (src/core/worker-jobs.ts): the worker refreshes this at the start of every round; empty = nothing changes. */
 let off: ReadonlySet<string> = new Set();
+/** True only when the very first read of this process failed (or found something that is not a list): until one read succeeds, the jobs that have a switch wait instead of guessing «nothing is off». */
+let unreadable = false;
+let readOnce = false;
 export function setJobsOff(keys: readonly string[]) {
   off = new Set(keys);
+  unreadable = false;
 }
-/** One read of the owner's setting per round. A read that fails keeps what the last round knew: a hiccup never turns a switched-off job back on (only the first round after a restart starts from «nothing off»). */
+/** One read of the owner's setting per round. A read that fails keeps what the last round knew: a hiccup never turns a switched-off job back on. Before the first good read of a process, the switchable jobs are held back (not burned: they run when a read works). */
 export async function refreshJobsOff(read: () => Promise<unknown>) {
   try {
-    setJobsOff(parseJobsOff(await read()));
-  } catch {
-    /* keep the last set */
+    const raw = await read();
+    if (raw != null && !Array.isArray(raw)) throw new Error("worker.jobs_off is not a list");
+    setJobsOff(parseJobsOff(raw));
+    readOnce = true;
+  } catch (e) {
+    if (!readOnce) unreadable = true;
+    console.warn("[worker] could not read worker.jobs_off:", e instanceof Error ? e.message : String(e));
   }
+}
+
+function isOffNote(stats: unknown): boolean {
+  return !!stats && typeof stats === "object" && !Array.isArray(stats) && (stats as Record<string, unknown>).skipped === OFF_NOTE;
 }
 
 /** Runs `fn` once for `slot` (e.g. "2026-10-26T09"); returns null when that slot already ran or is running (or the process is shutting down). */
 export async function runOnce(job: string, slot: string, fn: () => Promise<JobResult>, opts: { retries?: number } = {}): Promise<{ ok: boolean; stats?: JobResult; error?: string } | null> {
   if (draining) return null;
+  if (unreadable && WORKER_JOB_KEYS.includes(job)) return null;
   // the owner's switch: the run is still written for its slot, with «مطفية من المالك» and nothing else done (and never tried again)
   const switchedOff = off.has(job);
   const run: () => Promise<JobResult> = switchedOff ? async () => ({ skipped: OFF_NOTE }) : fn;
@@ -55,12 +68,8 @@ export async function runOnce(job: string, slot: string, fn: () => Promise<JobRe
     runId = (await db.jobRun.create({ data: { job, slot, status: "running" } })).id;
   } catch (e) {
     if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
-    const claimed = await claimRetry(job, slot, retries);
-    if (!claimed) {
-      // a slot this job had already failed (and would have been tried again) is closed by the switch, so what waits on it (the work log waits on the registration) is not left waiting
-      if (switchedOff) await db.jobRun.updateMany({ where: { job, slot, status: "failed" }, data: { status: "ok", finishedAt: new Date(), error: null, stats: { skipped: OFF_NOTE } } });
-      return null;
-    }
+    const claimed = await claimRetry(job, slot, retries, switchedOff);
+    if (!claimed) return null;
     runId = claimed;
   }
   try {
@@ -75,11 +84,27 @@ export async function runOnce(job: string, slot: string, fn: () => Promise<JobRe
   }
 }
 
-/** The slot has a row: take it over for another attempt when the rules allow, else null. */
-async function claimRetry(job: string, slot: string, retries: number): Promise<string | null> {
+/** The slot has a row: take it over for another attempt when the rules allow, else null. The row is already read here, so the owner's switch needs no query of its own:
+ *  - a switched-off job whose slot FAILED closes it with the note (what waits on it, like the work log on the registration, is not left waiting; the old error is kept in `stats.was`);
+ *  - a job the owner turned back on whose slot only holds the «مطفية» note gives that slot back and runs it now. */
+async function claimRetry(job: string, slot: string, retries: number, switchedOff: boolean): Promise<string | null> {
   const row = await db.jobRun.findUnique({ where: { job_slot: { job, slot } } });
   if (!row) return null;
   const now = new Date();
+  if (switchedOff) {
+    if (row.status === "failed") await db.jobRun.updateMany({ where: { id: row.id, status: "failed", attempt: row.attempt }, data: { status: "ok", finishedAt: now, error: null, stats: { skipped: OFF_NOTE, was: row.error ?? null } } });
+    return null;
+  }
+  if (row.status === "ok" && isOffNote(row.stats)) {
+    const gone = await db.jobRun.deleteMany({ where: { id: row.id, status: "ok" } });
+    if (gone.count !== 1) return null;
+    try {
+      return (await db.jobRun.create({ data: { job, slot, status: "running" } })).id;
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return null;
+      throw e;
+    }
+  }
   const act = slotAction(row, now, retries);
   if (act.interrupt) await db.jobRun.updateMany({ where: { id: row.id, status: "running", attempt: row.attempt }, data: { status: "failed", finishedAt: now, error: "interrupted" } });
   if (!act.retry) return null;

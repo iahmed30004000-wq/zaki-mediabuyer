@@ -28,7 +28,20 @@ vi.mock("@/server/db", () => ({
         for (const r of hit) Object.assign(r, data);
         return { count: hit.length };
       },
-      deleteMany: async (a: unknown) => (deleted.push(a), { count: 1 }),
+      deleteMany: async (a: { where: Record<string, unknown> }) => {
+        deleted.push(a);
+        const w = a.where as { id?: string; job?: string; status?: string; startedAt?: { gte: Date }; stats?: { path: string[]; equals: unknown } };
+        const hit = rows.filter(
+          (r) =>
+            (w.id === undefined || r.id === w.id) &&
+            (w.job === undefined || r.job === w.job) &&
+            (w.status === undefined || r.status === w.status) &&
+            (w.startedAt === undefined || r.startedAt >= w.startedAt.gte) &&
+            (w.stats === undefined || (r.stats as Record<string, unknown> | null)?.[w.stats.path[0]!] === w.stats.equals),
+        );
+        for (const r of hit) rows.splice(rows.indexOf(r), 1);
+        return { count: hit.length };
+      },
     },
   },
 }));
@@ -129,7 +142,34 @@ describe("a job switched off after it had failed", () => {
     fn.mockClear();
     expect(await runOnce("video.pull", "d1:a", fn, { retries: 2 })).toBeNull();
     expect(fn).not.toHaveBeenCalled();
-    expect(rows[0]).toMatchObject({ status: "ok", error: null, stats: { skipped: OFF_NOTE } });
+    expect(rows[0]).toMatchObject({ status: "ok", error: null, stats: { skipped: OFF_NOTE, was: "boom" } });
+  });
+});
+
+describe("a job the owner turned back on", () => {
+  it("takes its slot back even when the worker wrote the note a moment after the web side cleared it, and runs now", async () => {
+    setJobsOff(["cards.morning"]);
+    const fn = vi.fn(async () => ({ made: 1 }));
+    await runOnce("cards.morning", "d1", fn, { retries: 2 });
+    expect(rows[0]!.stats).toEqual({ skipped: OFF_NOTE });
+    setJobsOff([]);
+    const r = await runOnce("cards.morning", "d1", fn, { retries: 2 });
+    expect(r).toEqual({ ok: true, stats: { made: 1 } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "ok", stats: { made: 1 } });
+  });
+  it("a slot that really ran is never given back", async () => {
+    const fn = vi.fn(async () => ({ made: 1 }));
+    await runOnce("cards.morning", "d1", fn, { retries: 2 });
+    expect(await runOnce("cards.morning", "d1", fn, { retries: 2 })).toBeNull();
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+  it("a switched-off job with its slot already written costs no extra write", async () => {
+    setJobsOff(["bank.table"]);
+    await runOnce("bank.table", "s1", async () => ({}));
+    const before = deleted.length;
+    expect(await runOnce("bank.table", "s1", async () => ({}))).toBeNull();
+    expect(deleted.length).toBe(before);
   });
 });
 
@@ -172,6 +212,16 @@ describe("the owner's door", () => {
     expect(v.every((j) => j.on)).toBe(true);
     expect(deleted).toHaveLength(1);
     expect(JSON.stringify(deleted[0])).toContain(OFF_NOTE);
+  });
+  it("giving the slot back touches only that job's note from the last day, nothing else", async () => {
+    const old = new Date(Date.now() - 2 * 86_400_000);
+    const mk = (job: string, stats: unknown, startedAt = new Date(), status = "ok"): Row => ({ id: `x${++seq}`, job, slot: `s${seq}`, status, startedAt, finishedAt: null, error: null, stats, attempt: 1 });
+    rows.push(mk("bank.table", { skipped: OFF_NOTE }), mk("bank.table", { skipped: OFF_NOTE }, old), mk("cards.morning", { skipped: OFF_NOTE }), mk("bank.table", { made: 3 }));
+    await setWorkerJob("bank.table", false, "u1");
+    await setWorkerJob("bank.table", true, "u1");
+    expect(rows.map((r) => `${r.job}:${JSON.stringify(r.stats)}`).sort()).toEqual(
+      ['bank.table:{"made":3}', `bank.table:{"skipped":"${OFF_NOTE}"}`, `cards.morning:{"skipped":"${OFF_NOTE}"}`].sort(),
+    );
   });
   it("a job with no switch is refused", async () => {
     await expect(setWorkerJob("db.backup", false, "u1")).rejects.toMatchObject({ status: 400 });
