@@ -102,7 +102,7 @@ export async function writeCardRows(tx: Tx, o: WriteOpts, cards: readonly Result
   const seen = new Map<string, ExistingCard & { cardDate: Date }>(found.map((f) => [f.thingKey, { id: f.id, typeKey: f.typeKey, filterState: f.filterState, history: f.history, cardDate: f.cardDate, sourceKeys: srcRows.filter((s) => s.cardId === f.id).map((s) => s.sourceKey), buttons: f.buttons }]));
   // the buttons a card names are kept to its type's visible ones: one read, and only when some card names a button
   const wanted = raw.some((r) => r?.buttons?.length);
-  const typeButtons = wanted ? await tx.resultButton.findMany({ where: { typeKey: { in: [...new Set(names.typeKeys.filter(Boolean))] }, hidden: false }, select: { key: true, typeKey: true, hidden: true, sortOrder: true } }) : [];
+  const typeButtons = wanted ? await tx.resultButton.findMany({ where: { typeKey: { in: [...new Set(cards.map((_, i) => (raw[i]?.type ? names.typeKeys[i]! : (seen.get(things[i]!)?.typeKey || names.typeKeys[i]!))).filter(Boolean))] }, hidden: false }, select: { key: true, typeKey: true, hidden: true, sortOrder: true } }) : [];
   const newSources: { cardId: string; sourceKey: string; workflowId: string; typeKey: string; cardDate: Date }[] = [];
   const follow = new Map<string, string[]>();
   let written = 0;

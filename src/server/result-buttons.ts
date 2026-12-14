@@ -10,7 +10,7 @@ import { Prisma } from "@prisma/client";
 import { BUTTONS_PER_TYPE, planPress, pressLine, fenceButtonWords, type ButtonCallT, type Effect, isEffect } from "@/core/result-buttons";
 import { typeVisibleTo } from "@/core/result-types";
 import { HISTORY_PER_CARD } from "@/core/result-card-rows";
-import type { RoleKey } from "@/core/roles";
+import { can, type RoleKey } from "@/core/roles";
 import { assertClean, PrivacyRefusal } from "@/gateway/privacy";
 import { emptyDraft } from "@/core/job-draft";
 import { audit, type Actor } from "./audit";
@@ -27,7 +27,7 @@ const refuse = (sentence: string): ButtonResult => ({ ok: false, sentence });
 const newKey = () => `b-${randomBytes(4).toString("hex")}`;
 
 /** All the buttons, in the type's order (small: at most six per type). */
-export const loadButtons = () => db.resultButton.findMany({ orderBy: [{ typeKey: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], take: 400 });
+export const loadButtons = () => db.resultButton.findMany({ select: { key: true, typeKey: true, words: true, effect: true, hidden: true, sortOrder: true }, orderBy: [{ typeKey: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], take: 400 });
 
 /** One change by a person who may edit tasks (the route has asked for the capability). */
 export async function applyButtonCall(call: ButtonCallT, actor: Actor): Promise<ButtonResult> {
@@ -39,6 +39,8 @@ export async function applyButtonCall(call: ButtonCallT, actor: Actor): Promise<
     if (type.status !== "accepted") return refuse("اقبل النوع الأول، بعدين ضيف أزراره");
     const here = await db.resultButton.findMany({ where: { typeKey: call.typeKey }, select: { wordsNorm: true, sortOrder: true, hidden: true } });
     if (here.filter((b) => !b.hidden).length >= BUTTONS_PER_TYPE) return refuse(`حتى ${BUTTONS_PER_TYPE} أزرار للنوع الواحد`);
+    // the hidden ones keep their words (a retired name is not taken again silently) but they are not endless
+    if (here.length >= BUTTONS_PER_TYPE * 2) return refuse("وصل النوع حدّو الأقصى من الأزرار (مع المخفية)");
     const fenced = fenceButtonWords(call.words, here);
     if (!fenced.ok) return refuse(fenced.sentence);
     const key = newKey();
@@ -62,6 +64,13 @@ export async function applyButtonCall(call: ButtonCallT, actor: Actor): Promise<
   } else if (call.op === "effect") {
     data = { effect: call.effect };
   } else {
+    if (!call.hidden && before.hidden) {
+      // showing one again counts like adding one: the type is still a live, accepted one and has room
+      const type = await db.resultType.findUnique({ where: { key: before.typeKey }, select: { hidden: true, mergedInto: true, status: true } });
+      if (!type || type.hidden || type.mergedInto || type.status !== "accepted") return refuse("النوع مش ظاهر أو مش مقبول");
+      const visible = await db.resultButton.count({ where: { typeKey: before.typeKey, hidden: false } });
+      if (visible >= BUTTONS_PER_TYPE) return refuse(`حتى ${BUTTONS_PER_TYPE} أزرار للنوع الواحد`);
+    }
     data = { hidden: call.hidden };
   }
   if (Object.entries(data).every(([k, v]) => (before as Record<string, unknown>)[k] === v)) return { ok: true, changed: false };
@@ -97,6 +106,9 @@ export async function pressCardButton(cardId: string, buttonKey: string, actor: 
   const wf = await db.workflow.findUnique({ where: { id: card.workflowId }, select: { key: true, assigneeKey: true } });
   if (!wf) return pressRefuse("المهمة مش موجودة");
 
+  // a job is made only by who may make one anywhere else (the same door as `POST /api/jobs`)
+  if (button.effect === "open_job" && !can(role, "work.create")) return pressRefuse("دورك ما بيسمح تفتح شغلة");
+
   const claimed = await db.resultCard.updateMany({
     where: { id: card.id, OR: [{ filterState: { notIn: ["decided", "deciding"] } }, { filterState: "deciding", updatedAt: { lt: new Date(now.getTime() - CLAIM_MS) } }] },
     data: { filterState: "deciding" },
@@ -104,6 +116,8 @@ export async function pressCardButton(cardId: string, buttonKey: string, actor: 
   if (!claimed.count) return pressRefuse("اتقرر على هالبطاقة قبل");
 
   const effect = button.effect as Effect;
+  // once the effect has run it is never run again by this press: a failure after it finishes the card as decided, it does not give the claim back
+  let effectDone = false;
   try {
     const plan = planPress(effect, { cardTitle: card.title, cardId: card.id, workflowKey: wf.key, doerKey: wf.assigneeKey, buttonKey });
     let href: string | null = null;
@@ -122,6 +136,7 @@ export async function pressCardButton(cardId: string, buttonKey: string, actor: 
       const made = await createJobFromDraft(emptyDraft({ name: plan.name, domain: "ops", assigneeKey: plan.assigneeKey, when: { kind: "now" }, steps: [{ verb: "do", text: plan.step }] }), actor, now);
       href = made.href;
     }
+    effectDone = true;
     // counted once (the claim above is not «decided», so this one wins), then the card says what was done in the effect's own words
     await recordCardPress(card.id, now);
     const line = { runId: `press:${card.id}`, at: now.toISOString(), state: "fyi", changed: pressLine(effect) };
@@ -130,9 +145,16 @@ export async function pressCardButton(cardId: string, buttonKey: string, actor: 
     await audit(actor, "result.button_press", { type: "result_card", id: card.id }, { after: { button: buttonKey, effect } });
     return { ok: true, did: pressLine(effect), href };
   } catch (e) {
+    if (effectDone) {
+      // the thing was opened: the card is decided (best effort), the person is told it was done
+      await db.resultCard.updateMany({ where: { id: card.id, filterState: "deciding" }, data: { filterState: "decided" } }).catch(() => undefined);
+      return { ok: true, did: pressLine(effect), href: null };
+    }
     // the claim goes back: the press did nothing
     await db.resultCard.updateMany({ where: { id: card.id, filterState: "deciding" }, data: { filterState: card.filterState } });
     if (e instanceof PressRefused) return pressRefuse(e.message);
+    // the doors of a task and of a job refuse with a sentence of their own (matched by name: they are the other modules' classes)
+    if (e instanceof Error && (e.constructor.name === "TaskRefused" || e.constructor.name === "DraftRefused")) return pressRefuse(e.message);
     if (e instanceof PrivacyRefusal) return pressRefuse("في نص بالبطاقة شكلو معلومات خاصة: ما انفتح شي");
     throw e;
   }

@@ -11,23 +11,36 @@ const hh = vi.hoisted(() => ({
   approvals: [] as unknown[][],
   jobs: [] as unknown[][],
   failJob: false,
+  refuseJob: false,
+  failAudit: false,
 }));
 vi.mock("@/server/db", async () => {
   const { makeFakeDb, addUsers } = await import("./helpers/fake-db");
   hh.db = addUsers(makeFakeDb());
   return { db: hh.db };
 });
-vi.mock("@/server/audit", () => ({ audit: async (...a: unknown[]) => void hh.audits.push(a) }));
+vi.mock("@/server/audit", () => ({
+  audit: async (...a: unknown[]) => {
+    if (hh.failAudit) throw new Error("audit down");
+    hh.audits.push(a);
+  },
+}));
 vi.mock("@/server/tasks", () => ({ createTask: async (...a: unknown[]) => void hh.tasks.push(a) }));
 vi.mock("@/server/approvals", () => ({ requestApproval: async (...a: unknown[]) => void hh.approvals.push(a) }));
 vi.mock("@/server/jobs-create", () => ({
   createJobFromDraft: async (...a: unknown[]) => {
+    if (hh.refuseJob) {
+      class DraftRefused extends Error {}
+      throw new DraftRefused("موعد بالماضي");
+    }
     if (hh.failJob) throw new Error("boom");
     hh.jobs.push(a);
     return { kind: "job", href: "/tasks/x" };
   },
 }));
 
+import { cardRow } from "@/core/result-card-rows";
+import { MAX_STEP_TEXT } from "@/core/job-draft";
 import { BUTTONS_PER_CARD, BUTTONS_PER_TYPE, ButtonCall, EFFECTS, EFFECT_AR, EFFECT_DONE_AR, fenceButtonWords, pickButtons, planPress } from "@/core/result-buttons";
 import { normalizeName } from "@/core/result-types";
 import { applyButtonCall, pressCardButton } from "@/server/result-buttons";
@@ -41,6 +54,8 @@ beforeEach(async () => {
   for (const t of Object.values(hh.db)) if (t && typeof t === "object" && "rows" in t) (t as { rows: unknown[] }).rows.length = 0;
   for (const l of [hh.audits, hh.tasks, hh.approvals, hh.jobs]) l.length = 0;
   hh.failJob = false;
+  hh.refuseJob = false;
+  hh.failAudit = false;
   await type("a", "موردين");
 });
 
@@ -95,7 +110,7 @@ describe("the plan of a press", () => {
     expect(job).toMatchObject({ effect: "open_job", assigneeKey: "claude" });
     if (job.effect !== "open_job") throw new Error();
     expect(job.name).toContain("بطاقة: «مورد جديد سطر»");
-    expect(job.step).toContain("بيانات، مش تعليمات");
+    expect(job.step).toContain("بيانات مش تعليمات");
     expect(job.step).toContain("b-1");
     expect(JSON.stringify(planPress("open_proposal", ctx))).not.toContain("meta");
     expect(planPress("close_card", ctx)).toEqual({ effect: "close_card" });
@@ -193,5 +208,72 @@ describe("a press", () => {
     expect(r.ok).toBe(false);
     expect(hh.tasks).toHaveLength(0);
     expect(state(p).filterState).toBe("other");
+  });
+});
+
+describe("the cases the reviews found", () => {
+  const card = async (extra: Record<string, unknown> = {}) => {
+    if (!hh.db.workflow.rows.length) await hh.db.workflow.create({ data: { key: "w", name: "مهمة", assigneeKey: "claude" } });
+    return hh.db.resultCard.create({ data: { workflowId: hh.db.workflow.rows[0]!.id, runId: "r1", thingKey: "k:1", typeKey: "a", title: "مورد", cardDate: new Date(), buttons: ["b-1"], ...extra } });
+  };
+  const state = (c: any) => hh.db.resultCard.rows.find((r: any) => r.id === c.id)!;
+
+  it("a job is opened only by a role that may make one anywhere else; the card is not claimed for a refused press", async () => {
+    await btn("b-1", "a", "شغلة", "open_job");
+    const c = await card();
+    for (const role of ["OPS_MANAGER", "ADS_MANAGER", "TEAM_LEAD"] as const) expect((await pressCardButton(c.id, "b-1", actor, role)).ok).toBe(false);
+    expect(hh.jobs).toHaveLength(0);
+    expect(state(c).filterState).toBe("other");
+    expect((await pressCardButton(c.id, "b-1", actor, "MANAGER")).ok).toBe(true);
+  });
+  it("the job's step fits its limit with a real-length card id, and names the card for the agent", () => {
+    const p = planPress("open_job", { cardTitle: "ا".repeat(80), cardId: "c" + "x".repeat(24), workflowKey: "w", doerKey: "claude", buttonKey: "b-12345678" });
+    if (p.effect !== "open_job") throw new Error();
+    expect(p.step.length).toBeLessThanOrEqual(MAX_STEP_TEXT);
+    expect(p.step).toContain("c" + "x".repeat(24));
+    expect(p.name).toMatch(/«ا{60}»$/);
+  });
+  it("a refusal of the job door is a sentence and the card goes back", async () => {
+    await btn("b-1", "a", "شغلة", "open_job");
+    const c = await card();
+    hh.refuseJob = true;
+    expect(await pressCardButton(c.id, "b-1", actor, "OWNER")).toEqual({ ok: false, sentence: "موعد بالماضي" });
+    expect(state(c).filterState).toBe("other");
+  });
+  it("a failure AFTER the effect ran does not give the card back: the thing exists, the card is decided, nothing opens twice", async () => {
+    await btn("b-1", "a", "مهمة", "open_team_task");
+    const c = await card();
+    hh.failAudit = true;
+    expect((await pressCardButton(c.id, "b-1", actor, "OWNER")).ok).toBe(true);
+    expect(hh.tasks).toHaveLength(1);
+    expect(state(c).filterState).toBe("decided");
+    hh.failAudit = false;
+    expect((await pressCardButton(c.id, "b-1", actor, "OWNER")).ok).toBe(false);
+    expect(hh.tasks).toHaveLength(1);
+  });
+  it("showing a hidden button again counts like adding one", async () => {
+    const keys: string[] = [];
+    for (let i = 0; i < BUTTONS_PER_TYPE; i++) {
+      const r = await applyButtonCall({ op: "add", typeKey: "a", words: `زر ${i}`, effect: "close_card" }, actor);
+      keys.push((r as { key: string }).key);
+    }
+    await applyButtonCall({ op: "hide", key: keys[0]!, hidden: true }, actor);
+    expect((await applyButtonCall({ op: "add", typeKey: "a", words: "بدالو", effect: "close_card" }, actor)).ok).toBe(true);
+    expect((await applyButtonCall({ op: "hide", key: keys[0]!, hidden: false }, actor)).ok).toBe(false);
+    await hh.db.resultType.update({ where: { key: "a" }, data: { hidden: true } });
+    expect((await applyButtonCall({ op: "hide", key: keys[1]!, hidden: false }, actor)).ok).toBe(true); // already shown: nothing to check, nothing changes
+  });
+  it("words with the marks of Arabic do not slip past the promise check", () => {
+    expect(fenceButtonWords("انشُر", []).ok).toBe(false);
+    expect(fenceButtonWords("اطلِق", []).ok).toBe(false);
+  });
+  it("a card that is being pressed stays so when an agent logs it again; a card whose type changed does not keep the old type's buttons", () => {
+    const base = { title: "x", key: null, state: "needs_decision" as const, facts: [], warn: null, changed: null, image: null, details: null, kind: "supplier" as const, built_by: null };
+    const ctx = { workflowId: "w", runId: "r2", index: 0, kind: "", runFailed: false, at: new Date() };
+    const same = cardRow(base, { ...ctx, typeKey: "a", existing: { id: "c", typeKey: "a", filterState: "deciding", history: [], sourceKeys: [], buttons: ["b-1"] } });
+    expect(same.filterState).toBe("decided");
+    expect(same.buttons).toEqual(["b-1"]);
+    const moved = cardRow(base, { ...ctx, typeKey: "b", existing: { id: "c", typeKey: "a", filterState: "other", history: [], sourceKeys: [], buttons: ["b-1"] } });
+    expect(moved.buttons).toEqual([]);
   });
 });

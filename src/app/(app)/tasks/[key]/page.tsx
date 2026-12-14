@@ -109,7 +109,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   }
   const timing = demo ? null : await db.workflow.findUnique({ where: { key: job.key }, select: { id: true, flexible: true, lateMin: true, fallbackKey: true, priority: true, brain: true, resultTopic: true, week: true, mode: true, version: true, tryAt: true, tryOk: true, tryVersion: true, tryReport: true } });
   // v7 · 9-A3b: where this task's results came from (the last 30 days), only from cards this role may see; one bounded read
-  const sourceTally = demo || !timing ? null : await loadSourceTally(timing.id, role);
+  const sourceTallyP = demo || !timing ? null : loadSourceTally(timing.id, role);
   const days = timing ? { week: readWeek(timing.week) } : null;
   const topics = owner && !demo ? topicRows(await loadBook()).map((t) => ({ key: t.key, name: t.name, groupName: t.groupName, ready: t.gap === null })) : [];
   const lineRead = graphToSteps(job.graph);
@@ -134,6 +134,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const myFlag = sums && Object.hasOwn(sums.flags, job.key) ? sums.flags[job.key]! : null;
   const myConflict = myFlag === "conflict" && card.summaryName ? (sums?.conflicts.find((c) => c.summary === card.summaryName) ?? null) : null;
   const myApproved = card.summaryName && sums && Object.hasOwn(sums.approved, card.summaryName) ? sums.approved[card.summaryName]! : null;
+  // started above, finished here: the page's other reads do not wait for the numbers
+  const sourceTally = sourceTallyP ? await sourceTallyP.catch(() => null) : null;
   return (
     <div className="space-y-6">
       <LiveRefresh jobKey={job.key} />

@@ -49,6 +49,11 @@ describe("the buttons a card names", () => {
     await call(run("r3", [card({ buttons: [] })]));
     expect(buttonsOf()).toEqual([]);
   });
+  it("a card that names buttons but no type keeps the buttons of the type it already has", async () => {
+    await call(run("r1", [card()]));
+    await call(run("r2", [card({ type: undefined, buttons: ["b-2"] })]));
+    expect(buttonsOf()).toEqual(["b-2"]);
+  });
   it("a card with no buttons stays as it was before: an empty list", async () => {
     await call(run("r1", [card()]));
     expect(buttonsOf()).toEqual([]);

@@ -170,6 +170,9 @@ export function ResultsRegistry() {
     void send(`order:${key}`, "/api/results/registry", { kind: "type", order: live }, "انحفظ الترتيب");
   };
   const tally = d.tally;
+  // the buttons are grouped once (not filtered again for every type)
+  const byType = new Map<string, ButtonRowT[]>();
+  for (const b of d.buttons) (byType.get(b.typeKey) ?? byType.set(b.typeKey, []).get(b.typeKey)!).push(b);
   // a source with no row in the window brought nothing (a measured zero); when the window was cut short nothing is claimed
   const cardsOf = (key: string) => (!tally || tally.truncated ? null : (tally.rows.find((t) => t.sourceKey === key)?.cards ?? 0));
   const pressedOf = (key: string) => (!tally || tally.truncated ? null : (tally.rows.find((t) => t.sourceKey === key)?.pressed ?? 0));
@@ -215,8 +218,8 @@ export function ResultsRegistry() {
       <Panel className="space-y-3">
         <p className="text-base font-bold text-fg">أزرار القرار</p>
         <p className="text-base text-fg-muted">كل نوع إلو أزرار (حتى {BUTTONS_PER_TYPE}). الكلمات إلك، بس شو بيعمل الزر واحد من خمسة أشياء ثابتة بتنكتب جنب الزر. ولا زر بيصرف ولا بينشر ولا بيغيّر شي على ميتا: أقصاه بيفتح اقتراح بيمرّ على الموافقة.</p>
-        {ordered.map((t) => {
-          const mine = d.buttons.filter((b) => b.typeKey === t.key);
+        {ordered.filter((t) => t.status === "accepted" && !t.hidden && !t.mergedInto).map((t) => {
+          const mine = byType.get(t.key) ?? [];
           return (
             <div key={`bt${t.key}`} className="space-y-1">
               <p className="text-base font-bold text-fg">{t.nameAr}</p>
