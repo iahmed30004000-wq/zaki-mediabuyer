@@ -1,3 +1,4 @@
+import { NO_MASK } from "@/core/staff-mask";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { Artifact, AssistantTool, ToolOutput } from "@/core/assistant";
@@ -30,7 +31,7 @@ const results = (req: LlmRequest): { id: string; data: any; error: boolean }[] =
   return (last.content as ToolResultBlock[]).map((b) => ({ id: b.tool_use_id, data: JSON.parse(b.content), error: !!b.is_error }));
 };
 
-const base = (llm: Llm, tools: AssistantTool<ToolCtx>[], over: Partial<LoopDeps<ToolCtx>> = {}): LoopDeps<ToolCtx> => ({ llm, model: "claude-opus-5-5", system: "sys", tools, ctx, canWrite: true, now: NOW, ...over });
+const base = (llm: Llm, tools: AssistantTool<ToolCtx>[], over: Partial<LoopDeps<ToolCtx>> = {}): LoopDeps<ToolCtx> => ({ llm, model: "claude-opus-5-5", system: "sys", tools, ctx, canWrite: true, now: NOW, mask: NO_MASK, ...over });
 const ask = (question: string, history: { role: "user" | "assistant"; text: string }[] = []) => ({ question, history });
 
 const tool = (name: string, run: (a: unknown) => ToolOutput | Promise<ToolOutput>, access: "read" | "write" = "read", input: z.ZodTypeAny = z.object({}).passthrough()): AssistantTool<ToolCtx> => ({ name, description: name, input, access, status: `${name}…`, run: async (a) => run(a) });

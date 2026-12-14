@@ -13,6 +13,7 @@ import { resolveKey } from "./assistant/key";
 import type { Llm } from "./assistant/loop";
 import { db } from "./db";
 import { createNotification } from "./notify";
+import { staffMask } from "./ai-staff";
 import { getSetting } from "./settings";
 
 export const TASKS_AGENT = "tasks";
@@ -35,7 +36,9 @@ export async function askClaude(input: { question: string; facts: string }, run:
   const key = deps.llm ? null : (await resolveKey())?.key;
   if (!deps.llm && !key) return { ok: false, why: "ما في مفتاح Claude — الإعدادات ← الربط ← ربط Claude" };
 
-  const content = `السؤال: ${input.question}\n\nالأرقام:\n${input.facts}`;
+  // step 18: staff names go to the model as codes (the owner's setting), and come back as names for his screen
+  const mask = await staffMask();
+  const content = mask.out(`السؤال: ${input.question}\n\nالأرقام:\n${input.facts}`);
   const cap = Number(await getSetting("tasks.claude_cap"));
   const spent = await claudeSpend(now);
   const room = underCap(spent, askWorstUsd(content.length), cap);
@@ -64,5 +67,6 @@ export async function askClaude(input: { question: string; facts: string }, run:
   let text = res.content.map((b) => (b.type === "text" ? String((b as { text?: unknown }).text ?? "") : "")).join("").trim();
   // a number that is not in what was sent is not repeated
   for (const n of unsupportedNumbers(text, numbersIn(content))) text = text.replace(new RegExp(`(?<![\\d.,])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\d]|[.,]\\d)`, "g"), "—");
+  text = mask.toName(text);
   return text ? { ok: true, text, costUsd: cost } : { ok: false, why: "Claude رجّع رد فاضي" };
 }

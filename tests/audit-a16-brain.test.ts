@@ -2,6 +2,7 @@
  * AUDIT A16 (D131): «العقل». A question to Claude is made only under the owner's monthly limit, costs are written on the run, at the limit it stops and says so
  * once, nothing private is sent, a number Claude made up is not repeated nor counted as data, and nothing goes to the Claude executor while it is off.
  */
+import { NO_MASK } from "@/core/staff-mask";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -120,7 +121,7 @@ describe("the engine's two ways up", () => {
           : { content: [{ type: "text", text: "الميزانية 937" }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } },
     };
     const guess = (opinion: boolean) => ({ name: "guess", description: "x", input: z.object({}), access: "read" as const, status: "x", opinion, run: async () => ({ data: { say: 937 }, sources: [], facts: [] }) });
-    const go = (opinion: boolean) => ((turn = 0), runLoop({ llm, model: "m", system: "s", tools: [guess(opinion)], ctx: {}, canWrite: true, now: NOW }, { question: "؟", history: [] }));
+    const go = (opinion: boolean) => ((turn = 0), runLoop({ llm, model: "m", system: "s", tools: [guess(opinion)], ctx: {}, canWrite: true, now: NOW, mask: NO_MASK }, { question: "؟", history: [] }));
     expect((await go(false)).verified).toBe(true);
     expect((await go(true)).verified).toBe(false);
   });

@@ -18,6 +18,9 @@ vi.mock("@/server/db", () => ({
   },
 }));
 vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
+// step 18: the staff names for the model (a test sets the mask it wants)
+const mk = vi.hoisted(() => ({ mask: null as unknown }));
+vi.mock("@/server/ai-staff", async () => ({ staffMask: async () => mk.mask ?? (await import("@/core/staff-mask")).NO_MASK }));
 vi.mock("@/server/events", () => ({ emit: async (e: Row) => void s.events.push(e) }));
 vi.mock("@/server/workflows", () => ({ logRun: async (c: Row) => (s.logs.push(c), { run: { id: "run1" } }) }));
 
@@ -48,6 +51,7 @@ const states = () => s.logs.map((l) => (l.node ? `${l.node.id}:${l.node.status}`
 
 beforeEach(() => {
   Object.assign(s, { runs: [queued()], logs: [], events: [] });
+  mk.mask = null;
 });
 
 describe("carrying a task out", () => {
@@ -59,6 +63,17 @@ describe("carrying a task out", () => {
     expect(m.asked[1]!.question).toContain("الخطوة الأولى خلصت");
     expect(s.logs.at(-1)).toMatchObject({ summary: "الملخص: كلشي تمام", report: expect.stringContaining("1) اقرا الطلبات") });
     expect(s.runs[0]).toMatchObject({ status: "running", doneBy: "site" });
+  });
+
+  it("with staff names on codes the server-side model never reads a name, and the report has the real one (step 18)", async () => {
+    const { buildStaffMask } = await import("@/core/staff-mask");
+    mk.mask = buildStaffMask([{ key: "alfa", name: "ألفا إبسيلون" }]);
+    s.runs = [queued({ description: "اتصلي مع ألفا إبسيلون وافحصي alfa" })];
+    const m = model(["موظفة ١ خلّصت", "الملخص: تمام"]);
+    await run(m);
+    for (const a of m.asked) expect(`${a.system} ${a.question}`).not.toMatch(/ألفا|إبسيلون|alfa/i);
+    expect(m.asked[0]!.system).toContain("موظفة ١");
+    expect(s.logs.at(-1)!.report).toContain("ألفا إبسيلون خلّصت");
   });
 
   it("says when a number in the answer came from no tool", async () => {
