@@ -95,7 +95,7 @@ export const PLACES: readonly Place[] = [
     tabs: [
       { href: "/numbers", label: "الخلاصة" },
       { href: "/numbers/products", label: "المنتجات" },
-      { href: "/numbers/team", label: "الفريق", prefixes: ["/numbers/ops"] },
+      { href: "/numbers/team", label: "الفريق" },
       { href: "/numbers/stock", label: "المخزون" },
     ],
     roles: ["ads", "ops"],

@@ -128,7 +128,7 @@ describe("the map (v7 · step 7, D266): الرئيسية · النتائج · ا
     expect(tabOf("/dashboard")?.href).toBe("/dashboard");
     expect(tabOf("/numbers")?.href).toBe("/numbers");
     expect(tabOf("/numbers/products/TRF01")?.href).toBe("/numbers/products");
-    expect(tabOf("/numbers/ops")?.href).toBe("/numbers/team");
+    expect(tabOf("/numbers/ops")?.href).toBe("/numbers"); // an address that only sends on, to the summary (10-D)
     expect(tabOf("/numbers/team")?.href).toBe("/numbers/team");
     expect(tabOf("/ads/videos")?.href).toBe("/ads/videos");
     expect(tabOf("/ads/health")?.href).toBe("/ads");

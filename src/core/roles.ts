@@ -136,7 +136,7 @@ export const ROLE_START: Record<RoleKey, string> = {
   MANAGER: "/office",
   ADS_MANAGER: "/office",
   OPS_MANAGER: "/office",
-  TEAM_LEAD: "/numbers/ops",
+  TEAM_LEAD: "/numbers/team",
   MEMBER: "/tasks/team",
   ANALYST: "/office",
   VIEWER: "/numbers",

@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { OrdersSection } from "@/components/work/orders-section";
-import { JobCard } from "@/components/work/job-card";
 import { Card, CardBody } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Pill } from "@/components/ui/pill";
@@ -13,13 +11,11 @@ import { funnel } from "@/core/ops";
 import { can, type RoleKey } from "@/core/roles";
 import { runTextFor } from "@/core/run-access";
 import { fmt } from "@/lib/format";
-import { loadJobs } from "@/lib/jobs-view";
 import { loadWindowNumbers } from "@/lib/compare-view";
 import { loadNumbers } from "@/lib/numbers-view";
 import { loadSourceFacts } from "@/lib/source-facts";
 import { currentCaller } from "@/server/auth";
 import { lastStockAlert, latestMetric, loadOpsRules, loadTeam, metricSeries, wholeTeam } from "@/server/ops";
-import { listOrders } from "@/server/orders";
 import { OpsRulesForm } from "./ops-rules-form";
 import { TeamFresh, TeamTable } from "./team-view";
 
@@ -149,33 +145,6 @@ export async function StockPage({ market = null }: { market?: string | null } = 
   );
 }
 
-/** The operations jobs (domain ops): their last result and the next run. */
-export async function OpsJobs() {
-  const { jobs } = await loadJobs();
-  const mine = jobs.filter((j) => j.domain === "ops");
-  return (
-    <section className="space-y-3">
-      <SectionTitle href="/tasks/all" linkLabel="كل المهام">
-        مهام التشغيل
-      </SectionTitle>
-      {mine.length ? (
-        <div className="grid gap-3 md:grid-cols-2">
-          {mine.map((j) => (
-            <JobCard key={j.key} job={j} />
-          ))}
-        </div>
-      ) : (
-        <p className="rounded-card border border-dashed border-border p-4 text-sm text-fg-muted">ما في مهام تشغيل بالخريطة.</p>
-      )}
-    </section>
-  );
-}
-
-export async function OpsOrders() {
-  const [orders, me] = await Promise.all([listOrders({ domain: "ops" }), currentCaller()]);
-  return <OrdersSection orders={orders} scope={{ domain: "ops" }} canCreate={!!me && !me.demo && can(me.role, "orders.restrict")} canEnd={!!me && !me.demo && can(me.role, "owner_only")} />;
-}
-
 /**
  * «الفريق» (numbers · step 10): the team of the chosen days, the reasons for rejection, the manager's comment and the owner's limits for the flags. `days` is the one range of the control (`teamPeriod`); the loader reads it once, and
  * says by itself whether a name may be shown (a caller that does not say so gets the team's totals only). «مسكات» is the stored count of orders each person took. The rate of confirmation is NOT drawn: the base it is read from
@@ -234,11 +203,14 @@ async function latestComment(role: RoleKey | null): Promise<{ text: string; at: 
   return r?.report ? { text: runTextFor(role, r.report) ?? "", at: new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", weekday: "long", hour: "2-digit", minute: "2-digit", hour12: false }).format(r.startedAt) } : null;
 }
 
-/** The shipping page: what the shipments check said last (not landed · ready · postponed) and each product's stuck and returned. */
-export async function ShippingPage({ market = null }: { market?: string | null } = {}) {
+/**
+ * The shipping section (step 10-D, moved from the old «التأكيد والشحن» page to «الخلاصة»): what the shipments check said last (not landed · ready · postponed: the check has no day) and each product's shipped, with the driver, stuck and returned
+ * (the stuck, the driver's and the returned are the state NOW; «انشحن» is the chosen days').
+ */
+export async function ShippingPage({ market = null, window, now = new Date() }: { market?: string | null; window: SummaryWindow; now?: Date }) {
   // the shipments check carries no market: its three figures are shown only for every market together
   const check = (key: string) => (market ? Promise.resolve(null) : latestMetric("shipments-check", key));
-  const [data, notLanded, ready, postponed] = await Promise.all([loadNumbers({ d: "7d", market }), check("not_landed"), check("ready"), check("postponed")]);
+  const [data, notLanded, ready, postponed] = await Promise.all([loadWindowNumbers(window, market, now), check("not_landed"), check("ready"), check("postponed")]);
   const rows = data.products.filter((p) => p.hasData);
   const cols: Column<(typeof rows)[number]>[] = [
     { key: "name", header: "المنتج", cell: (r) => <Link href={productHref(r, "")} className="inline-flex min-h-11 items-center hover:underline"><ProductName name={r.name} code={r.code} /></Link> },
@@ -260,9 +232,9 @@ export async function ShippingPage({ market = null }: { market?: string | null }
         </section>
       ) : null}
       <section className="space-y-3">
-        <SectionTitle hint="آخر 7 أيام">العالق والمرتجع</SectionTitle>
+        <SectionTitle hint={daysWords(window)}>الشحن: العالق والمرتجع</SectionTitle>
         <DataTable columns={cols} rows={rows} rowKey={(r) => r.key ?? r.code} label="الشحن" empty={<p className="rounded-card border border-dashed border-border p-4 text-sm text-fg-muted">ما في أرقام شحن لسا — بتيجي من نظام الطلبات أو لما Claude يبعتها.</p>} />
-        <p className="text-sm text-fg-muted">«انشحن» بآخر 7 أيام حسب تاريخ الشحن. «عند المندوب» و«عالق» حسب حالة الطلبات هلق.</p>
+        <p className="text-sm text-fg-muted">«انشحن» بالأيام اللي اخترتها حسب تاريخ الشحن. «عند المندوب» و«عالق» حسب حالة الطلبات هلق.</p>
         <ShipGaps data={data} />
       </section>
     </div>

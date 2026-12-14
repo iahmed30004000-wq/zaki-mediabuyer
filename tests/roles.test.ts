@@ -69,7 +69,7 @@ describe("where each role lands and what it sees (§3)", () => {
     expect(ROLE_PLACES.VIEWER).toEqual(["ads", "ops"]);
   });
   it("the start page by role; the ones without a home are sent to theirs", () => {
-    expect(ROLE_START.TEAM_LEAD).toBe("/numbers/ops");
+    expect(ROLE_START.TEAM_LEAD).toBe("/numbers/team");
     expect(ROLE_START.MEMBER).toBe("/tasks/team");
     expect(ROLE_START.OWNER).toBe("/office");
     expect(ROLE_START.VIEWER).toBe("/numbers");

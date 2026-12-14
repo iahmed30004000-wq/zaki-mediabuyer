@@ -1,7 +1,9 @@
 import { FunnelView, PeriodSwitcher, ProductsCompareTable, RangeLine, ReadinessBlock, SummaryChart, TileView, TodaySoFar } from "@/components/numbers/summary";
 import { Suspense } from "react";
 import { SectionSkeleton } from "@/components/home/home-sections";
-import { FunnelSection, LeakSection } from "@/components/ops/ops-sections";
+import { CouriersSection } from "@/components/ops/couriers-section";
+import { FunnelSection, LeakSection, ShippingPage } from "@/components/ops/ops-sections";
+import Link from "next/link";
 import { FxNotice } from "@/components/numbers/fx-notice";
 import { selectedMarket } from "@/server/country";
 import { SectionTitle } from "@/components/ui/section-title";
@@ -89,6 +91,36 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
           <Suspense fallback={null}>
             <LeakSection window={win} />
           </Suspense>
+          <section className="space-y-3" data-tour="shipping" aria-label="الشحن">
+            <Suspense fallback={<SectionSkeleton rows={2} />}>
+              <ShippingPage market={market} window={win} now={now} />
+            </Suspense>
+            <Suspense fallback={<SectionSkeleton rows={2} />}>
+              <CouriersSection market={market} />
+            </Suspense>
+          </section>
+          {canOpen("/tasks/all") || canOpen("/rules") ? (
+            <p className="text-base text-fg-muted" data-tour="ops-links">
+              {canOpen("/tasks/all") ? (
+                <>
+                  مهام التشغيل بـ
+                  <Link href="/tasks/all" className="inline-flex min-h-11 items-center px-1 font-semibold text-fg hover:underline">
+                    المهام
+                  </Link>
+                </>
+              ) : null}
+              {canOpen("/tasks/all") && canOpen("/rules") ? "، و" : null}
+              {canOpen("/rules") ? (
+                <>
+                  الأوامر السارية بـ
+                  <Link href="/rules" className="inline-flex min-h-11 items-center px-1 font-semibold text-fg hover:underline">
+                    القواعد
+                  </Link>
+                </>
+              ) : null}
+              .
+            </p>
+          ) : null}
         </>
       ) : null}
 

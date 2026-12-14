@@ -3,6 +3,7 @@ import { SectionTitle } from "@/components/ui/section-title";
 import { courierLines, regionLines, type CourierLine, type RegionLine } from "@/core/couriers";
 import { isDemo } from "@/core/readiness";
 import { db } from "@/server/db";
+import { memo } from "@/server/memo";
 
 const DAYS = 30;
 const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
@@ -30,14 +31,20 @@ const REGIONS: Column<RegionLine>[] = [
 export async function CouriersSection({ market = null }: { market?: string | null } = {}) {
   if (isDemo(process.env)) return null;
   const now = new Date();
-  const [orders, couriers, villages] = await Promise.all([
-    db.attributedOrder.findMany({
-      where: { isFake: false, createdAtOms: { gte: new Date(now.getTime() - DAYS * 86_400_000) }, ...(market ? { market } : {}) },
-      select: { courierCode: true, courierName: true, status: true, shippedAt: true, city: true, region: true },
-    }),
-    db.courier.findMany({ select: { code: true, name: true, hasApi: true } }),
-    db.village.findMany(),
-  ]);
+  // on the summary now (step 10-D): read once a minute per market (the figures are 30 days wide and ignore the control), and a failed read leaves the section out instead of breaking the page
+  const read = await memo(`numbers:couriers:${market ?? "all"}`, 60_000, async () => {
+    const [orders, couriers, villages] = await Promise.all([
+      db.attributedOrder.findMany({
+        where: { isFake: false, createdAtOms: { gte: new Date(now.getTime() - DAYS * 86_400_000) }, ...(market ? { market } : {}) },
+        select: { courierCode: true, courierName: true, status: true, shippedAt: true, city: true, region: true },
+      }),
+      db.courier.findMany({ select: { code: true, name: true, hasApi: true } }),
+      db.village.findMany({ select: { id: true, cityId: true, cityName: true, regionId: true, regionName: true, name: true, arabicName: true } }),
+    ]);
+    return { orders, couriers, villages };
+  }).catch(() => null);
+  if (!read) return null;
+  const { orders, couriers, villages } = read;
   const lines = courierLines(orders, couriers, now);
   const regions = regionLines(orders, villages);
   return (
