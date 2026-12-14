@@ -12,6 +12,7 @@ vi.mock("@/server/db", () => ({
         h.reads.push(a);
         return h.rows;
       }),
+      findFirst: vi.fn(async () => null), // the newest row of all, read only for an empty window that reaches today (nothing was ever filled here)
     },
   },
 }));

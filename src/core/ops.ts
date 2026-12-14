@@ -62,7 +62,7 @@ export function readOpsRules(v: unknown): OpsRules {
     noAnswerMargin: n(o.noAnswerMargin),
     newDays: n(o.newDays),
     // not written at all → the starting point; written as empty → none
-    teamStaleMin: "teamStaleMin" in o ? n(o.teamStaleMin) : DEFAULT_TEAM_STALE_MIN,
+    teamStaleMin: "teamStaleMin" in o ? (o.teamStaleMin === null ? null : (n(o.teamStaleMin) ?? 0) >= 1 ? n(o.teamStaleMin) : DEFAULT_TEAM_STALE_MIN) : DEFAULT_TEAM_STALE_MIN,
     teamFillTask: typeof o.teamFillTask === "string" ? o.teamFillTask.trim().slice(0, 60) : "",
   };
 }
@@ -89,7 +89,8 @@ const DAY = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Amma
  * When the team's rows were last filled, said every time, and whether that is older than the owner's limit. Only a window that reaches today can be «قديمة»: a closed window is as old as it is. No fill in the window → no claim of age.
  */
 export function teamFreshness(filledAt: string | null, now: Date, limitMin: number | null, reachesToday: boolean): TeamFreshness {
-  if (!filledAt) return { line: "لسا ما انعبّت أرقام لهالأيام", stale: false };
+  // nothing ever filled, for a window that reaches today, is the oldest the numbers can be: the warning shows (and a closed window claims no age)
+  if (!filledAt) return { line: "لسا ما انعبّت أرقام لهالأيام", stale: reachesToday && limitMin !== null };
   const at = new Date(filledAt);
   const today = DAY(now);
   const day = DAY(at);

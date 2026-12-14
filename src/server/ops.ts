@@ -138,8 +138,17 @@ export async function loadTeam(range: { from: string; to: string }, opts: { peop
     reasons: [...reasonSum.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, 8),
     total: { claims: sum(team.map((t) => t.claims)), confirmed: sum(team.map((t) => t.confirmed)), rejected: sum(team.map((t) => t.rejected)), noAnswer: sum(team.map((t) => t.noAnswer)), stuck48h: sum(team.map((t) => t.stuck48h)), confirmRate: teamRate({ confirmed: sum(team.map((t) => t.confirmed)), claims: sum(team.map((t) => t.claims)) }) },
     medianNoAnswer: med,
-    filledAt: rows.length ? new Date(rows.reduce((m, r) => Math.max(m, r.updatedAt.getTime()), 0)).toISOString() : null,
+    filledAt: rows.length ? new Date(rows.reduce((m, r) => Math.max(m, r.updatedAt.getTime()), 0)).toISOString() : await lastFilledBefore(to),
   };
+}
+
+/**
+ * When the window has no rows yet but reaches today, the age of the numbers is the newest row there is (the fill task may have stopped yesterday: «اليوم» is empty then and must still say so). A closed window claims no age. One bounded read of one column.
+ */
+async function lastFilledBefore(to: string): Promise<string | null> {
+  if (to < ammanKey(new Date())) return null;
+  const last = await db.personDay.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } });
+  return last ? last.updatedAt.toISOString() : null;
 }
 
 /** The last stock alert that was sent (a `Notification` whose key starts with `stock:`), for the stock page. */
@@ -151,7 +160,7 @@ export async function lastStockAlert(): Promise<{ title: string; at: string } | 
 
 /**
  * The team for the home card: the same loader, kept for 30 seconds per window (the home redraws by itself and must not read the team's rows each time). Keys: `team:<from>:<to>:<names 0|1>` — one per window a person picks, never per person.
- * The tab reads fresh (`loadTeam`).
+ * The tab reads fresh (`loadTeam`); a push (`upsertPersonDay`) and a save of the limits forget these keys, so a new number shows at once. Only the four presets are kept (`loadTeamCard`): a typed range is read fresh.
  */
 export function loadTeamKept(range: { from: string; to: string }, opts: { people?: boolean } = {}): Promise<TeamData> {
   return memo(`team:${range.from}:${range.to}:${opts.people === true ? 1 : 0}`, 30_000, () => loadTeam(range, opts));

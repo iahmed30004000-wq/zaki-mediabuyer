@@ -4,18 +4,17 @@
  */
 import { createElement as h } from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const k = vi.hoisted(() => ({ reads: 0, rows: [] as Record<string, unknown>[], memo: [] as { key: string; ttl: number }[] }));
+const k = vi.hoisted(() => ({ lastReads: 0, last: null as { updatedAt: Date } | null, reads: 0, rows: [] as Record<string, unknown>[], memo: [] as { key: string; ttl: number }[] }));
 vi.mock("@/server/memo", () => ({ memo: (key: string, ttl: number, read: () => Promise<unknown>) => { k.memo.push({ key, ttl }); return read(); } }));
-vi.mock("@/server/db", () => ({ db: { personDay: { findMany: vi.fn(async () => { k.reads += 1; return k.rows; }) } } }));
+vi.mock("@/server/db", () => ({ db: { personDay: { findMany: vi.fn(async () => { k.reads += 1; return k.rows; }), findFirst: vi.fn(async () => { k.lastReads += 1; return k.last; }) } } }));
 vi.mock("@/server/settings", () => ({ getSetting: vi.fn(async () => null) }));
 vi.mock("@/server/directory", () => ({ directoryNames: vi.fn(async () => ({ p1: "P-one" })) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }), usePathname: () => "/office", useSearchParams: () => new URLSearchParams() }));
 
 import { DEFAULT_TEAM_STALE_MIN, readOpsRules, teamFreshness, teamRate, teamRateWhy } from "@/core/ops";
-import { TeamFresh, TeamTable } from "@/components/ops/ops-sections";
+import { TeamFresh, TeamTable } from "@/components/ops/team-view";
 import { loadTeam, loadTeamKept } from "@/server/ops";
 
 const NOW = new Date("2026-12-14T09:00:00Z"); // 12:00 Amman (UTC+3)
@@ -23,6 +22,8 @@ const row = (o: Record<string, unknown>) => ({ actorKey: "p1", updatedAt: new Da
 
 beforeEach(() => {
   k.reads = 0;
+  k.lastReads = 0;
+  k.last = null;
   k.rows = [];
   k.memo = [];
 });
@@ -60,7 +61,10 @@ describe("«آخر تعبئة»", () => {
     expect(teamFreshness("2026-12-14T08:05:00Z", NOW, 120, true).line).toBe("آخر تعبئة 11:05");
     expect(teamFreshness("2026-12-13T19:10:00Z", NOW, 120, true).line).toBe("آخر تعبئة أمس 22:10");
     expect(teamFreshness("2026-12-10T07:30:00Z", NOW, 120, false).line).toBe("آخر تعبئة 10/12 10:30");
-    expect(teamFreshness(null, NOW, 120, true)).toEqual({ line: "لسا ما انعبّت أرقام لهالأيام", stale: false });
+    // nothing filled yet: a closed window claims no age; one that reaches today is as old as it can be (unless the owner cleared the limit)
+    expect(teamFreshness(null, NOW, 120, false)).toEqual({ line: "لسا ما انعبّت أرقام لهالأيام", stale: false });
+    expect(teamFreshness(null, NOW, 120, true)).toEqual({ line: "لسا ما انعبّت أرقام لهالأيام", stale: true });
+    expect(teamFreshness(null, NOW, null, true).stale).toBe(false);
   });
   it("turns «قديمة» only past the limit, only for a window that reaches today, and never when the owner cleared the limit", () => {
     expect(teamFreshness("2026-12-14T07:00:00Z", NOW, 120, true).stale).toBe(false); // exactly 120 minutes
@@ -72,6 +76,7 @@ describe("«آخر تعبئة»", () => {
     expect(readOpsRules({}).teamStaleMin).toBe(DEFAULT_TEAM_STALE_MIN);
     expect(readOpsRules({ teamStaleMin: 45 }).teamStaleMin).toBe(45);
     expect(readOpsRules({ teamStaleMin: null }).teamStaleMin).toBeNull();
+    expect(readOpsRules({ teamStaleMin: 0 }).teamStaleMin).toBe(DEFAULT_TEAM_STALE_MIN); // a limit of no minutes would turn every number stale
     expect(readOpsRules({ teamFillTask: "  night-fill " }).teamFillTask).toBe("night-fill");
   });
   it("the warning says what to do: the task that fills it, or where to say which", () => {
@@ -100,12 +105,21 @@ describe("the home card", () => {
     // kept per window and per «names or not» only: one small key, never a person
     expect(k.memo).toEqual([{ key: "team:2026-12-14:2026-12-14:0", ttl: 30_000 }]);
   });
-  it("opens on «اليوم لهلق», sits in its own boundary, and only for a role that may see the operations", () => {
-    const card = readFileSync("src/components/home/team-card.tsx", "utf8");
-    expect(card).toContain('p: search.p ?? "0"');
-    expect(card).toContain('can(me.role, "ops.view")');
-    const home = readFileSync("src/components/home/office-home.tsx", "utf8");
-    expect(home).toMatch(/<Suspense[\s\S]*?>\s*<TeamHomeCard/);
-    expect(home).toContain('can(me.role, "ops.view")');
+  it("a names caller and a no-names caller never share a kept answer: the key says which, and the no-names one never holds a row", async () => {
+    k.rows = [row({ claims: 4, confirmed: 2 })];
+    const range = { from: "2026-12-14", to: "2026-12-14" };
+    const withNames = await loadTeamKept(range, { people: true });
+    const without = await loadTeamKept(range, { people: false });
+    expect(k.memo.map((m) => m.key)).toEqual(["team:2026-12-14:2026-12-14:1", "team:2026-12-14:2026-12-14:0"]);
+    expect(withNames.rows).toHaveLength(1);
+    expect(without.rows).toEqual([]);
+  });
+  it("an empty window that reaches today takes its age from the newest row there is; a closed empty window claims none", async () => {
+    k.last = { updatedAt: new Date("2026-12-13T18:00:00Z") };
+    const today = new Date().toISOString().slice(0, 10);
+    expect((await loadTeam({ from: today, to: today })).filledAt).toBe("2026-12-13T18:00:00.000Z");
+    expect(k.lastReads).toBe(1);
+    expect((await loadTeam({ from: "2020-01-01", to: "2020-01-02" })).filledAt).toBeNull();
+    expect(k.lastReads).toBe(1);
   });
 });

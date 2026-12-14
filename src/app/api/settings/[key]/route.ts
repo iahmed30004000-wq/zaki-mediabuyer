@@ -9,6 +9,7 @@ import { cleanOwnerEmail } from "@/core/owner-email";
 import { isDemo } from "@/core/readiness";
 import { rememberDemoSwitch } from "@/server/demo";
 import { loadBook } from "@/server/topics";
+import { forget } from "@/server/memo";
 import { topicRows } from "@/core/telegram-topics";
 
 const money = z.number().finite().min(0).max(100_000);
@@ -29,8 +30,8 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
     stuckMax: z.number().min(0).max(100_000).nullable(),
     noAnswerMargin: z.number().min(0).max(1).nullable(),
     newDays: z.number().min(0).max(365).nullable(),
-    teamStaleMin: z.number().int().min(1).max(10_080).nullable(),
-    teamFillTask: z.string().trim().max(60),
+    teamStaleMin: z.number().int("اكتب عدد دقايق صحيح").min(1, "أقل من دقيقة ما بتزبط").max(10_080).nullable(),
+    teamFillTask: z.string().trim().max(60).regex(/^[A-Za-z0-9_.-]*$/, "مفتاح المهمة: حروف إنجليزي وأرقام ونقطة وشرطة بس"),
   }),
   "capi.purchase_on": z.enum(["confirmed", "delivered"]),
   "creative.upload_accounts": z.partialRecord(z.enum(MARKETS), z.string().regex(/^act_[A-Za-z0-9_]{1,60}$/)),
@@ -84,6 +85,7 @@ export async function POST(req: Request, { params: paramsP }: { params: Promise<
     const leavingOrEntering = key === "demo.enabled" && process.env.NODE_ENV === "production";
     if (isDemo(process.env) && !leavingOrEntering) return NextResponse.json({ ok: true, demo: true });
     const version = await setSetting(key, parsed.data, caller.id);
+    if (key === "ops.rules") forget("team:"); // the flags of the kept team stand on these limits
     if (key === "demo.enabled") rememberDemoSwitch(parsed.data === true);
     // D218: a new link places the campaigns the names do not place, at once
     if (key === "country.links") await relinkCampaigns().catch(() => undefined);

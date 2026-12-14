@@ -3,6 +3,7 @@
  * brings an old one back as a NEW version (history is never rewritten). Defaults come from the spec (16.2, 6.4,
  * 6.5) and are used until the owner changes a value.
  */
+import { DEFAULT_TEAM_STALE_MIN } from "@/core/ops";
 import { DEFAULT_START_WATCH, type StartWatchSettings } from "@/core/start-watch";
 import { DEFAULT_PULL, type PullSettings } from "@/core/video-pull";
 import type { WorkLogEntry } from "@/core/work-log";
@@ -163,7 +164,7 @@ export const DEFAULT_SETTINGS = {
   "approvals.old_kept": [] as string[],
   /** v7 · 1-B — when the owner last closed the note «انتهت بلا قرار» on the home (ISO): what ended before it is not told again */
   "approvals.ended_told_at": null as string | null,
-  "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null, teamStaleMin: 120, teamFillTask: "" } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null; teamStaleMin: number | null; teamFillTask: string },
+  "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null, teamStaleMin: DEFAULT_TEAM_STALE_MIN, teamFillTask: "" } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null; teamStaleMin: number | null; teamFillTask: string },
 } as const;
 
 export type SettingKey = keyof typeof DEFAULT_SETTINGS;

@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
  * at the door, the goals, the agents and the team as stations. The data is what the site already loads (the office, the world snapshot, «بانتظارك», the goals); `mapOffice` turns it into the mockup's shape. Roles and
  * permissions are untouched: the screen is for `work.view`, the buttons that change the team are the owner's. The page follows what is going on by itself (the live answer, the office polling).
  */
-export default async function OfficePage({ searchParams: searchParamsP }: { searchParams: Promise<{ p?: string; from?: string; to?: string }> }) {
+export default async function OfficePage() {
   await requirePage("work.view");
   const me = await currentCaller();
   // T11 · D190: the office reads the same rule as the red number: the header's country, what has no country, and «عام» (under «عام» everything)
@@ -31,7 +31,7 @@ export default async function OfficePage({ searchParams: searchParamsP }: { sear
   return (
     <LegoRoot>
       <LiveRefresh />
-      <OfficeLive top={<OfficeHome items={door.items} count={door.count} team={await searchParamsP} />} initial={office} world={world} items={door.items} decisionCount={door.count} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} poster={poster} engine={world ? readEngineManifest() : null} />
+      <OfficeLive top={<OfficeHome items={door.items} count={door.count} />} initial={office} world={world} items={door.items} decisionCount={door.count} goals={mapGoals({ goals, now: new Date() })} canEdit={owner} poster={poster} engine={world ? readEngineManifest() : null} />
     </LegoRoot>
   );
 }
