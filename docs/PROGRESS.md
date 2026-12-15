@@ -542,3 +542,6 @@
 ## الخطوة 13: الإيقاف لكل حساب (15/12/2026)
 `claude/step-13-pause-per-account` (D294): `src/core/pause-gate.ts` (الاختيار، `routeOf`، النطاقات، المرجع، كلفة الانتظار)، `src/server/pause-request.ts` (الحفظ، التنبيه اليدوي، الطلب، إشعار الجولة، تنفيذ الموافقة)، `actOnDecisions` بجولة الليل، `POST /api/accounts/:id/pause-mode`، `POST /api/objects/resume`، صف «حسب كل حساب» بـ«مين بينفّذ»، السطر الأحمر و«وقّف/شغّلها» بمدير الإعلانات. اختبارات: `tests/step-13-pause.test.ts` و`tests/step-13-approve.test.ts`. تعديل جملة CLAUDE.md بالطلب.
 
+
+## الخطوة 15 (شريحة السقف): سقف إيقافات الجولة (15/12/2026)
+`claude/step-15-round-cap` (D295): `maxPausesPerRound` بـ`rules-v2` وبمحرر «قواعد الحملات»، و`actOnDecisions(…, maxPauses)` بـ`night-round.ts`، ونطاق `round_cap` بـ`pause-gate.ts`. اختبارات: `tests/step-15-cap.test.ts`. الجولات لكل بلد بتستنى 14.

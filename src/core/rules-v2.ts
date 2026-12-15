@@ -19,6 +19,7 @@ const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const CampaignRulesSchema = z
   .object({
     nightRound: hm.describe("وقت جولة الليل — الوقت الوحيد اللي بيصير فيه تغيير"),
+    maxPausesPerRound: z.number().int().min(0).max(1000).nullable().describe("أقصى عدد إيقافات بتعملها الجولة لحالها (الباقي بيصير طلب لإلك)"),
     judgeDays: days,
     ignoreFirstDay: z.boolean(),
     realCostFactor: z.number().min(1).max(3).describe("تكلفة الطلب الحقيقي = تكلفة البكسل × هالعامل"),
@@ -57,6 +58,7 @@ export type CampaignRules = z.infer<typeof CampaignRulesSchema>;
 /** Process defaults only (days, hours, shares, switches). Every dollar amount starts empty. */
 export const DEFAULT_RULES: CampaignRules = {
   nightRound: "00:35",
+  maxPausesPerRound: null,
   judgeDays: 3,
   ignoreFirstDay: true,
   realCostFactor: 1.16,
@@ -77,6 +79,8 @@ export const DEFAULT_RULES: CampaignRules = {
 /** Whatever is stored (maybe from an older version of the rules) over the defaults, then checked. Never throws: a broken value falls back to the defaults. */
 export function readRules(stored: unknown): CampaignRules {
   const merged = merge(DEFAULT_RULES, stored);
+  // the cap is the one nullable number whose default is null (merge takes any stored value): a bad one empties the cap alone, never resets every rule
+  if (!(Number.isInteger(merged.maxPausesPerRound) && merged.maxPausesPerRound! >= 0 && merged.maxPausesPerRound! <= 1000)) merged.maxPausesPerRound = null;
   const ok = CampaignRulesSchema.safeParse(merged);
   return ok.success ? ok.data : DEFAULT_RULES;
 }

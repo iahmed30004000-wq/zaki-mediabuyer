@@ -11,13 +11,14 @@ export type PauseMode = "auto" | "manual";
 export const PAUSE_AR: Record<PauseMode, string> = { auto: "تلقائي", manual: "يدوي" };
 
 /** How much of Meta's tree a stop would take down. «ad» is one ad of an ad set that keeps others running. */
-export type StopScope = "ad" | "last_ad" | "adset" | "campaign" | "product";
+export type StopScope = "ad" | "last_ad" | "adset" | "campaign" | "product" | "round_cap";
 
 export const SCOPE_AR: Record<Exclude<StopScope, "ad">, string> = {
   last_ad: "آخر إعلان شغّال بمجموعته",
   adset: "المجموعة كلها",
   campaign: "الحملة كلها",
   product: "كل إعلانات المنتج",
+  round_cap: "وصلت حد أوقاف الجولة",
 };
 
 /** The saved choices: only «يدوي» is stored, so an account with nothing saved is «تلقائي» (today's rule). Anything unreadable is «تلقائي» too — never a silent «يدوي». */
@@ -78,8 +79,8 @@ export function requestWords(d: { scope: Exclude<StopScope, "ad">; name: string;
 /** The one notice of a round for one account (never one per request). */
 export function roundNotice(count: number, accountName: string): { title: string; body: string } {
   return count === 1
-    ? { title: `بانتظار قرارك: وقف واحد على ${accountName}`, body: "الموقع ما بيوقّف آخر إعلان ولا مجموعة كاملة لحاله. افتح القرار — الموافقة من الموقع بس." }
-    : { title: `بانتظار قرارك: ${count} حالات وقف على ${accountName}`, body: "الموقع ما بيوقّف آخر إعلان ولا مجموعة كاملة لحاله. افتحهم من «بانتظارك» — الموافقة من الموقع بس." };
+    ? { title: `بانتظار قرارك: وقف واحد على ${accountName}`, body: "الموقع ما بيوقّف لحالو هالنوع من الإيقاف (آخر إعلان، مجموعة كاملة، أو بعد حد الجولة). افتح القرار — الموافقة من الموقع بس." }
+    : { title: `بانتظار قرارك: ${count} حالات وقف على ${accountName}`, body: "الموقع ما بيوقّف لحالو هالنوع من الإيقاف (آخر إعلان، مجموعة كاملة، أو بعد حد الجولة). افتحهم من «بانتظارك» — الموافقة من الموقع بس." };
 }
 
 /** The red line for a manual account, and the one a request leaves on a row. */

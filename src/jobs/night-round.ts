@@ -255,19 +255,27 @@ const REAL: ActDeps = {
  *   - on a «تلقائي» account (every account today) one ad of several is paused by the site; the last active ad, a whole ad set, a whole campaign or a product is a REQUEST for the owner, never a pause;
  *   - a round's requests for one account are told in one notice.
  */
-export async function actOnDecisions(decisions: NightDecision[], now: Date, deps: ActDeps = REAL) {
+export async function actOnDecisions(decisions: NightDecision[], now: Date, deps: ActDeps = REAL, maxPauses: number | null = null) {
   const out = { changes: 0, skipped: 0, requests: 0, alarms: 0 };
   const modes = await deps.modes();
   const byAccount = new Map((await deps.accounts()).map((a) => [a.metaId, a]));
   const asked = new Map<string | null, number>();
   const raised = new Map<string | null, number>();
-  for (const d of decisions) {
+  let selfPauses = 0;
+  for (let d of decisions) {
     try {
       if (await deps.recent(d, new Date(now.getTime() - COOLDOWN_HOURS * HOUR))) {
         out.skipped++;
         continue;
       }
-      const route = routeOf(pauseModeOf(modes, d.accountMetaId), { action: d.action, scope: d.scope });
+      let route = routeOf(pauseModeOf(modes, d.accountMetaId), { action: d.action, scope: d.scope });
+      // step 15 · the owner's cap on what a round pauses BY ITSELF (empty = no cap, today): past it a pause is a request for him, never dropped
+      if (route === "propose" && d.action === "pause") {
+        if (maxPauses !== null && selfPauses >= maxPauses) {
+          d = { ...d, scope: "round_cap" };
+          route = "request";
+        }
+      }
       if (route === "alarm") {
         await deps.alarm(d);
         raised.set(d.accountMetaId, (raised.get(d.accountMetaId) ?? 0) + 1);
@@ -288,6 +296,7 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
       if (!items.length) continue;
       const cs = await deps.propose({ source: "rule", sourceRef: d.rule === "adset_revert" ? "adset_revert" : d.rule, reasonCode: d.reasonCode, sentence: d.sentence, kind: d.action === "pause" ? "safety_pause" : "safety_reduce", accountMetaId: d.accountMetaId, items, cooldownHours: COOLDOWN_HOURS }, { type: "rule", id: d.rule });
       out.changes++;
+      if (d.action === "pause") selfPauses++;
       await deps.logRun(d, d.action, cs.id).catch((e) => console.error("run log failed:", e instanceof Error ? e.message : e));
       // M01 reads the first few safety actions of the run (internal model; nothing changes on its word)
       if (cs.state === "executed" && out.changes <= 3) await deps.explain(cs.id, [d.sentence, ...items.map((i) => `${i.op} ${i.objectType} ${i.objectId}`)]);
@@ -321,7 +330,7 @@ export async function runNight(now = new Date()) {
   }
 
   const stats = { acted: true, decisions: plan.decisions.length, changes: 0, skipped: 0, held: plan.held.length, requests: 0, alarms: 0, scale: null as unknown };
-  Object.assign(stats, await actOnDecisions(plan.decisions, now));
+  Object.assign(stats, await actOnDecisions(plan.decisions, now, REAL, rules.maxPausesPerRound));
   stats.scale = await runScale(now);
   return stats;
 }
