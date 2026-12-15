@@ -37,13 +37,13 @@ const numOrNull = (s: string): number | null | "bad" => (s.trim() === "" ? null 
 export function BankPanel() {
   const { toast } = useToast();
   const [loaded, setLoaded] = useState(false);
-  const [v, setV] = useState({ sy: "", jo: "", number: "", product: "", status: "", fresh: "", running: "", done: "", ignore: "", wronged: "", success: "", factor: "", times: "", archived: "" });
+  const [v, setV] = useState({ sy: "", jo: "", number: "", product: "", status: "", fresh: "", running: "", done: "", ignore: "", wronged: "", hours: "", success: "", factor: "", times: "", archived: "" });
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const r = await safeFetch("/api/bank");
     if (!r.ok) return;
     const s = (await r.json()) as BankSettings;
-    setV({ sy: s.sheets.SY ?? "", jo: s.sheets.JO ?? "", number: s.columns.number, product: s.columns.product, status: s.columns.status, fresh: s.words.fresh.join("، "), running: s.words.running.join("، "), done: s.words.done.join("، "), ignore: s.words.ignore.join("، "), wronged: s.wrongedLimit === null ? "" : String(s.wrongedLimit), success: s.successLimit === null ? "" : String(s.successLimit), factor: s.pixelFactor === null ? "" : String(s.pixelFactor), times: s.wrongedTimes === null ? "" : String(s.wrongedTimes), archived: rangesText(s.archived) });
+    setV({ sy: s.sheets.SY ?? "", jo: s.sheets.JO ?? "", number: s.columns.number, product: s.columns.product, status: s.columns.status, fresh: s.words.fresh.join("، "), running: s.words.running.join("، "), done: s.words.done.join("، "), ignore: s.words.ignore.join("، "), wronged: s.wrongedLimit === null ? "" : String(s.wrongedLimit), hours: s.wrongedHours === null ? "" : String(s.wrongedHours), success: s.successLimit === null ? "" : String(s.successLimit), factor: s.pixelFactor === null ? "" : String(s.pixelFactor), times: s.wrongedTimes === null ? "" : String(s.wrongedTimes), archived: rangesText(s.archived) });
     setLoaded(true);
   }, []);
   useEffect(() => {
@@ -56,14 +56,15 @@ export function BankPanel() {
     const w = numOrNull(v.wronged);
     const s = numOrNull(v.success);
     const f = numOrNull(v.factor);
-    if (w === "bad" || s === "bad" || f === "bad") return toast("الحدود والمعامل أرقام أكبر من صفر، أو فضّي الخانة", "error");
+    const h = numOrNull(v.hours);
+    if (w === "bad" || s === "bad" || f === "bad" || h === "bad") return toast("الحدود والمعامل أرقام أكبر من صفر، أو فضّي الخانة", "error");
     const t = v.times.trim() === "" ? null : Number(v.times);
     if (t !== null && (!Number.isInteger(t) || t < 1 || t > 10)) return toast("عدد مرات الظلم رقم صحيح من 1 لـ10، أو فضّي الخانة", "error");
     const a = ranges(v.archived);
     if (a.bad) return toast(`السطر «${a.bad}» مش مفهوم. اكتبو هيك: AA: 1-40, 90`, "error");
     setBusy(true);
     try {
-      const body = { sheets: { SY: v.sy.trim() || null, JO: v.jo.trim() || null }, columns: { number: v.number.trim() || "الرقم", product: v.product.trim() || "المنتج", status: v.status.trim() || "الحالة" }, words: { fresh: list(v.fresh), running: list(v.running), done: list(v.done), ignore: list(v.ignore) }, archived: a.out, wrongedLimit: w, successLimit: s, pixelFactor: f, wrongedTimes: t };
+      const body = { sheets: { SY: v.sy.trim() || null, JO: v.jo.trim() || null }, columns: { number: v.number.trim() || "الرقم", product: v.product.trim() || "المنتج", status: v.status.trim() || "الحالة" }, words: { fresh: list(v.fresh), running: list(v.running), done: list(v.done), ignore: list(v.ignore) }, archived: a.out, wrongedLimit: w, wrongedHours: h, successLimit: s, pixelFactor: f, wrongedTimes: t };
       const r = await safeFetch("/api/bank", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const b = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) return toast(b.error ?? "صار خطأ", "error");
@@ -94,6 +95,7 @@ export function BankPanel() {
       </div>
       <div className="grid gap-3 md:grid-cols-3">
         <Field label="حد «المظلوم» (دولار)" hint="ميتا صرفت أقل منو على الفيديو = مظلوم"><Input inputMode="decimal" dir="ltr" value={v.wronged} onChange={set("wronged")} /></Field>
+        <Field label="حد «المظلوم» (ساعات)" hint="الإعلان وقف قبل هالساعات = مظلوم (72 = تلات أيام كاملة). مع حد الدولار: واحد منهم يكفي. لو الاتنين فاضيين الحكم «—»"><Input inputMode="decimal" dir="ltr" value={v.hours} onChange={set("hours")} /></Field>
         <Field label="حد «النجاح» (دولار للطلب الحقيقي)" hint="تحتو أو عندو = نجح"><Input inputMode="decimal" dir="ltr" value={v.success} onChange={set("success")} /></Field>
         <Field label="معامل البكسل للطلب الحقيقي" hint="الطلب الحقيقي = طلبات البكسل ÷ هالرقم"><Input inputMode="decimal" dir="ltr" value={v.factor} onChange={set("factor")} /></Field>
       </div>

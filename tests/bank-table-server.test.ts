@@ -74,9 +74,21 @@ describe("the bank table's worker run", () => {
     ];
     const { runs } = await loadAdRuns();
     expect(runs).toEqual([
-      { country: "SY", product: "AA", number: 3, active: true, spendUsd: 12, purchases: 3, at: expect.any(Number) },
-      { country: "JO", product: "AA", number: 4, active: false, spendUsd: 1, purchases: 0, at: expect.any(Number) },
+      { country: "SY", product: "AA", number: 3, active: true, spendUsd: 12, purchases: 3, livedHours: null, at: expect.any(Number) },
+      { country: "JO", product: "AA", number: 4, active: false, spendUsd: 1, purchases: 0, livedHours: null, at: expect.any(Number) },
     ]);
+  });
+
+  it("the hours an ad ran are its first to last day of daily numbers, both counted, × 24 (one ad over several rows takes the widest span); no daily dates = unknown", async () => {
+    h.ads = [ad("1", "AA_V003"), ad("2", "AA_V004")];
+    const day = (d: string) => new Date(`${d}T00:00:00Z`);
+    h.insights = [
+      { objectId: "1", currency: "USD", source: "meta", _sum: { spend: 5, purchases: 1 }, _min: { date: day("2026-12-10") }, _max: { date: day("2026-12-11") } },
+      { objectId: "1", currency: "USD", source: "meta", _sum: { spend: 7, purchases: 2 }, _min: { date: day("2026-12-09") }, _max: { date: day("2026-12-11") } },
+      { objectId: "2", currency: "USD", source: "meta", _sum: { spend: 1, purchases: 0 }, _min: { date: null }, _max: { date: null } },
+    ] as never;
+    const { runs } = await loadAdRuns();
+    expect(runs.map((r) => r.livedHours)).toEqual([72, null]);
   });
 
   it("a currency with no rate leaves the spend unknown, never zero", async () => {

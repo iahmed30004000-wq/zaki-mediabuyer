@@ -51,15 +51,19 @@ export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> 
   const capped = ads.length > MAX_ADS;
   const mine = ads.slice(0, MAX_ADS).filter((a) => adVideo(a.name));
   const money = await spendConverter();
-  const sums = new Map<string, { spend: number | null; purchases: number }>();
+  const sums = new Map<string, { spend: number | null; purchases: number; first: number | null; last: number | null }>();
   for (let i = 0; i < mine.length; i += CHUNK) {
     const ids = mine.slice(i, i + CHUNK).map((a) => a.metaId);
-    const rows = await db.insightDaily.groupBy({ by: ["objectId", "currency", "source"], where: { level: "ad", objectId: { in: ids } }, _sum: { spend: true, purchases: true } });
+    const rows = await db.insightDaily.groupBy({ by: ["objectId", "currency", "source"], where: { level: "ad", objectId: { in: ids } }, _sum: { spend: true, purchases: true }, _min: { date: true }, _max: { date: true } });
     for (const r of rows) {
-      const cur = sums.get(r.objectId) ?? { spend: 0, purchases: 0 };
+      const cur = sums.get(r.objectId) ?? { spend: 0, purchases: 0, first: null, last: null };
       const usd = money.usd({ objectId: r.objectId, spend: r._sum.spend, currency: r.currency, source: r.source }).usd;
       cur.spend = usd === null || cur.spend === null ? null : cur.spend + usd.toNumber();
       cur.purchases += r._sum.purchases ?? 0;
+      const lo = r._min?.date;
+      const hi = r._max?.date;
+      if (lo) cur.first = cur.first === null ? lo.getTime() : Math.min(cur.first, lo.getTime());
+      if (hi) cur.last = cur.last === null ? hi.getTime() : Math.max(cur.last, hi.getTime());
       sums.set(r.objectId, cur);
     }
   }
@@ -67,7 +71,7 @@ export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> 
   for (const a of mine) {
     const v = adVideo(a.name)!;
     const s = sums.get(a.metaId);
-    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), product: v.product, number: v.number, active: a.status === "ACTIVE", spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, at: (a.startTime ?? a.createdAt).getTime() });
+    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), product: v.product, number: v.number, active: a.status === "ACTIVE", spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime() });
   }
   return { runs, capped };
 }

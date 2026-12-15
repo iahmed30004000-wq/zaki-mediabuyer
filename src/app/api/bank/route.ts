@@ -26,6 +26,7 @@ const Body = z
     words: z.object({ fresh: Words, running: Words, done: Words, ignore: Words.default([]) }).strict(),
     archived: z.record(z.string().regex(/^[A-Za-z0-9]{1,12}$/), z.array(z.tuple([z.number().int().min(0).max(1_000_000), z.number().int().min(0).max(1_000_000)])).max(MAX_RANGES)).refine((o) => Object.keys(o).length <= 60),
     wrongedLimit: Num,
+    wrongedHours: z.number().positive().max(8760).nullable().default(null),
     successLimit: Num,
     pixelFactor: Num,
     wrongedTimes: z.number().int().min(1).max(10).nullable(),
