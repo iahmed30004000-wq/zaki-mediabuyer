@@ -10,6 +10,9 @@ import { parseChoices } from "@/core/who-executes";
 import { pauseModeOf } from "@/core/pause-gate";
 import { loadPauseModes } from "@/server/pause-request";
 import { RejectionRulesEditor } from "@/components/settings/rejection-rules-editor";
+import { CountryRules, type CountryRow } from "@/components/settings/country-rules";
+import { loadCountryOverrides } from "@/server/country-rules";
+import { marketLabel } from "@/core/markets";
 import { RulesEditorGate } from "@/components/settings/rules-editor-gate";
 import { OrdersSection } from "@/components/work/orders-section";
 import { Pill } from "@/components/ui/pill";
@@ -118,6 +121,14 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   const pauseModes = demo ? {} : await loadPauseModes();
   const choices = demo ? {} : parseChoices(await getSetting("autonomy.choices").catch(() => ({})));
   const whoSummary = "لكل إجراء: لحاله · لحاله إلا… · بيقترح — والافتراضي زي ما هو اليوم";
+  // step 14 · the number each country is judged by (nothing saved = «متل اليوم», every country judged by the base rules)
+  const countryOver = demo ? {} : await loadCountryOverrides();
+  const marketCodes = demo ? [] : [...new Set([...(await db.adAccount.findMany({ distinct: ["market"], select: { market: true } })).map((a) => a.market).filter((m): m is string => !!m), ...Object.keys(countryOver)])].sort();
+  const countryRows: CountryRow[] = marketCodes.map((code) => {
+    const o = countryOver[code] ?? {};
+    const basis = (["mixed", "oms", "meta", "meta_ratio"] as const).find((b) => b === o.numberBasis) ?? "mixed";
+    return { code, name: marketLabel(code), basis, ratio: typeof o.realCostFactor === "number" ? o.realCostFactor : null };
+  });
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
     <div className="space-y-6">
@@ -196,6 +207,10 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
 
       <RuleCard id="campaign-rules" title="أحكام الحملات" summary={`النسخة ${rulesView.version} · بتتحفظ بنسخ وClaude بيقراها بكل تشغيل`}>
         <RulesEditorGate initial={rulesView.rules} version={rulesView.version} products={productRows.map((p) => p.productCode)} demo={demo} />
+      </RuleCard>
+
+      <RuleCard id="country-rules" title="الرقم اللي بنحكم فيه لكل بلد" summary="متل اليوم · حقيقة الـOMS · رقم ميتا (استثناء بكلمتك)">
+        <CountryRules rows={countryRows} baseRatio={rulesView.rules.realCostFactor} canEdit={owner && !demo} />
       </RuleCard>
 
       <RuleCard id="rejection" title="أسباب الرفض" summary="كل سبب رفض بيروح لمصدره: الإعلان · العرض والتأكيد · الشحن · غير محدد">

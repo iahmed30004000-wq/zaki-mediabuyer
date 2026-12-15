@@ -545,3 +545,6 @@
 
 ## الخطوة 15 (شريحة السقف): سقف إيقافات الجولة (15/12/2026)
 `claude/step-15-round-cap` (D295): `maxPausesPerRound` بـ`rules-v2` وبمحرر «قواعد الحملات»، و`actOnDecisions(…, maxPauses)` بـ`night-round.ts`، ونطاق `round_cap` بـ`pause-gate.ts`. اختبارات: `tests/step-15-cap.test.ts`. الجولات لكل بلد بتستنى 14.
+
+## الخطوة 14: قواعد لكل بلد والرقم اللي بنحكم فيه (15/12/2026)
+`claude/step-14-country-rules` (D296): `src/core/country-rules.ts` · `numberBasis` بـ`rules-v2` · `costParams` و`tagged` بـ`rulebook.ts` · `rulesForMarket` بجولة الليل · `src/server/country-rules.ts` + `PUT /api/rules/countries` · بطاقة «الرقم لكل بلد» بصفحة القواعد.
