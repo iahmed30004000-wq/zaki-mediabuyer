@@ -69,6 +69,8 @@ export const skippedSentence = (n: number): string => (n === 1 ? "تخطّيت �
  */
 export const UNPROTECTED_WARNING = "⚠️ الأمان التلقائي ما بيحمي هالحساب";
 export const UNPROTECTED_FIX = "🔧 حوّله قراءة وكتابة";
+/** Under the buttons that would write, on an account that is «قراءة» (the interface says it; the server refuses it anyway). */
+export const readOnlyReason = (name: string, what: "الأزرار" | "الإطلاق" = "الأزرار"): string => `${what} مطفي${what === "الأزرار" ? "ة" : ""}: «${name}» صلاحيتو «قراءة» بس. بتغيّرها من الإعدادات ← الربط ← ميتا.`;
 export const isUnprotected = (permission: AccountPermission, liveAds: number): boolean => permission !== "write" && liveAds > 0;
 export const unprotectedSentence = (name: string, liveAds: number): string =>
   `${UNPROTECTED_WARNING}: «${name}» عليه ${liveAds === 1 ? "إعلان واحد شغّال" : `${liveAds} إعلانات شغّالة`}. ${UNPROTECTED_FIX}`;

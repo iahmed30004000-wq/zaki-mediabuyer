@@ -532,3 +532,6 @@
 
 ## حد المظلوم بالساعات (15/12/2026)
 `claude/bank-wronged-hours` (D291): `wrongedHours` بالإعدادات والباب والبطاقة، `AdRun.livedHours` من أيام الأرقام اليومية، `judgeRun` (الساعات أو الدولار، والفاضي «—»). اختبار `tests/bank-wronged-hours.test.ts` (بيفشل قبل وبينجح بعد). بلا هجرة ولا مصاري ولا كتابة.
+
+## الخطوة 11 (ب): شريط الحسابات (15/12/2026)
+`claude/step-11-b-account-chips` (D292): `ChipLinks` (kit، من `launchOptions.accounts` بلا قراءة تانية)، `onlyAccount`/`resolveAccount`/`readOnlyAccountOf` (نقية)، `account` على كل صف، `?account=` بالشاشة، «اوقف»/«اقترح زيادة»/«إطلاق» مطفية لحساب «قراءة» مع السبب. اختبار `tests/step-11b-account-chips.test.ts`. بلا هجرة ولا مصاري ولا كتابة.

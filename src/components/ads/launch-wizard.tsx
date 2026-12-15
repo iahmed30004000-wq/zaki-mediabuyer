@@ -15,6 +15,7 @@ import { nextFreeCampaignName, yymmdd, type Market } from "@/core/naming";
 import type { LaunchOptions } from "@/lib/launch-view";
 import { cn } from "@/lib/utils";
 import { safeFetch } from "@/lib/call";
+import { PERMISSION_AR, readOnlyReason } from "@/core/account-permission";
 import { Tap } from "@/components/ui/tap";
 
 /** The templates of spec 5.3, in the owner's words. Every setting is explicit in code; everything is created PAUSED. */
@@ -169,7 +170,8 @@ export function LaunchWizard({ open, onOpenChange, options }: { open: boolean; o
   };
 
   const choice = (active: boolean) => cn("w-full rounded-xl border p-3 text-start transition-colors", active ? "border-accent bg-accent/10" : "border-border hover:border-accent/50");
-  const blocked = !account || (options.live && (!formOk || !preview?.ok));
+  const readOnly = !!account && account.permission !== "write";
+  const blocked = !account || readOnly || (options.live && (!formOk || !preview?.ok));
 
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) reset(); }}>
@@ -238,8 +240,9 @@ export function LaunchWizard({ open, onOpenChange, options }: { open: boolean; o
                   <Label>الحساب الإعلاني</Label>
                   <Select value={account?.metaId ?? ""} onChange={(e) => { setPicks(e.target.value); setPreview(null); }}>
                     <option value="" disabled>اختار الحساب</option>
-                    {choices?.options.map((x) => <option key={x.metaId} value={x.metaId}>{x.name} · {x.market ? marketLabel(x.market) : "بلا سوق"} · {x.currency}</option>)}
+                    {choices?.options.map((x) => <option key={x.metaId} value={x.metaId}>{x.name} · {x.market ? marketLabel(x.market) : "بلا سوق"} · {x.currency} · {x.permission ? PERMISSION_AR[x.permission] : ""}</option>)}
                   </Select>
+                  {readOnly && account ? <span className="mt-1 block text-sm text-warn">{readOnlyReason(account.name, "الإطلاق")}</span> : null}
                   {choices?.none ? <span className="mt-1 block text-sm text-warn">{choices.none}</span> : !account ? <span className="mt-1 block text-sm text-warn">في أكتر من خيار — اختار الحساب اللي بدك تصرف منه.</span> : null}
                 </label>
                 <label className="block">

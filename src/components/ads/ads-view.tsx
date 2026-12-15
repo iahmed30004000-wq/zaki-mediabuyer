@@ -11,7 +11,7 @@ import { Num, fmt } from "@/components/mb/num";
 import { Panel } from "@/components/mb/section";
 import { useMission } from "@/components/mb/mission";
 import { DateSwitcher } from "@/components/shell/date-switcher";
-import type { ColumnKey, Filters } from "@/core/ads-table";
+import { readOnlyAccountOf, type ColumnKey, type Filters } from "@/core/ads-table";
 import type { AdsTableData, TreeRow } from "@/lib/ads-table";
 import type { RowView } from "@/core/ads-model";
 import { marketLabel } from "@/core/markets";
@@ -21,6 +21,7 @@ import { LaunchWizard } from "./launch-wizard";
 import { StatusChip } from "./status-chip";
 import type { ExperimentView, LaunchOptions } from "@/lib/launch-view";
 import { safeFetch } from "@/lib/call";
+import { readOnlyReason } from "@/core/account-permission";
 import { Table } from "@/components/ui/table";
 
 const EXP_STATUS: Record<ExperimentView["status"], { l: string; c: string }> = {
@@ -102,6 +103,7 @@ const TABS = [
 
 export function AdsView({
   table,
+  accounts,
   columns,
   filters,
   products,
@@ -111,6 +113,8 @@ export function AdsView({
   experiments,
 }: {
   table: AdsTableData;
+  /** every ad account with its permission: the write buttons of a «قراءة» account stay off */
+  accounts: { metaId: string; name: string; permission: "read" | "write" }[];
   columns: ColumnKey[];
   filters: Filters;
   products: ProductRow[];
@@ -146,7 +150,7 @@ export function AdsView({
         <EmptyState title="ما في اختبارات شغّالة" hint="كل اختبار إلو فرضية وميزانية وشروط وقف ونتيجة. ابدأ واحد من «＋ إطلاق» ← اختبار." art="empty-ads" />
       )}
 
-      <ItemSheet row={open} onClose={() => setOpen(null)} />
+      <ItemSheet row={open} accounts={accounts} onClose={() => setOpen(null)} />
       <LaunchWizard open={launch} onOpenChange={setLaunch} options={launchOptions} />
     </div>
   );
@@ -188,10 +192,13 @@ function ProductsTruth({ products }: { products: ProductRow[] }) {
 }
 
 /** The item card (S04) as a side panel: decoded name, learning, funnel, profit, and the two actions allowed here. */
-function ItemSheet({ row, onClose }: { row: TreeRow | null; onClose: () => void }) {
+function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: { metaId: string; name: string; permission: "read" | "write" }[]; onClose: () => void }) {
   const { toast } = useToast();
   const mission = useMission();
   const v = row?.view;
+  // step 11 · B: a «قراءة» account's buttons that write are off, with the reason under them (the server refuses the write anyway). A row with no known account (the demo) is left to the server.
+  const acct = readOnlyAccountOf(accounts, row?.account);
+  const readOnly = !!acct;
   const funnel = row?.counts
     ? [
         { l: "ظهور", n: row.counts.impressions },
@@ -271,6 +278,7 @@ function ItemSheet({ row, onClose }: { row: TreeRow | null; onClose: () => void 
               {row.status !== "paused" ? (
                 <Button
                   variant="secondary"
+                  disabled={readOnly}
                   onClick={async () => {
                     const r = await safeFetch("/api/objects/pause", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objectType: row.level, objectId: row.id }) });
                     const d = (await r.json().catch(() => ({}))) as { error?: string; state?: string; demo?: boolean };
@@ -285,11 +293,12 @@ function ItemSheet({ row, onClose }: { row: TreeRow | null; onClose: () => void 
                 </Button>
               ) : null}
               {row.level !== "ad" && row.canScale ? (
-                <Button onClick={() => void proposeRaise(row)}>
+                <Button disabled={readOnly} onClick={() => void proposeRaise(row)}>
                   <TrendingUp className="size-4" />
                   اقترح زيادة
                 </Button>
               ) : null}
+              {readOnly && acct ? <p className="w-full text-base text-fg-muted">{readOnlyReason(acct.name)}</p> : null}
             </SheetFooter>
           </>
         ) : null}

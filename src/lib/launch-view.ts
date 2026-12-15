@@ -15,6 +15,7 @@ import { spendConverter } from "@/server/money";
 import { capiHealth } from "@/core/capi";
 import { ACCOUNT_STATUS_AR, type AttributionHealth } from "@/core/account-safety";
 import { isDemo } from "@/core/readiness";
+import { parsePermission } from "@/core/account-permission";
 
 export interface LaunchOptions {
   /** false = the demo: the wizard shows everything but nothing is proposed */
@@ -23,7 +24,7 @@ export interface LaunchOptions {
   /** `accountMetaId`: the account the video was uploaded to, null when nobody recorded it; absent in the demo */
   creatives: { code: string; product: string; label: string; accountMetaId?: string | null }[];
   /** `market` null: the owner set none on the account */
-  accounts: { metaId: string; name: string; market: string | null; currency: string }[];
+  accounts: { metaId: string; name: string; market: string | null; currency: string; /** «قراءة» = the launch button stays off for it */ permission: "read" | "write" }[];
   /** `market`: the country of the page's store (T11 · D182); null when the page has no store yet, so it is offered to every market */
   pages: { metaId: string; code: string; name: string; market?: string | null }[];
   datasets: { metaId: string; name: string }[];
@@ -37,7 +38,7 @@ export async function loadLaunchOptions(): Promise<LaunchOptions> {
       live: false,
       products: PRODUCTS.map((p) => ({ code: p.code, name: p.name, market: p.market, tOrder: targetsOf(p).tOrder, estimated: targetsOf(p).estimated, stockDays: p.stockDays })),
       creatives: CREATIVES.filter((c) => c.stage === "ready" || c.stage === "live").map((c) => ({ code: c.code, product: c.product, label: [c.hook, c.angle, `${c.duration}ث`].filter(Boolean).join(" · ") })),
-      accounts: ACCOUNTS.map((a) => ({ metaId: a.id, name: a.name, market: a.market, currency: "USD" })),
+      accounts: ACCOUNTS.map((a) => ({ metaId: a.id, name: a.name, market: a.market, currency: "USD", permission: "write" as const })),
       pages: [{ metaId: "demo-sp", code: "SP", name: "صحة بلس" }],
       datasets: [{ metaId: "demo-px", name: "البكسل" }],
       landing: [{ productCode: "TRF01", lpCode: "LP1", url: "https://crm.zakiai.io/lp/kamaa" }],
@@ -60,7 +61,7 @@ export async function loadLaunchOptions(): Promise<LaunchOptions> {
     live: true,
     products,
     creatives: assets.map((a) => ({ code: a.crCode, product: a.productCode ?? "", accountMetaId: a.metaAccountId, label: [a.hookType, a.angle, a.conceptId, a.durationS ? `${Number(a.durationS).toFixed(0)}ث` : null].filter(Boolean).join(" · ") })),
-    accounts: accounts.map((a) => ({ metaId: a.metaId, name: a.name, market: a.market, currency: a.currency })),
+    accounts: accounts.map((a) => ({ metaId: a.metaId, name: a.name, market: a.market, currency: a.currency, permission: parsePermission(a.writePermission) })),
     pages: pages.map((p) => ({ metaId: p.metaId, code: p.code!, name: p.name, market: p.storeKey ? (storeCountry.get(p.storeKey) ?? null) : null })),
     datasets: datasets.map((d) => ({ metaId: d.metaId, name: d.name })),
     landing: (await getSetting("landing.pages")) as LaunchOptions["landing"],
