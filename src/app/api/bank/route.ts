@@ -26,7 +26,7 @@ const Body = z
     words: z.object({ fresh: Words, running: Words, done: Words, ignore: Words.default([]) }).strict(),
     archived: z.record(z.string().regex(/^[A-Za-z0-9]{1,12}$/), z.array(z.tuple([z.number().int().min(0).max(1_000_000), z.number().int().min(0).max(1_000_000)])).max(MAX_RANGES)).refine((o) => Object.keys(o).length <= 60),
     wrongedLimit: Num,
-    wrongedHours: z.number().positive().max(8760).nullable().default(null),
+    wrongedHours: z.number().min(1).max(8760).nullable().optional(),
     successLimit: Num,
     pixelFactor: Num,
     wrongedTimes: z.number().int().min(1).max(10).nullable(),
@@ -45,7 +45,9 @@ export async function PUT(req: Request) {
     for (const [code, ranges] of Object.entries(d.archived)) for (const [a, z2] of ranges) if (a > z2) throw new HttpError(400, `مدى «${code}» مقلوب`);
     const upper = Object.keys(d.archived).map((k) => k.toUpperCase());
     if (new Set(upper).size !== upper.length) throw new HttpError(400, "رمز منتج مكرّر بالمدى");
-    const next = bankOf({ ...d, archived: Object.fromEntries(Object.entries(d.archived).map(([k, v]) => [k.toUpperCase(), v])) });
+    // an older open screen sends no hours: the stored number is kept (absent is «leave it», only an explicit null clears it)
+    const kept = d.wrongedHours === undefined ? bankOf(await getSetting("bank.table")).wrongedHours : d.wrongedHours;
+    const next = bankOf({ ...d, wrongedHours: kept, archived: Object.fromEntries(Object.entries(d.archived).map(([k, v]) => [k.toUpperCase(), v])) });
     await setSetting("bank.table", next, caller.id);
     return NextResponse.json({ ok: true, ...next });
   } catch (e) {

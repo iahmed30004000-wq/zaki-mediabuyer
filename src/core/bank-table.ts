@@ -218,7 +218,7 @@ export function judgeRun(run: AdRun, s: BankSettings): "wronged" | "won" | "fail
   if (s.successLimit === null || s.pixelFactor === null) return null;
   if (run.purchases === null) return null; // no purchases counted is not zero real orders
   const real = run.purchases / s.pixelFactor;
-  if (real <= 0) return "failed"; // it spent past the wronged limit and no real order came
+  if (real <= 0) return "failed"; // it passed the wronged limits and no real order came
   return run.spendUsd / real <= s.successLimit ? "won" : "failed";
 }
 

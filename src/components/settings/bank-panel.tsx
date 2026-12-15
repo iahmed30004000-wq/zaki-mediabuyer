@@ -57,6 +57,7 @@ export function BankPanel() {
     const s = numOrNull(v.success);
     const f = numOrNull(v.factor);
     const h = numOrNull(v.hours);
+    if (h !== null && h !== "bad" && h < 1) return toast("الساعات رقم 1 أو أكتر، أو فضّي الخانة", "error");
     if (w === "bad" || s === "bad" || f === "bad" || h === "bad") return toast("الحدود والمعامل أرقام أكبر من صفر، أو فضّي الخانة", "error");
     const t = v.times.trim() === "" ? null : Number(v.times);
     if (t !== null && (!Number.isInteger(t) || t < 1 || t > 10)) return toast("عدد مرات الظلم رقم صحيح من 1 لـ10، أو فضّي الخانة", "error");

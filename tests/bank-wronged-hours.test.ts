@@ -3,7 +3,7 @@
  * Both limits empty = the verdict is «—» (null), never a guess. Either one that holds makes a run wronged. Invented numbers only.
  */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BANK, bankOf, buildBankTable, judgeRun, knownOf, videoState, type AdRun, type BankSettings, type SheetVideo } from "@/core/bank-table";
 
 const typed = (over: Partial<BankSettings> = {}): BankSettings => ({
@@ -70,11 +70,37 @@ describe("where the hours come from and where the owner types them", () => {
     expect(src).toContain("_min: { date: true }, _max: { date: true }");
     expect(src).toContain("livedHours:");
   });
-  it("the settings door accepts the new number (default empty, so an older screen still saves) and the settings card has the field", () => {
-    expect(readFileSync("src/app/api/bank/route.ts", "utf8")).toContain("wrongedHours: z.number().positive().max(8760).nullable().default(null)");
+  it("the settings card has the field and keeps the dollars", () => {
     const ui = readFileSync("src/components/settings/bank-panel.tsx", "utf8");
     expect(ui).toContain("حد «المظلوم» (ساعات)");
     expect(ui).toContain("wrongedHours: h");
     expect(ui).toContain("حد «المظلوم» (دولار)"); // the dollars stay
+  });
+});
+
+const door = vi.hoisted(() => ({ stored: null as unknown, saved: null as unknown }));
+vi.mock("@/server/auth", async (orig) => ({ ...(await orig<typeof import("@/server/auth")>()), requireCapability: async () => ({ id: "u-owner", role: "OWNER", demo: false }) }));
+vi.mock("@/server/settings", () => ({ getSetting: async () => door.stored, setSetting: async (_k: string, v: unknown) => void (door.saved = v) }));
+
+describe("the settings door", () => {
+  const body = (over: Record<string, unknown> = {}) => ({ sheets: { SY: null, JO: null }, columns: { number: "الرقم", product: "المنتج", status: "الحالة" }, words: { fresh: [], running: [], done: [] }, archived: {}, wrongedLimit: null, successLimit: null, pixelFactor: null, wrongedTimes: null, ...over });
+  const put = async (b: unknown) => (await import("@/app/api/bank/route")).PUT(new Request("http://x/api/bank", { method: "PUT", body: JSON.stringify(b) }));
+  beforeEach(() => {
+    door.stored = { wrongedHours: 72 };
+    door.saved = null;
+  });
+  it("saves the hours the owner typed, and an explicit empty clears them", async () => {
+    expect((await put(body({ wrongedHours: 48 }))).status).toBe(200);
+    expect((door.saved as { wrongedHours: number }).wrongedHours).toBe(48);
+    expect((await put(body({ wrongedHours: null }))).status).toBe(200);
+    expect((door.saved as { wrongedHours: number | null }).wrongedHours).toBeNull();
+  });
+  it("an older open screen that sends no hours never wipes the typed 72", async () => {
+    expect((await put(body())).status).toBe(200);
+    expect((door.saved as { wrongedHours: number }).wrongedHours).toBe(72);
+  });
+  it("a number the setting would drop is refused, not saved as empty (0.5 hours, 0, a negative, a word)", async () => {
+    for (const bad of [0.5, 0, -3, 9000, "72"]) expect((await put(body({ wrongedHours: bad }))).status).toBe(400);
+    expect(door.saved).toBeNull();
   });
 });
