@@ -22,7 +22,7 @@ describe("the bank migration", () => {
     expect(up).not.toMatch(/\b(DROP|UPDATE|DELETE|TRUNCATE|RENAME|SET NOT NULL|ALTER COLUMN)\b/i);
   });
   it("every new column is NULLABLE or has a default, so an existing row reads as before", () => {
-    expect(added.length).toBe(12);
+    expect(added.length).toBe(11);
     for (const c of added) expect(c.rest.includes("NOT NULL") ? c.rest.includes("DEFAULT") : true).toBe(true);
     expect(added.filter((c) => c.rest.includes("NOT NULL")).map((c) => c.name)).toEqual(["wrongedTimes"]);
   });
@@ -38,11 +38,12 @@ describe("the bank migration", () => {
     expect(down).toContain('DROP INDEX "VideoBankItem_productCode_videoNumber_dayTag_maker_key"');
     expect(down).toContain('DROP INDEX "VideoBankItem_country_productCode_flowStatus_idx"');
     expect(schema).toContain("@@unique([productCode, videoNumber, dayTag, maker])");
+    expect(schema).toContain("@@index([country, productCode, flowStatus])");
   });
-  it("the old status is untouched and the pictures are links only (no bytes)", () => {
+  it("the old status is untouched and there is no place for pictures (text and a video link only)", () => {
     expect(up).not.toMatch(/"status"/);
-    expect(added.find((c) => c.name === "pictureRefs")?.type).toBe("JSONB");
-    expect(schema).toMatch(/pictureRefs\s+Json\?/);
+    const model = schema.slice(schema.indexOf("model VideoBankItem"), schema.indexOf("model Workflow")).split("\n").filter((l) => !l.trim().startsWith("///")).join("\n");
+    expect(up.replace(/^--.*$/gm, "") + model).not.toMatch(/picture|image/i);
     expect(schema).toMatch(/status\s+String\s+@default\("bank"\)/);
   });
 });

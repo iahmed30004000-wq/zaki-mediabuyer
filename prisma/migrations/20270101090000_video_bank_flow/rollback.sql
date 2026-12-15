@@ -4,7 +4,6 @@ DROP INDEX "VideoBankItem_productCode_videoNumber_dayTag_maker_key";
 ALTER TABLE "VideoBankItem" DROP COLUMN "lastAdAt";
 ALTER TABLE "VideoBankItem" DROP COLUMN "taskId";
 ALTER TABLE "VideoBankItem" DROP COLUMN "videoUrl";
-ALTER TABLE "VideoBankItem" DROP COLUMN "pictureRefs";
 ALTER TABLE "VideoBankItem" DROP COLUMN "scriptText";
 ALTER TABLE "VideoBankItem" DROP COLUMN "dayTag";
 ALTER TABLE "VideoBankItem" DROP COLUMN "videoNumber";

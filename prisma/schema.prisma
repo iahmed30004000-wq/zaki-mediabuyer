@@ -1056,11 +1056,9 @@ model VideoBankItem {
   /// B2 · the number and the day of its name: PRODUCT_NUMBER_DAY_MAKER, never twice
   videoNumber    String?
   dayTag         String?
-  /// B2 · its script and detailed scenario as text (no pictures), and the link of the final video
+  /// B2 · its script and detailed scenario as text (NO pictures: the owner's word 16/12), and the link of the final video
   scriptText     String?
   videoUrl       String?
-  /// B2 · links of its pictures on Drive (a list of links only: the site never stores picture bytes)
-  pictureRefs    Json?
   /// B2 · the card of the task it was made for (a shabab video must have one)
   taskId         String?
   /// B2 · when an ad of it last ran

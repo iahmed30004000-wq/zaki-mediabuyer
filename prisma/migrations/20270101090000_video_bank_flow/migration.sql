@@ -9,7 +9,6 @@ ALTER TABLE "VideoBankItem" ADD COLUMN "videoNumber" TEXT;
 ALTER TABLE "VideoBankItem" ADD COLUMN "dayTag" TEXT;
 ALTER TABLE "VideoBankItem" ADD COLUMN "scriptText" TEXT;
 ALTER TABLE "VideoBankItem" ADD COLUMN "videoUrl" TEXT;
-ALTER TABLE "VideoBankItem" ADD COLUMN "pictureRefs" JSONB;
 ALTER TABLE "VideoBankItem" ADD COLUMN "taskId" TEXT;
 ALTER TABLE "VideoBankItem" ADD COLUMN "lastAdAt" TIMESTAMP(3);
 
