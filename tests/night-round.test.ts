@@ -22,6 +22,7 @@ const s = vi.hoisted(() => ({
   recentRun: false,
   proposals: [] as Record<string, unknown>[],
   scaleCalls: 0,
+  requests: [] as Record<string, unknown>[],
   kinds: {} as Record<string, string>,
   objects: { ad: {}, adset: {}, campaigns: [] } as { ad: Record<string, unknown>; adset: Record<string, unknown>; campaigns: Record<string, unknown>[] },
 }));
@@ -43,6 +44,8 @@ vi.mock("@/server/db", () => ({
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "campaign.kind" ? s.kinds : 0.01) }));
 vi.mock("@/server/rules", () => ({ getRules: async () => ({ rules: s.rules }) }));
 vi.mock("@/server/changes", () => ({ propose: async (p: Record<string, unknown>) => (s.proposals.push(p), { id: `cs${s.proposals.length}`, state: "executed" }) }));
+vi.mock("@/server/approvals", () => ({ requestApproval: async (i: Record<string, unknown>) => (s.requests.push(i), { created: true, approval: {}, delivery: "site_only" }) }));
+vi.mock("@/server/notify", () => ({ createNotification: async () => ({ id: "n1", created: true }), dispatchNotification: async () => ({ delivered: false }) }));
 vi.mock("@/agents/monitor", () => ({ explainSafety: async () => undefined }));
 vi.mock("@/jobs/runner", () => ({ lastSuccess: async () => (s.fresh ? new Date(NOW.getTime() - 35 * 60_000) : null) }));
 vi.mock("@/jobs/scale-run", () => ({ runScale: async () => (s.scaleCalls++, { adsets: 0 }) }));
@@ -58,7 +61,7 @@ const spend = (adId: string, amount: number, purchases = 0) => DAY.map((d) => ({
 const orderAtMidnight = (adId: string, day: string) => ({ adId, createdAtOms: new Date(new Date(`${day}T00:30:00+03:00`).getTime()) });
 
 beforeEach(() => {
-  Object.assign(s, { rules: { ...DEFAULT_RULES, breakeven: { TRF01: 5 } }, fresh: true, accounts: [], insights: [], orders: [], history: [], counts: [], done: false, alerts: [], ruleRuns: [], recentRun: false, proposals: [], scaleCalls: 0, kinds: {}, objects: { ad: {}, adset: {}, campaigns: [] } });
+  Object.assign(s, { rules: { ...DEFAULT_RULES, breakeven: { TRF01: 5 } }, fresh: true, accounts: [], insights: [], orders: [], history: [], counts: [], done: false, alerts: [], ruleRuns: [], recentRun: false, proposals: [], requests: [], scaleCalls: 0, kinds: {}, objects: { ad: {}, adset: {}, campaigns: [] } });
 });
 
 describe("what the round refuses to decide on", () => {
@@ -113,15 +116,15 @@ describe("what the round decides", () => {
     s.orders = DAY.flatMap((d) => Array.from({ length: 8 }, () => orderAtMidnight("AD1", d)));
     expect((await planNight(NOW)).decisions).toEqual([]);
   });
-  it("the ads of an ad set that stays: the worst spender goes first and the last active one is never stopped", async () => {
+  it("the ads of an ad set that stays: the worst spender goes first, and the last active one is judged too — as a verdict the round may only turn into a request (step 13)", async () => {
     s.rules = { ...DEFAULT_RULES, breakeven: { TRF01: 50 }, adsetPauseDays: 9, ad: { ...DEFAULT_RULES.ad, spendZeroSales: 5 } };
     // AD3 is paused but sold (so the OMS does name this account's ads); AD1 and AD2 are the two active ones and neither sold
     s.accounts = [account([adset([ad("AD1"), ad("AD2"), ad("AD3", { status: "PAUSED" })])])];
     s.insights = [...spend("AD1", 10), ...spend("AD2", 12)];
     s.orders = DAY.map((d) => orderAtMidnight("AD3", d));
     const p = await planNight(NOW);
-    expect(p.decisions.map((d) => d.targetId)).toEqual(["AD2"]);
-    expect(p.held.some((h) => h.targetId === "AD1" && h.why.includes("آخر إعلان"))).toBe(true);
+    expect(p.decisions.map((d) => [d.targetId, d.scope])).toEqual([["AD2", "ad"], ["AD1", "campaign"]]);
+    expect(p.held.some((h) => h.targetId === "AD1")).toBe(false);
   });
   it("D228: a message campaign is never judged «no sale» by orders (its orders are the replies system's): held, no proposal — the same ads in a normal campaign are judged", async () => {
     s.rules = { ...DEFAULT_RULES, breakeven: { TRF01: 50 }, adsetPauseDays: 9, ad: { ...DEFAULT_RULES.ad, spendZeroSales: 5 } };
@@ -133,7 +136,7 @@ describe("what the round decides", () => {
     s.insights = [...spend("AD1", 10), ...spend("AD2", 12)];
     s.orders = DAY.map((d) => orderAtMidnight("AD3", d));
     s.accounts = build({ parsedObjective: "WEB", name: "AsrarJamal_KamaaEye_SY_WEB_SALES_CBO_011226_C01" });
-    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2"]);
+    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2", "AD1"]);
     s.accounts = build({ parsedObjective: "MSG" });
     const p = await planNight(NOW);
     expect(p.decisions).toEqual([]);
@@ -150,7 +153,7 @@ describe("what the round decides", () => {
     s.orders = DAY.map((d) => orderAtMidnight("AD3", d));
     // sales objective: judged
     s.accounts = build({ objective: "OUTCOME_SALES" });
-    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2"]);
+    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2", "AD1"]);
     // another objective: held, nothing proposed — the name is not read
     s.accounts = build({ objective: "OUTCOME_LEADS" });
     const p = await planNight(NOW);
@@ -158,7 +161,7 @@ describe("what the round decides", () => {
     expect(p.held).toContainEqual(expect.objectContaining({ targetId: "C1", level: "campaign" }));
     // the owner says it is sales: judged again
     s.kinds = { C1: "sales" };
-    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2"]);
+    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2", "AD1"]);
     // the owner says a sales-objective campaign is not sales: held
     s.kinds = { C1: "other" };
     s.accounts = build({ objective: "OUTCOME_SALES" });
@@ -166,7 +169,7 @@ describe("what the round decides", () => {
     // an objective the site never read is not a reason to hide a campaign
     s.kinds = {};
     s.accounts = build({ objective: null });
-    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2"]);
+    expect((await planNight(NOW)).decisions.map((d) => d.targetId)).toEqual(["AD2", "AD1"]);
   });
   it("the product's return stop comes from the shipments of all days", async () => {
     s.accounts = [account([adset([ad("AD1")])])];
@@ -227,10 +230,11 @@ describe("running the round", () => {
   it("acting: every decision is a safety change set from the rule, logged, and then the ladder runs", async () => {
     winnerless();
     const r = await runNight(NOW);
-    expect(r).toMatchObject({ acted: true, decisions: 1, changes: 1 });
-    expect(s.proposals).toHaveLength(1);
-    expect(s.proposals[0]).toMatchObject({ source: "rule", sourceRef: "adset_above_breakeven", kind: "safety_pause", accountMetaId: "act_1", cooldownHours: 24 });
-    expect(s.ruleRuns[0]).toMatchObject({ rule: "adset_above_breakeven", targetId: "AS1", action: "pause", changeSetId: "cs1" });
+    // step 13: this verdict stops the campaign's only ad set — the whole campaign — so the round asks him instead of pausing
+    expect(r).toMatchObject({ acted: true, decisions: 1, changes: 0, requests: 1 });
+    expect(s.proposals).toEqual([]);
+    expect(s.requests[0]).toMatchObject({ kind: "pause_request" });
+    expect(s.ruleRuns[0]).toMatchObject({ rule: "adset_above_breakeven", targetId: "AS1", action: "request" });
     expect(s.scaleCalls).toBe(1);
   });
   it("a decision inside its 24-hour cooldown is not proposed again", async () => {

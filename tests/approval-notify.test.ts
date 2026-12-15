@@ -56,6 +56,14 @@ afterEach(() => {
   }
 });
 
+describe("step 13 · the site's own «وقّف؟» is never an agent's", () => {
+  it("an agent can neither open a pause_request nor take a pause: ref first", async () => {
+    await expect(ask({ kind: "pause_request", ref: "x1" })).rejects.toBeInstanceOf(Refused);
+    await expect(ask({ ref: "pause:product:P1:high_return:2026-11-22" })).rejects.toBeInstanceOf(Refused);
+    expect(rows("approval").length).toBe(0);
+  });
+});
+
 /** a phone that took the push (T9 · D168: Telegram is no longer the owner-chat fallback for a decision — it goes to its topic, from the topic feed) */
 function linkPhone() {
   process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({ client_email: "svc@p.iam.gserviceaccount.com", private_key: "x", project_id: "p" });

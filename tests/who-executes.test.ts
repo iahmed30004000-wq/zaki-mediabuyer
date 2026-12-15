@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { modeFor, type ActionKind, type AutonomyLevel } from "@/core/autonomy";
-import { CHOICE_AR, DEFAULT_MAX_ITEMS, EDITABLE, GROUPS, LOCKED, isEditable, mayRunByItself, parseChoices, resolveMode, widensChoice, type Choice } from "@/core/who-executes";
+import { CHOICE_AR, DEFAULT_MAX_ITEMS, EDITABLE, GROUPS, LOCKED, PER_ACCOUNT, isEditable, mayRunByItself, parseChoices, resolveMode, widensChoice, type Choice } from "@/core/who-executes";
 
 const LEVELS: AutonomyLevel[] = [0, 1, 2, 3];
 const ALL: ActionKind[] = ["safety_pause", "safety_reduce", "resume", "raise_step", "new_ad", "test_campaign", "customer_audience", "above_cap", "connect_asset", "safety_net"];
@@ -14,7 +14,8 @@ describe("the rows", () => {
   it("every kind of action is either an editable row or a locked one — none is left out, none is both", () => {
     const editable = EDITABLE.map((e) => e.kind);
     const locked = LOCKED.map((l) => l.kind);
-    expect([...editable, ...locked].sort()).toEqual([...ALL].sort());
+    const perAccount = PER_ACCOUNT.map((p) => p.kind);
+    expect([...editable, ...locked, ...perAccount].sort()).toEqual([...ALL].sort());
     expect(editable.filter((k) => locked.includes(k))).toEqual([]);
   });
   it("the three groups are drawn, and the ads group holds every editable row (orders and team come with steps 19 and 17)", () => {

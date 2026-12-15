@@ -170,6 +170,8 @@ export const DEFAULT_SETTINGS = {
   "approvals.ended_told_at": null as string | null,
   /** step 12 · «مين بينفّذ»: the owner's choice per kind of action (src/core/who-executes.ts). Empty = every row «حسب مستوى الحساب» = today's table. Written only by /api/autonomy/choices (logged, with what it widened). */
   "autonomy.choices": {} as Record<string, { mode: string; maxItems?: number }>,
+  /** step 13 · the pause of a losing ad per ad account: only «manual» is stored (src/core/pause-gate.ts). Empty = every account «تلقائي» = today's rule. Written only by POST /api/accounts/[id]/pause-mode. */
+  "pause.modes": {} as Record<string, string>,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null, teamStaleMin: DEFAULT_TEAM_STALE_MIN, teamFillTask: "" } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null; teamStaleMin: number | null; teamFillTask: string },
 } as const;
 

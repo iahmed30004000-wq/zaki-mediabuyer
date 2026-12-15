@@ -7,6 +7,8 @@ import { CapsEditor, CurrencyEditor } from "@/components/settings/editors";
 import { LevelPicker } from "@/components/settings/level-picker";
 import { WhoExecutes } from "@/components/settings/who-executes";
 import { parseChoices } from "@/core/who-executes";
+import { pauseModeOf } from "@/core/pause-gate";
+import { loadPauseModes } from "@/server/pause-request";
 import { RejectionRulesEditor } from "@/components/settings/rejection-rules-editor";
 import { RulesEditorGate } from "@/components/settings/rules-editor-gate";
 import { OrdersSection } from "@/components/work/orders-section";
@@ -113,6 +115,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   const pctx = pieceContext(catalog, Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)])));
   const generalHere = choice === GENERAL ? [] : sentences.filter((r) => r.scope === GENERAL).map((r) => ({ id: r.id, sentence: renderRule(r.kind, r.segs, pctx), then: r.then, enabled: r.enabled }));
   // step 12 · «مين بينفّذ»: what the owner chose per kind of action (nothing chosen = every row «حسب مستوى الحساب», today's table)
+  const pauseModes = demo ? {} : await loadPauseModes();
   const choices = demo ? {} : parseChoices(await getSetting("autonomy.choices").catch(() => ({})));
   const whoSummary = "لكل إجراء: لحاله · لحاله إلا… · بيقترح — والافتراضي زي ما هو اليوم";
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
@@ -188,7 +191,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
       </RuleCard>
 
       <RuleCard id="who" title="مين بينفّذ" summary={whoSummary}>
-        <WhoExecutes choices={choices} canEdit={owner && !demo} />
+        <WhoExecutes choices={choices} canEdit={owner && !demo} accounts={(real?.levels ?? []).map((a) => ({ metaId: a.metaId, name: a.name, mode: pauseModeOf(pauseModes, a.metaId) }))} />
       </RuleCard>
 
       <RuleCard id="campaign-rules" title="أحكام الحملات" summary={`النسخة ${rulesView.version} · بتتحفظ بنسخ وClaude بيقراها بكل تشغيل`}>

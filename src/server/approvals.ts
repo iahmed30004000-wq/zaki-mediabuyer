@@ -178,7 +178,9 @@ async function tieToRun(row: Approval, input: ApprovalInputT, actor: Actor, now:
 }
 
 /** Creates (or finds, by `ref`) a request for the owner's decision. Throws Refused when the text carries private data. */
-export async function requestApproval(input: ApprovalInputT, actor: Actor, now = new Date(), opts: { requestedBy?: string | null } = {}): Promise<{ approval: ApprovalView; created: boolean; delivery: DeliveryWord | "already" }> {
+export async function requestApproval(input: ApprovalInputT, actor: Actor, now = new Date(), opts: { requestedBy?: string | null; /** false: the caller sends ONE notice for a round of requests */ announce?: boolean } = {}): Promise<{ approval: ApprovalView; created: boolean; delivery: DeliveryWord | "already" }> {
+  // step 13: «وقّف؟» and its `pause:` refs are the site's own — an agent can neither open one (the owner's yes would make the site pause what the agent chose) nor take a ref first (the site's request would then never open)
+  if (actor.type === "agent" && (input.kind === "pause_request" || input.ref?.startsWith("pause:"))) throw new Refused("هالنوع من الطلبات للموقع وحدو");
   if (input.ref) {
     const found = await db.approval.findUnique({ where: { ref: input.ref } });
     if (found) return { approval: approvalView(found), created: false, delivery: "already" };
@@ -209,7 +211,7 @@ export async function requestApproval(input: ApprovalInputT, actor: Actor, now =
     },
   });
   await tieToRun(row, input, actor, now);
-  const delivery = await announce(row, now);
+  const delivery = opts.announce === false ? ("site_only" as const) : await announce(row, now);
   await audit(actor, "approval.request", { type: "approval", id: row.id }, { after: { title: row.title, urgency: row.urgency, amount: input.amount, delivery } });
   return { approval: approvalView(row), created: true, delivery };
 }
@@ -350,6 +352,17 @@ async function afterDecision(a: Approval, userId: string, now: Date): Promise<vo
       await (await import("./product-pick")).applyProductPick(a, userId);
     } catch (e) {
       console.error("product pick failed:", e instanceof Error ? e.message : e);
+    }
+    return;
+  }
+  // step 13: «وقّف؟» — approved means the site pauses it now, as his own stop
+  if (a.kind === "pause_request") {
+    try {
+      const done = await (await import("./pause-request")).applyPauseRequest(a, userId, now);
+      // he said «وقّف» and it did not stop: he is told in red, never left thinking it is done
+      if (!done && a.status === "approved") await db.alert.create({ data: { kind: "pause.failed", tone: "danger", text: `وافقت على الوقف بس ما انوقّف: ${a.title.replace(/^وقّف /, "").replace(/؟.*$/, "").slice(0, 80)}. وقّفو من الإعلانات.`, href: "/ads" } });
+    } catch (e) {
+      console.error("pause request failed:", e instanceof Error ? e.message : e);
     }
     return;
   }

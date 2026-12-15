@@ -10,7 +10,8 @@ import { Pill } from "@/components/ui/pill";
 import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { callJson } from "@/lib/call";
-import { CHOICE_AR, CHOICE_HINT, DEFAULT_MAX_ITEMS, EDITABLE, GROUPS, LOCKED, MAX_ITEMS_LIMIT, SAFETY_KINDS, SAFETY_SUGGEST_WARN, widensChoice, type Choice, type ChoiceMode, type Choices } from "@/core/who-executes";
+import { PAUSE_AR, type PauseMode } from "@/core/pause-gate";
+import { CHOICE_AR, CHOICE_HINT, DEFAULT_MAX_ITEMS, EDITABLE, GROUPS, LOCKED, MAX_ITEMS_LIMIT, PER_ACCOUNT, SAFETY_KINDS, SAFETY_SUGGEST_WARN, widensChoice, type Choice, type ChoiceMode, type Choices } from "@/core/who-executes";
 
 const ORDER: ChoiceMode[] = ["level", "own", "own_except", "suggest"];
 const OPTIONS = ORDER.map((value) => ({ value, label: CHOICE_AR[value] }));
@@ -19,12 +20,14 @@ const OPTIONS = ORDER.map((value) => ({ value, label: CHOICE_AR[value] }));
  * «مين بينفّذ»: for each kind of action the owner picks who does it — the site by itself, the site by itself except above a limit, or the site only proposes.
  * Every row starts «حسب مستوى الحساب» (today's table, nothing widened). Making the site do more by itself asks first; going back to proposing is one tap.
  */
-export function WhoExecutes({ choices: saved, canEdit }: { choices: Choices; canEdit: boolean }) {
+export function WhoExecutes({ choices: saved, canEdit, accounts }: { choices: Choices; canEdit: boolean; accounts: { metaId: string; name: string; mode: PauseMode }[] }) {
   // the row is updated from the answer: no whole-page reload per tap
   const [choices, setChoices] = useState<Choices>(saved);
   const { toast } = useToast();
   const [asking, setAsking] = useState<{ kind: string; title: string; choice: Choice } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [modes, setModes] = useState<Record<string, PauseMode>>(Object.fromEntries(accounts.map((a) => [a.metaId, a.mode])));
+  const [switching, setSwitching] = useState<{ id: string; name: string; mode: PauseMode } | null>(null);
   const [limits, setLimits] = useState<Record<string, string>>({});
   // a number the owner typed and then refused to confirm is dropped: the box goes back to the saved value
   const [resets, setResets] = useState<Record<string, number>>({});
@@ -59,6 +62,19 @@ export function WhoExecutes({ choices: saved, canEdit }: { choices: Choices; can
     else void save(kind, choice);
   }
 
+  async function savePause(id: string, mode: PauseMode) {
+    setBusy(true);
+    try {
+      const r = await callJson<{ mode?: PauseMode }>(`/api/accounts/${id}/pause-mode`, { method: "POST", body: { mode, confirmed: true } });
+      if (!r.ok) return toast(r.error ?? "ما زبط", "error");
+      toast("انحفظ", "success");
+      setModes((m) => ({ ...m, [id]: r.data?.mode ?? mode }));
+      setSwitching(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** a new limit is a choice too: raising it asks first */
   function askOrSave(kind: string, title: string, choice: Choice, current: Choice | undefined) {
     if (widensChoice(current, choice)) setAsking({ kind, title, choice });
@@ -72,6 +88,38 @@ export function WhoExecutes({ choices: saved, canEdit }: { choices: Choices; can
         return (
           <section key={g.key} className="space-y-2" aria-label={g.title}>
             <h3 className="text-base font-extrabold text-fg">{g.title}</h3>
+            {g.key === "ads" ? (
+              <ul className="divide-y divide-border rounded-card border border-border">
+                {PER_ACCOUNT.map((r) => (
+                  <li key={r.kind} className="space-y-2 px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="min-w-0 flex-1 text-base font-semibold text-fg">{r.title}</p>
+                      <Pill tone="neutral">حسب كل حساب</Pill>
+                    </div>
+                    <p className="text-sm text-fg-muted">{r.what}</p>
+                    {accounts.length ? (
+                      accounts.map((a) => (
+                        <div key={a.metaId} className="flex flex-wrap items-center gap-2">
+                          <span className="min-w-0 flex-1 text-base text-fg">{a.name}</span>
+                          <Segmented
+                            label={`الإيقاف على ${a.name}`}
+                            value={modes[a.metaId] ?? "auto"}
+                            onChange={(m) => (canEdit && !busy && m !== (modes[a.metaId] ?? "auto") ? setSwitching({ id: a.metaId, name: a.name, mode: m }) : undefined)}
+                            options={[
+                              { value: "auto", label: PAUSE_AR.auto },
+                              { value: "manual", label: PAUSE_AR.manual },
+                            ]}
+                          />
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-sm text-fg-muted">ما في حسابات مربوطة لسا.</p>
+                    )}
+                    <p className="text-sm text-fg-muted">«تلقائي» زي ما هو اليوم: الموقع بيوقف الإعلان الخاسر لحاله وبيخبّرك. «يدوي»: الموقع ما بيوقّف شي، وبيطلعلك إنذار أحمر وزر «وقّف». وإيقاف آخر إعلان بمجموعتو، أو مجموعة كاملة، أو حملة كاملة، أو كل إعلانات منتج: دايماً بسؤالك أول، بأي اختيار. أمان الساعة (سقف اليوم وقفزة الصرف) بيضل تلقائي.</p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {here.length ? (
               <ul className="divide-y divide-border rounded-card border border-border">
                 {here.map((r) => {
@@ -126,6 +174,26 @@ export function WhoExecutes({ choices: saved, canEdit }: { choices: Choices; can
         </ul>
         <p className="text-sm text-fg-muted">الموافقة بتصير من الموقع بس، أبداً مش من تيليجرام. وإيقاف بيعمله شخص بإيدو بيمشي فوراً مهما كانت الاختيارات.</p>
       </section>
+
+      <Modal open={!!switching} title="تغيّر طريقة الإيقاف؟" onClose={() => (busy ? undefined : setSwitching(null))}>
+        {switching ? (
+          <div className="space-y-3">
+            <p className="text-base leading-7 text-fg">
+              {switching.mode === "manual"
+                ? `«${switching.name}»: بعد هيك الموقع ما بيوقّف الإعلان الخاسر لحاله. بيطلعلك إنذار أحمر وزر «وقّف»، والصرف بيضل شغّال لحد ما توقّف إنت.`
+                : `«${switching.name}»: بعد هيك الموقع بيوقّف الإعلان الخاسر لحاله وبيخبّرك، زي ما كان.`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="md" loading={busy} onClick={() => void savePause(switching.id, switching.mode)}>
+                أيوه، غيّرها
+              </Button>
+              <Button size="md" variant="secondary" disabled={busy} onClick={() => setSwitching(null)}>
+                لا
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
 
       <Modal open={!!asking} title="بتخلّي الموقع ينفّذ لحاله؟" onClose={() => (busy ? undefined : setAsking(null))}>
         {asking ? (

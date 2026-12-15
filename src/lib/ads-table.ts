@@ -46,6 +46,8 @@ export interface TreeRow {
   tOrder: number | null;
   /** the ad account (Meta id) of this row: an ad set or an ad is in its campaign's */
   account?: string;
+  /** step 13: the site said (in the last day) that this should stop, and its account is «يدوي» — the red line, and the button «وقّف» / «شغّلها» */
+  losing?: string;
   children: TreeRow[];
 }
 
@@ -130,6 +132,8 @@ export interface SCampaign {
 
 export interface Source {
   demo: boolean;
+  /** step 13: object id → the red line the site wrote for it today (a «يدوي» account's alarm) */
+  alarms?: Record<string, string>;
   products: Product[];
   campaigns: SCampaign[];
   insights: InsightRow[];
@@ -201,6 +205,14 @@ export function orderRowOf(o: { adId: string | null; adSetId: string | null; cam
   return { adId: o.adId, adSetId: o.adSetId, campaignId: o.campaignId, day: ammanKey(o.createdAtOms), status: o.status, matureAt: o.matureAt.getTime(), messaging: o.channel !== "website", refusal: refusalOf(o, refusalRules)?.source ?? null };
 }
 
+/** step 13: puts the site's red line on the rows it spoke about (any level; a row nobody spoke about is untouched). */
+export function markLosing(rows: TreeRow[], alarms: Record<string, string>): void {
+  for (const r of rows) {
+    if (alarms[r.id]) r.losing = alarms[r.id];
+    markLosing(r.children, alarms);
+  }
+}
+
 export async function realSource(range: Range, today: string): Promise<Source> {
   const prevW = previousRange(range);
   const span = [prevW.from, range.from, addDays(today, -6)].sort()[0]!;
@@ -211,7 +223,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
   // D218: the owner's table of why an order was refused → who it points at
   const refusalRules = rulesFrom(await getSetting("rejection.rules"));
   const kinds = normalizeKinds(await getSetting("campaign.kind"));
-  const [econ, campaigns, insights, orders, assets, bank, aliasRows, money, markets] = await Promise.all([
+  const [econ, campaigns, insights, orders, assets, bank, aliasRows, money, markets, alarmRowsNewestFirst] = await Promise.all([
     db.productEconomics.findMany(),
     db.campaign.findMany({ include: { account: true, adsets: { include: { ads: true } } } }),
     db.insightDaily.findMany({
@@ -227,14 +239,17 @@ export async function realSource(range: Range, today: string): Promise<Source> {
     db.productAlias.findMany({ select: { productCode: true, alias: true } }),
     spendConverter(),
     loadProductMarkets(),
+    // step 13: what the site said to stop today on a «يدوي» account (the run log's alarm rows)
+    db.ruleRun.findMany({ where: { action: "alarm", createdAt: { gte: new Date(Date.now() - 24 * 3_600_000) } }, orderBy: { createdAt: "desc" }, select: { targetId: true, sentence: true }, take: 500 }),
   ]);
   // U-08: a product is written by its Arabic name (the OMS name, else an Arabic alias)
   const labels = productLabels(econ, aliasRows);
   // v6 · P11: a budget is in the account's currency; the table is dollars (no rate: no budget shown, never a foreign figure with a «$»)
   const budgetIn = (v: unknown, currency: string): number | null => (v === null || v === undefined ? null : toUsd(String(v), currency, money.rates).usd?.toDecimalPlaces(2).toNumber() ?? null);
-
+  const alarmRows = [...alarmRowsNewestFirst].reverse(); // the newest wins
   return {
     demo: false,
+    alarms: Object.fromEntries(alarmRows.map((r) => [r.targetId, r.sentence])),
     markets,
     videoOf: videoMap(assets, bank),
     products: econ.map((e) => toProduct({ ...e, name: nameOf(labels, e.productCode) })),
@@ -413,6 +428,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
     };
   });
   rows.sort((a, b) => (b.m.spend ?? -1) - (a.m.spend ?? -1) || a.name.localeCompare(b.name));
+  if (src.alarms && Object.keys(src.alarms).length) markLosing(rows, src.alarms);
 
   // the product filter is by code: one entry per product, under its plain name
   const seen = new Map<string, string>();
