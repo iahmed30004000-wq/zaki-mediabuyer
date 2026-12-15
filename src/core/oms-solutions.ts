@@ -11,6 +11,8 @@
  *   • the order of things: try first → the count it returns → the owner's choice per kind («مين بينفّذ») → run;
  *   • what a try answer must look like (a count and a key, nothing about a customer), and what a run answer is (an operation number).
  */
+import { DEFAULT_MAX_ITEMS, MAX_ITEMS_LIMIT } from "./who-executes";
+
 export const SOLUTION_KINDS = ["move_orders", "return_no_answer", "release_deferred"] as const;
 export type SolutionKind = (typeof SOLUTION_KINDS)[number];
 
@@ -35,12 +37,14 @@ export const NEVER_WORDS: Record<NeverKind, string> = {
 
 /** A request for a kind that is on the «never» list is not a solution: it becomes an approval card. */
 export function neverKindOf(kind: string): NeverKind | null {
-  return (NEVER_FROM_HERE as readonly string[]).includes(kind) ? (kind as NeverKind) : null;
+  const k = typeof kind === "string" ? kind.trim().toLowerCase() : "";
+  return (NEVER_FROM_HERE as readonly string[]).includes(k) ? (k as NeverKind) : null;
 }
 
 /** The most orders one «run» may touch unless the owner's choice for that kind says otherwise (the same number «مين بينفّذ» uses). */
-export const DEFAULT_MAX_ORDERS = 3;
-export const HARD_MAX_ORDERS = 200;
+// the same numbers «مين بينفّذ» already uses, so the owner's saved limit and this file never disagree
+export const DEFAULT_MAX_ORDERS = DEFAULT_MAX_ITEMS;
+export const HARD_MAX_ORDERS = MAX_ITEMS_LIMIT;
 
 /** The answer of the «try» door: a key, a count, nothing else the site keeps. A field outside this list is dropped, never stored. */
 export interface TryAnswer {
@@ -50,69 +54,92 @@ export interface TryAnswer {
   would_touch: number;
 }
 
-const KEY = /^[A-Za-z0-9_.:-]{1,64}$/;
-const FORBIDDEN_KEY = /name|phone|address|email|customer|mobile|tel|الاسم|هاتف|عنوان/i;
+/** a number the order system hands out: starts with a letter, no run of 7 digits or more (that shape is a phone number, never a summary or an operation number) */
+const KEY = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/;
+const longDigits = (v: string) => /[0-9]{7,}/.test(v);
+const okKey = (v: unknown): v is string => typeof v === "string" && KEY.test(v) && !longDigits(v);
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
 
-/** Reads the try answer. A field that looks like customer data refuses the whole answer (the order system's door must not send one; if it does, the site does not keep it). */
+/** Only these fields are ever read from a door's answer; ANY other field (nested or not, whatever its name) refuses the whole answer. The answer is never logged or stored as it came. */
+const TRY_FIELDS = ["kind", "summaryRef", "would_touch"] as const;
+const RUN_FIELDS = ["operation", "touched"] as const;
+const strict = (o: Record<string, unknown>, allowed: readonly string[]) => Object.keys(o).every((k) => allowed.includes(k));
+const isCount = (v: unknown, max: number): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= max;
+const isObject = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === "object" && !Array.isArray(raw);
+
+/** Reads the try answer: exactly its three fields, nothing else. A door that sends anything more (a customer's name, a list of orders…) is refused whole. */
 export function parseTryAnswer(raw: unknown): Parsed<TryAnswer> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, message: "جواب التجربة مش مفهوم" };
-  const o = raw as Record<string, unknown>;
-  const bad = Object.keys(o).find((k) => FORBIDDEN_KEY.test(k));
-  if (bad) return { ok: false, message: "جواب التجربة فيه بيان زبون — انرفض كلو" };
-  if (!isSolutionKind(o.kind)) return { ok: false, message: "نوع الحل مش معروف" };
-  if (typeof o.summaryRef !== "string" || !KEY.test(o.summaryRef)) return { ok: false, message: "رقم الخلاصة مش صحيح" };
-  if (typeof o.would_touch !== "number" || !Number.isInteger(o.would_touch) || o.would_touch < 0 || o.would_touch > 100_000) return { ok: false, message: "عدد الطلبات مش صحيح" };
-  return { ok: true, value: { kind: o.kind, summaryRef: o.summaryRef, would_touch: o.would_touch } };
+  if (!isObject(raw)) return { ok: false, message: "جواب التجربة مش مفهوم" };
+  if (!strict(raw, TRY_FIELDS)) return { ok: false, message: "جواب التجربة فيه حقول زيادة (ممكن بيان زبون) — انرفض كلو" };
+  const { kind, summaryRef, would_touch } = raw;
+  if (!isSolutionKind(kind)) return { ok: false, message: "نوع الحل مش معروف" };
+  if (!okKey(summaryRef)) return { ok: false, message: "رقم الخلاصة مش صحيح" };
+  if (!isCount(would_touch, 100_000)) return { ok: false, message: "عدد الطلبات مش صحيح" };
+  return { ok: true, value: { kind, summaryRef, would_touch } };
 }
 
-/** The answer of the «run» door: the number of the operation, kept for the undo. */
-export function parseRunAnswer(raw: unknown): Parsed<{ operation: string; touched: number }> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, message: "جواب التنفيذ مش مفهوم" };
-  const o = raw as Record<string, unknown>;
-  if (Object.keys(o).some((k) => FORBIDDEN_KEY.test(k))) return { ok: false, message: "جواب التنفيذ فيه بيان زبون — انرفض كلو" };
-  if (typeof o.operation !== "string" || !KEY.test(o.operation)) return { ok: false, message: "رقم العملية مش صحيح" };
-  if (typeof o.touched !== "number" || !Number.isInteger(o.touched) || o.touched < 0) return { ok: false, message: "عدد الطلبات مش صحيح" };
-  return { ok: true, value: { operation: o.operation, touched: o.touched } };
+/** The answer of the «run» door: the number of the operation (kept for the undo) and how many orders it touched — never more than the try said. */
+export function parseRunAnswer(raw: unknown, tried: TryAnswer): Parsed<{ operation: string; touched: number }> {
+  if (!isObject(raw)) return { ok: false, message: "جواب التنفيذ مش مفهوم" };
+  if (!strict(raw, RUN_FIELDS)) return { ok: false, message: "جواب التنفيذ فيه حقول زيادة (ممكن بيان زبون) — انرفض كلو" };
+  const { operation, touched } = raw;
+  if (!okKey(operation)) return { ok: false, message: "رقم العملية مش صحيح" };
+  if (!isCount(touched, 100_000)) return { ok: false, message: "عدد الطلبات مش صحيح" };
+  if (touched > tried.would_touch) return { ok: false, message: "التنفيذ لمس طلبات أكتر من اللي قالتها التجربة — لازم تتراجع العملية ويتبلّغ المالك" };
+  return { ok: true, value: { operation, touched } };
 }
 
-/** The owner's choice for a kind (the same words as «مين بينفّذ»): own = the site runs it; own_except = runs up to `maxItems`; suggest = a card waits for him. */
+/** The owner's choice for a kind (the same words as «مين بينفّذ»): own = the site runs it; own_except = runs up to `maxItems`; suggest = a card waits for him. Read from saved settings, so it is checked, never trusted. */
 export interface SolutionChoice {
-  mode: "own" | "own_except" | "suggest";
-  maxItems?: number;
+  mode: string;
+  maxItems?: unknown;
 }
 
 export type Verdict =
-  | { act: "run"; reason: string }
+  | { act: "run"; reason: string; /** the most orders the run door may be told to touch */ ceiling: number }
   | { act: "ask"; reason: string }
   | { act: "refuse"; reason: string };
 
+/** How old a try may be when the run is asked (ms): a try is about THIS moment's selection. */
+export const TRY_MAX_AGE_MS = 10 * 60_000;
+
 export interface VerdictInput {
   kind: string;
-  /** the try answer, already parsed (null = the try door did not answer or was never called) */
-  tried: TryAnswer | null;
+  /** the try answer as it was received: it is read again here, so a hand-built object cannot pass */
+  tried: unknown;
+  /** when the try answered, and now (ms) */
+  triedAtMs: number | null;
+  nowMs: number;
   /** the owner's saved choice for this kind; none = «بيقترح» (the safest) */
   choice: SolutionChoice | null;
-  /** the order system's doors exist and the owner has put execution on the key */
+  /** the order system's doors exist and the owner has put execution on the key: only the boolean `true` counts */
   doorsReady: boolean;
 }
 
 /**
- * What to do with a solution. Run needs: a kind the site knows, the doors ready, a try that answered for THIS kind, a count inside the limit, and the owner's choice for that kind to say so.
- * Everything else is a card for the owner, or a refusal with the reason in words. The model never decides this; the code does.
+ * What to do with a solution. Run needs: a kind the site knows, the doors ready (exactly `true`), a try that parses and was for THIS kind and is fresh, a count inside the limit, and the owner's choice for that kind
+ * saying «لحاله» (or «لحاله إلا…» with a valid number). Everything else is a card for the owner, or a refusal with the reason in words. The model never decides this; the code does. A run carries a `ceiling`
+ * (the try's count): the run door is told that number and the answer must not exceed it.
  */
 export function solutionVerdict(i: VerdictInput): Verdict {
   const never = neverKindOf(i.kind);
   if (never) return { act: "ask", reason: `«${NEVER_WORDS[never]}» ما بتنفّذ من هون أبداً — بتصير بطاقة موافقة وإنت بتعملها بإيدك` };
   if (!isSolutionKind(i.kind)) return { act: "refuse", reason: "نوع الحل مش معروف" };
-  if (!i.doorsReady) return { act: "ask", reason: "أبواب نظام الطلبات للتجربة والتنفيذ لسا مش جاهزة — الحل بيضل بطاقة بانتظارك" };
-  if (!i.tried) return { act: "ask", reason: "لازم نجرّب أول: كم طلب رح يتأثّر" };
-  if (i.tried.kind !== i.kind) return { act: "refuse", reason: "التجربة كانت لنوع تاني" };
-  if (i.tried.would_touch === 0) return { act: "refuse", reason: "ما في طلب رح يتأثّر" };
-  const choice = i.choice ?? { mode: "suggest" as const };
-  if (choice.mode === "suggest") return { act: "ask", reason: "اختيارك لهالنوع «بيقترح»" };
-  const limit = choice.mode === "own_except" ? Math.min(choice.maxItems ?? DEFAULT_MAX_ORDERS, HARD_MAX_ORDERS) : HARD_MAX_ORDERS;
-  if (i.tried.would_touch > limit) return { act: "ask", reason: `رح يتأثّر ${i.tried.would_touch} طلب، وحدّك ${limit}` };
-  return { act: "run", reason: `اختيارك «لحاله» وعدد الطلبات ${i.tried.would_touch} ضمن الحد` };
+  if (i.doorsReady !== true) return { act: "ask", reason: "أبواب نظام الطلبات للتجربة والتنفيذ لسا مش جاهزة — الحل بيضل بطاقة بانتظارك" };
+  if (i.tried === null || i.tried === undefined) return { act: "ask", reason: "لازم نجرّب أول: كم طلب رح يتأثّر" };
+  const t = parseTryAnswer(i.tried);
+  if (!t.ok) return { act: "refuse", reason: t.message };
+  if (t.value.kind !== i.kind) return { act: "refuse", reason: "التجربة كانت لنوع تاني" };
+  if (t.value.would_touch === 0) return { act: "refuse", reason: "ما في طلب رح يتأثّر" };
+  if (i.triedAtMs === null || !Number.isFinite(i.triedAtMs) || !Number.isFinite(i.nowMs) || i.nowMs - i.triedAtMs < 0 || i.nowMs - i.triedAtMs > TRY_MAX_AGE_MS) return { act: "ask", reason: "التجربة قديمة — جرّب من جديد قبل التنفيذ" };
+  const c = i.choice;
+  let limit: number;
+  if (c?.mode === "own") limit = HARD_MAX_ORDERS;
+  else if (c?.mode === "own_except") {
+    const m = typeof c.maxItems === "number" && Number.isSafeInteger(c.maxItems) && c.maxItems >= 1 ? c.maxItems : DEFAULT_MAX_ORDERS;
+    limit = Math.min(m, HARD_MAX_ORDERS);
+  } else return { act: "ask", reason: "اختيارك لهالنوع «بيقترح» (أو ما انحفظ اختيار)" };
+  if (t.value.would_touch > limit) return { act: "ask", reason: `رح يتأثّر ${t.value.would_touch} طلب، وحدّك ${limit}` };
+  return { act: "run", reason: `اختيارك «لحاله» وعدد الطلبات ${t.value.would_touch} ضمن الحد`, ceiling: t.value.would_touch };
 }
