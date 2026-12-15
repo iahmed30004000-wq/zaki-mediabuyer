@@ -207,6 +207,14 @@ export function Consultant() {
     }
   };
 
+  // «وقّف»: the question is cancelled; a step that already ran stays as it ran (the card above says which)
+  const stop = () => {
+    abort.current?.abort();
+    setBusy(false);
+    setStatus(null);
+    push({ me: false, text: "وقّفت الطلب. اللي كان تنفّذ قبل الوقف بيضل مثل ما هو — شوف بطاقته فوق." });
+  };
+
   const close = () => setOpen(false);
 
   return (
@@ -296,9 +304,14 @@ export function Consultant() {
               ))
             )}
             {busy ? (
-              <p role="status" className="me-8 animate-pulse rounded-xl bg-surface-2 px-3 py-2 text-sm text-fg-muted">
-                {status ?? "عم بفكّر…"}
-              </p>
+              <div className="me-8 flex items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2">
+                <p role="status" className="animate-pulse text-sm text-fg-muted">
+                  {status ?? "عم بفكّر…"}
+                </p>
+                <Button size="sm" variant="secondary" className="min-h-10 max-md:min-h-[44px]" onClick={stop}>
+                  وقّف
+                </Button>
+              </div>
             ) : null}
             <div ref={end} />
           </SheetBody>

@@ -162,7 +162,7 @@ function ownTools(runRef: string, jobKey: string, now: Date): Tool[] {
 
 /** The assistant's read tools (it may only look) and the engine's own. */
 export function engineTools(runRef: string, jobKey: string, now: Date, base: Tool[] = makeTools(), claude: ClaudeAsk | null = null): Tool[] {
-  return [...base.filter((t) => t.access === "read" && t.name !== "explain"), ...ownTools(runRef, jobKey, now), ...brainTools(runRef, jobKey, now, claude)];
+  return [...base.filter((t) => t.access === "read" && t.name !== "explain" && t.name !== "plan_job"), ...ownTools(runRef, jobKey, now), ...brainTools(runRef, jobKey, now, claude)];
 }
 
 async function rulesText(jobKey: string): Promise<string> {

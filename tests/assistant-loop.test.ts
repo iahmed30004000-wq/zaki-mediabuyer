@@ -26,6 +26,18 @@ function script(...steps: Step[]): Llm & { calls: LlmRequest[] } {
 const say = (text: string): Step => () => ({ content: [{ type: "text", text }], stop_reason: "end_turn", usage: USAGE });
 const call = (name: string, input: unknown, id = `tu_${name}`): Step => () => ({ content: [{ type: "tool_use", id, name, input }], stop_reason: "tool_use", usage: USAGE });
 /** The tool results of the last message the loop sent, parsed. */
+/** step 17: the card the model makes before a tool that changes something — the plan the owner reads */
+const PLAN = { asked: "الطلب", understood: "فهمت الطلب", effect: "changes", repeat: "none" };
+const plan = (path: string, id = "tu_plan"): Step => call("plan_job", { ...PLAN, options: [{ path, why: "الأقل أثراً" }], chosen: path }, id);
+/** the card and the changing tool in the same turn: the card runs first (it is a read), the tool after it */
+const planThen = (path: string, name: string, input: unknown): Step => () => ({
+  content: [
+    { type: "tool_use", id: "tu_plan", name: "plan_job", input: { ...PLAN, options: [{ path, why: "الأقل أثراً" }], chosen: path } },
+    { type: "tool_use", id: `tu_${name}`, name, input },
+  ],
+  stop_reason: "tool_use",
+  usage: USAGE,
+});
 const results = (req: LlmRequest): { id: string; data: any; error: boolean }[] => {
   const last = req.messages[req.messages.length - 1]!;
   return (last.content as ToolResultBlock[]).map((b) => ({ id: b.tool_use_id, data: JSON.parse(b.content), error: !!b.is_error }));
@@ -327,7 +339,7 @@ describe("what it may do", () => {
   it("the real tool list has no tool that approves, executes, rolls back, deletes, pushes or reaches Meta", () => {
     const tools = makeTools();
     const names = tools.map((t) => t.name).sort();
-    expect(names).toEqual(["calculate", "create_task", "draft_job", "draft_node", "draft_prompt", "draft_workflow", "edit_node", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "propose_change", "update_task"]);
+    expect(names).toEqual(["calculate", "create_task", "draft_job", "draft_node", "draft_prompt", "draft_workflow", "edit_node", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "plan_job", "propose_change", "update_task"]);
     expect(names.join(" ")).not.toMatch(/approve|execute|rollback|delete|remove|push|meta|spend|launch|pause|budget/);
     expect(tools.filter((t) => t.access === "write").map((t) => t.name).sort()).toEqual(["create_task", "propose_change", "update_task"]);
     // every description is Arabic (what the model reads) and every tool says what the panel shows while it runs
@@ -345,33 +357,34 @@ describe("what it may do", () => {
         return { ok: true, id: "cs1", state: "pending_approval", items: p.items.length, spendDeltaDaily: -8, refused: [] };
       },
     });
-    const llm = script(call("propose_change", { sentence: "إيقاف إعلان تكلفة طلبه 9.40$ فوق الحد", items: [{ op: "pause", object_type: "ad", object_id: "120001" }] }), (req) => {
-      const [r] = results(req);
+    const llm = script(planThen("meta_change", "propose_change", { sentence: "إيقاف إعلان تكلفة طلبه 9.40$ فوق الحد", items: [{ op: "pause", object_type: "ad", object_id: "120001" }] }), (req) => {
+      const r = results(req)[1];
       expect(r!.data).toMatchObject({ ok: true, executed: false, state: "بانتظار موافقتك" });
       return { content: [{ type: "text", text: "اقترحت الإيقاف وبانتظار موافقتك بـ المهام." }], stop_reason: "end_turn", usage: USAGE };
     });
     const r = await runLoop(base(llm, tools), ask("وقّف هالإعلان"));
     expect(proposed).toHaveLength(1);
-    expect(r.artifacts[0]).toMatchObject({ kind: "change_proposed", id: "cs1", stateLabel: "بانتظار موافقتك", spendDeltaDaily: -8 });
+    expect(r.artifacts[0]).toMatchObject({ kind: "job_card", card: { chosen: "meta_change", stage: "done" } });
+    expect(r.artifacts[1]).toMatchObject({ kind: "change_proposed", id: "cs1", stateLabel: "بانتظار موافقتك", spendDeltaDaily: -8 });
   });
 
   it("propose_change refuses what the code's check refused and nothing is proposed", async () => {
     const tools = makeTools({ propose: async () => ({ ok: false, error: "ما طلع ولا تغيير صالح · 999: مش موجود" }) });
-    const llm = script(call("propose_change", { sentence: "إيقاف إعلان غلط", items: [{ op: "pause", object_type: "ad", object_id: "999" }] }), (req) => {
-      expect(results(req)[0]).toMatchObject({ error: true });
+    const llm = script(planThen("meta_change", "propose_change", { sentence: "إيقاف إعلان غلط", items: [{ op: "pause", object_type: "ad", object_id: "999" }] }), (req) => {
+      expect(results(req)[1]).toMatchObject({ error: true });
       return { content: [{ type: "text", text: "الإعلان مش موجود" }], stop_reason: "end_turn", usage: USAGE };
     });
     const r = await runLoop(base(llm, tools), ask("وقّف"));
-    expect(r.artifacts).toEqual([]);
+    expect(r.artifacts).toMatchObject([{ kind: "job_card", card: { stage: "failed" } }]);
   });
 
   it("a task needs a title and refuses a customer's number — through the real validator and the task service", async () => {
     const made: unknown[] = [];
     const tools = makeTools({ createTask: (async (i: unknown) => (made.push(i), { id: "t9", title: (i as { title: string }).title, assignee: null, dueAt: null, status: "new" })) as never });
-    const llm = script(call("create_task", { title: "تابع الكرتون", assignee: "muse", due_at: "2026-11-16" }), call("create_task", { notitle: true }, "bad"), say("انعملت"));
+    const llm = script(plan("team_task"), call("create_task", { title: "تابع الكرتون", assignee: "muse", due_at: "2026-11-16" }), call("create_task", { notitle: true }, "bad"), say("انعملت"));
     const r = await runLoop(base(llm, tools), ask("اعملي مهمة"));
     expect(made).toEqual([{ title: "تابع الكرتون", assignee: "muse", due_at: "2026-11-16" }]);
-    expect(r.artifacts).toMatchObject([{ kind: "task_created", id: "t9", title: "تابع الكرتون", href: "/tasks/team" }]);
+    expect(r.artifacts).toMatchObject([{ kind: "job_card", card: { chosen: "team_task", stage: "done" } }, { kind: "task_created", id: "t9", title: "تابع الكرتون", href: "/tasks/team" }]);
   });
 
   it("demo callers (sign-in switched off) cannot write at all", async () => {

@@ -21,6 +21,7 @@ import {
 import { effectiveBoards } from "@/core/customize";
 import { addDays, ammanKey, isKey } from "@/core/dates";
 import type { DirEntry } from "@/core/directory";
+import { PATHS, PATH_KEYS, buildCard, checkPlan, type PathKey, type PlanInput } from "@/core/job-card";
 import { PERSON_REPEAT_REFUSAL, JobDraftSchema, VERBS, draftSentence, isPersonRepeat, normalizeDraft, suggestName, validateDraft, validateSteps, verbOfPiece, type JobDraft } from "@/core/job-draft";
 import { pieceCatalogForModel, pieceDef, renderSentence, systemsFor } from "@/core/pieces";
 import { agentDoerRefusal } from "@/core/workflow";
@@ -582,6 +583,36 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
         }),
     },
     {
+      name: "plan_job",
+      access: "read",
+      status: "عم بجهّز بطاقة الشغلة…",
+      description: PLAN_JOB_HELP,
+      input: PlanJobSchema,
+      run: (a, ctx) =>
+        guarded(async () => {
+          if (ctx.caller.demo) return toolError("المساعد ما بيجهّز شغلات بالوضع التجريبي (بدون تسجيل دخول).");
+          const p = a as z.infer<typeof PlanJobSchema>;
+          const refusal = refuseIfPrivate(p.asked, p.understood, ...p.options.map((o) => o.why));
+          if (refusal) return toolError(refusal);
+          const plan: PlanInput = { asked: p.asked, understood: p.understood, effect: p.effect, options: p.options, chosen: p.chosen, repeat: p.repeat };
+          const check = checkPlan(plan, ctx.caller.role);
+          if (!check.ok) return toolError(check.message);
+          const card = buildCard(plan);
+          const art: Artifact = { kind: "job_card", card };
+          return toolData(
+            {
+              ok: true,
+              chosen: card.chosenLabel,
+              effect: card.effect === "shows" ? "بيعرض بس" : "بيغيّر شي",
+              next: card.tool ? `نفّذها هلق بأداة ${card.tool} (بتنفحص هناك: ${card.gates})` : "جاوب من أدوات القراءة",
+              asks_first: card.asksFirst ? "بدّو موافقة المالك قبل ما يشتغل لحاله" : undefined,
+              executed: false,
+            },
+            { artifacts: [art] },
+          );
+        }),
+    },
+    {
       name: "draft_job",
       access: "read",
       status: "عم أجهّز المهمة…",
@@ -632,6 +663,26 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
     },
   ];
 }
+
+const PlanJobSchema = z
+  .object({
+    asked: z.string().trim().min(3).max(200).describe("طلب المالك بكلماته، مختصر"),
+    understood: z.string().trim().min(3).max(240).describe("شو فهمت بجملة وحدة"),
+    effect: z.enum(["shows", "changes"]).describe("shows: بتعرض بس · changes: بتغيّر شي"),
+    options: z
+      .array(z.object({ path: z.enum(PATH_KEYS as [PathKey, ...PathKey[]]), why: z.string().trim().min(3).max(160).describe("ليش هالطريق (بالأرقام اللي رجعت من الأدوات إن في)") }).strict())
+      .min(1)
+      .max(3),
+    chosen: z.enum(PATH_KEYS as [PathKey, ...PathKey[]]).describe("الطريق اللي بتنفّذها، لازم وحدة من options"),
+    repeat: z.enum(["none", "later", "repeat"]).default("none").describe("none: مرة وحدة هلق · later: مرة وحدة بموعد · repeat: بتتكرر"),
+  })
+  .strict();
+
+const PLAN_JOB_HELP = [
+  "جهّز بطاقة شغلة قبل أي شي بيغيّر: شو فهمت، بيعرض بس ولا بيغيّر، وطريق من لحد 3 طرق من القايمة الثابتة (ما بتخترع طريق).",
+  `الطرق: ${PATH_KEYS.map((k) => `${k} = ${PATHS[k].label} (${PATHS[k].effect === "shows" ? "بيعرض بس" : "بيغيّر"}؛ المنفّذ: ${PATHS[k].who}؛ ${PATHS[k].when}؛ حوالي ${PATHS[k].tokens} توكن؛ النتيجة: ${PATHS[k].lands})`).join(" · ")}.`,
+  "اختار الأقل أثراً اللي بيعمل المطلوب، وقول ليش بجملة. البطاقة ما بتنفّذ شي: بعدها بتستدعي أداة الطريق (create_task / propose_change / draft_job) والمبالغ والأهداف بتنكتب هناك وبتنفحص.",
+].join("\n");
 
 const DRAFT_JOB_HELP = [
   "جهّز مسودة مهمة من جملة المالك (مثلاً «كل يوم الساعة 9:30 اقرا المخزون وبلّغني لو في شي ناقص»). ما بيتحفظ شي: بتظهر للمالك بطاقة «هيك فهمتها — صح؟» وهو بيعتمدها أو بيعدّلها. إذا ناقصك شي ما بتعرفه (مين بينفّذها، أو إيمتى) اسأله بدل ما تخمّن.",

@@ -37,7 +37,7 @@ const scripted = (...answers: LlmResponse[]): Llm & { requests: LlmRequest[] } =
 };
 const ask = (role: RoleKey, llm: Llm, over: Record<string, unknown> = {}, id?: string) => askAssistant({ question: "كيف الوضع؟", history: [], place: null }, caller(role, id), { llm, now: NOW, model: "claude-opus-5-5", products: async () => [], ...over });
 
-const ALL_TOOLS = ["calculate", "create_task", "draft_job", "draft_node", "draft_prompt", "draft_workflow", "edit_node", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "propose_change", "update_task"];
+const ALL_TOOLS = ["calculate", "create_task", "draft_job", "draft_node", "draft_prompt", "draft_workflow", "edit_node", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "plan_job", "propose_change", "update_task"];
 const names = (role: RoleKey) => allowedTools(makeTools(), role).map((t) => t.name).sort();
 
 beforeEach(() => {
@@ -63,26 +63,33 @@ describe("who is given which tool", () => {
   });
 
   it("the ads manager: the ads, the money, the tasks of the team and a proposal — and not the drawing of a job or a new job", () => {
-    expect(names("ADS_MANAGER")).toEqual(["calculate", "create_task", "draft_prompt", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "propose_change", "update_task"]);
+    expect(names("ADS_MANAGER")).toEqual(["calculate", "create_task", "draft_prompt", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "plan_job", "propose_change", "update_task"]);
   });
 
   it("the operations manager: the operations numbers and the tasks — NOT the ads, the overview (money inside it) or a proposal on a campaign", () => {
     const n = names("OPS_MANAGER");
-    expect(n).toEqual(["calculate", "create_task", "draft_prompt", "explain", "get_changes", "get_day", "get_numbers", "get_summary", "get_tasks", "get_workflows", "update_task"]);
+    expect(n).toEqual(["calculate", "create_task", "draft_prompt", "explain", "get_changes", "get_day", "get_numbers", "get_summary", "get_tasks", "get_workflows", "plan_job", "update_task"]);
     for (const no of ["get_ads", "get_videos", "get_overview", "propose_change"]) expect(n).not.toContain(no);
   });
 
   it("the analyst reads everything and proposes, but writes no task of anybody's: its tasks are its own", () => {
     const n = names("ANALYST");
-    expect(n).toEqual(["calculate", "draft_prompt", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "propose_change"]);
+    expect(n).toEqual(["calculate", "draft_prompt", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "plan_job", "propose_change"]);
     expect(n).not.toContain("create_task");
     expect(n).not.toContain("update_task");
   });
 
   it("a role with no screen of its own gets no number at all (a viewer, a member)", () => {
     expect(names("MEMBER")).toEqual(["calculate", "draft_prompt", "explain", "get_tasks"]);
-    expect(names("VIEWER")).toEqual(["calculate", "draft_prompt", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_summary", "get_videos", "get_workflows"]);
+    expect(names("VIEWER")).toEqual(["calculate", "draft_prompt", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_summary", "get_videos", "get_workflows", "plan_job"]);
     expect(names("VIEWER")).not.toContain("get_overview");
+  });
+
+  it("a role that may change something through the assistant always has the card tool: no changing tool without a plan (step 17)", () => {
+    for (const role of ROLES) {
+      const n = names(role);
+      if (["create_task", "update_task", "propose_change"].some((t) => n.includes(t))) expect(n, role).toContain("plan_job");
+    }
   });
 
   it("every tool a role is given is one its role holds the capability of: the table reads the same matrix as the screens", () => {

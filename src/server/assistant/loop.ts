@@ -15,6 +15,7 @@ import {
   LIMITS, addUsage, buildMessages, costUsd, dateNumbers, markCited, noUsage, numbersIn, repairMessage, resultText, scrubForModel, toolSpecs, unsupportedNumbers,
   type Artifact, type AssistantTool, type ChatTurn, type Fact, type SourceRef, type ToolOutput, type Usage,
 } from "@/core/assistant";
+import { CHANGING_TOOLS, PATHS, stageAfter } from "@/core/job-card";
 import type { StaffMask } from "@/core/staff-mask";
 
 // ───────────────────────────── the model, as the loop needs it ─────────────────────────────
@@ -169,6 +170,9 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
   const log: LoopResult["tools"] = [];
   const calls = new Map<string, number>();
   const writes = new Map<string, ToolOutput>();
+  // step 17: when the model has `plan_job`, a tool that CHANGES something runs only after a card whose chosen path owns it (the card does not run anything; it is the plan the owner reads)
+  const carded = byName.has("plan_job");
+  const opened = new Set<string>();
   let usage = noUsage();
   let cost = 0;
   let repaired = false;
@@ -190,6 +194,11 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
     answer = mask.toName(answer);
     const marked = markCited(facts, answer);
     const ordered = [...marked.filter((f) => f.cited), ...marked.filter((f) => !f.cited)].slice(0, LIMITS.facts);
+    // the stage of every card is what the code saw run, never what the model said
+    for (let i = 0; i < artifacts.length; i++) {
+      const a = artifacts[i]!;
+      if (a.kind === "job_card") artifacts[i] = { kind: "job_card", card: { ...a.card, stage: stageAfter(a.card, log.map((x) => ({ tool: x.name, ok: x.ok }))) } };
+    }
     return { answer, facts: ordered, sources: [...sources.values()], artifacts, verified: unsupported.length === 0, unsupported, steps, usage, costUsd: cost, tools: log, stop };
   };
 
@@ -201,6 +210,9 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
     calls.set(tool.name, n);
     if (n > LIMITS.callsPerTool) return { out: failed("استعملت هالأداة كتير بهالسؤال — جاوب من اللي معك."), ms: 0 };
     if (tool.access === "write" && !deps.canWrite) return { out: failed("دورك ما بيسمح بهالإجراء (بدو صلاحية اقتراح التغييرات)."), ms: 0 };
+    if (carded && CHANGING_TOOLS.includes(tool.name) && !opened.has(tool.name)) {
+      return { out: failed(opened.size ? `الطريق اللي اخترتها بالبطاقة ما بتستعمل «${tool.name}» — جهّز بطاقة جديدة بـplan_job للطريق الصح.` : `هاد بيغيّر شي: جهّز بطاقة بـplan_job أول (شو فهمت، والطريق اللي اخترتها)، وبعدين نفّذ.`), ms: 0 };
+    }
     const parsed = tool.input.safeParse(mask.toKey(use.input ?? {}));
     if (!parsed.success) return { out: failed(`الطلب مش صحيح: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "الطلب"}: ${i.message}`).join(" · ")}`), ms: 0 };
     const dedupe = tool.access === "write" ? `${tool.name}:${JSON.stringify(parsed.data)}` : null;
@@ -218,6 +230,7 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
       out = failed("صار خطأ بالأداة — جرّب بصيغة تانية.");
     }
     const ms = Date.now() - t0;
+    if (tool.name === "plan_job" && !out.isError) for (const a of out.artifacts ?? []) if (a.kind === "job_card") for (const t of PATHS[a.card.chosen].tools) opened.add(t);
     if (dedupe) {
       writes.set(dedupe, out);
       await deps.wrote?.({ tool: tool.name, ok: !out.isError }).catch(() => undefined);
