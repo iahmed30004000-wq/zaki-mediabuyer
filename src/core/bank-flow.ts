@@ -53,66 +53,136 @@ export interface Season {
   slots?: Record<string, Record<string, number>>;
   firstWaveShare?: number | null;
   wrongedSlots?: number | null;
+  maxWrongedTimes?: number;
+  /** the same three numbers for one country only (they win over this season's own for that country) */
+  countries?: Record<string, Scalars>;
+}
+
+/** the three numbers that are not a table: each may be set for the whole bank, for one country, in a season, or for one country in a season */
+export interface Scalars {
+  firstWaveShare?: number | null;
+  wrongedSlots?: number | null;
+  maxWrongedTimes?: number;
 }
 
 export interface BankFlow {
   base: FlowSettings;
+  /** the base numbers for one country only (they win over the base for that country) */
+  countries: Record<string, Scalars>;
   seasons: Season[];
 }
 
 const MD = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** a real calendar day of a year that may be a leap year (02-29 allowed, 02-30 and 04-31 not) */
+const validMd = (v: string): boolean => MD.test(v) && Number(v.slice(3, 5)) <= DAYS_IN[Number(v.slice(0, 2)) - 1]!;
 const isCount = (v: unknown, max = MAX_SLOTS): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= max;
 const isShare = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
 const CODE = /^[A-Za-z0-9_]{1,40}$/;
+const MAX_COUNTRIES = 50;
+const MAX_PRODUCTS_PER_COUNTRY = 500;
+
+/** the slots typed for a product here: the caller's codes are upper-cased and only own entries count (a word like «constructor» is nothing) */
+function slotOf(slots: Record<string, Record<string, number>>, country: string, product: string): number | null {
+  const c = country.toUpperCase();
+  const p = product.toUpperCase();
+  if (!Object.hasOwn(slots, c) || !Object.hasOwn(slots[c]!, p)) return null;
+  const n = slots[c]![p];
+  return typeof n === "number" ? n : null;
+}
 
 /** country → product → count, keeping only valid entries (an unreadable one is dropped, never guessed). */
 function slotsOf(raw: unknown): Record<string, Record<string, number>> {
   const out: Record<string, Record<string, number>> = {};
   if (!isPlain(raw)) return out;
-  for (const [country, per] of Object.entries(raw)) {
+  const seen = new Set<string>();
+  for (const [country, per] of Object.entries(raw).slice(0, MAX_COUNTRIES)) {
     if (!/^[A-Za-z]{2}$/.test(country) || !isPlain(per)) continue;
     const c = country.toUpperCase();
-    for (const [product, n] of Object.entries(per)) if (CODE.test(product) && isCount(n)) (out[c] ??= {})[product.toUpperCase()] = n;
+    if (seen.has(c)) continue; // «sy» and «SY» are one country: the first wins, never the later by accident
+    seen.add(c);
+    const products = new Set<string>();
+    for (const [product, n] of Object.entries(per).slice(0, MAX_PRODUCTS_PER_COUNTRY)) {
+      const code = product.toUpperCase();
+      if (!CODE.test(product) || !isCount(n) || products.has(code)) continue;
+      products.add(code);
+      (out[c] ??= {})[code] = n;
+    }
+  }
+  return out;
+}
+
+/** the three numbers read from a saved object: a value that does not hold is LEFT OUT (never turned into «not typed»); only an explicit null is a null */
+function scalarsOf(raw: unknown): Scalars {
+  const out: Scalars = {};
+  if (!isPlain(raw)) return out;
+  if (raw.firstWaveShare === null || isShare(raw.firstWaveShare)) out.firstWaveShare = raw.firstWaveShare;
+  if (raw.wrongedSlots === null || isCount(raw.wrongedSlots)) out.wrongedSlots = raw.wrongedSlots;
+  if (isCount(raw.maxWrongedTimes, 20)) out.maxWrongedTimes = raw.maxWrongedTimes;
+  return out;
+}
+
+function countriesOf(raw: unknown): Record<string, Scalars> {
+  const out: Record<string, Scalars> = {};
+  if (!isPlain(raw)) return out;
+  for (const [country, v] of Object.entries(raw).slice(0, MAX_COUNTRIES)) {
+    const c = country.toUpperCase();
+    if (!/^[A-Za-z]{2}$/.test(country) || Object.hasOwn(out, c)) continue;
+    out[c] = scalarsOf(v);
   }
   return out;
 }
 
 /** The saved flow, read safely: whatever does not hold is left out, so a bad save can only mean «not typed». */
 export function parseFlow(raw: unknown): BankFlow {
-  if (!isPlain(raw)) return { base: DEFAULT_FLOW, seasons: [] };
+  if (!isPlain(raw)) return { base: DEFAULT_FLOW, countries: {}, seasons: [] };
+  const sc = scalarsOf(raw);
   const base: FlowSettings = {
     slots: slotsOf(raw.slots),
-    firstWaveShare: isShare(raw.firstWaveShare) ? raw.firstWaveShare : null,
-    wrongedSlots: isCount(raw.wrongedSlots) ? raw.wrongedSlots : null,
-    maxWrongedTimes: isCount(raw.maxWrongedTimes, 20) ? raw.maxWrongedTimes : DEFAULT_FLOW.maxWrongedTimes,
+    firstWaveShare: sc.firstWaveShare ?? null,
+    wrongedSlots: sc.wrongedSlots ?? null,
+    maxWrongedTimes: sc.maxWrongedTimes ?? DEFAULT_FLOW.maxWrongedTimes,
   };
   const seasons: Season[] = [];
   if (Array.isArray(raw.seasons)) {
     for (const s of raw.seasons.slice(0, 24)) {
-      if (!isPlain(s) || typeof s.name !== "string" || !s.name.trim() || s.name.length > 60 || typeof s.from !== "string" || typeof s.to !== "string" || !MD.test(s.from) || !MD.test(s.to)) continue;
-      const season: Season = { name: s.name.trim(), from: s.from, to: s.to };
+      if (!isPlain(s) || typeof s.name !== "string" || !s.name.trim() || s.name.length > 60 || typeof s.from !== "string" || typeof s.to !== "string" || !validMd(s.from) || !validMd(s.to)) continue;
+      const season: Season = { name: s.name.trim(), from: s.from, to: s.to, ...scalarsOf(s) };
       if (s.slots !== undefined) season.slots = slotsOf(s.slots);
-      if (s.firstWaveShare !== undefined) season.firstWaveShare = isShare(s.firstWaveShare) ? s.firstWaveShare : null;
-      if (s.wrongedSlots !== undefined) season.wrongedSlots = isCount(s.wrongedSlots) ? s.wrongedSlots : null;
+      if (s.countries !== undefined) season.countries = countriesOf(s.countries);
       seasons.push(season);
     }
   }
-  return { base, seasons };
+  return { base, countries: countriesOf(raw.countries), seasons };
 }
 
+/** a position inside the year, enough to tell how many days ago a season started */
+const ord = (md: string): number => Number(md.slice(0, 2)) * 31 + Number(md.slice(3, 5));
+/** days (in this scale) since the season's start, wrapping the new year: the season that started latest has the smallest */
+const sinceStart = (s: Season, md: string): number => (ord(md) - ord(s.from) + 12 * 31 + 31) % (12 * 31 + 31);
 const inSeason = (s: Season, md: string): boolean => (s.from <= s.to ? md >= s.from && md <= s.to : md >= s.from || md <= s.to);
 
-/** The numbers in force on a day (YYYY-MM-DD): the base, with the season that starts latest laid over it. A season's slots replace only the products it names. */
-export function flowAt(flow: BankFlow, day: string): FlowSettings {
+/**
+ * The numbers in force on a day (YYYY-MM-DD) for a country (omit it for the whole bank): the base, then the base's own numbers for that country, then each active season (the one that started latest last, so it has the last word),
+ * each with its own numbers for that country over them. A season's slots replace only the products it names. A day that is not a real day gives the base.
+ */
+export function flowAt(flow: BankFlow, day: string, country?: string): FlowSettings {
   const md = /^\d{4}-(\d{2}-\d{2})$/.exec(day)?.[1];
-  if (!md) return flow.base;
-  const active = flow.seasons.filter((s) => inSeason(s, md)).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
-  let out: FlowSettings = { ...flow.base, slots: { ...flow.base.slots } };
+  const c = country?.toUpperCase();
+  const own = (m: Record<string, Scalars> | undefined): Scalars => (c && m && Object.hasOwn(m, c) ? m[c]! : {});
+  const lay = (f: FlowSettings, sc: Scalars): FlowSettings => ({
+    ...f,
+    ...(sc.firstWaveShare !== undefined ? { firstWaveShare: sc.firstWaveShare } : {}),
+    ...(sc.wrongedSlots !== undefined ? { wrongedSlots: sc.wrongedSlots } : {}),
+    ...(sc.maxWrongedTimes !== undefined ? { maxWrongedTimes: sc.maxWrongedTimes } : {}),
+  });
+  let out = lay({ ...flow.base, slots: { ...flow.base.slots } }, own(flow.countries));
+  if (!md || !validMd(md)) return out;
+  const active = flow.seasons.filter((s) => inSeason(s, md)).sort((a, b) => sinceStart(b, md) - sinceStart(a, md));
   for (const s of active) {
-    if (s.slots) for (const [c, per] of Object.entries(s.slots)) out.slots[c] = { ...(out.slots[c] ?? {}), ...per };
-    if (s.firstWaveShare !== undefined) out = { ...out, firstWaveShare: s.firstWaveShare };
-    if (s.wrongedSlots !== undefined) out = { ...out, wrongedSlots: s.wrongedSlots };
+    if (s.slots) for (const [k, per] of Object.entries(s.slots)) out.slots[k] = { ...(out.slots[k] ?? {}), ...per };
+    out = lay(lay(out, s), own(s.countries));
   }
   return out;
 }
@@ -140,7 +210,8 @@ export function settle(item: Pick<BankItem, "status" | "wrongedTimes">, outcome:
   if (item.status !== "in_ad") return { status: item.status, wrongedTimes: item.wrongedTimes };
   if (outcome === "success") return { status: "success", wrongedTimes: item.wrongedTimes };
   if (outcome === "failed") return { status: "failed", wrongedTimes: item.wrongedTimes };
-  if (item.wrongedTimes >= flow.maxWrongedTimes) return { status: "failed", wrongedTimes: item.wrongedTimes };
+  // a limit that is not a whole number is not a second chance: the video fails for good (never an endless loop of chances)
+  if (!Number.isSafeInteger(flow.maxWrongedTimes) || item.wrongedTimes >= flow.maxWrongedTimes) return { status: "failed", wrongedTimes: item.wrongedTimes };
   return { status: "wronged", wrongedTimes: item.wrongedTimes + 1 };
 }
 
@@ -161,14 +232,18 @@ export interface Pull {
  */
 export function pullNext(items: readonly BankItem[], flow: Pick<FlowSettings, "wrongedSlots">, product: string, country: string, want: number): Pull {
   const n = Number.isSafeInteger(want) && want > 0 ? Math.min(want, MAX_SLOTS) : 0;
-  const mine = items.filter((i) => i.product === product && i.country === country);
+  const wantP = product.toUpperCase();
+  const wantC = country.toUpperCase();
+  const mine = items.filter((i) => i.product.toUpperCase() === wantP && i.country.toUpperCase() === wantC);
   const fresh = mine.filter((i) => i.status === "new").sort(byAge);
   const picked = fresh.slice(0, n).map((i) => i.id);
   if (fresh.length > 0) return { ids: picked, fromNew: picked.length, fromWronged: 0, note: "في جديد: ما بنسحب من المظلوم" };
   if (n === 0) return { ids: [], fromNew: 0, fromWronged: 0, note: "ما في عدد مطلوب" };
   if (flow.wrongedSlots === null) return { ids: [], fromNew: 0, fromWronged: 0, note: "ما في جديد، وعدد المظلوم بالإعدادات فاضي: ما بنسحب منو" };
-  const wronged = mine.filter((i) => i.status === "wronged").sort(byAge).slice(0, flow.wrongedSlots);
-  const take = wronged.slice(0, n).map((i) => i.id);
+  // the room is how many wronged videos may be in use at once: the ones already back in an ad use it up
+  const used = mine.filter((i) => i.status === "in_ad" && i.wrongedTimes > 0).length;
+  const room = Math.max(0, flow.wrongedSlots - used);
+  const take = mine.filter((i) => i.status === "wronged").sort(byAge).slice(0, Math.min(room, n)).map((i) => i.id);
   return { ids: take, fromNew: 0, fromWronged: take.length, note: take.length ? "الجديد خلص: بنسحب من المظلوم مؤقتاً" : "ما في جديد ولا مظلوم" };
 }
 
@@ -189,10 +264,11 @@ export interface Progress {
 /** The bar of one product in one country, from the numbers in force (`flowAt`). */
 export function progressOf(items: readonly BankItem[], flow: Pick<FlowSettings, "slots">, product: string, country: string): Progress {
   const counts = { new: 0, in_ad: 0, success: 0, wronged: 0, failed: 0 } as Record<BankStatus, number>;
-  for (const i of items) if (i.product === product && i.country === country) counts[i.status] += 1;
+  const wantP = product.toUpperCase();
+  const wantC = country.toUpperCase();
+  for (const i of items) if (isBankStatus(i.status) && i.product.toUpperCase() === wantP && i.country.toUpperCase() === wantC) counts[i.status] += 1;
   const filled = counts.new + counts.in_ad + counts.wronged;
-  const raw = flow.slots[country]?.[product];
-  const slots = typeof raw === "number" ? raw : null;
+  const slots = slotOf(flow.slots, country, product);
   return { product, country, slots, filled, missing: slots === null ? null : Math.max(0, slots - filled), ratio: slots === null || slots === 0 ? null : Math.min(1, filled / slots), counts };
 }
 
@@ -200,9 +276,31 @@ export function progressOf(items: readonly BankItem[], flow: Pick<FlowSettings, 
  * «النص الأول»: how many videos should go up first for a product here, and how many more to put up now. null when the slots or the share are not typed (nothing goes up by itself on a guess).
  */
 export function firstWave(items: readonly BankItem[], flow: Pick<FlowSettings, "slots" | "firstWaveShare">, product: string, country: string): { target: number; toLaunch: number } | null {
-  const slots = flow.slots[country]?.[product];
-  if (typeof slots !== "number" || flow.firstWaveShare === null) return null;
-  const target = Math.floor(slots * flow.firstWaveShare);
-  const inAd = items.filter((i) => i.product === product && i.country === country && i.status === "in_ad").length;
-  return { target, toLaunch: Math.max(0, target - inAd) };
+  const slots = slotOf(flow.slots, country, product);
+  if (slots === null || flow.firstWaveShare === null) return null;
+  // rounded to 6 places first so a share like 29% of 100 is 29, not 28 (floating point)
+  const target = Math.floor(Math.round(slots * flow.firstWaveShare * 1e6) / 1e6);
+  const mine = items.filter((i) => i.product.toUpperCase() === product.toUpperCase() && i.country.toUpperCase() === country.toUpperCase());
+  const inAd = mine.filter((i) => i.status === "in_ad").length;
+  const fresh = mine.filter((i) => i.status === "new").length;
+  // a standing target, not a one-time wave: what ends frees room, and it can never ask for more than the bank has new
+  return { target, toLaunch: Math.max(0, Math.min(target - inAd, fresh)) };
+}
+
+/** The bars of every product and country in ONE pass over the items (a screen calls this once, not once per pair). A pair with slots but no item is included. */
+export function progressAll(items: readonly BankItem[], flow: Pick<FlowSettings, "slots">): Progress[] {
+  const counts = new Map<string, { product: string; country: string; c: Record<BankStatus, number> }>();
+  const entry = (country: string, product: string) => {
+    const k = `${country}|${product}`;
+    let e = counts.get(k);
+    if (!e) counts.set(k, (e = { product, country, c: { new: 0, in_ad: 0, success: 0, wronged: 0, failed: 0 } }));
+    return e;
+  };
+  for (const i of items) if (isBankStatus(i.status)) entry(i.country.toUpperCase(), i.product.toUpperCase()).c[i.status] += 1;
+  for (const [country, per] of Object.entries(flow.slots)) for (const product of Object.keys(per)) entry(country, product);
+  return [...counts.values()].map((e) => {
+    const filled = e.c.new + e.c.in_ad + e.c.wronged;
+    const slots = slotOf(flow.slots, e.country, e.product);
+    return { product: e.product, country: e.country, slots, filled, missing: slots === null ? null : Math.max(0, slots - filled), ratio: slots === null || slots === 0 ? null : Math.min(1, filled / slots), counts: e.c };
+  });
 }

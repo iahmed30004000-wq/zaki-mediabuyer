@@ -1,6 +1,6 @@
 /** B1 · the bank's flow: legal moves, who goes up next, the bar and the first wave, with every number injected (none lives in the code). */
 import { describe, expect, it } from "vitest";
-import { BANK_STATUSES, DEFAULT_FLOW, canMove, firstWave, flowAt, parseFlow, progressOf, pullNext, settle, type BankItem, type BankStatus } from "@/core/bank-flow";
+import { BANK_STATUSES, DEFAULT_FLOW, canMove, firstWave, flowAt, parseFlow, progressAll, progressOf, pullNext, settle, type BankItem, type BankStatus } from "@/core/bank-flow";
 
 let n = 0;
 const item = (status: BankStatus, over: Partial<BankItem> = {}): BankItem => ({ id: `v${++n}`, product: "KAMAA", country: "SY", status, wrongedTimes: 0, addedAt: `2026-12-${String(10 + (n % 15)).padStart(2, "0")}T00:00:00Z`, ...over });
@@ -63,7 +63,7 @@ describe("the bar and the first wave", () => {
     expect(progressOf(items, { slots: { SY: { KAMAA: 0 } } }, "KAMAA", "SY").ratio).toBeNull();
   });
   it("the first wave is the share of the slots minus what is already in an ad; nothing when not typed", () => {
-    expect(firstWave(items, flow, "KAMAA", "SY")).toEqual({ target: 5, toLaunch: 4 });
+    expect(firstWave(items, flow, "KAMAA", "SY")).toEqual({ target: 5, toLaunch: 2 });
     expect(firstWave(items, { ...flow, firstWaveShare: null }, "KAMAA", "SY")).toBeNull();
     expect(firstWave(items, { ...flow, slots: {} }, "KAMAA", "SY")).toBeNull();
   });
@@ -71,7 +71,7 @@ describe("the bar and the first wave", () => {
 
 describe("the saved numbers", () => {
   it("garbage is left out, never guessed", () => {
-    expect(parseFlow(null)).toEqual({ base: DEFAULT_FLOW, seasons: [] });
+    expect(parseFlow(null)).toEqual({ base: DEFAULT_FLOW, countries: {}, seasons: [] });
     const f = parseFlow({ slots: { SY: { kamaa: 100, BAD: -1, X: 1.5, "bad key": 3 }, XXX: { A: 1 } }, firstWaveShare: 2, wrongedSlots: "5", maxWrongedTimes: -1, seasons: [{ name: "", from: "01-01", to: "02-01" }, { name: "x", from: "13-01", to: "02-01" }] });
     expect(f.base).toEqual({ slots: { SY: { KAMAA: 100 } }, firstWaveShare: null, wrongedSlots: null, maxWrongedTimes: 1 });
     expect(f.seasons).toEqual([]);
@@ -84,6 +84,66 @@ describe("the saved numbers", () => {
     expect(flowAt(f, "2026-12-20").wrongedSlots).toBeNull();
     expect(flowAt(f, "2027-01-10").wrongedSlots).toBeNull();
     expect(flowAt(f, "2027-02-10").wrongedSlots).toBe(10);
-    expect(flowAt(f, "not a day")).toBe(f.base);
+    expect(flowAt(f, "not a day")).toEqual(f.base);
+    expect(flowAt(f, "2027-13-45")).toEqual(f.base);
+    expect(flowAt(f, "2027-02-31")).toEqual(f.base);
+  });
+});
+
+describe("review fixes", () => {
+  it("across the new year the season that started LATEST has the last word", () => {
+    const f = parseFlow({ wrongedSlots: 1, seasons: [{ name: "الشتا", from: "12-15", to: "01-15", wrongedSlots: 5 }, { name: "بعد الراس", from: "01-05", to: "01-20", wrongedSlots: 9 }] });
+    expect(flowAt(f, "2027-01-10").wrongedSlots).toBe(9);
+    expect(flowAt(f, "2026-12-20").wrongedSlots).toBe(5);
+    expect(flowAt(f, "2027-01-18").wrongedSlots).toBe(9);
+  });
+  it("case variants are one country and one product (the first wins); the lists are capped", () => {
+    expect(parseFlow({ slots: { sy: { kamaa: 1 }, SY: { KAMAA: 2 } } }).base.slots).toEqual({ SY: { KAMAA: 1 } });
+    const many = Object.fromEntries(Array.from({ length: 600 }, (_, i) => [`P${i}`, 1]));
+    expect(Object.keys(parseFlow({ slots: { SY: many } }).base.slots.SY!)).toHaveLength(500);
+  });
+  it("lookups take lower-case codes and never read a word like «constructor»", () => {
+    const slots = { SY: { KAMAA: 10 } };
+    expect(progressOf([], { slots }, "kamaa", "sy").slots).toBe(10);
+    expect(progressOf([], { slots }, "constructor", "SY").slots).toBeNull();
+    expect(progressOf([], { slots: { SY: {} } }, "length", "SY").slots).toBeNull();
+  });
+  it("progressAll equals progressOf for every pair, in one pass, and includes a pair with slots and no video", () => {
+    const items = [item("new"), item("in_ad"), item("new", { country: "JO", product: "ZZ" })];
+    const f = { slots: { SY: { KAMAA: 4, EMPTY: 3 } } };
+    const all = progressAll(items, f);
+    for (const p of all) expect(p).toEqual(progressOf(items, f, p.product, p.country));
+    expect(all.map((p) => `${p.country}|${p.product}`).sort()).toEqual(["JO|ZZ", "SY|EMPTY", "SY|KAMAA"]);
+  });
+});
+
+describe("second review", () => {
+  it("the three numbers are per country and per season; the country's own beats the whole bank's, a season beats the base, a season's country beats its own", () => {
+    const f = parseFlow({ firstWaveShare: 0.5, wrongedSlots: 4, maxWrongedTimes: 1, countries: { JO: { firstWaveShare: 0.3, maxWrongedTimes: 2 } }, seasons: [{ name: "عيد", from: "04-01", to: "04-10", firstWaveShare: 0.8, countries: { JO: { wrongedSlots: 9 } } }] });
+    expect(flowAt(f, "2027-01-01", "SY")).toMatchObject({ firstWaveShare: 0.5, wrongedSlots: 4, maxWrongedTimes: 1 });
+    expect(flowAt(f, "2027-01-01", "jo")).toMatchObject({ firstWaveShare: 0.3, wrongedSlots: 4, maxWrongedTimes: 2 });
+    expect(flowAt(f, "2027-04-05", "SY")).toMatchObject({ firstWaveShare: 0.8, wrongedSlots: 4 });
+    expect(flowAt(f, "2027-04-05", "JO")).toMatchObject({ firstWaveShare: 0.8, wrongedSlots: 9, maxWrongedTimes: 2 });
+  });
+  it("a season with a typo leaves the field out; it does not switch the base off", () => {
+    const f = parseFlow({ firstWaveShare: 0.5, wrongedSlots: 3, seasons: [{ name: "x", from: "01-01", to: "12-31", firstWaveShare: 7, wrongedSlots: "5" }, { name: "y", from: "01-01", to: "12-31", wrongedSlots: null }] });
+    expect(flowAt(f, "2027-06-01")).toMatchObject({ firstWaveShare: 0.5, wrongedSlots: null });
+    expect(parseFlow({ seasons: [{ name: "x", from: "02-30", to: "03-01" }] }).seasons).toEqual([]);
+  });
+  it("29% of 100 slots is 29 (floating point), and the wave never asks for more than the bank has new", () => {
+    const news = Array.from({ length: 50 }, () => item("new"));
+    expect(firstWave(news, { slots: { SY: { KAMAA: 100 } }, firstWaveShare: 0.29 }, "KAMAA", "SY")).toEqual({ target: 29, toLaunch: 29 });
+    expect(firstWave([item("new")], { slots: { SY: { KAMAA: 100 } }, firstWaveShare: 0.5 }, "KAMAA", "SY")).toEqual({ target: 50, toLaunch: 1 });
+  });
+  it("the wronged room is how many may be in use at once: the ones back in an ad use it up", () => {
+    const back = item("in_ad", { wrongedTimes: 1 });
+    const w = [1, 2, 3].map((d) => item("wronged", { addedAt: `2026-12-0${d}T00:00:00Z`, wrongedTimes: 1 }));
+    expect(pullNext([back, ...w], { wrongedSlots: 2 }, "KAMAA", "SY", 9).ids).toEqual([w[0]!.id]);
+    expect(pullNext([back, ...w], { wrongedSlots: 1 }, "KAMAA", "SY", 9).ids).toEqual([]);
+  });
+  it("a limit that is not a whole number never gives a second chance; an item with an odd status is not counted", () => {
+    expect(settle({ status: "in_ad", wrongedTimes: 0 }, "wronged", { maxWrongedTimes: NaN })).toEqual({ status: "failed", wrongedTimes: 0 });
+    expect(settle({ status: "in_ad", wrongedTimes: 0 }, "wronged", {} as never).status).toBe("failed");
+    expect(progressOf([{ ...item("new"), status: "oops" as never }], { slots: {} }, "KAMAA", "SY").filled).toBe(0);
   });
 });
