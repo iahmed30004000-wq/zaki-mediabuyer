@@ -21,6 +21,7 @@ import {
 import { effectiveBoards } from "@/core/customize";
 import { addDays, ammanKey, isKey } from "@/core/dates";
 import type { DirEntry } from "@/core/directory";
+import { loadSelfRunCap } from "@/server/self-run-cap";
 import { PATHS, PATH_KEYS, buildCard, checkPlan, type PathKey, type PlanInput } from "@/core/job-card";
 import { PERSON_REPEAT_REFUSAL, JobDraftSchema, VERBS, draftSentence, isPersonRepeat, normalizeDraft, suggestName, validateDraft, validateSteps, verbOfPiece, type JobDraft } from "@/core/job-draft";
 import { pieceCatalogForModel, pieceDef, renderSentence, systemsFor } from "@/core/pieces";
@@ -597,7 +598,7 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
           const plan: PlanInput = { asked: p.asked, understood: p.understood, effect: p.effect, options: p.options, chosen: p.chosen, repeat: p.repeat };
           const check = checkPlan(plan, ctx.caller.role);
           if (!check.ok) return toolError(check.message);
-          const card = buildCard(plan);
+          const card = buildCard(plan, await loadSelfRunCap());
           const art: Artifact = { kind: "job_card", card };
           return toolData(
             {

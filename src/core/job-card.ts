@@ -108,13 +108,28 @@ export const USES_PER_CARD = 3;
 export const weightAr = (tokens: number): string => (tokens <= 3000 ? "خفيفة" : tokens <= 6000 ? "متوسطة" : "ثقيلة");
 
 export const SELF_RUN_TOKEN_CAP = 20_000;
+/** the owner may move his own number inside these walls only (the site refuses a save outside them) */
+export const SELF_RUN_CAP_MIN = 1_000;
+export const SELF_RUN_CAP_MAX = 200_000;
+
+/** The saved cap, read safely: anything that is not a whole number inside the walls is the safe start (the one above). */
+export function selfRunCapOf(raw: unknown): number {
+  return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= SELF_RUN_CAP_MIN && raw <= SELF_RUN_CAP_MAX ? raw : SELF_RUN_TOKEN_CAP;
+}
+
+/** A save of the cap: a whole number inside the walls, in words the owner reads. */
+export function checkSelfRunCap(raw: unknown): { ok: true; cap: number } | { ok: false; message: string } {
+  if (typeof raw !== "number" || !Number.isSafeInteger(raw)) return { ok: false, message: "اكتب رقم صحيح" };
+  if (raw < SELF_RUN_CAP_MIN || raw > SELF_RUN_CAP_MAX) return { ok: false, message: `الحد بين ${SELF_RUN_CAP_MIN} و${SELF_RUN_CAP_MAX}` };
+  return { ok: true, cap: raw };
+}
 /** the most a repeating job can run in a day, for the estimate (hourly at the densest) */
 const RUNS_PER_DAY: Record<Repeat, number> = { none: 1, later: 1, repeat: 24 };
 
 export const estimateDailyTokens = (path: PathKey, repeat: Repeat): number => PATHS[path].tokens * RUNS_PER_DAY[repeat];
 
 /** A job that would run by itself above the cap must wait for the owner (the card says so; a repeating job is only ever a draft he approves himself). */
-export const asksFirst = (path: PathKey, repeat: Repeat): boolean => repeat !== "none" && estimateDailyTokens(path, repeat) > SELF_RUN_TOKEN_CAP;
+export const asksFirst = (path: PathKey, repeat: Repeat, cap: number = SELF_RUN_TOKEN_CAP): boolean => repeat !== "none" && !(estimateDailyTokens(path, repeat) <= selfRunCapOf(cap));
 
 /** May this role carry this path out? The same capabilities the button needs. */
 export function pathAllowed(path: PathKey, role: RoleKey): boolean {
@@ -175,7 +190,7 @@ export interface JobCard {
 }
 
 /** The card the panel draws: every word and number on it is the code's, except the owner's own sentence, the model's reading of it and its reasons. */
-export function buildCard(p: PlanInput): JobCard {
+export function buildCard(p: PlanInput, cap: number = SELF_RUN_TOKEN_CAP): JobCard {
   const def = PATHS[p.chosen];
   return {
     stage: "planned",
@@ -195,7 +210,7 @@ export function buildCard(p: PlanInput): JobCard {
     chosenLands: def.lands,
     repeat: p.repeat,
     dailyTokens: estimateDailyTokens(p.chosen, p.repeat),
-    asksFirst: asksFirst(p.chosen, p.repeat),
+    asksFirst: asksFirst(p.chosen, p.repeat, cap),
     tool: def.tool,
   };
 }
