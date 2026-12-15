@@ -79,8 +79,8 @@ export function requestWords(d: { scope: Exclude<StopScope, "ad">; name: string;
 /** The one notice of a round for one account (never one per request). */
 export function roundNotice(count: number, accountName: string): { title: string; body: string } {
   return count === 1
-    ? { title: `بانتظار قرارك: وقف واحد على ${accountName}`, body: "الموقع ما بيوقّف آخر إعلان ولا مجموعة كاملة لحاله. افتح القرار — الموافقة من الموقع بس." }
-    : { title: `بانتظار قرارك: ${count} حالات وقف على ${accountName}`, body: "الموقع ما بيوقّف آخر إعلان ولا مجموعة كاملة لحاله. افتحهم من «بانتظارك» — الموافقة من الموقع بس." };
+    ? { title: `بانتظار قرارك: وقف واحد على ${accountName}`, body: "الموقع ما بيوقّف لحالو هالنوع من الإيقاف (آخر إعلان، مجموعة كاملة، أو بعد حد الجولة). افتح القرار — الموافقة من الموقع بس." }
+    : { title: `بانتظار قرارك: ${count} حالات وقف على ${accountName}`, body: "الموقع ما بيوقّف لحالو هالنوع من الإيقاف (آخر إعلان، مجموعة كاملة، أو بعد حد الجولة). افتحهم من «بانتظارك» — الموافقة من الموقع بس." };
 }
 
 /** The red line for a manual account, and the one a request leaves on a row. */

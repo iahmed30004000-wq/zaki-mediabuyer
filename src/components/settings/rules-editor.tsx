@@ -140,7 +140,7 @@ function NumberField({ f, value, onChange }: { f: Field; value: number | null; o
     <div className="flex items-center gap-2">
       <Input
         dir="ltr"
-        inputMode="decimal"
+        inputMode={f.kind === "count" ? "numeric" : "decimal"}
         value={text}
         placeholder={nullable ? "—" : "0"}
         aria-label={f.label}

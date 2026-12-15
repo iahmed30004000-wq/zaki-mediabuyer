@@ -79,6 +79,8 @@ export const DEFAULT_RULES: CampaignRules = {
 /** Whatever is stored (maybe from an older version of the rules) over the defaults, then checked. Never throws: a broken value falls back to the defaults. */
 export function readRules(stored: unknown): CampaignRules {
   const merged = merge(DEFAULT_RULES, stored);
+  // the cap is the one nullable number whose default is null (merge takes any stored value): a bad one empties the cap alone, never resets every rule
+  if (!(Number.isInteger(merged.maxPausesPerRound) && merged.maxPausesPerRound! >= 0 && merged.maxPausesPerRound! <= 1000)) merged.maxPausesPerRound = null;
   const ok = CampaignRulesSchema.safeParse(merged);
   return ok.success ? ok.data : DEFAULT_RULES;
 }

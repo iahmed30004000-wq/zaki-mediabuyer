@@ -62,6 +62,18 @@ describe("the cap on a round's own pauses", () => {
     await actOnDecisions([dec("S1", { rule: "adset_revert", level: "adset", action: "reduce", scope: undefined }), dec("A1")], NOW, d, 0);
     expect(calls.proposed).toHaveLength(1);
   });
+  it("a pause that failed or had nothing to pause does not use up a slot", async () => {
+    const { d, calls } = deps({ items: async (x) => (x.targetId === "A1" ? [] : [{ op: "pause", objectType: "ad", objectId: x.targetId, before: { status: "ACTIVE" }, after: { status: "PAUSED" } }]) });
+    await actOnDecisions([dec("A1"), dec("A2"), dec("A3")], NOW, d, 1);
+    expect(calls.proposed).toHaveLength(1);
+    expect(calls.requests).toEqual(["A3"]);
+  });
+  it("a «يدوي» account's alarms never count toward the cap", async () => {
+    const { d, calls } = deps({ modes: { act_1: "manual" } });
+    await actOnDecisions([dec("A1"), dec("B1", { accountMetaId: "act_2" })], NOW, d, 1);
+    expect(calls.alarms).toEqual(["A1"]);
+    expect(calls.proposed).toHaveLength(1);
+  });
   it("a request already asked for (bigger scope) does not use up the cap", async () => {
     const { d, calls } = deps();
     await actOnDecisions([dec("L1", { scope: "last_ad" }), dec("A1")], NOW, d, 1);
@@ -76,5 +88,8 @@ describe("the number is the owner's, not the code's", () => {
     expect(readRules({ judgeDays: 4 }).maxPausesPerRound).toBeNull();
     expect(readRules({ maxPausesPerRound: 3 }).maxPausesPerRound).toBe(3);
     expect(readRules({ maxPausesPerRound: -1 }).maxPausesPerRound).toBeNull();
+    // a bad cap empties the cap alone: the other stored numbers survive
+    expect(readRules({ judgeDays: 5, maxPausesPerRound: "3" }).judgeDays).toBe(5);
+    expect(readRules({ judgeDays: 5, maxPausesPerRound: 2.5 })).toMatchObject({ judgeDays: 5, maxPausesPerRound: null });
   });
 });

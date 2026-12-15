@@ -274,7 +274,7 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
         if (maxPauses !== null && selfPauses >= maxPauses) {
           d = { ...d, scope: "round_cap" };
           route = "request";
-        } else selfPauses++;
+        }
       }
       if (route === "alarm") {
         await deps.alarm(d);
@@ -296,6 +296,7 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
       if (!items.length) continue;
       const cs = await deps.propose({ source: "rule", sourceRef: d.rule === "adset_revert" ? "adset_revert" : d.rule, reasonCode: d.reasonCode, sentence: d.sentence, kind: d.action === "pause" ? "safety_pause" : "safety_reduce", accountMetaId: d.accountMetaId, items, cooldownHours: COOLDOWN_HOURS }, { type: "rule", id: d.rule });
       out.changes++;
+      if (d.action === "pause") selfPauses++;
       await deps.logRun(d, d.action, cs.id).catch((e) => console.error("run log failed:", e instanceof Error ? e.message : e));
       // M01 reads the first few safety actions of the run (internal model; nothing changes on its word)
       if (cs.state === "executed" && out.changes <= 3) await deps.explain(cs.id, [d.sentence, ...items.map((i) => `${i.op} ${i.objectType} ${i.objectId}`)]);
