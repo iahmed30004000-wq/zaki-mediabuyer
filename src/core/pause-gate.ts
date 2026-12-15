@@ -38,9 +38,10 @@ export type Route = "propose" | "request" | "alarm";
  *  - «يدوي»: an alarm and nothing else (a stop of any size is the owner's own);
  *  - «تلقائي»: one ad of several → the site pauses it; anything bigger → a request, never a pause.
  */
-export function routeOf(mode: PauseMode, d: { action: "pause" | "reduce"; scope: StopScope }): Route {
+export function routeOf(mode: PauseMode, d: { action: "pause" | "reduce"; scope?: StopScope }): Route {
   if (d.action !== "pause") return "propose";
   if (mode === "manual") return "alarm";
+  // only an explicit «one ad of several» is the site's own to pause; a verdict with no scope is asked, never assumed
   return d.scope === "ad" ? "propose" : "request";
 }
 
@@ -82,5 +83,7 @@ export function roundNotice(count: number, accountName: string): { title: string
 }
 
 /** The red line for a manual account, and the one a request leaves on a row. */
+/** One red notice for a round on a manual account (never one per ad). */
+export const manualRoundText = (count: number, accountName: string): string => (count === 1 ? `في إعلان بيخسّرك على ${accountName} والحساب «يدوي»: الموقع ما بيوقّفو لحاله، وقّفو إنت.` : `في ${count} إعلانات بتخسّرك على ${accountName} والحساب «يدوي»: الموقع ما بيوقّفها لحاله، وقّفها إنت.`);
 export const manualAlarmText = (sentence: string): string => `${sentence} الحساب «يدوي»: الموقع ما بيوقّف لحاله، وقّفو إنت.`;
 export const MANUAL_ALARM_KIND = "pause.manual";

@@ -11,7 +11,7 @@ const NOW = new Date("2026-12-15T21:30:00Z");
 const dec = (over: Partial<NightDecision> = {}): NightDecision => ({ rule: "ad_spend_no_sale", level: "ad", targetId: "AD1", accountMetaId: "act_1", action: "pause", reasonCode: "S01", sentence: "اقتراح توقيف الإعلان X: صرف 30$ وما إلو ولا مبيعة.", scope: "ad", name: "X", ...over });
 
 function deps({ modes, ...over }: Partial<Omit<ActDeps, "modes">> & { modes?: Record<string, "manual"> } = {}) {
-  const calls = { proposed: [] as string[], alarms: [] as string[], requests: [] as string[], runs: [] as string[], notices: [] as [string | null, number][] };
+  const calls = { proposed: [] as string[], alarms: [] as string[], requests: [] as string[], alerts: [] as [string | null, number][], runs: [] as string[], notices: [] as [string | null, number][] };
   const d: ActDeps = {
     modes: async () => modes ?? {},
     accounts: async () => [{ metaId: "act_1", name: "حساب الأردن", dailyCap: 100 }, { metaId: "act_2", name: "حساب سوريا", dailyCap: null }],
@@ -23,6 +23,7 @@ function deps({ modes, ...over }: Partial<Omit<ActDeps, "modes">> & { modes?: Re
     items: async () => [{ op: "pause", objectType: "ad", objectId: "AD1", before: { status: "ACTIVE" }, after: { status: "PAUSED" } }],
     logRun: async (x, action) => void calls.runs.push(`${x.targetId}:${action}`),
     alarm: async (x) => void calls.alarms.push(x.targetId),
+    alarmAlert: async (a, _n, c) => void calls.alerts.push([a, c]),
     request: async (x) => {
       calls.requests.push(x.targetId);
       return { created: true };
@@ -109,6 +110,13 @@ describe("the night round with each choice", () => {
     expect(calls.requests).toEqual([]);
     expect(calls.proposed).toHaveLength(1); // act_2 stays «تلقائي»
     expect(r).toMatchObject({ alarms: 2, changes: 1 });
+    expect(calls.alerts).toEqual([["act_1", 2]]); // ONE red notice for the account, not one per ad
+  });
+  it("a pause verdict with no scope is asked, never paused by the site", async () => {
+    const { d, calls } = deps();
+    await actOnDecisions([dec({ scope: undefined })], NOW, d);
+    expect(calls.proposed).toEqual([]);
+    expect(calls.requests).toEqual(["AD1"]);
   });
   it("a budget cut on a «يدوي» account still goes (it is not a pause)", async () => {
     const { d, calls } = deps({ modes: { act_1: "manual" } });

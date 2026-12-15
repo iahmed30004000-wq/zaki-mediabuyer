@@ -7,7 +7,7 @@
  */
 import type { Approval } from "@prisma/client";
 import { addDays, ammanInstant, ammanKey } from "@/core/dates";
-import { MANUAL_ALARM_KIND, PAUSE_AR, PAUSE_REQUEST_KIND, manualAlarmText, parsePauseModes, parseRequestRef, requestRef, requestWords, roundNotice, waitCost, type PauseMode } from "@/core/pause-gate";
+import { MANUAL_ALARM_KIND, PAUSE_AR, manualRoundText, PAUSE_REQUEST_KIND, manualAlarmText, parsePauseModes, parseRequestRef, requestRef, requestWords, roundNotice, waitCost, type PauseMode } from "@/core/pause-gate";
 import type { NightDecision } from "@/core/rulebook";
 import { audit } from "./audit";
 import { db } from "./db";
@@ -40,11 +40,16 @@ export async function setPauseMode(accountMetaId: string, mode: PauseMode, by: s
   return out!.result;
 }
 
-/** A manual account: a red alarm for the home and a line in the run log. The site touches nothing. */
+/** A manual account: a line in the run log for the row (its red line in the ads manager). The site touches nothing. */
 export async function raiseManualAlarm(d: NightDecision): Promise<void> {
   const sentence = manualAlarmText(d.sentence);
-  await db.alert.create({ data: { kind: MANUAL_ALARM_KIND, tone: "danger", text: sentence, href: `/ads?open=${encodeURIComponent(d.targetId)}` } });
   await db.ruleRun.create({ data: { rule: d.rule, level: d.level, targetId: d.targetId, action: "alarm", alertOnly: true, sentence } });
+}
+
+/** ONE red alert for a manual account's round, however many ads (never one each). */
+export async function raiseManualAlert(accountMetaId: string | null, accountName: string, count: number): Promise<void> {
+  if (!count) return;
+  await db.alert.create({ data: { kind: MANUAL_ALARM_KIND, tone: "danger", text: manualRoundText(count, accountName), href: "/ads" } });
 }
 
 /** The owner's request for a stop that is too big for the site to do alone. Returns whether a NEW request was opened. */
@@ -95,23 +100,23 @@ export async function applyPauseRequest(a: Approval, userId: string, now = new D
   if (a.source === "mcp" || a.requestedBy) return false;
   const ref = parseRequestRef(a.ref);
   if (!ref) return false;
-  const { itemsFor } = await import("@/jobs/night-round");
-  const { propose } = await import("./changes");
-  const items = await itemsFor({ rule: ref.rule as NightDecision["rule"], level: ref.level === "campaign" ? "adset" : ref.level, targetId: ref.targetId, accountMetaId: null, action: "pause", reasonCode: "S11", sentence: "" });
-  // already paused (by him, from the ads manager, or by Meta): nothing is left to do, and it is done
-  const live = items.filter((i) => !/PAUSED|ARCHIVED|DELETED/.test(String(i.before.status ?? "")));
-  if (!live.length) {
-    await db.approval.updateMany({ where: { id: a.id, actedAt: null }, data: { actedAt: now } });
-    return true;
-  }
-  const account = await accountOf(ref.level, ref.targetId);
   try {
+    const { itemsFor } = await import("@/jobs/night-round");
+    const { propose } = await import("./changes");
+    const items = await itemsFor({ rule: ref.rule as NightDecision["rule"], level: ref.level === "campaign" ? "adset" : ref.level, targetId: ref.targetId, accountMetaId: null, action: "pause", reasonCode: "S11", sentence: "" });
+    // already paused (by him, from the ads manager, or by Meta): nothing is left to do, and it is done
+    const live = items.filter((i) => !/PAUSED|ARCHIVED|DELETED/.test(String(i.before.status ?? "")));
+    if (!live.length) {
+      await db.approval.updateMany({ where: { id: a.id, actedAt: null }, data: { actedAt: now } });
+      return true;
+    }
+    const account = await accountOf(ref.level, ref.targetId);
     const cs = await propose(
       { source: "user", sourceRef: userId, reasonCode: "S11", sentence: `وقف بموافقتك: ${a.title.replace(/^وقّف /, "").replace(/؟.*$/, "")}`, kind: "safety_pause", accountMetaId: account, items: live },
       { type: "user", id: userId },
     );
     if (cs.state === "executed") await db.approval.updateMany({ where: { id: a.id, actedAt: null }, data: { actedAt: now } });
-    await audit({ type: "user", id: userId }, "pause_request.carried_out", { type: "approval", id: a.id }, { after: { state: cs.state, changeSet: cs.id } });
+    await audit({ type: "user", id: userId }, cs.state === "executed" ? "pause_request.carried_out" : "pause_request.not_carried_out", { type: "approval", id: a.id }, { after: { state: cs.state, changeSet: cs.id } });
     return cs.state === "executed";
   } catch (e) {
     console.error("pause request could not be carried out:", e instanceof Error ? e.message : e);

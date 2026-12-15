@@ -27,7 +27,7 @@ import { loadRates } from "@/server/money";
 import type { ChangeItemDraft } from "@/core/changeset";
 import { runScale } from "./scale-run";
 import { routeOf, pauseModeOf, type PauseMode } from "@/core/pause-gate";
-import { loadPauseModes, noticeRound, openPauseRequest, raiseManualAlarm } from "@/server/pause-request";
+import { loadPauseModes, noticeRound, openPauseRequest, raiseManualAlarm, raiseManualAlert } from "@/server/pause-request";
 import { lastSuccess } from "./runner";
 
 const HOUR = 3_600_000;
@@ -226,6 +226,7 @@ export interface ActDeps {
   items: (d: NightDecision) => Promise<ChangeItemDraft[]>;
   logRun: (d: NightDecision, action: string, changeSetId: string | null) => Promise<void>;
   alarm: (d: NightDecision) => Promise<void>;
+  alarmAlert: (accountMetaId: string | null, name: string, count: number) => Promise<void>;
   request: (d: NightDecision, cap: number | null, now: Date) => Promise<{ created: boolean }>;
   notice: (accountMetaId: string | null, name: string, count: number, now: Date) => Promise<void>;
   explain: (id: string, lines: string[]) => Promise<unknown>;
@@ -234,13 +235,14 @@ export interface ActDeps {
 const REAL: ActDeps = {
   modes: loadPauseModes,
   accounts: () => db.adAccount.findMany({ select: { metaId: true, name: true, dailyCap: true } }),
-  recent: async (d, since) => !!(await db.ruleRun.findFirst({ where: { rule: d.rule, targetId: d.targetId, createdAt: { gte: since } } })),
+  recent: async (d, since) => !!(await db.ruleRun.findFirst({ where: { rule: d.rule, targetId: d.targetId, action: { notIn: ["request", "alarm"] }, createdAt: { gte: since } } })),
   propose,
   items: itemsFor,
   logRun: async (d, action, changeSetId) => {
     await db.ruleRun.create({ data: { rule: d.rule, level: d.level, targetId: d.targetId, action, alertOnly: !changeSetId, sentence: d.sentence, changeSetId } });
   },
   alarm: raiseManualAlarm,
+  alarmAlert: raiseManualAlert,
   request: openPauseRequest,
   notice: noticeRound,
   explain: (id, lines) => explainSafety(id, lines).catch(() => null),
@@ -258,15 +260,17 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
   const modes = await deps.modes();
   const byAccount = new Map((await deps.accounts()).map((a) => [a.metaId, a]));
   const asked = new Map<string | null, number>();
+  const raised = new Map<string | null, number>();
   for (const d of decisions) {
     try {
       if (await deps.recent(d, new Date(now.getTime() - COOLDOWN_HOURS * HOUR))) {
         out.skipped++;
         continue;
       }
-      const route = routeOf(pauseModeOf(modes, d.accountMetaId), { action: d.action, scope: d.scope ?? "ad" });
+      const route = routeOf(pauseModeOf(modes, d.accountMetaId), { action: d.action, scope: d.scope });
       if (route === "alarm") {
         await deps.alarm(d);
+        raised.set(d.accountMetaId, (raised.get(d.accountMetaId) ?? 0) + 1);
         out.alarms++;
         continue;
       }
@@ -293,6 +297,8 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
       out.skipped++;
     }
   }
+  // one red notice per manual account for the round, however many ads
+  for (const [acct, c] of raised) await deps.alarmAlert(acct, acct ? (byAccount.get(acct)?.name ?? acct) : "منتج", c).catch((e) => console.error("manual alert failed:", e instanceof Error ? e.message : e));
   // a round's requests for one account reach his phone as ONE notice that counts them
   for (const [acct, n] of asked) await deps.notice(acct, acct ? (byAccount.get(acct)?.name ?? acct) : "منتج", n, now);
   return out;
