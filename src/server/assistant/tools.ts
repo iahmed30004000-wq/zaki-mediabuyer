@@ -26,6 +26,7 @@ import { PERSON_REPEAT_REFUSAL, JobDraftSchema, VERBS, draftSentence, isPersonRe
 import { pieceCatalogForModel, pieceDef, renderSentence, systemsFor } from "@/core/pieces";
 import { agentDoerRefusal } from "@/core/workflow";
 import { contextOf, loadPieceCatalog } from "@/server/lego";
+import { loadSelfRunCap } from "@/server/self-run-cap";
 import { SET_KEYS } from "@/core/numbers";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { RECIPE_TITLE, RECIPES, WATCH_METRICS, checkRecipeTargets, suggestRecipeName } from "@/core/recipes";
@@ -597,7 +598,7 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
           const plan: PlanInput = { asked: p.asked, understood: p.understood, effect: p.effect, options: p.options, chosen: p.chosen, repeat: p.repeat };
           const check = checkPlan(plan, ctx.caller.role);
           if (!check.ok) return toolError(check.message);
-          const card = buildCard(plan);
+          const card = buildCard(plan, p.repeat === "none" ? undefined : await loadSelfRunCap());
           const art: Artifact = { kind: "job_card", card };
           return toolData(
             {
