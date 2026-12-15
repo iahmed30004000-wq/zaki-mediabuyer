@@ -58,6 +58,7 @@ export function SheetFiles({ files, demo }: { files: SheetFileDef[]; demo: boole
       <p className="text-base leading-7 text-fg-muted">هاي ملفات الشيت اللي بتختار منها وين بتكتب كل مهمة نتيجتها. الموقع ما بيقرا الشيت ولا بيكتب عليه: بس بيفتح الرابط. الملفات التلاتة الأولى أساسية (بتغيّر اسمها ورابطها بس).</p>
       <ul className="m-0 list-none divide-y divide-border p-0">
         {rows.map((r, i) => {
+          const href = cleanSheetUrl(r.url) ?? undefined;
           const builtIn = r.key !== null && (SHEET_FILES as readonly string[]).includes(r.key);
           return (
             <li key={r.key ?? `new-${i}`} className="space-y-2 py-3">
@@ -75,8 +76,8 @@ export function SheetFiles({ files, demo }: { files: SheetFileDef[]; demo: boole
                   <IconButton aria-label="لتحت" disabled={demo || i === rows.length - 1} onClick={() => move(i, 1)}>
                     <ArrowDown className="size-5" aria-hidden />
                   </IconButton>
-                  {cleanSheetUrl(r.url) ? (
-                    <a href={cleanSheetUrl(r.url) ?? undefined} target="_blank" rel="noopener noreferrer" className="inline-flex size-11 items-center justify-center rounded-lg text-accent hover:bg-surface-2" aria-label={`افتح ${r.label}`}>
+                  {href ? (
+                    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex size-11 items-center justify-center rounded-lg text-accent hover:bg-surface-2" aria-label={`افتح ${r.label}`}>
                       <ExternalLink className="size-5" aria-hidden />
                     </a>
                   ) : null}

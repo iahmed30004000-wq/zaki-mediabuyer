@@ -97,7 +97,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const now = new Date();
   const callerP = currentCaller();
   // the job page reads a run's free text by the role looking (an unknown caller reads as the least role, never as a job)
-  const [page, me, cards, input, catalog] = await Promise.all([callerP.then((c) => loadJobPage(key, now, c?.role ?? "VIEWER")), callerP, loadWorkflowCards(now), loadTasksInput(now, key), loadPieceCatalog()]);
+  const [page, me, cards, input, catalog, sheetFilesAll] = await Promise.all([callerP.then((c) => loadJobPage(key, now, c?.role ?? "VIEWER")), callerP, loadWorkflowCards(now), loadTasksInput(now, key), loadPieceCatalog(), loadSheetFiles()]);
   if (!page) notFound();
   const card = cards.cards.find((c) => c.key === key);
   if (!card) notFound();
@@ -105,8 +105,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const real = !!me && !me.demo;
   const role = me?.role ?? "VIEWER";
   const owner = real && can(me!.role, "owner_only");
-  // the links are the owner's: everybody else gets the names only
-  const sheetFiles = (await loadSheetFiles()).map((f) => (owner ? f : { ...f, url: null }));
+  // this page needs the names only: the links are the owner's and live on الإعدادات ← الربط
+  const sheetFiles = sheetFilesAll.map((f) => ({ ...f, url: null }));
   const canControl = real && can(me!.role, "work.control");
   const data = mapTasks(input);
   const view = input.jobs[0];
