@@ -7,8 +7,9 @@
 import { addDays, ammanKey } from "@/core/dates";
 import { MAX_DAYS, type CreativeRow } from "@/core/creative-performance";
 import { lifetimes, parseLimits, proposeLimits, type Lifetime, type Proposal, type VideoLimits } from "@/core/video-bank";
+import { db } from "./db";
 import { loadCreativePerformance } from "./creative-performance";
-import { getSetting, mutateSetting, setSetting } from "./settings";
+import { getSetting, mutateSetting } from "./settings";
 
 /** A technical bound on one roll-up (six windows of the door's own width), not a business number. */
 const WINDOWS = 6;
@@ -17,7 +18,10 @@ const KEEP = 1000;
 export interface Snapshot {
   builtAt: string;
   days: { from: string; to: string };
+  /** the newest videos first, at most KEEP of them */
   lives: Lifetime[];
+  /** how many videos there are in all (the list may be cut) */
+  total: number;
   proposal: Proposal;
 }
 
@@ -25,7 +29,9 @@ export async function loadVideoBank(): Promise<{ limits: VideoLimits | null; app
   try {
     const approved = (await getSetting("video.limits")) as { limits?: unknown; approvedAt?: string } | null;
     const limits = approved ? parseLimits(approved.limits) : null;
-    return { limits, approvedAt: limits ? (approved?.approvedAt ?? null) : null, snapshot: ((await getSetting("video.lifetime")) as Snapshot | null) ?? null };
+    const snap = (await getSetting("video.lifetime")) as Snapshot | null;
+    const ok = !!snap && typeof snap.builtAt === "string" && Array.isArray(snap.lives);
+    return { limits, approvedAt: limits ? (approved?.approvedAt ?? null) : null, snapshot: ok ? snap : null };
   } catch {
     // unreadable = nothing approved: no video gets a verdict
     return { limits: null, approvedAt: null, snapshot: null };
@@ -33,7 +39,20 @@ export async function loadVideoBank(): Promise<{ limits: VideoLimits | null; app
 }
 
 /** Builds and stores the snapshot. The limits in force are untouched: this only PROPOSES. */
-export async function rollupVideos(now = new Date(), by: string | null = null): Promise<Snapshot> {
+let rolling = false;
+
+export async function rollupVideos(now = new Date(), _by: string | null = null): Promise<Snapshot> {
+  // one roll-up at a time (a second click, another tab, a retry): the expensive part never runs twice at once
+  if (rolling) throw new LimitsError("التجميع شغّال هلق، استنى شوي");
+  rolling = true;
+  try {
+    return await build(now);
+  } finally {
+    rolling = false;
+  }
+}
+
+async function build(now: Date): Promise<Snapshot> {
   const to = ammanKey(now);
   const rows: CreativeRow[] = [];
   let end = to;
@@ -44,8 +63,10 @@ export async function rollupVideos(now = new Date(), by: string | null = null): 
     end = addDays(from, -1);
   }
   const lives = lifetimes(rows);
-  const snapshot: Snapshot = { builtAt: now.toISOString(), days: { from, to }, lives: lives.slice(0, KEEP), proposal: proposeLimits(lives) };
-  await setSetting("video.lifetime", snapshot as never, by);
+  const newest = [...lives].sort((a, b) => ((b.lastDay ?? "") < (a.lastDay ?? "") ? -1 : (b.lastDay ?? "") > (a.lastDay ?? "") ? 1 : a.code.localeCompare(b.code)));
+  const snapshot: Snapshot = { builtAt: now.toISOString(), days: { from, to }, lives: newest.slice(0, KEEP), total: lives.length, proposal: proposeLimits(lives) };
+  // ONE setting row, no version history and no audit copy of the list (the pattern of `bank.snapshot`): the roll-up is a copy that can be rebuilt, not a decision
+  await db.setting.upsert({ where: { key: "video.lifetime" }, create: { key: "video.lifetime", value: snapshot as never, version: 1, updatedBy: null }, update: { value: snapshot as never } });
   return snapshot;
 }
 

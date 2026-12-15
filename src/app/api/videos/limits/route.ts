@@ -12,6 +12,7 @@ const Body = z.union([z.object({ action: z.literal("rollup") }).strict(), z.obje
 export async function GET() {
   try {
     await requireCapability("ads.view");
+    if (isDemo(process.env)) return NextResponse.json({ limits: null, approvedAt: null, snapshot: null });
     return NextResponse.json(await loadVideoBank());
   } catch (e) {
     return errorResponse(e);
@@ -25,8 +26,8 @@ export async function POST(req: Request) {
     if (isDemo(process.env) || caller.demo) return NextResponse.json({ ok: true, demo: true });
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new HttpError(400, "طلب غير مفهوم");
-    if (parsed.data.action === "rollup") return NextResponse.json({ ok: true, snapshot: await rollupVideos(new Date(), caller.id) });
     try {
+      if (parsed.data.action === "rollup") return NextResponse.json({ ok: true, snapshot: await rollupVideos(new Date(), caller.id) });
       return NextResponse.json({ ok: true, limits: await approveLimits(parsed.data.limits, caller.id) });
     } catch (e) {
       if (e instanceof LimitsError) throw new HttpError(400, e.message);

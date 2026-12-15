@@ -80,6 +80,10 @@ describe("the limits as sentences and as the door takes them", () => {
     expect(parseLimits({ successMinSales: 1.5 })).toBeNull();
     expect(parseLimits({ failDays: -1 })).toBeNull();
     expect(parseLimits({ wrongedSharePct: 200 })).toBeNull();
+    expect(parseLimits({ failDays: 0 })).toBeNull();
+    expect(parseLimits({ failMinCost: 0 })).toBeNull();
+    expect(parseLimits({ successMaxCost: 12, failMinCost: 12 })).toBeNull();
+    expect(parseLimits({ successMaxCost: 5, failMinCost: 12 })).toMatchObject({ successMaxCost: 5, failMinCost: 12 });
     expect(parseLimits({ successMaxCost: "5" })).toBeNull();
     expect(parseLimits([])).toBeNull();
   });

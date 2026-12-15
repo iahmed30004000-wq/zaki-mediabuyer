@@ -160,5 +160,10 @@ export function parseLimits(raw: unknown): VideoLimits | null {
     return v;
   };
   const out = { successMinSales: num("successMinSales", 100000, true), successMaxCost: num("successMaxCost", 100000), failDays: num("failDays", 365, true), failMinCost: num("failMinCost", 100000), wrongedSharePct: num("wrongedSharePct", 100) };
-  return Object.values(out).some((v) => v === undefined) ? null : (out as VideoLimits);
+  if (Object.values(out).some((v) => v === undefined)) return null;
+  const l = out as VideoLimits;
+  // a limit of 0 would judge every video; a «ناجح» cost at or above the «فاشل» cost would overlap the two
+  if (l.failDays === 0 || l.failMinCost === 0 || l.successMaxCost === 0 || l.successMinSales === 0) return null;
+  if (l.successMaxCost !== null && l.failMinCost !== null && l.successMaxCost >= l.failMinCost) return null;
+  return l;
 }
