@@ -44,6 +44,8 @@ export interface TreeRow {
   counts?: { impressions: number; clicks: number; orders: number; confirmed: number; delivered: number; conversations: number | null };
   view: RowView;
   tOrder: number | null;
+  /** the ad account (Meta id) of this row: an ad set or an ad is in its campaign's */
+  account?: string;
   children: TreeRow[];
 }
 
@@ -122,6 +124,8 @@ export interface SCampaign {
   notSales?: boolean;
   /** v6 · P11: the account bills in another currency: its budgets are shown in dollars here and are not raised from this screen */
   foreign?: boolean;
+  /** the ad account this campaign belongs to (its Meta id): the ads manager groups and judges the write buttons by it */
+  account?: string;
 }
 
 export interface Source {
@@ -243,6 +247,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
       stage: c.stage,
       namingOk: c.namingOk,
       foreign: !currencyGate(c.account.currency).ok,
+      account: c.account.metaId,
       notSales: !isSalesCampaign({ metaId: c.metaId, objective: c.objective }, kinds),
       budget: budgetIn(c.dailyBudget, c.account.currency),
       start: c.startTime?.toISOString() ?? null,
@@ -371,7 +376,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
         const pa = parseAdName(a.name);
         const x = measure("ad", a.id);
         return {
-          id: a.id, level: "ad", name: a.name, status: a.status, note: a.note, product, market: c.market,
+          id: a.id, level: "ad", name: a.name, status: a.status, note: a.note, product, market: c.market, ...(c.account ? { account: c.account } : {}),
           decoded: pa ? [videoLine(pa.creativeCode, src.videoOf), `خطّاف ${pa.hookCode}`, `زاوية ${pa.angleCode}`, `صفحة هبوط ${pa.lpCode}`] : null,
           counts: x.counts, view: x.view, tOrder: t?.tOrder ?? null,
           pages: page ? [page] : [], isTest, startTime: a.start ?? s.start ?? c.start, days: daysRunning(a.start ?? s.start ?? c.start, today),
@@ -382,7 +387,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
       const x = measure("adset", s.id);
       const events = facts.counted("adset", s.id, W.d7).counts.purchases;
       return {
-        id: s.id, level: "adset", name: s.name, status: s.status, product, market: c.market,
+        id: s.id, level: "adset", name: s.name, status: s.status, product, market: c.market, ...(c.account ? { account: c.account } : {}),
         decoded: ps ? [ps.audience === "BROAD" ? "جمهور واسع" : ps.audience, `صفحة ${ps.pageCode}`, `مفهوم ${ps.conceptId}`] : null,
         learning: { events, of: 50 }, budget: s.budget ?? undefined, canScale: !c.foreign && s.budget !== null && s.budget > 0,
         counts: x.counts, view: x.view, tOrder: t?.tOrder ?? null,
@@ -396,7 +401,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
     const sumBudgets = c.adsets.reduce((n, s) => n + (s.budget ?? 0), 0);
     const budget = c.budget ?? (sumBudgets > 0 ? sumBudgets : null);
     return {
-      id: c.id, level: "campaign", name: c.name, status: c.status, product, market: c.market,
+      id: c.id, level: "campaign", name: c.name, status: c.status, product, market: c.market, ...(c.account ? { account: c.account } : {}),
       decoded: parsed ? [MARKET_AR[parsed.market], own?.name ?? parsed.productCode, OBJECTIVE_AR[parsed.objective], STAGE_AR[parsed.stage]] : null,
       needsNaming: !c.namingOk, budget: budget ?? undefined, canScale: !c.foreign && c.budget !== null && c.budget > 0,
       counts: x.counts, view: x.view, tOrder: t?.tOrder ?? null,

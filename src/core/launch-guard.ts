@@ -43,6 +43,8 @@ export interface LaunchAccount {
   /** the market the owner set on the account; null: not set */
   market: string | null;
   currency: string;
+  /** step 11: the account's write permission when the screen knows it («قراءة» keeps the launch button off) */
+  permission?: "read" | "write";
 }
 
 export interface AccountChoice {

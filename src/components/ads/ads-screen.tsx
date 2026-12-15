@@ -15,6 +15,9 @@ import { loadSpendSource } from "@/lib/spend-source";
 import { loadDataset } from "@/lib/source";
 import { loadColumns } from "@/server/ads-prefs";
 import { currentCaller } from "@/server/auth";
+import { accountChoices } from "@/server/account-permission";
+import { ChipLinks } from "@/components/ui/chip-links";
+import { PERMISSION_AR } from "@/core/account-permission";
 
 export interface AdsSearch {
   open?: string;
@@ -24,6 +27,8 @@ export interface AdsSearch {
   status?: string;
   market?: string;
   country?: string;
+  /** an ad account (its Meta id): only its campaigns */
+  account?: string;
   /** T11 · D182: `1` lists the campaigns that have no market */
   unplaced?: string;
   d?: string;
@@ -37,12 +42,13 @@ export interface AdsSearch {
  */
 export async function AdsScreen({ tab, searchParams }: { tab: "products" | "campaigns" | "tests"; searchParams: AdsSearch }) {
   const caller = await currentCaller();
-  const [table, ds, launchOptions, experiments, columns] = await Promise.all([
+  const [table, ds, launchOptions, experiments, columns, accounts] = await Promise.all([
     loadAdsTable(searchParams),
     loadDataset(),
     loadLaunchOptions(),
     loadExperiments(),
     loadColumns(caller && !caller.demo ? caller.id : null),
+    accountChoices().catch(() => []),
   ]);
 
   const spendNote = await loadSpendSource(table.range).catch(() => null);
@@ -50,7 +56,10 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
   const market = await selectedMarket(searchParams);
   // T11 · D182: the header's country is the market filter (its own «السوق» menu is gone). A campaign whose name and account say no market is not shown under a country by a guess: it is counted in the strip and listed by `?unplaced=1`.
   const noMarket = table.rows.filter((r) => r.level === "campaign" && !r.market);
-  const rowsHere = market ? table.rows.filter((r) => r.market === market) : table.rows;
+  const inMarket = market ? table.rows.filter((r) => r.market === market) : table.rows;
+  // step 11 · B: the account chips. An account the site does not know is «all» (never an empty table by a stale link)
+  const account = accounts.some((a) => a.metaId === searchParams.account) ? searchParams.account! : null;
+  const rowsHere = account ? inMarket.filter((r) => r.account === account) : inMarket;
   const scoped = { ...table, products: market ? table.products.filter((p) => rowsHere.some((r) => r.product?.code === p.code)) : table.products, pages: market ? [...new Set(rowsHere.flatMap((r) => r.pages))].sort() : table.pages };
   // v6 · P11: «حسب المنتج» is a line per product AND market — a product in two markets is never folded into one
   const products = productMarketViews(ds)
@@ -75,9 +84,19 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
   return (
     <div className="space-y-4">
       {market ? <CountryStrip count={noMarket.length} text={noMarketWords} href={`${here}${here.includes("?") ? "&" : "?"}unplaced=1`} /> : null}
+      {accounts.length > 1 || (accounts.length === 1 && accounts[0]!.permission === "read") ? (
+        <ChipLinks
+          label="الحسابات الإعلانية"
+          param="account"
+          items={[
+            { value: null, label: "كل الحسابات", count: inMarket.filter((r) => r.level === "campaign").length },
+            ...accounts.map((a) => ({ value: a.metaId, label: a.name, sub: PERMISSION_AR[a.permission], count: inMarket.filter((r) => r.level === "campaign" && r.account === a.metaId).length })),
+          ]}
+        />
+      ) : null}
       {spendNote ? <SpendSourceLine note={spendNote} /> : null}
       <FxNotice codes={table.missingRates ?? []} />
-      <AdsView key={market ?? "all"} table={scoped} columns={columns} filters={filters} products={products} initialTab={tab} openId={searchParams.open} launchOptions={launchOptions} experiments={experiments.filter((e) => !market || e.market === market)} />
+      <AdsView key={`${market ?? "all"}-${account ?? "all"}`} table={scoped} accounts={accounts} columns={columns} filters={filters} products={products} initialTab={tab} openId={searchParams.open} launchOptions={launchOptions} experiments={experiments.filter((e) => !market || e.market === market)} />
     </div>
   );
 }

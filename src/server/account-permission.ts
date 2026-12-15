@@ -72,6 +72,12 @@ export async function raiseUnprotectedAlerts(since: Date): Promise<string[]> {
   return list.map((a) => a.name);
 }
 
+/** The ad accounts as chips of the ads manager (any viewer of the ads: the name and the permission only, nothing about who changed it). */
+export async function accountChoices(): Promise<{ metaId: string; name: string; permission: AccountPermission }[]> {
+  const rows = await db.adAccount.findMany({ select: { metaId: true, name: true, writePermission: true }, orderBy: { name: "asc" } });
+  return rows.map((r) => ({ metaId: r.metaId, name: r.name ?? r.metaId, permission: parsePermission(r.writePermission) }));
+}
+
 export async function accountPermissionViews(): Promise<AccountPermissionView[]> {
   const rows = await db.adAccount.findMany({ select: { id: true, metaId: true, name: true, writePermission: true, realWriteCleanAt: true, permissionChangedAt: true, permissionChangedBy: true }, orderBy: { name: "asc" } });
   const live = await liveAdCounts(rows.filter((r) => parsePermission(r.writePermission) !== "write"));
