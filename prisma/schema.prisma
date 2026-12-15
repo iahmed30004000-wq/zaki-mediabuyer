@@ -1044,9 +1044,32 @@ model VideoBankItem {
   source         String   @default("mcp")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  /// B2 · the bank on the site: the country it is for (SY · JO …), null for a row that is not in the new bank
+  country        String?
+  /// B2 · new · in_ad · success · wronged · failed (src/core/bank-flow.ts). The old `status` above is untouched.
+  flowStatus     String?
+  flowStatusAt   DateTime?
+  /// B2 · how many times it was wronged before
+  wrongedTimes   Int      @default(0)
+  /// B2 · who made it: muse · shabab · test (the tag in its file name)
+  maker          String?
+  /// B2 · the number and the day of its name: PRODUCT_NUMBER_DAY_MAKER, never twice
+  videoNumber    String?
+  dayTag         String?
+  /// B2 · its script and detailed scenario as text (no pictures), and the link of the final video
+  scriptText     String?
+  videoUrl       String?
+  /// B2 · links of its pictures on Drive (a list of links only: the site never stores picture bytes)
+  pictureRefs    Json?
+  /// B2 · the card of the task it was made for (a shabab video must have one)
+  taskId         String?
+  /// B2 · when an ad of it last ran
+  lastAdAt       DateTime?
 
   @@unique([job, vName])
+  @@unique([productCode, videoNumber, dayTag, maker])
   @@index([productCode, status])
+  @@index([country, productCode, flowStatus])
 }
 
 /// A workflow as the owner sees it on الورك فلو: nodes and edges, a schedule, who runs it, how risky it is.
