@@ -88,7 +88,7 @@ export function KillSwitch({ compact = false, accounts = [] }: { compact?: boole
                 // one of the four sentences, from what the server counted (src/core/stop-result.ts)
                 const sentence = d.sentence ?? stopSentence(d);
                 if (d.state === "stopped") mission({ title: sentence, detail: "بترجعها من «بانتظارك ← قررتها»" });
-                else toast(sentence, d.state === "partial" ? "error" : "info");
+                else toast(sentence, d.state === "partial" || d.state === "readonly" ? "error" : "info");
 
               }}
             >

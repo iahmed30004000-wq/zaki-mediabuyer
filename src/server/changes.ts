@@ -29,6 +29,8 @@ import { MetaClient } from "@/meta/client";
 import { readCampaigns } from "@/meta/read";
 import { metaToken } from "@/jobs/meta-sync";
 import { stopResult, type StopResult } from "@/core/stop-result";
+import { FIRST_TRIAL_NOTE, itemVerdict, lowersSpendOnly, skippedSentence } from "@/core/account-permission";
+import { claimCleanMark, loadAccountStates } from "./account-permission";
 
 export interface Proposal {
   source: "rule" | "agent" | "user" | "kill_switch" | "telegram";
@@ -282,6 +284,116 @@ async function mirrorWrite(i: ChangeItemDraft): Promise<void> {
   else if (i.objectType === "ad" && i.op !== "set_budget") await db.ad.updateMany({ where: { metaId: i.objectId }, data });
 }
 
+// ── step 11: the permission of each ad account, per item ──
+
+type ExecItem = { id: string; seq: number; op: string; objectType: string; objectId: string; before: unknown; after: unknown; apiResponse: unknown };
+interface PermissionPlan {
+  /** items that go to Meta */
+  sendable: ExecItem[];
+  /** items refused because their account is «قراءة» (or unknown and not a pure lowering) */
+  skippedIds: string[];
+  sentences: Map<string, string>;
+  /** accounts of the sendable items whose first real change is still to run */
+  firstAccounts: string[];
+  accountOf: Map<string, string | null>;
+}
+
+/** The account of many objects in at most three reads (one per kind), by `type:id`. An object the site does not list is simply absent. */
+async function accountsOfObjects(items: { objectType: string; objectId: string }[]): Promise<Map<string, string>> {
+  const ids = (type: string) => [...new Set(items.filter((i) => i.objectType === type && !i.objectId.includes("{{ref:")).map((i) => i.objectId))];
+  const out = new Map<string, string>();
+  const [campaigns, adsets, ads] = await Promise.all([
+    ids("campaign").length ? db.campaign.findMany({ where: { metaId: { in: ids("campaign") } }, select: { metaId: true, account: { select: { metaId: true } } } }) : [],
+    ids("adset").length ? db.adSet.findMany({ where: { metaId: { in: ids("adset") } }, select: { metaId: true, campaign: { select: { account: { select: { metaId: true } } } } } }) : [],
+    ids("ad").length ? db.ad.findMany({ where: { metaId: { in: ids("ad") } }, select: { metaId: true, adSet: { select: { campaign: { select: { account: { select: { metaId: true } } } } } } } }) : [],
+  ]);
+  for (const c of campaigns) if (c.account?.metaId) out.set(`campaign:${c.metaId}`, c.account.metaId);
+  for (const x of adsets) if (x.campaign?.account?.metaId) out.set(`adset:${x.metaId}`, x.campaign.account.metaId);
+  for (const a of ads) if (a.adSet?.campaign?.account?.metaId) out.set(`ad:${a.metaId}`, a.adSet.campaign.account.metaId);
+  return out;
+}
+
+/**
+ * The account an item belongs to: an account row is itself; a created object, a rule or a creative goes in the change's account; an ad/ad set/campaign by its parent in the site's copy, else by the account the item itself names
+ * (a campaign found only on Meta). An existing object no source knows is UNKNOWN (null) — never assumed to be in the change's account: a «قراءة» account's campaign must not be judged by another account's permission.
+ */
+function accountOfItem(cs: { accountMetaId: string | null }, i: ExecItem, owners: Map<string, string>): string | null {
+  if (i.objectType === "account") return i.objectId;
+  if (i.op === "create" || i.objectType === "rule" || i.objectType === "creative") return cs.accountMetaId;
+  // an object created earlier in the SAME change (`{{ref:x}}`, e.g. the «resume» items of a launch) is in the change's own account
+  if (/^\{\{ref:[A-Za-z0-9_]+\}\}$/.test(i.objectId)) return cs.accountMetaId;
+  return owners.get(`${i.objectType}:${i.objectId}`) ?? (i.after as { accountMetaId?: string } | null)?.accountMetaId ?? null;
+}
+
+async function permissionPlan(cs: { accountMetaId: string | null; items: ExecItem[] }): Promise<PermissionPlan> {
+  const pending = [...cs.items].filter((i) => i.apiResponse === null).sort((a, b) => a.seq - b.seq);
+  const owners = await accountsOfObjects(pending);
+  const accountOf = new Map<string, string | null>();
+  for (const i of pending) accountOf.set(i.id, accountOfItem(cs, i, owners));
+  const states = await loadAccountStates([...accountOf.values()].filter((x): x is string => !!x));
+  const sendable: ExecItem[] = [];
+  const skippedIds: string[] = [];
+  const sentences = new Map<string, string>();
+  for (const i of pending) {
+    const acct = accountOf.get(i.id) ?? null;
+    const known = acct !== null && states.has(acct);
+    const v = itemVerdict(asDraft(i), acct ? states.get(acct) : null, known);
+    if (v.send) sendable.push(i);
+    else {
+      skippedIds.push(i.id);
+      sentences.set(i.id, v.sentence);
+    }
+  }
+  const firstAccounts = [...new Set(sendable.map((i) => accountOf.get(i.id)).filter((a): a is string => !!a && states.get(a)?.cleanAt === null))];
+  return { sendable, skippedIds, sentences, firstAccounts, accountOf };
+}
+
+const asDraft = (i: ExecItem, objectId = i.objectId): ChangeItemDraft => ({ op: i.op as ChangeItemDraft["op"], objectType: i.objectType as ChangeItemDraft["objectType"], objectId, before: i.before as ChangeItemDraft["before"], after: i.after as ChangeItemDraft["after"] });
+
+/** A refused item keeps its answer: nothing was sent, and why. «وقّف الكل» and the change page read it. */
+async function markSkipped(items: { id: string }[], sentences: Map<string, string>): Promise<void> {
+  const bySentence = new Map<string, string[]>();
+  for (const i of items) {
+    const error = sentences.get(i.id) ?? "ما انكتب شي";
+    bySentence.set(error, [...(bySentence.get(error) ?? []), i.id]);
+  }
+  for (const [error, ids] of bySentence) await db.changeItem.updateMany({ where: { id: { in: ids } }, data: { apiResponse: json({ skipped: "permission", sent: false }), verifyResult: json({ verified: false, skipped: true, error }) } });
+}
+
+/**
+ * The trial of the first real change on an account (step 11). The site records what each item WOULD send — it asks Meta nothing — and stores that beside the simulation BEFORE anything is sent.
+ * It is never an approval. A trial that fails stops the change with a red alarm, EXCEPT a change that only lowers spend (decided from its items): that one is sent, and the alarm says so.
+ */
+async function firstDryRun(cs: { id: string; sentence: string; simulation: unknown; items: ExecItem[] }, plan: PermissionPlan, stop: (message: string) => void): Promise<boolean> {
+  const first = new Set(plan.firstAccounts);
+  const mine = plan.sendable.filter((i) => first.has(plan.accountOf.get(i.id) ?? ""));
+  const ids: Record<string, string> = {};
+  const rows: { objectId: string; op: string; ok: boolean; error?: string }[] = [];
+  for (const i of mine) {
+    const objectId = resolveRefs(i.objectId, ids);
+    try {
+      const draft = { ...asDraft(i, objectId), after: resolveRefs(i.after as ChangeItemDraft["after"], ids) };
+      if (draft.op !== "create" && objectId.includes("{{ref:")) throw new Error(`ما انعرف رقم ${objectId} — العنصر اللي قبله ما انعمل`);
+      const r = await applyItem(draft, "dry_run", null);
+      if (r.createdId && draft.after.ref) ids[draft.after.ref] = r.createdId;
+      rows.push({ objectId, op: i.op, ok: r.verified, ...(r.verified ? {} : { error: "التجربة ما طابقت" }) });
+    } catch (e) {
+      rows.push({ objectId, op: i.op, ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
+    }
+  }
+  const clean = rows.every((r) => r.ok);
+  // the whole change decides, not just the accounts on their first change: a pause beside a raise is not a lowering
+  const spendOnlyDown = lowersSpendOnly(plan.sendable.map((i) => asDraft(i)));
+  const prior = cs.simulation && typeof cs.simulation === "object" ? (cs.simulation as Record<string, unknown>) : {};
+  // stored BEFORE any real send: if this write fails, nothing goes to Meta
+  await db.changeSet.update({ where: { id: cs.id }, data: { simulation: json({ ...prior, firstDryRun: { at: new Date().toISOString(), note: FIRST_TRIAL_NOTE, clean, sentAnyway: !clean && spendOnlyDown, accounts: plan.firstAccounts, items: rows } }) } });
+  if (clean) return true;
+  const why = rows.find((r) => !r.ok)?.error ?? "التجربة فشلت";
+  await db.alert.create({ data: { kind: "first_dry_run_failed", tone: "danger", text: spendOnlyDown ? `التجربة الأولى فشلت (${why}) بس التغيير بينزّل الصرف بس، فانبعت: ${cs.sentence}` : `التجربة الأولى فشلت — ما انبعت شي لميتا: ${cs.sentence} (${why})`, href: "/ads" } }).catch(() => undefined);
+  if (!spendOnlyDown) stop(`التجربة الأولى على الحساب فشلت — ما انبعت شي لميتا: ${why}`);
+  return false;
+}
+
 export async function execute(id: string, actor: Actor) {
   await move(id, "approved", "executing");
   const cs = await db.changeSet.findUniqueOrThrow({ where: { id }, include: { items: true } });
@@ -290,6 +402,11 @@ export async function execute(id: string, actor: Actor) {
   const client = await metaClientIfLive();
   let allVerified = true;
   let mismatch = "";
+  let stopped = "";
+  let sentCount = 0;
+  let firstClean = false;
+  let statesAt = 0;
+  let states = new Map<string, import("@/core/account-permission").AccountState>();
   // R-05: a stop or a cut keeps going when one item fails and answers per item; a launch (a chain of creates) still stops at the first problem
   const keepGoing = SAFETY.has(cs.kind as ActionKind);
   // a live write was asked for but is not allowed (no Meta key, or the owner has switched back to «تجريبي» since): the change FAILS with the sentence — it is not run as a quiet dry-run
@@ -300,16 +417,48 @@ export async function execute(id: string, actor: Actor) {
     const ref = (item.after as { ref?: string }).ref;
     if (item.op === "create" && ref && item.apiResponse !== null) ids[ref] = item.objectId;
   }
+  const skipped = new Set<string>();
+  const permits = new Map<string, string | null>();
+  const needsFirst = new Set<string>();
   try {
     if (gate.error) throw new Error(gate.error);
     if (cs.writeMode === "live" && gate.mode !== "live") throw new Error("الكتابة الحقيقية على ميتا انقفلت (رجّعتها «تجريبي») — ما انكتب شي. افتحها من الربط ← ميتا وأعد الموافقة");
+    // step 11: a real write needs the account's own permission too, checked here per item (never only on the screen), and the first real change on an account is tried first
+    if (cs.writeMode === "live") {
+      const plan = await permissionPlan(cs);
+      for (const id of plan.skippedIds) skipped.add(id);
+      for (const a of plan.firstAccounts) needsFirst.add(a);
+      for (const [k, v] of plan.accountOf) permits.set(k, v);
+      if (plan.skippedIds.length) await markSkipped(cs.items.filter((i) => plan.skippedIds.includes(i.id)), plan.sentences);
+      if (plan.sendable.length === 0 && plan.skippedIds.length) throw new Error(`ما انكتب شي: ${skippedSentence(plan.skippedIds.length)}`);
+      if (needsFirst.size) firstClean = await firstDryRun(cs, plan, (msg) => (stopped = msg));
+      if (stopped) throw new Error(stopped);
+    }
     for (const item of [...cs.items].sort((a, b) => a.seq - b.seq)) {
-      if (item.apiResponse !== null) continue; // already sent once: never twice
+      if (item.apiResponse !== null || skipped.has(item.id)) continue; // already sent once: never twice; a «قراءة» account's item is never sent
+      // a change that takes a while (a launch is a chain, a full stop is hundreds of pauses): the owner may have set the account back to «قراءة» since it started. Anything that is not a pure lowering looks again right
+      // before it is sent; a lowering looks again at most every two seconds (one read for every account of the change)
+      if (cs.writeMode === "live") {
+        const lowering = lowersSpendOnly([asDraft(item)]);
+        if (!lowering || Date.now() - statesAt > 2000) {
+          states = await loadAccountStates([...new Set([...permits.values()].filter((x): x is string => !!x))]);
+          statesAt = Date.now();
+        }
+        const acct = permits.get(item.id) ?? null;
+        const again = acct ? states.get(acct) : undefined;
+        const v = itemVerdict(asDraft(item), again, !!again);
+        if (!v.send) {
+          skipped.add(item.id);
+          await markSkipped([item], new Map([[item.id, v.sentence]]));
+          continue;
+        }
+      }
       const objectId = resolveRefs(item.objectId, ids);
       try {
         const draft: ChangeItemDraft = { op: item.op as ChangeItemDraft["op"], objectType: item.objectType as ChangeItemDraft["objectType"], objectId, before: item.before as ChangeItemDraft["before"], after: resolveRefs(item.after as ChangeItemDraft["after"], ids) };
         if (draft.op !== "create" && objectId.includes("{{ref:")) throw new Error(`ما انعرف رقم ${objectId} — العنصر اللي قبله ما انعمل`);
         const r = await applyItem(draft, cs.writeMode === "live" ? "live" : "dry_run", client);
+        sentCount++;
         if (r.createdId && draft.after.ref) ids[draft.after.ref] = r.createdId;
         allVerified &&= r.verified;
         // what Meta just confirmed by reading it back is written into the site's copy at once: the next decision (and the cap) must not wait for the next sync
@@ -336,8 +485,16 @@ export async function execute(id: string, actor: Actor) {
     await audit(actor, "change.failed", { type: "changeset", id }, { after: { error } });
     return db.changeSet.findUniqueOrThrow({ where: { id } });
   }
+  // everything was refused on the way (an account turned «قراءة» while the change ran): nothing was written, and the change does not pretend it was
+  if (cs.writeMode === "live" && skipped.size > 0 && sentCount === 0 && allVerified) {
+    allVerified = false;
+    mismatch = `ما انكتب شي: ${skippedSentence(skipped.size)}`;
+  }
+  // the first real change on an account went clean: its trial was clean (or this change only lowers spend), the change was sent and every item came back verified
+  // …only when its trial came back clean (a lowering that was sent after a failed trial leaves the mark empty: the next change starts with a trial again)
+  if (allVerified && firstClean && cs.writeMode === "live") for (const a of needsFirst) await claimCleanMark(a).catch(() => false);
   await move(id, "executing", allVerified ? "executed" : "failed", { executedAt: new Date(), verifiedAt: allVerified ? new Date() : null, error: allVerified ? null : `verify_mismatch: ${mismatch}`.slice(0, 1000) });
-  await audit(actor, "change.execute", { type: "changeset", id }, { after: { writeMode: cs.writeMode, verified: allVerified } });
+  await audit(actor, "change.execute", { type: "changeset", id }, { after: { writeMode: cs.writeMode, verified: allVerified, ...(skipped.size ? { skippedReadAccount: skipped.size } : {}) } });
   // the approved inverse of a rollback that raised spend: the original is rolled back once its inverse really ran
   if (allVerified && cs.sourceRef?.startsWith("rollback:")) await db.changeSet.updateMany({ where: { id: cs.sourceRef.slice("rollback:".length), state: "executed" }, data: { state: "rolled_back", rolledBackAt: new Date(), rolledBackBy: cs.approvedBy } });
   if (cs.kind === "test_campaign" && allVerified) {
@@ -385,6 +542,8 @@ export async function rollback(id: string, caller: Caller) {
   if (open) throw new HttpError(409, "في طلب رجوع لهالتغيير بانتظار الموافقة");
   // a launch is undone by pausing what it made (never deleting): the switches first, then the created objects
   const undone: ChangeItemDraft[] = [...cs.items].sort((a, b) => b.seq - a.seq).flatMap((i): ChangeItemDraft[] => {
+    // an item that was never sent (its account is «قراءة») has nothing to undo
+    if ((i.verifyResult as { skipped?: boolean } | null)?.skipped === true) return [];
     const before = i.before as ChangeItemDraft["before"];
     const after = i.after as ChangeItemDraft["after"];
     const objectType = i.objectType as ChangeItemDraft["objectType"];
@@ -419,7 +578,11 @@ export async function rollback(id: string, caller: Caller) {
     },
   });
   const done = await execute(back.id, { type: "user", id: caller.id });
-  if (done.state === "executed") {
+  const backItems = done.state === "executed" ? (await db.changeSet.findUniqueOrThrow({ where: { id: back.id }, include: { items: true } })).items : [];
+  // part of the undo never went out (an account turned «قراءة» since): the original is not closed, and it says how many are left
+  const notUndone = backItems.filter((i) => (i.verifyResult as { skipped?: boolean } | null)?.skipped === true).length;
+  if (done.state === "executed" && notUndone > 0) await db.changeSet.update({ where: { id: back.id }, data: { error: skippedSentence(notUndone) } });
+  if (done.state === "executed" && notUndone === 0) {
     await move(id, "executed", "rolled_back", { rolledBackAt: new Date(), rolledBackBy: caller.id });
     // undoing a launch ends its test: what was made is paused, nothing is judged on it any more
     if (cs.kind === "test_campaign") await db.experiment.updateMany({ where: { changeSetId: id, status: { in: ["planned", "running"] } }, data: { status: "stopped", verdict: "انوقف بـ «رجّع» — الحملة موقّفة" } });
@@ -449,7 +612,7 @@ export async function killSwitch(scope: string, caller: Caller): Promise<StopRes
       sentence: `إيقاف كامل (${scope === "all" ? "كل الحسابات" : scope}): ${campaigns.length} حملة.`,
       kind: "safety_pause",
       accountMetaId: scope === "all" ? null : scope,
-      items: campaigns.map((c) => ({ op: "pause", objectType: "campaign", objectId: c.metaId, before: { status: c.status, dailyBudget: c.dailyBudget ? Number(c.dailyBudget) : undefined }, after: { status: "PAUSED" } })),
+      items: campaigns.map((c) => ({ op: "pause", objectType: "campaign", objectId: c.metaId, before: { status: c.status, dailyBudget: c.dailyBudget ? Number(c.dailyBudget) : undefined }, after: { status: "PAUSED", accountMetaId: c.account.metaId } })),
     },
     { type: "user", id: caller.id },
   );

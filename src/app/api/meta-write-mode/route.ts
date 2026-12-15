@@ -5,7 +5,7 @@ import { saveWriteMode, writeModeView } from "@/server/write-mode";
 
 export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" };
-const Body = z.object({ mode: z.enum(["dry_run", "live"]), testedOnTestAccount: z.boolean().optional() });
+const Body = z.object({ mode: z.enum(["dry_run", "live"]), confirmed: z.boolean().optional() });
 
 /** GET /api/meta-write-mode — the owner's «تجريبي / حقيقي» switch: the mode, who confirmed it and when, and whether a Meta key exists. Owner only. */
 export async function GET() {
@@ -17,7 +17,7 @@ export async function GET() {
   }
 }
 
-/** POST /api/meta-write-mode {mode, testedOnTestAccount?} — flip it. Back to «تجريبي» always works; «حقيقي» needs `testedOnTestAccount: true` and a Meta key. Never calls Meta. Owner only. */
+/** POST /api/meta-write-mode {mode, confirmed?} — flip it. Back to «تجريبي» always works; «حقيقي» needs `confirmed: true` and a Meta key. Never calls Meta. Owner only. */
 export async function POST(req: Request) {
   try {
     const caller = await requireCapability("owner_only");

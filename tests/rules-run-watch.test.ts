@@ -28,6 +28,7 @@ const s = vi.hoisted(() => ({
   writeMode: "dry_run" as "dry_run" | "live",
   failIds: new Set<string>(),
   sent: [] as any[],
+  liveAds: 0,
 }));
 
 vi.mock("@/server/db", () => {
@@ -41,10 +42,10 @@ vi.mock("@/server/db", () => {
   return {
     db: {
       attributedOrder: { findMany: async () => s.orders },
-      adAccount: { findMany: async () => s.accounts, findUnique: async ({ where }: Row) => s.accounts.find((a) => a.metaId === where.metaId) ?? null },
+      adAccount: { findMany: async ({ where }: Row = {}) => (where?.writePermission?.not ? s.accounts.filter((a) => a.writePermission !== where.writePermission.not) : s.accounts), findUnique: async ({ where }: Row) => s.accounts.find((a) => a.metaId === where.metaId) ?? null },
       insightDaily: { aggregate: async ({ where }: Row) => (s.spendDates.push(where.date), { _sum: { spend: where.objectId.in.reduce((n: number, id: string) => n + (s.spend[id] ?? 0), 0) } }), findMany: async () => s.foreign },
-      campaign: { findUnique: async ({ where }: Row) => campaigns().find((c) => c.metaId === where.metaId) ?? null, updateMany: async ({ where, data }: Row) => patch(s.accounts.flatMap((a) => a.campaigns), where.metaId, data) },
-      adSet: { findUnique: async ({ where }: Row) => sets().find((x) => x.metaId === where.metaId) ?? null, updateMany: async ({ where, data }: Row) => patch(s.accounts.flatMap((a) => a.campaigns.flatMap((c: Row) => c.adsets)), where.metaId, data) },
+      campaign: { findMany: async ({ where }: Row) => campaigns().filter((c) => where.metaId.in.includes(c.metaId)), findUnique: async ({ where }: Row) => campaigns().find((c) => c.metaId === where.metaId) ?? null, updateMany: async ({ where, data }: Row) => patch(s.accounts.flatMap((a) => a.campaigns), where.metaId, data) },
+      adSet: { findMany: async ({ where }: Row) => sets().filter((x) => where.metaId.in.includes(x.metaId)), findUnique: async ({ where }: Row) => sets().find((x) => x.metaId === where.metaId) ?? null, updateMany: async ({ where, data }: Row) => patch(s.accounts.flatMap((a) => a.campaigns.flatMap((c: Row) => c.adsets)), where.metaId, data) },
       changeSet: {
         create: async ({ data }: Row) => {
           const id = `cs${s.changes.length + 1}`;
@@ -75,7 +76,8 @@ vi.mock("@/server/db", () => {
         findFirst: async ({ where }: Row) => s.ruleRuns.find((r) => r.rule === where.rule && has(where.targetId, r.targetId) && since(where.createdAt, r.createdAt)) ?? null,
         create: async ({ data }: Row) => void s.ruleRuns.push({ ...data, createdAt: s.now }),
       },
-      alert: { create: async ({ data }: Row) => void s.alerts.push(data) },
+      ad: { count: async () => s.liveAds },
+      alert: { findFirst: async ({ where }: Row) => s.alerts.find((x) => x.kind === where.kind && String(x.text).startsWith(where.text.startsWith)) ?? null, create: async ({ data }: Row) => void s.alerts.push(data) },
     },
   };
 });
@@ -99,7 +101,7 @@ const run = (at: Date = NOW) => ((s.now = at), runRules(at));
 const set = (metaId: string, dailyBudget: number | null, ads: string[], status = "ACTIVE") => ({ metaId, status, dailyBudget, ads: ads.map((x) => ({ metaId: x })) });
 const campaign = (metaId: string, adsets: ReturnType<typeof set>[], dailyBudget: number | null = null, status = "ACTIVE") => ({ metaId, status, dailyBudget, adsets });
 /** One dollar account: C1 (an ad set of 60) and, already paused, C0. */
-const acc = (over: Row = {}) => ({ metaId: "act_1", dailyCap: 100, currency: "USD", autonomyLevel: 1, campaigns: [campaign("C1", [set("S1", 60, ["AD1"])]), campaign("C0", [set("S0", 40, ["AD0"], "PAUSED")], null, "PAUSED")], ...over });
+const acc = (over: Row = {}) => ({ metaId: "act_1", dailyCap: 100, currency: "USD", autonomyLevel: 1, writePermission: "write", realWriteCleanAt: new Date("2026-12-01T00:00:00Z"), campaigns: [campaign("C1", [set("S1", 60, ["AD1"])]), campaign("C0", [set("S0", 40, ["AD0"], "PAUSED")], null, "PAUSED")], ...over });
 /** C1 (ad set budget 60) and C2 (campaign budget 40), no cap: the spike's account. */
 const spiky = (over: Row = {}) => acc({ dailyCap: null, campaigns: [campaign("C1", [set("S1", 60, ["AD1"])]), campaign("C2", [set("S2", null, ["AD2"])], 40)], ...over });
 
@@ -190,6 +192,33 @@ describe("the daily cap stops the account (D82)", () => {
     expect(s.accounts[0].campaigns[0].status).toBe("PAUSED");
     expect(last()).toContain("وقّفت 1 حملة");
     expect(last()).toContain("لحد ما ترجّعها إنت");
+  });
+  it("live, on a «قراءة» account: nothing is proposed or sent, the alarm says why, and the next hours do not try again (step 11)", async () => {
+    atCap();
+    s.writeMode = "live";
+    s.accounts[0].writePermission = "read";
+    await run();
+    expect(s.sent).toEqual([]);
+    expect(s.changes).toHaveLength(0);
+    expect(last()).toContain("«قراءة»");
+  });
+  it("live, a «قراءة» account with ads running is named in the run's stats and told once a day (⚠️ + 🔧); on trial or with no ads running it is not (step 11)", async () => {
+    s.accounts = [acc({ writePermission: "read" })];
+    s.writeMode = "live";
+    s.liveAds = 2;
+    const first = await run();
+    expect(first.unprotected).toEqual(["act_1"]);
+    expect(s.alerts.filter((a) => a.kind === "safety.read_account")).toHaveLength(1);
+    expect(s.alerts.find((a) => a.kind === "safety.read_account")!.text).toContain("الأمان التلقائي ما بيحمي هالحساب");
+    await run(later(1));
+    expect(s.alerts.filter((a) => a.kind === "safety.read_account")).toHaveLength(1);
+    s.alerts.length = 0;
+    s.liveAds = 0;
+    expect((await run(later(2))).unprotected).toBeUndefined();
+    s.liveAds = 2;
+    s.writeMode = "dry_run";
+    expect((await run(later(3))).unprotected).toBeUndefined();
+    expect(s.alerts.filter((a) => a.kind === "safety.read_account")).toHaveLength(0);
   });
   it("once a day: the next hours change nothing, and later it only reminds", async () => {
     atCap();

@@ -159,6 +159,12 @@ model AdAccount {
   monthlyCap    Decimal?   @db.Decimal(12, 2)
   spendCapMeta  Decimal?   @db.Decimal(12, 2)
   paymentStatus String?
+  /// step 11: «read» (the default: nothing is ever written to it) or «write» — a write reaches Meta only when the site switch is «حقيقي» AND this is «write»
+  writePermission     String    @default("read")
+  permissionChangedAt DateTime?
+  permissionChangedBy String?
+  /// step 11: when a real change on this account first went clean (a trial recorded, then sent and verified); null = the next change on it starts with a trial
+  realWriteCleanAt DateTime?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
   campaigns     Campaign[]

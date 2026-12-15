@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Modal } from "@/components/ui/modal";
 import { Pill } from "@/components/ui/pill";
 import { useToast } from "@/components/ui/toast";
@@ -14,7 +13,7 @@ const when = (iso: string) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZ
 
 /**
  * «الكتابة على ميتا · تجريبي / حقيقي» (T5 · D144) on the Meta card. The default is «تجريبي»: every decision is recorded and nothing reaches Meta. «حقيقي» opens only from here:
- * a confirmation window (a tick that he tried it on the test ad account), a Meta key saved, and then it is saved with his name and the time. Going back to «تجريبي» is one press.
+ * a confirmation window (one press; the first change on each account runs as a trial of its own), a Meta key saved, and then it is saved with his name and the time. Going back to «تجريبي» is one press.
  * The page never calls Meta.
  */
 export function MetaWriteSwitch() {
@@ -22,7 +21,6 @@ export function MetaWriteSwitch() {
   const [view, setView] = useState<WriteModeView | null>(null);
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [tested, setTested] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -38,12 +36,11 @@ export function MetaWriteSwitch() {
   async function send(mode: "dry_run" | "live") {
     setBusy(true);
     try {
-      const r = await safeFetch("/api/meta-write-mode", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(mode === "live" ? { mode, testedOnTestAccount: tested } : { mode }) });
+      const r = await safeFetch("/api/meta-write-mode", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(mode === "live" ? { mode, confirmed: true } : { mode }) });
       const d = (await r.json().catch(() => ({}))) as WriteModeView & { error?: string };
       if (!r.ok) return toast(d.error ?? "صار خطأ، جرّب كمان مرة", "error");
       setView(d);
       setAsking(false);
-      setTested(false);
       toast(mode === "live" ? "انفتحت الكتابة الحقيقية" : "رجعت تجريبية", "success");
     } finally {
       setBusy(false);
@@ -81,9 +78,9 @@ export function MetaWriteSwitch() {
       <Modal open={asking} title="فتح الكتابة الحقيقية على ميتا" onClose={() => (busy ? undefined : setAsking(false))}>
         <div className="space-y-3">
           <p className="text-base leading-7 text-fg">بعد هيك القرارات اللي بتوافق عليها (إيقاف، تخفيض، زيادة، إنشاء حملة) بتنكتب على ميتا بجد. الإيقاف والتخفيض الأوتوماتيكي كمان. زيادة الصرف والإنشاء بيضلوا بموافقتك من الموقع.</p>
-          <Checkbox label="جرّبت على الحساب التجريبي وشفت الكتابة اشتغلت" checked={tested} onChange={(e) => setTested(e.target.checked)} disabled={busy} />
+          <p className="text-base leading-7 text-fg">وبما إنو كل حساب إعلاني إلو إذن لحاله، الكتابة بتوصل بس للحسابات اللي إذنها «قراءة وكتابة». وأول تغيير على كل حساب بيتجرّب لحاله قبل ما ينبعت.</p>
           <div className="flex flex-wrap gap-2">
-            <Button size="md" loading={busy} disabled={!tested} onClick={() => void send("live")}>
+            <Button size="md" loading={busy} onClick={() => void send("live")}>
               أيوه، افتحها
             </Button>
             <Button size="md" variant="secondary" disabled={busy} onClick={() => setAsking(false)}>

@@ -18,6 +18,7 @@ import { metaWriteGate } from "@/core/readiness";
 import { uploadVideo } from "@/meta/video-upload";
 import { metaToken } from "./meta-sync";
 import { storageDir } from "./creative-intake";
+import { loadAccountStates } from "@/server/account-permission";
 
 const MAX_ATTEMPTS = 5;
 /** How many waiting videos one run looks through: the ones that wait for the owner's choice must not hold the others back. */
@@ -36,6 +37,7 @@ export async function uploadReadyCreatives(limit = 10, now = new Date()) {
   if (stats.dryRun) return stats;
 
   const accounts = await db.adAccount.findMany({ select: { metaId: true, name: true, market: true, currency: true } });
+  const permissions = await loadAccountStates(accounts.map((x) => x.metaId));
   const stored = await getSetting("creative.upload_accounts");
   const chosen = stored && typeof stored === "object" ? stored : {};
   const reasons = new Set<string>();
@@ -52,6 +54,13 @@ export async function uploadReadyCreatives(limit = 10, now = new Date()) {
     if ("why" in target) {
       stats.unplaced++;
       reasons.add(target.why);
+      continue;
+    }
+    // a real write needs the account's own permission too (step 11): a «قراءة» account is never uploaded to; the video stays «ready» and the owner is told once a week
+    const permission = permissions.get(target.metaId)?.permission;
+    if (permission !== "write") {
+      stats.unplaced++;
+      reasons.add(`الحساب «${target.metaId}» إذنو «قراءة» — ما انرفع عليه فيديو`);
       continue;
     }
     tried++;

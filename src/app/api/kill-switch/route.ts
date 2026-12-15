@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     const caller = await requireCapability("ads.pause");
     // demo numbers are not real campaigns: a trial, nothing sent
     if (isDemo(process.env)) {
-      const trial: StopResult = { state: "trial", done: 0, failed: 0, reachedMeta: false, failures: [], changeSetId: null, objects: 0 };
+      const trial: StopResult = { state: "trial", done: 0, failed: 0, skipped: 0, reachedMeta: false, failures: [], changeSetId: null, objects: 0 };
       return NextResponse.json({ ok: true, demo: true, ...trial, sentence: stopSentence(trial) });
     }
     const result = await killSwitch(parsed.data.scope, caller);
