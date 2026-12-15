@@ -32,6 +32,7 @@ import { atWords } from "@/lego/tasks/live";
 import { loadSourceTally } from "@/server/result-cards";
 import { topicRows } from "@/core/telegram-topics";
 import { loadBook } from "@/server/topics";
+import { loadSheetFiles } from "@/server/sheet-files";
 import { OrdersSection } from "@/components/work/orders-section";
 import { TaskSheet } from "@/components/tasks/task-sheet";
 import { loadActual, loadSheetPeople } from "@/server/job-sheet";
@@ -96,7 +97,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const now = new Date();
   const callerP = currentCaller();
   // the job page reads a run's free text by the role looking (an unknown caller reads as the least role, never as a job)
-  const [page, me, cards, input, catalog] = await Promise.all([callerP.then((c) => loadJobPage(key, now, c?.role ?? "VIEWER")), callerP, loadWorkflowCards(now), loadTasksInput(now, key), loadPieceCatalog()]);
+  const [page, me, cards, input, catalog, sheetFilesAll] = await Promise.all([callerP.then((c) => loadJobPage(key, now, c?.role ?? "VIEWER")), callerP, loadWorkflowCards(now), loadTasksInput(now, key), loadPieceCatalog(), loadSheetFiles()]);
   if (!page) notFound();
   const card = cards.cards.find((c) => c.key === key);
   if (!card) notFound();
@@ -104,6 +105,8 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const real = !!me && !me.demo;
   const role = me?.role ?? "VIEWER";
   const owner = real && can(me!.role, "owner_only");
+  // this page needs the names only: the links are the owner's and live on الإعدادات ← الربط
+  const sheetFiles = sheetFilesAll.map((f) => ({ ...f, url: null }));
   const canControl = real && can(me!.role, "work.control");
   const data = mapTasks(input);
   const view = input.jobs[0];
@@ -159,7 +162,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
       steps: chainSteps(card.graph, sheetPeople.names, job.assigneeName ?? null),
       rules: chainRules(card.rules),
       result: chainResult(gateRun(run ? { live: isLiveRun(run.status), word: STATE_WORDS[stateOfRun(run, card.graph)].word, at: atWords(run.startedAt, now) ?? null, summary: run.summary, nodeStates: run.nodeStates ?? {} } : null, canReadRunResult(role, job.domain)), card.graph),
-      places: chainPlaces({ graph: card.graph, resultTopic: timing?.resultTopic ?? null, sheetTargets: card.sheetTargets.map(targetWords), book, links: canControl, siteHref: "/tasks/results" }),
+      places: chainPlaces({ graph: card.graph, resultTopic: timing?.resultTopic ?? null, sheetTargets: card.sheetTargets.map((t) => targetWords(t, sheetFiles)), book, links: canControl, siteHref: "/tasks/results" }),
     };
   } catch {
     chain = null;
@@ -226,7 +229,7 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
             place={place}
             edit={owner && !demo ? { jobKey: job.key, version: card.version, graph: card.graph, rules: card.rules, expectedMin: card.expectedMin, people: sheetPeople.people, topics: book ? topicRows(book).map((t) => t.name) : [] } : null}
           />
-          {!card.recipe ? <SheetTargets jobKey={job.key} need={targetCountriesOf(card.countries)} targets={card.sheetTargets} asked={writesToSheet(card.graph)} canEdit={owner && !demo} /> : null}
+          {!card.recipe ? <SheetTargets jobKey={job.key} need={targetCountriesOf(card.countries)} targets={card.sheetTargets} asked={writesToSheet(card.graph)} canEdit={owner && !demo} files={sheetFiles} /> : null}
           {canControl && !card.recipe ? (
             <div className="flex flex-wrap items-end gap-4">
               {owner && timing ? <DoerPick jobKey={job.key} doer={job.assigneeKey} timing={timing} /> : null}

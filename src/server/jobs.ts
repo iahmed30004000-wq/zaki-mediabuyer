@@ -6,6 +6,7 @@
  * `replace` marks the jobs Claude made that are not in its list as «خلصت». Every text passes the customer-data filter.
  */
 import { startingColumns } from "./task-window";
+import { loadSheetFiles } from "./sheet-files";
 import { z } from "zod";
 import { JOB_ADVICE, JOB_DOMAINS, JOB_KINDS, JOB_DECISIONS, stepNumberOf } from "@/core/jobs";
 import { refuseIfPrivate } from "@/core/push-rows";
@@ -98,7 +99,7 @@ const JobIn = z
     countries: z.array(z.string().trim().min(2).max(8)).max(MAX_PLACES_PER_TASK).optional().describe("بلد المهمة: بلد (رمز مثل SY من إعدادات البلدان والمتاجر) أو بلدين [\"SY\",\"JO\"] للمهمة اللي بتشتغل مرة وحدة للبلدين أو [\"all\"] لـ«عام»؛ «عام» مع بلد بينرفض؛ [] بتشيله وبترجع المهمة لـ«بدها تحديد بلد»"),
     store: z.string().trim().min(1).max(40).nullable().optional().describe("مفتاح المتجر (من إعدادات البلدان والمتاجر)؛ null بيشيله"),
     pages: z.array(z.string().trim().min(1).max(60)).max(MAX_PLACES_PER_TASK * 3).optional().describe("رقم الصفحات من ميتا اللي المهمة بتستعملها (لازم تكون موجودة)؛ [] بتشيلها"),
-    sheet_targets: SheetTargetsSchema.optional().describe("ملف ونتيجة الشيت (D222): وين المهمة بتكتب نتيجتها بالشيتات — لكل بلد من بلدان المهمة مدخل {country: SY|JO|all, file: SY|JO|general, tab: اسم التاب}؛ المهمة اللي خطوة منها نتيجتها «شيت» لازم تكمّله؛ [] بيشيله. الموقع ما بيكتب على الشيتات (ميوز بتكتب)"),
+    sheet_targets: SheetTargetsSchema.optional().describe("ملف ونتيجة الشيت (D222): وين المهمة بتكتب نتيجتها بالشيتات — لكل بلد من بلدان المهمة مدخل {country: SY|JO|all, file: مفتاح ملف من قايمة المالك (SY · JO · general أو مفتاح ملف أضافو؛ الرفض بيذكر المتاح), tab: اسم التاب}؛ المهمة اللي خطوة منها نتيجتها «شيت» لازم تكمّله؛ [] بيشيله. الموقع ما بيكتب على الشيتات (ميوز بتكتب)"),
     lines: z.array(z.string().trim().min(1).max(40)).max(LINES_PER_TASK).optional().describe("خط/خطوط العمل اللي المهمة بتشتغل إلها (D281): مفتاح خط أو اسمه من خطوط المالك (إعدادات ← متقدّم ← خطوط العمل)، أو [\"all\"] لـ«عام». بتنكتب لما الـpush بينشئ المهمة بس؛ على مهمة موجودة ما بتتغيّر أبداً (المالك بيحدّدها) والجواب بيقول kept_yours؛ خط مش موجود بينرفض هو بس"),
     result_topic: z.string().trim().min(1).max(60).nullable().optional().describe("اسم التوبيك (من سجل إعدادات تيليجرام) اللي نتيجة المهمة بتروح له؛ اسم مش بالسجل بينرفض هو بس"),
   })
@@ -222,6 +223,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       if (there) landed.add(there.key);
     }
   }
+  // the owner's list of sheet files: read once, and only when a job carries `sheet_targets`
+  let sheetFilesRead: Awaited<ReturnType<typeof loadSheetFiles>> | undefined;
   for (const j of input.jobs) {
     try {
       const refusal = refuseIfPrivate(...texts(j));
@@ -284,7 +287,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       // D222: the file + tab of the sheet — the entries fit the countries the task ends with (this field only is refused when they do not)
       let sheetTargets: ReturnType<typeof normalizeTargets> | undefined;
       if (j.sheet_targets !== undefined) {
-        const bad = j.sheet_targets.length ? sheetTargetsRefusal(countries ?? existing?.countries ?? [], j.sheet_targets) : null;
+        if (j.sheet_targets.length && !sheetFilesRead) sheetFilesRead = await loadSheetFiles();
+        const bad = j.sheet_targets.length ? sheetTargetsRefusal(countries ?? existing?.countries ?? [], j.sheet_targets, sheetFilesRead, sheetTargetsOf(existing?.sheetTargets)) : null;
         if (bad) rejected.push({ field: "sheet_targets", error: bad });
         else sheetTargets = normalizeTargets(j.sheet_targets);
       }
