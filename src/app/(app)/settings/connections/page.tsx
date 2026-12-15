@@ -21,6 +21,7 @@ import { requirePage } from "@/server/auth";
 import { appOrigin } from "@/server/env";
 import { loadSheetFiles } from "@/server/sheet-files";
 import { loadSelfRunCap } from "@/server/self-run-cap";
+import { SELF_RUN_TOKEN_CAP } from "@/core/job-card";
 import { SelfRunCap } from "@/components/settings/self-run-cap";
 
 export const metadata = { title: "الربط" };
@@ -35,7 +36,7 @@ export default async function ConnectionsPage() {
   await requirePage("owner_only");
   const demo = isDemo(process.env);
   const readiness = await loadReadiness();
-  const [sheetFiles, selfRunCap] = await Promise.all([loadSheetFiles(), loadSelfRunCap()]);
+  const [sheetFiles, selfRunCap] = await Promise.all([loadSheetFiles(), demo ? SELF_RUN_TOKEN_CAP : loadSelfRunCap()]);
   // what used to be cards of their own, now inside their system's «خيارات إضافية»
   const extras: SystemExtras = demo
     ? {}
@@ -54,7 +55,7 @@ export default async function ConnectionsPage() {
         <FoldCard id="sheets" title="ملفات الشيت" summary="اسم ورابط كل ملف شيت، واللي بتختار منو المهمة وين تكتب نتيجتها">
           <SheetFiles files={sheetFiles} demo={demo} />
         </FoldCard>
-        <FoldCard id="claude" title="ربط Claude" summary="مفتاح المساعد، وتوكن الموصّل اللي بيستعمله Claude">
+        <FoldCard id="claude" title="ربط Claude" summary="مفتاح المساعد، وتوكن الموصّل اللي بيستعمله Claude، وحد الشغلات اللي بتشتغل لحالها">
           <div className="space-y-3">
             <AnthropicLink />
             <AiStaffNames />

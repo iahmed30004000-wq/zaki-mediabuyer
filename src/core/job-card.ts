@@ -110,7 +110,8 @@ export const weightAr = (tokens: number): string => (tokens <= 3000 ? "خفيف�
 export const SELF_RUN_TOKEN_CAP = 20_000;
 /** the owner may move his own number inside these walls only (the site refuses a save outside them) */
 export const SELF_RUN_CAP_MIN = 1_000;
-export const SELF_RUN_CAP_MAX = 200_000;
+/** below what the densest repeating job costs in a day (hourly), so no number the owner can type switches the question off for every job */
+export const SELF_RUN_CAP_MAX = 100_000;
 
 /** The saved cap, read safely: anything that is not a whole number inside the walls is the safe start (the one above). */
 export function selfRunCapOf(raw: unknown): number {
