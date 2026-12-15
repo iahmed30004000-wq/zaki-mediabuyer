@@ -7,7 +7,7 @@ import { Field } from "@/components/ui/field";
 import { Select, Textarea } from "@/components/ui/input";
 import { Pill } from "@/components/ui/pill";
 import { useToast } from "@/components/ui/toast";
-import { SHEET_FILES, SHEET_FILE_WORDS, defaultFileOf, targetCountryWord, targetWords, targetsFromLines, type SheetFile, type SheetTarget } from "@/core/sheet-target";
+import { defaultFileOf, targetCountryWord, targetWords, targetsFromLines, type SheetFile, type SheetFileDef, type SheetTarget } from "@/core/sheet-target";
 import { callJson } from "@/lib/call";
 
 export interface SheetTargetsProps {
@@ -19,10 +19,12 @@ export interface SheetTargetsProps {
   asked: boolean;
   /** the owner edits; everybody else reads */
   canEdit: boolean;
+  /** the owner's list of sheet files (name + link) */
+  files: SheetFileDef[];
 }
 
 /** «ملف ونتيجة الشيت»: which Google file and which tab the result of the task is written in — one entry for each country of the task. The site does not write to the sheets; this only says where. */
-export function SheetTargets({ jobKey, need, targets, asked, canEdit }: SheetTargetsProps) {
+export function SheetTargets({ jobKey, need, targets, asked, canEdit, files }: SheetTargetsProps) {
   const router = useRouter();
   const { toast } = useToast();
   const countries = need.length ? need : [...new Set(targets.map((t) => t.country))];
@@ -54,7 +56,7 @@ export function SheetTargets({ jobKey, need, targets, asked, canEdit }: SheetTar
           <ul className="space-y-1">
             {targets.map((t) => (
               <li key={`${t.country}/${t.file}/${t.tab}`} className="text-base text-fg">
-                <span className="font-semibold">{targetCountryWord(t.country)}</span> · {targetWords(t)}
+                <span className="font-semibold">{targetCountryWord(t.country)}</span> · {targetWords(t, files)}
               </li>
             ))}
           </ul>
@@ -69,9 +71,9 @@ export function SheetTargets({ jobKey, need, targets, asked, canEdit }: SheetTar
               {countries.length > 1 ? <p className="text-base font-semibold text-fg">{targetCountryWord(c)}</p> : null}
               <Field label="الملف">
                 <Select value={state[c]?.file ?? defaultFileOf(c)} onChange={(e) => setState({ ...state, [c]: { file: e.target.value as SheetFile, tabs: state[c]?.tabs ?? "" } })}>
-                  {SHEET_FILES.map((f) => (
-                    <option key={f} value={f}>
-                      {SHEET_FILE_WORDS[f]}
+                  {files.map((f) => (
+                    <option key={f.key} value={f.key}>
+                      {f.label}
                     </option>
                   ))}
                 </Select>

@@ -6,6 +6,7 @@
  * `replace` marks the jobs Claude made that are not in its list as «خلصت». Every text passes the customer-data filter.
  */
 import { startingColumns } from "./task-window";
+import { loadSheetFiles } from "./sheet-files";
 import { z } from "zod";
 import { JOB_ADVICE, JOB_DOMAINS, JOB_KINDS, JOB_DECISIONS, stepNumberOf } from "@/core/jobs";
 import { refuseIfPrivate } from "@/core/push-rows";
@@ -284,7 +285,7 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       // D222: the file + tab of the sheet — the entries fit the countries the task ends with (this field only is refused when they do not)
       let sheetTargets: ReturnType<typeof normalizeTargets> | undefined;
       if (j.sheet_targets !== undefined) {
-        const bad = j.sheet_targets.length ? sheetTargetsRefusal(countries ?? existing?.countries ?? [], j.sheet_targets) : null;
+        const bad = j.sheet_targets.length ? sheetTargetsRefusal(countries ?? existing?.countries ?? [], j.sheet_targets, await loadSheetFiles()) : null;
         if (bad) rejected.push({ field: "sheet_targets", error: bad });
         else sheetTargets = normalizeTargets(j.sheet_targets);
       }

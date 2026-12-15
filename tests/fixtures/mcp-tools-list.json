@@ -1202,11 +1202,7 @@
                         },
                         "file": {
                           "type": "string",
-                          "enum": [
-                            "SY",
-                            "JO",
-                            "general"
-                          ]
+                          "pattern": "^(SY|JO|general|f[a-z0-9]{3,12})$"
                         },
                         "tab": {
                           "type": "string",

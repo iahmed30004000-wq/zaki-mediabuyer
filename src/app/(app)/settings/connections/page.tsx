@@ -9,6 +9,7 @@ import { CouriersPanel } from "@/components/settings/couriers-panel";
 import { ReachPanel } from "@/components/settings/reach-panel";
 import { RoutinePanel } from "@/components/settings/routine-panel";
 import { QuietAccounts } from "@/components/settings/quiet-accounts";
+import { SheetFiles } from "@/components/settings/sheet-files";
 import { StudioLink } from "@/components/settings/studio-link";
 import { CommandLink } from "@/components/settings/command-link";
 import { WorkspaceSetup } from "@/components/settings/workspace-setup";
@@ -18,6 +19,7 @@ import { museExamples } from "@/core/agent-test";
 import { loadReadiness } from "@/lib/readiness-view";
 import { requirePage } from "@/server/auth";
 import { appOrigin } from "@/server/env";
+import { loadSheetFiles } from "@/server/sheet-files";
 
 export const metadata = { title: "الربط" };
 export const dynamic = "force-dynamic";
@@ -31,6 +33,7 @@ export default async function ConnectionsPage() {
   await requirePage("owner_only");
   const demo = isDemo(process.env);
   const readiness = await loadReadiness();
+  const sheetFiles = await loadSheetFiles();
   // what used to be cards of their own, now inside their system's «خيارات إضافية»
   const extras: SystemExtras = demo
     ? {}
@@ -45,6 +48,9 @@ export default async function ConnectionsPage() {
       <FoldCard id="advanced" title="ربط متقدّم" summary="جاهزية الربط، ربط Claude والاستوديو وميوز، وصلات الوكلاء، شركات الشحن">
         <FoldCard id="readiness" title="جاهزية الربط" summary="آخر نداء حقيقي لكل رابط، وشو ناقص بالضبط">
           <ReadinessPanel data={readiness} />
+        </FoldCard>
+        <FoldCard id="sheets" title="ملفات الشيت" summary="اسم ورابط كل ملف شيت، واللي بتختار منو المهمة وين تكتب نتيجتها">
+          <SheetFiles files={sheetFiles} demo={demo} />
         </FoldCard>
         <FoldCard id="claude" title="ربط Claude" summary="مفتاح المساعد، وتوكن الموصّل اللي بيستعمله Claude">
           <div className="space-y-3">
