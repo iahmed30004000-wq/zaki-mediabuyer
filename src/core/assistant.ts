@@ -15,6 +15,7 @@ import type { ZodTypeAny } from "zod";
 import { privacyHits } from "@/gateway/privacy";
 import { addDays, ammanKey, isKey } from "./dates";
 import type { JobDraft } from "./job-draft";
+import type { JobCard } from "./job-card";
 import { can, type Capability, type RoleKey } from "./roles";
 import type { WfGraph } from "./workflow";
 import { toJsonSchema, type JsonSchema } from "./zod-schema";
@@ -66,7 +67,9 @@ export type Artifact =
   | { kind: "node_draft"; workflowKey: string; workflowName: string; graph: WfGraph; summary: string; issues: string[] }
   | { kind: "prompt_draft"; title: string; text: string; variables: string[] }
   /** a job the owner described in a sentence, as a draft that passed the same checks as «مهمة جديدة»: nothing is saved until he presses «اعتمد المهمة» there */
-  | { kind: "job_draft"; draft: JobDraft; sentence: string };
+  | { kind: "job_draft"; draft: JobDraft; sentence: string }
+  /** step 17: what the assistant understood and the path it chose from the code's fixed list; the loop sets the stage when the question is over */
+  | { kind: "job_card"; card: JobCard };
 
 export interface ToolOutput {
   /** what the model reads: plain data, every number already printed by the code */
@@ -129,6 +132,8 @@ export const TOOL_NEEDS: Readonly<Record<string, ToolNeeds>> = {
   edit_node: { all: ["work.view", "work.create"] },
   draft_prompt: {},
   draft_job: { all: ["work.create"] },
+  /** a plan only: what each path needs is checked inside it, against the same capabilities the button holds */
+  plan_job: { any: ["ads.view", "ops.view", "tasks.manage", "work.create"] },
 };
 
 const OWNER_ONLY: ToolNeeds = { all: ["owner_only"] };
@@ -509,6 +514,7 @@ export function systemPrompt(c: PromptContext): string {
     "7) «لخّصلي الأسبوع/الشهر» = get_summary (مش get_numbers): بيرجّع المجموع مقابل الفترة اللي قبلها وأرخص وأغلى منتجات من الكود. «لخّصلي يوم» = get_day. لا تحكي عن منتج ما انرتّب (ما معه طلبات كافية).",
     "8) إذا السؤال ناقصه (أي منتج؟ أي يوم؟) اسأل سؤال واحد قصير. إذا المنتج غامض اعرض الخيارات. إذا ما في أداة بتجاوب، قول بصراحة شو ما بتقدر تعمل.",
     "9) لما المالك يوصف مهمة بجملة («كل يوم الساعة 9:30 …») استعمل draft_job: بتجهّز مسودة بس، وهو بيراجعها ويعتمدها من «مهمة جديدة». ما بتحفظ مهمة ولا بتقول «انحفظت». إذا ناقص شي ما بتعرفه (مين بينفّذها، أو إيمتى) اسأله سؤال واحد بدل ما تخمّن.",
+    "10) قبل create_task أو update_task أو propose_change جهّز بطاقة بـplan_job (بدونها بتنرفض). أسئلة القراءة ما بدها بطاقة. المبالغ بتنكتب بأداة التنفيذ مش بالبطاقة، وكلام البطاقة بلا أرقام (الوقت بكلمات: «كل يوم الصبح»).",
     "",
     "السياق:",
     `- اليوم (توقيت عمّان): ${today}، وامبارح: ${addDays(today, -1)}.`,

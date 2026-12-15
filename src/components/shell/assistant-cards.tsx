@@ -7,6 +7,7 @@ import { Check, Copy, ExternalLink, FileText, ListChecks, Workflow } from "lucid
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import type { Artifact, Fact, SourceRef } from "@/core/assistant";
+import { STAGE_AR, weightAr } from "@/core/job-card";
 import { VERB_AR } from "@/core/job-draft";
 import { RECIPE_TITLE } from "@/core/recipes";
 import { assigneeName } from "@/core/tasks";
@@ -169,6 +170,41 @@ export function ArtifactCard({ a, canDraft, onNavigate }: { a: Artifact; canDraf
           <Button size="sm" variant="secondary" className="min-h-10 max-md:min-h-[44px]" onClick={open}>
             افتحها بـ«مهمة جديدة» وراجعها
           </Button>
+        </div>
+      );
+    }
+
+    case "job_card": {
+      const k = a.card;
+      return (
+        <div className={card}>
+          <Head icon={<ListChecks className="size-4" />}>بطاقة شغلة · {STAGE_AR[k.stage]}</Head>
+          <ol className="space-y-1 text-sm leading-6">
+            <li>
+              <span className="font-medium text-fg">1) اتطلب:</span> <span className="text-fg-muted">{k.asked}</span>
+            </li>
+            <li>
+              <span className="font-medium text-fg">2) فهمت:</span> <span className="text-fg-muted">{k.understood} — {k.effect === "shows" ? "بتعرض بس، ما بتغيّر شي" : "بتغيّر شي"}</span>
+            </li>
+            <li>
+              <span className="font-medium text-fg">3) الطريق:</span> <span className="text-fg">{k.chosenLabel}</span>
+              <ul className="ms-4 list-disc text-fg-muted">
+                {k.options.map((o) => (
+                  <li key={o.path} className={o.path === k.chosen ? "text-fg" : undefined}>
+                    {o.label}{o.path === k.chosen ? " (المختارة)" : ""}: {o.why}
+                  </li>
+                ))}
+              </ul>
+            </li>
+            <li>
+              <span className="font-medium text-fg">4) التنفيذ:</span>{" "}
+              <span className="text-fg-muted">
+                {k.chosenWho} · {k.chosenWhen} · شغلة {weightAr(k.chosenTokens)} · النتيجة: {k.chosenLands} — {k.gates}
+              </span>
+            </li>
+          </ol>
+          {k.repeat !== "none" ? <p className="text-sm text-fg-muted">بتشتغل {k.repeat === "later" ? "مرة بموعد" : "وبتتكرر"} · {weightAr(k.dailyTokens)} باليوم</p> : null}
+          {k.asksFirst ? <p className="text-sm text-warn">هاي الشغلة لو اشتغلت لحالها بتعدّي حد الكلفة المسموح، فبتنتظر موافقتك قبل ما تشتغل لحالها.</p> : null}
         </div>
       );
     }
