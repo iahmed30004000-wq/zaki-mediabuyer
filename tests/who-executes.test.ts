@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { modeFor, type ActionKind, type AutonomyLevel } from "@/core/autonomy";
-import { CHOICE_AR, DEFAULT_MAX_ITEMS, EDITABLE, GROUPS, LOCKED, isEditable, mayRunByItself, parseChoices, resolveMode, type Choice } from "@/core/who-executes";
+import { CHOICE_AR, DEFAULT_MAX_ITEMS, EDITABLE, GROUPS, LOCKED, isEditable, mayRunByItself, parseChoices, resolveMode, widensChoice, type Choice } from "@/core/who-executes";
 
 const LEVELS: AutonomyLevel[] = [0, 1, 2, 3];
 const ALL: ActionKind[] = ["safety_pause", "safety_reduce", "resume", "raise_step", "new_ad", "test_campaign", "customer_audience", "above_cap", "connect_asset", "safety_net"];
@@ -86,14 +86,33 @@ describe("parseChoices reads what was saved without guessing upward", () => {
   });
 });
 
+describe("what counts as widening (the confirmation and the log ask the same question)", () => {
+  const own: Choice = { mode: "own" };
+  const ex = (n: number): Choice => ({ mode: "own_except", maxItems: n });
+  it("from today's or «بيقترح» to «لحاله» or «لحاله إلا…»: widens", () => {
+    for (const from of [null, undefined, { mode: "level" } as Choice, { mode: "suggest" } as Choice]) for (const to of [own, ex(3)]) expect(widensChoice(from, to)).toBe(true);
+  });
+  it("«لحاله إلا…» to «لحاله», or a higher limit: widens; a lower limit, going back to proposing or to today's: does not", () => {
+    expect(widensChoice(ex(3), own)).toBe(true);
+    expect(widensChoice(ex(3), ex(10))).toBe(true);
+    expect(widensChoice(ex(10), ex(3))).toBe(false);
+    expect(widensChoice(own, ex(3))).toBe(false);
+    expect(widensChoice(own, { mode: "suggest" })).toBe(false);
+    expect(widensChoice(own, null)).toBe(false);
+    expect(widensChoice(own, own)).toBe(false);
+  });
+});
+
 describe("the door and the screen", () => {
   it("the door is the owner's alone, refuses a locked kind, and logs before and after with «widened»", () => {
     const route = src("src/app/api/autonomy/choices/route.ts");
     expect(route).toContain('requireCapability("owner_only")');
+    expect(route.indexOf("requireCapability")).toBeLessThan(route.indexOf("Body.safeParse")); // who you are is asked before what you sent
     expect(route).toContain("isEditable(kind)");
     const server = src("src/server/who-executes.ts");
     expect(server).toContain('"autonomy.choice"');
     expect(server).toContain("widened: widens");
+    expect(server).toContain("tx.auditLog.create"); // the log row is in the same transaction as the setting
     expect(server).toContain("before");
   });
   it("the choice is read in the one place a change is proposed, after a person's safety stop and the loop guard", () => {

@@ -17,9 +17,9 @@ const Body = z.object({
  */
 export async function POST(req: Request) {
   try {
+    const caller = await requireCapability("owner_only");
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new HttpError(400, "طلب غير مفهوم");
-    const caller = await requireCapability("owner_only");
     const { kind, mode, maxItems } = parsed.data;
     if (!isEditable(kind)) throw new HttpError(409, "هالإجراء ما بيتغيّر — قراره ثابت");
     if (mode === "own_except" && maxItems === undefined) throw new HttpError(400, "اكتب الحد (كم بند بالتغيير)");

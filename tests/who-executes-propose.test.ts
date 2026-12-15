@@ -152,4 +152,33 @@ describe("who executes: the choice is read where a change is proposed", () => {
     }
     expect(s.attempts).toEqual([]);
   });
+
+  it("«لحاله» still needs the trial to pass: a raise over the account's daily cap waits for a person", async () => {
+    s.choices = { resume: { mode: "own" } };
+    const big = { op: "resume" as const, objectType: "campaign" as const, objectId: "c-big", before: { status: "PAUSED" }, after: { status: "ACTIVE", dailyBudget: 5000 } };
+    const cs = await ask({ source: "rule", kind: "resume", items: [big] });
+    expect(cs.state).not.toBe("executed");
+    expect(s.attempts).toEqual([]);
+  });
+
+  it("a widened budget step at level 2 and a widened new test follow the same rule: the site's rule runs it, an agent does not", async () => {
+    s.level = 1;
+    s.choices = { raise_step: { mode: "own" }, test_campaign: { mode: "own" }, new_ad: { mode: "own" } };
+    for (const kind of ["raise_step", "test_campaign", "new_ad"] as const) {
+      const rule = await ask({ source: "rule", kind, items: [resume(`r-${kind}`)] });
+      expect(rule.state, `${kind} rule`).toBe("executed");
+      const agent = await ask({ source: "agent", kind, items: [resume(`a-${kind}`)] });
+      expect(agent.state, `${kind} agent`).not.toBe("executed");
+    }
+    expect(s.attempts).toEqual(["r-raise_step", "r-test_campaign", "r-new_ad"]);
+  });
+
+  it("a «بيقترح» on a raise at level 2 (where the table says «لحاله») waits for a person", async () => {
+    s.level = 2;
+    const today = await ask({ source: "rule", kind: "raise_step", items: [resume("t1")] });
+    expect(today.state).toBe("executed");
+    s.choices = { raise_step: { mode: "suggest" } };
+    const asked = await ask({ source: "rule", kind: "raise_step", items: [resume("t2")] });
+    expect(asked.state).toBe("pending_approval");
+  });
 });

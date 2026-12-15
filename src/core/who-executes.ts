@@ -109,3 +109,21 @@ export const CHOICE_HINT: Record<ChoiceMode, string> = {
   own_except: "زي «لحاله»، بس إذا التغيير فيه بنود أكتر من الحد اللي بتكتبو بيستنى موافقتك.",
   suggest: "الموقع بيقترح وبس: ما بينفّذ لحاله أبداً، وبيستنى موافقتك من الموقع.",
 };
+
+/** Does moving from `before` to `after` let MORE run by itself? (the confirmation and the log both ask this one question) */
+export function widensChoice(before: Choice | null | undefined, after: Choice | null | undefined): boolean {
+  const rank = (c: Choice | null | undefined) => (!c ? 0 : c.mode === "own" ? 3 : c.mode === "own_except" ? 2 : 0);
+  const a = rank(after);
+  const b = rank(before);
+  if (a > b) return true;
+  return a === 2 && b === 2 && (after?.maxItems ?? 0) > (before?.maxItems ?? 0);
+}
+
+/** A cut that now waits for a person: said out loud under the row (a person's own stop still goes through at once). */
+export const SAFETY_SUGGEST_WARN = "⚠️ الإيقاف أو التخفيض التلقائي صار بيستنى موافقتك. 🔧 إيقاف بتعملو بإيدك بيمشي فوراً.";
+export const SAFETY_KINDS: ActionKind[] = ["safety_pause", "safety_reduce"];
+
+/** What a change is stamped with when the owner's «لحاله» (not a level) let the site run it: the site's own act, never a person's approval. */
+export const CHOICE_OWN_STAMP = "choice-own";
+/** Did the SITE approve it by itself (a level or the owner's «لحاله»)? Anything else in `approvedBy` is a person. */
+export const approvedBySite = (approvedBy: string | null | undefined): boolean => !!approvedBy && (approvedBy.startsWith("level-") || approvedBy === CHOICE_OWN_STAMP);

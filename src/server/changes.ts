@@ -31,7 +31,7 @@ import { metaToken } from "@/jobs/meta-sync";
 import { stopResult, type StopResult } from "@/core/stop-result";
 import { FIRST_TRIAL_NOTE, itemVerdict, lowersSpendOnly, skippedSentence } from "@/core/account-permission";
 import { claimCleanMark, loadAccountStates } from "./account-permission";
-import { mayRunByItself, resolveMode } from "@/core/who-executes";
+import { CHOICE_OWN_STAMP, isEditable, mayRunByItself, resolveMode } from "@/core/who-executes";
 import { loadChoices } from "./who-executes";
 
 export interface Proposal {
@@ -209,12 +209,12 @@ export async function propose(p: Proposal, actor: Actor) {
     return execute(created.id, actor);
   }
   // step 12 · «مين بينفّذ»: the table's answer for the level, then the owner's own choice for this kind on top of it (a choice never reaches past level 0, never past the locked rows)
-  const { mode, widened } = resolveMode(p.kind, level, (await loadChoices())[p.kind], p.items.length);
+  const { mode, widened } = resolveMode(p.kind, level, isEditable(p.kind) ? (await loadChoices())[p.kind] : undefined, p.items.length);
   // a person's «رجّع» is a request, not a suggestion: on a restricted account too it waits where it can be approved (or refused)
   if (mode === "suggest" && !isRollback(p.sourceRef)) return db.changeSet.findUniqueOrThrow({ where: { id: created.id } });
   // an agent only ever suggests: its changes wait for a person, whatever the level or the choice (spec 11.1); what the owner's «لحاله» lifted runs only from a rule or a job of the site
   if (mode === "auto" && sim.ok && mayRunByItself(p.source, widened)) {
-    await move(created.id, "simulated", "approved", { approvedBy: widened ? "choice-own" : `level-${level}`, approvedAt: new Date() });
+    await move(created.id, "simulated", "approved", { approvedBy: widened ? CHOICE_OWN_STAMP : `level-${level}`, approvedAt: new Date() });
     return execute(created.id, actor);
   }
   // anything that spends waits for approve()

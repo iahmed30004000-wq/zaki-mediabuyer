@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -11,7 +10,7 @@ import { Pill } from "@/components/ui/pill";
 import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { callJson } from "@/lib/call";
-import { CHOICE_AR, CHOICE_HINT, DEFAULT_MAX_ITEMS, GROUPS, LOCKED, MAX_ITEMS_LIMIT, type Choice, type ChoiceMode, type Choices, type EDITABLE } from "@/core/who-executes";
+import { CHOICE_AR, CHOICE_HINT, DEFAULT_MAX_ITEMS, EDITABLE, GROUPS, LOCKED, MAX_ITEMS_LIMIT, SAFETY_KINDS, SAFETY_SUGGEST_WARN, widensChoice, type Choice, type ChoiceMode, type Choices } from "@/core/who-executes";
 
 const ORDER: ChoiceMode[] = ["level", "own", "own_except", "suggest"];
 const OPTIONS = ORDER.map((value) => ({ value, label: CHOICE_AR[value] }));
@@ -20,8 +19,9 @@ const OPTIONS = ORDER.map((value) => ({ value, label: CHOICE_AR[value] }));
  * «مين بينفّذ»: for each kind of action the owner picks who does it — the site by itself, the site by itself except above a limit, or the site only proposes.
  * Every row starts «حسب مستوى الحساب» (today's table, nothing widened). Making the site do more by itself asks first; going back to proposing is one tap.
  */
-export function WhoExecutes({ rows, choices, canEdit }: { rows: typeof EDITABLE; choices: Choices; canEdit: boolean }) {
-  const router = useRouter();
+export function WhoExecutes({ choices: saved, canEdit }: { choices: Choices; canEdit: boolean }) {
+  // the row is updated from the answer: no whole-page reload per tap
+  const [choices, setChoices] = useState<Choices>(saved);
   const { toast } = useToast();
   const [asking, setAsking] = useState<{ kind: string; title: string; choice: Choice } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,7 +34,13 @@ export function WhoExecutes({ rows, choices, canEdit }: { rows: typeof EDITABLE;
       if (!r.ok) return toast(r.error ?? "ما زبط", "error");
       toast("انحفظ", "success");
       setAsking(null);
-      router.refresh();
+      setChoices((all) => {
+        const next = { ...all };
+        const k = kind as keyof Choices;
+        if (choice.mode === "level") delete next[k];
+        else next[k] = choice;
+        return next;
+      });
     } finally {
       setBusy(false);
     }
@@ -46,14 +52,20 @@ export function WhoExecutes({ rows, choices, canEdit }: { rows: typeof EDITABLE;
     const maxItems = mode === "own_except" ? (Number.isInteger(typed) && typed >= 1 && typed <= MAX_ITEMS_LIMIT ? typed : (current?.maxItems ?? DEFAULT_MAX_ITEMS)) : undefined;
     const choice: Choice = maxItems ? { mode, maxItems } : { mode };
     // letting the site do more by itself is the owner's own act: it asks first. Back to «بيقترح» or to today's is one tap.
-    if (mode === "own" || mode === "own_except") setAsking({ kind, title, choice });
+    if (widensChoice(current, choice)) setAsking({ kind, title, choice });
+    else void save(kind, choice);
+  }
+
+  /** a new limit is a choice too: raising it asks first */
+  function askOrSave(kind: string, title: string, choice: Choice, current: Choice | undefined) {
+    if (widensChoice(current, choice)) setAsking({ kind, title, choice });
     else void save(kind, choice);
   }
 
   return (
     <div className="space-y-5">
       {GROUPS.map((g) => {
-        const here = rows.filter((r) => r.group === g.key);
+        const here = EDITABLE.filter((r) => r.group === g.key);
         return (
           <section key={g.key} className="space-y-2" aria-label={g.title}>
             <h3 className="text-base font-extrabold text-fg">{g.title}</h3>
@@ -79,12 +91,13 @@ export function WhoExecutes({ rows, choices, canEdit }: { rows: typeof EDITABLE;
                             onChange={(e) => setLimits((l) => ({ ...l, [r.kind]: e.target.value }))}
                             onBlur={() => {
                               const n = Number(limits[r.kind]);
-                              if (limits[r.kind] !== undefined && Number.isInteger(n) && n >= 1 && n <= MAX_ITEMS_LIMIT && n !== c?.maxItems) void save(r.kind, { mode: "own_except", maxItems: n });
+                              if (limits[r.kind] !== undefined && Number.isInteger(n) && n >= 1 && n <= MAX_ITEMS_LIMIT && n !== c?.maxItems) askOrSave(r.kind, r.title, { mode: "own_except", maxItems: n }, c);
                             }}
                           />
                         </Field>
                       ) : null}
                       <p className="text-sm text-fg-muted">{CHOICE_HINT[mode]}</p>
+                      {mode === "suggest" && SAFETY_KINDS.includes(r.kind) ? <p className="text-sm text-warn">{SAFETY_SUGGEST_WARN}</p> : null}
                     </li>
                   );
                 })}

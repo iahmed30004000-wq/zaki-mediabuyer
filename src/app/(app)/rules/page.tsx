@@ -189,7 +189,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
       </RuleCard>
 
       <RuleCard id="who" title="مين بينفّذ" summary={whoSummary}>
-        <WhoExecutes rows={EDITABLE} choices={choices} canEdit={owner && !demo} />
+        <WhoExecutes choices={choices} canEdit={owner && !demo} />
       </RuleCard>
 
       <RuleCard id="campaign-rules" title="أحكام الحملات" summary={`النسخة ${rulesView.version} · بتتحفظ بنسخ وClaude بيقراها بكل تشغيل`}>
