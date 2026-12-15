@@ -35,7 +35,7 @@ export async function saveCountryOverride(country: string, override: Record<stri
       const next = { ...all };
       if (!clean || Object.keys(clean).length === 0) delete next[country];
       else next[country] = clean;
-      await tx.auditLog.create({ data: { actorType: "user", actorId: by, action: "rules.country", targetType: "country", targetId: country, before: (all[country] ?? null) as never, after: (next[country] ?? null) as never } });
+      await tx.auditLog.create({ data: { actorType: "user", actorId: by, action: "rules.country", targetType: "country", targetId: country, before: all[country] ? (all[country] as never) : undefined, after: next[country] ? (next[country] as never) : undefined } });
       return { value: next as Record<string, Record<string, unknown>>, result: next };
     },
     by,

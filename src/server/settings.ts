@@ -174,6 +174,10 @@ export const DEFAULT_SETTINGS = {
   "pause.modes": {} as Record<string, string>,
   /** step 14 · the owner's rules per country: a country code → the part of the rules it changes (src/core/country-rules.ts). Empty = every country judged by `campaign.rules`, today's rules. Written only by PUT /api/rules/countries. */
   "rules.countries": {} as Record<string, Record<string, unknown>>,
+  /** step 16 · the owner's APPROVED limits for classifying a video (src/core/video-bank.ts). null = none approved: no video gets a verdict. Written only by POST /api/videos/limits (owner only, logged). */
+  "video.limits": null as { limits: Record<string, number | null>; approvedAt: string; by: string } | null,
+  /** step 16 · the last roll-up of every video's whole-run numbers and the limits the site PROPOSES from them (never in force until approved). Written only by the on-demand roll-up. */
+  "video.lifetime": null as { builtAt: string; days: { from: string; to: string }; lives: unknown[]; proposal: unknown } | null,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null, teamStaleMin: DEFAULT_TEAM_STALE_MIN, teamFillTask: "" } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null; teamStaleMin: number | null; teamFillTask: string },
 } as const;
 
