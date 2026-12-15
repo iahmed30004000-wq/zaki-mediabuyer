@@ -529,3 +529,6 @@
 
 ## جدول البنك يقرا شيتات أحمد (14/12/2026)
 `claude/bank-sheet-reader` (D290): `sheetVideos` (المنتج من اسم ميتا، أكتر من اسم عمود)، `wordKey` (القوس والشرطة)، `words.ignore` + `BankTable.ignored`، حقل «كلمات ما بتنعدّ» وسطر ببطاقة الجدول، `/api/bank` بيقبل الحقل الجديد. اختبار لكل تعديل بـ`tests/bank-sheet-reader.test.ts` (بيفشل قبل وبينجح بعد). بلا هجرة ولا مصاري ولا كتابة.
+
+## حد المظلوم بالساعات (15/12/2026)
+`claude/bank-wronged-hours` (D291): `wrongedHours` بالإعدادات والباب والبطاقة، `AdRun.livedHours` من أيام الأرقام اليومية، `judgeRun` (الساعات أو الدولار، والفاضي «—»). اختبار `tests/bank-wronged-hours.test.ts` (بيفشل قبل وبينجح بعد). بلا هجرة ولا مصاري ولا كتابة.

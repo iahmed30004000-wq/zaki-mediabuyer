@@ -50,6 +50,8 @@ export interface BankSettings {
   archived: Record<string, [number, number][]>;
   /** Meta spent under this (USD, a run's whole life) = the video was wronged. null = not typed */
   wrongedLimit: number | null;
+  /** an ad that ran fewer hours than this = the video was wronged (the owner: «stopped before 72 hours»). Counted in whole days of Meta's daily numbers, so 72 = three days. null = not typed. Beside the dollar limit, never instead of it: either one makes a run wronged. */
+  wrongedHours: number | null;
   /** cost per REAL order at or under this = succeeded; above = failed. null = not typed */
   successLimit: number | null;
   /** real orders = the pixel's purchases ÷ this. null = not typed */
@@ -64,6 +66,7 @@ export const DEFAULT_BANK: BankSettings = {
   words: { fresh: [], running: [], done: [], ignore: [] },
   archived: {},
   wrongedLimit: null,
+  wrongedHours: null,
   successLimit: null,
   pixelFactor: null,
   wrongedTimes: null,
@@ -100,6 +103,7 @@ export function bankOf(raw: unknown): BankSettings {
     words: { fresh: words(w.fresh), running: words(w.running), done: words(w.done), ignore: words(w.ignore) },
     archived,
     wrongedLimit: num(o.wrongedLimit, 0.01, 1_000_000),
+    wrongedHours: num(o.wrongedHours, 1, 8760),
     successLimit: num(o.successLimit, 0.01, 1_000_000),
     pixelFactor: num(o.pixelFactor, 0.01, 1000),
     wrongedTimes: num(o.wrongedTimes, 1, 10) === null ? null : Math.trunc(num(o.wrongedTimes, 1, 10)!),
@@ -161,6 +165,8 @@ export interface AdRun {
   spendUsd: number | null;
   /** the pixel's Purchase events over its whole life · null = none counted */
   purchases: number | null;
+  /** how many hours the ad ran: whole days of Meta's daily numbers × 24 (first day to last day, both counted) · null = no daily numbers */
+  livedHours?: number | null;
   /** when the run began (ms): the order of the runs of one video, so «the last finished run decides» is the same on every build; null = unknown */
   at?: number | null;
 }
@@ -202,12 +208,17 @@ export const inArchive = (s: BankSettings, product: string, n: number): boolean 
 
 /** How one run ended, on the owner's three definitions. null = it cannot be told with the numbers typed so far. */
 export function judgeRun(run: AdRun, s: BankSettings): "wronged" | "won" | "failed" | null {
-  if (s.wrongedLimit === null || run.spendUsd === null) return null;
-  if (run.spendUsd < s.wrongedLimit) return "wronged";
+  if (s.wrongedLimit === null && s.wrongedHours === null) return null; // nothing typed to call a run wronged by: «—», never a guess
+  if (s.wrongedHours !== null) {
+    if (run.livedHours === null || run.livedHours === undefined) return null;
+    if (run.livedHours < s.wrongedHours) return "wronged";
+  }
+  if (run.spendUsd === null) return null;
+  if (s.wrongedLimit !== null && run.spendUsd < s.wrongedLimit) return "wronged";
   if (s.successLimit === null || s.pixelFactor === null) return null;
   if (run.purchases === null) return null; // no purchases counted is not zero real orders
   const real = run.purchases / s.pixelFactor;
-  if (real <= 0) return "failed"; // it spent past the wronged limit and no real order came
+  if (real <= 0) return "failed"; // it passed the wronged limits and no real order came
   return run.spendUsd / real <= s.successLimit ? "won" : "failed";
 }
 
@@ -295,7 +306,7 @@ export function buildBankTable(sheet: readonly SheetVideo[], runs: readonly AdRu
       row.unknown++;
       // an unknown that is only waiting for a number the owner has not typed says which
       if (mine.some((r) => !r.active) || wordsSaysDone(v.status, s)) {
-        if (s.wrongedLimit === null) missing.add("wrongedLimit");
+        if (s.wrongedLimit === null && s.wrongedHours === null) missing.add("wrongedLimit");
         else if (s.wrongedTimes === null) missing.add("wrongedTimes");
         else if (s.successLimit === null) missing.add("successLimit");
         else if (s.pixelFactor === null) missing.add("pixelFactor");
@@ -318,13 +329,13 @@ export function buildBankTable(sheet: readonly SheetVideo[], runs: readonly AdRu
 /** What the settings let the table say, from the settings alone (not from the rows): an empty one never turns into a 0. */
 export function knownOf(s: BankSettings): BankTable["known"] {
   const sheet = !!(s.sheets.SY || s.sheets.JO);
-  const judge = s.wrongedLimit !== null && s.successLimit !== null && s.pixelFactor !== null;
+  const judge = (s.wrongedLimit !== null || s.wrongedHours !== null) && s.successLimit !== null && s.pixelFactor !== null;
   return {
     running: sheet,
     up: sheet && s.words.fresh.length > 0,
     won: sheet && s.words.done.length > 0 && judge,
     failed: sheet && s.words.done.length > 0 && judge,
-    wrongedTwice: sheet && s.wrongedLimit !== null && s.wrongedTimes !== null,
+    wrongedTwice: sheet && (s.wrongedLimit !== null || s.wrongedHours !== null) && s.wrongedTimes !== null,
   };
 }
 
@@ -426,7 +437,7 @@ export const snapshotOld = (s: BankSnapshot, nowMs: number, hours: number): bool
 export const MISSING_AR: Record<BankMissing, string> = {
   sheet: "رابط شيت البنك (سوريا أو الأردن)",
   words: "كلمات الحالة بالشيت (جديد · شغّال · تم)",
-  wrongedLimit: "حد «المظلوم»",
+  wrongedLimit: "حد «المظلوم» (دولار أو ساعات)",
   successLimit: "حد «النجاح»",
   pixelFactor: "معامل البكسل للطلب الحقيقي",
   wrongedTimes: "عدد مرات الظلم اللي بيسكّر الفيديو",
