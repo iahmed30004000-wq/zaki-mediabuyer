@@ -535,3 +535,7 @@
 
 ## الخطوة 11 (ب): شريط الحسابات (15/12/2026)
 `claude/step-11-b-account-chips` (D292): `ChipLinks` (kit، من `launchOptions.accounts` بلا قراءة تانية)، `onlyAccount`/`resolveAccount`/`readOnlyAccountOf` (نقية)، `account` على كل صف، `?account=` بالشاشة، «اوقف»/«اقترح زيادة»/«إطلاق» مطفية لحساب «قراءة» مع السبب. اختبار `tests/step-11b-account-chips.test.ts`. بلا هجرة ولا مصاري ولا كتابة.
+
+## الخطوة 12: «مين بينفّذ» (15/12/2026)
+`claude/step-12-who-executes` (D293): `src/core/who-executes.ts` (الصفوف، `resolveMode`، `parseChoices`، `mayRunByItself`) · `src/server/who-executes.ts` (`loadChoices`/`saveChoice` بسجل قبل وبعد) · `POST /api/autonomy/choices` (للمالك بس، بيرفض المقفول) · قسم «مين بينفّذ» بصفحة القواعد · `propose` بيقرا الاختيار بعد إيقاف الشخص وحارس الذهاب والإياب. اختبارات: `tests/who-executes.test.ts` (كل صف × كل وضع × كل مستوى + المقفول) و`tests/who-executes-propose.test.ts` (لحاله/بيقترح/إلا…/مستوى صفر/حساب عليه تنبيه/وكيل وتيليجرام/المقفول). تعديل جملة CLAUDE.md بالطلب (القديمة والجديدة بـD293).
+

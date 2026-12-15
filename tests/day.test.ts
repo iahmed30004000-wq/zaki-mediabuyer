@@ -72,6 +72,8 @@ describe("the lines", () => {
     // a rule's proposal that the owner approved is his decision; one the level approved by itself is the system's
     expect(decisionItem({ source: "rule", sentence: "x", at: "t", spendDeltaDaily: 8, approvedBy: "u_123", writeMode: "live" }).actor).toBe("owner");
     expect(decisionItem({ source: "rule", sentence: "x", at: "t", spendDeltaDaily: -4, approvedBy: "level-1", writeMode: "live" }).actor).toBe("system");
+    // step 12: what ran because the owner set the row to «لحاله» is the site's own act, not his approval
+    expect(decisionItem({ source: "rule", sentence: "x", at: "t", spendDeltaDaily: 8, approvedBy: "choice-own", writeMode: "live" }).actor).toBe("system");
     // R-22: a change that ran as a trial reads as a trial; one that reached Meta reads as it was written
     expect(decisionItem({ source: "rule", sentence: "وقّفت الإعلان", at: "t", spendDeltaDaily: 0, writeMode: "dry_run" }).text).toBe("تجربة: وقّفت الإعلان");
     expect(decisionItem({ source: "rule", sentence: "وقّفت الإعلان", at: "t", spendDeltaDaily: 0, writeMode: "live" }).text).toBe("وقّفت الإعلان");

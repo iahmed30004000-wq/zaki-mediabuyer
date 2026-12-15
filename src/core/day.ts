@@ -6,6 +6,7 @@
 import { addDays, ammanKey, keyMs } from "./dates";
 import { assigneeName } from "./tasks";
 import { reachedMeta, trialSentence } from "./reached-meta";
+import { approvedBySite } from "./who-executes";
 
 export type ItemKind = "run" | "decision" | "approval" | "task" | "video" | "handoff" | "scheduled" | "due" | "expiry";
 export type Tone = "ok" | "warn" | "danger";
@@ -102,7 +103,7 @@ const signed = (n: number) => `${n > 0 ? "+" : ""}${Math.round(n * 100) / 100}$ 
  * kill switch that acted by itself → the system; an agent's proposal nobody approved → «وكيل».
  */
 export function decisionItem(c: { source: string; sentence: string; at: string; spendDeltaDaily: number; approvedBy?: string | null; /** the change set's mode: "live" only when it really went to Meta */ writeMode: string }): DayItem {
-  const byAPerson = !!c.approvedBy && !c.approvedBy.startsWith("level-");
+  const byAPerson = !!c.approvedBy && !approvedBySite(c.approvedBy);
   const actor = byAPerson || c.source === "user" || c.source === "telegram" ? "owner" : c.source === "agent" ? "agent" : "system";
   // R-22: a trial is said to be a trial ("تجربة: ..."), never as if it happened on Meta
   return { at: c.at, actor, kind: "decision", text: trialSentence(reachedMeta({ writeMode: c.writeMode }), c.sentence), numbers: c.spendDeltaDaily ? [signed(c.spendDeltaDaily)] : [], href: "/inbox/done" };

@@ -16,7 +16,7 @@ import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { HttpError, type Caller } from "./auth";
 import { can } from "@/core/roles";
-import { effectiveLevel, modeFor, type ActionKind, type AutonomyLevel } from "@/core/autonomy";
+import { effectiveLevel, type ActionKind, type AutonomyLevel } from "@/core/autonomy";
 import { accountRestricted } from "@/jobs/account-safety";
 import { assertMove, directionOf, flipFlopped, isSignificant, simulate, spendDeltaDaily, type ChangeItemDraft, type ChangeState } from "@/core/changeset";
 import { foreignMoneyBlock, MONEY_OPS, plannedDaily } from "@/core/rulebook";
@@ -31,6 +31,8 @@ import { metaToken } from "@/jobs/meta-sync";
 import { stopResult, type StopResult } from "@/core/stop-result";
 import { FIRST_TRIAL_NOTE, itemVerdict, lowersSpendOnly, skippedSentence } from "@/core/account-permission";
 import { claimCleanMark, loadAccountStates } from "./account-permission";
+import { CHOICE_OWN_STAMP, isEditable, mayRunByItself, resolveMode } from "@/core/who-executes";
+import { loadChoices } from "./who-executes";
 
 export interface Proposal {
   source: "rule" | "agent" | "user" | "kill_switch" | "telegram";
@@ -206,12 +208,13 @@ export async function propose(p: Proposal, actor: Actor) {
     await move(created.id, "simulated", "approved", { approvedBy: actor.id ?? p.source, approvedAt: new Date() });
     return execute(created.id, actor);
   }
-  const mode = modeFor(p.kind, level);
+  // step 12 · «مين بينفّذ»: the table's answer for the level, then the owner's own choice for this kind on top of it (a choice never reaches past level 0, never past the locked rows)
+  const { mode, widened } = resolveMode(p.kind, level, isEditable(p.kind) ? (await loadChoices())[p.kind] : undefined, p.items.length);
   // a person's «رجّع» is a request, not a suggestion: on a restricted account too it waits where it can be approved (or refused)
   if (mode === "suggest" && !isRollback(p.sourceRef)) return db.changeSet.findUniqueOrThrow({ where: { id: created.id } });
-  // an agent only ever suggests: its changes wait for a person, whatever the level (spec 11.1)
-  if (mode === "auto" && sim.ok && p.source !== "user" && p.source !== "agent") {
-    await move(created.id, "simulated", "approved", { approvedBy: `level-${level}`, approvedAt: new Date() });
+  // an agent only ever suggests: its changes wait for a person, whatever the level or the choice (spec 11.1); what the owner's «لحاله» lifted runs only from a rule or a job of the site
+  if (mode === "auto" && sim.ok && mayRunByItself(p.source, widened)) {
+    await move(created.id, "simulated", "approved", { approvedBy: widened ? CHOICE_OWN_STAMP : `level-${level}`, approvedAt: new Date() });
     return execute(created.id, actor);
   }
   // anything that spends waits for approve()
