@@ -523,3 +523,6 @@
 
 ## مفاتيح مهام الموقع اللي بتمشي لحالها (14/12/2026)
 `claude/worker-job-switches` (D289): `src/core/worker-jobs.ts`، إعداد `worker.jobs_off`، `setJobsOff` بـ`src/jobs/runner.ts` وسطر القراءة بأول `tick`، `src/server/worker-jobs.ts`، `/api/worker-jobs` (للمالك)، بطاقة «شغل الموقع اللي بيمشي لحاله» بالإعدادات ← متقدّم، واختبارات (`worker-job-switches*.test.ts`): المطفية ما بتشتغل وبتكتب «مطفية من المالك»، غير المطفية بتشتغل متل اليوم. بلا ترحيل.
+
+## جدول البنك يقرا شيتات أحمد (14/12/2026)
+`claude/bank-sheet-reader` (D290): `sheetVideos` (المنتج من اسم ميتا، أكتر من اسم عمود)، `wordKey` (القوس والشرطة)، `words.ignore` + `BankTable.ignored`، حقل «كلمات ما بتنعدّ» وسطر ببطاقة الجدول، `/api/bank` بيقبل الحقل الجديد. اختبار لكل تعديل بـ`tests/bank-sheet-reader.test.ts` (بيفشل قبل وبينجح بعد). بلا هجرة ولا مصاري ولا كتابة.

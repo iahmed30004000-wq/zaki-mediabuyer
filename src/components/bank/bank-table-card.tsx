@@ -60,6 +60,7 @@ export function BankTableCard({ snapshot, nowMs, canRefresh = false, compact = f
       {unknown > 0 ? <p className="text-base text-fg-muted">{unknown} فيديو ما انصنّف (حالتو بالشيت مش من الكلمات المكتوبة، أو بدو رقم ناقص).</p> : null}
       {t && t.skipped > 0 ? <p className="text-base text-fg-muted">{t.skipped} صف بالشيت ما انحسب (بلا رقم فيديو أو بمنتج مش معروف).</p> : null}
       {t && t.archived > 0 ? <p className="text-base text-fg-muted">{t.archived} فيديو مؤرشف ما انحسب.</p> : null}
+      {t && t.ignored > 0 ? <p className="text-base text-fg-muted">{t.ignored} فيديو حالتو من «ما بتنعدّ» (مرفوض أو محذوف أو مؤرشف): ما انحسب.</p> : null}
       {t && t.unplacedAds > 0 ? <p className="text-base text-fg-muted">{t.unplacedAds} إعلان إلو رقم فيديو بس ما لقينا صفّو بشيت البلد.</p> : null}
       <p className="text-base text-fg-muted">للعرض والمرجع بس: ما في جولة ولا قرار بيعتمد عليه. القرار على طلبات الـOMS المؤكدة.</p>
     </section>
