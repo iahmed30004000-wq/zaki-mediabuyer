@@ -39,6 +39,13 @@ describe("no verdict before the owner approves", () => {
     expect(verdictOf(life({ uses: 0, spend: null }), limits)).toBe("new");
     expect(verdictOf(life({ wronged: true }), limits)).toBe("wronged");
   });
+  it("a video that earned its success is not failed for one dead patch; a day of undecided orders is not dead; an unknown rate leaves the cost unknown", () => {
+    expect(verdictOf(life({ sales: 4, costPerSale: 4, deadDays: 5 }), limits)).toBe("success");
+    const pending = [row({ date: "2026-12-01", orders: 2, mature_orders: 0 }), row({ date: "2026-12-02", orders: 0 })];
+    expect(lifetimes(pending)[0]!.deadDays).toBe(1);
+    const noRate = lifetimes([row({ confirmed: 1, rate_missing: "SYP" })])[0]!;
+    expect([noRate.spend, noRate.costPerSale]).toEqual([null, null]);
+  });
   it("a limit not typed never judges: with none typed a video that spent is only «عم يتجرّب»", () => {
     expect(verdictOf(life({ sales: 9, costPerSale: 1, deadDays: 9 }), NO_LIMITS)).toBe("testing");
   });

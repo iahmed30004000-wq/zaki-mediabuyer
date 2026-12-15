@@ -67,7 +67,7 @@ export function VideoLimits({ approved, snapshot, canEdit }: { approved: VideoLi
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-fg-muted">{inForce ? "هالحدود سارية: الفيديوهات بتتصنّف عليها." : "حدود مقترحة، مستنية موافقتك. قبل موافقتك ما بينحكم على ولا فيديو."}</p>
+      <p className="text-sm text-fg-muted">«مظلوم» والمنع من البديلة لسا مش شغّالين، بتنحفظ الأرقام بس. {inForce ? "هالحدود سارية: الفيديوهات بتتصنّف عليها." : "حدود مقترحة، مستنية موافقتك. قبل موافقتك ما بينحكم على ولا فيديو."}</p>
       {inForce ? (
         <ul className="space-y-1 text-base">
           {limitSentences(inForce).map((s) => (

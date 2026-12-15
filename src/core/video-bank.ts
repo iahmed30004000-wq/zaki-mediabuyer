@@ -53,14 +53,17 @@ export function lifetimes(rows: CreativeRow[]): Lifetime[] {
   return [...by.entries()]
     .map(([code, rs]) => {
       const spends = rs.map((r) => r.spend_usd);
-      const spend = spends.every((s) => s === null) ? null : r2(spends.reduce<number>((n, s) => n + (s ?? 0), 0));
+      // a currency with no rate behind a day makes the total unknown: a sum that left it out would read cheaper than it was
+      const spend = spends.every((s) => s === null) || rs.some((r) => r.rate_missing) ? null : r2(spends.reduce<number>((n, s) => n + (s ?? 0), 0));
       const sales = rs.reduce((n, r) => n + r.confirmed, 0);
       // a day of the video: the sum over its ads on that day
-      const perDay = new Map<string, { spend: number; sales: number }>();
+      const perDay = new Map<string, { spend: number; sales: number; pending: number }>();
       for (const r of rs) {
-        const d = perDay.get(r.date) ?? { spend: 0, sales: 0 };
+        const d = perDay.get(r.date) ?? { spend: 0, sales: 0, pending: 0 };
         d.spend += r.spend_usd ?? 0;
         d.sales += r.confirmed;
+        // orders the OMS has not decided yet may still be sales: such a day is not a dead one
+        d.pending += Math.max(0, r.orders - r.mature_orders);
         perDay.set(r.date, d);
       }
       const days = [...perDay.keys()].sort();
@@ -70,7 +73,7 @@ export function lifetimes(rows: CreativeRow[]): Lifetime[] {
       for (const day of days) {
         const d = perDay.get(day)!;
         const consecutive = prev !== null && addDays(prev, 1) === day;
-        if (d.spend > 0 && d.sales === 0) run = consecutive || run === 0 ? run + 1 : 1;
+        if (d.spend > 0 && d.sales === 0 && d.pending === 0) run = consecutive || run === 0 ? run + 1 : 1;
         else run = 0;
         dead = Math.max(dead, run);
         prev = day;
@@ -90,11 +93,11 @@ export function wrongedRun(run: { adSpend: number; adSetSpend: number; stopped: 
 export function verdictOf(life: Lifetime, limits: VideoLimits | null): VideoVerdict | null {
   if (!limits) return null;
   const spent = (life.spend ?? 0) > 0;
-  if (!spent && life.uses === 0) return "new";
   if (limits.wrongedSharePct !== null && life.wronged) return "wronged";
+  // a video that earned its success is not failed for one dead patch in its past
+  if (limits.successMinSales !== null && limits.successMaxCost !== null && life.sales >= limits.successMinSales && life.costPerSale !== null && life.costPerSale <= limits.successMaxCost) return "success";
   if (limits.failDays !== null && life.deadDays >= limits.failDays) return "failed";
   if (limits.failMinCost !== null && life.costPerSale !== null && life.costPerSale >= limits.failMinCost) return "failed";
-  if (limits.successMinSales !== null && limits.successMaxCost !== null && life.sales >= limits.successMinSales && life.costPerSale !== null && life.costPerSale <= limits.successMaxCost) return "success";
   return spent ? "testing" : "new";
 }
 

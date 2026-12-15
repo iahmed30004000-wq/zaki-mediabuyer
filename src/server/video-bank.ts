@@ -79,7 +79,7 @@ export async function approveLimits(raw: unknown, by: string): Promise<VideoLimi
   await mutateSetting(
     "video.limits",
     async (current, tx) => {
-      await tx.auditLog.create({ data: { actorType: "user", actorId: by, action: "video.limits.approve", targetType: "video_limits", targetId: "bank", before: (current ?? null) as never, after: limits as never } });
+      await tx.auditLog.create({ data: { actorType: "user", actorId: by, action: "video.limits.approve", targetType: "video_limits", targetId: "bank", before: current === null || current === undefined ? undefined : (current as never), after: limits as never } });
       return { value: { limits, approvedAt: new Date().toISOString(), by } as never, result: null };
     },
     by,
