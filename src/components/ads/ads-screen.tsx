@@ -7,7 +7,7 @@ import { can } from "@/core/roles";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { NoMarketList, noMarketWords } from "@/components/ads/no-market-list";
 import { isMarket } from "@/core/markets";
-import { onlyAccount, resolveAccount, type Filters } from "@/core/ads-table";
+import { onlyAccount, resolveAccount, shareOfAccount, type Filters } from "@/core/ads-table";
 import { loadAdsTable } from "@/lib/ads-table";
 import { loadExperiments, loadLaunchOptions } from "@/lib/launch-view";
 import { productMarketViews } from "@/core/ads-model";
@@ -55,12 +55,15 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
 
   const market = await selectedMarket(searchParams);
   // T11 · D182: the header's country is the market filter (its own «السوق» menu is gone). A campaign whose name and account say no market is not shown under a country by a guess: it is counted in the strip and listed by `?unplaced=1`.
-  const noMarket = table.rows.filter((r) => r.level === "campaign" && !r.market);
-  const inMarket = market ? table.rows.filter((r) => r.market === market) : table.rows;
   // step 11 · B: the account chips. An account the site does not know is «all» (never an empty table by a stale link)
   const account = resolveAccount(accounts, searchParams.account);
+  const ofAccount = onlyAccount(table.rows, account);
+  const noMarket = ofAccount.filter((r) => r.level === "campaign" && !r.market);
+  const inMarket = market ? table.rows.filter((r) => r.market === market) : table.rows;
   const rowsHere = onlyAccount(inMarket, account);
-  const scoped = { ...table, rows: onlyAccount(table.rows, account), products: market || account ? table.products.filter((p) => rowsHere.some((r) => r.product?.code === p.code)) : table.products, pages: market || account ? [...new Set(rowsHere.flatMap((r) => r.pages))].sort() : table.pages };
+  // the test-share gauge counts what is on screen: with an account chosen it is that account's campaigns (a spend with no rate keeps it unknown, as before)
+  const share = shareOfAccount(table.rows, account, table.share, (table.missingRates ?? []).length > 0);
+  const scoped = { ...table, share, rows: ofAccount, products: market || account ? table.products.filter((p) => rowsHere.some((r) => r.product?.code === p.code)) : table.products, pages: market || account ? [...new Set(rowsHere.flatMap((r) => r.pages))].sort() : table.pages };
   // v6 · P11: «حسب المنتج» is a line per product AND market — a product in two markets is never folded into one
   const products = productMarketViews(ds)
     .filter((v) => !market || v.market === market)

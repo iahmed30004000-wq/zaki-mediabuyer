@@ -4,9 +4,10 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { onlyAccount, readOnlyAccountOf, resolveAccount } from "@/core/ads-table";
+import { onlyAccount, readOnlyAccountOf, resolveAccount, shareOfAccount, testShareOf } from "@/core/ads-table";
 import { parseRange } from "@/core/dates";
 import { assembleTable, demoSource, type Ctx, type Source } from "@/lib/ads-table";
+import { ACCOUNTS } from "@/lib/mock/data";
 import { PERMISSION_AR, parsePermission, readOnlyReason } from "@/core/account-permission";
 
 const src = (p: string) => readFileSync(p, "utf8");
@@ -29,7 +30,8 @@ describe("the account chips", () => {
     expect(page).toContain('param="account"');
     expect(page).toContain("كل الحسابات");
     expect(page).toContain("sub: PERMISSION_AR[a.permission]");
-    expect(page).toContain("rows: onlyAccount(table.rows, account)"); // the rows that reach the table are the account's, not only the counts
+    expect(page).toContain("rows: ofAccount"); // the rows that reach the table are the account's, not only the counts
+    expect(page).toContain("shareOfAccount(table.rows, account, table.share");
     expect(page).toContain("launchOptions.accounts.map");
     // a stale link to an account the site does not know shows all, never an empty table
     expect(page).toContain("resolveAccount(accounts, searchParams.account)");
@@ -65,6 +67,25 @@ describe("the account on every row, and the address's account", () => {
   });
   it("the table for one account keeps only its campaigns", () => {
     expect(onlyAccount(build().rows, "act_2").map((r) => r.id)).toEqual(["C2"]);
+  });
+  it("the test-share gauge of one account counts only its campaigns; all accounts keep the whole gauge; an unknown rate keeps it unknown", () => {
+    const rows = [
+      { id: "a", account: "act_1", isTest: true, m: { spend: 10 } },
+      { id: "b", account: "act_1", isTest: false, m: { spend: 90 } },
+      { id: "c", account: "act_2", isTest: true, m: { spend: 100 } },
+    ];
+    const whole = testShareOf(rows.map((r) => ({ isTest: r.isTest, spend: r.m.spend })), 0.2);
+    expect(shareOfAccount(rows, null, whole, false)).toBe(whole);
+    const one = shareOfAccount(rows, "act_1", whole, false);
+    expect([one.test, one.total, one.share, one.over]).toEqual([10, 100, 0.1, false]);
+    const two = shareOfAccount(rows, "act_2", whole, false);
+    expect([two.share, two.over]).toEqual([1, true]);
+    expect(shareOfAccount(rows, "act_1", whole, true)).toBe(whole);
+  });
+  it("every account of the demo has campaigns, so a chip never shows an empty table there", () => {
+    const demoAccounts = ACCOUNTS.map((a) => a.id);
+    const have = new Set(demoSource("2026-11-14", NOW.getTime()).campaigns.map((c) => c.account));
+    for (const id of demoAccounts) expect(have.has(id)).toBe(true);
   });
   it("a stale or unknown account in the address is «all»", () => {
     const accounts = [{ metaId: "act_1" }, { metaId: "act_2" }];

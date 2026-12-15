@@ -379,6 +379,12 @@ export function onlyAccount<T extends { account?: string }>(rows: readonly T[], 
   return account ? rows.filter((r) => r.account === account) : [...rows];
 }
 
+/** The test-share gauge for what is on screen: all accounts = the whole table's gauge; one account = that account's campaigns (an unknown spend keeps it unknown, as in the whole table). */
+export function shareOfAccount(rows: readonly { account?: string; isTest: boolean | null; m: { spend: number | null } }[], account: string | null, whole: Share, ratesMissing: boolean): Share {
+  if (!account || ratesMissing) return whole;
+  return testShareOf(onlyAccount(rows, account).map((r) => ({ isTest: r.isTest, spend: r.m.spend })), whole.limit);
+}
+
 /** The account the address asks for, when the site knows it; anything else (a stale link) is «all» (null), never an empty table. */
 export function resolveAccount(accounts: readonly { metaId: string }[], asked: string | undefined | null): string | null {
   return asked && accounts.some((a) => a.metaId === asked) ? asked : null;
