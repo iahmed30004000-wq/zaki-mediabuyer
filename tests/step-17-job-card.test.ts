@@ -3,7 +3,7 @@
  * G3: one test for each of the three lines (a path only from the fixed list · a changing tool only after a card · a job only from a signed-in session).
  */
 import { describe, expect, it } from "vitest";
-import { PATHS, PATH_KEYS, SELF_RUN_TOKEN_CAP, asksFirst, buildCard, checkPlan, estimateDailyTokens, pathAllowed, stageAfter, type PlanInput } from "@/core/job-card";
+import { PATHS, PATH_KEYS, SELF_RUN_TOKEN_CAP, USES_PER_CARD, asksFirst, buildCard, checkPlan, estimateDailyTokens, pathAllowed, stageAfter, type PlanInput } from "@/core/job-card";
 import { makeTools } from "@/server/assistant/tools";
 import { runLoop, type Llm, type LlmRequest, type LlmResponse } from "@/server/assistant/loop";
 import { NO_MASK } from "@/core/staff-mask";
@@ -35,6 +35,10 @@ describe("the card: the paths are the code's", () => {
     expect(pathAllowed("meta_change", "OPS_MANAGER")).toBe(false);
     expect(checkPlan(plan({ options: [{ path: "meta_change", why: "a" }, { path: "team_task", why: "b" }] }), "ANALYST").ok).toBe(false);
   });
+  it("the model\'s words on a card carry no numbers", () => {
+    expect(checkPlan(plan({ understood: "وقف إعلان تكلفتو 9 دولار" }), "OWNER").ok).toBe(false);
+    expect(checkPlan(plan({ options: [{ path: "meta_change", why: "فوق الحد ب 3" }] }), "OWNER").ok).toBe(false);
+  });
   it("a repeat belongs to the scheduled job only, and one that would run by itself above the token cap asks first", () => {
     expect(checkPlan(plan({ effect: "changes", options: [{ path: "team_task", why: "a" }], chosen: "team_task", repeat: "repeat" }), "OWNER").ok).toBe(false);
     expect(estimateDailyTokens("job_draft", "repeat")).toBe(PATHS.job_draft.tokens * 24);
@@ -49,8 +53,10 @@ describe("the card: the paths are the code's", () => {
     const card = buildCard(plan());
     expect(stageAfter(card, [])).toBe("planned");
     expect(stageAfter(card, [{ tool: "propose_change", ok: false }])).toBe("failed");
-    expect(stageAfter(card, [{ tool: "propose_change", ok: true }])).toBe("done");
+    expect(stageAfter(card, [{ tool: "propose_change", ok: true }])).toBe("proposed");
     expect(stageAfter(card, [{ tool: "create_task", ok: true }])).toBe("planned");
+    expect(stageAfter(card, [{ tool: "propose_change", ok: true }, { tool: "propose_change", ok: false }])).toBe("failed");
+    expect(stageAfter(buildCard(plan({ effect: "shows", options: [{ path: "show_numbers", why: "a" }], chosen: "show_numbers" })), [], "budget")).toBe("planned");
     expect(stageAfter(buildCard(plan({ effect: "shows", options: [{ path: "show_numbers", why: "a" }], chosen: "show_numbers" })), [])).toBe("done");
   });
 });
@@ -110,6 +116,31 @@ describe("the loop: a tool that changes something needs a card first", () => {
     const r = await run(llm, tools);
     expect(made).toHaveLength(1);
     expect(r.artifacts[0]).toMatchObject({ kind: "job_card", card: { stage: "done", chosen: "team_task" } });
+  });
+  it("a write tool is refused with no card even when the list has no plan_job", async () => {
+    const made: unknown[] = [];
+    const tools = makeTools({ createTask: (async (i: unknown) => (made.push(i), { id: "t1", title: "x", assignee: null, dueAt: null, status: "new" })) as never }).filter((t) => t.name !== "plan_job");
+    const llm = scripted([() => reply([{ type: "tool_use", id: "a", name: "create_task", input: { title: "تابع" } }]), () => text("لا")]);
+    await run(llm, tools);
+    expect(made).toHaveLength(0);
+  });
+  it("after «وقّف» the writes of the same turn do not run", async () => {
+    const made: unknown[] = [];
+    const tools = makeTools({ createTask: (async (i: unknown) => (made.push(i), { id: "t1", title: "x", assignee: null, dueAt: null, status: "new" })) as never });
+    const ctl = new AbortController();
+    const p = { asked: "مهمة", understood: "مهمة للفريق", effect: "changes", options: [{ path: "team_task", why: "الأنسب" }], chosen: "team_task", repeat: "none" };
+    const llm = scripted([() => reply([{ type: "tool_use", id: "p", name: "plan_job", input: p }]), () => (ctl.abort(), reply([{ type: "tool_use", id: "a", name: "create_task", input: { title: "تابع" } }])), () => text("x")]);
+    await runLoop<ToolCtx>({ llm, model: "m", system: "s", tools, ctx, canWrite: true, now: ctx.now, mask: NO_MASK, signal: ctl.signal }, { question: "اعملي مهمة", history: [] }).catch(() => undefined);
+    expect(made).toHaveLength(0);
+  });
+  it("one card opens a few runs of its path, not unlimited ones", async () => {
+    const made: unknown[] = [];
+    const tools = makeTools({ createTask: (async (i: unknown) => (made.push(i), { id: "t1", title: "x", assignee: null, dueAt: null, status: "new" })) as never });
+    const p = { asked: "مهمات", understood: "كم مهمة للفريق", effect: "changes", options: [{ path: "team_task", why: "الأنسب" }], chosen: "team_task", repeat: "none" };
+    const one = (n: number) => () => reply([{ type: "tool_use", id: `c${n}`, name: "create_task", input: { title: `مهمة ${n}` } }]);
+    const llm = scripted([() => reply([{ type: "tool_use", id: "p", name: "plan_job", input: p }]), one(1), one(2), one(3), one(4), () => text("خلصت")]);
+    await run(llm, tools);
+    expect(made).toHaveLength(USES_PER_CARD);
   });
   it("a path outside the list never becomes a card", async () => {
     const llm = scripted([() => reply([{ type: "tool_use", id: "p", name: "plan_job", input: { asked: "مهمة", understood: "فهمت", effect: "changes", options: [{ path: "wire_money", why: "سريع" }], chosen: "wire_money", repeat: "none" } }]), (req) => {

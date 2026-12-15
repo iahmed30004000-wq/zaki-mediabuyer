@@ -364,7 +364,7 @@ describe("what it may do", () => {
     });
     const r = await runLoop(base(llm, tools), ask("وقّف هالإعلان"));
     expect(proposed).toHaveLength(1);
-    expect(r.artifacts[0]).toMatchObject({ kind: "job_card", card: { chosen: "meta_change", stage: "done" } });
+    expect(r.artifacts[0]).toMatchObject({ kind: "job_card", card: { chosen: "meta_change", stage: "proposed" } });
     expect(r.artifacts[1]).toMatchObject({ kind: "change_proposed", id: "cs1", stateLabel: "بانتظار موافقتك", spendDeltaDaily: -8 });
   });
 

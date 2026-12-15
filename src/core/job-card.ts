@@ -18,7 +18,7 @@ export type PathKey = "show_numbers" | "team_task" | "meta_change" | "job_draft"
 export type Effect = "shows" | "changes";
 /** none: once, now · later: once, at a time · repeat: again and again */
 export type Repeat = "none" | "later" | "repeat";
-export type Stage = "asked" | "planned" | "running" | "done" | "failed" | "stopped";
+export type Stage = "planned" | "proposed" | "done" | "failed";
 
 export interface PathDef {
   key: PathKey;
@@ -101,13 +101,19 @@ export const PATH_KEYS = Object.keys(PATHS) as PathKey[];
 export const isPathKey = (v: string): v is PathKey => (PATH_KEYS as string[]).includes(v);
 
 /** A job that runs by itself and would cost the model more than this in a day asks the owner first. The owner's S2 stop: this is the safe start, a number he can change later. */
+/** how many runs of its path's tools one card opens */
+export const USES_PER_CARD = 3;
+
+/** the weight of a job, in the owner's words (never a token count) */
+export const weightAr = (tokens: number): string => (tokens <= 3000 ? "خفيفة" : tokens <= 6000 ? "متوسطة" : "ثقيلة");
+
 export const SELF_RUN_TOKEN_CAP = 20_000;
 /** the most a repeating job can run in a day, for the estimate (hourly at the densest) */
 const RUNS_PER_DAY: Record<Repeat, number> = { none: 1, later: 1, repeat: 24 };
 
 export const estimateDailyTokens = (path: PathKey, repeat: Repeat): number => PATHS[path].tokens * RUNS_PER_DAY[repeat];
 
-/** A job that would run by itself above the cap does not start until the owner says yes. */
+/** A job that would run by itself above the cap must wait for the owner (the card says so; a repeating job is only ever a draft he approves himself). */
 export const asksFirst = (path: PathKey, repeat: Repeat): boolean => repeat !== "none" && estimateDailyTokens(path, repeat) > SELF_RUN_TOKEN_CAP;
 
 /** May this role carry this path out? The same capabilities the button needs. */
@@ -134,6 +140,8 @@ export type PlanCheck = { ok: true } | { ok: false; message: string };
 
 /** The plan as the model wrote it, against the fixed list and the caller's role. Nothing the model says outside the list gets through. */
 export function checkPlan(p: PlanInput, role: RoleKey): PlanCheck {
+  // the code prints every number: the model's own words on a card carry none (an amount is written where the tool checks it)
+  if (/[0-9٠-٩]/.test(`${p.understood} ${p.options.map((o) => o.why).join(" ")}`)) return { ok: false, message: "بلا أرقام بجملة «فهمت» وبسبب كل طريق — الأرقام بتنكتب بأداة التنفيذ وبتنفحص هناك" };
   if (p.options.length < 1 || p.options.length > 3) return { ok: false, message: "بين طريق وتلات طرق" };
   const keys = p.options.map((o) => o.path);
   if (new Set(keys).size !== keys.length) return { ok: false, message: "الطرق لازم تكون مختلفة" };
@@ -141,7 +149,6 @@ export function checkPlan(p: PlanInput, role: RoleKey): PlanCheck {
   const def = PATHS[p.chosen];
   if (def.effect !== p.effect) return { ok: false, message: p.effect === "shows" ? "قلت بس بتعرض، بس هالطريق بتغيّر شي" : "قلت بتغيّر، بس هالطريق بس بتعرض" };
   for (const k of keys) if (!pathAllowed(k, role)) return { ok: false, message: `دورك ما بيسمح بطريق «${PATHS[k].label}»` };
-  if (p.repeat !== "none" && p.chosen === "show_numbers") return { ok: false, message: "عرض الأرقام ما بيتكرر لحاله" };
   if (p.repeat !== "none" && p.chosen !== "job_draft") return { ok: false, message: "اللي بيتأجّل أو بيتكرر هو «مهمة بموعد أو بتكرار» بس" };
   return { ok: true };
 }
@@ -151,10 +158,14 @@ export interface JobCard {
   asked: string;
   understood: string;
   effect: Effect;
-  options: { path: PathKey; label: string; why: string; who: string; when: string; tokens: number; lands: string }[];
+  options: { path: PathKey; label: string; why: string }[];
   chosen: PathKey;
   chosenLabel: string;
   gates: string;
+  chosenWho: string;
+  chosenWhen: string;
+  chosenTokens: number;
+  chosenLands: string;
   repeat: Repeat;
   /** estimated tokens a day, and whether the owner is asked first */
   dailyTokens: number;
@@ -173,11 +184,15 @@ export function buildCard(p: PlanInput): JobCard {
     effect: p.effect,
     options: p.options.map((o) => {
       const d = PATHS[o.path];
-      return { path: o.path, label: d.label, why: o.why, who: d.who, when: d.when, tokens: d.tokens, lands: d.lands };
+      return { path: o.path, label: d.label, why: o.why };
     }),
     chosen: p.chosen,
     chosenLabel: def.label,
     gates: def.gates,
+    chosenWho: def.who,
+    chosenWhen: def.when,
+    chosenTokens: def.tokens,
+    chosenLands: def.lands,
     repeat: p.repeat,
     dailyTokens: estimateDailyTokens(p.chosen, p.repeat),
     asksFirst: asksFirst(p.chosen, p.repeat),
@@ -186,21 +201,22 @@ export function buildCard(p: PlanInput): JobCard {
 }
 
 /** The tool names a card lets run: the chosen path's own. Everything else that changes something is refused until a card allows it. */
+/** (draft_job is out on purpose: a draft saves nothing; the owner approves it himself) */
 export const CHANGING_TOOLS: readonly string[] = PATH_KEYS.flatMap((k) => (PATHS[k].effect === "changes" ? PATHS[k].tools : [])).filter((t) => t !== "draft_job");
 
 export const STAGE_AR: Record<Stage, string> = {
-  asked: "اتطلب",
   planned: "الطريق انختارت",
-  running: "عم بنفّذ",
+  proposed: "بانتظارك",
   done: "خلص",
   failed: "ما زبط",
-  stopped: "انوقف",
 };
 
 /** The stage once the question is over: what ran, and how. */
-export function stageAfter(card: JobCard, ran: { tool: string; ok: boolean }[]): Stage {
-  if (card.effect === "shows") return "done";
+export function stageAfter(card: JobCard, ran: { tool: string; ok: boolean }[], stop: string = "answered"): Stage {
+  if (card.effect === "shows") return stop === "answered" ? "done" : "planned";
   const mine = ran.filter((r) => PATHS[card.chosen].tools.includes(r.tool));
   if (!mine.length) return "planned";
-  return mine.some((r) => r.ok) ? "done" : "failed";
+  if (!mine.every((r) => r.ok)) return "failed";
+  // a proposal waits for the owner and a draft saves nothing: neither is «خلص»
+  return card.chosen === "meta_change" || card.chosen === "job_draft" ? "proposed" : "done";
 }

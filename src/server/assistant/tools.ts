@@ -666,22 +666,21 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
 
 const PlanJobSchema = z
   .object({
-    asked: z.string().trim().min(3).max(200).describe("طلب المالك بكلماته، مختصر"),
-    understood: z.string().trim().min(3).max(240).describe("شو فهمت بجملة وحدة"),
-    effect: z.enum(["shows", "changes"]).describe("shows: بتعرض بس · changes: بتغيّر شي"),
+    asked: z.string().trim().min(3).max(200),
+    understood: z.string().trim().min(3).max(240),
+    effect: z.enum(["shows", "changes"]),
     options: z
-      .array(z.object({ path: z.enum(PATH_KEYS as [PathKey, ...PathKey[]]), why: z.string().trim().min(3).max(160).describe("ليش هالطريق (بالأرقام اللي رجعت من الأدوات إن في)") }).strict())
+      .array(z.object({ path: z.enum(PATH_KEYS as [PathKey, ...PathKey[]]), why: z.string().trim().min(3).max(160).describe("ليش هالطريق، بكلمات بلا أرقام") }).strict())
       .min(1)
       .max(3),
-    chosen: z.enum(PATH_KEYS as [PathKey, ...PathKey[]]).describe("الطريق اللي بتنفّذها، لازم وحدة من options"),
-    repeat: z.enum(["none", "later", "repeat"]).default("none").describe("none: مرة وحدة هلق · later: مرة وحدة بموعد · repeat: بتتكرر"),
+    chosen: z.enum(PATH_KEYS as [PathKey, ...PathKey[]]),
+    repeat: z.enum(["none", "later", "repeat"]).default("none").describe("none · later (مرة بموعد) · repeat (بتتكرر)"),
   })
   .strict();
 
 const PLAN_JOB_HELP = [
-  "جهّز بطاقة شغلة قبل أي شي بيغيّر: شو فهمت، بيعرض بس ولا بيغيّر، وطريق من لحد 3 طرق من القايمة الثابتة (ما بتخترع طريق).",
-  `الطرق: ${PATH_KEYS.map((k) => `${k} = ${PATHS[k].label} (${PATHS[k].effect === "shows" ? "بيعرض بس" : "بيغيّر"}؛ المنفّذ: ${PATHS[k].who}؛ ${PATHS[k].when}؛ حوالي ${PATHS[k].tokens} توكن؛ النتيجة: ${PATHS[k].lands})`).join(" · ")}.`,
-  "اختار الأقل أثراً اللي بيعمل المطلوب، وقول ليش بجملة. البطاقة ما بتنفّذ شي: بعدها بتستدعي أداة الطريق (create_task / propose_change / draft_job) والمبالغ والأهداف بتنكتب هناك وبتنفحص.",
+  "بطاقة شغلة قبل create_task / update_task / propose_change: شو فهمت، وبيعرض بس ولا بيغيّر، وطريق من لحد 3 من القايمة الثابتة. ما بتنفّذ شي. الجمل بلا أرقام.",
+  `الطرق: ${PATH_KEYS.map((k) => `${k} = ${PATHS[k].label}`).join(" · ")}. اختار الأقل أثراً وقول ليش.`,
 ].join("\n");
 
 const DRAFT_JOB_HELP = [

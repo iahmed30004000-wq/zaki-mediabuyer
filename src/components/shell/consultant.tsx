@@ -212,7 +212,7 @@ export function Consultant() {
     abort.current?.abort();
     setBusy(false);
     setStatus(null);
-    push({ me: false, text: "وقّفت الطلب. اللي كان تنفّذ قبل الوقف بيضل مثل ما هو — شوف بطاقته فوق." });
+    push({ me: false, text: "وقّفت الطلب. ممكن خطوة تكون تنفّذت قبل الوقف: شوف «المهام ← الفريق» و«بانتظارك»." });
   };
 
   const close = () => setOpen(false);
