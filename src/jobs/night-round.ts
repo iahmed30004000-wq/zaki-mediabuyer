@@ -26,6 +26,8 @@ import { campaignMarket, marketLabel, productMarkets, splitKey, type ProductConf
 import { loadRates } from "@/server/money";
 import type { ChangeItemDraft } from "@/core/changeset";
 import { runScale } from "./scale-run";
+import { routeOf, pauseModeOf, type PauseMode } from "@/core/pause-gate";
+import { loadPauseModes, noticeRound, openPauseRequest, raiseManualAlarm } from "@/server/pause-request";
 import { lastSuccess } from "./runner";
 
 const HOUR = 3_600_000;
@@ -126,6 +128,7 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
       }
       const product = c.productCode;
       const breakeven = breakevenOf(rules, product);
+      const liveSets = c.adsets.filter((x) => isLive(x.status)).length;
       for (const s of c.adsets) {
         if (!isLive(s.status)) continue;
         const start = s.startTime ?? c.startTime ?? s.createdAt;
@@ -143,7 +146,7 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
           adSetId: s.metaId, name: s.name, accountMetaId: acc.metaId, productCode: product, dailyBudget: s.dailyBudget ? Number(s.dailyBudget) : null,
           ageHours: (now.getTime() - start.getTime()) / HOUR, startDay: ammanKey(start), days: setDays, attributionKnown, signalKnown, breakeven,
           lastRaise: raise ? { at: at(raise), from: Number((raise.before as { dailyBudget?: number }).dailyBudget ?? 0), to: Number((raise.after as { dailyBudget?: number }).dailyBudget ?? 0) } : null,
-          lastRevertAt: revert ? at(revert) : null,
+          lastRevertAt: revert ? at(revert) : null, activeSetsInCampaign: liveSets,
         }, rules, now, fee);
         if (verdict.held) held.push(verdict.held);
         if (verdict.decision) {
@@ -156,7 +159,7 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
         const setSpend = factsOf(s.ads.map((x) => x.metaId)).reduce((n, f) => n + f.spend, 0) * (attributionKnown ? 1 + fee : 1);
         for (const { x, facts } of judged) {
           const adStart = x.startTime ?? s.startTime ?? x.createdAt;
-          const v = judgeAd({ adId: x.metaId, name: x.name, accountMetaId: acc.metaId, adSetId: s.metaId, adSetAgeHours: (now.getTime() - start.getTime()) / HOUR, activeInAdSet: active, adSetSpend: setSpend, startDay: ammanKey(adStart), days: facts, attributionKnown, signalKnown, breakeven }, rules, fee);
+          const v = judgeAd({ adId: x.metaId, name: x.name, accountMetaId: acc.metaId, adSetId: s.metaId, adSetAgeHours: (now.getTime() - start.getTime()) / HOUR, activeInAdSet: active, adSetSpend: setSpend, startDay: ammanKey(adStart), days: facts, attributionKnown, signalKnown, breakeven, activeSetsInCampaign: liveSets }, rules, fee);
           if (v.held) held.push(v.held);
           if (v.decision) {
             decisions.push(v.decision);
@@ -215,6 +218,80 @@ export async function itemsFor(d: NightDecision): Promise<ChangeItemDraft[]> {
 
 const COOLDOWN_HOURS = 24;
 
+export interface ActDeps {
+  modes: () => Promise<Record<string, PauseMode>>;
+  accounts: () => Promise<{ metaId: string; name: string; dailyCap: unknown }[]>;
+  recent: (d: NightDecision, since: Date) => Promise<boolean>;
+  propose: typeof propose;
+  items: (d: NightDecision) => Promise<ChangeItemDraft[]>;
+  logRun: (d: NightDecision, action: string, changeSetId: string | null) => Promise<void>;
+  alarm: (d: NightDecision) => Promise<void>;
+  request: (d: NightDecision, cap: number | null, now: Date) => Promise<{ created: boolean }>;
+  notice: (accountMetaId: string | null, name: string, count: number, now: Date) => Promise<void>;
+  explain: (id: string, lines: string[]) => Promise<unknown>;
+}
+
+const REAL: ActDeps = {
+  modes: loadPauseModes,
+  accounts: () => db.adAccount.findMany({ select: { metaId: true, name: true, dailyCap: true } }),
+  recent: async (d, since) => !!(await db.ruleRun.findFirst({ where: { rule: d.rule, targetId: d.targetId, createdAt: { gte: since } } })),
+  propose,
+  items: itemsFor,
+  logRun: async (d, action, changeSetId) => {
+    await db.ruleRun.create({ data: { rule: d.rule, level: d.level, targetId: d.targetId, action, alertOnly: !changeSetId, sentence: d.sentence, changeSetId } });
+  },
+  alarm: raiseManualAlarm,
+  request: openPauseRequest,
+  notice: noticeRound,
+  explain: (id, lines) => explainSafety(id, lines).catch(() => null),
+};
+
+/**
+ * What the night round does with each verdict (step 13; the choice and the scopes are src/core/pause-gate.ts):
+ *   - a budget cut goes as it always has;
+ *   - on a «يدوي» account every stop is an alarm and nothing is sent;
+ *   - on a «تلقائي» account (every account today) one ad of several is paused by the site; the last active ad, a whole ad set, a whole campaign or a product is a REQUEST for the owner, never a pause;
+ *   - a round's requests for one account are told in one notice.
+ */
+export async function actOnDecisions(decisions: NightDecision[], now: Date, deps: ActDeps = REAL) {
+  const out = { changes: 0, skipped: 0, requests: 0, alarms: 0 };
+  const modes = await deps.modes();
+  const byAccount = new Map((await deps.accounts()).map((a) => [a.metaId, a]));
+  const asked = new Map<string | null, number>();
+  for (const d of decisions) {
+    if (await deps.recent(d, new Date(now.getTime() - COOLDOWN_HOURS * HOUR))) {
+      out.skipped++;
+      continue;
+    }
+    const route = routeOf(pauseModeOf(modes, d.accountMetaId), { action: d.action, scope: d.scope ?? "ad" });
+    if (route === "alarm") {
+      await deps.alarm(d);
+      out.alarms++;
+      continue;
+    }
+    if (route === "request") {
+      const acc = d.accountMetaId ? byAccount.get(d.accountMetaId) : undefined;
+      const r = await deps.request(d, acc?.dailyCap ? Number(acc.dailyCap) : null, now);
+      await deps.logRun(d, "request", null);
+      if (r.created) {
+        out.requests++;
+        asked.set(d.accountMetaId, (asked.get(d.accountMetaId) ?? 0) + 1);
+      }
+      continue;
+    }
+    const items = await deps.items(d);
+    if (!items.length) continue;
+    const cs = await deps.propose({ source: "rule", sourceRef: d.rule === "adset_revert" ? "adset_revert" : d.rule, reasonCode: d.reasonCode, sentence: d.sentence, kind: d.action === "pause" ? "safety_pause" : "safety_reduce", accountMetaId: d.accountMetaId, items, cooldownHours: COOLDOWN_HOURS }, { type: "rule", id: d.rule });
+    out.changes++;
+    await deps.logRun(d, d.action, cs.id);
+    // M01 reads the first few safety actions of the run (internal model; nothing changes on its word)
+    if (cs.state === "executed" && out.changes <= 3) await deps.explain(cs.id, [d.sentence, ...items.map((i) => `${i.op} ${i.objectType} ${i.objectId}`)]);
+  }
+  // a round's requests for one account reach his phone as ONE notice that counts them
+  for (const [acct, n] of asked) await deps.notice(acct, acct ? (byAccount.get(acct)?.name ?? acct) : "منتج", n, now);
+  return out;
+}
+
 /** The night round: the gate and the window, the plan, the proposals, then the ladder. One acting run per Amman day. */
 export async function runNight(now = new Date()) {
   const { rules } = await getRules();
@@ -231,21 +308,8 @@ export async function runNight(now = new Date()) {
     return { acted: false, waiting: plan.gate };
   }
 
-  const stats = { acted: true, decisions: plan.decisions.length, changes: 0, skipped: 0, held: plan.held.length, scale: null as unknown };
-  for (const d of plan.decisions) {
-    const recent = await db.ruleRun.findFirst({ where: { rule: d.rule, targetId: d.targetId, createdAt: { gte: new Date(now.getTime() - COOLDOWN_HOURS * HOUR) } } });
-    if (recent) {
-      stats.skipped++;
-      continue;
-    }
-    const items = await itemsFor(d);
-    if (!items.length) continue;
-    const cs = await propose({ source: "rule", sourceRef: d.rule === "adset_revert" ? "adset_revert" : d.rule, reasonCode: d.reasonCode, sentence: d.sentence, kind: d.action === "pause" ? "safety_pause" : "safety_reduce", accountMetaId: d.accountMetaId, items, cooldownHours: COOLDOWN_HOURS }, { type: "rule", id: d.rule });
-    stats.changes++;
-    await db.ruleRun.create({ data: { rule: d.rule, level: d.level, targetId: d.targetId, action: d.action, alertOnly: false, sentence: d.sentence, changeSetId: cs.id } });
-    // M01 reads the first few safety actions of the run (internal model; nothing changes on its word)
-    if (cs.state === "executed" && stats.changes <= 3) await explainSafety(cs.id, [d.sentence, ...items.map((i) => `${i.op} ${i.objectType} ${i.objectId}`)]).catch(() => null);
-  }
+  const stats = { acted: true, decisions: plan.decisions.length, changes: 0, skipped: 0, held: plan.held.length, requests: 0, alarms: 0, scale: null as unknown };
+  Object.assign(stats, await actOnDecisions(plan.decisions, now));
   stats.scale = await runScale(now);
   return stats;
 }

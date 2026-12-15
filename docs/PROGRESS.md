@@ -539,3 +539,6 @@
 ## الخطوة 12: «مين بينفّذ» (15/12/2026)
 `claude/step-12-who-executes` (D293): `src/core/who-executes.ts` (الصفوف، `resolveMode`، `parseChoices`، `mayRunByItself`) · `src/server/who-executes.ts` (`loadChoices`/`saveChoice` بسجل قبل وبعد) · `POST /api/autonomy/choices` (للمالك بس، بيرفض المقفول) · قسم «مين بينفّذ» بصفحة القواعد · `propose` بيقرا الاختيار بعد إيقاف الشخص وحارس الذهاب والإياب. اختبارات: `tests/who-executes.test.ts` (كل صف × كل وضع × كل مستوى + المقفول) و`tests/who-executes-propose.test.ts` (لحاله/بيقترح/إلا…/مستوى صفر/حساب عليه تنبيه/وكيل وتيليجرام/المقفول). تعديل جملة CLAUDE.md بالطلب (القديمة والجديدة بـD293).
 
+## الخطوة 13: الإيقاف لكل حساب (15/12/2026)
+`claude/step-13-pause-per-account` (D294): `src/core/pause-gate.ts` (الاختيار، `routeOf`، النطاقات، المرجع، كلفة الانتظار)، `src/server/pause-request.ts` (الحفظ، التنبيه اليدوي، الطلب، إشعار الجولة، تنفيذ الموافقة)، `actOnDecisions` بجولة الليل، `POST /api/accounts/:id/pause-mode`، `POST /api/objects/resume`، صف «حسب كل حساب» بـ«مين بينفّذ»، السطر الأحمر و«وقّف/شغّلها» بمدير الإعلانات. اختبارات: `tests/step-13-pause.test.ts` و`tests/step-13-approve.test.ts`. تعديل جملة CLAUDE.md بالطلب.
+

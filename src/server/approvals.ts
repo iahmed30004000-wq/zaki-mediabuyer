@@ -178,7 +178,7 @@ async function tieToRun(row: Approval, input: ApprovalInputT, actor: Actor, now:
 }
 
 /** Creates (or finds, by `ref`) a request for the owner's decision. Throws Refused when the text carries private data. */
-export async function requestApproval(input: ApprovalInputT, actor: Actor, now = new Date(), opts: { requestedBy?: string | null } = {}): Promise<{ approval: ApprovalView; created: boolean; delivery: DeliveryWord | "already" }> {
+export async function requestApproval(input: ApprovalInputT, actor: Actor, now = new Date(), opts: { requestedBy?: string | null; /** false: the caller sends ONE notice for a round of requests */ announce?: boolean } = {}): Promise<{ approval: ApprovalView; created: boolean; delivery: DeliveryWord | "already" }> {
   if (input.ref) {
     const found = await db.approval.findUnique({ where: { ref: input.ref } });
     if (found) return { approval: approvalView(found), created: false, delivery: "already" };
@@ -209,7 +209,7 @@ export async function requestApproval(input: ApprovalInputT, actor: Actor, now =
     },
   });
   await tieToRun(row, input, actor, now);
-  const delivery = await announce(row, now);
+  const delivery = opts.announce === false ? ("site_only" as const) : await announce(row, now);
   await audit(actor, "approval.request", { type: "approval", id: row.id }, { after: { title: row.title, urgency: row.urgency, amount: input.amount, delivery } });
   return { approval: approvalView(row), created: true, delivery };
 }
@@ -350,6 +350,15 @@ async function afterDecision(a: Approval, userId: string, now: Date): Promise<vo
       await (await import("./product-pick")).applyProductPick(a, userId);
     } catch (e) {
       console.error("product pick failed:", e instanceof Error ? e.message : e);
+    }
+    return;
+  }
+  // step 13: «وقّف؟» — approved means the site pauses it now, as his own stop
+  if (a.kind === "pause_request") {
+    try {
+      await (await import("./pause-request")).applyPauseRequest(a, userId, now);
+    } catch (e) {
+      console.error("pause request failed:", e instanceof Error ? e.message : e);
     }
     return;
   }

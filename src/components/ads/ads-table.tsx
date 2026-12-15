@@ -112,6 +112,7 @@ function NameCell({ row, depth, hasKids, open, onToggle, onOpen }: { row: TableR
         {row.decoded ? <span className="block truncate text-sm text-fg-muted">{row.decoded.join(" · ")}</span> : null}
         {depth === 2 && row.codes ? <span dir="ltr" className="block truncate tabular-nums text-sm text-fg-muted">{row.codes}</span> : null}
         {row.note ? <span className="block truncate text-sm text-warn">{row.note}</span> : null}
+        {row.losing && row.status !== "paused" ? <span className="block text-sm font-semibold text-danger">{row.losing}</span> : null}
         {row.missingRates?.length ? <span className="block truncate text-sm text-warn">{missingRateText(row.missingRates)}</span> : null}
       </Tap>
     </div>

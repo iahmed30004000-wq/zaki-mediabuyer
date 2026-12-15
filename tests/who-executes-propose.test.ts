@@ -114,11 +114,11 @@ describe("who executes: the choice is read where a change is proposed", () => {
     expect(s.attempts).toEqual([]);
   });
 
-  it("«بيقترح» on a cut: a rule's pause waits for a person instead of running; a person's own stop still goes through at once", async () => {
-    s.choices = { safety_pause: { mode: "suggest" } };
-    const rule = await ask({ source: "rule", kind: "safety_pause", items: [pause("c1")] });
+  it("«بيقترح» on a budget cut: a rule's cut waits for a person instead of running; a person's own stop still goes through at once", async () => {
+    s.choices = { safety_reduce: { mode: "suggest" } };
+    const rule = await ask({ source: "rule", kind: "safety_reduce", items: [pause("c1")] });
     expect(rule.state).toBe("pending_approval");
-    const person = await ask({ source: "user", kind: "safety_pause", items: [pause("c2")] });
+    const person = await ask({ source: "user", kind: "safety_reduce", items: [pause("c2")] });
     expect(person.state).toBe("executed");
     expect(s.attempts).toEqual(["c2"]);
   });
@@ -180,5 +180,11 @@ describe("who executes: the choice is read where a change is proposed", () => {
     s.choices = { raise_step: { mode: "suggest" } };
     const asked = await ask({ source: "rule", kind: "raise_step", items: [resume("t2")] });
     expect(asked.state).toBe("pending_approval");
+  });
+
+  it("the stop of a losing ad is decided per account (step 13), not here: a stored choice for it changes nothing", async () => {
+    s.choices = { safety_pause: { mode: "suggest" } };
+    const rule = await ask({ source: "rule", kind: "safety_pause", items: [pause("c9")] });
+    expect(rule.state).toBe("executed");
   });
 });

@@ -14,6 +14,7 @@
 import { addDays } from "./dates";
 import type { CampaignRules } from "./rules-v2";
 import { fmt } from "@/lib/format";
+import { adScope, adSetScope, type StopScope } from "./pause-gate";
 
 const HOUR = 3_600_000;
 
@@ -138,6 +139,8 @@ export interface AdSetFacts {
   lastRaise: { at: Date; from: number; to: number } | null;
   /** the last executed revert (budget put back) after that raise */
   lastRevertAt: Date | null;
+  /** step 13: how many ad sets of its campaign are active, itself included (1 = stopping it stops the whole campaign) */
+  activeSetsInCampaign?: number;
 }
 
 export type NightRule = "adset_above_breakeven" | "adset_revert" | "adset_revert_pause" | "ad_spend_no_sale" | "ad_spend_one_sale" | "ad_days_above" | "high_return";
@@ -152,6 +155,10 @@ export interface NightDecision {
   newBudget?: number;
   reasonCode: string;
   sentence: string;
+  /** step 13: how much a stop would take down (an ad of several · the last ad · the whole ad set · the whole campaign · a product). Absent = a budget cut. */
+  scope?: StopScope;
+  /** the name the owner reads on a request */
+  name?: string;
 }
 
 export interface Held {
@@ -177,7 +184,7 @@ export function judgeAdSet(f: AdSetFacts, rules: CampaignRules, now: Date, fee =
   // a raised ad set that went above its break-even goes back to its old budget; if it is still above after the owner's hours it stops
   if (latest && dayVerdict(latest, f.breakeven, p) === "above") {
     if (f.lastRevertAt && (now.getTime() - f.lastRevertAt.getTime()) / HOUR >= rules.revert.pauseAfterHours && latest.date >= toDay(f.lastRevertAt)) {
-      return { decision: { rule: "adset_revert_pause", level: "adset", targetId: f.adSetId, accountMetaId: f.accountMetaId, action: "pause", reasonCode: "S02", sentence: `اقتراح توقيف المجموعة ${f.name}: رجعت لميزانيتها القديمة وبعد ${rules.revert.pauseAfterHours} ساعة لسا فوق التعادل ${usd(f.breakeven)}.` }, held: null };
+      return { decision: { rule: "adset_revert_pause", level: "adset", targetId: f.adSetId, accountMetaId: f.accountMetaId, action: "pause", reasonCode: "S02", scope: adSetScope(f.activeSetsInCampaign ?? 2), name: f.name, sentence: `اقتراح توقيف المجموعة ${f.name}: رجعت لميزانيتها القديمة وبعد ${rules.revert.pauseAfterHours} ساعة لسا فوق التعادل ${usd(f.breakeven)}.` }, held: null };
     }
     if (rules.revert.backToOldBudget && f.lastRaise && !f.lastRevertAt && f.dailyBudget !== null && f.dailyBudget > f.lastRaise.from && latest.date >= toDay(f.lastRaise.at)) {
       return { decision: { rule: "adset_revert", level: "adset", targetId: f.adSetId, accountMetaId: f.accountMetaId, action: "reduce", newBudget: f.lastRaise.from, reasonCode: "S02", sentence: `اقتراح ترجيع ميزانية ${f.name} من ${usd(f.dailyBudget)} لـ ${usd(f.lastRaise.from)}: بعد التكبير صارت فوق التعادل ${usd(f.breakeven)} (${basisNote}).` }, held: null };
@@ -185,7 +192,7 @@ export function judgeAdSet(f: AdSetFacts, rules: CampaignRules, now: Date, fee =
   }
   const run = aboveStreak(days, f.breakeven, p);
   if (rules.adsetPauseDays > 0 && run >= rules.adsetPauseDays) {
-    return { decision: { rule: "adset_above_breakeven", level: "adset", targetId: f.adSetId, accountMetaId: f.accountMetaId, action: "pause", reasonCode: "S02", sentence: `اقتراح توقيف المجموعة ${f.name}: ${run} أيام ورا بعض فوق التعادل ${usd(f.breakeven)} (${basisNote}).` }, held: null };
+    return { decision: { rule: "adset_above_breakeven", level: "adset", targetId: f.adSetId, accountMetaId: f.accountMetaId, action: "pause", reasonCode: "S02", scope: adSetScope(f.activeSetsInCampaign ?? 2), name: f.name, sentence: `اقتراح توقيف المجموعة ${f.name}: ${run} أيام ورا بعض فوق التعادل ${usd(f.breakeven)} (${basisNote}).` }, held: null };
   }
   return { decision: null, held: null };
 }
@@ -200,8 +207,10 @@ export interface AdFacts {
   accountMetaId: string;
   adSetId: string;
   adSetAgeHours: number | null;
-  /** how many ads of its ad set are still active, itself included: the last one is never stopped */
+  /** how many ads of its ad set are still active, itself included: the last one is never stopped BY ITSELF (step 13: its verdict is a request) */
   activeInAdSet: number;
+  /** step 13: how many ad sets of its campaign are active (1 = its last ad is the whole campaign) */
+  activeSetsInCampaign?: number;
   /** the ad set's spend over the judged days, and the ad's own */
   adSetSpend: number;
   startDay: string | null;
@@ -216,14 +225,14 @@ export function judgeAd(f: AdFacts, rules: CampaignRules, fee = 0): { decision: 
   const held = (why: string) => ({ decision: null, held: { targetId: f.adId, level: "ad" as const, why } });
   const r = rules.ad;
   if (f.adSetAgeHours === null || f.adSetAgeHours < r.minAdsetHours) return held(`مجموعته أقل من ${r.minAdsetHours} ساعة`);
-  if (f.activeInAdSet <= 1) return held("آخر إعلان شغّال بمجموعته — ما بنوقفه");
   if (!f.signalKnown) return held("ما في أي رقم مبيعات — ما بنحكم");
   const p = costParams(f, rules, fee);
   const days = judgedDays(f.days, f.startDay, rules, r.daysAboveBreakeven);
   const spend = days.reduce((n, d) => n + d.spend, 0) * (p.basis === "oms" ? 1 + fee : 1);
   const sales = days.reduce((n, d) => n + (p.basis === "oms" ? d.orders : d.purchases), 0);
   if (r.untestedShare !== null && f.adSetSpend > 0 && spend / f.adSetSpend < r.untestedShare) return held(`«لم يُختبر»: أقل من ${Math.round(r.untestedShare * 100)}% من صرف مجموعته`);
-  const base = { level: "ad" as const, targetId: f.adId, accountMetaId: f.accountMetaId, action: "pause" as const, reasonCode: "S01" };
+  // step 13: the owner's limits judge a lone ad like any other; what its verdict may DO is decided by its scope (the last active ad never pauses by itself — it becomes a request)
+  const base = { level: "ad" as const, targetId: f.adId, accountMetaId: f.accountMetaId, action: "pause" as const, reasonCode: "S01", scope: adScope(f.activeInAdSet, f.activeSetsInCampaign ?? 2), name: f.name };
   // «no sale» is a verdict only when the OMS names the ad (or the pixel counted) — never when nobody told us (R-01)
   if (r.spendZeroSales !== null && spend >= r.spendZeroSales && sales === 0) {
     return { decision: { ...base, rule: "ad_spend_no_sale", sentence: `اقتراح توقيف الإعلان ${f.name}: صرف ${usd(spend)} (حدّك ${usd(r.spendZeroSales)}) وما إلو ولا مبيعة.` }, held: null };
@@ -273,5 +282,5 @@ export function judgeProductReturn(x: ProductReturnFacts, rules: CampaignRules):
   const r = rules.returns;
   if (x.shipmentsToDate > r.windowShipments || x.shipments < r.minShipments || x.shipments === 0) return null;
   if (x.returned / x.shipments <= r.stopShare) return null;
-  return { rule: "high_return", level: "product", targetId: x.productCode, accountMetaId: null, action: "pause", reasonCode: "S03", sentence: `اقتراح توقيف ${x.label ?? x.productCode}: المرتجع ${fmt((x.returned / x.shipments) * 100, "%")} من أول ${x.shipments} شحنة (حدّك ${Math.round(r.stopShare * 100)}%).` };
+  return { rule: "high_return", level: "product", targetId: x.productCode, accountMetaId: null, action: "pause", reasonCode: "S03", scope: "product", name: x.label ?? x.productCode, sentence: `اقتراح توقيف ${x.label ?? x.productCode}: المرتجع ${fmt((x.returned / x.shipments) * 100, "%")} من أول ${x.shipments} شحنة (حدّك ${Math.round(r.stopShare * 100)}%).` };
 }

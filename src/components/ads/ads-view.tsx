@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Pause, Plus, TrendingUp } from "lucide-react";
+import { Pause, Play, Plus, TrendingUp } from "lucide-react";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -275,6 +275,24 @@ function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: 
               {!v.enoughData ? <p className="rounded-lg border border-dashed border-border p-2 text-sm text-fg-muted">بيانات غير كافية للحكم: بدها 3,000 ظهور وصرف ضعف هدف الطلب ({fmt(row.tOrder !== null ? row.tOrder * 2 : null, "$")}).</p> : null}
             </SheetBody>
             <SheetFooter>
+              {row.losing ? <p className="me-auto text-sm font-semibold text-danger">{row.status === "paused" ? "انوقف — بتقدر ترجّعو" : row.losing}</p> : null}
+              {row.losing && row.status === "paused" ? (
+                <Button
+                  variant="secondary"
+                  disabled={readOnly}
+                  onClick={async () => {
+                    const r = await safeFetch("/api/objects/resume", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objectType: row.level, objectId: row.id }) });
+                    const d = (await r.json().catch(() => ({}))) as { error?: string; demo?: boolean };
+                    onClose();
+                    if (!r.ok) toast(d.error ?? "صار خطأ", "error");
+                    else if (d.demo) toast("بالوضع التجريبي ما انشغّل شي فعلياً.", "info");
+                    else mission({ title: "طلب التشغيل انفتح ✓", detail: "تشغيل الصرف من جديد بيستنى موافقتك من «بانتظارك»" });
+                  }}
+                >
+                  <Play className="size-4" />
+                  شغّلها
+                </Button>
+              ) : null}
               {row.status !== "paused" ? (
                 <Button
                   variant="secondary"
@@ -289,7 +307,7 @@ function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: 
                   }}
                 >
                   <Pause className="size-4" />
-                  اوقف
+                  {row.losing ? "وقّف" : "اوقف"}
                 </Button>
               ) : null}
               {row.level !== "ad" && row.canScale ? (

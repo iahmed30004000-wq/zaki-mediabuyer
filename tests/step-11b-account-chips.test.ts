@@ -115,7 +115,7 @@ describe("a «قراءة» account's buttons that write", () => {
     const v = src("src/components/ads/ads-view.tsx");
     expect(v).toContain("readOnlyAccountOf(accounts, row?.account)");
     expect(v).toContain("disabled={readOnly}");
-    expect((v.match(/disabled=\{readOnly\}/g) ?? []).length).toBe(2);
+    expect((v.match(/disabled=\{readOnly\}/g) ?? []).length).toBe(3); // «اوقف»، «شغّلها» (step 13)، «اقترح زيادة»
     expect(v).toContain("readOnlyReason(acct.name)");
   });
   it("the launch button is off for it, the account list says each permission, and the reason is under the account", () => {

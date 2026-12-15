@@ -162,7 +162,15 @@ describe("rule: a single ad stops on the owner's thresholds (a number he did not
     expect(judgeAd({ ...facts, breakeven: null }, withAd({ daysAboveBreakeven: 3 })).decision).toBeNull();
   });
   it("an ad set under his hours is not judged ad by ad", () => expect(judgeAd(adFacts({ adSetAgeHours: 40 }), withAd({ spendZeroSales: 1 })).held?.why).toContain("48"));
-  it("the last active ad of an ad set is never stopped", () => expect(judgeAd(adFacts({ activeInAdSet: 1 }), withAd({ spendZeroSales: 1 })).held?.why).toContain("آخر إعلان"));
+  it("step 13: a lone ad is judged like any other — its verdict is there, with its scope (the last ad of an ad set, or the whole campaign), so it can become a request and never a pause by itself", () => {
+    const last = judgeAd(adFacts({ activeInAdSet: 1, activeSetsInCampaign: 3 }), withAd({ spendZeroSales: 1 }));
+    expect(last.held).toBeNull();
+    expect(last.decision).toMatchObject({ rule: "ad_spend_no_sale", action: "pause", scope: "last_ad" });
+    expect(judgeAd(adFacts({ activeInAdSet: 1, activeSetsInCampaign: 1 }), withAd({ spendZeroSales: 1 })).decision?.scope).toBe("campaign");
+    expect(judgeAd(adFacts({ activeInAdSet: 2 }), withAd({ spendZeroSales: 1 })).decision?.scope).toBe("ad");
+    // a lone ad that does not cross his limit is still left alone
+    expect(judgeAd(adFacts({ activeInAdSet: 1 }), withAd({ spendZeroSales: 100000 })).decision).toBeNull();
+  });
   it("«لم يُختبر»: under his share of the ad set's spend there is no verdict", () => {
     const v = judgeAd(adFacts({ adSetSpend: 100 }), withAd({ spendZeroSales: 1, untestedShare: 0.1 }));
     expect(v.decision).toBeNull();

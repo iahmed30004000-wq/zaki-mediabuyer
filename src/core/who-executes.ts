@@ -29,12 +29,16 @@ export const GROUPS: { key: GroupKey; title: string; empty: string }[] = [
 
 /** The rows the owner can set, in the order the screen draws them, with the words he reads. */
 export const EDITABLE: { kind: ActionKind; group: GroupKey; title: string; what: string }[] = [
-  { kind: "safety_pause", group: "ads", title: "إيقاف إعلان بيخسّرك", what: "الموقع بيوقف الإعلان اللي صرف ولا جاب أو عدّى حدّ الخسارة" },
   { kind: "safety_reduce", group: "ads", title: "تخفيض ميزانية", what: "الموقع بينزّل ميزانية إعلان أو مجموعة" },
   { kind: "resume", group: "ads", title: "إرجاع إعلان انوقف", what: "الموقع بيشغّل من جديد إعلان كان موقوف" },
   { kind: "raise_step", group: "ads", title: "زيادة ميزانية بخطوة", what: "الموقع بيرفع ميزانية إعلان ناجح خطوة وحدة" },
   { kind: "new_ad", group: "ads", title: "إعلان جديد", what: "الموقع بينشئ إعلان جديد" },
   { kind: "test_campaign", group: "ads", title: "بدء اختبار", what: "الموقع بيبدأ حملة اختبار جديدة" },
+];
+
+/** The rows decided per ad account, not here (step 13): this screen only reads them back as «حسب كل حساب». */
+export const PER_ACCOUNT: { kind: ActionKind; group: GroupKey; title: string; what: string }[] = [
+  { kind: "safety_pause", group: "ads", title: "إيقاف إعلان بيخسّرك", what: "كل حساب إلو اختياره: الموقع بيوقف لحاله (تلقائي) أو بتوقّف إنت (يدوي)" },
 ];
 
 /** The rows nobody changes: they stay under «ما بتتغيّر», each with the fixed answer. */
