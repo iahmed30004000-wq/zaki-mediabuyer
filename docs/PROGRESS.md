@@ -548,3 +548,6 @@
 
 ## الخطوة 14: قواعد لكل بلد والرقم اللي بنحكم فيه (15/12/2026)
 `claude/step-14-country-rules` (D296): `src/core/country-rules.ts` · `numberBasis` بـ`rules-v2` · `costParams` و`tagged` بـ`rulebook.ts` · `rulesForMarket` بجولة الليل · `src/server/country-rules.ts` + `PUT /api/rules/countries` · بطاقة «الرقم لكل بلد» بصفحة القواعد.
+
+## الخطوة 16 (شريحة): تصنيف الفيديو (15/12/2026)
+`claude/step-16-bank` (D297): `src/core/video-bank.ts` · `src/server/video-bank.ts` · `POST/GET /api/videos/limits` · بطاقة «تصنيف الفيديو» بصفحة القواعد · `tests/step-16-video-bank.test.ts`.

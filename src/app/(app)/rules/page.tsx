@@ -13,6 +13,8 @@ import { RejectionRulesEditor } from "@/components/settings/rejection-rules-edit
 import { CountryRules, type CountryRow } from "@/components/settings/country-rules";
 import { loadCountryOverrides } from "@/server/country-rules";
 import { marketLabel } from "@/core/markets";
+import { VideoLimits } from "@/components/settings/video-limits";
+import { loadVideoBank } from "@/server/video-bank";
 import { RulesEditorGate } from "@/components/settings/rules-editor-gate";
 import { OrdersSection } from "@/components/work/orders-section";
 import { Pill } from "@/components/ui/pill";
@@ -129,6 +131,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
     const basis = (["mixed", "oms", "meta", "meta_ratio"] as const).find((b) => b === o.numberBasis) ?? rulesView.rules.numberBasis;
     return { code, name: marketLabel(code), basis, ratio: typeof o.realCostFactor === "number" ? o.realCostFactor : null, stored: o };
   });
+  const videoBank = demo ? { limits: null, approvedAt: null, snapshot: null } : await loadVideoBank();
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
     <div className="space-y-6">
@@ -211,6 +214,10 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
 
       <RuleCard id="country-rules" title="الرقم اللي بنحكم فيه لكل بلد" summary="متل اليوم · حقيقة الـOMS · رقم ميتا (استثناء بكلمتك)">
         <CountryRules rows={countryRows} baseRatio={rulesView.rules.realCostFactor} canEdit={owner && !demo} />
+      </RuleCard>
+
+      <RuleCard id="video-limits" title="تصنيف الفيديو" summary={videoBank.limits ? "حدود سارية" : "حدود مقترحة، مستنية موافقتك"}>
+        <VideoLimits approved={videoBank.limits} snapshot={videoBank.snapshot as never} canEdit={owner && !demo} />
       </RuleCard>
 
       <RuleCard id="rejection" title="أسباب الرفض" summary="كل سبب رفض بيروح لمصدره: الإعلان · العرض والتأكيد · الشحن · غير محدد">
