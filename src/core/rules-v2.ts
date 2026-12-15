@@ -19,6 +19,7 @@ const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const CampaignRulesSchema = z
   .object({
     nightRound: hm.describe("وقت جولة الليل — الوقت الوحيد اللي بيصير فيه تغيير"),
+    maxPausesPerRound: z.number().int().min(0).max(1000).nullable().describe("أقصى عدد إيقافات بتعملها الجولة لحالها (الباقي بيصير طلب لإلك)"),
     judgeDays: days,
     ignoreFirstDay: z.boolean(),
     realCostFactor: z.number().min(1).max(3).describe("تكلفة الطلب الحقيقي = تكلفة البكسل × هالعامل"),
@@ -57,6 +58,7 @@ export type CampaignRules = z.infer<typeof CampaignRulesSchema>;
 /** Process defaults only (days, hours, shares, switches). Every dollar amount starts empty. */
 export const DEFAULT_RULES: CampaignRules = {
   nightRound: "00:35",
+  maxPausesPerRound: null,
   judgeDays: 3,
   ignoreFirstDay: true,
   realCostFactor: 1.16,

@@ -11,13 +11,14 @@ export type PauseMode = "auto" | "manual";
 export const PAUSE_AR: Record<PauseMode, string> = { auto: "تلقائي", manual: "يدوي" };
 
 /** How much of Meta's tree a stop would take down. «ad» is one ad of an ad set that keeps others running. */
-export type StopScope = "ad" | "last_ad" | "adset" | "campaign" | "product";
+export type StopScope = "ad" | "last_ad" | "adset" | "campaign" | "product" | "round_cap";
 
 export const SCOPE_AR: Record<Exclude<StopScope, "ad">, string> = {
   last_ad: "آخر إعلان شغّال بمجموعته",
   adset: "المجموعة كلها",
   campaign: "الحملة كلها",
   product: "كل إعلانات المنتج",
+  round_cap: "وصلت حد أوقاف الجولة",
 };
 
 /** The saved choices: only «يدوي» is stored, so an account with nothing saved is «تلقائي» (today's rule). Anything unreadable is «تلقائي» too — never a silent «يدوي». */

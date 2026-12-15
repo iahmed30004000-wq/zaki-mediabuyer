@@ -13,7 +13,7 @@ import type { CampaignRules } from "@/core/rules-v2";
 import { safeFetch } from "@/lib/call";
 import { Checkbox } from "@/components/ui/checkbox";
 
-type Kind = "int" | "money" | "pct" | "factor" | "bool" | "time";
+type Kind = "count" | "int" | "money" | "pct" | "factor" | "bool" | "time";
 interface Field {
   path: string;
   label: string;
@@ -38,6 +38,7 @@ const GROUPS: { title: string; open?: boolean; fields: Field[] }[] = [
     open: true,
     fields: [
       { path: "nightRound", label: "جولة الليل (الوقت الوحيد للتغيير)", kind: "time" },
+      { path: "maxPausesPerRound", label: "أقصى إيقافات الجولة لحالها (فاضي = بلا حد)", kind: "count" },
       { path: "judgeDays", label: "الحكم على آخر … أيام كاملة", kind: "int" },
       { path: "ignoreFirstDay", label: "أول يوم لأي مجموعة بينتجاهل", kind: "bool" },
       { path: "realCostFactor", label: "تكلفة الطلب الحقيقي = تكلفة البكسل ×", kind: "factor" },
@@ -134,7 +135,7 @@ function NumberField({ f, value, onChange }: { f: Field; value: number | null; o
     if (parsed !== value && !(Number.isNaN(parsed) && value === null)) setText(shown(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
-  const nullable = f.kind === "money" || f.kind === "pct";
+  const nullable = f.kind === "money" || f.kind === "pct" || f.kind === "count";
   return (
     <div className="flex items-center gap-2">
       <Input
@@ -144,7 +145,7 @@ function NumberField({ f, value, onChange }: { f: Field; value: number | null; o
         placeholder={nullable ? "—" : "0"}
         aria-label={f.label}
         onChange={(e) => {
-          const t = e.target.value.replace(/[^\d.]/g, "");
+          const t = e.target.value.replace(f.kind === "count" ? /[^\d]/g : /[^\d.]/g, "");
           setText(t);
           if (t === "") return onChange(nullable ? null : 0);
           const n = Number(t);
