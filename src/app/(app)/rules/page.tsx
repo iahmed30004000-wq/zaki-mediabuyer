@@ -5,6 +5,8 @@ import { LevelStars } from "@/components/mb/level-stars";
 import { Panel } from "@/components/mb/section";
 import { CapsEditor, CurrencyEditor } from "@/components/settings/editors";
 import { LevelPicker } from "@/components/settings/level-picker";
+import { WhoExecutes } from "@/components/settings/who-executes";
+import { CHOICE_AR, EDITABLE, parseChoices } from "@/core/who-executes";
 import { RejectionRulesEditor } from "@/components/settings/rejection-rules-editor";
 import { RulesEditorGate } from "@/components/settings/rules-editor-gate";
 import { OrdersSection } from "@/components/work/orders-section";
@@ -110,6 +112,10 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   // T11 · D186: under a country its own rules come first; the «عام» rules apply there too, so they sit below it, folded
   const pctx = pieceContext(catalog, Object.fromEntries(SET_KEYS.map((k) => [k, metricLabel(k)])));
   const generalHere = choice === GENERAL ? [] : sentences.filter((r) => r.scope === GENERAL).map((r) => ({ id: r.id, sentence: renderRule(r.kind, r.segs, pctx), then: r.then, enabled: r.enabled }));
+  // step 12 · «مين بينفّذ»: what the owner chose per kind of action (nothing chosen = every row «حسب مستوى الحساب», today's table)
+  const choices = demo ? {} : parseChoices(await getSetting("autonomy.choices").catch(() => ({})));
+  const chosen = Object.values(choices);
+  const whoSummary = chosen.length ? `${chosen.length} من ${EDITABLE.length} غيّرتها · ${[...new Set(chosen.map((c) => CHOICE_AR[c.mode]))].join(" · ")}` : "كل الإجراءات حسب مستوى الحساب — ولا شي بيمشي لحاله زيادة";
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
     <div className="space-y-6">
@@ -180,6 +186,10 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
             <p className="text-sm text-fg-muted">ما في حسابات مربوطة لسا.</p>
           )}
         </div>
+      </RuleCard>
+
+      <RuleCard id="who" title="مين بينفّذ" summary={whoSummary}>
+        <WhoExecutes rows={EDITABLE} choices={choices} canEdit={owner && !demo} />
       </RuleCard>
 
       <RuleCard id="campaign-rules" title="أحكام الحملات" summary={`النسخة ${rulesView.version} · بتتحفظ بنسخ وClaude بيقراها بكل تشغيل`}>
