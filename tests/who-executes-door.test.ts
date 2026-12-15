@@ -51,6 +51,7 @@ describe("POST /api/autonomy/choices", () => {
   it("a person who is not the owner is refused before anything is read or written", async () => {
     s.owner = false;
     expect((await post({ kind: "resume", mode: "own" })).status).toBe(403);
+    expect((await post("nope")).status).toBe(403); // who you are is asked before what you sent
     expect(s.saved).toEqual([]);
   });
   it("a locked kind is refused (409), an unreadable body is 400, «لحاله إلا…» without a limit is 400", async () => {
@@ -93,10 +94,9 @@ describe("the stored setting", () => {
     for (const k of ["resume", "raise_step", "new_ad", "test_campaign"] as const) expect(c[k]).toEqual({ mode: "suggest" });
     expect(Object.values(c).some((v) => v.mode === "own" || v.mode === "own_except")).toBe(false);
   });
-  it("no other door writes it: it is not in the generic settings route's list, and nothing restores it", () => {
+  it("no other door writes it: it is not in the generic settings route's list", () => {
     const route = readFileSync("src/app/api/settings/[key]/route.ts", "utf8");
     expect(route).not.toContain("autonomy.choices");
-    const hits = readFileSync("src/server/who-executes.ts", "utf8");
-    expect(hits).toContain("mutateSetting");
+    expect(route).not.toContain("restoreSetting");
   });
 });

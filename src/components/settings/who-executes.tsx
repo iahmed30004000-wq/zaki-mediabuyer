@@ -26,6 +26,8 @@ export function WhoExecutes({ choices: saved, canEdit }: { choices: Choices; can
   const [asking, setAsking] = useState<{ kind: string; title: string; choice: Choice } | null>(null);
   const [busy, setBusy] = useState(false);
   const [limits, setLimits] = useState<Record<string, string>>({});
+  // a number the owner typed and then refused to confirm is dropped: the box goes back to the saved value
+  const [resets, setResets] = useState<Record<string, number>>({});
 
   async function save(kind: string, choice: Choice) {
     setBusy(true);
@@ -34,11 +36,12 @@ export function WhoExecutes({ choices: saved, canEdit }: { choices: Choices; can
       if (!r.ok) return toast(r.error ?? "ما زبط", "error");
       toast("انحفظ", "success");
       setAsking(null);
+      const saved = (r.data as { choice?: Choice | null } | null)?.choice ?? null;
       setChoices((all) => {
         const next = { ...all };
         const k = kind as keyof Choices;
-        if (choice.mode === "level") delete next[k];
-        else next[k] = choice;
+        if (!saved) delete next[k];
+        else next[k] = saved;
         return next;
       });
     } finally {
@@ -82,6 +85,7 @@ export function WhoExecutes({ choices: saved, canEdit }: { choices: Choices; can
                       {mode === "own_except" ? (
                         <Field label="بيستنى موافقتك إذا التغيير فيه أكتر من (بند)">
                           <Input
+                            key={`${r.kind}-${c?.maxItems ?? 0}-${resets[r.kind] ?? 0}`}
                             type="number"
                             inputMode="numeric"
                             min={1}
@@ -131,7 +135,21 @@ export function WhoExecutes({ choices: saved, canEdit }: { choices: Choices; can
               <Button size="md" loading={busy} onClick={() => void save(asking.kind, asking.choice)}>
                 أيوه، لحاله
               </Button>
-              <Button size="md" variant="secondary" disabled={busy} onClick={() => setAsking(null)}>
+              <Button
+                size="md"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  const k = asking.kind;
+                  setLimits((l) => {
+                    const next = { ...l };
+                    delete next[k];
+                    return next;
+                  });
+                  setResets((x) => ({ ...x, [k]: (x[k] ?? 0) + 1 }));
+                  setAsking(null);
+                }}
+              >
                 لا
               </Button>
             </div>
