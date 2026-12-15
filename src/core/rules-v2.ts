@@ -102,8 +102,18 @@ export function applyOverride(base: CampaignRules, over: unknown): CampaignRules
 
 /** step 14 · true when the overrides, laid over the base, give a rule set the schema accepts (the door refuses a save that would not). */
 export function overrideIsValid(base: CampaignRules, over: unknown): boolean {
-  if (!allowed(over)) return false;
-  return CampaignRulesSchema.safeParse(merge(base, over)).success;
+  return cleanOverride(base, over) !== null;
+}
+
+/** The override as the rules will read it (the validated shape, never the raw body), or null when any key is not allowed, has another type than the base's, or leaves an invalid rule set. */
+export function cleanOverride(base: CampaignRules, over: unknown): Record<string, unknown> | null {
+  if (!allowed(over)) return null;
+  const sameType = (a: unknown, b: unknown) => typeof a === typeof b && Array.isArray(a) === Array.isArray(b);
+  if (!Object.keys(over).every((k) => sameType(over[k], (base as unknown as Record<string, unknown>)[k]))) return null;
+  const ok = CampaignRulesSchema.safeParse(merge(base, over));
+  if (!ok.success) return null;
+  const data = ok.data as unknown as Record<string, unknown>;
+  return Object.fromEntries(Object.keys(over).map((k) => [k, data[k]]));
 }
 
 function merge<T>(base: T, over: unknown): T {

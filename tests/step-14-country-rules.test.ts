@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { exceptionNote, isException, parseCountryOverrides, rulesForMarket } from "@/core/country-rules";
-import { DEFAULT_RULES, applyOverride, overrideIsValid, readRules } from "@/core/rules-v2";
+import { DEFAULT_RULES, applyOverride, cleanOverride, overrideIsValid, readRules } from "@/core/rules-v2";
 import { judgeAd, judgeAdSet, type AdFacts, type AdSetFacts } from "@/core/rulebook";
 
 const rules = { ...DEFAULT_RULES, ad: { ...DEFAULT_RULES.ad, spendZeroSales: 20 }, adsetPauseDays: 2 };
@@ -72,6 +72,12 @@ describe("a country's own rules", () => {
     }
     expect(overrideIsValid(rules, { ad: { ...rules.ad, spendZeroSales: 5 }, adsetPauseDays: 4, revert: rules.revert })).toBe(true);
     expect(parseCountryOverrides({ JO: { numberBasis: "meta", nightRound: "01:00", breakeven: {} } })).toEqual({ JO: { numberBasis: "meta" } });
+  });
+  it("what is saved is the validated shape: a wrong type is refused, a nested proto key is not kept", () => {
+    expect(cleanOverride(rules, { judgeDays: "x" })).toBeNull();
+    expect(cleanOverride(rules, { numberBasis: 3 })).toBeNull();
+    expect(cleanOverride(rules, JSON.parse('{"ad":{"__proto__":{"x":1}}}'))).toBeNull();
+    expect(cleanOverride(rules, { judgeDays: 4 })).toEqual({ judgeDays: 4 });
   });
   it("a held verdict is never tagged as an exception", () => {
     const r = judgeAd(ad({ adSetAgeHours: 1 }), { ...rules, numberBasis: "meta" });
