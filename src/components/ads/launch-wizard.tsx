@@ -242,7 +242,7 @@ export function LaunchWizard({ open, onOpenChange, options }: { open: boolean; o
                     <option value="" disabled>اختار الحساب</option>
                     {choices?.options.map((x) => <option key={x.metaId} value={x.metaId}>{x.name} · {x.market ? marketLabel(x.market) : "بلا سوق"} · {x.currency} · {x.permission ? PERMISSION_AR[x.permission] : ""}</option>)}
                   </Select>
-                  {readOnly && account ? <span className="mt-1 block text-sm text-warn">{readOnlyReason(account.name).replace("الأزرار مطفية", "الإطلاق مطفي")}</span> : null}
+                  {readOnly && account ? <span className="mt-1 block text-sm text-warn">{readOnlyReason(account.name, "الإطلاق")}</span> : null}
                   {choices?.none ? <span className="mt-1 block text-sm text-warn">{choices.none}</span> : !account ? <span className="mt-1 block text-sm text-warn">في أكتر من خيار — اختار الحساب اللي بدك تصرف منه.</span> : null}
                 </label>
                 <label className="block">

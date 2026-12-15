@@ -285,6 +285,7 @@ export function demoSource(today: string, nowMs: number): Source {
       name: c.name,
       status: c.status,
       market: account?.market ?? "SY",
+      account: c.account,
       productCode: c.productCode,
       stage: parsed?.stage ?? null,
       namingOk: !c.needsNaming,

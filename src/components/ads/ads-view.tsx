@@ -11,7 +11,7 @@ import { Num, fmt } from "@/components/mb/num";
 import { Panel } from "@/components/mb/section";
 import { useMission } from "@/components/mb/mission";
 import { DateSwitcher } from "@/components/shell/date-switcher";
-import type { ColumnKey, Filters } from "@/core/ads-table";
+import { readOnlyAccountOf, type ColumnKey, type Filters } from "@/core/ads-table";
 import type { AdsTableData, TreeRow } from "@/lib/ads-table";
 import type { RowView } from "@/core/ads-model";
 import { marketLabel } from "@/core/markets";
@@ -197,8 +197,8 @@ function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: 
   const mission = useMission();
   const v = row?.view;
   // step 11 · B: a «قراءة» account's buttons that write are off, with the reason under them (the server refuses the write anyway). A row with no known account (the demo) is left to the server.
-  const acct = row?.account ? accounts.find((a) => a.metaId === row.account) : undefined;
-  const readOnly = !!acct && acct.permission !== "write";
+  const acct = readOnlyAccountOf(accounts, row?.account);
+  const readOnly = !!acct;
   const funnel = row?.counts
     ? [
         { l: "ظهور", n: row.counts.impressions },

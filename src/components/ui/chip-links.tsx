@@ -31,7 +31,9 @@ export function ChipLinks(props: { items: readonly ChipLinkItem[]; param: string
 function Row({ items, param, label, className }: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string }) {
   const pathname = usePathname();
   const query = useSearchParams();
-  const current = query.get(param);
+  const asked = query.get(param);
+  // an address that names something the row does not list (a stale link) shows «all» as the chosen one
+  const current = items.some((i) => i.value === asked) ? asked : null;
   const hrefOf = (value: string | null) => {
     const q = new URLSearchParams(query.toString());
     q.delete("open");
@@ -48,7 +50,7 @@ function Row({ items, param, label, className }: { items: readonly ChipLinkItem[
             key={i.value ?? "all"}
             href={hrefOf(i.value)}
             scroll={false}
-            aria-current={active ? "true" : undefined}
+            aria-current={active ? "page" : undefined}
             className={cn(
               "flex min-h-11 shrink-0 flex-col justify-center rounded-xl border px-3 py-1 text-start transition-colors focus-visible:ring-[3px] focus-visible:ring-info",
               active ? "border-accent bg-accent/10 text-fg" : "border-border bg-surface-1 text-fg-muted hover:text-fg",
@@ -56,7 +58,7 @@ function Row({ items, param, label, className }: { items: readonly ChipLinkItem[
           >
             <span className="flex items-center gap-1.5 text-base font-semibold">
               {i.label}
-              {i.count !== undefined ? <span className="tabular-nums text-sm text-fg-muted">{i.count}</span> : null}
+              {i.count !== undefined ? <span className="tabular-nums text-sm text-fg-muted">{i.count}<span className="sr-only"> حملة</span></span> : null}
             </span>
             {i.sub ? <span className="text-sm text-fg-muted">{i.sub}</span> : null}
           </Link>

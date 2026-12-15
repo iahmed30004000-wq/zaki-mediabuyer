@@ -374,6 +374,22 @@ export interface Filterable<T> {
 
 export const filtersActive = (f: Filters) => !!(f.product || f.page || f.market || (f.kind && f.kind !== "all") || f.status);
 
+/** The campaigns of ONE ad account (an ad set and an ad ride inside their campaign): null = all of them. */
+export function onlyAccount<T extends { account?: string }>(rows: readonly T[], account: string | null): T[] {
+  return account ? rows.filter((r) => r.account === account) : [...rows];
+}
+
+/** The account the address asks for, when the site knows it; anything else (a stale link) is «all» (null), never an empty table. */
+export function resolveAccount(accounts: readonly { metaId: string }[], asked: string | undefined | null): string | null {
+  return asked && accounts.some((a) => a.metaId === asked) ? asked : null;
+}
+
+/** True when the row belongs to an account we know is «قراءة» (or anything that is not exactly «write»): its buttons that write stay off. A row with no known account is left to the server. */
+export function readOnlyAccountOf(accounts: readonly { metaId: string; name: string; permission: string }[], rowAccount: string | undefined | null): { name: string } | null {
+  const a = rowAccount ? accounts.find((x) => x.metaId === rowAccount) : undefined;
+  return a && a.permission !== "write" ? { name: a.name } : null;
+}
+
 /**
  * Keeps a row when it matches every chosen filter on its own, or when something under it does (so a paused ad inside a
  * running campaign is still reachable by «موقوف»). Under a kept row, children are pruned only by the filters that can differ

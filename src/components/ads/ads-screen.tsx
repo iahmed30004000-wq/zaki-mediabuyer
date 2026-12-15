@@ -7,7 +7,7 @@ import { can } from "@/core/roles";
 import { CountryStrip } from "@/components/tasks/country-strip";
 import { NoMarketList, noMarketWords } from "@/components/ads/no-market-list";
 import { isMarket } from "@/core/markets";
-import type { Filters } from "@/core/ads-table";
+import { onlyAccount, resolveAccount, type Filters } from "@/core/ads-table";
 import { loadAdsTable } from "@/lib/ads-table";
 import { loadExperiments, loadLaunchOptions } from "@/lib/launch-view";
 import { productMarketViews } from "@/core/ads-model";
@@ -15,7 +15,6 @@ import { loadSpendSource } from "@/lib/spend-source";
 import { loadDataset } from "@/lib/source";
 import { loadColumns } from "@/server/ads-prefs";
 import { currentCaller } from "@/server/auth";
-import { accountChoices } from "@/server/account-permission";
 import { ChipLinks } from "@/components/ui/chip-links";
 import { PERMISSION_AR } from "@/core/account-permission";
 
@@ -42,15 +41,16 @@ export interface AdsSearch {
  */
 export async function AdsScreen({ tab, searchParams }: { tab: "products" | "campaigns" | "tests"; searchParams: AdsSearch }) {
   const caller = await currentCaller();
-  const [table, ds, launchOptions, experiments, columns, accounts] = await Promise.all([
+  const [table, ds, launchOptions, experiments, columns] = await Promise.all([
     loadAdsTable(searchParams),
     loadDataset(),
     loadLaunchOptions(),
     loadExperiments(),
     loadColumns(caller && !caller.demo ? caller.id : null),
-    accountChoices().catch(() => []),
   ]);
 
+  // the accounts as chips come from the launch options (already read here: one read of the accounts, not two)
+  const accounts = launchOptions.accounts.map((a) => ({ metaId: a.metaId, name: a.name, permission: a.permission }));
   const spendNote = await loadSpendSource(table.range).catch(() => null);
 
   const market = await selectedMarket(searchParams);
@@ -58,9 +58,9 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
   const noMarket = table.rows.filter((r) => r.level === "campaign" && !r.market);
   const inMarket = market ? table.rows.filter((r) => r.market === market) : table.rows;
   // step 11 · B: the account chips. An account the site does not know is «all» (never an empty table by a stale link)
-  const account = accounts.some((a) => a.metaId === searchParams.account) ? searchParams.account! : null;
-  const rowsHere = account ? inMarket.filter((r) => r.account === account) : inMarket;
-  const scoped = { ...table, products: market ? table.products.filter((p) => rowsHere.some((r) => r.product?.code === p.code)) : table.products, pages: market ? [...new Set(rowsHere.flatMap((r) => r.pages))].sort() : table.pages };
+  const account = resolveAccount(accounts, searchParams.account);
+  const rowsHere = onlyAccount(inMarket, account);
+  const scoped = { ...table, rows: onlyAccount(table.rows, account), products: market || account ? table.products.filter((p) => rowsHere.some((r) => r.product?.code === p.code)) : table.products, pages: market || account ? [...new Set(rowsHere.flatMap((r) => r.pages))].sort() : table.pages };
   // v6 · P11: «حسب المنتج» is a line per product AND market — a product in two markets is never folded into one
   const products = productMarketViews(ds)
     .filter((v) => !market || v.market === market)
@@ -89,8 +89,8 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
           label="الحسابات الإعلانية"
           param="account"
           items={[
-            { value: null, label: "كل الحسابات", count: inMarket.filter((r) => r.level === "campaign").length },
-            ...accounts.map((a) => ({ value: a.metaId, label: a.name, sub: PERMISSION_AR[a.permission], count: inMarket.filter((r) => r.level === "campaign" && r.account === a.metaId).length })),
+            { value: null, label: "كل الحسابات", count: inMarket.length },
+            ...accounts.map((a) => ({ value: a.metaId, label: a.name, sub: PERMISSION_AR[a.permission], count: inMarket.filter((r) => r.account === a.metaId).length })),
           ]}
         />
       ) : null}
