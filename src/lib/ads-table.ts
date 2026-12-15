@@ -223,7 +223,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
   // D218: the owner's table of why an order was refused → who it points at
   const refusalRules = rulesFrom(await getSetting("rejection.rules"));
   const kinds = normalizeKinds(await getSetting("campaign.kind"));
-  const [econ, campaigns, insights, orders, assets, bank, aliasRows, money, markets] = await Promise.all([
+  const [econ, campaigns, insights, orders, assets, bank, aliasRows, money, markets, alarmRowsNewestFirst] = await Promise.all([
     db.productEconomics.findMany(),
     db.campaign.findMany({ include: { account: true, adsets: { include: { ads: true } } } }),
     db.insightDaily.findMany({
@@ -239,14 +239,14 @@ export async function realSource(range: Range, today: string): Promise<Source> {
     db.productAlias.findMany({ select: { productCode: true, alias: true } }),
     spendConverter(),
     loadProductMarkets(),
+    // step 13: what the site said to stop today on a «يدوي» account (the run log's alarm rows)
+    db.ruleRun.findMany({ where: { action: "alarm", createdAt: { gte: new Date(Date.now() - 24 * 3_600_000) } }, orderBy: { createdAt: "desc" }, select: { targetId: true, sentence: true }, take: 500 }),
   ]);
   // U-08: a product is written by its Arabic name (the OMS name, else an Arabic alias)
   const labels = productLabels(econ, aliasRows);
   // v6 · P11: a budget is in the account's currency; the table is dollars (no rate: no budget shown, never a foreign figure with a «$»)
   const budgetIn = (v: unknown, currency: string): number | null => (v === null || v === undefined ? null : toUsd(String(v), currency, money.rates).usd?.toDecimalPlaces(2).toNumber() ?? null);
-
-  // step 13: what the site said to stop today on a «يدوي» account (the run log's alarm rows, newest wins)
-  const alarmRows = await db.ruleRun.findMany({ where: { action: "alarm", createdAt: { gte: new Date(Date.now() - 24 * 3_600_000) } }, orderBy: { createdAt: "asc" }, select: { targetId: true, sentence: true }, take: 500 });
+  const alarmRows = [...alarmRowsNewestFirst].reverse(); // the newest wins
   return {
     demo: false,
     alarms: Object.fromEntries(alarmRows.map((r) => [r.targetId, r.sentence])),
@@ -428,7 +428,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
     };
   });
   rows.sort((a, b) => (b.m.spend ?? -1) - (a.m.spend ?? -1) || a.name.localeCompare(b.name));
-  if (src.alarms) markLosing(rows, src.alarms);
+  if (src.alarms && Object.keys(src.alarms).length) markLosing(rows, src.alarms);
 
   // the product filter is by code: one entry per product, under its plain name
   const seen = new Map<string, string>();
