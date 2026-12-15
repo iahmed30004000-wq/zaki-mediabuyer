@@ -22,8 +22,8 @@ const Num = z.number().positive().max(1_000_000).nullable();
 const Body = z
   .object({
     sheets: z.object({ SY: z.string().trim().max(200).nullable(), JO: z.string().trim().max(200).nullable() }).strict(),
-    columns: z.object({ number: z.string().trim().min(1).max(24), product: z.string().trim().min(1).max(24), status: z.string().trim().min(1).max(24) }).strict(),
-    words: z.object({ fresh: Words, running: Words, done: Words }).strict(),
+    columns: z.object({ number: z.string().trim().min(1).max(60), product: z.string().trim().min(1).max(60), status: z.string().trim().min(1).max(60) }).strict(),
+    words: z.object({ fresh: Words, running: Words, done: Words, ignore: Words.default([]) }).strict(),
     archived: z.record(z.string().regex(/^[A-Za-z0-9]{1,12}$/), z.array(z.tuple([z.number().int().min(0).max(1_000_000), z.number().int().min(0).max(1_000_000)])).max(MAX_RANGES)).refine((o) => Object.keys(o).length <= 60),
     wrongedLimit: Num,
     successLimit: Num,

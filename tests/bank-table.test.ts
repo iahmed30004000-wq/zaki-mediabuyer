@@ -5,7 +5,7 @@ import { DEFAULT_BANK, adCountry, adVideo, bankOf, buildBankTable, doneOf, judge
 const typed = (over: Partial<BankSettings> = {}): BankSettings => ({
   ...DEFAULT_BANK,
   sheets: { SY: "sheetid-sy-xx", JO: "sheetid-jo-xx" },
-  words: { fresh: ["جديد"], running: ["شغّال"], done: ["تم"] },
+  words: { fresh: ["جديد"], running: ["شغّال"], done: ["تم"], ignore: [] },
   wrongedLimit: 1.5,
   successLimit: 7.5,
   pixelFactor: 3,
@@ -103,7 +103,7 @@ describe("one video", () => {
   it("what the settings let the table tell comes from the settings, not from the rows", () => {
     const t = buildBankTable([vid({ status: "جديد" })], [], typed({ wrongedLimit: null, wrongedTimes: null, successLimit: null }));
     expect(t.known).toEqual({ running: true, up: true, won: false, failed: false, wrongedTwice: false });
-    expect(buildBankTable([], [], typed({ words: { fresh: [], running: [], done: [] } })).known.up).toBe(false);
+    expect(buildBankTable([], [], typed({ words: { fresh: [], running: [], done: [], ignore: [] } })).known.up).toBe(false);
     expect(buildBankTable([], [], DEFAULT_BANK).known).toEqual({ running: false, up: false, won: false, failed: false, wrongedTwice: false });
   });
   it("done: how it ended comes from the last finished run", () => {

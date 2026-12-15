@@ -49,7 +49,7 @@ export async function appendFinalsToSheets(finals: readonly SheetPiece[]): Promi
         notes.push(`شيت ${c === "SY" ? "سوريا" : "الأردن"} ما انلمس (كبير أو فيه بيانات زبون).`);
         continue;
       }
-      const have = new Set(sheetVideos(c, rows, s.columns).videos.map((v) => `${v.product}|${v.number}`));
+      const have = new Set(sheetVideos(c, rows, s.columns, { columnFirst: true }).videos.map((v) => `${v.product}|${v.number}`));
       const add = rowsForSheet(headers, s.columns, fresh, finals, have);
       if (add === null) {
         notes.push(`شيت ${c === "SY" ? "سوريا" : "الأردن"} ما فيه أعمدة الرقم والمنتج والحالة.`);

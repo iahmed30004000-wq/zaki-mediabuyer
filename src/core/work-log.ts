@@ -110,7 +110,8 @@ export function rowsForSheet(headers: readonly string[], cols: BankColumns, fres
   const at = (name: string) => headers.findIndex((h) => key(h) === key(name));
   const iNum = at(cols.number);
   const iProd = at(cols.product);
-  const iStat = at(cols.status);
+  // the status column may hold several names («الحالة، الحالة بالأردن»): the first one this sheet has
+  const iStat = cols.status.split(/[،,]/).reduce((found, n) => (found >= 0 || !n.trim() ? found : at(n.trim())), -1);
   if (iNum < 0 || iProd < 0 || iStat < 0 || !freshWord.trim()) return null;
   const rows: string[][] = [];
   const seen = new Set<string>();
