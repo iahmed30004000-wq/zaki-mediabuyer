@@ -732,7 +732,8 @@ export async function updateWorkflow(key: string, patchIn: WorkflowPatchT, actor
   // D222: the sheet entries fit the countries of the task (an entry for a country it does not work in, or the same one twice, is refused)
   if (patch.sheetTargets !== undefined && patch.sheetTargets.length) {
     const cur = patch.countries === undefined ? await db.workflow.findUnique({ where: { key }, select: { countries: true } }) : null;
-    const bad = sheetTargetsRefusal(patch.countries ?? cur?.countries ?? [], patch.sheetTargets, await loadSheetFiles());
+    const held = sheetTargetsOf((await db.workflow.findUnique({ where: { key }, select: { sheetTargets: true } }))?.sheetTargets);
+    const bad = sheetTargetsRefusal(patch.countries ?? cur?.countries ?? [], patch.sheetTargets, await loadSheetFiles(), held);
     if (bad) throw new RunRefused(bad);
   }
   const refusal = refuseIfPrivate(patch.name, patch.description ?? undefined, patch.note, patch.rules ?? undefined, ...(patch.graph ? graphTexts(patch.graph) : []), ...(patch.week ? weekTexts(patch.week) : []));

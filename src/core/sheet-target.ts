@@ -64,10 +64,15 @@ export function sheetTargetGap(countries: readonly string[] | null | undefined, 
 /**
  * The sentence that refuses entries that do not fit the task: an entry for a country the task does not work in, or the same entry twice. Null when they fit; a task not placed yet takes any.
  */
-export function sheetTargetsRefusal(countries: readonly string[] | null | undefined, targets: readonly SheetTarget[], files?: readonly SheetFileDef[]): string | null {
+export function sheetTargetsRefusal(countries: readonly string[] | null | undefined, targets: readonly SheetTarget[], files?: readonly SheetFileDef[], held?: readonly SheetTarget[]): string | null {
   const need = targetCountriesOf(countries);
   // a file the owner removed from his list cannot be chosen again (an old task keeps showing it)
-  if (files) for (const t of targets) if (!files.some((f) => f.key === t.file)) return `ملف الشيت «${fileWord(t.file)}» مش بقايمة الملفات — اختار ملف من القايمة`;
+  // (an entry the task already holds stays as it is: only a NEW choice has to be in the list)
+  if (files)
+    for (const t of targets) {
+      if (files.some((f) => f.key === t.file) || held?.some((h) => h.country === t.country && h.file === t.file && h.tab === t.tab)) continue;
+      return `ملف الشيت «${fileWord(t.file)}» مش بقايمة الملفات — اختار واحد من: ${files.map((f) => `${f.label} (${f.key})`).join("، ")}`;
+    }
   for (const t of targets) {
     if (need.length && !need.includes(t.country)) return `ملف الشيت لـ«${wordOf(t.country)}» وهاي المهمة مش شغالة فيه — بلدان المهمة: ${need.map(wordOf).join(" + ")}`;
   }
@@ -148,7 +153,7 @@ export function checkSheetFiles(input: unknown, newKey: () => string): SheetFile
     if (!label || label.length > 60) return { ok: false, message: "كل ملف لازم اسم (لحد 60 حرف)" };
     const rawUrl = typeof o?.url === "string" ? o.url.trim() : "";
     const url = cleanSheetUrl(rawUrl);
-    if (rawUrl && !url) return { ok: false, message: `رابط «${label}» لازم يكون https بلا كلمة سر` };
+    if (rawUrl && !url) return { ok: false, message: `رابط «${label}» لازم يبدأ بـ https:// وبلا اسم مستخدم أو كلمة سر وما يزيد عن 500 حرف` };
     let key: string;
     if (o?.key === null || o?.key === undefined) key = newKey();
     else if (typeof o.key === "string" && SHEET_FILE_KEY.test(o.key)) key = o.key;

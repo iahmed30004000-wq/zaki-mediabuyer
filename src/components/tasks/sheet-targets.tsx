@@ -71,6 +71,11 @@ export function SheetTargets({ jobKey, need, targets, asked, canEdit, files }: S
               {countries.length > 1 ? <p className="text-base font-semibold text-fg">{targetCountryWord(c)}</p> : null}
               <Field label="الملف">
                 <Select value={state[c]?.file ?? defaultFileOf(c)} onChange={(e) => setState({ ...state, [c]: { file: e.target.value as SheetFile, tabs: state[c]?.tabs ?? "" } })}>
+                  {files.some((f) => f.key === (state[c]?.file ?? defaultFileOf(c))) ? null : (
+                    <option value={state[c]?.file ?? defaultFileOf(c)} disabled>
+                      ملف انشال من القايمة
+                    </option>
+                  )}
                   {files.map((f) => (
                     <option key={f.key} value={f.key}>
                       {f.label}

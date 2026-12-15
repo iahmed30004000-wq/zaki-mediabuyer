@@ -55,6 +55,9 @@ describe("a task's target and the list", () => {
     expect(sheetTargetsRefusal(["SY"], [t], files)).toMatch(/مش بقايمة/);
     expect(sheetTargetsRefusal(["SY"], [{ ...t, file: "SY" }], files)).toBeNull();
     expect(sheetTargetsRefusal(["SY"], [t])).toBeNull();
+    // what the task already holds stays; the refusal says which files there are
+    expect(sheetTargetsRefusal(["SY"], [t], files, [t])).toBeNull();
+    expect(sheetTargetsRefusal(["SY"], [t], files)).toContain("شغل سوريا (SY)");
     expect(fileWord("fabc12", files)).toBe("ملف انشال من القايمة");
     expect(targetWords({ ...t, file: "SY" }, [{ key: "SY", label: "سوريا الجديد", url: null }])).toBe("سوريا الجديد ← تيمو");
   });

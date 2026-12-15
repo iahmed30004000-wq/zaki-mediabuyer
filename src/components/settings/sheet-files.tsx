@@ -66,7 +66,7 @@ export function SheetFiles({ files, demo }: { files: SheetFileDef[]; demo: boole
                 <Field label="الاسم">
                   <Input value={r.label} maxLength={60} disabled={demo} onChange={(e) => set(i, { label: e.target.value })} />
                 </Field>
-                <Field label="الرابط (https)">
+                <Field label="الرابط (آمن، بيبدأ بـ https)">
                   <Input dir="ltr" inputMode="url" value={r.url} maxLength={500} disabled={demo} placeholder="https://docs.google.com/spreadsheets/…" onChange={(e) => set(i, { url: e.target.value })} />
                 </Field>
                 <span className="flex items-center gap-1">
