@@ -7,7 +7,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { MAX_SHEET_FILES, SHEET_FILES, type SheetFileDef } from "@/core/sheet-target";
+import { MAX_SHEET_FILES, SHEET_FILES, cleanSheetUrl, type SheetFileDef } from "@/core/sheet-target";
 import { callJson } from "@/lib/call";
 
 interface Row {
@@ -75,8 +75,8 @@ export function SheetFiles({ files, demo }: { files: SheetFileDef[]; demo: boole
                   <IconButton aria-label="لتحت" disabled={demo || i === rows.length - 1} onClick={() => move(i, 1)}>
                     <ArrowDown className="size-5" aria-hidden />
                   </IconButton>
-                  {/^https:\/\//.test(r.url.trim()) ? (
-                    <a href={r.url.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex size-11 items-center justify-center rounded-lg text-accent hover:bg-surface-2" aria-label={`افتح ${r.label}`}>
+                  {cleanSheetUrl(r.url) ? (
+                    <a href={cleanSheetUrl(r.url) ?? undefined} target="_blank" rel="noopener noreferrer" className="inline-flex size-11 items-center justify-center rounded-lg text-accent hover:bg-surface-2" aria-label={`افتح ${r.label}`}>
                       <ExternalLink className="size-5" aria-hidden />
                     </a>
                   ) : null}

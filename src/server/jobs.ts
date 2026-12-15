@@ -223,6 +223,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       if (there) landed.add(there.key);
     }
   }
+  // the owner's list of sheet files: read once, and only when a job carries `sheet_targets`
+  let sheetFilesRead: Awaited<ReturnType<typeof loadSheetFiles>> | undefined;
   for (const j of input.jobs) {
     try {
       const refusal = refuseIfPrivate(...texts(j));
@@ -285,7 +287,8 @@ export async function upsertJobs(input: PushJobsInputT, actor: Actor, now = new 
       // D222: the file + tab of the sheet — the entries fit the countries the task ends with (this field only is refused when they do not)
       let sheetTargets: ReturnType<typeof normalizeTargets> | undefined;
       if (j.sheet_targets !== undefined) {
-        const bad = j.sheet_targets.length ? sheetTargetsRefusal(countries ?? existing?.countries ?? [], j.sheet_targets, await loadSheetFiles()) : null;
+        if (j.sheet_targets.length && !sheetFilesRead) sheetFilesRead = await loadSheetFiles();
+        const bad = j.sheet_targets.length ? sheetTargetsRefusal(countries ?? existing?.countries ?? [], j.sheet_targets, sheetFilesRead) : null;
         if (bad) rejected.push({ field: "sheet_targets", error: bad });
         else sheetTargets = normalizeTargets(j.sheet_targets);
       }

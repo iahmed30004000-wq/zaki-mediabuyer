@@ -1,18 +1,20 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isDemo } from "@/core/readiness";
+import { can } from "@/core/roles";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { SheetFilesError, loadSheetFiles, saveSheetFiles } from "@/server/sheet-files";
 
 export const dynamic = "force-dynamic";
 
-const Body = z.object({ files: z.array(z.object({ key: z.string().nullable().optional(), label: z.string(), url: z.string().nullable().optional() }).strict()).max(40) }).strict();
+const Body = z.object({ files: z.array(z.object({ key: z.string().nullable().optional(), label: z.string().max(60), url: z.string().max(500).nullable().optional() }).strict()).max(40) }).strict();
 
-/** GET /api/sheets/files — the owner's list of sheet files (name + link). Anyone who can see tasks reads it: it is what the file picker shows. */
+/** GET /api/sheets/files — the list of sheet files: the names for anybody who can see tasks (what the file picker shows), the links for the owner only (the sheets are his). */
 export async function GET() {
   try {
-    await requireCapability("tasks.own");
-    return NextResponse.json({ files: await loadSheetFiles() });
+    const caller = await requireCapability("tasks.own");
+    const files = await loadSheetFiles();
+    return NextResponse.json({ files: can(caller.role, "owner_only") ? files : files.map((f) => ({ ...f, url: null })) });
   } catch (e) {
     return errorResponse(e);
   }

@@ -100,12 +100,13 @@ export default async function TaskRoute({ params: paramsP }: { params: Promise<{
   const [page, me, cards, input, catalog] = await Promise.all([callerP.then((c) => loadJobPage(key, now, c?.role ?? "VIEWER")), callerP, loadWorkflowCards(now), loadTasksInput(now, key), loadPieceCatalog()]);
   if (!page) notFound();
   const card = cards.cards.find((c) => c.key === key);
-  const sheetFiles = await loadSheetFiles();
   if (!card) notFound();
   const { job } = page;
   const real = !!me && !me.demo;
   const role = me?.role ?? "VIEWER";
   const owner = real && can(me!.role, "owner_only");
+  // the links are the owner's: everybody else gets the names only
+  const sheetFiles = (await loadSheetFiles()).map((f) => (owner ? f : { ...f, url: null }));
   const canControl = real && can(me!.role, "work.control");
   const data = mapTasks(input);
   const view = input.jobs[0];
