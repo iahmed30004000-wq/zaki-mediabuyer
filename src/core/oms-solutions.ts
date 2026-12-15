@@ -56,7 +56,7 @@ export interface TryAnswer {
 
 /** a number the order system hands out: starts with a letter, no run of 7 digits or more (that shape is a phone number, never a summary or an operation number) */
 const KEY = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/;
-const longDigits = (v: string) => /[0-9]{7,}/.test(v);
+const longDigits = (v: string) => /[0-9]{7,}/.test(v) || (v.match(/[0-9]/g)?.length ?? 0) >= 9;
 const okKey = (v: unknown): v is string => typeof v === "string" && KEY.test(v) && !longDigits(v);
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -64,9 +64,20 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
 /** Only these fields are ever read from a door's answer; ANY other field (nested or not, whatever its name) refuses the whole answer. The answer is never logged or stored as it came. */
 const TRY_FIELDS = ["kind", "summaryRef", "would_touch"] as const;
 const RUN_FIELDS = ["operation", "touched"] as const;
-const strict = (o: Record<string, unknown>, allowed: readonly string[]) => Object.keys(o).every((k) => allowed.includes(k));
+/** every own key (symbols and hidden ones too) is on the list, and each is a plain data property */
+const strict = (o: Record<string, unknown>, allowed: readonly string[]) =>
+  Reflect.ownKeys(o).every((k) => {
+    if (typeof k !== "string" || !allowed.includes(k)) return false;
+    const d = Object.getOwnPropertyDescriptor(o, k);
+    return !!d && "value" in d && d.enumerable === true;
+  });
 const isCount = (v: unknown, max: number): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= max;
-const isObject = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === "object" && !Array.isArray(raw);
+/** a plain object only: no inherited fields, no class instance, no proxy trick that hides keys */
+const isObject = (raw: unknown): raw is Record<string, unknown> => {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const proto = Object.getPrototypeOf(raw);
+  return proto === Object.prototype || proto === null;
+};
 
 /** Reads the try answer: exactly its three fields, nothing else. A door that sends anything more (a customer's name, a list of orders…) is refused whole. */
 export function parseTryAnswer(raw: unknown): Parsed<TryAnswer> {
@@ -80,13 +91,15 @@ export function parseTryAnswer(raw: unknown): Parsed<TryAnswer> {
 }
 
 /** The answer of the «run» door: the number of the operation (kept for the undo) and how many orders it touched — never more than the try said. */
-export function parseRunAnswer(raw: unknown, tried: TryAnswer): Parsed<{ operation: string; touched: number }> {
+export function parseRunAnswer(raw: unknown, tried: TryAnswer | number): Parsed<{ operation: string; touched: number }> {
   if (!isObject(raw)) return { ok: false, message: "جواب التنفيذ مش مفهوم" };
   if (!strict(raw, RUN_FIELDS)) return { ok: false, message: "جواب التنفيذ فيه حقول زيادة (ممكن بيان زبون) — انرفض كلو" };
+  const ceiling = typeof tried === "number" ? tried : tried?.would_touch;
+  if (!isCount(ceiling, 100_000)) return { ok: false, message: "حد التجربة مش صحيح" };
   const { operation, touched } = raw;
   if (!okKey(operation)) return { ok: false, message: "رقم العملية مش صحيح" };
   if (!isCount(touched, 100_000)) return { ok: false, message: "عدد الطلبات مش صحيح" };
-  if (touched > tried.would_touch) return { ok: false, message: "التنفيذ لمس طلبات أكتر من اللي قالتها التجربة — لازم تتراجع العملية ويتبلّغ المالك" };
+  if (!(touched <= ceiling)) return { ok: false, message: "التنفيذ لمس طلبات أكتر من اللي قالتها التجربة — لازم تتراجع العملية ويتبلّغ المالك" };
   return { ok: true, value: { operation, touched } };
 }
 
@@ -123,6 +136,15 @@ export interface VerdictInput {
  * (the try's count): the run door is told that number and the answer must not exceed it.
  */
 export function solutionVerdict(i: VerdictInput): Verdict {
+  try {
+    return verdictOf(i);
+  } catch {
+    return { act: "refuse", reason: "جواب غير مفهوم من نظام الطلبات" };
+  }
+}
+
+function verdictOf(i: VerdictInput): Verdict {
+  const c0 = i.choice;
   const never = neverKindOf(i.kind);
   if (never) return { act: "ask", reason: `«${NEVER_WORDS[never]}» ما بتنفّذ من هون أبداً — بتصير بطاقة موافقة وإنت بتعملها بإيدك` };
   if (!isSolutionKind(i.kind)) return { act: "refuse", reason: "نوع الحل مش معروف" };
@@ -133,13 +155,14 @@ export function solutionVerdict(i: VerdictInput): Verdict {
   if (t.value.kind !== i.kind) return { act: "refuse", reason: "التجربة كانت لنوع تاني" };
   if (t.value.would_touch === 0) return { act: "refuse", reason: "ما في طلب رح يتأثّر" };
   if (i.triedAtMs === null || !Number.isFinite(i.triedAtMs) || !Number.isFinite(i.nowMs) || i.nowMs - i.triedAtMs < 0 || i.nowMs - i.triedAtMs > TRY_MAX_AGE_MS) return { act: "ask", reason: "التجربة قديمة — جرّب من جديد قبل التنفيذ" };
-  const c = i.choice;
+  const c = c0 && isObject(c0) ? { mode: c0.mode, maxItems: (c0 as SolutionChoice).maxItems } : null;
   let limit: number;
   if (c?.mode === "own") limit = HARD_MAX_ORDERS;
   else if (c?.mode === "own_except") {
-    const m = typeof c.maxItems === "number" && Number.isSafeInteger(c.maxItems) && c.maxItems >= 1 ? c.maxItems : DEFAULT_MAX_ORDERS;
-    limit = Math.min(m, HARD_MAX_ORDERS);
+    const m: unknown = c.maxItems;
+    if (typeof m !== "number" || !Number.isSafeInteger(m) || m < 1 || m > HARD_MAX_ORDERS) return { act: "ask", reason: "حدّك لهالنوع مش واضح — الحل بيضل بطاقة بانتظارك" };
+    limit = m;
   } else return { act: "ask", reason: "اختيارك لهالنوع «بيقترح» (أو ما انحفظ اختيار)" };
-  if (t.value.would_touch > limit) return { act: "ask", reason: `رح يتأثّر ${t.value.would_touch} طلب، وحدّك ${limit}` };
+  if (!(t.value.would_touch <= limit)) return { act: "ask", reason: `رح يتأثّر ${t.value.would_touch} طلب، وحدّك ${limit}` };
   return { act: "run", reason: `اختيارك «لحاله» وعدد الطلبات ${t.value.would_touch} ضمن الحد`, ceiling: t.value.would_touch };
 }

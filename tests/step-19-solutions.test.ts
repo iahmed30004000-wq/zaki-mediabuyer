@@ -15,12 +15,36 @@ describe("a solution on the order system", () => {
   it("with no saved choice, or any mode that is not exactly «own» or «own_except», it is a card: nothing runs", () => {
     for (const choice of [null, { mode: "suggest" }, { mode: "off" }, { mode: "" }, { mode: undefined }, { mode: "OWN" }] as unknown[]) expect(ask({ choice }).act).toBe("ask");
   });
-  it("a bad limit number never widens: NaN, a word, a negative, zero and a float fall back to the default (3)", () => {
-    for (const maxItems of [NaN, "abc", -4, 0, 2.5, Infinity, undefined]) {
+  it("a bad limit number never runs: NaN, a word, a negative, zero, a float, a huge number and a missing one all give a card", () => {
+    for (const maxItems of [NaN, "abc", "1", -4, 0, 2.5, Infinity, undefined, null, 1e9, 51]) {
       const c: SolutionChoice = { mode: "own_except", maxItems };
-      expect(ask({ tried: tried({ would_touch: 100 }), choice: c }).act).toBe("ask");
-      expect(ask({ tried: tried({ would_touch: 3 }), choice: c }).act).toBe("run");
+      expect(ask({ tried: tried({ would_touch: 2 }), choice: c }).act).toBe("ask");
     }
+    expect(ask({ tried: tried({ would_touch: 3 }), choice: { mode: "own_except", maxItems: 3 } }).act).toBe("run");
+  });
+  it("hostile shapes never run: inherited fields, hidden keys, getters that change, and objects that throw", () => {
+    expect(ask({ tried: Object.create(tried()) }).act).toBe("refuse");
+    const hidden = tried();
+    Object.defineProperty(hidden, "extra", { value: 1, enumerable: false });
+    expect(ask({ tried: hidden }).act).toBe("refuse");
+    expect(ask({ tried: { ...tried(), [Symbol("x")]: 1 } }).act).toBe("refuse");
+    expect(ask({ choice: Object.create({ mode: "own" }) }).act).toBe("ask");
+    let reads = 0;
+    const flip = { mode: "own_except", get maxItems() { return ++reads <= 3 ? 5 : NaN; } };
+    ask({ tried: tried({ would_touch: 4 }), choice: flip });
+    expect(reads).toBeLessThanOrEqual(1);
+    const boom = { kind: "move_orders", summaryRef: "s", get would_touch(): number { throw new Error("x"); } };
+    expect(ask({ tried: boom }).act).toBe("refuse");
+    expect(parseRunAnswer(Object.create({ operation: "op_9", touched: 1 }), 5).ok).toBe(false);
+  });
+  it("a run answer is judged against a ceiling that must itself be a real count", () => {
+    expect(parseRunAnswer({ operation: "op_9", touched: 500 }, tried({ would_touch: NaN })).ok).toBe(false);
+    expect(parseRunAnswer({ operation: "op_9", touched: 2 }, 2).ok).toBe(true);
+    expect(parseRunAnswer({ operation: "op_9", touched: 3 }, 2).ok).toBe(false);
+  });
+  it("a key carrying a phone number with separators is refused (9 digits or more in all)", () => {
+    expect(parseTryAnswer({ kind: "move_orders", summaryRef: "A079-123-4567", would_touch: 1 }).ok).toBe(false);
+    expect(parseTryAnswer({ kind: "move_orders", summaryRef: "sum_12", would_touch: 1 }).ok).toBe(true);
   });
   it("the doors are ready only when the value is exactly true", () => {
     for (const doorsReady of [false, "false", "true", 1, null, undefined]) expect(ask({ doorsReady }).act).toBe("ask");
