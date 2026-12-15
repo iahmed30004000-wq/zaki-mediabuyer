@@ -22,6 +22,8 @@ import { WATCH } from "@/core/rules";
 import { mergeMissing, missingRateText, rowCurrency, toUsd } from "@/core/currency";
 import { isMessageCampaign } from "@/core/today";
 import { isSalesCampaign, normalizeKinds } from "@/core/campaign-kind";
+import { rulesForMarket } from "@/core/country-rules";
+import { loadCountryOverrides } from "@/server/country-rules";
 import { campaignMarket, marketLabel, productMarkets, splitKey, type ProductConflict } from "@/core/markets";
 import { loadRates } from "@/server/money";
 import type { ChangeItemDraft } from "@/core/changeset";
@@ -50,6 +52,8 @@ const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 /** Everything the rulebook needs, read once, and its verdicts. Pure of side effects: nothing is proposed here. */
 export async function planNight(now = new Date(), rulesIn?: CampaignRules): Promise<NightPlan> {
   const rules = rulesIn ?? (await getRules()).rules;
+  // step 14: each market is judged by its own rules (the base with the owner's overrides); none saved = the base for every market, as before
+  const overrides = await loadCountryOverrides();
   const fee = Number(await getSetting("economics.fx_fee")) || 0;
   const decisions: NightDecision[] = [];
   const held: Held[] = [];
@@ -127,7 +131,8 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
         continue;
       }
       const product = c.productCode;
-      const breakeven = breakevenOf(rules, product);
+      const crules = rulesForMarket(rules, overrides, campaignMarket(c.parsedMarket, acc.market));
+      const breakeven = breakevenOf(crules, product);
       const liveSets = c.adsets.filter((x) => isLive(x.status)).length;
       for (const s of c.adsets) {
         if (!isLive(s.status)) continue;
@@ -147,7 +152,7 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
           ageHours: (now.getTime() - start.getTime()) / HOUR, startDay: ammanKey(start), days: setDays, attributionKnown, signalKnown, breakeven,
           lastRaise: raise ? { at: at(raise), from: Number((raise.before as { dailyBudget?: number }).dailyBudget ?? 0), to: Number((raise.after as { dailyBudget?: number }).dailyBudget ?? 0) } : null,
           lastRevertAt: revert ? at(revert) : null, activeSetsInCampaign: liveSets,
-        }, rules, now, fee);
+        }, crules, now, fee);
         if (verdict.held) held.push(verdict.held);
         if (verdict.decision) {
           decisions.push(verdict.decision);
@@ -159,7 +164,7 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
         const setSpend = factsOf(s.ads.map((x) => x.metaId)).reduce((n, f) => n + f.spend, 0) * (attributionKnown ? 1 + fee : 1);
         for (const { x, facts } of judged) {
           const adStart = x.startTime ?? s.startTime ?? x.createdAt;
-          const v = judgeAd({ adId: x.metaId, name: x.name, accountMetaId: acc.metaId, adSetId: s.metaId, adSetAgeHours: (now.getTime() - start.getTime()) / HOUR, activeInAdSet: active, adSetSpend: setSpend, startDay: ammanKey(adStart), days: facts, attributionKnown, signalKnown, breakeven, activeSetsInCampaign: liveSets }, rules, fee);
+          const v = judgeAd({ adId: x.metaId, name: x.name, accountMetaId: acc.metaId, adSetId: s.metaId, adSetAgeHours: (now.getTime() - start.getTime()) / HOUR, activeInAdSet: active, adSetSpend: setSpend, startDay: ammanKey(adStart), days: facts, attributionKnown, signalKnown, breakeven, activeSetsInCampaign: liveSets }, crules, fee);
           if (v.held) held.push(v.held);
           if (v.decision) {
             decisions.push(v.decision);

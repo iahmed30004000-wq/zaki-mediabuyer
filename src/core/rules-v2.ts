@@ -20,6 +20,7 @@ export const CampaignRulesSchema = z
   .object({
     nightRound: hm.describe("وقت جولة الليل — الوقت الوحيد اللي بيصير فيه تغيير"),
     maxPausesPerRound: z.number().int().min(0).max(1000).nullable().describe("أقصى عدد إيقافات بتعملها الجولة لحالها (الباقي بيصير طلب لإلك)"),
+    numberBasis: z.enum(["mixed", "oms", "meta", "meta_ratio"]).describe("الرقم اللي بنحكم فيه: mixed = متل اليوم (الـOMS لما بيسمّي الإعلان وإلا البكسل×المعامل) · oms · meta · meta_ratio"),
     judgeDays: days,
     ignoreFirstDay: z.boolean(),
     realCostFactor: z.number().min(1).max(3).describe("تكلفة الطلب الحقيقي = تكلفة البكسل × هالعامل"),
@@ -59,6 +60,7 @@ export type CampaignRules = z.infer<typeof CampaignRulesSchema>;
 export const DEFAULT_RULES: CampaignRules = {
   nightRound: "00:35",
   maxPausesPerRound: null,
+  numberBasis: "mixed",
   judgeDays: 3,
   ignoreFirstDay: true,
   realCostFactor: 1.16,
@@ -79,10 +81,39 @@ export const DEFAULT_RULES: CampaignRules = {
 /** Whatever is stored (maybe from an older version of the rules) over the defaults, then checked. Never throws: a broken value falls back to the defaults. */
 export function readRules(stored: unknown): CampaignRules {
   const merged = merge(DEFAULT_RULES, stored);
+  if (!["mixed", "oms", "meta", "meta_ratio"].includes(merged.numberBasis)) merged.numberBasis = "mixed";
   // the cap is the one nullable number whose default is null (merge takes any stored value): a bad one empties the cap alone, never resets every rule
   if (!(Number.isInteger(merged.maxPausesPerRound) && merged.maxPausesPerRound! >= 0 && merged.maxPausesPerRound! <= 1000)) merged.maxPausesPerRound = null;
   const ok = CampaignRulesSchema.safeParse(merged);
   return ok.success ? ok.data : DEFAULT_RULES;
+}
+
+/** step 14 · one country's own rules: its saved overrides over the base set. Anything unreadable leaves the base untouched (never a silent change of rule). */
+/** What a country may change: only what the night judge reads per market. Anything else (the caps, the return stop, the ladder, a break-even map) is the base's, so it cannot be set where it would do nothing. */
+export const COUNTRY_KEYS = ["numberBasis", "realCostFactor", "judgeDays", "ignoreFirstDay", "adsetPauseDays", "ad", "newAdsetFreezeHours", "revert"] as const;
+const allowed = (over: unknown): over is Record<string, unknown> => !!over && typeof over === "object" && !Array.isArray(over) && Object.keys(over).every((k) => (COUNTRY_KEYS as readonly string[]).includes(k));
+
+export function applyOverride(base: CampaignRules, over: unknown): CampaignRules {
+  if (!allowed(over)) return base;
+  const merged = merge(base, over);
+  const ok = CampaignRulesSchema.safeParse(merged);
+  return ok.success ? ok.data : base;
+}
+
+/** step 14 · true when the overrides, laid over the base, give a rule set the schema accepts (the door refuses a save that would not). */
+export function overrideIsValid(base: CampaignRules, over: unknown): boolean {
+  return cleanOverride(base, over) !== null;
+}
+
+/** The override as the rules will read it (the validated shape, never the raw body), or null when any key is not allowed, has another type than the base's, or leaves an invalid rule set. */
+export function cleanOverride(base: CampaignRules, over: unknown): Record<string, unknown> | null {
+  if (!allowed(over)) return null;
+  const sameType = (a: unknown, b: unknown) => typeof a === typeof b && Array.isArray(a) === Array.isArray(b);
+  if (!Object.keys(over).every((k) => sameType(over[k], (base as unknown as Record<string, unknown>)[k]))) return null;
+  const ok = CampaignRulesSchema.safeParse(merge(base, over));
+  if (!ok.success) return null;
+  const data = ok.data as unknown as Record<string, unknown>;
+  return Object.fromEntries(Object.keys(over).map((k) => [k, data[k]]));
 }
 
 function merge<T>(base: T, over: unknown): T {

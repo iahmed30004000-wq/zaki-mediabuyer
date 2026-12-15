@@ -14,6 +14,7 @@
 import { addDays } from "./dates";
 import type { CampaignRules } from "./rules-v2";
 import { fmt } from "@/lib/format";
+import { exceptionNote } from "./country-rules";
 import { adScope, adSetScope, type StopScope } from "./pause-gate";
 
 const HOUR = 3_600_000;
@@ -167,19 +168,38 @@ export interface Held {
   why: string;
 }
 
-const costParams = (f: { attributionKnown: boolean }, rules: CampaignRules, fee: number): CostParams => ({ basis: f.attributionKnown ? "oms" : "pixel", fee, factor: rules.realCostFactor });
+const costParams = (f: { attributionKnown: boolean }, rules: CampaignRules, fee: number): CostParams => {
+  // step 14: the number the country is judged by (the default «mixed» is exactly what this was before)
+  switch (rules.numberBasis) {
+    case "oms":
+      return { basis: "oms", fee, factor: rules.realCostFactor };
+    case "meta":
+      return { basis: "pixel", fee, factor: 1 };
+    case "meta_ratio":
+      return { basis: "pixel", fee, factor: rules.realCostFactor };
+    default:
+      return { basis: f.attributionKnown ? "oms" : "pixel", fee, factor: rules.realCostFactor };
+  }
+};
+const omsOnlyHold = "الرقم لهالبلد من الـOMS بس، وهو ما سمّى أي إعلان بالحساب — ما بنحكم";
+/** step 14: every decision a country's exception produces says so in its own sentence. */
+const tagged = <T extends { decision: NightDecision | null }>(res: T, rules: CampaignRules): T => (res.decision && exceptionNote(rules) ? { ...res, decision: { ...res.decision, sentence: res.decision.sentence + exceptionNote(rules) } } : res);
 const usd = (n: number) => fmt(n, "$");
 
 /** The ad set's verdict tonight: one decision, or why not. */
 export function judgeAdSet(f: AdSetFacts, rules: CampaignRules, now: Date, fee = 0): { decision: NightDecision | null; held: Held | null } {
+  return tagged(judgeAdSetCore(f, rules, now, fee), rules);
+}
+function judgeAdSetCore(f: AdSetFacts, rules: CampaignRules, now: Date, fee: number): { decision: NightDecision | null; held: Held | null } {
   const held = (why: string) => ({ decision: null, held: { targetId: f.adSetId, level: "adset" as const, why } });
   if (rules.newAdsetFreezeHours > 0 && f.ageHours !== null && f.ageHours < rules.newAdsetFreezeHours) return held(`مجموعة جديدة (${Math.round(f.ageHours)} ساعة) — بلا تغيير ${rules.newAdsetFreezeHours} ساعة`);
   if (f.breakeven === null) return held(`نقطة تعادل ${f.productCode ?? "المنتج"} ما انكتبت`);
   if (!f.signalKnown) return held("ما في أي رقم مبيعات (لا الـ OMS ولا البكسل) — ما بنحكم");
+  if (rules.numberBasis === "oms" && !f.attributionKnown) return held(omsOnlyHold);
   const p = costParams(f, rules, fee);
   const days = judgedDays(f.days, f.startDay, rules, rules.adsetPauseDays);
   const latest = [...days].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-  const basisNote = p.basis === "oms" ? "من طلبات الـ OMS" : `من البكسل × ${rules.realCostFactor}`;
+  const basisNote = p.basis === "oms" ? "من طلبات الـ OMS" : `من البكسل × ${p.factor}`;
 
   // a raised ad set that went above its break-even goes back to its old budget; if it is still above after the owner's hours it stops
   if (latest && dayVerdict(latest, f.breakeven, p) === "above") {
@@ -222,10 +242,14 @@ export interface AdFacts {
 
 /** One ad's verdict tonight, by the owner's thresholds. A threshold he has not typed keeps that check silent. */
 export function judgeAd(f: AdFacts, rules: CampaignRules, fee = 0): { decision: NightDecision | null; held: Held | null } {
+  return tagged(judgeAdCore(f, rules, fee), rules);
+}
+function judgeAdCore(f: AdFacts, rules: CampaignRules, fee: number): { decision: NightDecision | null; held: Held | null } {
   const held = (why: string) => ({ decision: null, held: { targetId: f.adId, level: "ad" as const, why } });
   const r = rules.ad;
   if (f.adSetAgeHours === null || f.adSetAgeHours < r.minAdsetHours) return held(`مجموعته أقل من ${r.minAdsetHours} ساعة`);
   if (!f.signalKnown) return held("ما في أي رقم مبيعات — ما بنحكم");
+  if (rules.numberBasis === "oms" && !f.attributionKnown) return held(omsOnlyHold);
   const p = costParams(f, rules, fee);
   const days = judgedDays(f.days, f.startDay, rules, r.daysAboveBreakeven);
   const spend = days.reduce((n, d) => n + d.spend, 0) * (p.basis === "oms" ? 1 + fee : 1);
