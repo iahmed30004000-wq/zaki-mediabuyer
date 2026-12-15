@@ -91,6 +91,8 @@ export async function noticeRound(accountMetaId: string | null, accountName: str
 /** After the owner answered a `pause_request`: «approve» pauses the target as his own stop and marks the request carried out. Anything else changes nothing. */
 export async function applyPauseRequest(a: Approval, userId: string, now = new Date()): Promise<boolean> {
   if (a.kind !== PAUSE_REQUEST_KIND || a.status !== "approved") return false;
+  // only the site's own request counts (an agent's look-alike never pauses anything)
+  if (a.source === "mcp" || a.requestedBy) return false;
   const ref = parseRequestRef(a.ref);
   if (!ref) return false;
   const { itemsFor } = await import("@/jobs/night-round");

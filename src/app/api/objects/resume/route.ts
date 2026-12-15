@@ -17,8 +17,10 @@ export async function POST(req: Request) {
     if (isDemo(process.env)) return NextResponse.json({ ok: true, demo: true });
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new HttpError(400, "طلب غير مفهوم");
-    const last = await db.changeSet.findFirst({ where: { state: "executed", items: { some: { objectId: parsed.data.objectId, op: "pause" } } }, orderBy: { executedAt: "desc" }, select: { id: true } });
+    const last = await db.changeSet.findFirst({ where: { state: "executed", items: { some: { objectId: parsed.data.objectId, objectType: parsed.data.objectType, op: "pause" } } }, orderBy: { executedAt: "desc" }, select: { id: true, _count: { select: { items: true } } } });
     if (!last) throw new HttpError(404, "ما لقيت وقف منفّذ لهالعنصر عشان أرجّعو");
+    // the undo of a stop that took down several things would switch ALL of them back: that one is the owner's to do from the ads manager
+    if (last._count.items !== 1) throw new HttpError(409, "هالوقف شمل أكتر من عنصر. شغّلهم من الإعلانات واحد واحد.");
     const cs = await rollback(last.id, caller);
     return NextResponse.json({ ok: true, id: cs.id, state: cs.state });
   } catch (e) {

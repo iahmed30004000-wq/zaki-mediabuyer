@@ -259,33 +259,39 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
   const byAccount = new Map((await deps.accounts()).map((a) => [a.metaId, a]));
   const asked = new Map<string | null, number>();
   for (const d of decisions) {
-    if (await deps.recent(d, new Date(now.getTime() - COOLDOWN_HOURS * HOUR))) {
-      out.skipped++;
-      continue;
-    }
-    const route = routeOf(pauseModeOf(modes, d.accountMetaId), { action: d.action, scope: d.scope ?? "ad" });
-    if (route === "alarm") {
-      await deps.alarm(d);
-      out.alarms++;
-      continue;
-    }
-    if (route === "request") {
-      const acc = d.accountMetaId ? byAccount.get(d.accountMetaId) : undefined;
-      const r = await deps.request(d, acc?.dailyCap ? Number(acc.dailyCap) : null, now);
-      await deps.logRun(d, "request", null);
-      if (r.created) {
-        out.requests++;
-        asked.set(d.accountMetaId, (asked.get(d.accountMetaId) ?? 0) + 1);
+    try {
+      if (await deps.recent(d, new Date(now.getTime() - COOLDOWN_HOURS * HOUR))) {
+        out.skipped++;
+        continue;
       }
-      continue;
+      const route = routeOf(pauseModeOf(modes, d.accountMetaId), { action: d.action, scope: d.scope ?? "ad" });
+      if (route === "alarm") {
+        await deps.alarm(d);
+        out.alarms++;
+        continue;
+      }
+      if (route === "request") {
+        const acc = d.accountMetaId ? byAccount.get(d.accountMetaId) : undefined;
+        const r = await deps.request(d, acc?.dailyCap ? Number(acc.dailyCap) : null, now);
+        await deps.logRun(d, "request", null);
+        if (r.created) {
+          out.requests++;
+          asked.set(d.accountMetaId, (asked.get(d.accountMetaId) ?? 0) + 1);
+        }
+        continue;
+      }
+      const items = await deps.items(d);
+      if (!items.length) continue;
+      const cs = await deps.propose({ source: "rule", sourceRef: d.rule === "adset_revert" ? "adset_revert" : d.rule, reasonCode: d.reasonCode, sentence: d.sentence, kind: d.action === "pause" ? "safety_pause" : "safety_reduce", accountMetaId: d.accountMetaId, items, cooldownHours: COOLDOWN_HOURS }, { type: "rule", id: d.rule });
+      out.changes++;
+      await deps.logRun(d, d.action, cs.id);
+      // M01 reads the first few safety actions of the run (internal model; nothing changes on its word)
+      if (cs.state === "executed" && out.changes <= 3) await deps.explain(cs.id, [d.sentence, ...items.map((i) => `${i.op} ${i.objectType} ${i.objectId}`)]);
+    } catch (e) {
+      // one verdict that cannot be carried (a refused text, a failed write) never stops the others
+      console.error("night round decision failed:", d.rule, d.targetId, e instanceof Error ? e.message : e);
+      out.skipped++;
     }
-    const items = await deps.items(d);
-    if (!items.length) continue;
-    const cs = await deps.propose({ source: "rule", sourceRef: d.rule === "adset_revert" ? "adset_revert" : d.rule, reasonCode: d.reasonCode, sentence: d.sentence, kind: d.action === "pause" ? "safety_pause" : "safety_reduce", accountMetaId: d.accountMetaId, items, cooldownHours: COOLDOWN_HOURS }, { type: "rule", id: d.rule });
-    out.changes++;
-    await deps.logRun(d, d.action, cs.id);
-    // M01 reads the first few safety actions of the run (internal model; nothing changes on its word)
-    if (cs.state === "executed" && out.changes <= 3) await deps.explain(cs.id, [d.sentence, ...items.map((i) => `${i.op} ${i.objectType} ${i.objectId}`)]);
   }
   // a round's requests for one account reach his phone as ONE notice that counts them
   for (const [acct, n] of asked) await deps.notice(acct, acct ? (byAccount.get(acct)?.name ?? acct) : "منتج", n, now);

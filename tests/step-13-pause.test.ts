@@ -140,6 +140,16 @@ describe("the night round with each choice", () => {
   });
 });
 
+describe("one verdict that cannot be carried never stops the others", () => {
+  it("a refused request text is skipped and the next ad is still paused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { d, calls } = deps({ request: async () => { throw new Error("refused"); } });
+    const r = await actOnDecisions([dec({ scope: "last_ad", targetId: "AD0" }), dec({ targetId: "AD2" })], NOW, d);
+    expect(r.skipped).toBe(1);
+    expect(calls.proposed.length).toBe(1);
+  });
+});
+
 describe("the request", () => {
   it("one request per target, rule and Amman day: the reference carries all four, and reads back", () => {
     const ref = requestRef("ad", "1200000000000001", "ad_spend_no_sale", "2026-12-16");

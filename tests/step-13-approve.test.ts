@@ -45,6 +45,15 @@ describe("approving the request pauses it at once as his own stop, and marks it 
     expect(s.proposed).toEqual([]);
     expect(s.acted).toEqual([]);
   });
+  it("a look-alike opened by an agent (source mcp, or with a requester) pauses nothing", async () => {
+    const { applyPauseRequest } = await import("@/server/pause-request");
+    s.proposed.length = 0;
+    s.acted.length = 0;
+    s.items = [{ before: { status: "ACTIVE" } }];
+    expect(await applyPauseRequest(approval({ source: "mcp" }), "u-owner", NOW)).toBe(false);
+    expect(await applyPauseRequest(approval({ requestedBy: "mcp:Claude" }), "u-owner", NOW)).toBe(false);
+    expect(s.proposed).toEqual([]);
+  });
   it("already paused by then: nothing to do, and it counts as done", async () => {
     const { applyPauseRequest } = await import("@/server/pause-request");
     s.proposed.length = 0;
