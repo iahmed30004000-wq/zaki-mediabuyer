@@ -101,7 +101,7 @@ export const PATH_KEYS = Object.keys(PATHS) as PathKey[];
 export const isPathKey = (v: string): v is PathKey => (PATH_KEYS as string[]).includes(v);
 
 /** A job that runs by itself and would cost the model more than this in a day asks the owner first. The owner's S2 stop: this is the safe start, a number he can change later. */
-/** how many runs of its path's tools one card opens */
+/** how many successful runs of its path's tools one card opens */
 export const USES_PER_CARD = 3;
 
 /** the weight of a job, in the owner's words (never a token count) */
@@ -141,7 +141,7 @@ export type PlanCheck = { ok: true } | { ok: false; message: string };
 /** The plan as the model wrote it, against the fixed list and the caller's role. Nothing the model says outside the list gets through. */
 export function checkPlan(p: PlanInput, role: RoleKey): PlanCheck {
   // the code prints every number: the model's own words on a card carry none (an amount is written where the tool checks it)
-  if (/[0-9٠-٩]/.test(`${p.understood} ${p.options.map((o) => o.why).join(" ")}`)) return { ok: false, message: "بلا أرقام بجملة «فهمت» وبسبب كل طريق — الأرقام بتنكتب بأداة التنفيذ وبتنفحص هناك" };
+  if (/[0-9٠-٩۰-۹]/.test(`${p.understood} ${p.options.map((o) => o.why).join(" ")}`)) return { ok: false, message: "بلا أرقام بجملة «فهمت» وبسبب كل طريق — الأرقام بتنكتب بأداة التنفيذ وبتنفحص هناك" };
   if (p.options.length < 1 || p.options.length > 3) return { ok: false, message: "بين طريق وتلات طرق" };
   const keys = p.options.map((o) => o.path);
   if (new Set(keys).size !== keys.length) return { ok: false, message: "الطرق لازم تكون مختلفة" };
@@ -212,11 +212,11 @@ export const STAGE_AR: Record<Stage, string> = {
 };
 
 /** The stage once the question is over: what ran, and how. */
-export function stageAfter(card: JobCard, ran: { tool: string; ok: boolean }[], stop: string = "answered"): Stage {
+export function stageAfter(card: JobCard, ran: { tool: string; ok: boolean }[], stop: "answered" | "cut" | "refused" | "budget" | "limit" = "answered"): Stage {
   if (card.effect === "shows") return stop === "answered" ? "done" : "planned";
   const mine = ran.filter((r) => PATHS[card.chosen].tools.includes(r.tool));
   if (!mine.length) return "planned";
-  if (!mine.every((r) => r.ok)) return "failed";
+  if (!mine.some((r) => r.ok)) return "failed";
   // a proposal waits for the owner and a draft saves nothing: neither is «خلص»
   return card.chosen === "meta_change" || card.chosen === "job_draft" ? "proposed" : "done";
 }

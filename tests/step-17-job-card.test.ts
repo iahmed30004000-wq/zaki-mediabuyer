@@ -55,7 +55,8 @@ describe("the card: the paths are the code's", () => {
     expect(stageAfter(card, [{ tool: "propose_change", ok: false }])).toBe("failed");
     expect(stageAfter(card, [{ tool: "propose_change", ok: true }])).toBe("proposed");
     expect(stageAfter(card, [{ tool: "create_task", ok: true }])).toBe("planned");
-    expect(stageAfter(card, [{ tool: "propose_change", ok: true }, { tool: "propose_change", ok: false }])).toBe("failed");
+    expect(stageAfter(card, [{ tool: "propose_change", ok: false }, { tool: "propose_change", ok: true }])).toBe("proposed");
+    expect(stageAfter(buildCard(plan({ options: [{ path: "job_draft", why: "a" }], chosen: "job_draft" })), [{ tool: "draft_job", ok: true }])).toBe("proposed");
     expect(stageAfter(buildCard(plan({ effect: "shows", options: [{ path: "show_numbers", why: "a" }], chosen: "show_numbers" })), [], "budget")).toBe("planned");
     expect(stageAfter(buildCard(plan({ effect: "shows", options: [{ path: "show_numbers", why: "a" }], chosen: "show_numbers" })), [])).toBe("done");
   });

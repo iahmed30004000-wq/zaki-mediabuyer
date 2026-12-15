@@ -235,9 +235,10 @@ export async function runLoop<C>(deps: LoopDeps<C>, input: LoopInput): Promise<L
     const ms = Date.now() - t0;
     if (tool.name === "plan_job" && !out.isError) for (const a of out.artifacts ?? []) if (a.kind === "job_card") for (const t of PATHS[a.card.chosen].tools) opened.set(t, USES_PER_CARD);
     if (CHANGING_TOOLS.includes(tool.name)) {
-      opened.set(tool.name, (opened.get(tool.name) ?? 1) - 1);
+      // a run that errored does not use up the card
+      if (!out.isError) opened.set(tool.name, (opened.get(tool.name) ?? 1) - 1);
       ran.push({ tool: tool.name, ok: !out.isError });
-    }
+    } else if (tool.name === "draft_job") ran.push({ tool: tool.name, ok: !out.isError });
     if (dedupe) {
       writes.set(dedupe, out);
       await deps.wrote?.({ tool: tool.name, ok: !out.isError }).catch(() => undefined);
