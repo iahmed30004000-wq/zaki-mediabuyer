@@ -98,17 +98,18 @@ function slotsOf(raw: unknown): Record<string, Record<string, number>> {
   const out: Record<string, Record<string, number>> = {};
   if (!isPlain(raw)) return out;
   const seen = new Set<string>();
-  for (const [country, per] of Object.entries(raw).slice(0, MAX_COUNTRIES)) {
-    if (!/^[A-Za-z]{2}$/.test(country) || !isPlain(per)) continue;
+  for (const [country, per] of Object.entries(raw).filter(([k, v]) => /^[A-Za-z]{2}$/.test(k) && isPlain(v)).slice(0, MAX_COUNTRIES)) {
+    if (!isPlain(per)) continue;
     const c = country.toUpperCase();
     if (seen.has(c)) continue; // «sy» and «SY» are one country: the first wins, never the later by accident
+    if (!Object.entries(per).some(([k, n]) => CODE.test(k) && isCount(n))) continue;
     seen.add(c);
     const products = new Set<string>();
-    for (const [product, n] of Object.entries(per).slice(0, MAX_PRODUCTS_PER_COUNTRY)) {
+    for (const [product, n] of Object.entries(per).filter(([k, v]) => CODE.test(k) && isCount(v)).slice(0, MAX_PRODUCTS_PER_COUNTRY)) {
       const code = product.toUpperCase();
-      if (!CODE.test(product) || !isCount(n) || products.has(code)) continue;
+      if (products.has(code)) continue;
       products.add(code);
-      (out[c] ??= {})[code] = n;
+      (out[c] ??= {})[code] = n as number;
     }
   }
   return out;
@@ -135,7 +136,7 @@ function countriesOf(raw: unknown): Record<string, Scalars> {
   return out;
 }
 
-/** The saved flow, read safely: whatever does not hold is left out, so a bad save can only mean «not typed». */
+/** The saved flow, read safely: whatever does not hold is left out, a bad value falls back to the owner's default, and only an explicit null means «not typed». */
 export function parseFlow(raw: unknown): BankFlow {
   if (!isPlain(raw)) return { base: DEFAULT_FLOW, countries: {}, seasons: [] };
   const sc = scalarsOf(raw);
@@ -245,7 +246,8 @@ export function pullNext(items: readonly BankItem[], flow: Pick<FlowSettings, "w
   const used = mine.filter((i) => i.status === "in_ad" && i.wrongedTimes > 0).length;
   const room = Math.max(0, flow.wrongedSlots - used);
   const take = mine.filter((i) => i.status === "wronged").sort(byAge).slice(0, Math.min(room, n)).map((i) => i.id);
-  return { ids: take, fromNew: 0, fromWronged: take.length, note: take.length ? "الجديد خلص: بنسحب من المظلوم مؤقتاً" : "ما في جديد ولا مظلوم" };
+  const note = take.length ? "الجديد خلص: بنسحب من المظلوم مؤقتاً" : room === 0 && mine.some((i) => i.status === "wronged") ? "المظلوم موجود بس المكان المخصّص إلو مليان" : "ما في جديد ولا مظلوم";
+  return { ids: take, fromNew: 0, fromWronged: take.length, note };
 }
 
 export interface Progress {
@@ -278,7 +280,7 @@ export function progressOf(items: readonly BankItem[], flow: Pick<FlowSettings, 
  */
 export function firstWave(items: readonly BankItem[], flow: Pick<FlowSettings, "slots" | "firstWaveShare">, product: string, country: string): { target: number; toLaunch: number } | null {
   const slots = slotOf(flow.slots, country, product);
-  if (slots === null || flow.firstWaveShare === null) return null;
+  if (slots === null || flow.firstWaveShare === null || !Number.isFinite(flow.firstWaveShare)) return null;
   // rounded to 6 places first so a share like 29% of 100 is 29, not 28 (floating point)
   const target = Math.floor(Math.round(slots * flow.firstWaveShare * 1e6) / 1e6);
   const mine = items.filter((i) => i.product.toUpperCase() === product.toUpperCase() && i.country.toUpperCase() === country.toUpperCase());
@@ -298,8 +300,8 @@ export function progressAll(items: readonly BankItem[], flow: Pick<FlowSettings,
     return e;
   };
   for (const i of items) if (isBankStatus(i.status)) entry(i.country.toUpperCase(), i.product.toUpperCase()).c[i.status] += 1;
-  for (const [country, per] of Object.entries(flow.slots)) for (const product of Object.keys(per)) entry(country, product);
-  return [...counts.values()].map((e) => {
+  for (const [country, per] of Object.entries(flow.slots)) for (const product of Object.keys(per)) entry(country.toUpperCase(), product.toUpperCase());
+  return [...counts.values()].sort((a, b) => (a.country + a.product < b.country + b.product ? -1 : 1)).map((e) => {
     const filled = e.c.new + e.c.in_ad + e.c.wronged;
     const slots = slotOf(flow.slots, e.country, e.product);
     return { product: e.product, country: e.country, slots, filled, missing: slots === null ? null : Math.max(0, slots - filled), ratio: slots === null || slots === 0 ? null : Math.min(1, filled / slots), counts: e.c };

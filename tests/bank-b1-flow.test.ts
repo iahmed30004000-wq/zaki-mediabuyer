@@ -157,3 +157,18 @@ describe("the owner's defaults", () => {
     expect(parseFlow({ firstWaveShare: 9 }).base.firstWaveShare).toBe(0.5);
   });
 });
+
+describe("third review (small)", () => {
+  it("junk in front never pushes real entries out of the caps, and a country with no valid product does not hide a later valid one", () => {
+    const junk = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`bad key ${i}`, 1]));
+    expect(parseFlow({ slots: { sy: junk, SY: { A: 1 } } }).base.slots).toEqual({ SY: { A: 1 } });
+  });
+  it("a full wronged room says so, a lower-case flow gives one row per pair in a fixed order, and a NaN share gives no wave", () => {
+    const w = item("wronged");
+    expect(pullNext([w], { wrongedSlots: 0 }, "KAMAA", "SY", 1).note).toBe("المظلوم موجود بس المكان المخصّص إلو مليان");
+    expect(pullNext([], { wrongedSlots: 3 }, "KAMAA", "SY", 1).note).toBe("ما في جديد ولا مظلوم");
+    const rows = progressAll([item("new")], { slots: { sy: { kamaa: 2, a: 1 } } });
+    expect(rows.map((r) => `${r.country}|${r.product}`)).toEqual(["SY|A", "SY|KAMAA"]);
+    expect(firstWave([item("new")], { slots: { SY: { KAMAA: 10 } }, firstWaveShare: NaN }, "KAMAA", "SY")).toBeNull();
+  });
+});
