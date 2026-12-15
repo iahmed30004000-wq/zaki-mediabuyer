@@ -1689,3 +1689,14 @@ Four steps, **one draft PR each, each OFF by default behind a switch in the sett
 
 **Definition of Done (for each step):** a draft PR of its own; the switch OFF by default; an additive migration; Arabic UI text without jargon for the owner; privacy check on every text that crosses a contract; tests, including «no customer data and no token in any payload»; G3 green; STATE/PROGRESS/DECISIONS updated; nothing that creates or reassigns a live task without the owner's word (G10); stored text from another system passes `refuseIfPrivate` on arrival and reaches no model unless it passes `assertClean`.
 
+
+## Owner's plan of the night of 16 Dec (collected by the coordinator; D304–D308)
+
+Everything here is OFF by default, one PR per step, merged when green. Order chosen by the build session, after the step in hand:
+
+1. **Bank of videos and group rules** — `docs/design/bank-groups-plan.md` (B1 merged, B2 migration open, then B3 Drive reader, B4 settings screen and progress bar, B5 verdicts and pull, B6 success analysis, B7 Syria group rules, B8 doors, B9 sheets off). Text and video link only, **no pictures**. «المشهد» and the sheets are cancelled. Every number per country and season on one settings screen (D304).
+2. **Task slots (D306/D307):** the 17 tasks each in its own slot, five families with a colour and a filter strip inside «المهام»; the ads tasks on their own page inside «الإعلانات». Slots are built empty and off; the four missing ones (38, 92, 99, 101) are added. Four places stay four.
+3. **Two hunts (D305):** «صيد المنتجات الرقمية» (92) and «صيد المنتجات التصنيعية» (36, lines «تصنيع» and «استيراد», the 9-day cycle), each with its own result type, card, filter, schedule, sources, cycle and «شفناه» log. After the bank.
+4. **The mobile app with self-update, then the Windows program (D308),** each its own PR, after the site and the night's plan.
+
+No task is switched on by this plan: that is the owner's word.
