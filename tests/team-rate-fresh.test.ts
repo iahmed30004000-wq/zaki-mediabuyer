@@ -116,10 +116,17 @@ describe("the home card", () => {
   });
   it("an empty window that reaches today takes its age from the newest row there is; a closed empty window claims none", async () => {
     k.last = { updatedAt: new Date("2026-12-13T18:00:00Z") };
-    const today = new Date().toISOString().slice(0, 10);
-    expect((await loadTeam({ from: today, to: today })).filledAt).toBe("2026-12-13T18:00:00.000Z");
-    expect(k.lastReads).toBe(1);
-    expect((await loadTeam({ from: "2020-01-01", to: "2020-01-02" })).filledAt).toBeNull();
-    expect(k.lastReads).toBe(1);
+    // the clock is pinned: «today» in Amman rolls over at 21:00 UTC, which made this test depend on the hour it ran
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    try {
+      const today = "2026-12-14";
+      expect((await loadTeam({ from: today, to: today })).filledAt).toBe("2026-12-13T18:00:00.000Z");
+      expect(k.lastReads).toBe(1);
+      expect((await loadTeam({ from: "2020-01-01", to: "2020-01-02" })).filledAt).toBeNull();
+      expect(k.lastReads).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
