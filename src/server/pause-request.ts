@@ -54,12 +54,12 @@ export async function raiseManualAlert(accountMetaId: string | null, accountName
 
 /** The owner's request for a stop that is too big for the site to do alone. Returns whether a NEW request was opened. */
 export async function openPauseRequest(d: NightDecision, cap: number | null, now: Date): Promise<{ created: boolean }> {
-  if (!d.scope || d.scope === "ad") return { created: false };
+  if (d.scope === "ad") return { created: false };
   const day = ammanKey(now);
   const end = ammanInstant(addDays(day, 1), "00:00");
   const minutes = end ? Math.max(1, Math.ceil((end.getTime() - now.getTime()) / 60_000)) : 24 * 60;
   const cost = waitCost(cap);
-  const words = requestWords({ scope: d.scope, name: d.name ?? d.targetId, sentence: d.sentence }, cost);
+  const words = requestWords({ scope: d.scope ?? "campaign", name: d.name ?? d.targetId, sentence: d.sentence }, cost);
   const { requestApproval } = await import("./approvals");
   const r = await requestApproval(
     {

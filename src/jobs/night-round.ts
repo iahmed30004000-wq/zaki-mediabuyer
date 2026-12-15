@@ -277,8 +277,8 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
       if (route === "request") {
         const acc = d.accountMetaId ? byAccount.get(d.accountMetaId) : undefined;
         const r = await deps.request(d, acc?.dailyCap ? Number(acc.dailyCap) : null, now);
-        await deps.logRun(d, "request", null);
         if (r.created) {
+          await deps.logRun(d, "request", null);
           out.requests++;
           asked.set(d.accountMetaId, (asked.get(d.accountMetaId) ?? 0) + 1);
         }
@@ -288,7 +288,7 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
       if (!items.length) continue;
       const cs = await deps.propose({ source: "rule", sourceRef: d.rule === "adset_revert" ? "adset_revert" : d.rule, reasonCode: d.reasonCode, sentence: d.sentence, kind: d.action === "pause" ? "safety_pause" : "safety_reduce", accountMetaId: d.accountMetaId, items, cooldownHours: COOLDOWN_HOURS }, { type: "rule", id: d.rule });
       out.changes++;
-      await deps.logRun(d, d.action, cs.id);
+      await deps.logRun(d, d.action, cs.id).catch((e) => console.error("run log failed:", e instanceof Error ? e.message : e));
       // M01 reads the first few safety actions of the run (internal model; nothing changes on its word)
       if (cs.state === "executed" && out.changes <= 3) await deps.explain(cs.id, [d.sentence, ...items.map((i) => `${i.op} ${i.objectType} ${i.objectId}`)]);
     } catch (e) {
