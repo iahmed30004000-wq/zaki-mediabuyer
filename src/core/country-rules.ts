@@ -9,7 +9,7 @@
  *   meta_ratio — Meta's number × the country's ratio (`realCostFactor`).
  * The last two are an exception the owner chose with his own word: the screen and every decision it produces say so.
  */
-import { applyOverride, type CampaignRules } from "./rules-v2";
+import { applyOverride, COUNTRY_KEYS, type CampaignRules } from "./rules-v2";
 
 export type NumberBasis = CampaignRules["numberBasis"];
 
@@ -30,7 +30,7 @@ export function parseCountryOverrides(raw: unknown): Record<string, Record<strin
   const out: Record<string, Record<string, unknown>> = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (/^[A-Z]{2}$/.test(k) && v && typeof v === "object" && !Array.isArray(v) && Object.keys(out).length < 20) out[k] = v as Record<string, unknown>;
+    if (/^[A-Z]{2}$/.test(k) && v && typeof v === "object" && !Array.isArray(v) && Object.keys(out).length < 20) out[k] = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([key]) => (COUNTRY_KEYS as readonly string[]).includes(key)));
   }
   return out;
 }

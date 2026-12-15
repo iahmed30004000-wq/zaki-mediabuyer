@@ -7,6 +7,9 @@ import { overrideIsValid } from "@/core/rules-v2";
 import { getRules } from "./rules";
 import { getSetting, mutateSetting } from "./settings";
 
+/** A save the owner can fix (a bad country code or rules): the only error the door shows him as it is. */
+export class CountryRuleError extends Error {}
+
 export async function loadCountryOverrides(): Promise<Record<string, Record<string, unknown>>> {
   try {
     return parseCountryOverrides(await getSetting("rules.countries"));
@@ -18,10 +21,10 @@ export async function loadCountryOverrides(): Promise<Record<string, Record<stri
 
 /** Saves (or, with `null`, clears) one country's overrides. Throws a plain Error when the result would not be a valid rule set. */
 export async function saveCountryOverride(country: string, override: Record<string, unknown> | null, by: string): Promise<Record<string, Record<string, unknown>>> {
-  if (!/^[A-Z]{2}$/.test(country)) throw new Error("رمز البلد مش صحيح");
+  if (!/^[A-Z]{2}$/.test(country)) throw new CountryRuleError("رمز البلد مش صحيح");
   if (override !== null) {
     const { rules } = await getRules();
-    if (!overrideIsValid(rules, override)) throw new Error("القواعد المكتوبة لهالبلد مش مقبولة");
+    if (!overrideIsValid(rules, override)) throw new CountryRuleError("القواعد المكتوبة لهالبلد مش مقبولة (البلد بيغيّر الرقم والنسبة وأيام الحكم وحدود الإعلان والترجيع بس)");
   }
   const out = await mutateSetting(
     "rules.countries",

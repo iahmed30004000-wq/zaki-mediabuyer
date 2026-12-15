@@ -89,8 +89,12 @@ export function readRules(stored: unknown): CampaignRules {
 }
 
 /** step 14 · one country's own rules: its saved overrides over the base set. Anything unreadable leaves the base untouched (never a silent change of rule). */
+/** What a country may change: only what the night judge reads per market. Anything else (the caps, the return stop, the ladder, a break-even map) is the base's, so it cannot be set where it would do nothing. */
+export const COUNTRY_KEYS = ["numberBasis", "realCostFactor", "judgeDays", "ignoreFirstDay", "adsetPauseDays", "ad", "newAdsetFreezeHours", "revert"] as const;
+const allowed = (over: unknown): over is Record<string, unknown> => !!over && typeof over === "object" && !Array.isArray(over) && Object.keys(over).every((k) => (COUNTRY_KEYS as readonly string[]).includes(k));
+
 export function applyOverride(base: CampaignRules, over: unknown): CampaignRules {
-  if (!over || typeof over !== "object" || Array.isArray(over)) return base;
+  if (!allowed(over)) return base;
   const merged = merge(base, over);
   const ok = CampaignRulesSchema.safeParse(merged);
   return ok.success ? ok.data : base;
@@ -98,7 +102,7 @@ export function applyOverride(base: CampaignRules, over: unknown): CampaignRules
 
 /** step 14 · true when the overrides, laid over the base, give a rule set the schema accepts (the door refuses a save that would not). */
 export function overrideIsValid(base: CampaignRules, over: unknown): boolean {
-  if (!over || typeof over !== "object" || Array.isArray(over)) return false;
+  if (!allowed(over)) return false;
   return CampaignRulesSchema.safeParse(merge(base, over)).success;
 }
 

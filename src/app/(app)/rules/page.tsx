@@ -126,8 +126,8 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   const marketCodes = demo ? [] : [...new Set([...(await db.adAccount.findMany({ distinct: ["market"], select: { market: true } })).map((a) => a.market).filter((m): m is string => !!m), ...Object.keys(countryOver)])].sort();
   const countryRows: CountryRow[] = marketCodes.map((code) => {
     const o = countryOver[code] ?? {};
-    const basis = (["mixed", "oms", "meta", "meta_ratio"] as const).find((b) => b === o.numberBasis) ?? "mixed";
-    return { code, name: marketLabel(code), basis, ratio: typeof o.realCostFactor === "number" ? o.realCostFactor : null };
+    const basis = (["mixed", "oms", "meta", "meta_ratio"] as const).find((b) => b === o.numberBasis) ?? rulesView.rules.numberBasis;
+    return { code, name: marketLabel(code), basis, ratio: typeof o.realCostFactor === "number" ? o.realCostFactor : null, stored: o };
   });
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (

@@ -18,6 +18,8 @@ export interface CountryRow {
   name: string;
   basis: NumberBasis;
   ratio: number | null;
+  /** everything else the country already has saved: a press of «احفظ» never wipes it */
+  stored: Record<string, unknown>;
 }
 
 /**
@@ -36,11 +38,13 @@ export function CountryRules({ rows, baseRatio, canEdit }: { rows: CountryRow[];
     setBusy(row.code);
     try {
       // «متل اليوم» with no ratio of its own clears the country's override: it is judged by the base rules again
-      const override = basis === "mixed" && ratio === null ? null : { numberBasis: basis, ...(ratio !== null ? { realCostFactor: ratio } : {}) };
+      const { numberBasis: _b, realCostFactor: _r, ...rest } = row.stored;
+      const own = { ...rest, ...(basis === "mixed" && ratio === null && !("numberBasis" in row.stored) ? {} : { numberBasis: basis }), ...(ratio !== null ? { realCostFactor: ratio } : {}) };
+      const override = Object.keys(own).length ? own : null;
       const r = await callJson(`/api/rules/countries`, { method: "PUT", body: { country: row.code, override } });
       if (!r.ok) return toast(r.error ?? "ما زبط", "error");
       toast("انحفظ", "success");
-      setState((s) => s.map((x) => (x.code === row.code ? { ...x, basis, ratio } : x)));
+      setState((s) => s.map((x) => (x.code === row.code ? { ...x, basis, ratio, stored: override ?? {} } : x)));
     } finally {
       setBusy(null);
     }
@@ -49,9 +53,9 @@ export function CountryRules({ rows, baseRatio, canEdit }: { rows: CountryRow[];
   if (!state.length) return <p className="text-sm text-fg-muted">ما في بلد لسا — بيظهر لما ينربط حساب إعلاني.</p>;
   return (
     <div className="space-y-4">
-      <p className="text-sm text-fg-muted">كل بلد بيتحكم عليه برقم. «متل اليوم» هو البداية: ما بيتغيّر شي لحد ما تختار. النسبة الأساسية {baseRatio}.</p>
+      <p className="text-sm text-fg-muted">كل بلد بيتحكم عليه برقم. «متل اليوم» هو البداية: ما بيتغيّر شي لحد ما تختار. النسبة الأساسية {baseRatio}. التكبير لسا بيمشي على القواعد الأساسية لكل البلدان.</p>
       {state.map((r) => (
-        <div key={r.code} className="space-y-2 rounded-md border border-line p-3">
+        <div key={r.code} className="space-y-2 rounded-md border border-border p-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-base font-medium">{r.name}</span>
             {isException(r.basis) ? <Pill tone="warn">استثناء بكلمتك</Pill> : null}

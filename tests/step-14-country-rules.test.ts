@@ -65,8 +65,21 @@ describe("a country's own rules", () => {
     expect(overrideIsValid(rules, { numberBasis: "banana" })).toBe(false);
     expect(overrideIsValid(rules, null)).toBe(false);
   });
+  it("a country may change only what the night judge reads per market; the rest is refused or dropped", () => {
+    for (const bad of [{ nightRound: "01:00" }, { maxPausesPerRound: 2 }, { returns: { stopShare: 0.1 } }, { breakeven: { P1: 5 } }, { ["__proto__"]: { x: 1 } }, { constructor: {} }]) {
+      expect(overrideIsValid(rules, bad)).toBe(false);
+      expect(applyOverride(rules, bad)).toBe(rules);
+    }
+    expect(overrideIsValid(rules, { ad: { ...rules.ad, spendZeroSales: 5 }, adsetPauseDays: 4, revert: rules.revert })).toBe(true);
+    expect(parseCountryOverrides({ JO: { numberBasis: "meta", nightRound: "01:00", breakeven: {} } })).toEqual({ JO: { numberBasis: "meta" } });
+  });
+  it("a held verdict is never tagged as an exception", () => {
+    const r = judgeAd(ad({ adSetAgeHours: 1 }), { ...rules, numberBasis: "meta" });
+    expect(r.decision).toBeNull();
+    expect(r.held?.why).not.toContain("استثناء");
+  });
   it("only a two-letter code with a plain object is kept", () => {
-    expect(parseCountryOverrides({ JO: { a: 1 }, jo: { a: 1 }, SYR: {}, XX: [], YY: null, ZZ: "x" })).toEqual({ JO: { a: 1 } });
+    expect(parseCountryOverrides({ JO: { judgeDays: 1 }, jo: { judgeDays: 1 }, SYR: {}, XX: [], YY: null, ZZ: "x" })).toEqual({ JO: { judgeDays: 1 } });
     expect(parseCountryOverrides(null)).toEqual({});
     expect(parseCountryOverrides([["JO", {}]])).toEqual({});
   });

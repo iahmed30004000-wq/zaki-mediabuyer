@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
-import { loadCountryOverrides, saveCountryOverride } from "@/server/country-rules";
+import { CountryRuleError, loadCountryOverrides, saveCountryOverride } from "@/server/country-rules";
 import { isDemo } from "@/core/readiness";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,8 @@ export async function PUT(req: Request) {
     try {
       return NextResponse.json({ ok: true, countries: await saveCountryOverride(parsed.data.country, parsed.data.override, caller.id) });
     } catch (e) {
-      throw new HttpError(400, e instanceof Error ? e.message : "ما انحفظ");
+      if (e instanceof CountryRuleError) throw new HttpError(400, e.message);
+      throw e;
     }
   } catch (e) {
     return errorResponse(e);
