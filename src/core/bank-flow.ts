@@ -30,7 +30,7 @@ export interface BankItem {
   addedAt: string;
 }
 
-/** The owner's numbers for the bank. Everything empty = nothing is planned and nothing is shown as a target. */
+/** The owner's numbers for the bank (his defaults below, each editable per country and season). A number he never typed and gave no default for is empty = nothing is planned on it. */
 export interface FlowSettings {
   /** country → product → how many slots the bank has */
   slots: Record<string, Record<string, number>>;
@@ -43,7 +43,8 @@ export interface FlowSettings {
 }
 
 export const MAX_SLOTS = 100_000;
-export const DEFAULT_FLOW: FlowSettings = { slots: {}, firstWaveShare: null, wrongedSlots: null, maxWrongedTimes: 1 };
+/** The owner's own starting numbers (his word 16/12: «كلو قابل للتعديل لكن هذا الديفولت»): half of the bank goes up first and a wronged video gets one more chance. The slots and the room for wronged videos he has not given a single number for, so they start empty. */
+export const DEFAULT_FLOW: FlowSettings = { slots: {}, firstWaveShare: 0.5, wrongedSlots: null, maxWrongedTimes: 1 };
 
 /** A season changes some numbers between two days of the year (MM-DD, both ends included, may wrap over the new year). The later start wins. */
 export interface Season {
@@ -140,8 +141,8 @@ export function parseFlow(raw: unknown): BankFlow {
   const sc = scalarsOf(raw);
   const base: FlowSettings = {
     slots: slotsOf(raw.slots),
-    firstWaveShare: sc.firstWaveShare ?? null,
-    wrongedSlots: sc.wrongedSlots ?? null,
+    firstWaveShare: sc.firstWaveShare === undefined ? DEFAULT_FLOW.firstWaveShare : sc.firstWaveShare,
+    wrongedSlots: sc.wrongedSlots === undefined ? DEFAULT_FLOW.wrongedSlots : sc.wrongedSlots,
     maxWrongedTimes: sc.maxWrongedTimes ?? DEFAULT_FLOW.maxWrongedTimes,
   };
   const seasons: Season[] = [];
