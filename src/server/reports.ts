@@ -78,6 +78,8 @@ export interface ReportDetail {
   title: string;
   jobKey: string | null;
   jobNumber: number | null;
+  /** D341: the area the run belongs to (a periodic report has none) */
+  domain: "ads" | "ops" | null;
   status: string | null;
   at: string;
   finishedAt: string | null;
@@ -97,12 +99,12 @@ export async function getReport(id: string): Promise<ReportDetail | null> {
   if (m[1] === "report") {
     if (role && !can(role, "money.view")) return null;
     const p = await db.report.findUnique({ where: { id: m[2]! } });
-    return p ? { id, title: PERIODIC_AR[p.kind] ?? p.kind, jobKey: null, jobNumber: null, status: null, at: p.createdAt.toISOString(), finishedAt: null, summary: null, text: p.text, metrics: [], artifacts: [] } : null;
+    return p ? { id, title: PERIODIC_AR[p.kind] ?? p.kind, jobKey: null, jobNumber: null, domain: null, status: null, at: p.createdAt.toISOString(), finishedAt: null, summary: null, text: p.text, metrics: [], artifacts: [] } : null;
   }
   const r = await db.workflowRun.findUnique({ where: { id: m[2]! }, include: { workflow: { select: { key: true, name: true, number: true, domain: true } } } });
   if (!r) return null;
   if (role && !can(role, r.workflow.domain === "ops" ? "ops.view" : "ads.view")) return null;
   const metrics = r.metrics && typeof r.metrics === "object" && !Array.isArray(r.metrics) ? Object.entries(r.metrics as Record<string, unknown>).filter(([label]) => !role || can(role, "money.view") || !isMoneyKey(label)).map(([label, value]) => ({ label, value: String(value) })) : [];
   const artifacts = Array.isArray(r.artifacts) ? (r.artifacts as { label?: string; url?: string; text?: string }[]).filter((a) => a?.label).map((a) => ({ label: runTextFor(role, String(a.label)) ?? "—", url: a.url ?? null, text: a.text ? runTextFor(role, a.text) : null })) : [];
-  return { id, title: r.workflow.name, jobKey: r.workflow.key, jobNumber: r.workflow.number, status: r.status, at: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null, summary: runTextFor(role, r.summary), text: runTextFor(role, r.report), metrics, artifacts };
+  return { id, title: r.workflow.name, jobKey: r.workflow.key, jobNumber: r.workflow.number, domain: r.workflow.domain === "ops" ? "ops" : "ads", status: r.status, at: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null, summary: runTextFor(role, r.summary), text: runTextFor(role, r.report), metrics, artifacts };
 }
