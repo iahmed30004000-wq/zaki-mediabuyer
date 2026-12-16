@@ -61,6 +61,9 @@ describe("the app and the site agree", () => {
     expect(u).toContain("^[0-9a-f]{64}$");
     expect(u).toContain('MessageDigest.getInstance("SHA-256")');
     expect(u).toContain("out.delete()");
+    // a hostile asset cannot fill the phone or hide every later update
+    expect(u).toContain("MAX_BYTES");
+    expect(u).toContain("code > MAX_CODE");
     expect(u).toContain("https://github.com/");
     // the app never installs by itself: the phone's installer asks, after the owner's tap
     expect(u).toContain("ACTION_VIEW");

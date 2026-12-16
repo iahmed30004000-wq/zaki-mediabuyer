@@ -140,8 +140,8 @@ class MainActivity : Activity() {
         if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) < 6 * 3_600_000L) return
         Thread {
             val r = runCatching { Updater.latest() }
-            // a look that failed (no network) is tried again at the next open, not after 6 hours
-            if (r.isSuccess) Prefs.setLastUpdateCheck(applicationContext, System.currentTimeMillis())
+            // a look that failed (no network) is tried again in 15 minutes, not after 6 hours and not at every open
+            Prefs.setLastUpdateCheck(applicationContext, if (r.isSuccess) System.currentTimeMillis() else System.currentTimeMillis() - 6 * 3_600_000L + 15 * 60_000L)
             val found = r.getOrNull()
             if (found != null) runOnUiThread { offer(found) }
         }.start()
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
                 val apk = Updater.download(applicationContext, found) { p -> runOnUiThread { bar.setMessage("$p%") } }
                 runOnUiThread { bar.dismiss(); Updater.install(this, apk) }
             } catch (e: Exception) {
-                runOnUiThread { bar.dismiss(); Toast.makeText(this, "ما نزل التحديث — جرّب كمان مرة", Toast.LENGTH_LONG).show() }
+                runOnUiThread { bar.dismiss(); Toast.makeText(this, if (e is IllegalStateException) (e.message ?: "ما نزل التحديث") else "ما نزل التحديث — جرّب كمان مرة", Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
