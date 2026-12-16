@@ -75,3 +75,28 @@ export async function endAllAppDevices(userId: string, now = new Date()): Promis
     /* the version already moved: the programs are dead either way; only the list's wording would lag */
   }
 }
+
+export interface AppDeviceRow {
+  id: string;
+  label: string;
+  createdAt: Date;
+  lastSeenAt: Date;
+}
+
+/** The person's own programs that are signed in (revoked ones are not shown: «سحب» is final). */
+export async function listAppDevices(userId: string): Promise<AppDeviceRow[]> {
+  const rows = await db.appDevice.findMany({ where: { userId, revokedAt: null }, orderBy: { lastSeenAt: "desc" }, select: { id: true, label: true, createdAt: true, lastSeenAt: true } });
+  return rows;
+}
+
+/** «سحب»: ends ONE device of this person. Never another person's, never twice. True when a live line was ended. */
+export async function revokeAppDevice(userId: string, deviceId: string, now = new Date()): Promise<boolean> {
+  const r = await db.appDevice.updateMany({ where: { id: deviceId, userId, revokedAt: null }, data: { revokedAt: now } });
+  return r.count === 1;
+}
+
+/** What the settings card draws: the minutes since each was last used and the days since it came in (counted here, on the server, from one clock). */
+export async function appDeviceViews(userId: string, currentId: string | undefined, now = new Date()) {
+  const rows = await listAppDevices(userId);
+  return rows.map((d) => ({ id: d.id, label: d.label, idleMin: (now.getTime() - d.lastSeenAt.getTime()) / 60_000, sinceDays: Math.floor((now.getTime() - d.createdAt.getTime()) / 86_400_000), current: d.id === currentId }));
+}

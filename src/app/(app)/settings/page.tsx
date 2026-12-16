@@ -3,6 +3,8 @@ import { ChevronLeft } from "lucide-react";
 import { GeneralTag } from "@/components/settings/general-strip";
 import { HashRedirect } from "@/components/settings/hash-redirect";
 import { DesktopApp } from "@/components/settings/desktop-app";
+import { AppDevices, type DeviceView } from "@/components/settings/app-devices";
+import { appDeviceViews } from "@/server/app-sign-in";
 import { GENERAL_WORDS } from "@/core/country-scope";
 import { settingsGroups, type SettingsPage } from "@/lib/settings-nav";
 import { canOpenPath } from "@/core/roles";
@@ -22,6 +24,8 @@ export default async function SettingsPage() {
   const readiness = await loadReadiness().catch(() => null);
   const linked = readiness ? readiness.rows.filter((r) => r.linked && !r.broken).length : null;
   const groups = settingsGroups();
+  // «الأجهزة»: the programs of this person that signed in through the browser (nothing is drawn when there are none)
+  const devices: DeviceView[] = me && !me.demo ? await appDeviceViews(me.id, me.deviceId).catch(() => []) : [];
   const row = (p: SettingsPage) => (
     <li key={p.href}>
       <Link href={p.href} className="flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-surface-2">
@@ -41,6 +45,7 @@ export default async function SettingsPage() {
     <div data-tour="groups" className="space-y-5">
       <HashRedirect />
       <DesktopApp />
+      <AppDevices devices={devices} />
       {general.length ? (
         <section className="space-y-2" aria-label={GENERAL_WORDS}>
           <div data-tour="general" className="flex flex-wrap items-center gap-2">
