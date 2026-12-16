@@ -25,7 +25,8 @@ import { addDays, baselineWindow, eachDay, keyMs, ammanKey, parseRange, previous
 import { computeSet, coverUrgency, emptyRaw, scaleFlows, sumRaw, topReasons, totalSet, type Ctx, type NumbersSet, type Offer, type ProductNumbers, type Raw, type Reason } from "@/core/numbers";
 import { matureThrough, METRIC_KEYS, seriesOf, valueOf, type MetricKey } from "@/core/compare";
 import { nameOf, productLabels } from "@/core/product-name";
-import { breakevenOf, readRules, type CampaignRules } from "@/core/rules-v2";
+import { familyLineOf } from "@/core/product-family";
+import { breakevenShownOf, readRules, type CampaignRules } from "@/core/rules-v2";
 import { db } from "@/server/db";
 import { memo } from "@/server/memo";
 import { readSpendRows } from "@/server/spend-rows";
@@ -121,7 +122,7 @@ interface PD {
  * home asks for the numbers seven times (the tab, the compare, the series, the goals…) and each one used to read all of it again.
  */
 const staticRows = cache(async () => {
-  const [econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket, savedLinks] = await Promise.all([
+  const [econRows, campaignRows, adsets, ads, snaps, aliasRows, everyMarket, savedLinks] = await Promise.all([
     db.productEconomics.findMany(),
     db.campaign.findMany({ select: { metaId: true, name: true, productCode: true, parsedMarket: true, account: { select: { metaId: true, market: true, currency: true } } } }),
     db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
@@ -131,9 +132,18 @@ const staticRows = cache(async () => {
     db.attributedOrder.groupBy({ by: ["productCode", "market"], where: { isFake: false }, _count: { _all: true } }),
     getSetting("country.links").then(linksFrom),
   ]);
+  // D352: a campaign no product could be found for, whose name carries a family word (KamaaEye · Cliarden · Scars · YuvaHoodie · Hareer…), gets the family's own line: its spend is shown under the product, not under «صرف بلا منتج»
+  const familyLabels = new Map<string, string>();
+  const campaigns = campaignRows.map((c) => {
+    if (c.productCode) return c;
+    const f = familyLineOf(c.name);
+    if (!f) return c;
+    familyLabels.set(f.code, f.label);
+    return { ...c, productCode: f.code };
+  });
   // D219: the country of an ad account (the owner's link first, then the market written on it) — for the spend that names an account and no campaign (`residual:<account>`)
   const accountMarkets = new Map(campaigns.flatMap((c) => (c.account ? [[c.account.metaId, savedLinks.accounts[c.account.metaId] ?? c.account.market ?? null] as const] : [])));
-  return { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket, accountMarkets };
+  return { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket, accountMarkets, familyLabels };
 });
 
 /** The days a read covers at least: two months back from today, so every window the home asks for (today · the week · the series of 30 days with the 30 before it · a goal's month) is inside ONE read. */
@@ -207,14 +217,14 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
   const pdRows = wide.pdRows.filter((r) => inDays(r.date));
   const spendRows = wide.spendRows.filter((r) => inDays(r.date));
   const orderRows = wide.orderRows.filter((o) => inSpan(o.createdAtOms) || inSpan(o.shippedAt) || o.status === "shipped");
-  const { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket, accountMarkets } = fixed;
+  const { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket, accountMarkets, familyLabels } = fixed;
   // v6 · P11: the markets each product was seen in — all its campaigns and all its orders, the same answer the truth and the ads get
   const markets = productMarkets(
     [...campaigns.map((c) => ({ code: c.productCode ?? NO_PRODUCT, market: campaignMarket(c.parsedMarket, c.account?.market) })), ...everyMarket.map((o) => ({ code: o.productCode, market: o.market }))],
     new Map(econRows.map((e) => [e.productCode, e.market])),
   );
   // U-08: the name a screen writes is Arabic (the OMS name, else an Arabic alias); the code stays beside it
-  const labels = productLabels(econRows, aliasRows);
+  const labels = productLabels([...econRows, ...[...familyLabels].filter(([code]) => !econRows.some((e) => e.productCode === code)).map(([productCode, name]) => ({ productCode, name }))], aliasRows);
   /** `code|day` for which one market or another has Meta's numbers or the OMS's orders */
   const placed = new Set<string>();
 
@@ -542,7 +552,8 @@ async function loadNumbersRaw(q: NumbersQuery, now = new Date()): Promise<Number
     avg7: p.setAvg,
     rejectReasons: topReasons(p.cur.rejectReasons, 3),
     offers: p.cur.offers,
-    breakeven: breakevenOf(rules, splitKey(p.code).code),
+    // what the screen colours with: the product's own line, else the owner's «كل المنتجات» line (display only — the night round still reads the product's own line)
+    breakeven: breakevenShownOf(rules, splitKey(p.code).code),
     stockUrgency: coverUrgency(p.set.stockCover, rules.stock),
     hasData: p.cur.metaSpend !== null || !!p.cur.fxMissing?.length || p.cur.ordersIn !== null || p.cur.shippedOrders !== null || p.cur.outForDelivery !== null,
   }));
@@ -640,7 +651,7 @@ function demoNumbers(range: Range, market: string | null): NumbersData {
   const [cur, prev, avg] = [sets(range.days), sets(1.06 * range.days), sets(0.97 * range.days)];
   const products: ProductNumbers[] = demo.map((p, i) => ({
     code: p.code, key: p.code, market: "SY", name: p.name, current: cur[i]!.set, prev: prev[i]!.set, avg7: avg[i]!.set, rejectReasons: topReasons(cur[i]!.raw.rejectReasons, 3), offers: cur[i]!.raw.offers,
-    breakeven: breakevenOf(rules, p.code), stockUrgency: coverUrgency(cur[i]!.set.stockCover, rules.stock), hasData: true,
+    breakeven: breakevenShownOf(rules, p.code), stockUrgency: coverUrgency(cur[i]!.set.stockCover, rules.stock), hasData: true,
   }));
   return { demo: true, range, label: rangeLabel(range), totals: { current: totalSet(cur, fx), prev: totalSet(prev, fx), avg7: totalSet(avg, fx) }, products, target: 3, stockLevels: rules.stock, rulesMissing: false, market, missingRates: [], unplacedPushed: [], deliveredNoShipDate: 0 };
 }

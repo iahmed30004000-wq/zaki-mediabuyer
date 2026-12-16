@@ -35,6 +35,8 @@ export interface CompareLine {
   /** the pixel's cost × the owner's factor (the «real cost» the rules use under «meta_ratio» and «mixed» when the order system names no ad) */
   realCost: number | null;
   basis: NumberBasis;
+  /** the pixel's purchases against the order system's new orders, in percent ((pixel − system) ÷ system); null when either is not known */
+  ordersDiffPct: number | null;
   /** why the three sides differ, one sentence each, in the owner's words */
   why: string[];
 }
@@ -80,7 +82,45 @@ export function compareLine(i: CompareInput): CompareLine {
     oms: { orders: s.ordersIn, confirmed: s.confirmedDay, costNew: s.costPerOrder, costConfirmed: s.costPerConfirmedDay },
     realCost: s.costPerPixel === null ? null : r2(s.costPerPixel * i.factor),
     basis: i.basis,
+    ordersDiffPct: s.gapPct,
     why,
   };
 }
 
+
+// ───────────────────────────── per ad account: the site's spend against Meta's own total ─────────────────────────────
+
+/** the owner's limit (16/12): the site and Meta may differ by less than this many percent before the site may say «كامل» */
+export const MAX_DIFF_PCT = 5;
+
+export type AccountState = "ok" | "off" | "missing" | "none";
+export interface AccountLine {
+  metaId: string;
+  name: string;
+  market: string | null;
+  /** Meta's own total of the days (its account-level numbers), dollars; null = not known (no rate) */
+  meta: number | null;
+  /** what the site holds for the same days: the sum of the account's ads and the part no ad explained, dollars */
+  site: number | null;
+  /** (site − meta) ÷ meta × 100; null when either is not known or Meta says zero */
+  diffPct: number | null;
+  /** ok = under the limit · off = over it · missing = Meta has spend and the site has none of it (the account was not pulled for these days) · none = nobody has spend */
+  state: AccountState;
+  why: string;
+}
+
+export function accountLine(i: { metaId: string; name: string; market: string | null; meta: number | null; site: number | null; missingRate?: boolean }): AccountLine {
+  const base = { metaId: i.metaId, name: i.name, market: i.market };
+  if (i.missingRate || i.meta === null || i.site === null) return { ...base, meta: i.meta, site: i.site, diffPct: null, state: "off", why: "عملة الحساب بلا سعر: ما بنقدر نقارن بالدولار." };
+  const meta = r2(i.meta);
+  const site = r2(i.site);
+  if (meta === 0 && site === 0) return { ...base, meta, site, diffPct: null, state: "none", why: "ما في صرف بهالفترة عند ميتا ولا عند الموقع." };
+  if (meta > 0 && site === 0) return { ...base, meta, site, diffPct: -100, state: "missing", why: "ميتا فيه صرف للحساب والموقع ما انسحب إلو شي بهالأيام: الحساب ما انسحب (افتح «الصحة» لسبب ميتا)." };
+  if (meta === 0) return { ...base, meta, site, diffPct: null, state: "off", why: "الموقع عنده صرف والحساب عند ميتا صفر: أيام قديمة انمسحت أو حساب تاني." };
+  const diffPct = Math.round(((site - meta) / meta) * 1000) / 10;
+  const ok = Math.abs(diffPct) < MAX_DIFF_PCT;
+  return { ...base, meta, site, diffPct, state: ok ? "ok" : "off", why: ok ? `الفرق ${Math.abs(diffPct)}% (أقل من ${MAX_DIFF_PCT}%).` : `الفرق ${Math.abs(diffPct)}% (فوق ${MAX_DIFF_PCT}%): ${site < meta ? "الموقع ناقصو أيام أو إعلانات من هالحساب" : "الموقع عنده أكتر من ميتا لنفس الأيام"}.` };
+}
+
+/** the whole table is «كامل» only when every account with spend is under the limit (an account that was never pulled is not «كامل») */
+export const allWithin = (lines: readonly AccountLine[]): boolean => lines.every((l) => l.state === "ok" || l.state === "none");

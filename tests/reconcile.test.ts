@@ -1,6 +1,6 @@
 /** D348 · «طابق الأرقام»: the three sides of the same days, the way each cost is worked out, and the reasons — written from the numbers, never guessed. */
 import { describe, expect, it } from "vitest";
-import { compareLine } from "@/core/reconcile";
+import { accountLine, allWithin, compareLine } from "@/core/reconcile";
 import { SET_KEYS, type NumbersSet } from "@/core/numbers";
 
 const set = (o: Partial<NumbersSet>): NumbersSet => ({ ...(Object.fromEntries(SET_KEYS.map((k) => [k, null])) as NumbersSet), ...o });
@@ -48,5 +48,27 @@ describe("a line of the comparison", () => {
     expect(l.site.judgedBy).toContain("× 1.16");
     expect(compareLine({ ...base, basis: "oms", set: s }).site.judgedBy).toContain("الـOMS");
     expect(compareLine({ ...base, basis: "mixed", set: s }).site.judgedBy).toContain("متل اليوم");
+  });
+});
+
+describe("an ad account: the site's spend against Meta's own total", () => {
+  const a = (meta: number | null, site: number | null, o: object = {}) => accountLine({ metaId: "act_1", name: "كيوان 3", market: "SY", meta, site, ...o });
+  it("is fine under five percent, and says the percent either way", () => {
+    expect(a(1579, 1560)).toMatchObject({ state: "ok", diffPct: -1.2 });
+    expect(a(1000, 1049)).toMatchObject({ state: "ok", diffPct: 4.9 });
+    expect(a(1000, 1050)).toMatchObject({ state: "off", diffPct: 5 });
+    expect(a(1000, 1000)).toMatchObject({ state: "ok", diffPct: 0 });
+  });
+  it("an account Meta has spend for and the site holds none of is «missing» — never «ok» and never a small number", () => {
+    const m = a(1579, 0);
+    expect(m).toMatchObject({ state: "missing", diffPct: -100 });
+    expect(m.why).toContain("ما انسحب");
+  });
+  it("nobody has spend = none; a missing rate says it cannot compare; the table is «كامل» only when nothing is off or missing", () => {
+    expect(a(0, 0).state).toBe("none");
+    expect(a(null, 5).state).toBe("off");
+    expect(a(10, 5, { missingRate: true }).diffPct).toBeNull();
+    expect(allWithin([a(1000, 1010), a(0, 0)])).toBe(true);
+    expect(allWithin([a(1000, 1010), a(1579, 0)])).toBe(false);
   });
 });

@@ -26,7 +26,7 @@ export const FAMILIES: readonly Family[] = [
   { keys: ["hareerlaser", "hareer", "fara"], stems: ["حرير", "فارا", "ليزر"], label: "حرير / فارا", codeStems: ["leg", "hareer", "laser"] },
   { keys: ["herocarenail", "heronail"], stems: ["فطريات", "الأظافر", "اظافر", "أظافر"], label: "فطريات الأظافر", codeStems: ["nail", "nfg"] },
   { keys: ["haircap"], stems: ["قبعة", "طاقية"], label: "HairCap", codeStems: ["haircap", "hcap"] },
-  { keys: ["yuva", "hoodie"], stems: ["هودي", "الهودي"], label: "الهودي (YUVA)", codeStems: ["yuva", "hood"] },
+  { keys: ["yuva", "hoodie", "yuvahoodie"], stems: ["هودي", "الهودي"], label: "الهودي (YUVA)", codeStems: ["yuva", "hood"] },
 ];
 
 /** a product the OMS sent: its code, its name, its market and the aliases the owner wrote for it */
@@ -59,7 +59,8 @@ export function parseFamilyName(name: string): { family: Family; market: string 
   for (let i = 0; i < parts.length; i++) {
     const word = flat(parts[i]!);
     if (!word) continue;
-    const family = FAMILIES.find((f) => f.keys.includes(word));
+    // the word is the family's key, or a longer word that begins with one («YuvaHoodie» = yuva + hoodie): a key of 4+ letters is enough to say it
+    const family = FAMILIES.find((f) => f.keys.includes(word)) ?? FAMILIES.find((f) => f.keys.some((k) => k.length >= 4 && word.startsWith(k)));
     if (!family) continue;
     // the country is the part right after the product word; failing that, the first country word anywhere in the name
     const next = parts[i + 1]?.toUpperCase();
@@ -99,4 +100,13 @@ export function productFromFamily(names: readonly (string | null | undefined)[],
     return { kind: "proposal", family: family.label, market, candidates: elsewhere, why: market ? `ما في منتج بسوق ${market} اسمه ${family.label}` : "الاسم ما فيه سوق" };
   }
   return null;
+}
+
+/**
+ * The line of a campaign whose product the OMS could not give (D352): a family word in its name is enough to show its spend on a line of its own, under the family's own name, instead of «صرف بلا منتج». The code is the family's first key in capitals (KAMAAEYE ·
+ * CLIARDEN · SCARS · HAREERLASER · YUVA …), one line per family (the market splits it as for any product); a campaign with no family word has no line. It links NOTHING in the order system: its orders stay under the codes the OMS sent.
+ */
+export function familyLineOf(name: string | null | undefined): { code: string; label: string; market: string | null } | null {
+  const parsed = name ? parseFamilyName(name) : null;
+  return parsed ? { code: parsed.family.keys[0]!.toUpperCase(), label: parsed.family.label, market: parsed.market } : null;
 }

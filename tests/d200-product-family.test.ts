@@ -3,7 +3,7 @@
  * anything unsure is a proposal for the owner to confirm, never a silent link. And the worker's one-time tasks are readable from /api/health.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { marketKey, parseFamilyName, productFromFamily, type CatalogProduct } from "@/core/product-family";
+import { marketKey, parseFamilyName, productFromFamily, type CatalogProduct, familyLineOf } from "@/core/product-family";
 import { ONE_TIME_JOBS, briefStats, oneTimeRows, productLinksOf } from "@/core/one-time";
 
 const h = vi.hoisted(() => ({ db: null as unknown as Record<string, any> }));
@@ -143,5 +143,23 @@ describe("the one-time tasks as the owner reads them", () => {
     expect(productLinksOf({ unlinked: list, unlinkedCount: 40 })?.unlinked).toHaveLength(30);
     expect(productLinksOf({})).toEqual({ unlinkedCount: 0, unlinked: [], viaFamily: 0 });
     expect(productLinksOf(null)).toBeNull();
+  });
+});
+
+describe("D352 · the family words of the owner's campaigns, and a line for a family the OMS has no product for", () => {
+  it("reads «YuvaHoodie» (and the other names of his campaigns) as their family, and the market after it", () => {
+    expect(parseFamilyName("GreenStore_YuvaHoodie_SY_MSG_SALES_CBO_011226_C01")?.family.label).toContain("الهودي");
+    expect(parseFamilyName("GreenStore_YuvaHoodie_SY_MSG_SALES_CBO_011226_C01")?.market).toBe("SY");
+    for (const [name, label] of [["Page_KamaaEye_SY_x", "الكمأة"], ["Page_Cliarden_SY_x", "الطنين"], ["Page_Scars_SY_x", "الندبات"], ["Page_Hareer_SY_x", "حرير"]] as const) expect(parseFamilyName(name)?.family.label).toContain(label);
+  });
+  it("a word that only happens to contain a short key is not a family", () => {
+    expect(parseFamilyName("Page_Yu_SY_x")).toBeNull();
+    expect(parseFamilyName("Page_Random_SY_x")).toBeNull();
+  });
+  it("the line of a campaign with no product: the family's own code and Arabic name, and the market; none for a name with no family word", () => {
+    expect(familyLineOf("GreenStore_YuvaHoodie_SY_MSG")).toEqual({ code: "YUVA", label: "الهودي (YUVA)", market: "SY" });
+    expect(familyLineOf("Page_KamaaEye_JO_x")).toMatchObject({ code: "KAMAAEYE", market: "JO" });
+    expect(familyLineOf("something else")).toBeNull();
+    expect(familyLineOf(null)).toBeNull();
   });
 });
