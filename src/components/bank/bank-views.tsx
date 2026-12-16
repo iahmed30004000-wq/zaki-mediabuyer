@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Columns3, Grid2x2, Image as ImageIcon, LayoutGrid, List, Play, Table2 } from "lucide-react";
+import { Columns3, GalleryHorizontal, Grid2x2, Image as ImageIcon, LayoutGrid, List, Play, Table2 } from "lucide-react";
+import { Coverflow } from "@/components/ui/coverflow";
 import { BankVideoCard, CardBadges } from "@/components/bank/bank-video-card";
 import { LedFrame } from "@/components/bank/led";
 import { VideoPlayer } from "@/components/bank/video-player";
@@ -20,7 +21,7 @@ import { useQueryNav } from "@/lib/use-query-nav";
 import { useSaved } from "@/lib/use-saved";
 import { cn } from "@/lib/utils";
 
-const ICON: Record<BankView, typeof List> = { big: LayoutGrid, small: Grid2x2, gallery: ImageIcon, list: List, table: Table2, board: Columns3 };
+const ICON: Record<BankView, typeof List> = { big: LayoutGrid, small: Grid2x2, gallery: ImageIcon, list: List, table: Table2, board: Columns3, wheel: GalleryHorizontal };
 const PILL: Record<Tone, PillTone> = { ok: "ok", warn: "warn", danger: "danger", plain: "neutral" };
 
 /** the one switch of the six views; the choice is kept on this device */
@@ -41,6 +42,33 @@ export function ViewSwitch() {
         );
       })}
     </div>
+  );
+}
+
+/** «عجل دوّار» (D357): the videos on a ring that turns under the finger; a tap on the centre one plays it */
+function Wheel({ cards, open }: { cards: BankCard[]; open: (c: BankCard) => void }) {
+  return (
+    <Coverflow
+      label="فيديوهات البنك"
+      onOpen={(i) => cards[i] && open(cards[i]!)}
+      items={cards.map((c) => ({
+        key: c.id,
+        title: `${c.productName} ${c.number ?? c.name}`,
+        node: (
+          <div className="flex h-full flex-col items-center justify-between bg-surface-2 p-4">
+            <span className="self-start text-base font-bold text-fg-muted">{c.productName}</span>
+            <span className="flex flex-col items-center gap-2">
+              <Play className="size-10 text-accent" aria-hidden />
+              <span dir="ltr" className="text-3xl font-extrabold tabular-nums text-fg">{c.number ?? "—"}</span>
+            </span>
+            <span className="flex flex-col items-center gap-1">
+              <Pill tone={PILL[c.tone]}>{c.statusWord}</Pill>
+              <span className="text-base text-fg-muted"><Num value={c.costPerOrder} unit="$" term="bankCost" /></span>
+            </span>
+          </div>
+        ),
+      }))}
+    />
   );
 }
 
@@ -200,7 +228,9 @@ export function BankViews({ cards, sort, canAsk }: { cards: BankCard[]; sort: So
   const [recordOf, setRecordOf] = useState<BankCard | null>(null);
   const h: Handlers = { onPlay: setPlaying, onDetails: setDetailsOf, onHistory: setRecordOf };
   const body =
-    view === "gallery" ? (
+    view === "wheel" ? (
+      <Wheel cards={cards} open={setPlaying} />
+    ) : view === "gallery" ? (
       <Gallery cards={cards} play={setPlaying} />
     ) : view === "list" ? (
       <Rows cards={cards} play={setPlaying} />

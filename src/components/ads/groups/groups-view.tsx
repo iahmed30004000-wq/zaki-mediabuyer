@@ -1,0 +1,154 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { AdsChartDialog } from "@/components/ads/groups/ads-chart-dialog";
+import { AdsLogDialog } from "@/components/ads/groups/ads-log-dialog";
+import { GroupCard, type GroupActions } from "@/components/ads/groups/group-card";
+import { Coverflow } from "@/components/ui/coverflow";
+import { Modal } from "@/components/ui/modal";
+import { Num } from "@/components/mb/num";
+import { Pill } from "@/components/ui/pill";
+import { Tap } from "@/components/ui/tap";
+import { GROUP_VERDICT_AR } from "@/core/ad-groups";
+import { useQueryNav } from "@/lib/use-query-nav";
+import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/ui/card";
+import { useToast } from "@/components/ui/toast";
+import type { GroupView } from "@/core/ad-groups";
+import { callJson } from "@/lib/call";
+
+type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } | { kind: "chart"; id: string; title: string } | null;
+
+/**
+ * The ad-set cards (D356). Closed by default, one open at a time is not forced (the owner may open several). «خبّي» and «ثبّت فوق» are saved for the person (the page remembers them); a stop, a start and a budget go through the change service like every change to Meta —
+ * a raise waits for a yes on the site, a stop or a cut goes through after the button's own «متأكد؟». Nothing here is decided on the screen: the answer of the server is said in plain words.
+ */
+export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel = false }: { groups: GroupView[]; hidden: string[]; /** every card this person pinned (also the ones a filter hides) */ pinnedAll: string[]; days: number; wheel?: boolean }) {
+  const nav = useQueryNav();
+  const [focused, setFocused] = useState<string | null>(null);
+  const { toast } = useToast();
+  const router = useRouter();
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [hidden, setHidden] = useState<Set<string>>(new Set(hiddenIds));
+  const [pinned, setPinned] = useState<Set<string>>(new Set(pinnedAll));
+  const [busy, setBusy] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<Dialog>(null);
+
+  async function guarded<T>(id: string, run: () => Promise<{ ok: boolean; error: string | null; data: T | null }>, done: (d: T | null) => string) {
+    setBusy(id);
+    try {
+      const r = await run();
+      if (!r.ok) return toast(r.error ?? "صار خطأ، جرّب كمان مرة", "error");
+      toast(done(r.data), "success");
+      router.refresh();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const actions: GroupActions = {
+    toggle: (level, id, running, label) =>
+      void guarded<{ state?: string; demo?: boolean }>(id, () => callJson(running ? "/api/objects/pause" : "/api/objects/resume", { method: "POST", body: { objectType: level, objectId: id } }), (d) =>
+        d?.demo ? "بالوضع التجريبي ما انغيّر شي" : running ? `وقفنا ${label}: انسجّل وبترجّعو من «المهام»` : `طلب تشغيل ${label} انفتح: بيستنى موافقتك من «بانتظارك»`,
+      ),
+    budget: (id, dailyBudget) =>
+      void guarded<{ state?: string; before?: number; after?: number; demo?: boolean }>(id, () => callJson("/api/objects/budget", { method: "POST", body: { objectType: "adset", objectId: id, dailyBudget } }), (d) =>
+        d?.demo ? "بالوضع التجريبي ما انغيّر شي" : d?.state === "executed" ? `انغيّرت الميزانية: ${d.before}$ ← ${d.after}$ باليوم` : d?.state === "pending_approval" ? `انضاف اقتراح: ${d.before}$ ← ${d.after}$ باليوم، بيستنى موافقتك بـ «المهام»` : `انسجّل اقتراح: ${d?.before}$ ← ${d?.after}$ باليوم (الحساب «مستشار»: ما بيتنفّذ)`,
+      ),
+    hide: (id, hide) => {
+      const next = new Set(hidden);
+      if (hide) next.add(id);
+      else next.delete(id);
+      setHidden(next);
+      void callJson("/api/ads/page-prefs", { method: "PUT", body: { hidden: [...next] } }).then((r) => {
+        if (r.ok) router.refresh();
+        else toast(r.error ?? "ما انحفظ", "error");
+      });
+    },
+    pin: (id) => {
+      const next = new Set(pinned);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      setPinned(next);
+      void callJson("/api/ads/page-prefs", { method: "PUT", body: { pinned: [...next] } }).then((r) => {
+        if (r.ok) router.refresh();
+        else toast(r.error ?? "ما انحفظ", "error");
+      });
+    },
+    log: (level, id, title) => setDialog({ kind: "log", level, id, title }),
+    chart: (id, title) => setDialog({ kind: "chart", id, title }),
+    copy: (text) => {
+      const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+      if (!clip) return toast("المتصفح ما بيسمح بالنسخ هون", "error");
+      void clip.writeText(text).then(() => toast("اننسخ الاسم", "success"), () => toast("ما قدرنا ننسخ", "error"));
+    },
+  };
+
+  if (groups.length === 0) return <EmptyState title="ما في مجموعات بهالفلاتر" hint="مسّح الفلاتر أو غيّر الفترة. الحملة بس فلتر: الصفحة بتعرض المجموعات." art="empty-creatives" />;
+  const switcher = (
+    <div role="group" aria-label="طريقة العرض" className="inline-flex gap-1 rounded-lg border border-border bg-surface-1 p-1">
+      {([["cards", "بطاقات"], ["wheel", "عجل دوّار"]] as const).map(([k, label]) => (
+        <Tap key={k} type="button" aria-pressed={(k === "wheel") === wheel} onClick={() => nav.set({ vw: k === "wheel" ? "wheel" : null })} className={cn("min-h-10 rounded-md px-3 text-base font-bold", (k === "wheel") === wheel ? "bg-accent text-accent-fg" : "text-fg-muted")}>
+          {label}
+        </Tap>
+      ))}
+    </div>
+  );
+  const one = focused ? groups.find((g) => g.id === focused) : null;
+  if (wheel) {
+    return (
+      <>
+        {switcher}
+        <Coverflow
+          label="مجموعات الإعلانات"
+          onOpen={(i) => setFocused(groups[i]?.id ?? null)}
+          items={groups.map((g) => ({
+            key: g.id,
+            title: `${g.name.product ?? ""} ${g.name.asNumber ? `AS${g.name.asNumber}` : g.rawName}`.trim(),
+            node: (
+              <div className={cn("flex h-full flex-col justify-between gap-2 border-s-4 p-4", g.verdict === "success" ? "border-s-ok" : g.verdict === "fail" ? "border-s-danger" : "border-s-border")}>
+                <span className="space-y-1">
+                  <span className="line-clamp-2 block text-lg font-extrabold text-fg">{g.name.product ?? "منتج مجهول"}{g.name.page ? ` · صفحة ${g.name.page}` : ""}</span>
+                  <span dir="auto" className="block truncate text-base text-fg-muted">{g.name.asNumber ? `AS${g.name.asNumber}` : g.rawName}</span>
+                </span>
+                <span className="flex flex-wrap gap-1.5">
+                  {g.verdict ? <Pill tone={g.verdict === "success" ? "ok" : "danger"}>{GROUP_VERDICT_AR[g.verdict]}</Pill> : null}
+                  <Pill tone={g.running ? "ok" : "neutral"}>{g.running ? "شغّالة" : "موقوفة"}</Pill>
+                </span>
+                <span className="grid grid-cols-2 gap-2 text-sm text-fg-muted">
+                  <span>صرفت <Num value={g.spend} unit="$" term="spend" /></span>
+                  <span>الميزانية <Num value={g.budget} unit="$" term="spend" /></span>
+                  <span>جابت <Num value={g.orders} term="orders" /></span>
+                  <span>تكلفة الطلب <Num value={g.costPerOrder} unit="$" term="costPerOrder" /></span>
+                </span>
+              </div>
+            ),
+          }))}
+        />
+        <p className="text-center text-sm text-fg-muted">ضغطة على البطاقة اللي بالنص بتفتحها بكل أزرارها.</p>
+        {one ? (
+          <Modal open title="المجموعة" onClose={() => setFocused(null)}>
+            <ul>
+              <GroupCard g={{ ...one, pinned: pinned.has(one.id) }} days={days} open onOpen={() => undefined} a={actions} hidden={hidden.has(one.id)} busy={busy === one.id} />
+            </ul>
+          </Modal>
+        ) : null}
+        {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+        {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+      </>
+    );
+  }
+  return (
+    <>
+      {switcher}
+      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        {groups.map((g) => (
+          <GroupCard key={g.id} g={{ ...g, pinned: pinned.has(g.id) }} days={days} open={open.has(g.id)} onOpen={() => setOpen((s) => { const n = new Set(s); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })} a={actions} hidden={hidden.has(g.id)} busy={busy === g.id} />
+        ))}
+      </ul>
+      {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+    </>
+  );
+}

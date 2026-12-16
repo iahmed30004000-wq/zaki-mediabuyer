@@ -44,10 +44,8 @@ export async function proposeRaise(target: { objectType: "campaign" | "adset"; o
   return { id: cs.id, state: cs.state, before: step.before, after: step.after };
 }
 
-/** technical bounds on a typed daily budget (against a slipped finger; the account's own caps and the safety rules judge the rest when the change is simulated): at least one dollar, at most 100,000$, and at most double in ONE step (more is done in steps, like the ladder) */
-export const MIN_TYPED_BUDGET = 1;
-export const MAX_TYPED_BUDGET = 100_000;
-export const MAX_TYPED_RATIO = 2;
+import { MAX_TYPED_BUDGET, MAX_TYPED_RATIO, MIN_TYPED_BUDGET } from "@/core/budget-bounds";
+export { MAX_TYPED_BUDGET, MAX_TYPED_RATIO, MIN_TYPED_BUDGET };
 /** a change of this object that is still waiting or only recorded: a second proposal on top of it would carry a stale «before» */
 const OPEN_STATES = ["draft", "simulated", "pending_approval", "approved", "executing"];
 

@@ -31,7 +31,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     if (confirm && asking) {
       return (
-        <span role="group" aria-label={confirm} className={cn("inline-flex items-center gap-1", block && "w-full")}>
+        <span role="group" aria-label={confirm} className={cn("inline-flex min-w-0 flex-wrap items-center gap-1", block && "w-full")}>
           <span className="px-1 text-base font-semibold text-fg">{confirm}</span>
           <button
             type="button"

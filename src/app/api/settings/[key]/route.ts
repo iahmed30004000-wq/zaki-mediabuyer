@@ -22,6 +22,11 @@ const code = z.string().regex(/^[A-Z]{3}\d{2}$/);
 
 /** The settings the owner edits from the site, each with its own check (spec 13.5: every change is a new version). */
 const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
+  /** D355 · the result limits of the ads page: success under · fail over (never under the first) · «مظلوم» under a share % · the last days */
+  "ads.results": z
+    .object({ successBelow: z.number().finite().min(0).max(1000), failAbove: z.number().finite().min(0).max(1000), unfairShareBelowPct: z.number().finite().min(0).max(100), recentDays: z.number().int().min(1).max(30) })
+    .strict()
+    .refine((v) => v.successBelow <= v.failAbove, "حد النجاح لازم يكون أقل من أو يساوي حد الفشل"),
   "budget.split": z
     .object({ scale: z.number().min(0).max(1), test: z.number().min(0).max(1), new: z.number().min(0).max(1) })
     .refine((v) => Math.abs(v.scale + v.test + v.new - 1) < 0.001, "المجموع لازم يكون 100%"),

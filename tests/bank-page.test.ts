@@ -92,10 +92,10 @@ describe("the lifetime numbers", () => {
 describe("the page as drawn", () => {
   const html = (f = NO_FILTERS, d = data()) => render(h(BankPageView, { data: d, filters: f, canRun: true }));
   const text = (out: string) => out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  it("has the search and the six views, the filters in one block, the ready filters with counts, the section line and a card with what the owner asked for", () => {
+  it("has the search and the seven views, the filters in one block, the ready filters with counts, the section line and a card with what the owner asked for", () => {
     const out = html();
     for (const w of ["البنك", "كل البلدان", "كل المنتجات", "حرير", "قلم", "فلاتر أكتر", "الأرخص", "الناجحين", "مظلوم إله رجعة", "جديد ما انرفع", "بده هوكات", "تعبان", "المعروض", "ميوز", "الشباب", "تكلفة المبيعة من أول يوم", "المبيعات المؤكدة", "تفاصيل الأرقام"]) expect(out).toContain(w);
-    for (const v of ["بطاقات كبيرة", "بطاقات صغيرة", "معرض", "قائمة", "جدول", "لوحة حسب الحكم"]) expect(out).toContain(`aria-label="${v}"`);
+    for (const v of ["بطاقات كبيرة", "بطاقات صغيرة", "معرض", "قائمة", "جدول", "لوحة حسب الحكم", "عجل دوّار"]) expect(out).toContain(`aria-label="${v}"`);
     expect(text(out)).toMatch(/المعروض 5 فيديو ميوز 2 فيديو الشباب 2 فيديو/);
     expect(out).toContain('data-tour="bank-filters"');
     expect(out).toContain('data-tour="bank-cards"');
