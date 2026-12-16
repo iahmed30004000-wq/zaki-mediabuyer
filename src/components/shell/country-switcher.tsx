@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Select } from "@/components/ui/input";
+import { callJson } from "@/lib/call";
 import { COUNTRY_COOKIE, COUNTRY_COOKIE_AGE, chooseCountry, type CountryOption } from "@/core/country-scope";
 
 /**
@@ -19,6 +20,8 @@ export function CountrySwitcher({ options, initial }: { options: CountryOption[]
     } catch {
       // a browser that blocks cookies still gets the address
     }
+    // D359: the server keeps the choice too, so the phone and the app open on the same country (a failure leaves the cookie, which still works on this device)
+    void callJson("/api/me/country", { method: "PUT", body: { country: next } });
     // the address no longer carries an old choice (the cookie is the choice now); what else is in it stays
     const q = new URLSearchParams(params?.toString() ?? "");
     q.delete("country");

@@ -32,7 +32,7 @@ export async function ProductsScreen({ search }: { search: { p?: string; from?: 
         <PeriodSwitcher period={w.period} from={w.from} to={w.to} yesterday={addDays(ammanKey(now), -1)} />
         <RangeLine line={freshness(facts).line} range={w} prev={w.period === "0" ? null : previousRange(w)} />
       </div>
-      <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} noProduct={data.noProduct ?? []} spendGap={data.spendGapDays ?? []} />
+      <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} noProduct={data.noProduct ?? []} spendGap={data.spendGapDays ?? []} canHide={!!me && !me.demo && can(me.role, "owner_only")} />
       <NumbersView data={data} facts={facts} compared={w.period !== "0"} query={`d=custom&from=${w.from}&to=${w.to}${market ? `&market=${market}` : ""}`} linkQuery={withMarket(periodQuery(w), market)} {...(pasteDay ? { pasteDay } : {})} />
     </div>
   );

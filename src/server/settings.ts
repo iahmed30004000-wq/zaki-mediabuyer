@@ -207,6 +207,10 @@ export const DEFAULT_SETTINGS = {
   /** D338 · each bank video's whole life (how many ads used it, its real orders, its spend) as the last «حدّث الحالات» counted it: the bank page reads this stored copy, never the ads. Written by that pass only. */
   /** D354 · the ad accounts the owner does not want on the ads page (Meta ids): hidden from the page and its filters, never removed or stopped. Written by the owner from the accounts card in the settings. */
   "ads.hidden_accounts": [] as string[],
+  /** D359 · campaigns that are somebody else's (Meta ids): their spend leaves the numbers and they leave the ads page, never stopped or removed in Meta. The owner takes one off with a button on «صرف بلا منتج». */
+  "ads.hidden_campaigns": [] as string[],
+  /** D359 · the refusal codes whose CANCELLED orders are not a new customer (a copy of another order): they leave «طلبات جديدة» and the confirmation rate. Starting value: the duplicate (src/core/order-count.ts). An empty list counts everything. */
+  "numbers.not_counted": ["DUPLICATE_ORDER"] as string[],
   /** D355 · the limits that give a video or a group its result on the ads page (src/core/ad-results.ts): success under · fail over · «مظلوم» under a share · the last days. The owner's numbers (starting values are in the code's defaults). */
   "ads.results": null as Record<string, unknown> | null,
   "bank.lives": null as Record<string, unknown> | null,

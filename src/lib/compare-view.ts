@@ -44,7 +44,7 @@ export interface CompareData {
   missingRates?: string[];
   unplacedPushed?: string[];
   /** D198: the campaigns whose spend has no product, by name */
-  noProduct?: { name: string; spend: number }[];
+  noProduct?: { id?: string; name: string; spend: number }[];
   /** D198: days with orders and no Meta spend (the cost of an order is «ناقص» for them) */
   spendGapDays?: string[];
   /** D218: spend and orders of the window that no country of the site holds — «غير مربوط: X$ / N طلب» */

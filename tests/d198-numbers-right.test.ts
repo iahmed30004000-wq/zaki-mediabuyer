@@ -21,6 +21,9 @@ const s = vi.hoisted(() => ({
   pdays: [] as Row[],
   audits: [] as Row[],
   aliases: [] as Row[],
+  hiddenCampaigns: [] as string[],
+  hiddenAccounts: [] as string[],
+  notCounted: undefined as unknown,
 }));
 
 const flatten = () => s.insights.map((i) => ({ ...i, _sum: { spend: i.spend, impressions: i.impressions ?? 0, linkClicks: 0, purchases: 0 } }));
@@ -62,7 +65,7 @@ vi.mock("@/server/db", () => ({
 }));
 vi.mock("@/server/settings", () => ({
   getSetting: async (key: string) =>
-    key === "currency.rates" ? s.rates : key === "oms.product_conflicts" ? s.conflicts : key === "economics.fx_fee" ? 0 : key === "economics.overhead_factor" ? 1 : key === "truth.confirm_window_h" ? 24 : { targetCost: null, breakeven: {} },
+    key === "ads.hidden_campaigns" ? s.hiddenCampaigns : key === "ads.hidden_accounts" ? s.hiddenAccounts : key === "numbers.not_counted" ? s.notCounted : key === "currency.rates" ? s.rates : key === "oms.product_conflicts" ? s.conflicts : key === "economics.fx_fee" ? 0 : key === "economics.overhead_factor" ? 1 : key === "truth.confirm_window_h" ? 24 : { targetCost: null, breakeven: {} },
   setSetting: async (key: string, value: unknown) => (s.saved.push({ key, value }), 1),
 }));
 vi.mock("@/server/redact", () => ({ forViewer: async <T>(v: T) => v }));
@@ -83,7 +86,7 @@ const truthOf = (level: string, id: string) => s.truth.find((t) => t.level === l
 const ctx: Ctx = { fx: 0, deliveryRate: null, econ: null, piecesPerDay: null };
 
 beforeEach(() => {
-  Object.assign(s, { rates: {}, conflicts: [], saved: [], econ: [econ("TIN01")], accounts: [], campaigns: [], ads: [], insights: [], orders: [], truth: [], truthDeletes: [], alerts: [], pdays: [], audits: [], aliases: [{ productCode: "TIN01", alias: "طنين" }] });
+  Object.assign(s, { rates: {}, conflicts: [], saved: [], econ: [econ("TIN01")], accounts: [], campaigns: [], ads: [], insights: [], orders: [], truth: [], truthDeletes: [], alerts: [], pdays: [], audits: [], aliases: [{ productCode: "TIN01", alias: "طنين" }], hiddenCampaigns: [], hiddenAccounts: [], notCounted: undefined });
 });
 
 describe("the spend of a product is all of it", () => {
@@ -152,12 +155,36 @@ describe("«صرف بلا منتج» says who is in it", () => {
     const n = await loadNumbers({ d: "custom", from: DAY, to: DAY }, NOW);
     expect(n.products.find((p) => p.code === NO_PRODUCT)!.current.spend).toBe(730);
     expect(n.noProduct).toEqual([
-      { name: "حملة 9", spend: 600 },
+      { id: "C9", name: "حملة 9", spend: 600 },
       { name: "إعلان ما انقرا اسمه (GHOST-AD)", spend: 90 },
-      { name: "حملة 8", spend: 40 },
+      { id: "C8", name: "حملة 8", spend: 40 },
     ]);
     // and the sum of the named ones is exactly the line
     expect(n.noProduct!.reduce((x, y) => x + y.spend, 0)).toBe(730);
+  });
+  it("a campaign the owner said is not his (D359) leaves the line and the totals; so does the spend of an account he took off", async () => {
+    s.campaigns = [
+      { metaId: "10001", name: "حملة طنين", productCode: "TIN01", parsedMarket: "SY", account: { metaId: "act_100000", market: "SY", currency: "USD" } },
+      { metaId: "90009", name: "Cozywear W27 Egypt", productCode: null, parsedMarket: null, account: { metaId: "act_100000", market: "SY", currency: "USD" } },
+      { metaId: "70007", name: "حملة حساب غريب", productCode: "TIN01", parsedMarket: "SY", account: { metaId: "act_555555", market: "SY", currency: "USD" } },
+    ];
+    s.insights = [spend("10001", 10), spend("90009", 600), spend("70007", 50)].map((i) => ({ ...i, level: "campaign" }));
+    const all = await loadNumbers({ d: "custom", from: DAY, to: DAY }, NOW);
+    expect(all.totals.current.spend).toBe(660);
+    s.hiddenCampaigns = ["90009"];
+    s.hiddenAccounts = ["act_555555"];
+    const mine = await loadNumbers({ d: "custom", from: DAY, to: DAY }, NOW);
+    expect(mine.totals.current.spend).toBe(10);
+    expect(mine.noProduct).toEqual([]);
+  });
+  it("a cancelled copy of another order is not a new order (D359): out of «طلبات جديدة» and of the confirmation rate; the owner's list can bring it back", async () => {
+    s.orders = [order("A", "TIN01", "confirmed", { confirmedAt: new Date(`${DAY}T11:00:00Z`) }), order("B", "TIN01", "canceled", { rejectionReason: "DUPLICATE_ORDER", canceledAt: new Date(`${DAY}T12:00:00Z`) }), order("C", "TIN01", "canceled", { rejectionReason: "NO_ANSWER" })];
+    const n = await loadNumbers({ d: "custom", from: DAY, to: DAY }, NOW);
+    expect(n.totals.current.ordersIn).toBe(2);
+    expect(n.totals.current.confirmRate).toBe(50);
+    s.notCounted = [];
+    const every = await loadNumbers({ d: "custom", from: DAY, to: DAY }, NOW);
+    expect(every.totals.current.ordersIn).toBe(3);
   });
   it("nothing unlinked → nothing said", async () => {
     s.campaigns = [{ metaId: "C1", name: "حملة طنين", productCode: "TIN01", parsedMarket: "SY", account: { market: "SY", currency: "USD" } }];

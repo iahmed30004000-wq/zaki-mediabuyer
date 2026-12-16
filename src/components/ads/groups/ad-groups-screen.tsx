@@ -16,6 +16,7 @@ import { lastRaiseBefore, resumableIds } from "@/server/ads-history";
 import { loadPagePrefs } from "@/server/ads-page-prefs";
 import { currentCaller } from "@/server/auth";
 import { loadHiddenAccounts } from "@/server/hidden-accounts";
+import { loadHiddenCampaigns } from "@/server/not-ours";
 import { getSetting } from "@/server/settings";
 
 export interface AdGroupsSearch extends AdsSearch {
@@ -39,17 +40,18 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
   const caller = await currentCaller();
   // the shared calendar writes `from` and `to`; the table's own reader wants `d=custom` with them
   const custom = typeof searchParams.from === "string" && typeof searchParams.to === "string" && !searchParams.d;
-  const [table, launch, hiddenAccounts, prefs, resultsRaw] = await Promise.all([
+  const [table, launch, hiddenAccounts, hiddenCampaigns, prefs, resultsRaw] = await Promise.all([
     loadAdsTable(custom ? { ...searchParams, d: "custom" } : searchParams),
     loadLaunchOptions(),
     loadHiddenAccounts(),
+    loadHiddenCampaigns(),
     loadPagePrefs(caller && !caller.demo ? caller.id : null),
     getSetting("ads.results").catch(() => null),
   ]);
   const rules: ResultRules = parseResultRules(resultsRaw);
   // the default is what runs or stopped in the last days; the old campaigns are one choice of the state dropdown away («أرشيف»)
   const archive = searchParams.st === "archive";
-  const rows = table.rows.filter((r) => visibleAccount(hiddenAccounts, r.account) && (archive ? r.recent === false : r.recent !== false));
+  const rows = table.rows.filter((r) => visibleAccount(hiddenAccounts, r.account) && !hiddenCampaigns.includes(r.id) && (archive ? r.recent === false : r.recent !== false));
   const accounts = launch.accounts.filter((a) => visibleAccount(hiddenAccounts, a.metaId)).map((a) => ({ metaId: a.metaId, name: a.name, permission: a.permission }));
   const all = groupsOf(rows, { target: table.target });
   const filters = groupFiltersOf(searchParams);
