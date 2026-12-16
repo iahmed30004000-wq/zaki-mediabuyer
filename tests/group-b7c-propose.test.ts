@@ -35,7 +35,10 @@ vi.mock("@/server/changes", () => ({
 }));
 vi.mock("@/server/db", () => ({ db: { ruleRun: { findMany: async ({ where }: { where: { rule: string | { in: string[] }; targetId: { in: string[] } } }) => {
         const stopQuery = typeof where.rule === "object";
-        if (stopQuery && (where.rule as { in: string[] }).in.includes("adset_revert")) return s.reverted.filter((t) => where.targetId.in.includes(t)).map((targetId) => ({ targetId }));
+        if (stopQuery && (where.rule as { in: string[] }).in.includes("adset_revert")) {
+          expect((where.rule as { in: string[] }).in).toEqual(["adset_revert", "group_revert"]);
+          return s.reverted.filter((t) => where.targetId.in.includes(t)).map((targetId) => ({ targetId }));
+        }
         if (stopQuery) return s.stopped.filter((t) => where.targetId.in.includes(t)).map((targetId) => ({ targetId }));
         return s.recent ? where.targetId.in.map((targetId) => ({ targetId })) : [];
       }, create: async ({ data }: { data: Record<string, unknown> }) => {
