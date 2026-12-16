@@ -43,6 +43,8 @@ export interface Proposal {
   accountMetaId?: string | null;
   items: ChangeItemDraft[];
   cooldownHours?: number;
+  /** this change is only ever a trial (nothing is sent to Meta even when the site writes live): a thing whose write is not verified yet */
+  forceDryRun?: boolean;
 }
 
 const SAFETY = new Set<ActionKind>(["safety_pause", "safety_reduce"]);
@@ -185,7 +187,7 @@ export async function propose(p: Proposal, actor: Actor) {
       accountMetaId: p.accountMetaId ?? null,
       kind: p.kind,
       spendDeltaDaily: spendDeltaDaily(p.items),
-      writeMode: writeMode(),
+      writeMode: p.forceDryRun ? "dry_run" : writeMode(),
       items: { create: p.items.map((i, seq) => ({ seq, op: i.op, objectType: i.objectType, objectId: i.objectId, before: json(i.before), after: json(i.after), idempotencyKey: `${i.objectId}:${i.op}:${randomUUID()}` })) },
     },
   });
