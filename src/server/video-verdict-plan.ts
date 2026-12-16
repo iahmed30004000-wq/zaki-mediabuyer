@@ -1,0 +1,193 @@
+/**
+ * The video verdicts, read from the real numbers (`video.verdict` rules, src/core/video-verdict.ts). READ ONLY: it answers, it writes nothing, proposes nothing, and talks to no Meta endpoint.
+ * For each ad group (a running one, and a stopped one from the last month) it lists the videos in it (an ad named `{PRODUCT}_V{nnn}`) with the facts the rules read — the video's share of the group's spend,
+ * the days it ran, its real orders and the cost of one, how many times the bank has wronged it — and the verdict the owner's rules give. The colours of the screen and the night round's stops read this one function.
+ * Spend is each ad's whole life (Meta's own numbers, dollars); real orders are the OMS orders tied to the ad by its id or its name (an allocation is a guess and is not counted). With no such order anywhere in the
+ * account the orders and the cost are «not known», never zero.
+ */
+import { db } from "./db";
+import { getSetting } from "./settings";
+import { spendConverter } from "./money";
+import { lastSuccess } from "@/jobs/runner";
+import { dataGate } from "@/core/rulebook";
+import { WATCH } from "@/core/rules";
+import { ammanKey } from "@/core/dates";
+import { adVideo } from "@/core/bank-table";
+import { flowAt, parseFlow } from "@/core/bank-flow";
+import { numberOf } from "@/core/bank-states";
+import { campaignMarket } from "@/core/markets";
+import { GROUP_TONE, VERDICT_TONE, groupStateOf, judgeVideo, parseVideoDoc, settleVerdict, stopsAllowed, type GroupState, type Tone, type Verdict, type VideoVerdictDoc } from "@/core/video-verdict";
+
+const HOUR = 3_600_000;
+const DAY = 86_400_000;
+/** only orders the OMS tied to an ad are proof about that ad */
+const AD_METHODS = ["ad_id", "naming"];
+/** technical bounds on one read: a bigger account says so instead of being half read */
+const MAX_SETS = 600;
+const MAX_ADS = 6000;
+/** a stopped group stays on the screen this long after it stopped */
+const STOPPED_KEEP_DAYS = 30;
+const CHUNK = 1500;
+
+export interface VideoRow {
+  adId: string;
+  adName: string;
+  /** `PRODUCT_V183` */
+  video: string;
+  live: boolean;
+  spendUsd: number | null;
+  sharePct: number | null;
+  days: number | null;
+  orders: number | null;
+  cpo: number | null;
+  wrongedTimes: number;
+  verdict: Verdict | null;
+  tone: Tone | null;
+  /** the rule said stop and the group may spare it (never the last `keepMin` live videos) */
+  stop: boolean;
+  /** the rule said stop but the group would be left with too few live videos */
+  stopHeld: boolean;
+  ruleName: string | null;
+  /** «ليش؟»: the numbers of this video in one line */
+  why: string;
+}
+
+export interface GroupVerdictRow {
+  adSetId: string;
+  accountMetaId: string;
+  name: string;
+  country: string | null;
+  productCode: string | null;
+  state: GroupState;
+  tone: Tone;
+  spendUsd: number | null;
+  liveVideos: number;
+  videos: VideoRow[];
+}
+
+export interface VideoVerdictPlan {
+  /** why nothing was read at all; null when the groups were read */
+  gate: string | null;
+  /** the numbers are older than the watch limit (the screen says so; the night round refuses to act on them) */
+  stale: boolean;
+  groups: GroupVerdictRow[];
+  doc: VideoVerdictDoc;
+  capped: boolean;
+}
+
+const money = (n: number | null) => (n === null ? "—" : `$${(Math.round(n * 100) / 100).toString()}`);
+
+/** «حصته 8% من صرف المجموعة · 9 أيام · 3 طلبات بتكلفة $4.5» — the video's own numbers, in plain words */
+export function whyOf(v: Pick<VideoRow, "sharePct" | "days" | "orders" | "cpo" | "spendUsd" | "wrongedTimes">): string {
+  const parts = [
+    v.sharePct === null ? "حصته من الصرف —" : `حصته ${Math.round(v.sharePct * 10) / 10}% من صرف المجموعة`,
+    v.days === null ? "أيامه —" : `${v.days} يوم`,
+    v.orders === null ? "طلباته —" : v.orders === 0 ? `صرف ${money(v.spendUsd)} وما باع` : `${v.orders} طلب بتكلفة ${money(v.cpo)}`,
+  ];
+  if (v.wrongedTimes > 0) parts.push(`انظلم ${v.wrongedTimes} مرة`);
+  return parts.join(" · ");
+}
+
+export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictPlan> {
+  const doc = parseVideoDoc(await getSetting("video.verdict"));
+  const empty = (gate: string | null, capped = false): VideoVerdictPlan => ({ gate, stale: false, groups: [], doc, capped });
+  const metaAt = await lastSuccess("meta.sync");
+  const ageH = metaAt ? (now.getTime() - metaAt.getTime()) / HOUR : Infinity;
+  const stale = !dataGate(ageH, WATCH.staleHours).ok;
+
+  const since = new Date(now.getTime() - STOPPED_KEEP_DAYS * DAY);
+  const NOT_LIVE = [{ status: { contains: "PAUSED" } }, { status: { contains: "ARCHIVED" } }, { status: { contains: "DELETED" } }];
+  const sets = await db.adSet.findMany({
+    where: { OR: [{ NOT: NOT_LIVE }, { updatedAt: { gte: since } }], ads: { some: { name: { contains: "_V", mode: "insensitive" } } } },
+    select: { metaId: true, name: true, status: true, updatedAt: true, campaign: { select: { status: true, parsedMarket: true, productCode: true, account: { select: { metaId: true, market: true } } } }, ads: { select: { metaId: true, name: true, status: true } } },
+    orderBy: { updatedAt: "desc" },
+    take: MAX_SETS + 1,
+  });
+  if (sets.length === 0) return { ...empty(null), stale };
+  const capped = sets.length > MAX_SETS;
+  const mine = sets.slice(0, MAX_SETS);
+  const adIds = mine.flatMap((s) => s.ads.map((a) => a.metaId));
+  if (adIds.length > MAX_ADS) return { ...empty("إعلانات المجموعات أكتر من الحد: ما بنحكم على نصها", true), stale };
+
+  // spend per ad: its whole life, converted to dollars (a currency with no rate leaves the ad «not known»)
+  const conv = await spendConverter();
+  const spend = new Map<string, { usd: number | null; first: number | null; last: number | null }>();
+  for (let i = 0; i < adIds.length; i += CHUNK) {
+    const rows = await db.insightDaily.groupBy({ by: ["objectId", "currency", "source"], where: { level: "ad", objectId: { in: adIds.slice(i, i + CHUNK) } }, _sum: { spend: true }, _min: { date: true }, _max: { date: true } });
+    for (const r of rows) {
+      const cur = spend.get(r.objectId) ?? { usd: 0, first: null, last: null };
+      const usd = conv.usd({ objectId: r.objectId, spend: r._sum.spend, currency: r.currency, source: r.source }).usd;
+      cur.usd = usd === null || cur.usd === null ? null : cur.usd + usd.toNumber();
+      if (r._min.date) cur.first = cur.first === null ? r._min.date.getTime() : Math.min(cur.first, r._min.date.getTime());
+      if (r._max.date) cur.last = cur.last === null ? r._max.date.getTime() : Math.max(cur.last, r._max.date.getTime());
+      spend.set(r.objectId, cur);
+    }
+  }
+  // real orders per ad (the OMS named the ad); an account the OMS names no ad of has no real-order number at all
+  const orderRows = await db.attributedOrder.groupBy({ by: ["adId"], where: { adId: { in: adIds }, isFake: false, method: { in: AD_METHODS } }, _count: { _all: true } });
+  const ordersOf = new Map(orderRows.filter((o) => o.adId).map((o) => [o.adId!, o._count._all]));
+  const accountHasOrders = new Map<string, boolean>();
+  for (const s of mine) {
+    const acc = s.campaign.account.metaId;
+    if (s.ads.some((a) => (ordersOf.get(a.metaId) ?? 0) > 0)) accountHasOrders.set(acc, true);
+  }
+
+  // how many times the bank wronged each video (the bank's own rows)
+  const products = [...new Set(mine.flatMap((s) => s.ads.map((a) => adVideo(a.name)?.product).filter((p): p is string => !!p)))];
+  const bank = products.length ? await db.videoBankItem.findMany({ where: { productCode: { in: products }, videoNumber: { not: null } }, select: { productCode: true, videoNumber: true, country: true, wrongedTimes: true } }) : [];
+  const wronged = new Map<string, number>();
+  for (const b of bank) {
+    const n = numberOf(b.videoNumber);
+    if (n !== null) wronged.set(`${b.productCode.toUpperCase()}|${n}|${(b.country ?? "").toUpperCase()}`, b.wrongedTimes);
+  }
+  const flow = parseFlow(await getSetting("bank.flow"));
+  const today = ammanKey(now);
+  const todayMs = Date.parse(`${today}T00:00:00Z`);
+
+  const groups: GroupVerdictRow[] = [];
+  for (const s of mine) {
+    const state = groupStateOf(s.status);
+    const country = campaignMarket(s.campaign.parsedMarket, s.campaign.account.market);
+    const knowsOrders = accountHasOrders.get(s.campaign.account.metaId) === true;
+    // the group's whole spend, every ad of it (a video's share is a share of THIS)
+    const sums = s.ads.map((a) => spend.get(a.metaId)?.usd ?? 0);
+    const total: number | null = s.ads.some((a) => spend.get(a.metaId)?.usd === null) ? null : sums.reduce((n, x) => n + (x ?? 0), 0);
+    const maxTimes = flowAt(flow, today, country ?? undefined).maxWrongedTimes;
+    const videos: VideoRow[] = [];
+    for (const a of s.ads) {
+      const v = adVideo(a.name);
+      if (!v) continue;
+      const sp = spend.get(a.metaId);
+      const usd = sp ? sp.usd : 0;
+      const live = !/PAUSED|ARCHIVED|DELETED|DISAPPROVED/.test(a.status ?? "") && state === "success";
+      const sharePct = usd !== null && total !== null && total > 0 ? (usd / total) * 100 : null;
+      const lastMs = live || sp?.last === null || sp?.last === undefined ? todayMs : sp.last;
+      const days = sp && sp.first !== null ? Math.max(1, Math.round((lastMs - sp.first) / DAY) + 1) : null;
+      const orders = knowsOrders ? (ordersOf.get(a.metaId) ?? 0) : null;
+      const cpo = orders !== null && orders > 0 && usd !== null ? usd / orders : null;
+      const times = wronged.get(`${v.product}|${v.number}|${(country ?? "").toUpperCase()}`) ?? 0;
+      let verdict: Verdict | null = null;
+      let stop = false;
+      let ruleName: string | null = null;
+      const given = judgeVideo({ groupState: state, sharePct, days, cpo, orders, spend: usd, wrongedTimes: times }, doc.rules);
+      if (given) {
+        const settled = settleVerdict(given, times, maxTimes);
+        verdict = settled.verdict;
+        stop = settled.stop && live;
+        ruleName = settled.ruleName;
+      }
+      const row: VideoRow = { adId: a.metaId, adName: a.name, video: `${v.product}_V${String(v.number).padStart(3, "0")}`, live, spendUsd: usd, sharePct, days, orders, cpo, wrongedTimes: times, verdict, tone: verdict ? VERDICT_TONE[verdict] : null, stop, stopHeld: false, ruleName, why: "" };
+      row.why = whyOf(row);
+      videos.push(row);
+    }
+    if (videos.length === 0) continue;
+    // a running group is never left with fewer than `keepMin` live videos: the lowest share is stopped first, the rest wait
+    const liveVideos = videos.filter((x) => x.live).length;
+    if (state === "success") {
+      const allowed = new Set(stopsAllowed(liveVideos, videos.filter((x) => x.stop).map((x) => ({ adId: x.adId, stop: true, sharePct: x.sharePct ?? 0 })), doc.keepMin).map((x) => x.adId));
+      for (const x of videos) if (x.stop && !allowed.has(x.adId)) Object.assign(x, { stop: false, stopHeld: true });
+    }
+    groups.push({ adSetId: s.metaId, accountMetaId: s.campaign.account.metaId, name: s.name, country, productCode: s.campaign.productCode, state, tone: GROUP_TONE[state], spendUsd: total, liveVideos, videos });
+  }
+  return { gate: null, stale, groups, doc, capped };
+}
