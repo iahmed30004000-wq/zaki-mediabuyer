@@ -2,7 +2,9 @@
  * The hub's doors for other systems (H4, D265): the switch and the bank-of-videos read. Reads only; the row is cut to the contract's field list in
  * `src/core/hub-read.ts` and the page is checked once more before it leaves (`assertSafe`).
  */
-import { RATE_PER_MIN, hubReadOf, type VideoQuery, type VideoRowIn } from "@/core/hub-read";
+import { RATE_PER_MIN, hubReadOf, type BankProgressIn, type VideoQuery, type VideoRowIn } from "@/core/hub-read";
+import { ammanKey } from "@/core/dates";
+import { flowAt, isBankStatus, parseFlow, progressAll, type BankItem } from "@/core/bank-flow";
 import { makeLimiter } from "@/core/rate-limit";
 import { ContractError } from "./api-token";
 import { db } from "./db";
@@ -38,4 +40,17 @@ export async function loadVideoRows(q: VideoQuery): Promise<VideoRowIn[]> {
  */
 export function refuseHttp(req: Request): void {
   if ((req.headers.get("x-forwarded-proto") ?? "").split(",")[0]!.trim().toLowerCase() === "http") throw new ContractError(400, "https_only", "الباب https بس");
+}
+
+/** The most videos one read of the bank's bars looks at (a technical bound, the same as the screen's). */
+const MAX_BANK_ROWS = 5000;
+
+/** The bars of the bank: a product and a country each, from the owner's slots (`bank.flow`) and the states of the videos. Counts only: no video, no name, no Drive id leaves. A bank bigger than the bound is refused whole, not half read. */
+export async function loadBankProgress(now: Date): Promise<BankProgressIn[]> {
+  const rows = await db.videoBankItem.findMany({ where: { flowStatus: { not: null } }, select: { id: true, productCode: true, country: true, flowStatus: true, wrongedTimes: true, createdAt: true }, orderBy: { id: "asc" }, take: MAX_BANK_ROWS + 1 });
+  if (rows.length > MAX_BANK_ROWS) throw new ContractError(409, "too_big", "البنك أكبر من الحد: ما بنعطي أشرطة نص قراءة");
+  const items: BankItem[] = [];
+  for (const r of rows) if (r.country && isBankStatus(r.flowStatus)) items.push({ id: r.id, product: r.productCode, country: r.country, status: r.flowStatus, wrongedTimes: r.wrongedTimes, addedAt: r.createdAt.toISOString() });
+  const flow = parseFlow(await getSetting("bank.flow"));
+  return progressAll(items, { slots: flowAt(flow, ammanKey(now)).slots });
 }

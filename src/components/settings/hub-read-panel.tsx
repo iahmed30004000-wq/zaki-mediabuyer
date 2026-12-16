@@ -21,7 +21,7 @@ interface Row {
 interface State {
   on: boolean;
   tokens: Row[];
-  urls: { videos: string };
+  urls: { videos: string; bank: string };
 }
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("ar", { dateStyle: "short", timeStyle: "short" }) : "ولا مرة");
@@ -36,6 +36,8 @@ export function HubReadPanel() {
   const [fresh, setFresh] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [days, setDays] = useState("");
+  const [doors, setDoors] = useState<string[]>(["hub:read:videos"]);
+  const toggle = (door: string, on: boolean) => setDoors((d) => (on ? [...new Set([...d, door])] : d.filter((x) => x !== door)));
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -78,6 +80,14 @@ export function HubReadPanel() {
         </Button>
       </div>
 
+      <div className="flex items-center gap-2">
+        <code dir="ltr" className="flex-1 break-all rounded bg-surface-2 px-2 py-1 tabular-nums text-sm text-fg">{s.urls.bank}</code>
+        <Button size="sm" variant="secondary" onClick={() => copy(s.urls.bank, "انسخ العنوان ✓")}>
+          <Copy className="size-3.5" /> انسخ
+        </Button>
+      </div>
+      <p className="text-sm text-fg-muted">العنوان الأول لقايمة الفيديوهات، والتاني لأشرطة البنك (كم خانة لكل منتج وبلد وكم فيديو بكل حالة، أرقام بس). كل مفتاح بيفتح باب أو أكتر حسب اللي بتعلّمو تحت.</p>
+
       <div className="space-y-2">
         {live.map((t) => (
           <div key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm">
@@ -109,7 +119,7 @@ export function HubReadPanel() {
           className="flex flex-wrap items-center gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            const d = await call("/api/hub-read/tokens", { method: "POST", body: JSON.stringify({ name, doors: ["hub:read:videos"], ...(days === "" ? {} : { days: Number(days) }) }) });
+            const d = await call("/api/hub-read/tokens", { method: "POST", body: JSON.stringify({ name, doors, ...(days === "" ? {} : { days: Number(days) }) }) });
             if (d?.token) {
               setFresh(d.token);
               setName("");
@@ -119,8 +129,10 @@ export function HubReadPanel() {
         >
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم النظام (مثلاً المشهد)" className="w-56" aria-label="اسم النظام" />
           <Input value={days} onChange={(e) => setDays(e.target.value)} placeholder="ينتهي بعد كم يوم (فاضي = ما بينتهي)" inputMode="numeric" className="w-64" aria-label="ينتهي بعد كم يوم" />
+          <Checkbox label="قايمة الفيديوهات" checked={doors.includes("hub:read:videos")} onChange={(e) => toggle("hub:read:videos", e.target.checked)} />
+          <Checkbox label="أشرطة البنك" checked={doors.includes("hub:read:bank")} onChange={(e) => toggle("hub:read:bank", e.target.checked)} />
           {daysOk ? null : <span className="text-sm text-danger">اكتب عدد أيام من 1 لـ 365، أو خلّيه فاضي</span>}
-          <Button size="sm" type="submit" disabled={busy || !name.trim() || !daysOk}>
+          <Button size="sm" type="submit" disabled={busy || !name.trim() || !daysOk || doors.length === 0}>
             اعمل مفتاح
           </Button>
         </form>
