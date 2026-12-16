@@ -13,6 +13,8 @@ import { planGroups, type GroupRow } from "@/server/group-plan";
 import { adSetScope } from "@/core/pause-gate";
 import type { NightDecision } from "@/core/rulebook";
 import { refuseIfPrivate } from "@/core/refuse-private";
+import { buildReplacement, copyGap, copyOf } from "@/core/group-replace";
+import { getSetting } from "@/server/settings";
 
 /** An ad group's name is free text from Meta: a name that carries a phone, an e-mail or a key is never written into a sentence — its id stands in. */
 const nameOf = (r: GroupRow): string => (refuseIfPrivate(r.name) ? r.adSetId : r.name);
@@ -22,6 +24,8 @@ const HOUR = 3_600_000;
 const MAX_PER_PRESS = 40;
 /** the cuts and the stops write to Meta one by one (and the first ones ask the model to explain): fewer of them per press */
 const MAX_ACT = 15;
+/** replacement groups per press */
+const MAX_REPLACE = 10;
 const DEADLINE_MS = 45_000;
 
 export interface GroupRunResult {
@@ -34,6 +38,11 @@ export interface GroupRunResult {
   skipped: number;
   /** decisions the press did not reach (press again) */
   left: number;
+  /** replacement groups proposed (every one is created PAUSED; a trial one never reaches Meta) and how many of them are trials */
+  replaced: number;
+  replacedTrial: number;
+  /** why no replacement was planned (the template is not ready), null when it was or none was needed */
+  replaceNote: string | null;
 }
 
 const decisionOf = (r: GroupRow): NightDecision | null => {
@@ -51,7 +60,7 @@ const decisionOf = (r: GroupRow): NightDecision | null => {
       reasonCode: "S02",
       scope: adSetScope(r.liveSetsInCampaign),
       name: nameOf(r),
-      sentence: `اقتراح توقيف المجموعة ${nameOf(r)}: ${d.why}. المجموعة الجديدة (نفس المنتج والصفحة وميزانية ${d.replacement.budget}، موقوفة) بتنعمل يدوي لحد ما يتأكد نقطة النسخ على ميتا.`,
+      sentence: `اقتراح توقيف المجموعة ${nameOf(r)}: ${d.why}. المجموعة الجديدة (نفس المنتج والصفحة وميزانية ${d.replacement.budget}، موقوفة): من اقتراح «مجموعة بديلة» لما ينفعّل قالب النسخ، وإلا بتنعمل يدوي.`,
     };
   }
   return null;
@@ -60,7 +69,7 @@ const decisionOf = (r: GroupRow): NightDecision | null => {
 export async function runGroups(now = new Date(), clock: () => number = Date.now): Promise<GroupRunResult> {
   const started = clock();
   const plan = await planGroups(now);
-  const out: GroupRunResult = { gate: plan.gate, judged: plan.rows.length, raised: 0, waiting: 0, reverted: 0, stopRequests: 0, skipped: 0, left: 0 };
+  const out: GroupRunResult = { gate: plan.gate, judged: plan.rows.length, raised: 0, waiting: 0, reverted: 0, stopRequests: 0, skipped: 0, left: 0, replaced: 0, replacedTrial: 0, replaceNote: null };
   if (plan.gate) return out;
   // the day's mark of a raise lasts as long as the change service's own cooldown on it (48 hours), so a raise left unanswered is not asked again to fail its check
   const since = new Date(now.getTime() - 48 * HOUR);
@@ -79,6 +88,56 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
     out.reverted += acted.changes;
     out.stopRequests += acted.requests + acted.alarms;
     out.skipped += acted.skipped;
+  }
+
+  // the replacement of a stopped group: a PAUSED copy, planned only when the owner has typed and switched on the template; a template he has not verified is a trial (never sent)
+  const stops = plan.rows.filter((r) => r.decision.action === "stop_replace");
+  if (stops.length) {
+    const tpl = copyOf(await getSetting("group.copy"));
+    const gap = copyGap(tpl);
+    if (gap) out.replaceNote = gap;
+    else {
+      const doneCopy = new Set((await db.ruleRun.findMany({ where: { rule: "group_replace", targetId: { in: stops.map((r) => r.adSetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
+      let made = 0;
+      for (const r of stops) {
+        if (doneCopy.has(r.adSetId)) {
+          out.skipped++;
+          continue;
+        }
+        if (made >= MAX_REPLACE || clock() - started > DEADLINE_MS) {
+          out.left++;
+          continue;
+        }
+        made++;
+        const rep = buildReplacement({ sourceId: r.adSetId, sourceName: nameOf(r) }, tpl);
+        if (!rep.ok) {
+          out.replaceNote = rep.why;
+          continue;
+        }
+        try {
+          const cs = await propose(
+            {
+              source: "rule",
+              sourceRef: "group_replace",
+              reasonCode: "S12",
+              sentence: `اقتراح مجموعة بديلة للمجموعة ${nameOf(r)}: نسخة موقوفة بنفس المنتج والصفحة والميزانية${rep.trial ? " (تجربة بلا إرسال لميتا: نقطة النسخ لسا ما انتأكدت)" : ""}.`,
+              kind: "new_ad",
+              accountMetaId: r.accountMetaId,
+              items: [rep.item],
+              cooldownHours: 48,
+              forceDryRun: rep.trial,
+            },
+            { type: "rule", id: "group_replace" },
+          );
+          await db.ruleRun.create({ data: { rule: "group_replace", level: "adset", targetId: r.adSetId, action: "replace", alertOnly: false, sentence: r.decision.why, changeSetId: cs.id } }).catch((e) => console.error("run log failed:", e instanceof Error ? e.message : e));
+          out.replaced++;
+          if (rep.trial) out.replacedTrial++;
+        } catch (e) {
+          console.error("group replace failed:", r.adSetId, e instanceof Error ? e.message : e);
+          out.skipped++;
+        }
+      }
+    }
   }
 
   // a raise: one proposal per ad group per day (a raise waiting for the owner is not proposed again inside the cooldown)

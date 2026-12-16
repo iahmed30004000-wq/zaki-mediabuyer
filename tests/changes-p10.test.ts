@@ -157,6 +157,18 @@ describe("the owner's switch is read fresh before anything is written (D144)", (
   });
 });
 
+describe("B7d · a change that is only ever a trial", () => {
+  it("`forceDryRun` makes the change a trial even while the site writes live for everything else; nothing is sent", async () => {
+    s.accountCampaigns = book(60, 30);
+    s.mode = "live";
+    s.token = "t";
+    const trial = await propose({ ...prop(), forceDryRun: true }, { type: "user", id: "u" });
+    expect(trial.writeMode).toBe("dry_run");
+    const normal = await propose(prop(), { type: "user", id: "u" });
+    expect(normal.writeMode).toBe("live");
+  });
+});
+
 describe("the learning clock (R-18)", () => {
   const past = (before: number, after: number) => ({ objectId: "S1", op: "set_budget", before: { dailyBudget: before }, after: { dailyBudget: after }, createdAt: new Date(), changeSet: { executedAt: new Date(Date.now() - 3_600_000), state: "executed" } });
   const big: ChangeItemDraft = { ...raise, before: { dailyBudget: 40 }, after: { dailyBudget: 60 } };

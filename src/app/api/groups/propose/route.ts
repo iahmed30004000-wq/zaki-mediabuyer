@@ -23,7 +23,7 @@ export async function POST() {
     runningSince = Date.now();
     try {
       const r = await runGroups(new Date());
-      await audit({ type: "user", id: caller.id }, "groups.propose", undefined, { after: { judged: r.judged, raised: r.raised, waiting: r.waiting, reverted: r.reverted, stopRequests: r.stopRequests, skipped: r.skipped, left: r.left } }).catch((e) => console.error("audit failed:", e instanceof Error ? e.message : e));
+      await audit({ type: "user", id: caller.id }, "groups.propose", undefined, { after: { judged: r.judged, raised: r.raised, waiting: r.waiting, reverted: r.reverted, stopRequests: r.stopRequests, skipped: r.skipped, left: r.left, replaced: r.replaced, replacedTrial: r.replacedTrial } }).catch((e) => console.error("audit failed:", e instanceof Error ? e.message : e));
       return NextResponse.json({ ok: true, ...r });
     } finally {
       runningSince = 0;

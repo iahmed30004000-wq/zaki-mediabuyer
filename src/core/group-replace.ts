@@ -6,6 +6,7 @@
  *   · `verified` (default off): until the owner says the endpoint was checked against the docs, the change set is a TRIAL only (`forceDryRun`: «تجربة بلا إرسال»): it simulates and records what it WOULD post and never reaches Meta, even if the site writes live for everything else.
  *   · the status field is named by the template and always written PAUSED; a payload that carries any OTHER field that looks like a status with a value other than PAUSED is refused.
  */
+import { z } from "zod";
 import type { ChangeItemDraft } from "./changeset";
 
 export interface GroupCopy {
@@ -78,3 +79,35 @@ export function buildReplacement(src: ReplacementIn, t: GroupCopy): Replacement 
     },
   };
 }
+
+/** `group.copy` as the door takes it (null = back to «off, unverified, empty»). The same checks as the reader, so what is saved is exactly what is read. */
+export const groupCopySchema = z
+  .strictObject({
+    enabled: z.boolean().optional(),
+    verified: z.boolean().optional(),
+    endpoint: z.string().trim().max(120).nullable().optional(),
+    statusField: z.string().trim().max(60).nullable().optional(),
+    payload: z.record(z.string(), z.union([z.string().max(200), z.number().finite(), z.boolean()])).optional(),
+  })
+  .refine((o) => o.endpoint == null || o.endpoint === "" || copyOf({ endpoint: o.endpoint }).endpoint !== null, "نقطة النسخ لازم تكون مسار فيه {id} مرة وحدة، حروف إنجليزي وأرقام و/")
+  .refine((o) => o.statusField == null || o.statusField === "" || copyOf({ statusField: o.statusField }).statusField !== null, "اسم حقل الحالة حروف إنجليزي وأرقام ونقطة")
+  .refine((o) => !o.payload || Object.keys(o.payload).length <= MAX_FIELDS && Object.keys(o.payload).every((k) => FIELD.test(k)), "حقول الطلب: حروف إنجليزي، حتى 20 حقل")
+  .nullable();
+
+/** The payload as the lines the owner types (`name=value`, one per line) and back: `true`/`false` and numbers keep their type, anything else is text. A line that is not `name=value` is a refusal in words. */
+export function payloadOfText(text: string): { ok: true; payload: GroupCopy["payload"] } | { ok: false; reason: string } {
+  const payload: GroupCopy["payload"] = {};
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const eq = line.indexOf("=");
+    const k = eq < 0 ? "" : line.slice(0, eq).trim();
+    const v = eq < 0 ? "" : line.slice(eq + 1).trim();
+    if (!FIELD.test(k)) return { ok: false, reason: `السطر «${line.slice(0, 30)}» لازم يكون اسم=قيمة (اسم حروف إنجليزي)` };
+    if (Object.hasOwn(payload, k)) return { ok: false, reason: `الحقل ${k} مكرر` };
+    payload[k] = v === "true" ? true : v === "false" ? false : v !== "" && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+  }
+  if (Object.keys(payload).length > MAX_FIELDS) return { ok: false, reason: `${MAX_FIELDS} حقل بالكتير` };
+  return { ok: true, payload };
+}
+export const textOfPayload = (p: GroupCopy["payload"]): string => Object.entries(p).map(([k, v]) => `${k}=${v}`).join("\n");

@@ -43,6 +43,7 @@ vi.mock("@/server/db", () => ({ db: { ruleRun: { findMany: async ({ where }: { w
     },
   },
 }));
+vi.mock("@/server/settings", () => ({ getSetting: async () => null }));
 vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string, _t: unknown, c: { after: unknown }) => void s.audits.push({ action, after: c.after }) }));
 vi.mock("@/server/auth", async (orig) => ({
   ...(await orig<typeof import("@/server/auth")>()),
@@ -165,7 +166,7 @@ describe("POST /api/groups/propose", () => {
     const r = await POST();
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ ok: true, judged: 1, waiting: 1 });
-    expect(s.audits).toEqual([{ action: "groups.propose", after: { judged: 1, raised: 0, waiting: 1, reverted: 0, stopRequests: 0, skipped: 0, left: 0 } }]);
+    expect(s.audits).toEqual([{ action: "groups.propose", after: { judged: 1, raised: 0, waiting: 1, reverted: 0, stopRequests: 0, skipped: 0, left: 0, replaced: 0, replacedTrial: 0 } }]);
   });
 });
 

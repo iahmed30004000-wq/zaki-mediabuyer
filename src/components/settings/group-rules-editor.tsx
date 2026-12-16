@@ -126,10 +126,12 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
     setProposed(null);
     try {
       const r = await safeFetch("/api/groups/propose", { method: "POST" });
-      const d = (await r.json().catch(() => ({}))) as { error?: string; gate?: string | null; judged?: number; raised?: number; waiting?: number; reverted?: number; stopRequests?: number; skipped?: number; left?: number };
+      const d = (await r.json().catch(() => ({}))) as { error?: string; gate?: string | null; judged?: number; raised?: number; waiting?: number; reverted?: number; stopRequests?: number; skipped?: number; left?: number; replaced?: number; replacedTrial?: number; replaceNote?: string | null };
       if (!r.ok) return toast(d.error ?? "ما قدرنا نقترح", "error");
       if (d.gate) return setProposed(d.gate);
       const parts = [`حكمنا على ${nf.format(d.judged ?? 0)} مجموعة`, `زيادات بانتظار قرارك ${nf.format(d.waiting ?? 0)}`, `زيادات تنفّذت ${nf.format(d.raised ?? 0)}`, `ترجيعات ${nf.format(d.reverted ?? 0)}`, `طلبات توقيف إلك ${nf.format(d.stopRequests ?? 0)}`, `ما انقترح (انقترح قبل أو ما انفع) ${nf.format(d.skipped ?? 0)}`];
+      if (d.replaced) parts.push(`مجموعات بديلة ${nf.format(d.replaced)}${d.replacedTrial ? ` (منها ${nf.format(d.replacedTrial)} تجربة بلا إرسال)` : ""}`);
+      else if (d.replaceNote) parts.push(`المجموعة البديلة: ${d.replaceNote}`);
       if (d.left) parts.push(`باقي ${nf.format(d.left)}: اضغط تاني`);
       setProposed(parts.join(" · "));
     } finally {
