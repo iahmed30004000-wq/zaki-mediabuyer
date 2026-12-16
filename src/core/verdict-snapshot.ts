@@ -98,3 +98,21 @@ export function parseSnap(raw: unknown): VerdictSnap {
   }
   return { builtAt, stale: raw.stale === true, gate: typeof raw.gate === "string" ? raw.gate : null, groups, ads };
 }
+
+/** only the entries of rows the table has (the snapshot may hold groups the screen's scope never draws: they stay out of the page's payload) */
+export function snapFor(snap: VerdictSnap, rows: readonly { id: string; children: readonly { id: string; children: readonly { id: string }[] }[] }[]): VerdictSnap {
+  if (!snap.builtAt) return snap;
+  const groups: Record<string, SnapGroup> = {};
+  const ads: Record<string, SnapAd> = {};
+  for (const c of rows) {
+    for (const s of c.children) {
+      const g = snap.groups[s.id];
+      if (g) groups[s.id] = g;
+      for (const a of s.children) {
+        const v = snap.ads[a.id];
+        if (v) ads[a.id] = v;
+      }
+    }
+  }
+  return { ...snap, groups, ads };
+}

@@ -9,7 +9,7 @@ vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefi
 import { filterTree, sectionsOf, DEFAULT_COLUMNS } from "@/core/ads-table";
 import { parseRange } from "@/core/dates";
 import { breakevenOf, ALL_PRODUCTS, readRules } from "@/core/rules-v2";
-import { EMPTY_SNAP, parseSnap, snapOf } from "@/core/verdict-snapshot";
+import { EMPTY_SNAP, parseSnap, snapFor, snapOf } from "@/core/verdict-snapshot";
 import { AdsTable } from "@/components/ads/ads-table";
 import { accountRuns, assembleTable, type Ctx, type Source } from "@/lib/ads-table";
 import { PRODUCTS } from "@/lib/mock/data";
@@ -98,6 +98,14 @@ describe("the verdict kept for the rows", () => {
     expect(parseSnap(JSON.parse(JSON.stringify(snap)))).toEqual(snap);
     expect(parseSnap({ groups: { X: { s: "nope" } }, ads: { Y: { v: "bogus", sh: "x" } } })).toMatchObject({ groups: {}, ads: { Y: { v: null, sh: null } } });
     expect(parseSnap(null)).toEqual(EMPTY_SNAP);
+  });
+  it("the page carries only the entries of the rows it has (the rest of the stored copy stays out of the payload)", () => {
+    const snap = snapOf(plan, NOW);
+    const rows = [{ id: "C", children: [{ id: "S1", children: [{ id: "A1" }] }] }];
+    const cut = snapFor(snap, rows);
+    expect(Object.keys(cut.groups)).toEqual(["S1"]);
+    expect(Object.keys(cut.ads)).toEqual(["A1"]);
+    expect(snapFor(EMPTY_SNAP, rows)).toBe(EMPTY_SNAP);
   });
   it("the table shows them ON the rows (the group in green or red, the ad's verdict and its share), and says when they were counted", () => {
     const withKids = { ...table(), verdicts: snapOf(plan, NOW), canRefreshVerdict: true };

@@ -16,6 +16,7 @@ import { loadDataset } from "@/lib/source";
 import { loadColumns } from "@/server/ads-prefs";
 import { currentCaller } from "@/server/auth";
 import { readVerdictSnapshot } from "@/server/verdict-snapshot";
+import { snapFor } from "@/core/verdict-snapshot";
 import { ChipLinks } from "@/components/ui/chip-links";
 import { PERMISSION_AR } from "@/core/account-permission";
 
@@ -66,7 +67,7 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
   const rowsHere = onlyAccount(inMarket, account);
   // the test-share gauge counts what is on screen: with an account chosen it is that account's campaigns (a spend with no rate keeps it unknown, as before)
   const share = shareOfAccount(table.rows, account, table.share, (table.missingRates ?? []).length > 0);
-  const verdicts = await readVerdictSnapshot().catch(() => undefined);
+  const verdicts = await readVerdictSnapshot().then((s) => snapFor(s, ofAccount)).catch(() => undefined);
   const scoped = { ...table, verdicts, canRefreshVerdict: !!caller && !caller.demo && can(caller.role, "owner_only"), share, rows: ofAccount, products: market || account ? table.products.filter((p) => rowsHere.some((r) => r.product?.code === p.code)) : table.products, pages: market || account ? [...new Set(rowsHere.flatMap((r) => r.pages))].sort() : table.pages };
   // v6 · P11: «حسب المنتج» is a line per product AND market — a product in two markets is never folded into one
   const products = productMarketViews(ds)
