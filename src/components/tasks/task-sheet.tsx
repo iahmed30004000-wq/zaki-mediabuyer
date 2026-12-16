@@ -71,7 +71,7 @@ export function TaskSheet({
               expectedMin !== null ? (
                 <Mins value={expectedMin} term="sheetExpected" />
               ) : measured ? (
-                <span className="inline-flex flex-wrap items-baseline justify-end gap-x-2">
+                <span className="inline-flex flex-wrap items-baseline gap-x-2">
                   <Mins value={measured.min} term="sheetExpected" />
                   <span className="text-sm font-normal text-fg-muted">مقاسة من {measured.runs} تشغيلات</span>
                 </span>
@@ -80,7 +80,7 @@ export function TaskSheet({
           {
             label: "مجموع مدة الخطوات",
             value: total.sum === null ? null : (
-              <span className="inline-flex flex-wrap items-baseline justify-end gap-x-2">
+              <span className="inline-flex flex-wrap items-baseline gap-x-2">
                 <Mins value={total.sum} term="sheetExpectedSum" />
                 {total.partial ? <span className="text-sm font-normal text-fg-muted">على الأقل — {total.counted} من {total.of} خطوات قالت مدتها</span> : null}
               </span>
@@ -89,7 +89,7 @@ export function TaskSheet({
           {
             label: "الفعلي (متوسط آخر التشغيلات)",
             value: actual.job ? (
-              <span className="inline-flex flex-wrap items-baseline justify-end gap-x-2">
+              <span className="inline-flex flex-wrap items-baseline gap-x-2">
                 <Mins value={actual.job.min} term="sheetActual" />
                 <span className="text-sm font-normal text-fg-muted">من {actual.job.n} تشغيلات خلصت تمام</span>
               </span>
