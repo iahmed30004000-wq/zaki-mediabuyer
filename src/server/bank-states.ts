@@ -2,6 +2,7 @@
  * B5 · the server half of the bank's states: «حدّث الحالات» (moves videos by the real ads, on demand only) and the view of the bank (bars, counts, who goes up next). Reads the ads and the owner's numbers; writes only
  * `flowStatus` / `flowStatusAt` / `wrongedTimes` / `lastAdAt` of the bank's own rows, each move conditional on the status it was read with (a second press or another tab cannot move a video twice). Nothing goes to Meta.
  */
+import { videoKey } from "@/core/video-board";
 import { ammanKey } from "@/core/dates";
 import { firstWave, flowAt, isBankStatus, parseFlow, progressAll, pullNext, type BankItem, type BankStatus, type Progress } from "@/core/bank-flow";
 import { bankOf, type AdRun } from "@/core/bank-table";
@@ -132,17 +133,30 @@ export interface SuccessView {
   groups: (Omit<SuccessGroup, "best"> & { best: (SuccessRow & { key: string })[] })[];
   /** how many successes the bank has (the groups cover at most the newest `MAX_SUCCESSES`) */
   total: number;
+  /** how many the groups can cover at most */
+  max: number;
 }
 const MAX_SUCCESSES = 500;
+let analysing = false;
 
 /** B6 · the numbers of the successes, on demand (it reads the ads of the account, so it is a button, not a page load). Nothing is written. */
 export async function loadSuccesses(): Promise<SuccessView> {
+  if (analysing) throw new StatesError("التحليل شغّال هلق، استنى شوي");
+  analysing = true;
+  try {
+    return await readSuccesses();
+  } finally {
+    analysing = false;
+  }
+}
+
+async function readSuccesses(): Promise<SuccessView> {
   const where = { flowStatus: "success", videoNumber: { not: null } } as const;
   const [rows, total] = await Promise.all([
     db.videoBankItem.findMany({ where, select: { id: true, vName: true, job: true, productCode: true, videoNumber: true, country: true, maker: true }, orderBy: [{ flowStatusAt: "desc" }, { id: "asc" }], take: MAX_SUCCESSES }),
     db.videoBankItem.count({ where }),
   ]);
-  if (rows.length === 0) return { groups: [], total };
+  if (rows.length === 0) return { groups: [], total, max: MAX_SUCCESSES };
   const { runs, capped } = await loadAdRuns();
   if (capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحلّل نص تحليل");
   const settings = bankOf(await getSetting("bank.table"));
@@ -156,9 +170,10 @@ export async function loadSuccesses(): Promise<SuccessView> {
   for (const r of rows) {
     const n = numberOf(r.videoNumber);
     const mine = n === null || !r.country ? [] : (by.get(`${r.productCode.toUpperCase()}|${n}|${r.country.toUpperCase()}`) ?? []);
-    const life = lifetimeOf(mine, settings.pixelFactor);
+    // the same runs the judgement counts: an ad that never delivered is not part of the video's life
+    const life = lifetimeOf(mine.filter((x) => x.livedHours !== null), settings.pixelFactor);
     list.push({ id: r.id, name: r.vName, product: r.productCode, country: r.country, maker: r.maker, orders: life.orders, spendUsd: life.spendUsd, hours: life.hours });
-    keyOf.set(r.id, `${r.job}|${r.vName}`);
+    keyOf.set(r.id, videoKey(r.job, r.vName));
   }
-  return { groups: analyseSuccesses(list).map((g) => ({ ...g, best: g.best.map((b) => ({ ...b, key: keyOf.get(b.id) ?? "" })) })), total };
+  return { groups: analyseSuccesses(list).map((g) => ({ ...g, best: g.best.map((b) => ({ ...b, key: keyOf.get(b.id) ?? "" })) })), total, max: MAX_SUCCESSES };
 }

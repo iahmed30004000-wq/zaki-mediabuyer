@@ -98,6 +98,16 @@ describe("refreshStates", () => {
     s.capped = true;
     expect(await refreshStates(NOW)).toMatchObject({ checked: 0, changed: 0 });
   });
+  it("with no saved flow the owner's 200 sales applies: a cheap video with 12 real orders stays in the ad", async () => {
+    s.flow = null;
+    expect(await refreshStates(NOW)).toMatchObject({ changed: 0 });
+    expect(s.updates).toEqual([]);
+  });
+  it("a country's own sales limit reaches the judgement", async () => {
+    s.flow = { countries: { sy: { successMinSales: 10 } } };
+    await refreshStates(NOW);
+    expect(s.updates[0]?.data).toMatchObject({ flowStatus: "success" });
+  });
   it("a new video with an ad goes to in_ad and stamps the ad time", async () => {
     s.rows = [row({ flowStatus: "new" })];
     s.runs = [run({ active: true })];

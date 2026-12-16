@@ -126,10 +126,16 @@ describe("GET /api/bank/successes", () => {
   });
   it("no successes: nothing is read from the ads", async () => {
     s.rows = [];
+    s.total = 0;
     s.capped = true;
     const r = await GET();
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ groups: [], total: 1 });
+    expect(await r.json()).toMatchObject({ groups: [], total: 0 });
+  });
+  it("an ad that never delivered is not part of the video's life, as in the judgement", async () => {
+    s.runs = [run({ purchases: 290 }), run({ purchases: null, spendUsd: 0, livedHours: null, at: 2 })];
+    const b = (await (await GET()).json()) as { groups: { best: { orders: number | null }[] }[] };
+    expect(b.groups[0]!.best[0]!.orders).toBeCloseTo(250, 6);
   });
   it("owner only, demo refused, capped ads refused", async () => {
     s.owner = false;

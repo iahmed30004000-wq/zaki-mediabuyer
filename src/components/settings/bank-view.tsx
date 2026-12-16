@@ -34,18 +34,22 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
       const r = await safeFetch("/api/bank/successes");
       const d = (await r.json().catch(() => ({}))) as Partial<SuccessView> & { error?: string };
       if (!r.ok) return toast(d.error ?? "ما قدرنا نحلّل", "error");
-      setWins({ groups: d.groups ?? [], total: d.total ?? 0 });
+      setWins({ groups: d.groups ?? [], total: d.total ?? 0, max: d.max ?? 500 });
     } finally {
       setWinBusy(false);
     }
   }
 
   async function askLike(key: string) {
+    if (asked[key]) return;
+    setAsked((a) => ({ ...a, [key]: true }));
     const r = await safeFetch("/api/videos/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, kind: "new_script", note: "سيناريو شبه هالفيديو الناجح" }) });
     const d = (await r.json().catch(() => ({}))) as { error?: string };
-    if (!r.ok) return toast(d.error ?? "ما انبعت الطلب", "error");
-    setAsked((a) => ({ ...a, [key]: true }));
-    toast("انبعت الطلب لهيرمز، بتلاقيه بالمهام", "success");
+    if (!r.ok) {
+      setAsked((a) => ({ ...a, [key]: false }));
+      return toast(d.error ?? "ما انبعت الطلب", "error");
+    }
+    toast("انبعت الطلب، بتلاقيه بالمهام", "success");
   }
 
   async function refresh() {
@@ -127,7 +131,7 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
                   <p className="text-sm text-fg-muted">
                     {`طلبات حقيقية ${nf.format(Math.round(g.orders))}`}
                     {` · التكلفة للطلب ${g.costPerOrder === null ? "—" : `$${g.costPerOrder.toFixed(2)}`}`}
-                    {` · متوسط الشغل ${g.avgHours === null ? "—" : `${nf.format(Math.round(g.avgHours / 24))} يوم`}`}
+                    {` · متوسط أيام الإعلانات ${g.avgHours === null ? "—" : `${nf.format(Math.round(g.avgHours / 24))} يوم`}`}
                     {` · ${Object.entries(g.makers).map(([m, n]) => `${m} ${nf.format(n)}`).join("، ")}`}
                   </p>
                   <ul className="space-y-1">
@@ -144,7 +148,7 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
             </ul>
           )
         ) : null}
-        {wins && wins.total > 500 ? <p className="text-sm text-warn">الناجحين {nf.format(wins.total)}: التحليل من أحدث 500.</p> : null}
+        {wins && wins.total > wins.max ? <p className="text-sm text-warn">الناجحين {nf.format(wins.total)}: التحليل من أحدث {nf.format(wins.max)}.</p> : null}
       </div>
       {view.noCountry ? <p className="text-sm text-warn">{nf.format(view.noCountry)} فيديو بلا بلد: ما بيطلعوا بأي شريط. اكتب بلد المجلد بالإعدادات تحت.</p> : null}
       {view.cut ? <p className="text-sm text-warn">فيديوهات البنك كتيرة: الأشرطة من أول {nf.format(5000)} فيديو بس.</p> : null}

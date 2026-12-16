@@ -20,7 +20,7 @@ export interface SuccessRow {
   hours: number | null;
 }
 
-/** The real orders and the spend of ONE video: summed over every ad it ran in. A number missing in any run makes the total «unknown», never a smaller sum. */
+/** The real orders and the spend of ONE video: summed over every ad it ran in (the hours are ad-hours: two ads that ran together count twice). A number missing in any run makes the total «unknown», never a smaller sum. */
 export function lifetimeOf(runs: readonly AdRun[], pixelFactor: number | null): { orders: number | null; spendUsd: number | null; hours: number | null } {
   if (runs.length === 0) return { orders: null, spendUsd: null, hours: null };
   let purchases: number | null = 0;
