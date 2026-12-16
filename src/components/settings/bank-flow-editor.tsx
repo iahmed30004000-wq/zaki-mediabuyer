@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,7 +8,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { docOfForm, type CountryRow, type FlowForm, type NumbersRow, type SeasonForm, type SlotRow } from "@/core/bank-flow-form";
-import { MAKERS, MAKER_AR, type IntakeConfig } from "@/core/bank-intake";
+import { DEFAULT_FLOW } from "@/core/bank-flow";
+import { MAKERS, MAKER_AR } from "@/core/bank-intake";
 import { safeFetch } from "@/lib/call";
 
 const NO_NUMBERS: NumbersRow = { share: "", wronged: "", times: "" };
@@ -42,16 +42,16 @@ function Slots({ rows, onChange, disabled }: { rows: SlotRow[]; onChange: (r: Sl
 }
 
 function Numbers({ row, onChange, disabled, layer }: { row: NumbersRow; onChange: (r: NumbersRow) => void; disabled: boolean; layer: boolean }) {
-  const hint = layer ? "فاضي = متل الأساس" : "فاضي = ما انكتب";
+  const hint = "فاضي = متل الأساس · — = ما انكتب لهالبلد/الموسم";
   return (
     <div className="grid gap-3 md:grid-cols-3">
-      <Field label="الدفعة الأولى للإعلانات (%)" hint={layer ? hint : "الديفولت 50: نص البنك بيطلع أول"}>
+      <Field label="الدفعة الأولى للإعلانات (%)" hint={layer ? hint : `الديفولت ${(DEFAULT_FLOW.firstWaveShare ?? 0) * 100}: هالنسبة من البنك بتطلع أول`}>
         <Input dir="ltr" inputMode="decimal" value={row.share} disabled={disabled} onChange={(e) => onChange({ ...row, share: e.target.value })} />
       </Field>
       <Field label="خانات المظلوم" hint={layer ? hint : "كم فيديو مظلوم بينحفظ لفرصة تانية. فاضي = ما بيرجع ولا واحد"}>
         <Input dir="ltr" inputMode="numeric" value={row.wronged} disabled={disabled} onChange={(e) => onChange({ ...row, wronged: e.target.value })} />
       </Field>
-      <Field label="كم مرة بينظلم الفيديو" hint={layer ? hint : "الديفولت 1: بينظلم مرة وبعدها فاشل للأبد"}>
+      <Field label="كم مرة بينظلم الفيديو" hint={layer ? hint : `الديفولت ${DEFAULT_FLOW.maxWrongedTimes}: بعد هالعدد بيصير فاشل للأبد`}>
         <Input dir="ltr" inputMode="numeric" value={row.times} disabled={disabled} onChange={(e) => onChange({ ...row, times: e.target.value })} />
       </Field>
     </div>
@@ -76,11 +76,10 @@ function CountryRows({ rows, onChange, disabled }: { rows: CountryRow[]; onChang
 }
 
 /** The bank's numbers per country and season, on one screen. The owner's starting values are in the fields at first; every one is his to change, and nothing here is a fixed rule. */
-export function BankFlowEditor({ initial, intake, canEdit }: { initial: FlowForm; intake: IntakeConfig; canEdit: boolean }) {
-  const router = useRouter();
+export function BankFlowEditor({ initial, tags: savedTags, intakeSaved, canEdit }: { initial: FlowForm; tags: Record<string, string>; intakeSaved: Record<string, unknown> | null; canEdit: boolean }) {
   const { toast } = useToast();
   const [f, setF] = useState<FlowForm>(initial);
-  const [tags, setTags] = useState<Record<string, string>>({ ...intake.tags });
+  const [tags, setTags] = useState<Record<string, string>>({ ...savedTags });
   const [busy, setBusy] = useState(false);
   const off = !canEdit || busy;
   const setSeason = (i: number, patch: Partial<SeasonForm>) => setF({ ...f, seasons: f.seasons.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
@@ -90,7 +89,7 @@ export function BankFlowEditor({ initial, intake, canEdit }: { initial: FlowForm
     if (!out.ok) return toast(out.reason, "error");
     setBusy(true);
     try {
-      await post("bank.flow", out.doc, toast, () => router.refresh());
+      await post("bank.flow", out.doc, toast, () => undefined);
     } finally {
       setBusy(false);
     }
@@ -98,7 +97,7 @@ export function BankFlowEditor({ initial, intake, canEdit }: { initial: FlowForm
   async function saveTags() {
     setBusy(true);
     try {
-      await post("bank.intake", { tags }, toast, () => router.refresh());
+      await post("bank.intake", { ...(intakeSaved ?? {}), tags }, toast, () => undefined);
     } finally {
       setBusy(false);
     }

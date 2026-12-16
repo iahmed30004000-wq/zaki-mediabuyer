@@ -135,6 +135,8 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
     const basis = (["mixed", "oms", "meta", "meta_ratio"] as const).find((b) => b === o.numberBasis) ?? rulesView.rules.numberBasis;
     return { code, name: marketLabel(code), basis, ratio: typeof o.realCostFactor === "number" ? o.realCostFactor : null, stored: o };
   });
+  // B4: both bank settings are read together
+  const [flowSaved, intakeSaved] = demo ? [null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake")]);
   const videoBank = demo ? { limits: null, approvedAt: null, snapshot: null } : await loadVideoBank();
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
@@ -226,8 +228,9 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
 
       <RuleCard id="bank-flow" title="بنك الفيديوهات" summary="خانات كل منتج وبلد · الدفعة الأولى · المظلوم · المواسم">
         <BankFlowEditor
-          initial={formOfFlow(parseFlow(demo ? null : await getSetting("bank.flow")))}
-          intake={parseIntakeConfig(demo ? null : await getSetting("bank.intake"))}
+          initial={formOfFlow(parseFlow(flowSaved))}
+          tags={parseIntakeConfig(intakeSaved).tags}
+          intakeSaved={intakeSaved}
           canEdit={owner && !demo}
         />
       </RuleCard>

@@ -132,3 +132,57 @@ describe("the screen's model", () => {
     expect(parseIntakeConfig(null)).toEqual({ ...DEFAULT_INTAKE, tags: { ...DEFAULT_INTAKE.tags }, textExtensions: [...DEFAULT_INTAKE.textExtensions], videoExtensions: [...DEFAULT_INTAKE.videoExtensions] });
   });
 });
+
+describe("the review's fixes", () => {
+  it("the intake door refuses what the reader would silently change", async () => {
+    const bad: unknown[] = [
+      { tags: { muse: "SHABAB" } },
+      { textExtensions: [".txt", ".png"] },
+      { textExtensions: [".docx"] },
+      { textExtensions: [".mp4"] },
+      { videoExtensions: [".png"] },
+      { videoExtensions: [".zip"] },
+      { videoExtensions: [".txt"] },
+      { textExtensions: [".mov"], videoExtensions: [".mov"] },
+      { maxTextBytes: 2_000_000, maxTotalTextBytes: 1_000_000 },
+    ];
+    for (const v of bad) expect((await send("bank.intake", v)).status, JSON.stringify(v)).toBe(400);
+    expect((await send("bank.intake", { textExtensions: [".csv", ".txt"], videoExtensions: [".mp4", ".m4v"] })).body.ok).toBe(true);
+    expect(parseIntakeConfig({ videoExtensions: [".png"] }).videoExtensions).toEqual(DEFAULT_INTAKE.videoExtensions);
+  });
+  it("one cap on all the slot rows of the document, seasons included", () => {
+    const wide = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`P${i}`, 1]));
+    const season = (slots: unknown) => ({ name: "a", from: "01-01", to: "02-01", slots });
+    expect(flowDocSchema.safeParse({ slots: { SY: wide(500), JO: wide(500) }, seasons: [season({ SY: wide(500), JO: wide(500) })] }).success).toBe(true);
+    expect(flowDocSchema.safeParse({ slots: { SY: wide(500), JO: wide(500) }, seasons: [season({ SY: wide(500), JO: wide(500) }), season({ LB: wide(1) })] }).success).toBe(false);
+  });
+  it("a row with a product and no number is refused, not saved as zero", () => {
+    const f = formOfFlow(parseFlow(null));
+    f.base.slots = [{ country: "SY", product: "ABC", n: "" }];
+    const out = docOfForm(f);
+    expect(out.ok).toBe(false);
+  });
+  it("a «not typed here» on a country or a season survives the screen (shown as a dash)", () => {
+    const flow = parseFlow({ countries: { SY: { wrongedSlots: null, firstWaveShare: null } }, seasons: [{ name: "x", from: "01-01", to: "02-01", countries: { JO: { wrongedSlots: null } } }] });
+    const f = formOfFlow(flow);
+    expect(f.countries[0]).toMatchObject({ share: "—", wronged: "—" });
+    const out = docOfForm(f);
+    expect(out.ok).toBe(true);
+    if (out.ok) expect(parseFlow(out.doc)).toEqual(flow);
+  });
+  it("a share keeps its precision, and «٢٥٫٥» and «30%» are read", () => {
+    const flow = parseFlow({ firstWaveShare: 0.123456 });
+    const out = docOfForm(formOfFlow(flow));
+    expect(out.ok && parseFlow(out.doc).base.firstWaveShare).toBe(0.123456);
+    const f = formOfFlow(parseFlow(null));
+    f.base.share = "٢٥٫٥";
+    expect(docOfForm(f)).toMatchObject({ ok: true, doc: { firstWaveShare: 0.255 } });
+    f.base.share = "30%";
+    expect(docOfForm(f)).toMatchObject({ ok: true, doc: { firstWaveShare: 0.3 } });
+  });
+  it("a stranger learns nothing: the answer for an unknown key and a known one is the same until the owner is checked", async () => {
+    expect((await send("not.a.key", 1)).status).toBe(404);
+    expect((await send("constructor", 1)).status).toBe(404);
+  });
+});
+

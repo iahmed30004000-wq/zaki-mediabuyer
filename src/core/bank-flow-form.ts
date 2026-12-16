@@ -5,13 +5,17 @@
  * No number or rule of the owner's is written here: his starting values are `DEFAULT_FLOW` and `DEFAULT_INTAKE`.
  */
 import { z } from "zod";
-import { CODE, MAX_COUNTRIES, MAX_PRODUCTS_PER_COUNTRY, MAX_SLOTS, parseFlow, validMd, type BankFlow, type Scalars } from "./bank-flow";
+import { DEFAULT_INTAKE, NOT_TEXT, VIDEO_KINDS } from "./bank-intake";
+import { CODE, MAX_COUNTRIES, MAX_PRODUCTS_PER_COUNTRY, MAX_SLOTS, validMd, type BankFlow, type Scalars } from "./bank-flow";
 
 const count = z.number().int("اكتب عدد صحيح").min(0, "ما بيصير سالب").max(MAX_SLOTS, "الرقم كبير كتير");
 const share = z.number().min(0, "النسبة من 0 لـ100").max(1, "النسبة من 0 لـ100");
 const times = z.number().int("اكتب عدد صحيح").min(0).max(20, "الحد 20");
 const country = z.string().regex(/^[A-Za-z]{2}$/, "رمز البلد حرفين مثل SY");
 const md = z.string().refine(validMd, "اليوم لازم يكون شهر-يوم مثل 11-15");
+/** one cap on the whole document: the rows of every slots table (base and seasons) together, so the page, the saved copy and its history stay small */
+export const MAX_SLOT_ROWS = 2000;
+const rowsIn = (slots: Record<string, Record<string, number>> | undefined): number => Object.values(slots ?? {}).reduce((n, per) => n + Object.keys(per).length, 0);
 const uniqueUpper = (keys: string[]) => new Set(keys.map((k) => k.toUpperCase())).size === keys.length;
 
 const slotsZ = z
@@ -31,7 +35,8 @@ export const flowDocSchema = z
       .max(24, "24 موسم بالكتير")
       .optional(),
   })
-  .nullable();
+  .nullable()
+  .refine((d) => !d || rowsIn(d.slots) + (d.seasons ?? []).reduce((n, x) => n + rowsIn(x.slots), 0) <= MAX_SLOT_ROWS, `خانات المنتجات كتيرة: ${MAX_SLOT_ROWS} سطر بالكتير بكل المواسم`);
 
 const tag = z.string().trim().regex(/^[A-Za-z0-9]{2,12}$/, "علامة الصانع حروف إنجليزي وأرقام (2–12)");
 const ext = z.string().trim().toLowerCase().regex(/^\.[a-z0-9]{1,8}$/, "الامتداد مثل .txt");
@@ -47,7 +52,17 @@ export const intakeDocSchema = z
     maxPackBytes: z.number().int().min(1_000_000).max(500_000_000).optional(),
   })
   .nullable()
-  .refine((v) => !v?.tags || uniqueUpper(Object.values(v.tags).filter((t): t is string => typeof t === "string")), "علامتين متشابهتين");
+  .superRefine((v, ctx) => {
+    if (!v) return;
+    const bad = (message: string) => ctx.addIssue({ code: "custom", message });
+    // the tags as the reader will see them: what is not sent is the owner's starting tag, and no two makers may share one
+    const tags = { ...DEFAULT_INTAKE.tags, ...(v.tags ?? {}) };
+    if (!uniqueUpper(Object.values(tags))) bad("علامتين متشابهتين");
+    const video = v.videoExtensions ?? DEFAULT_INTAKE.videoExtensions;
+    if (v.videoExtensions?.some((e) => !VIDEO_KINDS.has(e))) bad("نوع الفيديو لازم يكون mp4 أو mov أو webm أو avi أو mkv أو m4v");
+    if (v.textExtensions?.some((e) => NOT_TEXT.has(e) || video.includes(e))) bad("نوع النص ما بيكون صورة ولا صفحة ولا ملف مضغوط ولا فيديو");
+    if (v.maxTotalTextBytes !== undefined && v.maxTotalTextBytes < (v.maxTextBytes ?? DEFAULT_INTAKE.maxTextBytes)) bad("حجم كل النصوص أصغر من حجم الملف الواحد");
+  });
 
 // ───────────────────────────── the screen's model ─────────────────────────────
 
@@ -79,38 +94,46 @@ export interface FlowForm {
 }
 
 const text = (n: number | null | undefined): string => (n === null || n === undefined ? "" : String(n));
-const pct = (n: number | null | undefined): string => (n === null || n === undefined ? "" : String(Math.round(n * 10000) / 100));
-const numbers = (s: Scalars): NumbersRow => ({ share: pct(s.firstWaveShare), wronged: text(s.wrongedSlots), times: text(s.maxWrongedTimes) });
+const pct = (n: number | null | undefined): string => (n === null || n === undefined ? "" : String(Math.round(n * 1e8) / 1e6));
+/** on a layer a saved null («not typed here») shows as a dash, so saving again keeps it; on the base it is an empty field */
+export const NULL_MARK = "—";
+const numbers = (s: Scalars, layer: boolean): NumbersRow => ({
+  share: layer && s.firstWaveShare === null ? NULL_MARK : pct(s.firstWaveShare),
+  wronged: layer && s.wrongedSlots === null ? NULL_MARK : text(s.wrongedSlots),
+  times: text(s.maxWrongedTimes),
+});
 const slotRows = (slots: Record<string, Record<string, number>> | undefined): SlotRow[] =>
   Object.entries(slots ?? {}).flatMap(([c, per]) => Object.entries(per).map(([product, n]) => ({ country: c, product, n: String(n) })));
 
 /** The saved flow as fields. */
 export function formOfFlow(flow: BankFlow): FlowForm {
   return {
-    base: { ...numbers({ firstWaveShare: flow.base.firstWaveShare, wrongedSlots: flow.base.wrongedSlots, maxWrongedTimes: flow.base.maxWrongedTimes }), slots: slotRows(flow.base.slots) },
-    countries: Object.entries(flow.countries).map(([c, s]) => ({ country: c, ...numbers(s) })),
-    seasons: flow.seasons.map((s) => ({ name: s.name, from: s.from, to: s.to, ...numbers(s), slots: slotRows(s.slots), countries: Object.entries(s.countries ?? {}).map(([c, v]) => ({ country: c, ...numbers(v) })) })),
+    base: { ...numbers({ firstWaveShare: flow.base.firstWaveShare, wrongedSlots: flow.base.wrongedSlots, maxWrongedTimes: flow.base.maxWrongedTimes }, false), slots: slotRows(flow.base.slots) },
+    countries: Object.entries(flow.countries).map(([c, s]) => ({ country: c, ...numbers(s, true) })),
+    seasons: flow.seasons.map((s) => ({ name: s.name, from: s.from, to: s.to, ...numbers(s, true), slots: slotRows(s.slots), countries: Object.entries(s.countries ?? {}).map(([c, v]) => ({ country: c, ...numbers(v, true) })) })),
   };
 }
 
 export type Doc = { ok: true; doc: Record<string, unknown> } | { ok: false; reason: string };
 
 const blank = (s: string) => s.trim() === "";
-const num = (s: string): number => Number(s.trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+const num = (s: string): number => Number(s.trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[٫,]/g, ".").replace(/%$/, "").trim() || NaN);
 
 /** the layer's three numbers: an empty field is left out (unchanged); `nullable` (the base) makes an empty field an explicit «not typed» */
 function scalarsDoc(r: NumbersRow, base: boolean): { ok: true; v: Record<string, unknown> } | { ok: false; reason: string } {
   const v: Record<string, unknown> = {};
   if (blank(r.share)) {
     if (base) v.firstWaveShare = null;
-  } else {
+  } else if (!base && r.share.trim() === NULL_MARK) v.firstWaveShare = null;
+  else {
     const p = num(r.share);
     if (!Number.isFinite(p) || p < 0 || p > 100) return { ok: false, reason: "نسبة الدفعة الأولى من 0 لـ100" };
-    v.firstWaveShare = Math.round(p * 100) / 10000;
+    v.firstWaveShare = Math.round(p * 1e6) / 1e8;
   }
   if (blank(r.wronged)) {
     if (base) v.wrongedSlots = null;
-  } else {
+  } else if (!base && r.wronged.trim() === NULL_MARK) v.wrongedSlots = null;
+  else {
     const w = num(r.wronged);
     if (!Number.isSafeInteger(w) || w < 0) return { ok: false, reason: "خانات المظلوم عدد صحيح" };
     v.wrongedSlots = w;
@@ -132,6 +155,7 @@ function slotsDoc(rows: SlotRow[]): { ok: true; v: Record<string, Record<string,
     const n = num(r.n);
     if (!/^[A-Z]{2}$/.test(c)) return { ok: false, reason: "اكتب رمز البلد (حرفين مثل SY) بكل سطر" };
     if (!CODE.test(p)) return { ok: false, reason: "اكتب رمز المنتج بكل سطر" };
+    if (blank(r.n)) return { ok: false, reason: `اكتب عدد الخانات للمنتج ${p}` };
     if (!Number.isSafeInteger(n) || n < 0) return { ok: false, reason: "عدد الخانات عدد صحيح" };
     if (Object.hasOwn(out, c) && Object.hasOwn(out[c]!, p)) return { ok: false, reason: `المنتج ${p} مكرر للبلد ${c}` };
     (out[c] ??= {})[p] = n;
@@ -179,6 +203,3 @@ export function docOfForm(f: FlowForm): Doc {
   if (!checked.success) return { ok: false, reason: checked.error.issues[0]?.message ?? "فيه رقم مش صحيح" };
   return { ok: true, doc };
 }
-
-/** the saved document with nothing dropped by the reader (used by tests and by the screen to tell «ما انقرا» apart from «ما انكتب») */
-export const readsWhole = (doc: unknown): boolean => flowDocSchema.safeParse(doc).success && parseFlow(doc).seasons.length === ((doc as { seasons?: unknown[] } | null)?.seasons?.length ?? 0);

@@ -68,9 +68,10 @@ export async function POST(req: Request, { params: paramsP }: { params: Promise<
   const params = await paramsP;
   try {
     const key = decodeURIComponent(params.key) as SettingKey;
-    const schema = EDITABLE[key];
-    if (!schema) throw new HttpError(404, "هالإعداد ما بيتعدّل من الموقع");
+    // the owner first: a stranger learns nothing about which settings exist
     const caller = await requireCapability("owner_only");
+    const schema = Object.hasOwn(EDITABLE, key) ? EDITABLE[key] : undefined;
+    if (!schema) throw new HttpError(404, "هالإعداد ما بيتعدّل من الموقع");
     const body = (await req.json().catch(() => null)) as { value?: unknown } | null;
     const parsed = schema.safeParse(body?.value);
     if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "القيمة مش صحيحة");

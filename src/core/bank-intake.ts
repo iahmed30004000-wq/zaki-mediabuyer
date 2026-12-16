@@ -43,7 +43,10 @@ const fresh = (): IntakeConfig => ({ ...DEFAULT_INTAKE, tags: { ...DEFAULT_INTAK
 
 const TAG = /^[A-Z0-9]{2,12}$/;
 const EXT = /^\.[a-z0-9]{1,8}$/;
-const NOT_TEXT = new Set([".zip", ".rar", ".7z", ".gz", ".tar", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".svg", ".ico", ".html", ".htm", ".pdf", ".mp4", ".mov", ".webm", ".avi", ".mkv", ".mp3", ".wav", ".exe", ".js"]);
+/** kinds a text list may never hold: a picture, a page, an archive, a document package, a video, a sound, a program */
+export const NOT_TEXT: ReadonlySet<string> = new Set([".zip", ".rar", ".7z", ".gz", ".tar", ".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".gif", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".heic", ".jp2", ".jxl", ".psd", ".tga", ".raw", ".eps", ".svg", ".ico", ".html", ".htm", ".pdf", ".docx", ".xlsx", ".pptx", ".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v", ".mp3", ".wav", ".exe", ".js"]);
+/** the only kinds that count as a video of the bank */
+export const VIDEO_KINDS: ReadonlySet<string> = new Set([".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v"]);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
 const int = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max;
 
@@ -62,8 +65,8 @@ export function parseIntakeConfig(input: unknown): IntakeConfig {
     if (new Set(Object.values(tags)).size === MAKERS.length) out.tags = tags;
   }
   const exts = (v: unknown, fallback: readonly string[]) => (Array.isArray(v) && v.length > 0 && v.length <= 12 && v.every((e) => typeof e === "string" && EXT.test(e.toLowerCase())) ? [...new Set(v.map((e: string) => e.toLowerCase()))] : [...fallback]);
-  out.videoExtensions = exts(raw.videoExtensions, DEFAULT_INTAKE.videoExtensions).filter((e) => e !== ".zip");
-  if (out.videoExtensions.length === 0) out.videoExtensions = [...DEFAULT_INTAKE.videoExtensions];
+  const askedVideo = exts(raw.videoExtensions, DEFAULT_INTAKE.videoExtensions);
+  out.videoExtensions = askedVideo.every((e) => VIDEO_KINDS.has(e)) ? askedVideo : [...DEFAULT_INTAKE.videoExtensions];
   // a text kind is never the package itself or a video
   const asked = exts(raw.textExtensions, DEFAULT_INTAKE.textExtensions);
   // the «no pictures» rule is a safety rule: a list that holds a picture, page, archive or video kind is dropped whole
