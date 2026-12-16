@@ -4,17 +4,19 @@ import type { NightDecision } from "@/core/rulebook";
 import { DEFAULT_VIDEO_DOC, type VideoVerdictDoc } from "@/core/video-verdict";
 import type { GroupVerdictRow, VideoRow, VideoVerdictPlan } from "@/server/video-verdict-plan";
 
-const s = vi.hoisted(() => ({ plan: null as unknown, acted: [] as NightDecision[], act: { changes: 1, skipped: 0, requests: 2, alarms: 0 } }));
+const s = vi.hoisted(() => ({ plan: null as unknown, acted: [] as NightDecision[], act: { changes: 1, skipped: 0, requests: 2, alarms: 0 }, cap: null as number | null, capSeen: undefined as unknown, before: [] as { rule: string; target: string }[] }));
+vi.mock("@/server/rules", () => ({ getRules: async () => ({ rules: { maxPausesPerRound: s.cap } }) }));
+vi.mock("@/server/db", () => ({ db: { ruleRun: { findMany: async ({ where }: { where: { rule: { in: string[] }; targetId: { in: string[] } } }) => s.before.filter((b) => where.rule.in.includes(b.rule) && where.targetId.in.includes(b.target)).map((b) => ({ targetId: b.target })) } } }));
 vi.mock("@/server/video-verdict-plan", () => ({ planVideoVerdicts: async () => s.plan }));
-vi.mock("@/jobs/night-round", () => ({ actOnDecisions: async (d: NightDecision[]) => ((s.acted = d), s.act) }));
+vi.mock("@/jobs/night-round", () => ({ actOnDecisions: async (d: NightDecision[], _n: Date, _deps: unknown, cap: unknown) => ((s.acted = d), (s.capSeen = cap), s.act) }));
 import { MAX_STOPS_PER_ROUND, runVideoStops } from "@/jobs/video-stops";
 
 const NOW = new Date("2026-12-16T22:00:00Z");
 const video = (o: Partial<VideoRow>): VideoRow => ({ adId: "a1", adName: "n", video: "KAMA_V001", live: true, spendUsd: 5, sharePct: 4, days: 9, orders: 1, cpo: 5, wrongedTimes: 0, verdict: "wronged", tone: "wronged", stop: true, stopHeld: false, ruleName: "حصته قليلة", why: "حصته 4% من صرف المجموعة", ...o });
-const group = (o: Partial<GroupVerdictRow>): GroupVerdictRow => ({ adSetId: "S1", accountMetaId: "act_1", name: "g", country: "SY", productCode: "KAMA", state: "success", tone: "ok", spendUsd: 100, liveVideos: 4, liveAdsInSet: 4, liveSetsInCampaign: 2, videos: [video({})], ...o });
+const group = (o: Partial<GroupVerdictRow>): GroupVerdictRow => ({ adSetId: "S1", accountMetaId: "act_1", name: "g", country: "SY", productCode: "KAMA", state: "success", tone: "ok", spendUsd: 100, liveVideos: 4, liveAdsInSet: 4, liveSetsInCampaign: 2, heldWhy: null, videos: [video({})], ...o });
 const plan = (o: Partial<VideoVerdictPlan> = {}, doc: Partial<VideoVerdictDoc> = {}): VideoVerdictPlan => ({ gate: null, stale: false, capped: false, groups: [group({})], doc: { ...DEFAULT_VIDEO_DOC, run: true, ...doc }, ...o });
 
-beforeEach(() => Object.assign(s, { plan: plan(), acted: [], act: { changes: 1, skipped: 0, requests: 2, alarms: 0 } }));
+beforeEach(() => Object.assign(s, { plan: plan(), acted: [], act: { changes: 1, skipped: 0, requests: 2, alarms: 0 }, cap: null, capSeen: undefined, before: [] }));
 
 describe("runVideoStops", () => {
   it("with the switch off nothing is asked, whatever the verdicts say", async () => {
@@ -57,5 +59,34 @@ describe("runVideoStops", () => {
     s.plan = plan({ groups: [group({ videos: Array.from({ length: MAX_STOPS_PER_ROUND + 5 }, (_, i) => video({ adId: `v${i}` })) })] });
     const r = await runVideoStops(NOW);
     expect(r).toMatchObject({ asked: MAX_STOPS_PER_ROUND, left: 5 });
+  });
+  it("the batch can never stop the group's last live ad by itself: each stop reads the live ads left, so the last one is a request (never a pause by the site)", async () => {
+    s.plan = plan({ groups: [group({ liveAdsInSet: 3, liveSetsInCampaign: 2, videos: [video({ adId: "k1", video: "KAMA_V001" }), video({ adId: "k2", video: "KAMA_V002" }), video({ adId: "k3", video: "KAMA_V003" })] })] }, { keepMin: 0 });
+    await runVideoStops(NOW);
+    expect(s.acted.map((d) => [d.targetId, d.scope])).toEqual([["k1", "ad"], ["k2", "ad"], ["k3", "last_ad"]]);
+    s.plan = plan({ groups: [group({ liveAdsInSet: 2, liveSetsInCampaign: 1, videos: [video({ adId: "m1" }), video({ adId: "m2", video: "KAMA_V002" })] })] });
+    await runVideoStops(NOW);
+    expect(s.acted.map((d) => d.scope)).toEqual(["ad", "campaign"]);
+  });
+  it("a group held (a message or non-sales campaign, an account not in dollars) is never asked", async () => {
+    s.plan = plan({ groups: [group({ heldWhy: "حملة رسائل: طلباتها من نظام الردود" })] });
+    expect((await runVideoStops(NOW)).note).toBe("ما في إعلان لازم ينوقّف");
+    expect(s.acted).toEqual([]);
+  });
+  it("what the night round (or an earlier night, or the group rules) already asked about in 48 hours is not asked again, so an unanswered request does not come back every night", async () => {
+    s.plan = plan({ groups: [group({ videos: [video({ adId: "n1" }), video({ adId: "n2", video: "KAMA_V002" }), video({ adId: "n3", video: "KAMA_V003" })] })] });
+    s.before = [{ rule: "video_verdict", target: "n1" }, { rule: "ad_spend_no_sale", target: "n2" }];
+    const r = await runVideoStops(NOW);
+    expect(s.acted.map((d) => d.targetId)).toEqual(["n3"]);
+    expect(r.skipped).toBe(2);
+    s.before = [{ rule: "group_stop", target: "S1" }];
+    await runVideoStops(NOW);
+    expect(s.acted.map((d) => d.targetId)).toEqual(["n3"]); // the previous batch stays: this round asked nothing
+    expect((await runVideoStops(NOW)).note).toBe("ما في إعلان لازم ينوقّف");
+  });
+  it("the round's own cap on pauses the site makes by itself is handed to the gate", async () => {
+    s.cap = 3;
+    await runVideoStops(NOW);
+    expect(s.capSeen).toBe(3);
   });
 });

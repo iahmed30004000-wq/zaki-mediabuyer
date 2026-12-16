@@ -8,6 +8,13 @@ import { adScope } from "@/core/pause-gate";
 import type { NightDecision } from "@/core/rulebook";
 import { actOnDecisions } from "./night-round";
 import { planVideoVerdicts } from "@/server/video-verdict-plan";
+import { db } from "@/server/db";
+import { getRules } from "@/server/rules";
+
+const HOUR = 3_600_000;
+/** what the night round asks about an ad (its own rules) and about a group (its own and the group rules') */
+const AD_RULES = ["ad_spend_no_sale", "ad_spend_one_sale", "ad_days_above", "high_return"];
+const GROUP_RULES = ["group_stop", "adset_above_breakeven", "adset_revert_pause"];
 
 /** the most stops one round asks (a technical bound: the change service does many reads and writes per proposal) */
 export const MAX_STOPS_PER_ROUND = 40;
@@ -31,11 +38,35 @@ export async function runVideoStops(now: Date): Promise<VideoStopsResult> {
   if (!plan.doc.run) return none("التوقيف مطفي");
   if (plan.gate) return none(plan.gate);
   if (plan.stale) return none("أرقام ميتا قديمة: ما بنوقّف عليها");
+  // an ad (or its group) that the night round, the group rules or an earlier night already asked about in the last 48 hours is not asked again under this rule's name: a request the owner has not answered must not come back every night
+  const since = new Date(now.getTime() - 48 * HOUR);
+  const running = plan.groups.filter((g) => g.state === "success");
+  const adIds = running.flatMap((g) => g.videos.filter((v) => v.stop && v.live && v.verdict !== null).map((v) => v.adId));
+  const setIds = running.filter((g) => g.videos.some((v) => v.stop)).map((g) => g.adSetId);
+  const [priorAds, priorSets] = adIds.length
+    ? await Promise.all([
+        db.ruleRun.findMany({ where: { rule: { in: [...AD_RULES, "video_verdict"] }, targetId: { in: adIds }, createdAt: { gte: since } }, select: { targetId: true } }),
+        db.ruleRun.findMany({ where: { rule: { in: GROUP_RULES }, targetId: { in: setIds }, createdAt: { gte: since } }, select: { targetId: true } }),
+      ])
+    : [[], []];
+  const askedAds = new Set(priorAds.map((x) => x.targetId));
+  const askedSets = new Set(priorSets.map((x) => x.targetId));
   const all: NightDecision[] = [];
-  for (const g of plan.groups) {
-    if (g.state !== "success") continue;
+  let skipped = 0;
+  for (const g of running) {
+    if (g.heldWhy !== null) continue; // a message or non-sales campaign, an account not in dollars: never stopped by this
+    if (askedSets.has(g.adSetId)) {
+      skipped += g.videos.filter((v) => v.stop).length;
+      continue;
+    }
+    // the scope is read ad by ad as the batch grows: when it asks to stop the group's last live ad, that one is a request to the owner, never a pause by the site
+    let left = g.liveAdsInSet;
     for (const v of g.videos) {
       if (!v.stop || !v.live || v.verdict === null) continue;
+      if (askedAds.has(v.adId)) {
+        skipped++;
+        continue;
+      }
       all.push({
         rule: "video_verdict",
         level: "ad",
@@ -43,14 +74,15 @@ export async function runVideoStops(now: Date): Promise<VideoStopsResult> {
         accountMetaId: g.accountMetaId,
         action: "pause",
         reasonCode: "S01",
-        scope: adScope(g.liveAdsInSet, g.liveSetsInCampaign),
+        scope: adScope(left--, g.liveSetsInCampaign),
         name: v.video,
         sentence: `اقتراح توقيف إعلان الفيديو ${v.video} (${v.verdict === "failed" ? "فاشل" : "مظلوم"}): ${v.why}. القاعدة: ${v.ruleName ?? "—"}.`,
       });
     }
   }
-  if (all.length === 0) return none("ما في إعلان لازم ينوقّف");
+  if (all.length === 0) return { ...none("ما في إعلان لازم ينوقّف"), skipped };
   const decisions = all.slice(0, MAX_STOPS_PER_ROUND);
-  const r = await actOnDecisions(decisions, now);
-  return { note: null, asked: decisions.length, changes: r.changes, requests: r.requests, alarms: r.alarms, skipped: r.skipped, left: all.length - decisions.length };
+  // the round's own cap on pauses the site makes by itself applies here too
+  const r = await actOnDecisions(decisions, now, undefined, (await getRules()).rules.maxPausesPerRound);
+  return { note: null, asked: decisions.length, changes: r.changes, requests: r.requests, alarms: r.alarms, skipped: r.skipped + skipped, left: all.length - decisions.length };
 }
