@@ -41,6 +41,11 @@ describe("the page", () => {
     expect(out).toContain("ما في صرف ميتا للفترة");
     expect(out).not.toMatch(/\$\s*0(\.00)?\b/);
   });
+  it("a failed read of the accounts says so instead of asking to link an account", () => {
+    const out = text(render(h(ComparePage, { data: data({ accounts: null }), chosen: "7d" })));
+    expect(out).toContain("ما قدرنا نقرا الحسابات");
+    expect(out).not.toContain("اربط حساب ميتا");
+  });
   it("an empty period says so", () => {
     expect(render(h(ComparePage, { data: data({ lines: [], total: null }), chosen: "today" }))).toContain("ما في أرقام للفترة");
   });

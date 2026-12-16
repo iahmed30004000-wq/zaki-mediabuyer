@@ -152,8 +152,10 @@ describe("D352 · the family words of the owner's campaigns, and a line for a fa
     expect(parseFamilyName("GreenStore_YuvaHoodie_SY_MSG_SALES_CBO_011226_C01")?.market).toBe("SY");
     for (const [name, label] of [["Page_KamaaEye_SY_x", "الكمأة"], ["Page_Cliarden_SY_x", "الطنين"], ["Page_Scars_SY_x", "الندبات"], ["Page_Hareer_SY_x", "حرير"]] as const) expect(parseFamilyName(name)?.family.label).toContain(label);
   });
-  it("a word that only happens to contain a short key is not a family", () => {
+  it("a word that only begins like a key is not a family (a page called Farah is not «fara»)", () => {
     expect(parseFamilyName("Page_Yu_SY_x")).toBeNull();
+    expect(parseFamilyName("Farah_Random_SY_x")).toBeNull();
+    expect(parseFamilyName("Yuvastore_Random_SY_x")).toBeNull();
     expect(parseFamilyName("Page_Random_SY_x")).toBeNull();
   });
   it("the line of a campaign with no product: the family's own code and Arabic name, and the market; none for a name with no family word", () => {

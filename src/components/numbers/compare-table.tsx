@@ -21,7 +21,7 @@ export function CompareBlock({ l, total = false }: { l: CompareLine; total?: boo
         </h3>
         {total ? null : <Pill tone={l.basis === "meta" || l.basis === "meta_ratio" ? "warn" : "neutral"}>بنحكم فيه: {l.site.judgedBy}</Pill>}
       </div>
-      <div className="overflow-x-auto">
+      <div>
         <Table aria-label={`ميتا والموقع ونظام الطلبات: ${l.name}`}>
           <thead>
             <tr className="bg-surface-2 text-fg-muted">

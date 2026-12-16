@@ -59,8 +59,7 @@ export function parseFamilyName(name: string): { family: Family; market: string 
   for (let i = 0; i < parts.length; i++) {
     const word = flat(parts[i]!);
     if (!word) continue;
-    // the word is the family's key, or a longer word that begins with one («YuvaHoodie» = yuva + hoodie): a key of 4+ letters is enough to say it
-    const family = FAMILIES.find((f) => f.keys.includes(word)) ?? FAMILIES.find((f) => f.keys.some((k) => k.length >= 4 && word.startsWith(k)));
+    const family = FAMILIES.find((f) => f.keys.includes(word));
     if (!family) continue;
     // the country is the part right after the product word; failing that, the first country word anywhere in the name
     const next = parts[i + 1]?.toUpperCase();

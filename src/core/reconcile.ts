@@ -104,13 +104,15 @@ export interface AccountLine {
   site: number | null;
   /** (site − meta) ÷ meta × 100; null when either is not known or Meta says zero */
   diffPct: number | null;
+  /** the part of the site's spend that no ad explained (kept as «residual» when the pull ran): it is in `site`, but not placed on a campaign; null = not known */
+  unplaced: number | null;
   /** ok = under the limit · off = over it · missing = Meta has spend and the site has none of it (the account was not pulled for these days) · none = nobody has spend */
   state: AccountState;
   why: string;
 }
 
-export function accountLine(i: { metaId: string; name: string; market: string | null; meta: number | null; site: number | null; missingRate?: boolean }): AccountLine {
-  const base = { metaId: i.metaId, name: i.name, market: i.market };
+export function accountLine(i: { metaId: string; name: string; market: string | null; meta: number | null; site: number | null; unplaced?: number | null; missingRate?: boolean }): AccountLine {
+  const base = { metaId: i.metaId, name: i.name, market: i.market, unplaced: i.unplaced === undefined || i.unplaced === null ? null : r2(i.unplaced) };
   if (i.missingRate || i.meta === null || i.site === null) return { ...base, meta: i.meta, site: i.site, diffPct: null, state: "off", why: "عملة الحساب بلا سعر: ما بنقدر نقارن بالدولار." };
   const meta = r2(i.meta);
   const site = r2(i.site);
@@ -119,8 +121,44 @@ export function accountLine(i: { metaId: string; name: string; market: string | 
   if (meta === 0) return { ...base, meta, site, diffPct: null, state: "off", why: "الموقع عنده صرف والحساب عند ميتا صفر: أيام قديمة انمسحت أو حساب تاني." };
   const diffPct = Math.round(((site - meta) / meta) * 1000) / 10;
   const ok = Math.abs(diffPct) < MAX_DIFF_PCT;
-  return { ...base, meta, site, diffPct, state: ok ? "ok" : "off", why: ok ? `الفرق ${Math.abs(diffPct)}% (أقل من ${MAX_DIFF_PCT}%).` : `الفرق ${Math.abs(diffPct)}% (فوق ${MAX_DIFF_PCT}%): ${site < meta ? "الموقع ناقصو أيام أو إعلانات من هالحساب" : "الموقع عنده أكتر من ميتا لنفس الأيام"}.` };
+  const unplacedNote = base.unplaced !== null && site > 0 && base.unplaced / site >= 0.1 ? ` منو ${base.unplaced}$ (${Math.round((base.unplaced / site) * 100)}%) ما انربط بحملة: «مطابق» بالمجموع بس.` : "";
+  return { ...base, meta, site, diffPct, state: ok ? "ok" : "off", why: ok ? `الفرق ${Math.abs(diffPct)}% (أقل من ${MAX_DIFF_PCT}%).${unplacedNote}` : `الفرق ${Math.abs(diffPct)}% (فوق ${MAX_DIFF_PCT}%): ${site < meta ? "الموقع ناقصو أيام أو إعلانات من هالحساب" : "الموقع عنده أكتر من ميتا لنفس الأيام"}.` };
 }
 
 /** the whole table is «كامل» only when every account with spend is under the limit (an account that was never pulled is not «كامل») */
 export const allWithin = (lines: readonly AccountLine[]): boolean => lines.every((l) => l.state === "ok" || l.state === "none");
+
+/** one number of the pull: an account's spend of one day at one level, in dollars (null = the currency has no rate) */
+export interface SpendPart {
+  acct: string;
+  day: string;
+  level: "ad" | "adset" | "campaign" | "account";
+  /** the part no ad explained (`residual:<account>`, kept at the ad level when the pull ran) */
+  residual: boolean;
+  usd: number | null;
+}
+const FINEST = ["ad", "adset", "campaign"] as const;
+
+/**
+ * Meta's own total (the account-level rows) against what the site holds, per account — the same rule the Numbers screen reads by: for each day the FINEST level that day has (ad, else ad set, else campaign). An account with a part in a currency
+ * that has no rate is not compared (never a partial sum). Pure: the caller read the rows and converted them to dollars.
+ */
+export function foldAccounts(accounts: readonly { metaId: string; name: string; market: string | null }[], parts: readonly SpendPart[]): AccountLine[] {
+  return accounts.map((a) => {
+    const mine = parts.filter((p) => p.acct === a.metaId);
+    if (mine.some((p) => p.usd === null)) return accountLine({ ...a, meta: null, site: null, missingRate: true });
+    const meta = mine.filter((p) => p.level === "account").reduce((t, p) => t + (p.usd ?? 0), 0);
+    let site = 0;
+    let unplaced = 0;
+    for (const day of new Set(mine.map((p) => p.day))) {
+      const today = mine.filter((p) => p.day === day);
+      const level = FINEST.find((l) => today.some((p) => p.level === l));
+      for (const p of today) {
+        if (p.level !== level) continue;
+        site += p.usd ?? 0;
+        if (p.residual) unplaced += p.usd ?? 0;
+      }
+    }
+    return accountLine({ ...a, meta, site, unplaced });
+  });
+}

@@ -1,5 +1,5 @@
 /**
- * THE NAME AND THE LOGO OF THE SITE (D223) — one place. «Zaki Tasks»: the site is where the tasks of every agent are kept, so the product name is no longer «Zaki Tasks».
+ * THE NAME AND THE LOGO OF THE SITE (D223) — one place. «Zaki Tasks»: the site is where the tasks of every agent are kept, so the product name is no longer «الميديا باير».
  * The manifest, the tab title, the sidebar, the door and the print pages all read it from here. The domain, the internal keys (`mb-…`, `mediabuyer-db`) and the names of the MCP tools do not change.
  */
 export const APP_NAME = "Zaki Tasks";

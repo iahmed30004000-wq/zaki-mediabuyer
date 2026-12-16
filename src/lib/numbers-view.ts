@@ -137,7 +137,8 @@ const staticRows = cache(async () => {
   const campaigns = campaignRows.map((c) => {
     if (c.productCode) return c;
     const f = familyLineOf(c.name);
-    if (!f) return c;
+    // a code the OMS already uses is never borrowed: the spend would attach to that product silently
+    if (!f || econRows.some((e) => e.productCode === f.code)) return c;
     familyLabels.set(f.code, f.label);
     return { ...c, productCode: f.code };
   });
