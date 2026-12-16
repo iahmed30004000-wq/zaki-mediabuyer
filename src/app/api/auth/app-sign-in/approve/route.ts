@@ -24,6 +24,8 @@ export async function POST(req: Request) {
   try {
     const me = await requireSignedIn();
     if (me.demo) throw new HttpError(400, "الموقع بلا تسجيل دخول، فما في شي نربطو");
+    // only a person in a browser may open a door for a program: a program's own cookie (stolen, say) must not make a new device that outlives its own «سحب»
+    if (me.deviceId) throw new HttpError(403, "افتح الصفحة من المتصفح مش من البرنامج");
     const rl = limit(me.id);
     if (!rl.ok) throw new HttpError(429, `كتير محاولات — جرّب بعد ${rl.retryAfterS} ثانية`);
     const parsed = Body.safeParse(await req.json().catch(() => null));
