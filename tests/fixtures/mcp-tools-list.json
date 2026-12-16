@@ -2922,6 +2922,56 @@
         }
       },
       {
+        "name": "hunt_seen",
+        "title": "شفناه (الصيد)",
+        "description": "سجل «شفناه» لصيد المنتجات (الرقمي أو التصنيعي): ابعت روابط المنتجات اللي لقيتها (اسأل بـmark=false أول، وسجّل بعد ما تستعمل المنتجات: لو انقطع الرد وسجّلنا ما بيرجع الجواب نفسو)، وبيرجّع لكل رابط إذا الصيد شافو قبل (true) ولا جديد (false)، وبيسجّل الجداد (mark الافتراضي true) عشان ما يرجعوا. بيخزّن بصمة الرابط بس (مش الرابط ولا اسم ولا سعر)، وكل صيد إلو سجل لحالو. رابط فيه هاتف أو إيميل أو مفتاح أو اسم دخول بينرجع null وما بينخزّن. حتى 50 رابط بالمرة.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "hunt": {
+              "type": "string",
+              "enum": [
+                "digital",
+                "manufacturing"
+              ],
+              "description": "digital = صيد المنتجات الرقمية · manufacturing = صيد المنتجات التصنيعية"
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "minItems": 1,
+              "maxItems": 50,
+              "description": "روابط المنتجات"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "description": "اسم المنصة اللي إجت منها الفكرة (حروف إنجليزي وأرقام)"
+            },
+            "mark": {
+              "type": "boolean",
+              "description": "الافتراضي true: سجّل الجداد. false = اسأل بس"
+            }
+          },
+          "required": [
+            "hunt",
+            "links"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "get_video_requests",
         "title": "شو مطلوب من الفيديوهات؟",
         "description": "اقرا طلبات الفيديوهات (هوكات جديدة، سيناريو جديد، فيديو للتيست، فيديو تعبان) اللي المالك أو الكود طلبها وبانتظار هيرمز. كل طلب فيه JOB الفيديو وملف السيناريو وأرقامه. الافتراضي: المطلوبة والعند هيرمز. بدل REST: نفس الطابور.",

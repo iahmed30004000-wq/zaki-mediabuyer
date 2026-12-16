@@ -74,7 +74,7 @@ describe("token scopes (§5)", () => {
 
   it("every tool the MCP server has is in the scope table, and no stale name is left in it", () => {
     expect(Object.keys(TOOL_SCOPE).sort()).toEqual([...names].sort());
-    expect(names).toHaveLength(34); // 22 + get_bank_table (D270) + ack_approval (v6 P1-1) + get_jobs (v6 P1-2) + the six LEGO doors (L4)
+    expect(names).toHaveLength(35); // 22 + hunt_seen (D322) + get_bank_table (D270) + ack_approval (v6 P1-1) + get_jobs (v6 P1-2) + the six LEGO doors (L4)
     for (const s of Object.values(TOOL_SCOPE)) expect(MCP_SCOPES).toContain(s);
   });
   it("the old `mcp` is everything; a finer token is only its own tools", () => {
@@ -98,6 +98,6 @@ describe("token scopes (§5)", () => {
   it("each scope has a plain Arabic line, and a token lists the tools it holds", () => {
     for (const s of [...MCP_SCOPES, "mcp", "handoff"] as const) expect(SCOPE_AR[s].length).toBeGreaterThan(3);
     expect(toolsOf(["mcp:run"], names)).toEqual(["log_run", "report_reach"]);
-    expect(toolsOf(["mcp"], names)).toHaveLength(34);
+    expect(toolsOf(["mcp"], names)).toHaveLength(35);
   });
 });

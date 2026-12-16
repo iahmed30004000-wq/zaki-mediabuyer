@@ -106,6 +106,7 @@ const DOOR_ROWS: readonly { key: string; label: string; scope: McpScope; probe: 
   { key: "door.read", label: "يقرا القواعد والمهام والطلبات", scope: "mcp:read", probe: "get_rules", tools: "get_rules · get_mode · get_approvals · list_tasks…" },
   { key: "door.push", label: "يدفع الأرقام والمخزون والفيديوهات", scope: "mcp:push", probe: "push_metrics", tools: "push_metrics · push_stock · push_videos · push_systems…" },
   { key: "door.jobs", label: "يبعت جدول شغلو بس", scope: "mcp:jobs", probe: "push_jobs", tools: "push_jobs" },
+  { key: "door.hunt", label: "يسجّل «شفناه» لصيد المنتجات بس", scope: "mcp:hunt", probe: "hunt_seen", tools: "hunt_seen" },
   { key: "door.run", label: "يسجّل تشغيلات", scope: "mcp:run", probe: "log_run", tools: "log_run" },
   { key: "door.ask", label: "يطلب موافقة ويبعت إشعار ويسجّل أمر", scope: "mcp:ask", probe: "request_approval", tools: "request_approval · notify · record_order · end_order" },
   { key: "door.tasks", label: "ينشئ ويحدّث مهام", scope: "mcp:tasks", probe: "create_task", tools: "create_task · update_task" },
