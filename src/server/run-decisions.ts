@@ -13,7 +13,7 @@ export const MAX_DECISIONS = 300;
 
 export async function loadRunDecisions(startedAt: Date, finishedAt: Date | null, role: RoleKey | null): Promise<{ rows: DecisionRow[]; cut: boolean }> {
   const w = windowOf(startedAt, finishedAt);
-  const runs = await db.ruleRun.findMany({ where: { createdAt: { gte: w.from, lte: w.to } }, orderBy: { createdAt: "asc" }, take: MAX_DECISIONS + 1 });
+  const runs = await db.ruleRun.findMany({ where: { createdAt: { gte: w.from, lte: w.to } }, orderBy: { createdAt: "desc" }, take: MAX_DECISIONS + 1 });
   const cut = runs.length > MAX_DECISIONS;
   const mine = runs.slice(0, MAX_DECISIONS);
   const idsOf = new Map(["campaign", "adset", "ad"].map((l) => [l, [...new Set(mine.filter((r) => r.level === l).map((r) => r.targetId))]]));
@@ -28,6 +28,6 @@ export async function loadRunDecisions(startedAt: Date, finishedAt: Date | null,
   for (const s of sets) names.set(`adset|${s.metaId}`, { name: s.name, product: s.campaign.productCode });
   for (const a of ads) names.set(`ad|${a.metaId}`, { name: a.name, product: a.adSet.campaign.productCode ?? adVideo(a.name)?.product ?? null });
   // the rules' sentences carry the spend and the cost behind a decision: a role with no money view reads them as every other text of a run is read (the figures blanked)
-  const rows = decisionRows(mine, names, (rule) => ruleDef(rule)?.title).map((r) => ({ ...r, why: runTextFor(role, r.why) ?? "—" }));
+  const rows = decisionRows(mine, names, (rule) => ruleDef(rule)?.title ?? `قاعدة ${rule}`).map((r) => ({ ...r, why: runTextFor(role, r.why) ?? "—" }));
   return { rows, cut };
 }

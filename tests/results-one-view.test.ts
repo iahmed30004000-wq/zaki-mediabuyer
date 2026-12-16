@@ -22,7 +22,7 @@ describe("the filters are one line", () => {
     expect(out).toContain('role="search"');
     expect(text(out)).toContain("فلتر");
     // the panel is in the page but closed (`hidden`): opening it asks nothing from the server
-    expect(out).toMatch(/<div hidden="" class="space-y-3 rounded-card/);
+    expect(out).toMatch(/<div id="results-filter-panel" hidden="" class="space-y-3 rounded-card/);
     expect(out).toContain("كل الحالات");
     expect(out).toContain('aria-expanded="false"');
   });
@@ -133,5 +133,15 @@ describe("what the rules did: who may read it", async () => {
     expect(p).toContain('r.domain === "ads"');
     expect(p).toContain('can(me.role, "ads.view")');
     expect(readFileSync("src/server/result-list.ts", "utf8")).toContain("canReadRunResult(role, d)");
+  });
+});
+
+describe("the boundary of «ليش آخر نتيجة قديمة؟»", async () => {
+  const { runAheadWords, RUN_AHEAD_HOURS } = await import("@/core/results-filter");
+  it("5h59 is as new as the run, 6h is a run ahead of the cards", () => {
+    const card = new Date("2026-12-16T00:00:00Z");
+    const at = (min: number) => runAheadWords({ runAt: new Date(card.getTime() + min * 60_000), runName: "ج", cardAt: card }, (d) => d.toISOString());
+    expect(at(RUN_AHEAD_HOURS * 60 - 1)).toBeNull();
+    expect(at(RUN_AHEAD_HOURS * 60)).not.toBeNull();
   });
 });

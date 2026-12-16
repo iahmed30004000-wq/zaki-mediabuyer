@@ -32,8 +32,8 @@ export function ResultCardList({ cards }: { cards: readonly ListedCard[] }) {
                   ) : parts[0] ? (
                     <span>{parts[0]}</span>
                   ) : null}
-                  {parts.slice(1).map((p) => (
-                    <span key={p}>· {p}</span>
+                  {parts.slice(1).map((p, i) => (
+                    <span key={`${i}-${p}`}>· {p}</span>
                   ))}
                   <span>{parts.length ? "· " : ""}{when(c.at)}</span>
                   {c.typeName ? <span>· {c.typeName}</span> : null}
