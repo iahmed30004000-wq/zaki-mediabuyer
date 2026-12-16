@@ -37,7 +37,7 @@ const COLUMNS: { header: string; key: keyof ExportRow; width: number; fmt?: stri
 
 export async function buildWorkbook(rows: ExportRow[], title: string): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Zaki Media Buyer";
+  wb.creator = "Zaki Tasks";
   wb.created = new Date();
 
   const sheet = wb.addWorksheet("الحقيقة", { views: [{ rightToLeft: true, state: "frozen", ySplit: 2 }] });

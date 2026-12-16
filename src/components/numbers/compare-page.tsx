@@ -1,3 +1,4 @@
+import { AccountsTable } from "@/components/numbers/accounts-table";
 import { CompareTable } from "@/components/numbers/compare-table";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { ChipLinks, type ChipLinkItem } from "@/components/ui/chip-links";
@@ -29,6 +30,7 @@ export function ComparePage({ data, chosen }: { data: CompareData; chosen: "toda
         <DateRangeFilter range={chosen === "custom" ? { from: data.from, to: data.to } : { from: null, to: null }} today={ammanKey(new Date(data.nowMs))} />
       </div>
       <p className="text-base font-bold text-fg">الفترة: <span dir="ltr" className="tabular-nums">{data.label}</span>{data.market ? ` · ${data.market}` : " · كل البلدان"}</p>
+      <AccountsTable lines={data.accounts} />
       {data.spendGapDays.length ? (
         <p className="text-base text-warn">في {data.spendGapDays.length} يوم من الفترة فيه طلبات من نظام الطلبات وما انسحب إلو صرف من ميتا: تكلفة الطلب لأي منتج إلو طلبات بهالأيام «—» (ناقصة) مش رقم صغير.</p>
       ) : null}

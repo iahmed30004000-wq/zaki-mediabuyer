@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     const parsed = LaunchMetaSchema.safeParse(raw);
     if (!parsed.success) throw new ContractError(422, "invalid_meta", `meta ناقص أو غلط: ${parsed.error.issues.map((i) => i.path.join(".")).join(" · ")}`);
     const meta = parsed.data;
-    if (!(await resolveProductCode(meta.vp_id))) throw new ContractError(422, "invalid_meta", "المنتج مش معروف عند الميديا باير — ضيفه بالإعدادات أو كاسم بديل");
+    if (!(await resolveProductCode(meta.vp_id))) throw new ContractError(422, "invalid_meta", "المنتج مش معروف عند Zaki Tasks — ضيفه بالإعدادات أو كاسم بديل");
     if (parts.file.sha256 !== meta.checksum_sha256) throw new ContractError(422, "checksum_mismatch", "بصمة الملف ما طابقت — ابعته من جديد");
 
     const { body } = await createLaunchRequest(meta, tmp);

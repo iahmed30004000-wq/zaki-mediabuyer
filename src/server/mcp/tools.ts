@@ -792,7 +792,7 @@ export const TOOLS: ToolDef<McpCtx>[] = [
 
 /** What every client is told on connecting: how to work with this server. */
 export const SERVER_INSTRUCTIONS = [
-  "هاد سيرفر الميديا باير. ابعتله الأرقام اللي قريتها (push_metrics · push_stock · push_videos)، وسجّل كل تشغيل (log_run)، واسأل المالك (request_approval) واقرا جوابه (get_approvals).",
+  "هاد سيرفر Zaki Tasks. ابعتله الأرقام اللي قريتها (push_metrics · push_stock · push_videos)، وسجّل كل تشغيل (log_run)، واسأل المالك (request_approval) واقرا جوابه (get_approvals).",
   "قبل أي شي بدو المالك: get_mode (صاحي/نايم). وبأول كل تشغيل: get_rules — اشتغل على آخر نسخة، وإذا رقم ناقص قول للمالك ولا تخمّن.",
   "لا بتبعت أبداً اسم زبون أو هاتفه أو عنوانه (بينرفض). الصرف والتصنيع ورفع السقف وأي شي برّا القواعد: قرار المالك — اطلبه بـ request_approval ولا تنفّذه قبل ما يوافق.",
   "المالك بيضغط «شغّل هلق» على ورك فلو، وأي خطوة بتوقف: بتنزل بطابور التسليم. اقرا get_handoffs بأول كل تشغيل، خذ البند (claim_handoff) فبيرجّعلك رمز claim، نفّذه وسجّله بـ log_run (ref ثابت لازم)، وجاوب بـ complete_handoff مع الرمز. خطوة وقفت عندك: create_handoff بدل ما تخليها. بعد ما تنفّذ قرار للمالك: ack_approval.",

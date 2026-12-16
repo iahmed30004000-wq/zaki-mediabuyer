@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     const token = await requireToken(req, "hub:read:videos");
     const rl = hubLimit(token.id);
     if (!rl.ok) return NextResponse.json({ code: "rate_limited", message: `كتير نداءات — جرّب بعد ${rl.retryAfterS} ثانية` }, { status: 429, headers: { ...NO_STORE, "Retry-After": String(rl.retryAfterS) } });
-    if (!(await hubReadOn())) throw new ContractError(404, "hub_off", "باب القراءة مطفي عند الميديا باير");
+    if (!(await hubReadOn())) throw new ContractError(404, "hub_off", "باب القراءة مطفي عند Zaki Tasks");
     const q = parseVideoQuery(new URL(req.url).searchParams);
     if (typeof q === "string") throw new ContractError(400, "invalid_query", q);
     const page = videoPage(q, await loadVideoRows(q), new Date());

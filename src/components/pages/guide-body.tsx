@@ -11,7 +11,7 @@ export function GuideBody() {
     <div className="space-y-8">
       <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
         <div>
-          <h3 className="text-base font-bold text-fg">أهلين بالميديا باير</h3>
+          <h3 className="text-base font-bold text-fg">أهلين بـZaki Tasks</h3>
           <p className="mt-1 max-w-prose text-sm leading-6 text-fg-muted">
             النظام بيحسب كل رقم من الحقيقة (الـ OMS)، بيحرس صرفك لحاله، وبيستنى موافقتك على أي دولار زيادة. أربع أماكن للأيام وتنتين للترتيب، وبكل صفحة زر «؟» بيشرحها وبيفرجيك، والمساعد (الزر العائم) بيشرح أي شاشة بضغطة.
           </p>

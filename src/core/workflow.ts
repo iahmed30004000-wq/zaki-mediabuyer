@@ -110,7 +110,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     permission: "green",
     graph: chain([
       trigger("الساعة 10:43"),
-      claude("read", "قراءة مدير الإعلانات والـ OMS", "الميديا باير ← الإعلانات (push_metrics)", "green", { inputs: "مدير الإعلانات · الـ OMS", outputs: "أرقام اليوم وآخر 3 أيام كاملة" }),
+      claude("read", "قراءة مدير الإعلانات والـ OMS", "Zaki Tasks ← الإعلانات (push_metrics)", "green", { inputs: "مدير الإعلانات · الـ OMS", outputs: "أرقام اليوم وآخر 3 أيام كاملة" }),
       claude("check", "مقارنة الأرقام بالقواعد", "تنبيهات بـ «اليوم»", "green", { outputs: "قائمة التنبيهات" }),
       notify("اليوم + تيليجرام"),
     ]),
@@ -124,11 +124,11 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     permission: "yellow",
     graph: chain([
       trigger("الساعة 00:35"),
-      claude("read", "قراءة آخر 3 أيام كاملة", "الميديا باير ← الإعلانات", "green", { outputs: "تكلفة الطلب الحقيقي لكل مجموعة وإعلان" }),
+      claude("read", "قراءة آخر 3 أيام كاملة", "Zaki Tasks ← الإعلانات", "green", { outputs: "تكلفة الطلب الحقيقي لكل مجموعة وإعلان" }),
       { id: "judge", type: "condition", label: "فوق نقطة التعادل؟ تحت الهدف؟", executor: "claude_mcp", permission: "green" },
       claude("pause", "إيقاف حسب القواعد", "مدير الإعلانات + سجل الجولة", "yellow", { inputs: "قاعدة الإيقاف", fallback: "تنبيه للمالك إذا ما انفّذ" }),
       claude("scale", "تكبير ضمن السقف", "مدير الإعلانات + سجل الجولة", "yellow", { inputs: "قاعدة التكبير والسقف" }),
-      { id: "gate", type: "approval", label: "أي شي برّا القواعد (رفع السقف…)", executor: "claude_mcp", permission: "red", destination: "الميديا باير ← المهام ← بانتظار قرارك" },
+      { id: "gate", type: "approval", label: "أي شي برّا القواعد (رفع السقف…)", executor: "claude_mcp", permission: "red", destination: "Zaki Tasks ← المهام ← بانتظار قرارك" },
       notify("ملخص الجولة ← «صباح الخير»"),
     ]),
   },
@@ -141,7 +141,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     permission: "yellow",
     graph: chain([
       trigger("الساعة 00:17"),
-      claude("read", "قراءة أرقام الاختبارات", "الميديا باير ← الإعلانات ← الاختبارات", "green"),
+      claude("read", "قراءة أرقام الاختبارات", "Zaki Tasks ← الإعلانات ← الاختبارات", "green"),
       claude("judge", "الحكم حسب قاعدة الاختبار", "سجل الاختبار", "yellow", { inputs: "قاعدة اختبار المنتج الجديد" }),
       notify("اليوم"),
     ]),
@@ -156,7 +156,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     graph: chain([
       trigger("الساعة 23:13"),
       claude("read", "قراءة مجلدات الفيديوهات النهائية", "Drive (قراءة بس)", "green"),
-      claude("push", "تسجيلها ببنك الفيديوهات", "الميديا باير ← الفيديوهات (push_videos)", "green", { outputs: "فيديوهات جديدة بالبنك" }),
+      claude("push", "تسجيلها ببنك الفيديوهات", "Zaki Tasks ← الفيديوهات (push_videos)", "green", { outputs: "فيديوهات جديدة بالبنك" }),
       notify("اليوم"),
     ]),
   },
@@ -170,7 +170,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     graph: chain([
       trigger("كل ساعة 10 – 22"),
       claude("read", "قراءة مهام Workspace والمحادثة", "Zaki Workspace (قراءة)", "green"),
-      claude("tasks", "تحديث المهام الواقفة", "الميديا باير ← المهام", "green", { outputs: "مهام متوقفة ومين بيكمّلها" }),
+      claude("tasks", "تحديث المهام الواقفة", "Zaki Tasks ← المهام", "green", { outputs: "مهام متوقفة ومين بيكمّلها" }),
     ]),
   },
   {
@@ -191,8 +191,8 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     permission: "yellow",
     graph: chain([
       { id: "start", type: "trigger", label: "يدوي أو بعد رفض", executor: "system", permission: "green" },
-      claude("read", "قراءة الإعلانات المرفوضة وأسبابها", "الميديا باير ← الإعلانات ← الصحة", "green"),
-      claude("draft", "تجهيز مسودة الطعن", "الميديا باير ← الصحة (مسودة)", "green"),
+      claude("read", "قراءة الإعلانات المرفوضة وأسبابها", "Zaki Tasks ← الإعلانات ← الصحة", "green"),
+      claude("draft", "تجهيز مسودة الطعن", "Zaki Tasks ← الصحة (مسودة)", "green"),
       { id: "person", type: "step", label: "الطعن والإرسال", executor: "person", assignee: "owner", permission: "red", destination: "مدير الإعلانات" },
     ]),
   },
@@ -205,8 +205,8 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     permission: "green",
     graph: chain([
       { id: "start", type: "trigger", label: "رابح تعبان أو رابح جديد", executor: "system", permission: "green" },
-      claude("task", "تجهيز الطلب (JOB + السيناريو + الأرقام)", "الميديا باير ← المهام", "green"),
-      { id: "hermes", type: "step", label: "هيرمز بينفّذ الطلب", executor: "hermes", permission: "green", destination: "الميديا باير ← الفيديوهات" },
+      claude("task", "تجهيز الطلب (JOB + السيناريو + الأرقام)", "Zaki Tasks ← المهام", "green"),
+      { id: "hermes", type: "step", label: "هيرمز بينفّذ الطلب", executor: "hermes", permission: "green", destination: "Zaki Tasks ← الفيديوهات" },
       notify("اليوم"),
     ]),
   },
@@ -219,7 +219,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     permission: "yellow",
     graph: chain([
       { id: "start", type: "trigger", label: "يدوي — يوم التجربة", executor: "system", permission: "green" },
-      claude("track", "متابعة يومية", "الميديا باير ← الإعلانات ← الاختبارات", "green"),
+      claude("track", "متابعة يومية", "Zaki Tasks ← الإعلانات ← الاختبارات", "green"),
       claude("verdict", "الحكم بآخر يوم", "سجل الاختبار", "yellow"),
       notify("اليوم"),
     ]),
@@ -231,7 +231,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     schedule: "15 11 * * *",
     executor: "claude_mcp",
     permission: "green",
-    graph: chain([trigger("الساعة 11:15"), claude("read", "قراءة أرقام التأكيد والتسليم", "الـ OMS (قراءة)", "green"), claude("report", "تحديث لوحة سدّ التسريب", "الميديا باير ← المهام (لوحة سد التسريب)", "green"), notify("المالك")]),
+    graph: chain([trigger("الساعة 11:15"), claude("read", "قراءة أرقام التأكيد والتسليم", "الـ OMS (قراءة)", "green"), claude("report", "تحديث لوحة سدّ التسريب", "Zaki Tasks ← المهام (لوحة سد التسريب)", "green"), notify("المالك")]),
   },
   {
     key: "basha-parcels",
@@ -240,7 +240,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     schedule: null,
     executor: "claude_mcp",
     permission: "green",
-    graph: chain([{ id: "start", type: "trigger", label: "يدوي أو بجولة الشحنات", executor: "system", permission: "green" }, claude("read", "قراءة طرود الباشا", "الـ OMS (قراءة)", "green"), claude("list", "تجهيز القائمة", "الميديا باير ← المهام (لوحة الباشا والمرتجعات)", "green")]),
+    graph: chain([{ id: "start", type: "trigger", label: "يدوي أو بجولة الشحنات", executor: "system", permission: "green" }, claude("read", "قراءة طرود الباشا", "الـ OMS (قراءة)", "green"), claude("list", "تجهيز القائمة", "Zaki Tasks ← المهام (لوحة الباشا والمرتجعات)", "green")]),
   },
   {
     key: "breakeven-refresh",
@@ -252,7 +252,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     graph: chain([
       { id: "start", type: "trigger", label: "أسبوعياً (حدّد الوقت)", executor: "system", permission: "green" },
       claude("calc", "حساب التعادل من الأرقام الحقيقية", "اقتراح للمالك", "green"),
-      { id: "gate", type: "approval", label: "تغيير نقطة التعادل بالقواعد", executor: "claude_mcp", permission: "red", destination: "الميديا باير ← المهام ← بانتظار قرارك" },
+      { id: "gate", type: "approval", label: "تغيير نقطة التعادل بالقواعد", executor: "claude_mcp", permission: "red", destination: "Zaki Tasks ← المهام ← بانتظار قرارك" },
     ]),
   },
   {
@@ -262,7 +262,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     schedule: "7 11-21/2 * * *",
     executor: "claude_mcp",
     permission: "green",
-    graph: chain([trigger("11:07 – 21:07 كل ساعتين"), claude("read", "قراءة حالة الشحنات", "الـ OMS (قراءة)", "green"), claude("flag", "تحويل المتأخر لمهمة", "الميديا باير ← المهام", "green")]),
+    graph: chain([trigger("11:07 – 21:07 كل ساعتين"), claude("read", "قراءة حالة الشحنات", "الـ OMS (قراءة)", "green"), claude("flag", "تحويل المتأخر لمهمة", "Zaki Tasks ← المهام", "green")]),
   },
   {
     key: "stock-alerts",
@@ -271,7 +271,7 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     schedule: "30 9-21/4 * * *",
     executor: "claude_mcp",
     permission: "green",
-    graph: chain([trigger("09:30 – 21:30 كل 4 ساعات"), claude("read", "قراءة مخزون المنتجات", "الـ OMS (قراءة)", "green"), claude("compare", "مقارنته بحد الأمان", "الميديا باير ← التنبيهات", "green"), notify("المالك")]),
+    graph: chain([trigger("09:30 – 21:30 كل 4 ساعات"), claude("read", "قراءة مخزون المنتجات", "الـ OMS (قراءة)", "green"), claude("compare", "مقارنته بحد الأمان", "Zaki Tasks ← التنبيهات", "green"), notify("المالك")]),
   },
   {
     key: "girls-training",
@@ -289,6 +289,6 @@ export const SEED_WORKFLOWS: SeedWorkflow[] = [
     schedule: null,
     executor: "claude_mcp",
     permission: "green",
-    graph: chain([{ id: "start", type: "trigger", label: "بطلب المالك", executor: "system", permission: "green" }, claude("read", "قراءة الأرقام", "الميديا باير", "green"), claude("verdict", "كتابة الحكم", "المالك", "green")]),
+    graph: chain([{ id: "start", type: "trigger", label: "بطلب المالك", executor: "system", permission: "green" }, claude("read", "قراءة الأرقام", "Zaki Tasks", "green"), claude("verdict", "كتابة الحكم", "المالك", "green")]),
   },
 ];

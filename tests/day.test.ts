@@ -142,7 +142,7 @@ describe("the summary of a day", () => {
   const planned = groupItems([item("muse", "2026-11-15T07:00:00Z", "موعدها: سكربت")]);
   it("lists the done and the planned, each line with its time on the Amman clock", () => {
     const t = summaryOfDay("اليوم · السبت 14/11", done, planned);
-    expect(t.split("\n")[0]).toBe("الميديا باير — الإنجاز · اليوم · السبت 14/11");
+    expect(t.split("\n")[0]).toBe("Zaki Tasks — الإنجاز · اليوم · السبت 14/11");
     expect(t).toContain("اللي انعمل (2)");
     expect(t).toContain("— Claude");
     expect(t).toContain("• 09:00 الفحص اليومي — خلص ✓");

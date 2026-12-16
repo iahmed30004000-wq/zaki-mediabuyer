@@ -132,7 +132,7 @@ async function callTool<Ctx>(tools: ToolDef<Ctx>[], params: unknown, ctx: Ctx) {
   } catch (e) {
     // an unexpected failure: the model is told something went wrong, never the details (they are in the server log)
     console.error(`mcp tool ${tool.name} failed:`, e);
-    return { result: { content: [{ type: "text", text: "صار خطأ عند الميديا باير — جرّب بعد شوي. إذا تكرر، قول للمالك." }], isError: true } };
+    return { result: { content: [{ type: "text", text: "صار خطأ عند Zaki Tasks — جرّب بعد شوي. إذا تكرر، قول للمالك." }], isError: true } };
   }
 }
 

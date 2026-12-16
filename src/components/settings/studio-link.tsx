@@ -57,7 +57,7 @@ export function StudioLink() {
     <Panel className="space-y-4 md:col-span-2">
       <div>
         <p className="text-base font-semibold text-fg">استوديو المحتوى</p>
-        <p className="text-sm text-fg-muted">الاستوديو بيسحب من هون كم صرف كل فيديو منه وكم طلب انسلّم، لحتى يتعلّم شو الرابح. حط عنوان الميديا باير بإعدادات الاستوديو مكان «عنوان الـ OMS»، والتوكن بخانته.</p>
+        <p className="text-sm text-fg-muted">الاستوديو بيسحب من هون كم صرف كل فيديو منه وكم طلب انسلّم، لحتى يتعلّم شو الرابح. حط عنوان Zaki Tasks بإعدادات الاستوديو مكان «عنوان الـ OMS»، والتوكن بخانته.</p>
       </div>
 
       <div className="space-y-2">
@@ -110,7 +110,7 @@ export function StudioLink() {
 
       <div className="space-y-2 border-t border-border pt-3">
         <p className="text-sm font-medium text-fg">أي فيديو من أي سكربت</p>
-        <p className="text-sm text-fg-muted">لحد ما يصير الاستلام من الاستوديو تلقائي: اكتب رقم الفيديو بالميديا باير (مثلاً <span dir="ltr" className="whitespace-nowrap tabular-nums">CR00147</span>) ورقم سكربته بالاستوديو (مثلاً <span dir="ltr" className="whitespace-nowrap tabular-nums">VP-TRF01-0012-v2</span>).</p>
+        <p className="text-sm text-fg-muted">لحد ما يصير الاستلام من الاستوديو تلقائي: اكتب رقم الفيديو بـZaki Tasks (مثلاً <span dir="ltr" className="whitespace-nowrap tabular-nums">CR00147</span>) ورقم سكربته بالاستوديو (مثلاً <span dir="ltr" className="whitespace-nowrap tabular-nums">VP-TRF01-0012-v2</span>).</p>
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={async (e) => {

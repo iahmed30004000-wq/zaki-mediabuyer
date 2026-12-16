@@ -135,7 +135,7 @@ const DEFAULTS: Record<NodeType, Omit<WfNode, "id" | "type">> = {
   trigger: { label: "بداية جديدة", executor: "system", permission: "green" },
   step: { label: "خطوة جديدة", executor: "claude_mcp", dataSource: "mcp", permission: "green" },
   condition: { label: "شرط: إذا… وإلا", executor: "claude_mcp", permission: "green" },
-  approval: { label: "موافقة المالك", executor: "claude_mcp", permission: "red", destination: "الميديا باير ← المهام ← بانتظار قرارك" },
+  approval: { label: "موافقة المالك", executor: "claude_mcp", permission: "red", destination: "Zaki Tasks ← المهام ← بانتظار قرارك" },
   wait: { label: "انتظار", executor: "system", permission: "green" },
   notify: { label: "تبليغ المالك", executor: "claude_mcp", permission: "green" },
 };
@@ -321,7 +321,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     id: "approval",
     name: "بموافقتك",
     about: "تحضير، بوّابة موافقة المالك، وبعدها التنفيذ",
-    graph: mk([trig("يدوي أو بحدث"), stp("prepare", "تحضير الاقتراح"), { id: "gate", type: "approval", label: "موافقة المالك", executor: "claude_mcp", permission: "red", destination: "الميديا باير ← المهام ← بانتظار قرارك" }, stp("apply", "التنفيذ بعد الموافقة", "claude_mcp", { permission: "yellow" }), { id: "notify", type: "notify", label: "تبليغ النتيجة", executor: "claude_mcp", permission: "green" }]),
+    graph: mk([trig("يدوي أو بحدث"), stp("prepare", "تحضير الاقتراح"), { id: "gate", type: "approval", label: "موافقة المالك", executor: "claude_mcp", permission: "red", destination: "Zaki Tasks ← المهام ← بانتظار قرارك" }, stp("apply", "التنفيذ بعد الموافقة", "claude_mcp", { permission: "yellow" }), { id: "notify", type: "notify", label: "تبليغ النتيجة", executor: "claude_mcp", permission: "green" }]),
   },
   { id: "person", name: "لشخص أو وكيل", about: "طلب لميوز أو هيرمز أو شخص، وانتظار «خلص»", graph: mk([trig("يدوي"), stp("task", "طلب للمنفّذ", "hermes"), { id: "wait", type: "wait", label: "انتظار «خلص»", executor: "system", permission: "green" }, { id: "notify", type: "notify", label: "تبليغ المالك", executor: "claude_mcp", permission: "green" }]) },
 ];
