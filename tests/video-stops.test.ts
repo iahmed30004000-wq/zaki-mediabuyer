@@ -99,4 +99,10 @@ describe("runVideoStops", () => {
     await runVideoStops(NOW);
     expect(s.capSeen).toBe(3);
   });
+  it("cases of a rule in «عارض» come last: they never use up the round's room for the rules that act", async () => {
+    const shows = Array.from({ length: MAX_STOPS_PER_ROUND }, (_, i) => video({ adId: `s${i}`, video: `KAMA_V1${String(i).padStart(2, "0")}`, mode: "show" }));
+    s.plan = plan({ groups: [group({ liveAdsInSet: 200, videos: [...shows, video({ adId: "real", video: "KAMA_V999", mode: "confirm" })] })] });
+    await runVideoStops(NOW);
+    expect(s.acted.map((d) => d.targetId)).toContain("real");
+  });
 });
