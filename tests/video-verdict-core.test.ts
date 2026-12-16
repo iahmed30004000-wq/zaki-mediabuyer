@@ -82,7 +82,10 @@ describe("what is stored", () => {
   it("a stored list is what the owner wrote (even empty); a bad rule drops only itself; bad numbers become «not typed»", () => {
     const doc = parseVideoDoc({
       rules: [
-        { id: "ok", name: "n", enabled: true, when: [{ field: "sharePct", op: "lt", value: 12 }, { field: "days", op: "gte", value: -3 }, { field: "bogus", op: "lt", value: 1 }, { field: "groupState", op: "gt", value: "failed" }], result: "failed", stop: true },
+        { id: "ok", name: "n", enabled: true, when: [{ field: "sharePct", op: "lt", value: 12 }, { field: "days", op: "gte", value: -3 }], result: "failed", stop: true },
+        // a rule with a condition nobody can read goes whole (never a broader rule)
+        { id: "unreadable", name: "u", enabled: true, when: [{ field: "sharePct", op: "lt", value: 12 }, { field: "bogus", op: "lt", value: 1 }], result: "failed", stop: true },
+        { id: "unreadable2", name: "u", enabled: true, when: [{ field: "groupState", op: "gt", value: "failed" }], result: "failed", stop: true },
         { id: "bad", when: [], result: "nonsense" },
         "junk",
       ],

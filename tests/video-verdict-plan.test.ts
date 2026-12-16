@@ -91,6 +91,30 @@ describe("planVideoVerdicts", () => {
     expect(g.videos.find((x) => x.adId === "f2")).toMatchObject({ verdict: "failed", ruleName: "مني" });
     expect(g.videos.find((x) => x.adId === "f1")!.verdict).toBeNull();
   });
+  it("an active ad group under a PAUSED campaign is a stopped group (its videos are not live and nothing is stopped)", async () => {
+    const g = set("ACTIVE", [ad("h1", 1), ad("h2", 2)]);
+    s.sets = [{ ...g, campaign: { ...g.campaign, status: "PAUSED" } }];
+    s.spend = [row("h1", 60, "2026-12-01", "2026-12-08"), row("h2", 3, "2026-12-01", "2026-12-08")];
+    s.orders = [{ adId: "h1", _count: { _all: 2 } }];
+    const r = (await planVideoVerdicts(NOW)).groups[0]!;
+    expect(r).toMatchObject({ state: "failed", tone: "bad" });
+    expect(r.videos.every((v) => !v.live && !v.stop)).toBe(true);
+  });
+  it("an ad with no daily numbers has no known spend or share (never zero): a never-run video is not «wronged»", async () => {
+    s.sets = [set("PAUSED", [ad("i1", 1, "PAUSED"), ad("i2", 2, "PAUSED")])];
+    s.spend = [row("i1", 60, "2026-12-01", "2026-12-08")];
+    s.orders = [{ adId: "i1", _count: { _all: 2 } }];
+    const v = (await planVideoVerdicts(NOW)).groups[0]!.videos.find((x) => x.adId === "i2")!;
+    expect(v).toMatchObject({ spendUsd: null, sharePct: null, days: null, verdict: null });
+  });
+  it("the bank's wronged count is read under the video's country, or under a row with no country, the larger winning", async () => {
+    s.sets = [set("ACTIVE", [ad("j1", 1), ad("j2", 2), ad("j3", 3), ad("j4", 4)])];
+    s.spend = [row("j1", 40, "2026-12-01", "2026-12-15"), row("j2", 50, "2026-12-01", "2026-12-15"), row("j3", 3, "2026-12-01", "2026-12-15"), row("j4", 40, "2026-12-01", "2026-12-15")];
+    s.orders = [{ adId: "j1", _count: { _all: 1 } }];
+    s.bank = [{ productCode: "KAMA", videoNumber: "V003", country: null, wrongedTimes: 1 }, { productCode: "KAMA", videoNumber: "V003", country: "SY", wrongedTimes: 0 }];
+    const v = (await planVideoVerdicts(NOW)).groups[0]!.videos.find((x) => x.adId === "j3")!;
+    expect(v).toMatchObject({ wrongedTimes: 1, verdict: "failed" });
+  });
   it("«why» says the video's own numbers in plain words", () => {
     expect(whyOf({ sharePct: 8.04, days: 9, orders: 3, cpo: 4.5, spendUsd: 13.5, wrongedTimes: 1 })).toBe("حصته 8% من صرف المجموعة · 9 يوم · 3 طلب بتكلفة $4.5 · انظلم 1 مرة");
     expect(whyOf({ sharePct: null, days: null, orders: 0, cpo: null, spendUsd: 12, wrongedTimes: 0 })).toBe("حصته من الصرف — · أيامه — · صرف $12 وما باع");

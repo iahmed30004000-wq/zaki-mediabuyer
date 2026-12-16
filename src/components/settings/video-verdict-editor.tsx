@@ -35,7 +35,7 @@ function fromDraft(r: DraftRule): VideoRule {
     when: r.when.map((c): Condition => {
       const f = fieldOf(c.field)!;
       if (f.kind === "pick") return { field: c.field, op: "eq", value: (GROUP_STATES as readonly string[]).includes(c.text) ? (c.text as GroupState) : null };
-      const n = c.text.trim() === "" ? null : Number(c.text.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)));
+      const n = c.text.trim() === "" ? null : Number(c.text.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[٫،]/g, "."));
       return { field: c.field, op: c.op, value: n !== null && Number.isFinite(n) ? n : null };
     }),
   };

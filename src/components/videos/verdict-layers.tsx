@@ -58,6 +58,7 @@ function GroupRow({ g, openAtFirst }: { g: GroupVerdictRow; openAtFirst: boolean
           {g.videos.map((v) => (
             <VideoLine key={v.adId} v={v} />
           ))}
+          {g.videosCut ? <li className="text-sm text-fg-muted">و{g.videosCut} فيديو تانيين ما انعرضوا (الأهم أول).</li> : null}
         </ul>
       ) : null}
     </li>

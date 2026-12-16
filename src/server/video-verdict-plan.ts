@@ -63,6 +63,8 @@ export interface GroupVerdictRow {
   spendUsd: number | null;
   liveVideos: number;
   videos: VideoRow[];
+  /** how many videos the answer left out of this group (the screen says so) */
+  videosCut?: number;
 }
 
 export interface VideoVerdictPlan {
@@ -94,6 +96,8 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
   const metaAt = await lastSuccess("meta.sync");
   const ageH = metaAt ? (now.getTime() - metaAt.getTime()) / HOUR : Infinity;
   const stale = !dataGate(ageH, WATCH.staleHours).ok;
+  const omsAt = await lastSuccess("oms.sync");
+  const omsStale = !dataGate(omsAt ? (now.getTime() - omsAt.getTime()) / HOUR : Infinity, WATCH.staleHours).ok;
 
   const since = new Date(now.getTime() - STOPPED_KEEP_DAYS * DAY);
   const NOT_LIVE = [{ status: { contains: "PAUSED" } }, { status: { contains: "ARCHIVED" } }, { status: { contains: "DELETED" } }];
@@ -135,10 +139,13 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
   // how many times the bank wronged each video (the bank's own rows)
   const products = [...new Set(mine.flatMap((s) => s.ads.map((a) => adVideo(a.name)?.product).filter((p): p is string => !!p)))];
   const bank = products.length ? await db.videoBankItem.findMany({ where: { productCode: { in: products }, videoNumber: { not: null } }, select: { productCode: true, videoNumber: true, country: true, wrongedTimes: true } }) : [];
+  // the largest count found for a video: under its own country first, then under a row with no country (two rows of one video never overwrite each other)
   const wronged = new Map<string, number>();
   for (const b of bank) {
     const n = numberOf(b.videoNumber);
-    if (n !== null) wronged.set(`${b.productCode.toUpperCase()}|${n}|${(b.country ?? "").toUpperCase()}`, b.wrongedTimes);
+    if (n === null) continue;
+    const key = `${b.productCode.toUpperCase()}|${n}|${(b.country ?? "").toUpperCase()}`;
+    wronged.set(key, Math.max(wronged.get(key) ?? 0, b.wrongedTimes));
   }
   const flow = parseFlow(await getSetting("bank.flow"));
   const today = ammanKey(now);
@@ -146,26 +153,30 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
 
   const groups: GroupVerdictRow[] = [];
   for (const s of mine) {
-    const state = groupStateOf(s.status);
+    // a group is running only when its campaign is too (an active ad set under a paused campaign delivers nothing)
+    const state = groupStateOf(`${s.status} ${s.campaign.status}`);
     const country = campaignMarket(s.campaign.parsedMarket, s.campaign.account.market);
     const knowsOrders = accountHasOrders.get(s.campaign.account.metaId) === true;
     // the group's whole spend, every ad of it (a video's share is a share of THIS)
-    const sums = s.ads.map((a) => spend.get(a.metaId)?.usd ?? 0);
-    const total: number | null = s.ads.some((a) => spend.get(a.metaId)?.usd === null) ? null : sums.reduce((n, x) => n + (x ?? 0), 0);
+    // the group's spend: the ads that have numbers (an ad with none has not spent anything we know of); one with a currency that has no rate makes the group's spend unknown
+    const withNumbers = s.ads.map((a) => spend.get(a.metaId)).filter((x): x is NonNullable<typeof x> => !!x);
+    const total: number | null = withNumbers.some((x) => x.usd === null) ? null : withNumbers.reduce((n, x) => n + (x.usd ?? 0), 0);
     const maxTimes = flowAt(flow, today, country ?? undefined).maxWrongedTimes;
     const videos: VideoRow[] = [];
     for (const a of s.ads) {
       const v = adVideo(a.name);
       if (!v) continue;
       const sp = spend.get(a.metaId);
-      const usd = sp ? sp.usd : 0;
+      // an ad with no daily numbers has no known spend (never zero)
+      const usd = sp ? sp.usd : null;
       const live = !/PAUSED|ARCHIVED|DELETED|DISAPPROVED/.test(a.status ?? "") && state === "success";
       const sharePct = usd !== null && total !== null && total > 0 ? (usd / total) * 100 : null;
       const lastMs = live || sp?.last === null || sp?.last === undefined ? todayMs : sp.last;
       const days = sp && sp.first !== null ? Math.max(1, Math.round((lastMs - sp.first) / DAY) + 1) : null;
-      const orders = knowsOrders ? (ordersOf.get(a.metaId) ?? 0) : null;
+      // a late order push would make «sold nothing» wrong: with the OMS data old, the orders are not known
+      const orders = knowsOrders && !omsStale ? (ordersOf.get(a.metaId) ?? 0) : null;
       const cpo = orders !== null && orders > 0 && usd !== null ? usd / orders : null;
-      const times = wronged.get(`${v.product}|${v.number}|${(country ?? "").toUpperCase()}`) ?? 0;
+      const times = Math.max(wronged.get(`${v.product}|${v.number}|${(country ?? "").toUpperCase()}`) ?? 0, wronged.get(`${v.product}|${v.number}|`) ?? 0);
       let verdict: Verdict | null = null;
       let stop = false;
       let ruleName: string | null = null;
@@ -184,7 +195,7 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
     // a running group is never left with fewer than `keepMin` live videos: the lowest share is stopped first, the rest wait
     const liveVideos = videos.filter((x) => x.live).length;
     if (state === "success") {
-      const allowed = new Set(stopsAllowed(liveVideos, videos.filter((x) => x.stop).map((x) => ({ adId: x.adId, stop: true, sharePct: x.sharePct ?? 0 })), doc.keepMin).map((x) => x.adId));
+      const allowed = new Set(stopsAllowed(liveVideos, videos.filter((x) => x.stop).map((x) => ({ adId: x.adId, stop: true, sharePct: x.sharePct ?? 101 })), doc.keepMin).map((x) => x.adId));
       for (const x of videos) if (x.stop && !allowed.has(x.adId)) Object.assign(x, { stop: false, stopHeld: true });
     }
     groups.push({ adSetId: s.metaId, accountMetaId: s.campaign.account.metaId, name: s.name, country, productCode: s.campaign.productCode, state, tone: GROUP_TONE[state], spendUsd: total, liveVideos, videos });

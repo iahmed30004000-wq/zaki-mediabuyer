@@ -38,7 +38,12 @@ export async function POST() {
       const groups = [...plan.groups]
         .sort((a, b) => b.videos.filter((v) => v.stop).length - a.videos.filter((v) => v.stop).length || (a.adSetId < b.adSetId ? -1 : 1))
         .slice(0, MAX_GROUPS)
-        .map((g) => ({ ...g, videos: g.videos.slice(0, MAX_VIDEOS) }));
+        // what needs a look first inside a group too: the stops, the held stops, then the verdicts, the rest last
+        .map((g) => {
+          const rank = (v: (typeof g.videos)[number]) => (v.stop ? 0 : v.stopHeld ? 1 : v.verdict ? 2 : 3);
+          const sorted = [...g.videos].sort((a, b) => rank(a) - rank(b) || (a.video < b.video ? -1 : 1));
+          return { ...g, videos: sorted.slice(0, MAX_VIDEOS), videosCut: Math.max(0, sorted.length - MAX_VIDEOS) };
+        });
       return NextResponse.json({ ok: true, gate: plan.gate, stale: plan.stale, capped: plan.capped || plan.groups.length > MAX_GROUPS, total: plan.groups.length, counts, groups });
     } finally {
       runningSince = 0;

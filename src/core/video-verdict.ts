@@ -169,7 +169,10 @@ function conditionOf(raw: unknown): Condition | null {
 
 function ruleOf(raw: unknown, i: number): VideoRule | null {
   if (!isObj(raw)) return null;
-  const when = Array.isArray(raw.when) ? raw.when.slice(0, MAX_CONDITIONS).map(conditionOf).filter((c): c is Condition => c !== null) : [];
+  const rawWhen = Array.isArray(raw.when) ? raw.when.slice(0, MAX_CONDITIONS) : [];
+  const when = rawWhen.map(conditionOf).filter((c): c is Condition => c !== null);
+  // a condition the reader cannot understand is never dropped quietly: the rule would get broader (and could stop more ads than the owner wrote), so the whole rule goes
+  if (when.length !== rawWhen.length) return null;
   if (!(VERDICTS as readonly string[]).includes(String(raw.result))) return null;
   const id = typeof raw.id === "string" && ID_RE.test(raw.id) ? raw.id : `rule-${i + 1}`;
   const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 120) : "";
@@ -315,12 +318,12 @@ const conditionSchema = z
   }, "الرقم أو الحالة مش بحدودها");
 
 const ruleSchema = z
-  .object({ id: z.string().regex(ID_RE), name: z.string().trim().min(1).max(120), enabled: z.boolean(), when: z.array(conditionSchema).max(MAX_CONDITIONS), result: z.enum(VERDICTS), stop: z.boolean() })
+  .object({ id: z.string().regex(ID_RE, "اسم داخلي للقاعدة مش صالح"), name: z.string().trim().min(1, "اكتب اسم للقاعدة").max(120, "اسم القاعدة أطول من 120 حرف"), enabled: z.boolean(), when: z.array(conditionSchema).max(MAX_CONDITIONS, "شروط القاعدة أكتر من 8"), result: z.enum(VERDICTS), stop: z.boolean() })
   .strict();
 
 /** the stored document as the settings door takes it; `null` = back to the owner's default rules */
 export const videoDocSchema = z
-  .object({ rules: z.array(ruleSchema).max(MAX_RULES), keepMin: z.number().int().min(0).max(50), run: z.boolean() })
+  .object({ rules: z.array(ruleSchema).max(MAX_RULES, "القواعد أكتر من 30"), keepMin: z.number().int("عدد الفيديوهات لازم يكون رقم صحيح").min(0, "عدد الفيديوهات من 0 لـ50").max(50, "عدد الفيديوهات من 0 لـ50"), run: z.boolean() })
   .strict()
   .refine((d) => new Set(d.rules.map((r) => r.id)).size === d.rules.length, "اسم داخلي مكرر بين القواعد")
   .nullable();
