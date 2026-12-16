@@ -10,7 +10,7 @@ import { DEFAULT_NOTIFY, defaultWhen, emptyDraft, suggestName, type DraftStep, t
 import type { JobDomain } from "./jobs";
 import { RESULT_KIND_WORDS, minutesWords, type ResultKind } from "./job-sheet";
 
-export const TASK_TYPE_KEYS = ["daily", "weekly", "once", "product_test", "ads_round", "team_follow", "product_hunt", "reports", "session_check", "publish", "orders_follow"] as const;
+export const TASK_TYPE_KEYS = ["daily", "weekly", "once", "product_test", "ads_round", "team_follow", "product_hunt", "product_hunt_digital", "product_hunt_manufacturing", "reports", "session_check", "publish", "orders_follow"] as const;
 export type TaskTypeKey = (typeof TASK_TYPE_KEYS)[number];
 
 /** A step of a type: what it does (a verb and its generic words) and the defaults of its sheet. */
@@ -133,8 +133,8 @@ export const TASK_TYPES: readonly TaskType[] = [
   },
   {
     key: "product_hunt",
-    title: "صيد منتجات",
-    hint: "دوّر ← قارن ← سجّل ← بلّغ",
+    title: "صيد منتجات (قديم)",
+    hint: "قديم: صيد واحد. اختار الرقمي أو التصنيعي تحت",
     domain: "ads",
     when: (now) => defaultWhen("daily", now, { kind: "daily", time: "10:00" }),
     resultKind: "sheet",
@@ -146,6 +146,40 @@ export const TASK_TYPES: readonly TaskType[] = [
       { verb: "tell", text: "بلّغني بالمنتجات", startedBy: "claude", handoffTo: "owner", min: 2 },
     ],
     needs: ["وين بيدوّر", "المعايير اللي بتحدد «مناسب»", ...ALWAYS],
+  },
+  {
+    key: "product_hunt_digital",
+    title: "صيد المنتجات الرقمية",
+    hint: "دوّر ← اتأكد إنو جديد ← قارن ← سجّل ← بلّغ",
+    domain: "ads",
+    when: (now) => defaultWhen("daily", now, { kind: "daily", time: "10:00" }),
+    resultKind: "sheet",
+    steps: [
+      { verb: "read", text: "دوّر على منتجات رقمية جديدة", startedBy: "site", handoffTo: "claude", min: 30 },
+      { verb: "compare", text: "اتأكد إنو ما شفناه من قبل (سجل «شفناه» تبع الصيد الرقمي)", startedBy: "claude", handoffTo: "claude", min: 5 },
+      { verb: "compare", text: "قارنها بالمعايير", startedBy: "claude", handoffTo: "claude", min: 15 },
+      { verb: "decide", text: "إذا في منتج مناسب", elseGoto: "end", startedBy: "claude", handoffTo: "claude", min: 5 },
+      { verb: "do", text: "سجّل المنتجات المناسبة (نتيجة الصيد الرقمي)", startedBy: "claude", handoffTo: "claude", min: 10 },
+      { verb: "tell", text: "بلّغني بالمنتجات", startedBy: "claude", handoffTo: "owner", min: 2 },
+    ],
+    needs: ["وين بيدوّر (مصادر الصيد الرقمي)", "المعايير اللي بتحدد «مناسب»", "سجل «شفناه» للصيد الرقمي", ...ALWAYS],
+  },
+  {
+    key: "product_hunt_manufacturing",
+    title: "صيد المنتجات التصنيعية",
+    hint: "دوّر ← اتأكد إنو جديد ← اقترح التركيبة ← سجّل ← بلّغ",
+    domain: "ads",
+    when: (now) => defaultWhen("daily", now, { kind: "daily", time: "10:00" }),
+    resultKind: "sheet",
+    steps: [
+      { verb: "read", text: "دوّر على منتجات تصنيعية (حسب خطوط الصيد اللي بتحددها)", startedBy: "site", handoffTo: "claude", min: 30 },
+      { verb: "compare", text: "اتأكد إنو ما شفناه من قبل (سجل «شفناه» تبع الصيد التصنيعي)", startedBy: "claude", handoffTo: "claude", min: 5 },
+      { verb: "compare", text: "قارنها بالمعايير", startedBy: "claude", handoffTo: "claude", min: 15 },
+      { verb: "decide", text: "إذا في منتج مناسب", elseGoto: "end", startedBy: "claude", handoffTo: "claude", min: 5 },
+      { verb: "do", text: "اقترح التركيبة وسجّل: المنتج والتركيبة المقترحة ومن أي منصة إجت الفكرة والرابط", startedBy: "claude", handoffTo: "claude", min: 20 },
+      { verb: "tell", text: "بلّغني بالمنتجات", startedBy: "claude", handoffTo: "owner", min: 2 },
+    ],
+    needs: ["وين بيدوّر (مصادر الصيد التصنيعي)", "المعايير اللي بتحدد «مناسب»", "دورة الصيد بالأيام", "سجل «شفناه» للصيد التصنيعي", ...ALWAYS],
   },
   {
     key: "reports",

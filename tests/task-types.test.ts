@@ -12,9 +12,9 @@ import { privacyHits } from "@/gateway/privacy";
 const NOW = new Date("2026-11-22T10:00:00.000Z");
 
 describe("the task types", () => {
-  it("the catalog lists the eleven types in order, each with a title, a line, a result kind and what the owner fills", () => {
+  it("the catalog lists the thirteen types in order, each with a title, a line, a result kind and what the owner fills", () => {
     expect(TASK_TYPES.map((t) => t.key)).toEqual([...TASK_TYPE_KEYS]);
-    expect(TASK_TYPES).toHaveLength(11);
+    expect(TASK_TYPES).toHaveLength(13);
     for (const t of TASK_TYPES) {
       expect(t.title.length).toBeGreaterThan(1);
       expect(t.hint.length).toBeGreaterThan(1);
