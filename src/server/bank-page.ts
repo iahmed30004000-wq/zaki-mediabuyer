@@ -25,6 +25,8 @@ export interface BankPageData {
   view: BankView;
   /** when the stored lifetimes were counted (ISO), or null = never */
   livesAt: string | null;
+  /** the Google Sheet of each country the owner typed (a link that opens it), for the button on the page */
+  sheets: { country: string; url: string }[];
   /** the pages and ad sets the cards' latest ads sit in (for the filters) */
   pages: string[];
   adsets: string[];
@@ -32,11 +34,20 @@ export interface BankPageData {
   nowMs: number;
 }
 
+/** «id» or «id!tab» as the owner typed it → the link that opens the sheet (only a real-looking id becomes a link) */
+export function sheetLinks(sheets: Record<string, string | null>): { country: string; url: string }[] {
+  return Object.entries(sheets).flatMap(([country, ref]) => {
+    const id = (ref ?? "").split("!")[0]!.trim();
+    return /^[A-Za-z0-9_-]{20,100}$/.test(id) ? [{ country, url: `https://docs.google.com/spreadsheets/d/${id}/edit` }] : [];
+  });
+}
+
 const driveOnly = (u: string | null): string | null => (u && /^https:\/\/drive\.google\.com\//.test(u) ? u : null);
 
 export async function loadBankPage(now = new Date()): Promise<BankPageData> {
-  const factorP = getSetting("bank.table").then((v) => bankOf(v).pixelFactor);
-  const [rows, econ, aliases, livesRaw, view, facts, asked] = await Promise.all([
+  const tableP = getSetting("bank.table").then((v) => bankOf(v));
+  const factorP = tableP.then((t) => t.pixelFactor);
+  const [rows, econ, aliases, livesRaw, view, facts, asked, table] = await Promise.all([
     db.videoBankItem.findMany({
       select: { id: true, vName: true, productCode: true, country: true, flowStatus: true, status: true, maker: true, videoNumber: true, dayTag: true, videoUrl: true, driveFileId: true, metaVideoId: true },
       orderBy: { createdAt: "desc" },
@@ -49,6 +60,7 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
     // the ads' side of each card: a failure leaves those parts «—», never the whole page
     factorP.then((f) => loadAdFacts(now, f)).catch(() => new Map<string, AdFacts>()),
     hooksAskedForBank().catch(() => new Set<string>()),
+    tableP,
   ]);
   const labels = productLabels(econ, aliases);
   const stored = parseLives(livesRaw);
@@ -98,7 +110,7 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
   const countries = [...new Set(cards.map((c) => c.country).filter((c): c is string => !!c))].sort();
   const pages = [...new Set(cards.map((c) => c.page).filter((x): x is string => !!x))].sort();
   const adsets = [...new Set(cards.map((c) => c.adset).filter((x): x is string => !!x))].sort().slice(0, 300);
-  return { cards, cut: rows.length > MAX_CARDS, products, countries, pages, adsets, view, livesAt: stored.builtAt, nowMs: now.getTime() };
+  return { cards, sheets: sheetLinks(table.sheets), cut: rows.length > MAX_CARDS, products, countries, pages, adsets, view, livesAt: stored.builtAt, nowMs: now.getTime() };
 }
 
 /** The scripts of the cards on screen only (a script can be long: the page never reads the whole bank's). Customer data cannot be in one (the intake refuses it before it is stored). */

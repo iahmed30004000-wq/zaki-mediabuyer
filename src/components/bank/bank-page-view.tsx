@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ExternalLink } from "lucide-react";
+import { COUNTRY_AR } from "@/core/bank-table";
 import { BankBars, BankTools } from "@/components/settings/bank-view";
 import { AutoStates } from "@/components/bank/auto-states";
 import { BankFilters } from "@/components/bank/bank-filters";
@@ -111,6 +113,11 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
         <ButtonLink href="/ads/videos?view=verdict" size="sm" variant="ghost">الحكم بالألوان</ButtonLink>
         <ButtonLink href="/ads/videos?view=flow" size="sm" variant="ghost">المسار</ButtonLink>
         <ButtonLink href="/ads/videos?view=table" size="sm" variant="ghost">جدول البنك (الشيتات)</ButtonLink>
+        {data.sheets.map((sh) => (
+          <a key={sh.country} href={sh.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline">
+            افتح شيت {(COUNTRY_AR as Record<string, string>)[sh.country] ?? sh.country} <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        ))}
       </p>
     </div>
   );

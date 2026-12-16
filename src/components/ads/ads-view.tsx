@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Pause, Play, Plus, TrendingUp } from "lucide-react";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/card";
 import { Num, fmt } from "@/components/mb/num";
@@ -210,6 +211,26 @@ function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: 
       ]
     : null;
 
+  // the typed budget belongs to the row it was typed on: another row starts empty
+  const [typedRaw, setTypedRaw] = useState<{ id: string; value: string }>({ id: "", value: "" });
+  const typed = row && typedRaw.id === row.id ? typedRaw.value : "";
+  const setTyped = (value: string) => setTypedRaw({ id: row?.id ?? "", value });
+  const [sending, setSending] = useState(false);
+  async function proposeBudget(r: TreeRow) {
+    const dailyBudget = Number(typed);
+    if (!typed.trim() || !Number.isFinite(dailyBudget) || dailyBudget <= 0) return toast("اكتب ميزانية يومية بالدولار", "error");
+    setSending(true);
+    const res = await safeFetch("/api/objects/budget", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objectType: r.level, objectId: r.id, dailyBudget }) }).finally(() => setSending(false));
+    const d = (await res.json().catch(() => ({}))) as { error?: string; demo?: boolean; state?: string; before?: number; after?: number };
+    if (!res.ok) return toast(d.error ?? "صار خطأ", "error");
+    onClose();
+    setTyped("");
+    if (d.demo) toast("بالوضع التجريبي ما انعمل اقتراح فعلي.", "info");
+    else if (d.state === "pending_approval") toast(`انضاف اقتراح: ${d.before}$ ← ${d.after}$ باليوم. بيستنى موافقتك بـ «المهام».`, "success");
+    else if (d.state === "executed") toast(`انغيّرت الميزانية: ${d.before}$ ← ${d.after}$ باليوم. انسجّلت وبترجّعها من «المهام».`, "success");
+    else toast(`انسجّل اقتراح: ${d.before}$ ← ${d.after}$ باليوم. الحساب «مستشار» فما بيتنفّذ ولا بيستنى موافقة.`, "info");
+  }
+
   async function proposeRaise(r: TreeRow) {
     const res = await safeFetch("/api/objects/scale", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objectType: r.level, objectId: r.id }) });
     const d = (await res.json().catch(() => ({}))) as { error?: string; demo?: boolean; state?: string; before?: number; after?: number };
@@ -315,6 +336,14 @@ function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: 
                   <TrendingUp className="size-4" />
                   اقترح زيادة
                 </Button>
+              ) : null}
+              {row.level !== "ad" && row.canScale ? (
+                <div className="flex w-full flex-wrap items-center gap-2">
+                  <Input type="number" inputMode="decimal" min={1} dir="ltr" value={typed} disabled={readOnly} placeholder={`ميزانية باليوم بالدولار (هلق ${row.budget ?? "—"}$)`} aria-label="ميزانية يومية بالدولار" onChange={(e) => setTyped(e.target.value)} className="min-w-48 flex-1" />
+                  <Button variant="secondary" disabled={readOnly || !typed.trim() || sending} confirm={`غيّر ميزانية ${row.name} لـ ${typed}$ باليوم؟`} onClick={() => void proposeBudget(row)}>
+                    غيّر الميزانية
+                  </Button>
+                </div>
               ) : null}
               {readOnly && acct ? <p className="w-full text-base text-fg-muted">{readOnlyReason(acct.name)}</p> : null}
             </SheetFooter>

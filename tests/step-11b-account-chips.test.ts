@@ -112,11 +112,11 @@ describe("a «قراءة» account's buttons that write", () => {
   it("say why under the buttons, in the owner's words, with the account's name", () => {
     expect(readOnlyReason("حساب سوريا")).toBe("الأزرار مطفية: «حساب سوريا» صلاحيتو «قراءة» بس. بتغيّرها من الإعدادات ← الربط ← ميتا.");
   });
-  it("«اوقف» and «اقترح زيادة» in the item card are disabled for it and the reason is shown", () => {
+  it("«اوقف» و«اقترح زيادة» و«غيّر الميزانية» in the item card are disabled for it and the reason is shown", () => {
     const v = src("src/components/ads/ads-view.tsx");
     expect(v).toContain("readOnlyAccountOf(accounts, row?.account)");
     expect(v).toContain("disabled={readOnly}");
-    expect((v.match(/disabled=\{readOnly\}/g) ?? []).length).toBe(3); // «اوقف»، «شغّلها» (step 13)، «اقترح زيادة»
+    expect((v.match(/disabled=\{readOnly\}/g) ?? []).length).toBe(4); // «اوقف»، «شغّلها» (step 13)، «اقترح زيادة»، وخانة الميزانية المكتوبة (D349)
     expect(v).toContain("readOnlyReason(acct.name)");
   });
   it("the launch button is off for it, the account list says each permission, and the reason is under the account", () => {
