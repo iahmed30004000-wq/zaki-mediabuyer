@@ -108,6 +108,10 @@ describe("the program, the bridge and the login page", () => {
     expect(f).toContain("zakiDesktop");
     expect(f).toContain("ادخل من المتصفح");
     expect(f.indexOf("ادخل من المتصفح")).toBeLessThan(f.indexOf('type="email"'));
+    // D344: it is the MAIN button (large, the first of the card); the e-mail form is «the other way in» and its own button is the quiet one
+    expect(f).toContain('size="lg"');
+    expect(f).toContain("أو بالإيميل وكلمة السر");
+    expect(f).toMatch(/variant=\{inProgram && !first && invite === null \? "secondary" : "primary"\}/);
     expect(f).toContain('"/api/auth/login"');
   });
 });

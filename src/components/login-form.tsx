@@ -60,8 +60,8 @@ export function LoginForm({ next }: { next: string }) {
       }}
     >
       {inProgram && !first && invite === null ? (
-        <div className="space-y-2 border-b border-border pb-3">
-          <Button type="button" block disabled={waiting || busy} onClick={() => void viaBrowser()}>
+        <div className="space-y-2">
+          <Button type="button" block size="lg" disabled={waiting || busy} onClick={() => void viaBrowser()}>
             {waiting ? "عم ننتظر المتصفح…" : "ادخل من المتصفح"}
           </Button>
           {waiting ? (
@@ -74,6 +74,8 @@ export function LoginForm({ next }: { next: string }) {
           ) : (
             <p className="text-sm text-fg-muted">بيفتح المتصفح اللي عندك، وبتدخل منو بدون ما تكتب كلمة سر هون.</p>
           )}
+          {/* the e-mail and password stay, under it, as the other way in */}
+          <p className="border-t border-border pt-3 text-sm font-semibold text-fg-muted">أو بالإيميل وكلمة السر:</p>
         </div>
       ) : null}
       <div>
@@ -95,7 +97,7 @@ export function LoginForm({ next }: { next: string }) {
         </label>
       ) : null}
       {error ? <p className="rounded-lg bg-danger/10 p-2 text-sm text-danger">{error}</p> : null}
-      <Button type="submit" disabled={busy} block>
+      <Button type="submit" disabled={busy} block variant={inProgram && !first && invite === null ? "secondary" : "primary"}>
         {first ? "اعمل الحساب وادخل" : invite !== null ? "ثبّت كلمة السر وادخل" : "ادخل"}
       </Button>
       {!first ? (
