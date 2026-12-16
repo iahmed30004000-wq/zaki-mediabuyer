@@ -15,7 +15,8 @@ vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
 
 import { toolSpecs, type Artifact } from "@/core/assistant";
 import type { DirEntry } from "@/core/directory";
-import { JobDraftSchema, type JobDraft } from "@/core/job-draft";
+import { JobDraftFormSchema, JobDraftSchema, type JobDraft } from "@/core/job-draft";
+import type { LineRow } from "@/core/business-lines";
 import { PrivacyRefusal } from "@/gateway/privacy";
 import { resetRuns } from "@/server/assistant";
 import { draftJobFromSentence } from "@/server/assistant/draft-job";
@@ -57,7 +58,7 @@ describe("the tool and its schema", () => {
     const spec = toolSpecs([tool()])[0]!;
     expect(spec.name).toBe("draft_job");
     const s = spec.input_schema as { properties: Record<string, unknown>; required: string[]; additionalProperties: boolean };
-    expect(Object.keys(s.properties).sort()).toEqual(["assigneeKey", "domain", "name", "notifyOn", "recipe", "steps", "when"]);
+    expect(Object.keys(s.properties).sort()).toEqual(["assigneeKey", "domain", "lines", "name", "notifyOn", "recipe", "steps", "when"]);
     expect(s.required.sort()).toEqual(["assigneeKey", "domain", "name", "notifyOn", "steps", "when"]);
     expect(s.additionalProperties).toBe(false);
     const text = JSON.stringify(spec);
@@ -239,5 +240,46 @@ describe("the whole thing, through the loop and the privacy filter", () => {
   it("the external model is off in the internal-only mode: refused plainly", async () => {
     process.env.PRIVACY_MODE = "internal_only";
     await expect(draftJobFromSentence("فحص", owner, hooks(script(say("x"))))).rejects.toMatchObject({ status: 403, code: "off" });
+  });
+});
+
+// ───────────── the business line (v7 · 9-C): the assistant offers the owner's lines and never makes one ─────────────
+const line = (key: string, nameAr: string, over: Partial<LineRow> = {}): LineRow => ({ key, nameAr, nameNorm: nameAr, note: "", countries: ["SY"], sortOrder: 1, hidden: false, mergedInto: null, ...over });
+const LINES = [line("digital", "منتجات رقمية"), line("old", "قديم", { hidden: true }), line("merged", "مدموج", { mergedInto: "digital" })];
+const withLines = (rows: LineRow[]) => ({ ...deps, lines: async () => rows });
+const toolWith = (name: string, rows: LineRow[] = LINES) => makeTools(withLines(rows)).find((t) => t.name === name)!;
+
+describe("the business line of a draft", () => {
+  it("the tool lists the owner's own lines (not a hidden or a merged one) and «عام»; it only reads and never makes a line", async () => {
+    const t = toolWith("get_business_lines");
+    expect(t.access).toBe("read");
+    const out = await t.run({}, ctx);
+    expect(out.data).toMatchObject({ lines: [{ key: "digital", name: "منتجات رقمية" }], general: { key: "all", name: "عام" } });
+    expect(JSON.stringify(out.data)).not.toContain("old");
+    expect(JSON.stringify(out.data)).toContain("ما تخترع خط");
+    const none = await toolWith("get_business_lines", []).run({}, ctx);
+    expect(JSON.stringify(none.data)).toContain("ما في خطوط");
+  });
+  it("a draft with one of the owner's lines carries it to the card; with «عام» too", async () => {
+    for (const lines of [["digital"], ["all"]]) {
+      const out = await toolWith("draft_job").run(JobDraftFormSchema.parse({ ...draft(), lines }), ctx);
+      expect(out.isError).toBeUndefined();
+      expect(artifactOf(out)!.draft.lines).toEqual(lines);
+      expect(out.data).toMatchObject({ lines });
+    }
+  });
+  it("a line that does not exist, a hidden one or a merged one is refused in words with the owner's real lines — nothing is made up", async () => {
+    for (const lines of [["invented"], ["old"], ["merged"], ["digital", "all"]]) {
+      const out = await toolWith("draft_job").run(JobDraftFormSchema.parse({ ...draft(), lines }), ctx);
+      expect(out.isError, lines.join()).toBe(true);
+      expect(JSON.stringify(out)).toContain("digital (منتجات رقمية)");
+    }
+  });
+  it("no line given: the card still comes, and the model is told to ask him (get_business_lines), never to invent one", async () => {
+    const out = await toolWith("draft_job").run(JobDraftFormSchema.parse(draft()), ctx);
+    expect(out.isError).toBeUndefined();
+    expect(out.data).toMatchObject({ line_missing: true });
+    expect(JSON.stringify(out.data)).toContain("get_business_lines");
+    expect(artifactOf(out)!.draft.lines).toBeUndefined();
   });
 });

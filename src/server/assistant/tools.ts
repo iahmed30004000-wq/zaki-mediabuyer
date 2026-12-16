@@ -22,7 +22,9 @@ import { effectiveBoards } from "@/core/customize";
 import { addDays, ammanKey, isKey } from "@/core/dates";
 import type { DirEntry } from "@/core/directory";
 import { PATHS, PATH_KEYS, buildCard, checkPlan, type PathKey, type PlanInput } from "@/core/job-card";
-import { PERSON_REPEAT_REFUSAL, JobDraftSchema, VERBS, draftSentence, isPersonRepeat, normalizeDraft, suggestName, validateDraft, validateSteps, verbOfPiece, type JobDraft } from "@/core/job-draft";
+import { LINE_GENERAL, checkTaskLines, type LineRow } from "@/core/business-lines";
+import { loadLines } from "@/server/business-lines";
+import { PERSON_REPEAT_REFUSAL, JobDraftFormSchema, VERBS, draftSentence, isPersonRepeat, normalizeDraft, suggestName, validateDraft, validateSteps, verbOfPiece, type JobDraft } from "@/core/job-draft";
 import { pieceCatalogForModel, pieceDef, renderSentence, systemsFor } from "@/core/pieces";
 import { agentDoerRefusal } from "@/core/workflow";
 import { contextOf, loadPieceCatalog } from "@/server/lego";
@@ -94,6 +96,8 @@ export interface ToolDeps {
   /** the team directory (who a job can be given to) and the codes of the products the site knows: what `draft_job` checks a draft against */
   directory: () => Promise<DirEntry[]>;
   productCodes: () => Promise<string[]>;
+  /** the owner's business lines (v7 · 9-C): the assistant only offers them */
+  lines: () => Promise<LineRow[]>;
   /** whose tasks this caller may see (null: everybody's) and a check that tasks are theirs to change — the same scope the team board uses */
   taskKeys: (caller: Caller) => Promise<string[] | null>;
   tasksInScope: (caller: Caller, ids: string[]) => Promise<void>;
@@ -160,6 +164,7 @@ export const defaultDeps: ToolDeps = {
   updateTask,
   propose: proposeReal,
   directory: () => loadDirectory(),
+  lines: () => loadLines(),
   productCodes: async () => (await db.productEconomics.findMany({ select: { productCode: true } })).map((p) => p.productCode),
   taskKeys: (caller) => taskKeysFor(caller),
   tasksInScope: (caller, ids) => assertTasksInScope(caller, ids),
@@ -359,6 +364,19 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
       description: "الورك فلو: بدون key = القائمة (المفتاح، شغّال؟، جدولته، آخر حالة). مع key = رسم واحد: خطواته (id · type · label · executor) ووصلاته — اللي بتحتاجه لتقترح خطوة بـ draft_node.",
       input: z.object({ key: z.string().trim().max(60).optional() }).strict(),
       run: (a, ctx) => guarded(async () => workflowsOutput(await deps.workflows(ctx.now), (a as { key?: string }).key || undefined, ctx.caller.role)),
+    },
+    {
+      name: "get_business_lines",
+      access: "read",
+      status: "عم أقرا خطوط الشغل…",
+      description: "خطوط شغل المالك (اللي هو كتبها بالإعدادات): المفتاح والاسم والبلدان. كل مهمة جديدة بدها خط (أو «عام» = المفتاح all). بتعرضها عليه وبتسأله أي خط، وما بتخترع خط ولا بتضيف خط: الخطوط بيعملها المالك لحالو.",
+      input: z.object({}).strict(),
+      run: () =>
+        guarded(async () => {
+          const rows = (await deps.lines()).filter((r) => !r.hidden && !r.mergedInto);
+          const lines = rows.map((r) => ({ key: r.key, name: r.nameAr, countries: r.countries }));
+          return toolData({ lines, general: { key: LINE_GENERAL, name: "عام" }, note: rows.length ? "اعرض عليه هالخطوط واسأله أي واحد (أو «عام»). ما تخترع خط." : "ما في خطوط لسا: المالك بيكتبها من الإعدادات ← متقدّم ← خطوط العمل. بتقدر تسأله عن «عام» أو تترك الخط له." }, { sources: [{ id: "business-lines", label: "خطوط الشغل", href: "/settings" }] });
+        }),
     },
     {
       name: "get_overview",
@@ -618,7 +636,7 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
       access: "read",
       status: "عم أجهّز المهمة…",
       description: DRAFT_JOB_HELP,
-      input: JobDraftSchema,
+      input: JobDraftFormSchema,
       run: (a, ctx) =>
         guarded(async () => {
           const catalog = await loadPieceCatalog();
@@ -654,10 +672,20 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
             const target = checkRecipeTargets(d.recipe, { productCodes: await deps.productCodes(), directory: active });
             if (target) return toolError(`${target.field}: ${target.message}`);
           }
+          // the business line (v7 · 9-C): only one of the owner's own lines or «عام» — the assistant never makes one; none given = he picks it on the form
+          const asked = d.lines ?? [];
+          const rows = asked.length ? await deps.lines() : [];
+          const lineCheck = asked.length ? checkTaskLines(asked, rows) : null;
+          if (lineCheck && !lineCheck.ok) {
+            const mine = (await deps.lines()).filter((r) => !r.hidden && !r.mergedInto).map((r) => `${r.key} (${r.nameAr})`);
+            return toolError(`${lineCheck.sentence}. خطوط المالك: ${mine.length ? mine.join("، ") : "ما في لسا"}، أو «${LINE_GENERAL}» (عام)`);
+          }
+          // the lines as the check read them (trimmed, no repeats)
+          if (lineCheck && lineCheck.ok) d.lines = lineCheck.lines;
           const sentence = draftSentence(d, Object.fromEntries(directory.map((e) => [e.key, e.name])));
           const art: Artifact = { kind: "job_draft", draft: d, sentence };
           return toolData(
-            { ok: true, saved: false, sentence, note: "المسودة ظهرت للمالك بطاقة — هو بيراجعها ويعتمدها من «مهمة جديدة». لسا ما انحفظ شي." },
+            { ok: true, saved: false, sentence, ...(d.lines?.length ? { lines: d.lines } : { line_missing: true }), note: `المسودة ظهرت للمالك بطاقة — هو بيراجعها ويعتمدها من «مهمة جديدة». لسا ما انحفظ شي.${d.lines?.length ? "" : " لسا ما انحدد خط الشغل: اسأله أي خط من خطوطو (get_business_lines) أو «عام»، وهو بيختارو بالنموذج. ما تخترع خط."}` },
             { artifacts: [art], sources: [{ id: "jobs:new", label: "مهمة جديدة", href: "/tasks/new" }] },
           );
         }),
@@ -686,6 +714,7 @@ const PLAN_JOB_HELP = [
 
 const DRAFT_JOB_HELP = [
   "جهّز مسودة مهمة من جملة المالك (مثلاً «كل يوم الساعة 9:30 اقرا المخزون وبلّغني لو في شي ناقص»). ما بيتحفظ شي: بتظهر للمالك بطاقة «هيك فهمتها — صح؟» وهو بيعتمدها أو بيعدّلها. إذا ناقصك شي ما بتعرفه (مين بينفّذها، أو إيمتى) اسأله بدل ما تخمّن.",
+  "lines (اختياري): مفاتيح من خطوط شغل المالك (get_business_lines) أو all = عام. اتركه فاضي إلا إذا المالك سمّى خط بنفسو، وما تخمّن مفتاح ولا تخترع خط.",
   "الحقول: name اسم قصير · domain: ads (إعلانات) أو ops (فريق وتشغيل) · assigneeKey: مفتاح الوكيل أو الشخص من دليل الفريق، أو site إذا الموقع بينفّذها لحاله بوصفة.",
   "when: now (هلق) · once {date:YYYY-MM-DD,time:HH:MM} · daily {time} · hourly {from,to,everyHours:1|2|3|4|6} · weekly {days:[0..6] (0 الأحد),time} · window {everyHours,until:ISO}. الأوقات كلها بتوقيت عمّان بصيغة 24 ساعة. مرة وحدة بالماضي مرفوضة.",
   `steps (للوكلاء والأشخاص): كل خطوة {verb,text}: verb واحد من ${VERBS.join(" · ")} (قراءة · مقارنة · قرّر (إذا) · نفّذ · استنى موافقة المالك · بلّغ · اطلب من حدا). decide ممكن معها elseGoto: رقم خطوة بعد اللي بعدها (من 0)، أو "end". لحد 20 خطوة، والنص لحد 100 حرف. ما تحط أرقام هواتف ولا إيميلات ولا مفاتيح.`,

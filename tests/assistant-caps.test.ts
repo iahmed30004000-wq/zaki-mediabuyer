@@ -37,7 +37,7 @@ const scripted = (...answers: LlmResponse[]): Llm & { requests: LlmRequest[] } =
 };
 const ask = (role: RoleKey, llm: Llm, over: Record<string, unknown> = {}, id?: string) => askAssistant({ question: "كيف الوضع؟", history: [], place: null }, caller(role, id), { llm, now: NOW, model: "claude-opus-5-5", products: async () => [], ...over });
 
-const ALL_TOOLS = ["calculate", "create_task", "draft_job", "draft_node", "draft_prompt", "draft_workflow", "edit_node", "explain", "get_ads", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "plan_job", "propose_change", "update_task"];
+const ALL_TOOLS = ["calculate", "create_task", "draft_job", "draft_node", "draft_prompt", "draft_workflow", "edit_node", "explain", "get_ads", "get_business_lines", "get_changes", "get_day", "get_numbers", "get_overview", "get_summary", "get_tasks", "get_videos", "get_workflows", "plan_job", "propose_change", "update_task"];
 const names = (role: RoleKey) => allowedTools(makeTools(), role).map((t) => t.name).sort();
 
 beforeEach(() => {
