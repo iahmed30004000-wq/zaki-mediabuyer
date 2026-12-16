@@ -3,7 +3,7 @@
  * scopes are finer, so an agent gets only the doors it needs: Muse takes `mcp:read` + `mcp:ask` + `mcp:tasks` and so cannot push ad numbers.
  * Pure: the MCP route filters its tool list by this, and the team screen prints the same table.
  */
-export const MCP_SCOPES = ["mcp:read", "mcp:push", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff", "mcp:videos", "mcp:telegram", "mcp:jobs"] as const;
+export const MCP_SCOPES = ["mcp:read", "mcp:push", "mcp:run", "mcp:ask", "mcp:tasks", "mcp:handoff", "mcp:videos", "mcp:telegram", "mcp:jobs", "mcp:hunt"] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
 export const SCOPE_AR: Record<McpScope | "mcp" | "handoff", string> = {
@@ -16,6 +16,7 @@ export const SCOPE_AR: Record<McpScope | "mcp" | "handoff", string> = {
   "mcp:handoff": "يمسك الطلبات الواقفة ويكمّلها",
   "mcp:videos": "يمسك طلبات الفيديو ويسلّمها",
   "mcp:jobs": "يبعت جدول شغلو بس (push_jobs): ما بيدفع أرقام إعلانات ولا مخزون",
+  "mcp:hunt": "سجل «شفناه» لصيد المنتجات بس (hunt_seen): يسأل ويسجّل بصمات روابط، ما بيدفع أرقام ولا مخزون",
   "mcp:telegram": "يقرا ويبعت على تيليجرام (بوت Claude): بس التوبيكات اللي فعّلها المالك للقراءة",
   handoff: "طابور الطلبات الواقفة بس",
 };
@@ -39,6 +40,7 @@ export const TOOL_SCOPE: Readonly<Record<string, McpScope>> = {
   push_sentence_rules: "mcp:push",
   push_goals: "mcp:push",
   push_counters: "mcp:push",
+  hunt_seen: "mcp:hunt",
   report_reach: "mcp:run",
   log_run: "mcp:run",
   request_approval: "mcp:ask",
