@@ -5,7 +5,7 @@
  */
 "use strict";
 
-const { app, BrowserWindow, Menu, dialog, shell, session } = require("electron");
+const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const pkg = require("./package.json");
@@ -49,7 +49,7 @@ function createWindow() {
     minWidth: 360,
     title: `Zaki Media Buyer — ${url.hostname}`,
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, preload: path.join(__dirname, "preload.js"), additionalArguments: [`--zaki-origin=${origin}`] },
   });
   // the site's own pages stay in the window; any other address opens in the browser (https only), never inside
   win.webContents.setWindowOpenHandler(({ url: target }) => {
@@ -105,7 +105,7 @@ function setupUpdates() {
   const { autoUpdater } = require("electron-updater");
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
-  // the releases of this repository that the Windows program publishes are normal ones (the phone app's are test builds): see windows/README.md
+  // the update comes from ONE fixed address (the `windows-latest` release: package.json › build.publish), the same link every build replaces: see windows/README.md
   autoUpdater.allowPrerelease = false;
   let manual = false;
   const title = () => win && win.setTitle(`Zaki Media Buyer — ${new URL(origin).hostname}`);
@@ -150,14 +150,25 @@ function setupUpdates() {
     manual = true;
     check();
   };
+  // the site's «شيّك على تحديث» button: the answer in plain words (the same questions are asked in the window when there is a newer version)
+  checkForSite = async () => {
+    try {
+      const r = await autoUpdater.checkForUpdates();
+      const latest = r && r.updateInfo ? String(r.updateInfo.version) : null;
+      return latest && latest !== app.getVersion() && r.isUpdateAvailable ? { state: "available", current: app.getVersion(), latest } : { state: "latest", current: app.getVersion(), latest };
+    } catch {
+      return { state: "error", current: app.getVersion(), latest: null };
+    }
+  };
 }
 
 let checkNow = () => undefined;
+let checkForSite = async () => ({ state: "error", current: app.getVersion(), latest: null });
 
 function setupMenu() {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      { label: "التطبيق", submenu: [{ label: "دوّر على نسخة أحدث", click: () => checkNow() }, { type: "separator" }, { role: "quit", label: "إغلاق" }] },
+      { label: "التطبيق", submenu: [{ label: `دوّر على نسخة أحدث (النسخة ${app.getVersion()})`, click: () => checkNow() }, { type: "separator" }, { role: "quit", label: "إغلاق" }] },
       { label: "تحرير", submenu: [{ role: "undo", label: "تراجع" }, { role: "redo", label: "إعادة" }, { type: "separator" }, { role: "cut", label: "قص" }, { role: "copy", label: "نسخ" }, { role: "paste", label: "لصق" }, { role: "selectAll", label: "تحديد الكل" }] },
       { label: "عرض", submenu: [{ role: "reload", label: "تحديث الصفحة" }, { role: "togglefullscreen", label: "ملء الشاشة" }] },
     ]),
@@ -188,6 +199,16 @@ if (!app.requestSingleInstanceLock()) {
       callback(permission === "notifications" && same && details.isMainFrame !== false);
     });
     session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => permission === "notifications" && requestingOrigin === origin);
+    // the two things the site's own pages may ask (and only from the site's own main frame)
+    const fromSite = (e) => {
+      try {
+        return e.senderFrame === e.sender.mainFrame && new URL(e.senderFrame.url).origin === origin;
+      } catch {
+        return false;
+      }
+    };
+    ipcMain.handle("zaki:version", (e) => (fromSite(e) ? app.getVersion() : null));
+    ipcMain.handle("zaki:check", (e) => (fromSite(e) ? (app.isPackaged ? checkForSite() : { state: "source", current: app.getVersion(), latest: null }) : null));
     setupMenu();
     createWindow();
     setupUpdates();
