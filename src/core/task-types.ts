@@ -172,7 +172,7 @@ export const TASK_TYPES: readonly TaskType[] = [
     when: (now) => defaultWhen("daily", now, { kind: "daily", time: "10:00" }),
     resultKind: "sheet",
     steps: [
-      { verb: "read", text: "دوّر على منتجات تصنيعية (خط «تصنيع» وخط «استيراد»)", startedBy: "site", handoffTo: "claude", min: 30 },
+      { verb: "read", text: "دوّر على منتجات تصنيعية (حسب خطوط الصيد اللي بتحددها)", startedBy: "site", handoffTo: "claude", min: 30 },
       { verb: "compare", text: "اتأكد إنو ما شفناه من قبل (سجل «شفناه» تبع الصيد التصنيعي)", startedBy: "claude", handoffTo: "claude", min: 5 },
       { verb: "compare", text: "قارنها بالمعايير", startedBy: "claude", handoffTo: "claude", min: 15 },
       { verb: "decide", text: "إذا في منتج مناسب", elseGoto: "end", startedBy: "claude", handoffTo: "claude", min: 5 },
