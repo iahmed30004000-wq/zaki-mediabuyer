@@ -34,13 +34,18 @@ export interface Slot {
   family: FamilyKey | "ads";
   /** a task of the site linked to the slot by its key (the owner's choice, or the default of a round that has a known task): wins over the number */
   key?: string;
+  /** D340: the two hunts under «الصيد» (the owner's drawing): digital products and manufactured ones; the others have none */
+  sub?: "digital" | "manufacturing";
 }
+
+/** the names of the two hunts */
+export const SUB_AR: Record<NonNullable<Slot["sub"]>, string> = { digital: "رقمية", manufacturing: "تصنيعية" };
 
 /** The 17 tasks of the owner's notebook (D306), in the order of the families (D307). */
 export const TASK_SLOTS: readonly Slot[] = [
-  { id: "t36", number: 36, name: "صيد المنتجات التصنيعية وتصميم المنتج", family: "hunt" },
-  { id: "t92", number: 92, name: "صيد المنتجات الرقمية", family: "hunt" },
-  { id: "t74", number: 74, name: "تسعير منتجات الصين", family: "hunt" },
+  { id: "t36", number: 36, name: "صيد المنتجات التصنيعية وتصميم المنتج", family: "hunt", sub: "manufacturing" },
+  { id: "t92", number: 92, name: "صيد المنتجات الرقمية", family: "hunt", sub: "digital" },
+  { id: "t74", number: 74, name: "تسعير منتجات الصين", family: "hunt", sub: "manufacturing" },
   { id: "t44", number: 44, name: "نشر فيسبوك المسائي", family: "pages" },
   { id: "t58", number: 58, name: "تواصل مشهورات فارا", family: "pages" },
   { id: "t69", number: 69, name: "تقرير المؤثرين", family: "pages" },
@@ -136,6 +141,10 @@ export interface SlotTask {
   name: string;
   number: number | null;
   enabled: boolean;
+  /** D340: how it starts, as the task has it (the page puts it in words) */
+  start?: { schedule: string | null; scheduleText: string | null; kind: string; runsAt: string | null };
+  /** D340: when it runs, in words («كل يوم، 09:00»): put by the page */
+  when?: string | null;
 }
 
 export interface SlotView {
