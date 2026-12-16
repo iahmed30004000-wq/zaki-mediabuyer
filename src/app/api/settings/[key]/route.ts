@@ -13,6 +13,7 @@ import { topicRows } from "@/core/telegram-topics";
 import { flowDocSchema, intakeDocSchema } from "@/core/bank-flow-form";
 import { groupDocSchema } from "@/core/group-rules";
 import { groupCopySchema } from "@/core/group-replace";
+import { videoDocSchema } from "@/core/video-verdict";
 import { slotOverridesSchema } from "@/core/task-slots";
 
 const money = z.number().finite().min(0).max(100_000);
@@ -65,6 +66,7 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
   "tasks.slots": slotOverridesSchema,
   "sheets.off": z.boolean(),
   "group.round": z.boolean(),
+  "video.verdict": videoDocSchema,
   "group.rules": groupDocSchema,
   "bank.intake": intakeDocSchema,
   /** «وضع التجربة» — one switch, default off (src/server/demo.ts) */
