@@ -29,9 +29,9 @@ describe("next.config", () => {
   });
 });
 
-const s = vi.hoisted(() => ({ caller: null as { id: string; demo: boolean } | null, updates: [] as unknown[], ended: 0 }));
+const s = vi.hoisted(() => ({ caller: null as { id: string; demo: boolean; deviceId?: string } | null, updates: [] as unknown[], ended: 0, devices: [] as unknown[] }));
 vi.mock("@/server/auth", () => ({ currentCaller: async () => s.caller, endSession: () => void s.ended++ }));
-vi.mock("@/server/db", () => ({ db: { user: { update: async (q: unknown) => void s.updates.push(q) } } }));
+vi.mock("@/server/db", () => ({ db: { user: { update: async (q: unknown) => void s.updates.push(q) }, appDevice: { updateMany: async (q: unknown) => void s.devices.push(q) } } }));
 
 import { POST as logout } from "@/app/api/auth/logout/route";
 
@@ -39,6 +39,7 @@ beforeEach(() => {
   s.caller = null;
   s.updates.length = 0;
   s.ended = 0;
+  s.devices.length = 0;
 });
 
 describe("sign-out", () => {
@@ -48,6 +49,15 @@ describe("sign-out", () => {
     expect(s.updates).toEqual([{ where: { id: "u1" }, data: { sessionVer: { increment: 1 } } }]);
     expect(s.ended).toBe(1);
     expect(res.headers.get("clear-site-data")).toBe('"cache", "storage"');
+    // D337: every program of theirs is out with the version, and the list says so
+    expect(s.devices).toEqual([{ where: { userId: "u1", revokedAt: null }, data: { revokedAt: expect.any(Date) } }]);
+  });
+
+  it("a program's sign-out ends its own device only (D337): the version does not move", async () => {
+    s.caller = { id: "u1", demo: false, deviceId: "d1" };
+    await logout();
+    expect(s.updates).toEqual([]);
+    expect(s.devices).toEqual([{ where: { id: "d1", userId: "u1", revokedAt: null }, data: { revokedAt: expect.any(Date) } }]);
   });
 
   it("with nobody signed in it still answers and clears", async () => {

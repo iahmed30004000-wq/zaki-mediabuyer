@@ -7,11 +7,15 @@ import type { RoleKey } from "@/core/roles";
 
 export const SESSION_COOKIE = "mb_session";
 export const SESSION_DAYS = 14;
+/** D337: the cookie of a program signed in through the browser lives longer (the program renews it), and it is ended from «الأجهزة», not by time. */
+export const APP_SESSION_DAYS = 90;
 
 export interface Session {
   sub: string;
   role: RoleKey;
   ver: number;
+  /** D337: the id of the program (`AppDevice`) this cookie belongs to; a browser cookie has none */
+  dev?: string;
 }
 
 function secret(): Uint8Array {
@@ -21,7 +25,8 @@ function secret(): Uint8Array {
 }
 
 export async function signSession(s: Session): Promise<string> {
-  return new SignJWT({ role: s.role, ver: s.ver }).setProtectedHeader({ alg: "HS256" }).setSubject(s.sub).setIssuedAt().setExpirationTime(`${SESSION_DAYS}d`).sign(secret());
+  const days = s.dev ? APP_SESSION_DAYS : SESSION_DAYS;
+  return new SignJWT({ role: s.role, ver: s.ver, ...(s.dev ? { dev: s.dev } : {}) }).setProtectedHeader({ alg: "HS256" }).setSubject(s.sub).setIssuedAt().setExpirationTime(`${days}d`).sign(secret());
 }
 
 export async function readSession(token: string | undefined): Promise<Session | null> {
@@ -29,7 +34,7 @@ export async function readSession(token: string | undefined): Promise<Session | 
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
     if (!payload.sub || typeof payload.role !== "string" || typeof payload.ver !== "number") return null;
-    return { sub: payload.sub, role: payload.role as RoleKey, ver: payload.ver };
+    return { sub: payload.sub, role: payload.role as RoleKey, ver: payload.ver, ...(typeof payload.dev === "string" ? { dev: payload.dev } : {}) };
   } catch {
     return null;
   }
