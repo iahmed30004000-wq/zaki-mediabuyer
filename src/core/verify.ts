@@ -83,6 +83,7 @@ export function verifyCreated(name: string, actual: Obj, e: import("./templates"
   const status = get(actual, "status");
   const paused: Mismatch[] = status !== undefined && status !== "PAUSED" ? [{ object: name, field: "status", expected: "PAUSED", actual: status, sentence: "انعمل مش موقّف — لازم يبلّش موقّف لحد ما يخلص الفحص" }] : [];
   if (e.type === "campaign") return [...paused, ...verifyCampaign(name, actual, e.budgetSharingOff ?? false)];
+  if (e.type === "adset" && e.statusOnly) return paused;
   if (e.type === "adset") return [...paused, ...verifyAdSet(name, actual, { countries: e.countries ?? [], minAge: e.minAge ?? 18, pixelId: e.pixelId ?? "" })];
   if (e.type === "creative") return verifyCreative(name, actual, { pageId: e.pageId ?? "", videoId: e.videoId ?? "" });
   if (e.type === "rule") return get(actual, "status") === "ENABLED" ? [] : [{ object: name, field: "status", expected: "ENABLED", actual: get(actual, "status"), sentence: "القاعدة انعملت بس مش مفعّلة عند ميتا" }];

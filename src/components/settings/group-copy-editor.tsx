@@ -16,6 +16,7 @@ export function GroupCopyEditor({ initial, canEdit }: { initial: GroupCopy; canE
   const [verified, setVerified] = useState(initial.verified);
   const [endpoint, setEndpoint] = useState(initial.endpoint ?? "");
   const [statusField, setStatusField] = useState(initial.statusField ?? "");
+  const [idField, setIdField] = useState(initial.idField ?? "");
   const [payload, setPayload] = useState(textOfPayload(initial.payload));
   const [busy, setBusy] = useState(false);
   const off = !canEdit || busy;
@@ -23,7 +24,7 @@ export function GroupCopyEditor({ initial, canEdit }: { initial: GroupCopy; canE
   async function save() {
     const p = payloadOfText(payload);
     if (!p.ok) return toast(p.reason, "error");
-    const doc = { enabled, verified, endpoint: endpoint.trim() || null, statusField: statusField.trim() || null, payload: p.payload };
+    const doc = { enabled, verified, endpoint: endpoint.trim() || null, statusField: statusField.trim() || null, idField: idField.trim() || null, payload: p.payload };
     const checked = groupCopySchema.safeParse(doc);
     if (!checked.success) return toast(checked.error.issues[0]?.message ?? "فيه حقل مش صح", "error");
     setBusy(true);
@@ -37,7 +38,7 @@ export function GroupCopyEditor({ initial, canEdit }: { initial: GroupCopy; canE
     }
   }
 
-  const gap = copyGap({ enabled, verified, endpoint: endpoint.trim() || null, statusField: statusField.trim() || null, payload: payloadOfText(payload).ok ? (payloadOfText(payload) as { ok: true; payload: GroupCopy["payload"] }).payload : {} });
+  const gap = copyGap({ enabled, verified, endpoint: endpoint.trim() || null, statusField: statusField.trim() || null, idField: idField.trim() || null, payload: payloadOfText(payload).ok ? (payloadOfText(payload) as { ok: true; payload: GroupCopy["payload"] }).payload : {} });
   return (
     <section className="space-y-3 border-t border-border pt-4">
       <h3 className="text-base font-extrabold text-fg">المجموعة البديلة لما تتوقّف مجموعة</h3>
@@ -47,10 +48,13 @@ export function GroupCopyEditor({ initial, canEdit }: { initial: GroupCopy; canE
         <Field label="نقطة النسخ" hint="مسار فيه {id} مرة وحدة (بيتبدّل برقم المجموعة)">
           <Input dir="ltr" value={endpoint} disabled={off} onChange={(e) => setEndpoint(e.target.value)} />
         </Field>
-        <Field label="اسم حقل الحالة" hint="الحقل اللي بيقول حالة المجموعة الجديدة: بيكتبو الموقع «موقوفة» دايماً">
+        <Field label="اسم حقل الحالة" hint="واحد من status أو status_option (حسب التوثيق): بيكتبو الموقع «موقوفة» دايماً">
           <Input dir="ltr" value={statusField} disabled={off} onChange={(e) => setStatusField(e.target.value)} />
         </Field>
       </div>
+      <Field label="حقل رقم الجديد بالرد" hint="اسم الحقل اللي بيرجّع فيه ميتا رقم المجموعة الجديدة (فاضي = id)">
+        <Input dir="ltr" value={idField} disabled={off} onChange={(e) => setIdField(e.target.value)} />
+      </Field>
       <Field label="باقي حقول الطلب" hint="سطر لكل حقل: اسم=قيمة (true وfalse وأرقام بتنفهم)">
         <Textarea dir="ltr" rows={4} value={payload} disabled={off} onChange={(e) => setPayload(e.target.value)} />
       </Field>

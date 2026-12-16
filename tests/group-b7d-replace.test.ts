@@ -4,11 +4,11 @@ import { buildReplacement, copyGap, copyOf, groupCopySchema, payloadOfText, text
 import type { GroupDecision, GroupFacts } from "@/core/group-rules";
 import type { NightDecision } from "@/core/rulebook";
 
-const READY: GroupCopy = { enabled: true, verified: true, endpoint: "/{id}/copies", statusField: "status_option", payload: { deep_copy: true } };
+const READY: GroupCopy = { enabled: true, verified: true, endpoint: "/{id}/copies", statusField: "status_option", idField: null, payload: { deep_copy: true } };
 
 describe("the template", () => {
   it("is off, unverified and empty until the owner types it", () => {
-    expect(copyOf(null)).toEqual({ enabled: false, verified: false, endpoint: null, statusField: null, payload: {} });
+    expect(copyOf(null)).toEqual({ enabled: false, verified: false, endpoint: null, statusField: null, idField: null, payload: {} });
     expect(copyGap(copyOf(null))).toMatch(/مطفية/);
   });
   it("reads safely: only `true` switches on, a bad endpoint or field falls back to «not typed»", () => {
@@ -17,6 +17,8 @@ describe("the template", () => {
     expect(copyOf({ endpoint: "/{id}/copies" }).endpoint).toBe("/{id}/copies");
     expect(copyOf({ endpoint: "/{id}/a/b" }).endpoint).toBe("/{id}/a/b");
     expect(copyOf({ statusField: "bad field!" }).statusField).toBeNull();
+    expect(copyOf({ statusField: "effective_status" }).statusField).toBeNull();
+    expect(copyOf({ statusField: "status" }).statusField).toBe("status");
     expect(copyOf({ payload: { ok: 1, "bad key": 2, nested: { a: 1 }, long: "x".repeat(201), t: true } }).payload).toEqual({ ok: 1, t: true });
   });
   it("says in words what is missing", () => {
@@ -33,7 +35,7 @@ describe("the replacement", () => {
     const r = buildReplacement({ sourceId: "123456", sourceName: "BROAD_1" }, READY);
     expect(r).toMatchObject({ ok: true, trial: false });
     if (!r.ok) return;
-    expect(r.item).toMatchObject({ op: "create", objectType: "adset", objectId: "{{ref:group_new}}", after: { endpoint: "/123456/copies", payload: { deep_copy: true, status_option: "PAUSED" }, ref: "group_new", status: "PAUSED", name: "BROAD_1 (بديلة)" } });
+    expect(r.item).toMatchObject({ op: "create", objectType: "adset", objectId: "{{ref:group_new_123456}}", after: { endpoint: "/123456/copies", payload: { deep_copy: true, status_option: "PAUSED" }, ref: "group_new_123456", status: "PAUSED", name: "BROAD_1 (بديلة)" } });
     expect((r.item.after as { dailyBudget?: number }).dailyBudget).toBeUndefined();
   });
   it("PAUSED wins over whatever the template carried for the status field", () => {
@@ -46,8 +48,15 @@ describe("the replacement", () => {
     expect(buildReplacement({ sourceId: "1", sourceName: "x" }, { ...READY, endpoint: null })).toMatchObject({ ok: false });
   });
   it("the source id goes into the path encoded, so it cannot add a path of its own", () => {
-    const r = buildReplacement({ sourceId: "1/../2", sourceName: "x" }, READY);
-    expect(r.ok && r.item.after.endpoint).toBe("/1%2F..%2F2/copies");
+    // an id that is not digits is not an ad group's id: nothing is built from it
+    expect(buildReplacement({ sourceId: "1/../2", sourceName: "x" }, READY)).toMatchObject({ ok: false });
+    expect(buildReplacement({ sourceId: "12 ", sourceName: "x" }, READY)).toMatchObject({ ok: false });
+  });
+  it("each source gets its own ref; the item reads the status only and the new id from idField", () => {
+    const a = buildReplacement({ sourceId: "11", sourceName: "x" }, { ...READY, idField: "copied_adset_id" });
+    const b = buildReplacement({ sourceId: "22", sourceName: "x" }, READY);
+    expect(a.ok && b.ok && a.item.after.ref !== b.item.after.ref).toBe(true);
+    expect(a.ok && a.item.after).toMatchObject({ idField: "copied_adset_id", expect: { type: "adset", statusOnly: true } });
   });
 });
 
@@ -76,6 +85,7 @@ const s = vi.hoisted(() => ({
   runs: [] as Record<string, unknown>[],
   copy: null as unknown,
   copied: [] as string[],
+  frozen: [] as string[],
 }));
 vi.mock("@/server/group-plan", () => ({ planGroups: async () => s.plan }));
 vi.mock("@/jobs/night-round", () => ({ actOnDecisions: async (d: NightDecision[]) => ((s.acted = d), { changes: 0, skipped: 0, requests: d.length, alarms: 0 }) }));
@@ -83,6 +93,7 @@ vi.mock("@/server/changes", () => ({ propose: async (p: Record<string, unknown>)
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "group.copy" ? s.copy : null) }));
 vi.mock("@/server/db", () => ({
   db: {
+    freeze: { findFirst: async (a: { where: { targetId: string } }) => (s.frozen.includes(a.where.targetId) ? { id: "f1" } : null) },
     ruleRun: {
       findMany: async (a: { where: { rule: string | { in: string[] }; targetId: { in: string[] } } }) => (a.where.rule === "group_replace" ? s.copied.filter((t) => a.where.targetId.in.includes(t)).map((targetId) => ({ targetId })) : []),
       create: async ({ data }: { data: Record<string, unknown> }) => void s.runs.push(data),
@@ -96,7 +107,7 @@ const facts: GroupFacts = { costPerOrder: 5, orders: 20, spendUsd: 100, budget: 
 const stop: GroupDecision = { action: "stop_replace", why: "فوق $4.00", replacement: { budget: 80, sameProduct: true, samePage: true, startsPaused: true } };
 const row = (id: string) => ({ adSetId: id, accountMetaId: "act_1", liveSetsInCampaign: 2, name: `مجموعة ${id}`, country: "SY", productCode: "KAMA", facts, decision: stop });
 
-beforeEach(() => Object.assign(s, { plan: { gate: null, rows: [row("S1")], held: [], off: 0 }, acted: [], proposals: [], runs: [], copy: null, copied: [] }));
+beforeEach(() => Object.assign(s, { plan: { gate: null, rows: [row("101")], held: [], off: 0 }, acted: [], proposals: [], runs: [], copy: null, copied: [], frozen: [] }));
 
 describe("runGroups · the replacement", () => {
   it("with no template nothing is planned and the answer says why", async () => {
@@ -109,8 +120,8 @@ describe("runGroups · the replacement", () => {
     const r = await runGroups(NOW);
     expect(r).toMatchObject({ replaced: 1, replacedTrial: 1 });
     expect(s.proposals[0]).toMatchObject({ sourceRef: "group_replace", kind: "new_ad", forceDryRun: true, accountMetaId: "act_1" });
-    expect((s.proposals[0]!.items as { op: string; after: { payload: Record<string, unknown> } }[])[0]).toMatchObject({ op: "create", after: { endpoint: "/S1/copies", payload: { status_option: "PAUSED" } } });
-    expect(s.runs[0]).toMatchObject({ rule: "group_replace", targetId: "S1", action: "replace" });
+    expect((s.proposals[0]!.items as { op: string; after: { payload: Record<string, unknown> } }[])[0]).toMatchObject({ op: "create", after: { endpoint: "/101/copies", payload: { status_option: "PAUSED" } } });
+    expect(s.runs[0]).toMatchObject({ rule: "group_replace", targetId: "101", action: "replace_trial" });
     expect(String(s.proposals[0]!.sentence)).toMatch(/تجربة بلا إرسال/);
   });
   it("a verified template is a real proposal (not forced to a trial), still PAUSED", async () => {
@@ -121,17 +132,31 @@ describe("runGroups · the replacement", () => {
   });
   it("one replacement per group per cooldown; at most 10 per press", async () => {
     s.copy = READY;
-    s.copied = ["S1"];
+    s.copied = ["101"];
     expect(await runGroups(NOW)).toMatchObject({ replaced: 0, skipped: 1 });
     s.copied = [];
-    s.plan.rows = Array.from({ length: 13 }, (_, i) => row(`G${i}`));
+    s.plan.rows = Array.from({ length: 13 }, (_, i) => row(`${200 + i}`));
     const r = await runGroups(NOW);
     expect(r).toMatchObject({ replaced: 10 });
     expect(r.left).toBeGreaterThanOrEqual(3);
   });
+  it("a frozen account's group gets no replacement; the others still do", async () => {
+    s.copy = READY;
+    s.frozen = ["act_1"];
+    s.plan.rows = [row("101"), { ...row("102"), accountMetaId: "act_2" }];
+    const r = await runGroups(NOW);
+    expect(r).toMatchObject({ replaced: 1, skipped: 1 });
+    expect((s.proposals[0]!.items as { after: { endpoint: string } }[])[0]!.after.endpoint).toBe("/102/copies");
+  });
+  it("a real replacement is not blocked by an earlier trial (the trial row is its own action)", async () => {
+    s.copy = READY;
+    s.copied = [];
+    await runGroups(NOW);
+    expect(s.runs[0]).toMatchObject({ action: "replace" });
+  });
   it("a raise or a revert never plans a replacement", async () => {
     s.copy = READY;
-    s.plan.rows = [{ ...row("S1"), decision: { action: "raise", why: "x", from: 80, to: 100 } }];
+    s.plan.rows = [{ ...row("101"), decision: { action: "raise", why: "x", from: 80, to: 100 } }];
     await runGroups(NOW);
     expect(s.proposals.every((p) => p.sourceRef !== "group_replace")).toBe(true);
   });

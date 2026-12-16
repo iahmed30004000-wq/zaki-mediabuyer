@@ -26,6 +26,8 @@ const MAX_PER_PRESS = 40;
 const MAX_ACT = 15;
 /** replacement groups per press */
 const MAX_REPLACE = 10;
+/** a replacement is asked once per group for this long (two weeks): the stop that goes with it can wait for the owner, and a pile of copies of one group helps nobody */
+const REPLACE_WINDOW_H = 14 * 24;
 const DEADLINE_MS = 45_000;
 
 export interface GroupRunResult {
@@ -97,9 +99,17 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
     const gap = copyGap(tpl);
     if (gap) out.replaceNote = gap;
     else {
-      const doneCopy = new Set((await db.ruleRun.findMany({ where: { rule: "group_replace", targetId: { in: stops.map((r) => r.adSetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
+      const doneCopy = new Set((await db.ruleRun.findMany({ where: { rule: "group_replace", action: "replace", targetId: { in: stops.map((r) => r.adSetId) }, createdAt: { gte: new Date(now.getTime() - REPLACE_WINDOW_H * HOUR) } }, select: { targetId: true } })).map((x) => x.targetId));
       let made = 0;
+      // a freeze on creating (the owner's) holds the replacement like any other creation
+      const accounts = [...new Set(stops.map((r) => r.accountMetaId))];
+      const frozenAccounts = new Set((await Promise.all(accounts.map(async (a) => ((await db.freeze.findFirst({ where: { targetId: a, kind: { in: ["create", "all"] }, liftedAt: null, OR: [{ until: null }, { until: { gt: now } }] }, select: { id: true } })) ? a : null)))).filter((x): x is string => !!x));
+      if (frozenAccounts.size) out.replaceNote = "الإنشاء مجمّد على حساب: ما بنقترح بديلة إلو";
       for (const r of stops) {
+        if (frozenAccounts.has(r.accountMetaId)) {
+          out.skipped++;
+          continue;
+        }
         if (doneCopy.has(r.adSetId)) {
           out.skipped++;
           continue;
@@ -108,7 +118,6 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
           out.left++;
           continue;
         }
-        made++;
         const rep = buildReplacement({ sourceId: r.adSetId, sourceName: nameOf(r) }, tpl);
         if (!rep.ok) {
           out.replaceNote = rep.why;
@@ -129,7 +138,8 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
             },
             { type: "rule", id: "group_replace" },
           );
-          await db.ruleRun.create({ data: { rule: "group_replace", level: "adset", targetId: r.adSetId, action: "replace", alertOnly: false, sentence: r.decision.why, changeSetId: cs.id } }).catch((e) => console.error("run log failed:", e instanceof Error ? e.message : e));
+          await db.ruleRun.create({ data: { rule: "group_replace", level: "adset", targetId: r.adSetId, action: rep.trial ? "replace_trial" : "replace", alertOnly: false, sentence: r.decision.why, changeSetId: cs.id } }).catch((e) => console.error("run log failed:", e instanceof Error ? e.message : e));
+          made++;
           out.replaced++;
           if (rep.trial) out.replacedTrial++;
         } catch (e) {

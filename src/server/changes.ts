@@ -426,7 +426,8 @@ export async function execute(id: string, actor: Actor) {
   const permits = new Map<string, string | null>();
   const needsFirst = new Set<string>();
   try {
-    if (gate.error) throw new Error(gate.error);
+    // a trial sends nothing, so a missing Meta key does not stop it
+    if (gate.error && cs.writeMode === "live") throw new Error(gate.error);
     if (cs.writeMode === "live" && gate.mode !== "live") throw new Error("الكتابة الحقيقية على ميتا انقفلت (رجّعتها «تجريبي») — ما انكتب شي. افتحها من الربط ← ميتا وأعد الموافقة");
     // step 11: a real write needs the account's own permission too, checked here per item (never only on the screen), and the first real change on an account is tried first
     if (cs.writeMode === "live") {
@@ -576,7 +577,7 @@ export async function rollback(id: string, caller: Caller) {
       accountMetaId: cs.accountMetaId,
       kind: cs.kind,
       spendDeltaDaily: spendDeltaDaily(inverse),
-      writeMode: writeMode(),
+      writeMode: cs.writeMode === "dry_run" ? "dry_run" : writeMode(),
       approvedBy: caller.id,
       approvedAt: new Date(),
       items: { create: inverse.map((i, seq) => ({ seq, op: i.op, objectType: i.objectType, objectId: i.objectId, before: json(i.before), after: json(i.after), idempotencyKey: `${i.objectId}:${i.op}:${randomUUID()}` })) },

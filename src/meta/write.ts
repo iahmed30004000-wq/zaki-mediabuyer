@@ -61,10 +61,27 @@ export async function applyItem(item: ChangeItemDraft, mode: WriteMode, client: 
     const ref = item.after.ref ?? "object";
     assertV27Payload(item.objectType, payload); // Meta v27.0 (D160): the last gate for a creative or ad set that came from any path
     if (mode === "dry_run" || !client) return { response: { dryRun: true, wouldPost: { endpoint: item.after.endpoint, ...payload } }, verified: true, readBack: null, createdId: `dry_${ref}_${randomUUID().slice(0, 8)}` };
-    const response = await client.post<{ id: string }>(item.after.endpoint ?? "", payload, { retry: false });
-    const readBack = await client.get<Record<string, unknown>>(response.id, { fields: READ_FIELDS[item.objectType] });
+    const raw = await client.post<Record<string, unknown>>(item.after.endpoint ?? "", payload, { retry: false });
+    // the field that carries the new object's id: `id` unless the template of the request says otherwise (a copy endpoint may answer with another name)
+    const idField = (item.after as { idField?: string }).idField ?? "id";
+    const newId = raw[idField];
+    // the POST has been made: whatever goes wrong after it is an ANSWER (the response is kept), never a throw that would make the change retry and make the object twice
+    if (typeof newId !== "string" || !newId) {
+      return { response: raw, verified: false, readBack: null, mismatches: [{ object: (item.after as { name?: string }).name ?? ref, field: idField, expected: "رقم الجديد", actual: "ما في", sentence: `ميتا ردّت بس بلا رقم الجديد بالحقل «${idField}»: شيّك الرد، والجديد ممكن يكون انعمل على ميتا (موقوف)` }] };
+    }
+    const response = { ...raw, id: newId } as { id: string };
+    let readBack: Record<string, unknown>;
+    try {
+      readBack = await client.get<Record<string, unknown>>(response.id, { fields: READ_FIELDS[item.objectType] });
+    } catch {
+      return { response, verified: false, readBack: null, createdId: response.id, mismatches: [{ object: (item.after as { name?: string }).name ?? ref, field: "قراءة الجديد", expected: "تنقرأ", actual: "فشلت", sentence: "انعمل على ميتا بس ما قدرنا نقراه بعدين: شيّكو بإيدك" }] };
+    }
     const expect = (item.after as { expect?: Expectation }).expect ?? { type: item.objectType };
     const mismatches = verifyCreated((item.after as { name?: string }).name ?? ref, readBack, expect);
+    // an object that came out of Meta NOT paused is paused at once (a pause is always allowed): nothing created by the site is left spending
+    if ((item.objectType === "adset" || item.objectType === "campaign") && readBack.status !== undefined && readBack.status !== "PAUSED") {
+      await client.post(response.id, { status: "PAUSED" }).catch(() => undefined);
+    }
     return { response, verified: mismatches.length === 0, readBack, createdId: response.id, mismatches };
   }
   if (mode === "dry_run" || !client) return { response: { dryRun: true, wouldPost: { id: item.objectId, ...payload } }, verified: true, readBack: null };
