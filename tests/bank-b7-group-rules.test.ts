@@ -1,5 +1,16 @@
 /** B7 · the group rules: the owner's example, his numbers as settings, the layers, the door. */
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const door = vi.hoisted(() => ({ saved: [] as [string, unknown][], owner: true }));
+vi.mock("@/server/auth", async (orig) => ({
+  ...(await orig<typeof import("@/server/auth")>()),
+  requireCapability: async () => {
+    if (!door.owner) throw new (await orig<typeof import("@/server/auth")>()).HttpError(403, "no");
+    return { id: "owner", role: "OWNER", demo: false };
+  },
+}));
+vi.mock("@/server/settings", () => ({ setSetting: async (key: string, value: unknown) => (door.saved.push([key, value]), 2), getSetting: async () => null }));
+import { POST } from "@/app/api/settings/[key]/route";
 import { DEFAULT_GROUP, decideGroup, groupAt, groupDocSchema, parseGroupRules, type GroupFacts, type GroupParams } from "@/core/group-rules";
 
 /** the numbers are INJECTED here (the owner's own starting values, switched on): the code has none of its own */
@@ -79,6 +90,27 @@ describe("never a guess", () => {
   });
 });
 
+describe("facts that do not hold are not facts", () => {
+  it("a cost of zero, negative, infinite, or one with no orders behind it waits", () => {
+    for (const costPerOrder of [0, -2, Infinity]) expect(decideGroup(F({ costPerOrder }), P).action, String(costPerOrder)).toBe("wait");
+    expect(decideGroup(F({ costPerOrder: 1, orders: 0 }), P).action).toBe("wait");
+  });
+  it("a budget of zero, negative or not a number never raises, goes back or replaces", () => {
+    for (const budget of [0, -5, Number.NaN]) {
+      expect(decideGroup(F({ budget, costPerOrder: 2 }), P).action, String(budget)).toBe("wait");
+      expect(decideGroup(F({ budget, costPerOrder: 5 }), P).action, String(budget)).toBe("wait");
+    }
+  });
+  it("a «budget before the raise» that is not a real lower figure means the group is not raised", () => {
+    for (const preRaiseBudget of [0, -1, Number.NaN, 125, 200]) expect(decideGroup(F({ costPerOrder: 3.5, budget: 125, preRaiseBudget }), P).action, String(preRaiseBudget)).toBe("hold");
+    expect(decideGroup(F({ costPerOrder: 6, budget: 125, preRaiseBudget: 200 }), P).action).toBe("stop_replace");
+  });
+  it("a raise limit above the stop limit (after the layers are merged) decides nothing", () => {
+    expect(decideGroup(F({ costPerOrder: 5 }), { ...P, raiseBelow: 6, stopAbove: 4 }).action).toBe("wait");
+    expect(decideGroup(F({ costPerOrder: 4 }), { ...P, raiseBelow: 4, stopAbove: 4 }).action).toBe("hold");
+  });
+});
+
 describe("the layers", () => {
   it("no saved rules: the owner's starting numbers, off", () => {
     expect(parseGroupRules(null)).toEqual({ base: DEFAULT_GROUP, countries: {}, seasons: [] });
@@ -121,6 +153,11 @@ describe("the door", () => {
     expect(ok({ countries: { SY: {}, sy: {} } })).toBe(false);
     expect(ok({ seasons: [{ name: "x", from: "02-30", to: "03-01" }] })).toBe(false);
     expect(ok({ countries: { SY: { enabled: "yes" } } })).toBe(false);
+    expect(ok({ raiseBelow: 5, stopAbove: 4 })).toBe(false);
+    expect(ok({ raiseBelow: 4, stopAbove: 4 })).toBe(true);
+    expect(ok({ raiseBelow: null, stopAbove: 4 })).toBe(true);
+    expect(ok({ countries: { SY: { raiseBelow: 9, stopAbove: 4 } } })).toBe(false);
+    expect(ok({ seasons: [{ name: "x", from: "01-01", to: "02-01", raiseBelow: 9, stopAbove: 4 }] })).toBe(false);
   });
 });
 
@@ -175,5 +212,28 @@ describe("the screen's model", () => {
     f.countries = [{ country: "", ...NO_GROUP_ROW }];
     const out = docOfGroupForm(f);
     expect(out.ok && out.doc.countries).toBeUndefined();
+  });
+});
+
+const send = async (value: unknown) => {
+  const r = await POST(new Request("http://x/api/settings/group.rules", { method: "POST", body: JSON.stringify({ value }) }), { params: Promise.resolve({ key: "group.rules" }) });
+  return { status: r.status, body: (await r.json()) as { ok?: boolean } };
+};
+describe("the settings door for group.rules", () => {
+  beforeEach(() => Object.assign(door, { saved: [], owner: true }));
+  it("the owner saves exactly what he sent, and back to the start with null", async () => {
+    const doc = { enabled: false, windowDays: 3, raiseBelow: 3, raiseBy: 0.25, stopAbove: 4, revertAbove: 3, countries: { SY: { enabled: true } } };
+    expect((await send(doc)).body.ok).toBe(true);
+    expect((await send(null)).body.ok).toBe(true);
+    expect(door.saved).toEqual([["group.rules", doc], ["group.rules", null]]);
+  });
+  it("what the reader would not understand is refused and nothing is saved", async () => {
+    for (const v of [{ windowDays: 0 }, { surprise: 1 }, { raiseBelow: 9, stopAbove: 4 }]) expect((await send(v)).status).toBe(400);
+    expect(door.saved).toEqual([]);
+  });
+  it("only the owner", async () => {
+    door.owner = false;
+    expect((await send({ enabled: true })).status).toBe(403);
+    expect(door.saved).toEqual([]);
   });
 });

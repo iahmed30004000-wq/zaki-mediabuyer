@@ -11,6 +11,10 @@ import { docOfGroupForm, NO_GROUP_ROW, type GroupCountryRow, type GroupForm, typ
 import { DEFAULT_GROUP } from "@/core/group-rules";
 import { safeFetch } from "@/lib/call";
 
+/** the same bounds the door keeps (a country has at most 50 rows per layer, a year at most 24 seasons) */
+const MAX_COUNTRY_ROWS = 50;
+const MAX_SEASON_ROWS = 24;
+
 function Numbers({ row, onChange, disabled, layer }: { row: GroupRow; onChange: (r: GroupRow) => void; disabled: boolean; layer: boolean }) {
   const hint = "فاضي = متل الأساس · — = ما انكتب هون (هالحركة مطفية)";
   return (
@@ -28,7 +32,7 @@ function Numbers({ row, onChange, disabled, layer }: { row: GroupRow; onChange: 
       <Field label="تحت هالتكلفة: زيادة" hint={layer ? hint : `الديفولت ${DEFAULT_GROUP.raiseBelow}$`}>
         <Input dir="ltr" inputMode="decimal" value={row.below} disabled={disabled} onChange={(e) => onChange({ ...row, below: e.target.value })} />
       </Field>
-      <Field label="نسبة الزيادة (%)" hint={layer ? hint : `الديفولت ${(DEFAULT_GROUP.raiseBy ?? 0) * 100}`}>
+      <Field label="نسبة الزيادة (%)" hint={layer ? hint : `الديفولت ${Math.round((DEFAULT_GROUP.raiseBy ?? 0) * 1e6) / 1e4}`}>
         <Input dir="ltr" inputMode="decimal" value={row.raise} disabled={disabled} onChange={(e) => onChange({ ...row, raise: e.target.value })} />
       </Field>
       <Field label="فوق هالتكلفة: وقف ومجموعة جديدة" hint={layer ? hint : `الديفولت ${DEFAULT_GROUP.stopAbove}$: بين الحدّين ما بيتغيّر شي`}>
@@ -53,7 +57,7 @@ function CountryRows({ rows, onChange, disabled }: { rows: GroupCountryRow[]; on
           <Numbers row={r} layer disabled={disabled} onChange={(n) => onChange(rows.map((x, k) => (k === i ? { ...x, ...n } : x)))} />
         </div>
       ))}
-      <Button variant="secondary" size="sm" disabled={disabled} onClick={() => onChange([...rows, { country: "", ...NO_GROUP_ROW }])}><Plus className="size-4" aria-hidden /> بلد جديد</Button>
+      <Button variant="secondary" size="sm" disabled={disabled || rows.length >= MAX_COUNTRY_ROWS} onClick={() => onChange([...rows, { country: "", ...NO_GROUP_ROW }])}><Plus className="size-4" aria-hidden /> بلد جديد</Button>
     </div>
   );
 }
@@ -82,6 +86,7 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
 
   return (
     <div className="space-y-5">
+      <p className="text-sm font-bold text-warn">التنفيذ لسا ما اشتغل: هاد حفظ أرقام بس، حتى لو شغّلت بلد.</p>
       <p className="text-sm text-fg-muted">كل كم يوم بنحكم على كل مجموعة إعلانية من تكلفة الطلب الحقيقي: تحت حدّ بنزيد ميزانيتها بنسبة، بين الحدّين بتضل متل ما هي، فوق الحد التاني بتوقف وبتنعمل مجموعة جديدة مكانها (نفس المنتج والصفحة والميزانية، وبتنعمل موقوفة). مجموعة كبّرناها وصارت فوق حدّ الرجوع بترجع لميزانيتها قبل الزيادة وبعد المدة بتنحكم من جديد. هالقواعد مطفية لحد ما تشغّل بلد، وأي تنفيذ بيجي كاقتراح بموافقتك.</p>
       {!canEdit ? <p className="text-sm text-warn">التعديل للمالك بس.</p> : null}
 
@@ -110,7 +115,7 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
             <CountryRows rows={s.countries} disabled={off} onChange={(countries) => setSeason(i, { countries })} />
           </div>
         ))}
-        <Button variant="secondary" size="sm" disabled={off} onClick={() => setF({ ...f, seasons: [...f.seasons, { name: "", from: "", to: "", ...NO_GROUP_ROW, countries: [] }] })}><Plus className="size-4" aria-hidden /> موسم جديد</Button>
+        <Button variant="secondary" size="sm" disabled={off || f.seasons.length >= MAX_SEASON_ROWS} onClick={() => setF({ ...f, seasons: [...f.seasons, { name: "", from: "", to: "", ...NO_GROUP_ROW, countries: [] }] })}><Plus className="size-4" aria-hidden /> موسم جديد</Button>
       </section>
 
       <Button loading={busy} disabled={!canEdit} onClick={() => void save()}>احفظ قواعد المجموعات</Button>

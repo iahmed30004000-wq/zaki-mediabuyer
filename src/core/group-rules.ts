@@ -106,7 +106,7 @@ export function groupAt(rules: GroupRules, day: string, country?: string | null)
 
 // ───────── the door's strict check ─────────
 
-const cost = z.number().min(0.01, "التكلفة أكبر من صفر").max(MAX_COST, "الرقم كبير كتير");
+const cost = z.number().min(0.01, "التكلفة 0.01 على الأقل").max(MAX_COST, "الرقم كبير كتير");
 const scalarsZ = {
   enabled: z.boolean().optional(),
   windowDays: z.number().int("اكتب عدد صحيح").min(1, "يوم على الأقل").max(MAX_DAYS, `${MAX_DAYS} يوم بالكتير`).optional(),
@@ -115,19 +115,23 @@ const scalarsZ = {
   stopAbove: cost.nullable().optional(),
   revertAbove: cost.nullable().optional(),
 };
+const ordered = (o: { raiseBelow?: number | null; stopAbove?: number | null }) => o.raiseBelow == null || o.stopAbove == null || o.raiseBelow <= o.stopAbove;
+const ORDERED = "حد الزيادة لازم يكون أقل من حد التوقيف أو يساويه";
+const layerZ = z.strictObject(scalarsZ).refine(ordered, ORDERED);
 const country = z.string().regex(/^[A-Za-z]{2}$/, "رمز البلد حرفين مثل SY");
 const md = z.string().refine(validMd, "اليوم لازم يكون شهر-يوم مثل 11-15");
 const uniqueUpper = (keys: string[]) => new Set(keys.map((k) => k.toUpperCase())).size === keys.length;
-const countriesZ = z.record(country, z.strictObject(scalarsZ)).refine((o) => Object.keys(o).length <= MAX_COUNTRIES && uniqueUpper(Object.keys(o)), "بلد مكرر أو كتير بلدان");
+const countriesZ = z.record(country, layerZ).refine((o) => Object.keys(o).length <= MAX_COUNTRIES && uniqueUpper(Object.keys(o)), "بلد مكرر أو كتير بلدان");
 
 /** `group.rules` as the door takes it (null = back to the owner's starting numbers, switched off). A key the reader does not know is refused, not ignored. */
 export const groupDocSchema = z
   .strictObject({
     ...scalarsZ,
     countries: countriesZ.optional(),
-    seasons: z.array(z.strictObject({ name: z.string().trim().min(1, "للموسم اسم").max(60, "اسم الموسم طويل"), from: md, to: md, ...scalarsZ, countries: countriesZ.optional() })).max(24, "24 موسم بالكتير").optional(),
+    seasons: z.array(z.strictObject({ name: z.string().trim().min(1, "للموسم اسم").max(60, "اسم الموسم طويل"), from: md, to: md, ...scalarsZ, countries: countriesZ.optional() }).refine(ordered, ORDERED)).max(24, "24 موسم بالكتير").optional(),
   })
-  .nullable();
+  .nullable()
+  .refine((d) => d === null || ordered(d), ORDERED);
 
 // ───────── the decision ─────────
 
@@ -163,22 +167,29 @@ export function decideGroup(f: GroupFacts, p: GroupParams): GroupDecision {
   if (!p.enabled) return { action: "wait", why: "قواعد المجموعات مطفية" };
   if (f.daysSinceChange === null) return { action: "wait", why: "ما انعرف من كم يوم تغيّرت" };
   if (f.daysSinceChange < p.windowDays) return { action: "wait", why: `لسا ما مرّ ${p.windowDays} أيام` };
-  let c = f.costPerOrder;
+  // the numbers in force must be in order after the layers are merged; if not, nothing is decided
+  if (p.raiseBelow !== null && p.stopAbove !== null && p.raiseBelow > p.stopAbove) return { action: "wait", why: "حد الزيادة أكبر من حد التوقيف: رتّب الأرقام" };
+  let c: number | null = f.costPerOrder;
   if (c === null && f.orders === 0 && f.spendUsd !== null && p.stopAbove !== null && f.spendUsd > p.stopAbove) c = Infinity;
-  if (c === null || Number.isNaN(c)) return { action: "wait", why: "ما انعرفت تكلفة الطلب الحقيقي" };
+  // a cost has to be a real one and agree with the orders it comes from: otherwise it is not known
+  else if (c !== null && (!Number.isFinite(c) || c <= 0 || !(f.orders > 0))) c = null;
+  if (c === null) return { action: "wait", why: "ما انعرفت تكلفة الطلب الحقيقي" };
   const shown = Number.isFinite(c) ? `تكلفة الطلب ${usd(c)}` : "صرفت وما جاها ولا طلب حقيقي";
+  const budget = f.budget !== null && Number.isFinite(f.budget) && f.budget > 0 ? f.budget : null;
+  // «raised» only while the budget before the raise is a real, lower figure
+  const back = f.preRaiseBudget !== null && Number.isFinite(f.preRaiseBudget) && f.preRaiseBudget > 0 && budget !== null && f.preRaiseBudget < budget ? f.preRaiseBudget : null;
 
-  if (f.preRaiseBudget !== null && p.revertAbove !== null && c > p.revertAbove) {
-    if (f.budget === null) return { action: "wait", why: "ما انعرفت الميزانية" };
-    return { action: "revert", why: `${shown}، فوق ${usd(p.revertAbove)} بعد الزيادة: ترجع لميزانيتها قبل الزيادة`, from: f.budget, to: f.preRaiseBudget };
+  if (f.preRaiseBudget !== null && budget === null && p.revertAbove !== null && c > p.revertAbove) return { action: "wait", why: "ما انعرفت الميزانية" };
+  if (back !== null && p.revertAbove !== null && c > p.revertAbove) {
+    return { action: "revert", why: `${shown}، فوق ${usd(p.revertAbove)} بعد الزيادة: ترجع لميزانيتها قبل الزيادة`, from: budget!, to: back };
   }
   if (p.stopAbove !== null && c > p.stopAbove) {
-    if (f.budget === null) return { action: "wait", why: "ما انعرفت الميزانية" };
-    return { action: "stop_replace", why: `${shown}، فوق ${usd(p.stopAbove)}: بتوقف وبتنعمل مجموعة جديدة مكانها`, replacement: { budget: f.budget, sameProduct: true, samePage: true, startsPaused: true } };
+    if (budget === null) return { action: "wait", why: "ما انعرفت الميزانية" };
+    return { action: "stop_replace", why: `${shown}، فوق ${usd(p.stopAbove)}: بتوقف وبتنعمل مجموعة جديدة مكانها`, replacement: { budget, sameProduct: true, samePage: true, startsPaused: true } };
   }
   if (p.raiseBelow !== null && p.raiseBy !== null && c < p.raiseBelow) {
-    if (f.budget === null) return { action: "wait", why: "ما انعرفت الميزانية" };
-    return { action: "raise", why: `${shown}، تحت ${usd(p.raiseBelow)}: زيادة ${Math.round(p.raiseBy * 10000) / 100}%`, from: f.budget, to: round2(f.budget * (1 + p.raiseBy)) };
+    if (budget === null) return { action: "wait", why: "ما انعرفت الميزانية" };
+    return { action: "raise", why: `${shown}، تحت ${usd(p.raiseBelow)}: زيادة ${Math.round(p.raiseBy * 10000) / 100}%`, from: budget, to: round2(budget * (1 + p.raiseBy)) };
   }
   return { action: "hold", why: `${shown}: بين الحدّين، ما بيتغيّر شي` };
 }
