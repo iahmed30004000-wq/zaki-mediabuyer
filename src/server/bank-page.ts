@@ -25,6 +25,8 @@ export interface BankPageData {
   view: BankView;
   /** when the stored lifetimes were counted (ISO), or null = never */
   livesAt: string | null;
+  /** what the last walk of the Drive folders saw, per product (null = never walked) */
+  drive: { at: string; byProduct: Record<string, number>; more: boolean } | null;
   /** the Google Sheet of each country the owner typed (a link that opens it), for the button on the page */
   sheets: { country: string; url: string }[];
   /** the pages and ad sets the cards' latest ads sit in (for the filters) */
@@ -47,7 +49,7 @@ const driveOnly = (u: string | null): string | null => (u && /^https:\/\/drive\.
 export async function loadBankPage(now = new Date()): Promise<BankPageData> {
   const tableP = getSetting("bank.table").then((v) => bankOf(v));
   const factorP = tableP.then((t) => t.pixelFactor);
-  const [rows, econ, aliases, livesRaw, view, facts, asked, table] = await Promise.all([
+  const [rows, econ, aliases, livesRaw, view, facts, asked, table, driveRaw] = await Promise.all([
     db.videoBankItem.findMany({
       select: { id: true, vName: true, productCode: true, country: true, flowStatus: true, status: true, maker: true, videoNumber: true, dayTag: true, videoUrl: true, driveFileId: true, metaVideoId: true },
       orderBy: { createdAt: "desc" },
@@ -61,6 +63,7 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
     factorP.then((f) => loadAdFacts(now, f)).catch(() => new Map<string, AdFacts>()),
     hooksAskedForBank().catch(() => new Set<string>()),
     tableP,
+    getSetting("bank.finals.last").catch(() => null),
   ]);
   const labels = productLabels(econ, aliases);
   const stored = parseLives(livesRaw);
@@ -110,7 +113,9 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
   const countries = [...new Set(cards.map((c) => c.country).filter((c): c is string => !!c))].sort();
   const pages = [...new Set(cards.map((c) => c.page).filter((x): x is string => !!x))].sort();
   const adsets = [...new Set(cards.map((c) => c.adset).filter((x): x is string => !!x))].sort().slice(0, 300);
-  return { cards, sheets: sheetLinks(table.sheets), cut: rows.length > MAX_CARDS, products, countries, pages, adsets, view, livesAt: stored.builtAt, nowMs: now.getTime() };
+  const d = driveRaw as { at?: unknown; byProduct?: unknown } | null;
+  const drive = d && typeof d.at === "string" && d.byProduct && typeof d.byProduct === "object" ? { at: d.at, byProduct: Object.fromEntries(Object.entries(d.byProduct as Record<string, unknown>).filter(([, v]) => typeof v === "number" && Number.isFinite(v))) as Record<string, number>, more: (d as { more?: unknown }).more === true } : null;
+  return { cards, drive, sheets: sheetLinks(table.sheets), cut: rows.length > MAX_CARDS, products, countries, pages, adsets, view, livesAt: stored.builtAt, nowMs: now.getTime() };
 }
 
 /** The scripts of the cards on screen only (a script can be long: the page never reads the whole bank's). Customer data cannot be in one (the intake refuses it before it is stored). */
