@@ -101,12 +101,22 @@ describe("the whole chain: press, then the site runs it", () => {
     expect(rows(h.db.workflowRun)[0]).toMatchObject({ status: "ok" });
     expect(rows(h.db.task)).toHaveLength(1);
   });
+  it("a scheduled run (a «slot-…» ref, a job whose clock is the site's): the owner's yes resumes it just the same", async () => {
+    await h.db.workflow.create({ data: { ...jobRow("job", ["p"]), mode: "confirm", graph: { nodes: [{ id: "start", type: "trigger", label: "ب" }, post()], edges: [{ from: "start", to: "p" }] }, executor: "claude_mcp", assigneeKey: "claude", wake: "site", number: 1 } });
+    const r = await executeWorkflow("job", { type: "user", id: "u" }, deps(), { ref: "slot-2026-11-30T10" });
+    expect(r.status).toBe("waiting");
+    await h.db.workflowRun.update({ where: { id: rows(h.db.workflowRun)[0]!.id }, data: { bag: { text: "خبر اليوم\n@sami" } } });
+    await decideApproval(rows(h.db.approval)[0]!.id, { action: "approve" }, { id: "u1", role: "OWNER" }, NOW);
+    expect(rows(h.db.workflowRun)[0]).toMatchObject({ status: "ok" });
+    expect(rows(h.db.task)).toHaveLength(1);
+  });
   it("a «no» ends the run and nothing is sent", async () => {
     await wfOf("confirm");
     await executeWorkflow("job", { type: "user", id: "u" }, deps());
     await decideApproval(rows(h.db.approval)[0]!.id, { action: "reject" }, { id: "u1", role: "OWNER" }, NOW);
     expect(rows(h.db.task)).toHaveLength(0);
     expect(rows(h.db.workflowRun)[0]!.status).not.toBe("ok");
+    expect(rows(h.db.workflowRun)[0]).toMatchObject({ endReason: "owner_skipped" });
   });
   it("in plain «منفّذ» nothing changes: no gate is opened by the site for that step", async () => {
     await wfOf("executor");

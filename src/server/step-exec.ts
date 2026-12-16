@@ -180,7 +180,7 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   const confirmOn = modeOf(wf.mode) === "confirm";
   const approvedHere = new Set<string>();
   if (confirmOn && opts.resume && opts.ref) {
-    const rows = await db.approval.findMany({ where: { kind: CONFIRM_KIND, status: "approved", source: { not: "mcp" }, requestedBy: null, runRef: opts.ref, workflowKey: key }, select: { nodeId: true } });
+    const rows = await db.approval.findMany({ where: { kind: CONFIRM_KIND, ref: { startsWith: "confirm:" }, status: "approved", source: { not: "mcp" }, requestedBy: null, runRef: opts.ref, workflowKey: key }, select: { nodeId: true } });
     for (const r of rows) if (r.nodeId) approvedHere.add(r.nodeId);
   }
   const full = planWorkflow(graph, d.cfg, { adapters: adapterSupports, missing: adapterMissing, doers, jobAssignee: wf.assigneeKey, names, ...(confirmOn ? { confirm: { approved: approvedHere } } : {}) });

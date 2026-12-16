@@ -109,10 +109,17 @@ export async function answerConfirm(a: Approval, wf: { key: string }, userId: st
   // only the site's own gate counts (an agent's look-alike never makes the site run anything)
   if (a.source === "mcp" || a.requestedBy || !a.ref?.startsWith("confirm:")) return;
   if (a.status === "approved") {
-    const { continueRun } = await import("./step-exec");
-    await continueRun(wf.key, runRef, actor);
+    // the run is resumed directly (a scheduled run has a «slot-…» ref and a job whose clock is not the site's run: `continueRun` would leave it waiting)
+    try {
+      const { executeWorkflow, realDeps, ExecRefused } = await import("./step-exec");
+      await executeWorkflow(wf.key, actor, realDeps(), { ref: runRef, resume: true }).catch((e) => {
+        if (!(e instanceof ExecRefused)) throw e;
+      });
+    } catch (e) {
+      console.error("confirm gate: the run could not go on:", e instanceof Error ? e.message : e);
+    }
     return;
   }
   if (a.status !== "rejected") return;
-  await logRun({ job: wf.key, ref: runRef, status: "skipped", node: { id: a.nodeId!, status: "skipped", note: "المالك رفض التنفيذ" }, summary: "المالك رفض التنفيذ — وقفت المهمة" }, actor, "ui", now, { site: true });
+  await logRun({ job: wf.key, ref: runRef, status: "skipped", node: { id: a.nodeId!, status: "skipped", note: "المالك رفض التنفيذ" }, summary: "المالك رفض التنفيذ — وقفت المهمة" }, actor, "ui", now, { site: true, endReason: "owner_skipped" });
 }
