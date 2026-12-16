@@ -3,6 +3,7 @@ import { SectionTitle } from "@/components/ui/section-title";
 import { reasonWords } from "@/core/rejection";
 import type { OrderBreakdownView } from "@/server/order-breakdown";
 
+const dm = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
 const STATE_AR: Record<keyof OrderBreakdownView["byState"], string> = { new: "جديد بانتظار التأكيد", confirmed: "مؤكد", shipped: "انشحن", delivered: "انسلّم", returned: "رجع", canceled: "ملغي (غير المكرر)" };
 
 /**
@@ -14,7 +15,7 @@ export function OrderCountCard({ b }: { b: OrderBreakdownView }) {
   const perDay = b.days > 0 ? Math.round((b.counted / b.days) * 10) / 10 : null;
   return (
     <section className="space-y-3" aria-label="شو عم نعدّ بالطلبات الجديدة">
-      <SectionTitle hint={`${b.from === b.to ? b.from : `من ${b.from} لـ ${b.to}`} (${b.days === 1 ? "يوم" : `${b.days} يوم`}) — قارنها مع عدّاد نظام الطلبات لنفس الأيام`}>شو عم نعدّ بالطلبات الجديدة؟</SectionTitle>
+      <SectionTitle hint={`${b.from === b.to ? dm(b.from) : `من ${dm(b.from)} لـ ${dm(b.to)}`} (${b.days === 1 ? "يوم" : `${b.days} يوم`}) — قارنها مع عدّاد نظام الطلبات لنفس الأيام`}>شو عم نعدّ بالطلبات الجديدة؟</SectionTitle>
       <dl className="grid grid-cols-1 gap-x-6 gap-y-1 rounded-card border border-border p-3 text-base sm:grid-cols-2">
         <Row label="الطلبات اللي إجت من نظام الطلبات" value={b.came + b.fake} />
         {b.fake ? <Row label="وهمي (طالع من كل الأرقام)" value={-b.fake} /> : null}
