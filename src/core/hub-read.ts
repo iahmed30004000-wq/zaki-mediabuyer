@@ -10,7 +10,7 @@ import { privacyHits } from "@/gateway/privacy";
 
 export const HUB_SCHEMA = "hub-read.v1" as const;
 export const HUB_PREFIX = "mbr_" as const;
-export const HUB_SCOPES = ["hub:read:videos", "hub:read:results"] as const;
+export const HUB_SCOPES = ["hub:read:videos", "hub:read:results", "hub:read:bank"] as const;
 export type HubScope = (typeof HUB_SCOPES)[number];
 export const isHubScope = (s: unknown): s is HubScope => (HUB_SCOPES as readonly unknown[]).includes(s);
 /** a token made for another system carries hub scopes ONLY — never an MCP, handoff, studio or command scope */
@@ -154,4 +154,53 @@ export function videoPage(q: VideoQuery, rows: VideoRowIn[], now: Date): HubPage
   }
   const last = page[page.length - 1];
   return { schema: HUB_SCHEMA, generatedAt: now.toISOString(), items, nextCursor: more && last ? encodeCursor(q, last) : null, skipped };
+}
+
+// ───────── the bank's progress (B8, contract §5): the bars, not the videos ─────────
+
+export const BANK_STATES = ["new", "in_ad", "success", "wronged", "failed"] as const;
+
+export interface BankProgressIn {
+  product: string;
+  country: string;
+  slots: number | null;
+  filled: number;
+  counts: Record<(typeof BANK_STATES)[number], number>;
+}
+export interface BankProgressOut {
+  productCode: string;
+  country: string;
+  slots: number | null;
+  filled: number;
+  counts: Record<(typeof BANK_STATES)[number], number>;
+}
+
+const COUNTRY = /^[A-Z]{2}$/;
+const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+/** The explicit field list of the bank door (contract §5): a product and a country (plain codes), the slots (null = not typed), what fills them and how many videos are in each state. A row that fails a check is skipped, never cut. */
+export function bankRowOut(r: BankProgressIn): BankProgressOut | null {
+  const product = r.product.toUpperCase();
+  const country = r.country.toUpperCase();
+  if (!PLAIN.test(product) || !COUNTRY.test(country) || privacyHits(product).length) return null;
+  if (!(r.slots === null || whole(r.slots)) || !whole(r.filled)) return null;
+  const counts = {} as BankProgressOut["counts"];
+  for (const k of BANK_STATES) {
+    if (!whole(r.counts[k])) return null;
+    counts[k] = r.counts[k];
+  }
+  return { productCode: product, country, slots: r.slots, filled: r.filled, counts };
+}
+
+/** One answer with every bar (the bars are few: a product × a country each, never pages). Rows in a fixed order, so the same bank always gives the same page. */
+export function bankPage(rows: readonly BankProgressIn[], now: Date): HubPage<BankProgressOut> {
+  const items: BankProgressOut[] = [];
+  let skipped = 0;
+  for (const r of rows) {
+    const o = bankRowOut(r);
+    if (o) items.push(o);
+    else skipped++;
+  }
+  items.sort((a, b) => (a.country < b.country ? -1 : a.country > b.country ? 1 : a.productCode < b.productCode ? -1 : a.productCode > b.productCode ? 1 : 0));
+  return { schema: HUB_SCHEMA, generatedAt: now.toISOString(), items, nextCursor: null, skipped };
 }

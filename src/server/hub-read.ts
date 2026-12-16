@@ -2,7 +2,9 @@
  * The hub's doors for other systems (H4, D265): the switch and the bank-of-videos read. Reads only; the row is cut to the contract's field list in
  * `src/core/hub-read.ts` and the page is checked once more before it leaves (`assertSafe`).
  */
-import { RATE_PER_MIN, hubReadOf, type VideoQuery, type VideoRowIn } from "@/core/hub-read";
+import { RATE_PER_MIN, hubReadOf, type BankProgressIn, type VideoQuery, type VideoRowIn } from "@/core/hub-read";
+import { ammanKey } from "@/core/dates";
+import { flowAt, parseFlow, progressFromCounts, type StateCount } from "@/core/bank-flow";
 import { makeLimiter } from "@/core/rate-limit";
 import { ContractError } from "./api-token";
 import { db } from "./db";
@@ -38,4 +40,13 @@ export async function loadVideoRows(q: VideoQuery): Promise<VideoRowIn[]> {
  */
 export function refuseHttp(req: Request): void {
   if ((req.headers.get("x-forwarded-proto") ?? "").split(",")[0]!.trim().toLowerCase() === "http") throw new ContractError(400, "https_only", "الباب https بس");
+}
+
+/** The bars of the bank: a product and a country each, from the owner's slots (`bank.flow`) and the number of videos in each state — counted by the database, so no video is read and the size of the bank does not matter. Counts only: no video, no name, no Drive id leaves. */
+export async function loadBankProgress(now: Date): Promise<BankProgressIn[]> {
+  const groups = await db.videoBankItem.groupBy({ by: ["productCode", "country", "flowStatus"], where: { flowStatus: { not: null }, country: { not: null } }, _count: { _all: true } });
+  const counts: StateCount[] = [];
+  for (const g of groups) if (g.country && g.flowStatus) counts.push({ product: g.productCode, country: g.country, status: g.flowStatus, n: g._count._all });
+  const flow = parseFlow(await getSetting("bank.flow"));
+  return progressFromCounts(counts, { slots: flowAt(flow, ammanKey(now)).slots });
 }

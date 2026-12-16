@@ -297,8 +297,16 @@ export function firstWave(items: readonly BankItem[], flow: Pick<FlowSettings, "
   return { target, toLaunch: Math.max(0, Math.min(target - inAd, fresh)) };
 }
 
-/** The bars of every product and country in ONE pass over the items (a screen calls this once, not once per pair). A pair with slots but no item is included. */
-export function progressAll(items: readonly BankItem[], flow: Pick<FlowSettings, "slots">): Progress[] {
+/** What a count-by-state read of the bank gives: how many videos of one product in one country are in one state. */
+export interface StateCount {
+  product: string;
+  country: string;
+  status: string;
+  n: number;
+}
+
+/** The bars from counts (a database that counts for us: no video is read). A pair with slots but no count is included. Same answer as `progressAll` over the same videos. */
+export function progressFromCounts(groups: readonly StateCount[], flow: Pick<FlowSettings, "slots">): Progress[] {
   const counts = new Map<string, { product: string; country: string; c: Record<BankStatus, number> }>();
   const entry = (country: string, product: string) => {
     const k = `${country}|${product}`;
@@ -306,11 +314,16 @@ export function progressAll(items: readonly BankItem[], flow: Pick<FlowSettings,
     if (!e) counts.set(k, (e = { product, country, c: { new: 0, in_ad: 0, success: 0, wronged: 0, failed: 0 } }));
     return e;
   };
-  for (const i of items) if (isBankStatus(i.status)) entry(i.country.toUpperCase(), i.product.toUpperCase()).c[i.status] += 1;
+  for (const g of groups) if (isBankStatus(g.status) && Number.isSafeInteger(g.n) && g.n > 0) entry(g.country.toUpperCase(), g.product.toUpperCase()).c[g.status] += g.n;
   for (const [country, per] of Object.entries(flow.slots)) for (const product of Object.keys(per)) entry(country.toUpperCase(), product.toUpperCase());
   return [...counts.values()].sort((a, b) => (a.country + a.product < b.country + b.product ? -1 : 1)).map((e) => {
     const filled = e.c.new + e.c.in_ad + e.c.wronged;
     const slots = slotOf(flow.slots, e.country, e.product);
     return { product: e.product, country: e.country, slots, filled, missing: slots === null ? null : Math.max(0, slots - filled), ratio: slots === null || slots === 0 ? null : Math.min(1, filled / slots), counts: e.c };
   });
+}
+
+/** The bars of every product and country in ONE pass over the items (a screen calls this once, not once per pair). A pair with slots but no item is included. */
+export function progressAll(items: readonly BankItem[], flow: Pick<FlowSettings, "slots">): Progress[] {
+  return progressFromCounts(items.map((i) => ({ product: i.product, country: i.country, status: i.status, n: 1 })), flow);
 }
