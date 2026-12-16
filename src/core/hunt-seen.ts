@@ -5,7 +5,7 @@
  * The two hunts (their names) are the owner's list of D305; a third hunt is a line here, not logic.
  */
 import { createHash } from "node:crypto";
-import { refuseIfPrivate } from "./refuse-private";
+import { privacyHits } from "@/gateway/privacy";
 
 export const HUNTS = ["digital", "manufacturing"] as const;
 export type Hunt = (typeof HUNTS)[number];
@@ -25,7 +25,8 @@ export const SOURCE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 export function normalizeLink(raw: string): string | null {
   const text = raw.trim();
   if (!text || text.length > MAX_LINK_LENGTH) return null;
-  if (refuseIfPrivate(text)) return null;
+  // a key or an e-mail anywhere in the link: refused. A long number is NOT a phone here (an item id in a path is one): the phone check is for the host and the values of the query only
+  if (privacyHits(text).some((h) => h !== "phone")) return null;
   let u: URL;
   try {
     u = new URL(text);
@@ -35,13 +36,16 @@ export function normalizeLink(raw: string): string | null {
   if (u.protocol !== "https:" && u.protocol !== "http:") return null;
   // a login in the address is private: the link is refused, not stored without it
   if (u.username || u.password) return null;
-  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  const host = u.hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
   if (!host || !host.includes(".")) return null;
   const port = (u.protocol === "https:" && u.port === "443") || (u.protocol === "http:" && u.port === "80") ? "" : u.port;
-  const path = u.pathname.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1");
+  const path = u.pathname.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1").replace(/%[0-9a-f]{2}/gi, (m) => m.toUpperCase());
   const params = [...u.searchParams.entries()].filter(([k]) => !TRACKING.test(k)).sort(([a, av], [b, bv]) => (a < b ? -1 : a > b ? 1 : av < bv ? -1 : av > bv ? 1 : 0));
+  if (privacyHits(`${host} ${params.map(([, v]) => v).join(" ")}`).length) return null;
+  // a hash-bang fragment (#!/p/1) is a page of a single-page site: it stays
+  const bang = u.hash.startsWith("#!") ? u.hash.slice(2) : "";
   const query = params.length ? `?${params.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&")}` : "";
-  return `${host}${port ? `:${port}` : ""}${path}${query}`;
+  return `${host}${port ? `:${port}` : ""}${path}${query}${bang ? `#!${bang}` : ""}`;
 }
 
 /** The hash a link is kept under: the sha-256 of its normal form (hex). null = the link is not one that can be kept. */

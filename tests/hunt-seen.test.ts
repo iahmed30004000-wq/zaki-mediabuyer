@@ -6,7 +6,20 @@ describe("the normal form of a link", () => {
   it("the same page under different clothes is one link", () => {
     const a = normalizeLink("https://www.Example.com/p/blue-cream/?utm_source=fb&fbclid=1&color=red&size=m#reviews");
     expect(a).toBe("example.com/p/blue-cream?color=red&size=m");
-    for (const same of ["http://example.com/p/blue-cream?size=m&color=red", "https://example.com:443//p//blue-cream/?gclid=zz&size=m&color=red", " https://WWW.example.com/p/blue-cream?size=m&color=red&utm_campaign=x "]) expect(normalizeLink(same), same).toBe(a === null ? null : normalizeLink("https://example.com/p/blue-cream?color=red&size=m"));
+    for (const same of ["http://example.com/p/blue-cream?size=m&color=red", "https://example.com:443//p//blue-cream/?gclid=zz&size=m&color=red", " https://WWW.example.com/p/blue-cream?size=m&color=red&utm_campaign=x ", "https://example.com./p/blue-cream?color=red&size=m", "HTTPS://EXAMPLE.COM/p/blue-cream?color=red&size=m"]) expect(normalizeLink(same), same).toBe(a);
+  });
+  it("a long item id in the path is a product, not a phone: it is kept", () => {
+    expect(normalizeLink("https://www.aliexpress.com/item/1005006123456789.html")).toBe("aliexpress.com/item/1005006123456789.html");
+    expect(normalizeLink("https://example.com/p/00962791234567")).toBe("example.com/p/00962791234567");
+  });
+  it("but a phone in a value of the query or in the host is refused", () => {
+    expect(normalizeLink("https://example.com/p?contact=0791234567")).toBeNull();
+    expect(normalizeLink("https://example.com/p?contact=%2B962791234567")).toBeNull();
+  });
+  it("percent-escapes are one case; a hash-bang page keeps its page; a plain fragment goes", () => {
+    expect(normalizeLink("https://example.com/%e2%82%ac")).toBe(normalizeLink("https://example.com/%E2%82%AC"));
+    expect(normalizeLink("https://example.com/#!/p/1")).not.toBe(normalizeLink("https://example.com/#!/p/2"));
+    expect(normalizeLink("https://example.com/a#reviews")).toBe(normalizeLink("https://example.com/a"));
   });
   it("different pages are different links; the path's case is kept; the root keeps its slash", () => {
     expect(normalizeLink("https://example.com/P/Item")).not.toBe(normalizeLink("https://example.com/p/item"));
@@ -31,23 +44,23 @@ describe("the normal form of a link", () => {
   });
 });
 
-const h = vi.hoisted(() => ({ rows: [] as { hunt: string; hash: string; source: string | null }[], counted: 0 }));
+const h = vi.hoisted(() => ({ rows: [] as { hunt: string; hash: string; source: string | null }[], counted: 0, race: [] as string[] }));
 vi.mock("@/server/db", () => ({
   db: {
     huntSeen: {
       findMany: async (a: { where: { hunt: string; hash: { in: string[] } } }) => h.rows.filter((r) => r.hunt === a.where.hunt && a.where.hash.in.includes(r.hash)).map((r) => ({ hash: r.hash })),
       count: async (a: { where: { hunt: string } }) => (h.counted || h.rows.filter((r) => r.hunt === a.where.hunt).length),
-      createMany: async (a: { data: { hunt: string; hash: string; source: string | null }[] }) => {
-        let n = 0;
-        for (const d of a.data) if (!h.rows.some((r) => r.hunt === d.hunt && r.hash === d.hash)) (h.rows.push(d), n++);
-        return { count: n };
+      create: async (a: { data: { hunt: string; hash: string; source: string | null } }) => {
+        if (h.rows.some((r) => r.hunt === a.data.hunt && r.hash === a.data.hash) || h.race.includes(a.data.hash)) throw Object.assign(new Error("unique"), { code: "P2002" });
+        h.rows.push(a.data);
+        return a.data;
       },
     },
   },
 }));
 import { HuntSeenRefused, huntSeen } from "@/server/hunt-seen";
 
-beforeEach(() => Object.assign(h, { rows: [], counted: 0 }));
+beforeEach(() => Object.assign(h, { rows: [], counted: 0, race: [] }));
 
 describe("the log", () => {
   it("a link is new once: the first ask says new and marks it, the second says seen", async () => {
@@ -75,6 +88,15 @@ describe("the log", () => {
     await huntSeen("manufacturing", ["https://shop.example.com/secret-product-name"], { mark: true, source: "alibaba" });
     expect(JSON.stringify(h.rows)).not.toMatch(/shop|secret-product|https/);
   });
+  it("two runs at the same moment: the one that lost the insert is told «seen» (new once, even under a race)", async () => {
+    const link = "https://a.example.com/race";
+    h.race = [hashOfLink(link)!];
+    const r = await huntSeen("digital", [link, "https://a.example.com/other"], { mark: true });
+    expect(r).toEqual({ results: [true, false], added: 1 });
+  });
+  it("a source that is a phone number is refused", async () => {
+    await expect(huntSeen("digital", ["https://a.example.com/x"], { mark: true, source: "0791234567" })).rejects.toBeInstanceOf(HuntSeenRefused);
+  });
   it("refuses: no links, too many, a source that is not a platform's plain name, a log that is full", async () => {
     await expect(huntSeen("digital", [], { mark: true })).rejects.toBeInstanceOf(HuntSeenRefused);
     await expect(huntSeen("digital", Array.from({ length: 51 }, (_, i) => `https://a.example.com/${i}`), { mark: true })).rejects.toBeInstanceOf(HuntSeenRefused);
@@ -89,9 +111,13 @@ describe("the log", () => {
 const hashOf = (l: string) => hashOfLink(l)!;
 
 describe("the tool", () => {
-  it("is on the push door, takes a hunt and up to 50 links, and says new and seen in words", async () => {
-    const { TOOL_SCOPE } = await import("@/core/token-scopes");
-    expect(TOOL_SCOPE.hunt_seen).toBe("mcp:push");
+  it("has a door of its own (mcp:hunt: the push door does not open it), takes a hunt and up to 50 links, and says new and seen in words", async () => {
+    const { TOOL_SCOPE, toolAllowed } = await import("@/core/token-scopes");
+    expect(TOOL_SCOPE.hunt_seen).toBe("mcp:hunt");
+    expect(toolAllowed(["mcp:hunt"], "hunt_seen")).toBe(true);
+    expect(toolAllowed(["mcp"], "hunt_seen")).toBe(true);
+    expect(toolAllowed(["mcp:push"], "hunt_seen")).toBe(false);
+    expect(toolAllowed(["mcp:hunt"], "push_metrics")).toBe(false);
     const { TOOLS } = await import("@/server/mcp/tools");
     const tool = TOOLS.find((t) => t.name === "hunt_seen")!;
     expect(tool.readOnly).toBe(false);

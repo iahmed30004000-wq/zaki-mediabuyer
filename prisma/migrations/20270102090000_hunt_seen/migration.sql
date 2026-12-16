@@ -1,4 +1,4 @@
--- D322: the «شفناه» log of the two product hunts (D305). A NEW table, nothing existing is touched: one row per link a hunt has seen, as the sha-256 of its normalised form (never the link, never a name).
+-- D322: the «شفناه» log of the two product hunts (D305). A NEW table, nothing existing is touched: one row per link a hunt has seen (no second index: nothing reads by date yet), as the sha-256 of its normalised form (never the link, never a name).
 CREATE TABLE "HuntSeen" (
     "id" TEXT NOT NULL,
     "hunt" TEXT NOT NULL,
@@ -11,4 +11,3 @@ CREATE TABLE "HuntSeen" (
 
 -- a link is seen once per hunt
 CREATE UNIQUE INDEX "HuntSeen_hunt_hash_key" ON "HuntSeen"("hunt", "hash");
-CREATE INDEX "HuntSeen_hunt_firstSeenAt_idx" ON "HuntSeen"("hunt", "firstSeenAt");

@@ -1082,7 +1082,6 @@ model HuntSeen {
   firstSeenAt DateTime @default(now())
 
   @@unique([hunt, hash])
-  @@index([hunt, firstSeenAt])
 }
 
 /// A workflow as the owner sees it on الورك فلو: nodes and edges, a schedule, who runs it, how risky it is.
