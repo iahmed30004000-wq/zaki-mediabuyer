@@ -171,7 +171,7 @@ describe("POST /api/groups/propose", () => {
 });
 
 describe("the owner's press is the only trigger", () => {
-  it("no job, no clock, no registry entry runs the group proposals", async () => {
+  it("only the press and the owner's own switch («شغّلها كمان بجولة الليل», off by default) run the group proposals", async () => {
     const { readFileSync, readdirSync } = await import("node:fs");
     const callers: string[] = [];
     const walk = (dir: string) => {
@@ -182,6 +182,10 @@ describe("the owner's press is the only trigger", () => {
       }
     };
     walk("src");
-    expect(callers.sort()).toEqual(["src/app/api/groups/propose/route.ts", "src/jobs/group-run.ts"]);
+    // B7e (D325): the night round may call it, but only behind the owner's switch `group.round` (default false; see tests/group-round-switch.test.ts)
+    expect(callers.sort()).toEqual(["src/app/api/groups/propose/route.ts", "src/jobs/group-run.ts", "src/jobs/night-round.ts"]);
+    const night = readFileSync("src/jobs/night-round.ts", "utf8");
+    expect(night).toMatch(/getSetting\("group\.round"\)\) !== true\) return null/);
+    expect(readFileSync("src/server/settings.ts", "utf8")).toMatch(/"group\.round": false as boolean/);
   });
 });

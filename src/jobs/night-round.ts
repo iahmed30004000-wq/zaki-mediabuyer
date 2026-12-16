@@ -319,6 +319,18 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
 }
 
 /** The night round: the gate and the window, the plan, the proposals, then the ladder. One acting run per Amman day. */
+/** The group rules inside the night round: only when the owner switched `group.round` on. A failure is a word in the round's stats, never an error that stops the round. Imported late: group-run takes `actOnDecisions` from this file. */
+export async function runGroupsInRound(now: Date): Promise<Record<string, unknown> | null> {
+  try {
+    if ((await getSetting("group.round")) !== true) return null;
+    const { runGroups } = await import("./group-run");
+    return { ...(await runGroups(now)) };
+  } catch (e) {
+    console.error("group rules in the night round failed:", e instanceof Error ? e.message : e);
+    return { failed: true };
+  }
+}
+
 export async function runNight(now = new Date()) {
   const { rules } = await getRules();
   if (!nightDue(ammanClock(now), rules.nightRound)) return { acted: false, skipped: "outside the night-round window" };
@@ -337,5 +349,8 @@ export async function runNight(now = new Date()) {
   const stats = { acted: true, decisions: plan.decisions.length, changes: 0, skipped: 0, held: plan.held.length, requests: 0, alarms: 0, scale: null as unknown };
   Object.assign(stats, await actOnDecisions(plan.decisions, now, REAL, rules.maxPausesPerRound));
   stats.scale = await runScale(now);
+  // B7e: the owner's switch «شغّلها كمان بجولة الليل» (off by default): the group rules make the same proposals as his press, through the same doors. Never fails the round.
+  const groups = await runGroupsInRound(now);
+  if (groups) Object.assign(stats, { groups });
   return stats;
 }
