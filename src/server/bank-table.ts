@@ -28,6 +28,8 @@ import { packVideos, unpackVideos, videoVerdicts, type StoredVideos } from "@/co
 /** at most this many ads are looked at in one run (a technical bound: a bigger account says so instead of reading it all) */
 const MAX_ADS = 20_000;
 const CHUNK = 2000;
+/** Meta's statuses that mean the ad itself is over; anything else that is not ACTIVE only waits */
+const ENDED = new Set(["PAUSED", "ARCHIVED", "DELETED", "DISAPPROVED"]);
 export const REFRESH_MIN_GAP_MS = 10 * 60_000;
 
 /** the stored copy with the hour it is read at (a screen shows «قبل ساعتين» from it; the clock is read here, not while a component draws) */
@@ -71,7 +73,7 @@ export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> 
   for (const a of mine) {
     const v = adVideo(a.name)!;
     const s = sums.get(a.metaId);
-    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), product: v.product, number: v.number, active: a.status === "ACTIVE", spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime() });
+    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), product: v.product, number: v.number, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime() });
   }
   return { runs, capped };
 }
