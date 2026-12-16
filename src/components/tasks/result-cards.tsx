@@ -50,6 +50,7 @@ export function ResultCardView({
             showEmpty
             facts={card.facts.map((f) => ({
               label: f.label,
+              why: f.source ? `ما وصل من ${f.source}` : "ما وصل من المصدر",
               value: f.value ? (
                 <>
                   {f.value}
