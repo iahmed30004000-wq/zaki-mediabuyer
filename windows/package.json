@@ -1,0 +1,33 @@
+{
+  "name": "zaki-mediabuyer-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zaki Media Buyer for Windows: the site inside a window, with an installer and self-update",
+  "main": "main.js",
+  "author": "Zaki",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "zaki": {
+    "siteUrl": "https://mediabuyer.zakiai.io",
+    "updateRepo": "iahmed30004000-wq/zaki-mediabuyer"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.zaki.mediabuyer",
+    "productName": "Zaki Media Buyer",
+    "artifactName": "zaki-media-buyer-setup-${version}.${ext}",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "package.json"],
+    "win": { "target": ["nsis"] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false, "deleteAppDataOnUninstall": false },
+    "publish": [{ "provider": "github", "owner": "iahmed30004000-wq", "repo": "zaki-mediabuyer", "releaseType": "release" }]
+  }
+}
