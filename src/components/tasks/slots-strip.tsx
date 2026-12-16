@@ -23,7 +23,7 @@ export function SlotCard({ view, role, link = true }: { view: SlotView; role?: R
       <JobNumber n={view.slot.number} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base font-bold text-fg">{view.slot.name}</span>
-        <span className="block truncate text-sm text-fg-muted">{view.task?.when ?? (view.state === "empty" ? "ما إلها مهمة لسا" : family?.name ?? "")}</span>
+        <span className="block truncate text-sm text-fg-muted">{view.task ? (view.task.when ?? "—") : view.state === "empty" ? "ما إلها مهمة لسا" : (family?.name ?? "")}</span>
       </span>
       <Pill tone={TONE[view.state]}>{SLOT_STATE_AR[view.state]}</Pill>
     </>
@@ -56,6 +56,7 @@ export function SlotsStrip({ views, family, role }: { views: readonly SlotView[]
   return (
     <section data-tour="slots" aria-label="المهام" className="space-y-4">
       <ChipLinks items={chips} param="family" label="عيلات المهام" unit="مهمة" />
+      {shown.every((f) => !views.some((v) => v.slot.family === f.key)) ? <p className="text-base text-fg-muted">ما في مهام بهالعيلة.</p> : null}
       {shown.map((f) => {
         const mine = views.filter((v) => v.slot.family === f.key);
         if (mine.length === 0) return null;
@@ -75,6 +76,13 @@ export function SlotsStrip({ views, family, role }: { views: readonly SlotView[]
                     <ul className="space-y-2">{mine.filter((v) => v.slot.sub === s).map(card)}</ul>
                   </div>
                 ))}
+                {/* a slot the owner moved into the hunt has no kind: it is not lost */}
+                {mine.some((v) => !v.slot.sub) ? (
+                  <div className="space-y-2">
+                    <p className="text-sm font-bold text-fg-muted">تانية</p>
+                    <ul className="space-y-2">{mine.filter((v) => !v.slot.sub).map(card)}</ul>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{mine.map(card)}</ul>
