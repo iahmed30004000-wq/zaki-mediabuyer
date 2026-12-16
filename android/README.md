@@ -22,6 +22,7 @@
 
 ## توقيع النسخة (مرة وحدة، لازم قبل أول نسخة)
 المفتاح لازم يكون **ثابت**: كل نسخة بتتحدّث فوق اللي قبلها بس إذا موقّعة بنفس المفتاح. فبلا أسرار التوقيع الـCI **بيبني ويتأكد وما بينشر** (ما في نسخة بمفتاح مؤقت على الرابط الثابت).
+على جهازك (برّا مجلد المشروع): `bash scripts/android-keystore.sh` (أو انسخ الملف لمجلد برّاه). بيعمل الملف `zaki-mediabuyer.jks` وبيطبع القيم الأربع. أو يدوياً:
 ```bash
 keytool -genkeypair -v -keystore zaki-mediabuyer.jks -alias zaki -keyalg RSA -keysize 2048 -validity 10000
 base64 -w0 zaki-mediabuyer.jks > zaki-mediabuyer.jks.b64

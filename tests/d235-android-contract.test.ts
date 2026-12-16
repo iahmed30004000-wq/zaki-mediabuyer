@@ -69,6 +69,16 @@ describe("the app and the site agree", () => {
     expect(u).toContain("ACTION_VIEW");
     expect(kt("MainActivity")).toContain("updateNow(found)");
   });
+  it("an empty keystore path (what the workflow passes when there is no key) is «no key», not a path: the build must not die on it", () => {
+    expect(read("android/app/build.gradle.kts")).toContain('System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }');
+  });
+  it("the key maker runs outside the repo, never overwrites a key, and prints the four secrets (it writes nothing into the project)", () => {
+    const sh = read("scripts/android-keystore.sh");
+    expect(sh).toContain("android/update.json");
+    expect(sh).toContain("ما بكتب فوقو");
+    for (const k of ["ANDROID_KEYSTORE_B64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"]) expect(sh).toContain(k);
+    expect(sh).not.toMatch(/git (add|commit)/);
+  });
   it("no key is in the repo", () => {
     expect(read(".gitignore")).toContain("*.jks");
   });

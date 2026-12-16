@@ -29,7 +29,8 @@ android {
     }
 
     // The signing key comes from the build's environment (GitHub secrets). Without it the build is signed with the debug key: fine to try, but an update over it needs the same key.
-    val keystore = System.getenv("ANDROID_KEYSTORE_FILE")
+    // an empty value (the workflow passes one when there is no key) is «no key», never a path
+    val keystore = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
     signingConfigs {
         if (keystore != null && file(keystore).exists()) {
             create("release") {
