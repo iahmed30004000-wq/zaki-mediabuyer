@@ -1,13 +1,18 @@
-# Windows — builds the Zaki Media Buyer program (windows/) and publishes the installer as a GitHub Release.
+# Windows — builds the Zaki Tasks program (windows/), INSTALLS IT AND OPENS IT on a real Windows machine, and only then publishes the installer on ONE fixed GitHub release (D335 · D336).
 #
-# Runs when `main` changes anything under windows/ (or this file), or by hand. The release is tagged `v<version>` where <version> is the one in windows/package.json:
-# RAISE IT WITH EVERY RELEASE (a release that is not newer than the installed program never offers an update). If the release of that version already exists nothing is built.
-# The installed program looks at the repository's latest NORMAL release, takes `latest.yml` and the installer from it, TELLS the owner, and downloads/installs only when he presses (windows/main.js).
+# Runs when `main` changes anything under windows/ (or this file), or by hand (Actions > Windows > Run workflow: a merge made by the repository's own token does not start it).
+# The release has a FIXED tag `windows-latest` and the installer a FIXED name, so the link never changes:
+#   https://github.com/<owner>/<repo>/releases/download/windows-latest/zaki-tasks-setup.exe
+# Every build REPLACES the three files (the installer, its .blockmap, and latest.yml — the last one goes up LAST: the program only offers an update once the installer it names is there).
+# The version is `<major>.<minor>.<run number>` from windows/package.json (1.0 + this run): it grows with every build, so the installed program always sees the newest as newer. Nobody edits it.
+# The program reads latest.yml from that same fixed address (windows/package.json > build.publish, provider generic), tells the owner and downloads/installs only when he presses (windows/main.js).
+# The release is a PRE-RELEASE so it never becomes the repository's «latest release» (the older v1.0.0 release stays untouched).
 #
 # Signing: CSC_LINK (the certificate, as electron-builder reads it) and CSC_KEY_PASSWORD are repository secrets. Without them the installer is NOT signed (Windows shows a SmartScreen warning at the first install,
-# and the update then trusts only the file's hash). Adding the certificate is the owner's decision, never this file's. See windows/README.md and docs/DECISIONS.md D317.
+# and the update then trusts only the file's hash). Adding the certificate is the owner's decision, never this file's. See windows/README.md and docs/DECISIONS.md D317 / D335.
 #
-# The phone app publishes on its own fixed release (tag `android`, always a pre-release, D326), so it never becomes the "latest release" this program's updater follows.
+# Three jobs: the build holds the (optional) certificate and only READS the repository; the smoke job installs the installer silently and opens the installed program (`--smoke-test`): a program that does not open is never published (v1.0.0 did not, D336);
+# the publish job is the only one that can write, and it never sees the certificate or runs the project's build.
 name: Windows
 
 on:
@@ -25,12 +30,12 @@ concurrency:
 
 jobs:
   build:
-    # a release is made from `main` only (a manual run from another branch would hold the signing secrets and a write token)
+    # a release is made from `main` only (a manual run from another branch would hold the signing secrets)
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     defaults:
       run:
         working-directory: windows
@@ -45,55 +50,127 @@ jobs:
           cache: npm
           cache-dependency-path: windows/package-lock.json
 
-      - name: Version and whether it already has a release
+      - name: Version
         id: ver
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          v=$(node -p "require('./package.json').version")
+          base=$(node -p "require('./package.json').version")
+          v="${base%.*}.${RUN_NUMBER}"
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          # only «not found» means «no release yet»: any other failure stops the run (never a build on a guess)
-          if out=$(gh release view "v$v" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join(" ")' 2>&1); then
-            case "$out" in
-              *latest.yml*) ;;
-              *) echo "::error::v$v has a release without latest.yml (a broken one): delete that release, then run again"; exit 1 ;;
-            esac
-            case "$out" in
-              *.exe*) echo "exists=true" >> "$GITHUB_OUTPUT"; echo "::notice::v$v already has a release: nothing to build (raise the version in windows/package.json for a new one)" ;;
-              *) echo "::error::v$v has a release without the installer: delete that release, then run again"; exit 1 ;;
-            esac
-          elif echo "$out" | grep -qi "release not found"; then
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::could not read the release of v$v: $out"
-            exit 1
-          fi
+          echo "::notice::building version $v"
 
       - name: Install
-        if: steps.ver.outputs.exists == 'false'
         run: npm ci --no-audit --no-fund
 
-      - name: Build and publish the installer
-        if: steps.ver.outputs.exists == 'false'
+      - name: Build the installer
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          # no certificate: say so out loud (an unsigned installer), and never let the builder hunt for one
+          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; echo "::warning::no signing certificate: the installer is NOT signed (SmartScreen will warn; the update trusts only the file's hash)"; fi
+          npx electron-builder --win nsis --publish never "-c.extraMetadata.version=$VERSION"
+          ls -la dist
+          test -s dist/zaki-tasks-setup.exe
+          test -s dist/latest.yml
+          grep -q "^version: $VERSION\$" dist/latest.yml
+          grep -q "zaki-tasks-setup.exe" dist/latest.yml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: |
+            windows/dist/zaki-tasks-setup.exe
+            windows/dist/zaki-tasks-setup.exe.blockmap
+            windows/dist/latest.yml
+          if-no-files-found: error
+          retention-days: 1
+
+  smoke:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.result == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-dist
+          path: dist
+
+      - name: Install silently and open the installed program
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $PWD "dist\zaki-tasks-setup.exe"
+          $dir = Join-Path $env:RUNNER_TEMP "ZakiTasks"
+          $p = Start-Process -FilePath $installer -ArgumentList "/S", "/D=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the installer exited with $($p.ExitCode)" }
+          $exe = Join-Path $dir "Zaki Tasks.exe"
+          if (-not (Test-Path $exe)) { Get-ChildItem -Recurse $dir | Select-Object -First 40 FullName; throw "the program is not where the installer put it: $exe" }
+          $out = Join-Path $env:RUNNER_TEMP "smoke.json"
+          $data = Join-Path $env:RUNNER_TEMP "zt-data"
+          $app = Start-Process -FilePath $exe -ArgumentList "--smoke-test=$out", "--user-data-dir=$data" -PassThru
+          for ($i = 0; $i -lt 100; $i++) {
+            if ((Test-Path $out) -and (Get-Item $out).Length -gt 0) { break }
+            Start-Sleep -Seconds 1
+          }
+          $log = Join-Path $data "logs\zaki-tasks.log"
+          if (Test-Path $log) { Write-Host "---- the program's log ----"; Get-Content $log -Tail 40 }
+          if (-not (Test-Path $out)) { try { $app.Kill() } catch {} ; throw "the installed program gave no answer in 100 seconds (it did not open)" }
+          # the file may be seen while it is still being written: read it again a few times before giving up
+          $r = $null
+          for ($j = 0; $j -lt 5 -and -not $r; $j++) { try { $r = Get-Content $out -Raw | ConvertFrom-Json } catch { Start-Sleep -Seconds 1 } }
+          try { $app.Kill() } catch {}
+          Get-Process -Name "Zaki Tasks" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if (-not $r) { throw "the answer of the installed program could not be read" }
+          Write-Host ($r | ConvertTo-Json)
+          if (-not $r.ok) { throw "the installed program did not open: $($r.note)" }
+          if (-not $r.packaged) { throw "the smoke test ran a program that is not the installed one" }
+          if ($r.version -ne $env:VERSION) { throw "the installed program says version $($r.version), the build is $($env:VERSION)" }
+
+  publish:
+    needs: [build, smoke]
+    if: github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.smoke.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-dist
+          path: dist
+
+      - name: Publish on the fixed release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          # no certificate: say so out loud (an unsigned installer), and never let the builder hunt for one
-          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
-          # the release is made for the commit that is the head of main now: a newer push waits its turn (concurrency) and builds its own
-          head=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "::notice::main moved on since this run started: the newer run will build"; exit 0; fi
-          npx electron-builder --win nsis --publish always
-
-      - name: Say if it is signed
-        if: steps.ver.outputs.exists == 'false'
-        shell: bash
-        env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          if [ -z "$CSC_LINK" ]; then echo "::warning::no signing certificate: the installer of v$VERSION is NOT signed (SmartScreen will warn; the update trusts only the file's hash)"; fi
+          set -euo pipefail
+          tag=windows-latest
+          ls -la dist
+          note="Zaki Tasks for Windows - the latest build is always the file below (version $VERSION, commit ${GITHUB_SHA::7}). The link never changes."
+          exists=no
+          if out=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" 2>&1); then exists=yes
+          elif echo "$out" | grep -qi "not found"; then exists=no
+          else echo "::error::could not read the release: $out"; exit 1; fi
+          if [ "$exists" = yes ]; then
+            # a newer build already published must never be overwritten by an older run that finished later (read with the token, not through the CDN)
+            cur=$(gh release download "$tag" --pattern latest.yml --output - --repo "$GITHUB_REPOSITORY" 2>/dev/null | sed -n 's/^version: *//p' | head -1 || true)
+            curn=${cur##*.}
+            newn=${VERSION##*.}
+            if [[ "$curn" =~ ^[0-9]+$ ]] && [ "$curn" -gt "$newn" ]; then echo "a newer build ($cur) is already published: leaving it"; exit 0; fi
+            gh release upload "$tag" dist/zaki-tasks-setup.exe dist/zaki-tasks-setup.exe.blockmap --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$tag" dist/latest.yml --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --prerelease --notes "$note" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" dist/zaki-tasks-setup.exe dist/zaki-tasks-setup.exe.blockmap dist/latest.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Zaki Tasks (Windows)" --notes "$note" --prerelease
+          fi
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/zaki-tasks-setup.exe"
