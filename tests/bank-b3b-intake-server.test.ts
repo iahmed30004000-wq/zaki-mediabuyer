@@ -1,7 +1,7 @@
 /** B3b · «اقرا هلق»: the reader on a fake Drive and a fake table, with real zip bytes. */
 import { describe, expect, it } from "vitest";
 import { parseIntakeConfig, nameKey, parseVideoName } from "@/core/bank-intake";
-import { runBankIntake, type BankDrive, type BankStore, type NewBankRow } from "@/server/bank-intake";
+import { IntakeUnavailable, MAX_LEFT, runBankIntake, type BankDrive, type BankStore, type NewBankRow } from "@/server/bank-intake";
 import { makeZip } from "./helpers-zip";
 
 const cfg = (over: Record<string, unknown> = {}) => parseIntakeConfig({ folderId: "FOLDER_ID_12345", country: "sy", ...over });
@@ -25,7 +25,10 @@ function world(packs: Record<string, Buffer | null>, extraFiles: { id: string; n
     },
   };
   const rows: NewBankRow[] = [];
+  const refusedMem: Record<string, number> = {};
   const store: BankStore = {
+    refused: async () => ({ ...refusedMem }),
+    refuse: async (id, size) => void (refusedMem[id] = size),
     known: async () => new Set(rows.map((r) => nameKey({ product: r.productCode, number: r.videoNumber, dayTag: r.dayTag, maker: r.maker as never }))),
     add: async (r) => {
       if (rows.some((x) => x.vName === r.vName)) return false;
@@ -33,7 +36,7 @@ function world(packs: Record<string, Buffer | null>, extraFiles: { id: string; n
       return true;
     },
   };
-  return { drive, store, rows, calls };
+  return { drive, store, rows, calls, refusedMem };
 }
 const good = (text = "هوك: جرّب هالمنتج") => makeZip([{ name: "script.txt", data: text }, { name: "scenes.md", data: "لقطة 1" }, { name: "hook.png", data: "PNG" }]);
 const NOW = new Date("2026-12-16T10:00:00Z");
@@ -105,4 +108,64 @@ describe("«اقرا هلق»", () => {
   it("the saved name is the parsed name", () => {
     expect(parseVideoName("KAMAAEYE_V1_20261216_MUSE.zip").ok).toBe(true);
   });
+  it("a refused package is remembered and not downloaded again; a changed file (another size) is tried again", async () => {
+    const bad = Buffer.from("this is not a zip, just some bytes of text");
+    const w = world({ BADD_V1_20261216_MUSE: bad });
+    const first = await runBankIntake(w.drive, w.store, cfg(), NOW);
+    expect(first.left).toHaveLength(1);
+    expect(w.calls.fetched).toHaveLength(1);
+    const second = await runBankIntake(w.drive, w.store, cfg(), NOW);
+    expect(second.left[0]!.reason).toMatch(/انرفض قبل/);
+    expect(w.calls.fetched).toHaveLength(1);
+    expect(second.tried).toBe(0);
+    // the owner replaced the file: another size, tried again
+    w.refusedMem["z-BADD_V1_20261216_MUSE"] = 1;
+    await runBankIntake(w.drive, w.store, cfg(), NOW);
+    expect(w.calls.fetched).toHaveLength(2);
+  });
+  it("many bad packages do not keep the good ones out: the bad are remembered, the next press reaches the rest", async () => {
+    const bad = Buffer.from("not a zip, only text bytes of some length");
+    const packs: Record<string, Buffer> = {};
+    for (let i = 1; i <= 3; i++) packs[`BAD${i}_V1_20261216_MUSE`] = bad;
+    packs.GOOD_V1_20261216_MUSE = good();
+    const w = world(packs);
+    const c = cfg({ maxPerRun: 3 });
+    const a = await runBankIntake(w.drive, w.store, c, NOW);
+    expect(a.added).toEqual([]);
+    expect(a.more).toBe(true);
+    const b = await runBankIntake(w.drive, w.store, c, NOW);
+    expect(b.added).toEqual(["GOOD_V1_20261216_MUSE"]);
+  });
+  it("the time budget stops the press and says there is more", async () => {
+    const w = world({ AAA_V1_20261216_MUSE: good() });
+    const r = await runBankIntake(w.drive, w.store, cfg(), NOW, -1);
+    expect(r).toMatchObject({ tried: 0, more: true, added: [] });
+    expect(w.calls.fetched).toEqual([]);
+  });
+  it("a video that cannot be saved is a line, not a silence; a table that fails on one video does not stop the others", async () => {
+    const w = world({ AAA_V1_20261216_MUSE: good(), BBB_V1_20261216_MUSE: good(), CCC_V1_20261216_MUSE: good() });
+    const real = w.store.add;
+    w.store.add = async (r, n) => {
+      if (r.productCode === "AAA") throw new Error("db down");
+      if (r.productCode === "BBB") return false;
+      return real(r, n);
+    };
+    const r = await runBankIntake(w.drive, w.store, cfg(), NOW);
+    expect(r.added).toEqual(["CCC_V1_20261216_MUSE"]);
+    expect(r.left.map((l) => l.name).sort()).toEqual(["AAA_V1_20261216_MUSE.zip", "BBB_V1_20261216_MUSE.zip"]);
+    expect(JSON.stringify(r)).not.toContain("db down");
+  });
+  it("a folder or a table that cannot be read at all is «unavailable», without its inside", async () => {
+    const w = world({});
+    await expect(runBankIntake({ ...w.drive, list: async () => Promise.reject(new Error("403 secret")) }, w.store, cfg(), NOW)).rejects.toBeInstanceOf(IntakeUnavailable);
+    await expect(runBankIntake(w.drive, { ...w.store, known: async () => Promise.reject(new Error("x")) }, cfg(), NOW)).rejects.toBeInstanceOf(IntakeUnavailable);
+  });
+  it("the list of not-read files is cut at the cap and the rest is counted", async () => {
+    const extra = Array.from({ length: MAX_LEFT + 25 }, (_, i) => ({ id: `x${i}`, name: `junk${i}.pdf` }));
+    const w = world({}, extra);
+    const r = await runBankIntake(w.drive, w.store, cfg(), NOW);
+    expect(r.left).toHaveLength(MAX_LEFT);
+    expect(r.leftMore).toBe(25);
+  });
 });
+

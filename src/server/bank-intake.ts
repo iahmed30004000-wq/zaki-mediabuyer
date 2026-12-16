@@ -4,9 +4,10 @@
  * The Drive and the table are behind two small doors, so the tests run on fakes and the real ones are the Drive adapter and `db.videoBankItem`.
  */
 import { googleFetch, listChildren, type DriveOptions } from "@/adapters/drive";
-import { byteBudget, cleanScript, needsCard, nameKey, pairFiles, planEntries, type IntakeConfig, type ListedFile, type Package } from "@/core/bank-intake";
+import { byteBudget, cleanScript, needsCard, nameKey, pairFiles, planEntries, type IntakeConfig, type ListedFile, type Maker, type Package } from "@/core/bank-intake";
 import { listZip, readZipItem } from "@/core/zip-read";
 import { db } from "@/server/db";
+import { getSetting, setSetting } from "@/server/settings";
 
 export interface BankDrive {
   list(folderId: string): Promise<ListedFile[]>;
@@ -31,19 +32,33 @@ export interface BankStore {
   known(): Promise<Set<string>>;
   /** `false` when the name is already there (a second press at the same time) */
   add(row: NewBankRow, now: Date): Promise<boolean>;
+  /** packages refused before (package id → its size then) */
+  refused(): Promise<Record<string, number>>;
+  refuse(id: string, size: number): Promise<void>;
 }
+
+/** longest a press may run (the route allows 60 seconds), the longest one list or one download may take, and the most names of «not read» files sent back */
+export const PRESS_BUDGET_MS = 45_000;
+const STEP_MS = 20_000;
+export const MAX_LEFT = 200;
+
+/** the folder or the table could not be read at all (not one bad package) */
+export class IntakeUnavailable extends Error {}
 
 export interface IntakeReport {
   /** how many packages this press took */
   tried: number;
   added: string[];
   left: { name: string; reason: string }[];
+  /** how many more names were left out of `left` (it keeps the first MAX_LEFT) */
+  leftMore: number;
   /** videos of the Shabab with no card of a task yet (the owner sees them) */
   noCard: string[];
   /** more packages are waiting: press again */
   more: boolean;
 }
 
+const ID = /^[A-Za-z0-9_-]{5,128}$/;
 const fileUrl = (id: string) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
 
 /** the real Drive: only this folder's own files, a link built from the id, a download capped by the declared and the real size */
@@ -52,11 +67,12 @@ export function driveReader(o: DriveOptions): BankDrive {
     async list(folderId) {
       const items = await listChildren(o, folderId);
       return items
-        .filter((i) => i.mimeType !== "application/vnd.google-apps.folder")
+        .filter((i) => i.mimeType !== "application/vnd.google-apps.folder" && ID.test(i.id))
         .map((i) => ({ id: i.id, name: i.name, size: i.size !== undefined && /^\d+$/.test(i.size) ? Number(i.size) : null, url: fileUrl(i.id) }));
     },
     async fetchPack(id, maxBytes) {
-      const res = await googleFetch(o, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`);
+      if (!ID.test(id)) return null;
+      const res = await googleFetch(o, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { signal: AbortSignal.timeout(STEP_MS) });
       if (!res.ok || !res.body) return null;
       const declared = Number(res.headers.get("content-length") ?? "");
       if (Number.isFinite(declared) && declared > maxBytes) {
@@ -75,7 +91,7 @@ export function driveReader(o: DriveOptions): BankDrive {
           await reader.cancel().catch(() => undefined);
           return null;
         }
-        chunks.push(Buffer.from(value));
+        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.length));
       }
       return Buffer.concat(chunks);
     },
@@ -86,7 +102,16 @@ export function driveReader(o: DriveOptions): BankDrive {
 export const dbStore: BankStore = {
   async known() {
     const rows = await db.videoBankItem.findMany({ where: { videoNumber: { not: null }, dayTag: { not: null }, maker: { not: null } }, select: { productCode: true, videoNumber: true, dayTag: true, maker: true } });
-    return new Set(rows.map((r) => nameKey({ product: r.productCode, number: r.videoNumber!, dayTag: r.dayTag!, maker: r.maker as never })));
+    return new Set(rows.map((r) => nameKey({ product: r.productCode, number: r.videoNumber!, dayTag: r.dayTag!, maker: r.maker as Maker })));
+  },
+  async refused() {
+    const v = await getSetting("bank.refused");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  },
+  async refuse(id, size) {
+    const now = { ...(await this.refused()), [id]: size };
+    // the newest 300 only
+    await setSetting("bank.refused", Object.fromEntries(Object.entries(now).slice(-300)), null);
   },
   async add(row, now) {
     try {
@@ -119,21 +144,51 @@ async function readPackage(drive: BankDrive, p: Package, cfg: IntakeConfig): Pro
     try {
       parts.push({ name, text: utf8.decode(got.data) });
     } catch {
-      return { ok: false, reason: `الملف ${name.slice(0, 60)} مش نص UTF-8` };
+      return { ok: false, reason: `الملف ${name.slice(0, 60)} مش نص عادي (ترميزو مش سليم)` };
     }
   }
   const clean = cleanScript(parts, cfg);
   return clean.ok ? { ok: true, text: clean.text } : { ok: false, reason: clean.reason };
 }
 
-/** One press of «اقرا هلق»: list the folder, pair, read the packages that are new (at most `maxPerRun`), keep text + link. Never throws for one bad package: it goes to `left` with its reason. */
-export async function runBankIntake(drive: BankDrive, store: BankStore, cfg: IntakeConfig, now: Date): Promise<IntakeReport> {
-  const report: IntakeReport = { tried: 0, added: [], left: [], noCard: [], more: false };
-  const files = await drive.list(cfg.folderId);
-  const { ready, left } = pairFiles(files, await store.known(), cfg);
-  report.left.push(...left);
-  report.more = ready.length > cfg.maxPerRun;
-  for (const p of ready.slice(0, cfg.maxPerRun)) {
+const within = async <T>(p: Promise<T>, ms: number): Promise<T> => {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([p, new Promise<never>((_, no) => (t = setTimeout(() => no(new Error("timeout")), ms)))]);
+  } finally {
+    clearTimeout(t);
+  }
+};
+
+/**
+ * One press of «اقرا هلق»: list the folder, pair, read the packages that are new (at most `maxPerRun`, and only while the time budget lasts), keep text + link. A bad package goes to `left` with its reason and is remembered (so the next press does not download it again);
+ * it never stops the others. A folder or a table that cannot be read at all is `IntakeUnavailable`.
+ */
+export async function runBankIntake(drive: BankDrive, store: BankStore, cfg: IntakeConfig, now: Date, budgetMs = PRESS_BUDGET_MS): Promise<IntakeReport> {
+  const started = Date.now();
+  const report: IntakeReport = { tried: 0, added: [], left: [], leftMore: 0, noCard: [], more: false };
+  const leave = (name: string, reason: string) => (report.left.length < MAX_LEFT ? report.left.push({ name, reason }) : report.leftMore++);
+  let files: ListedFile[];
+  let known: Set<string>;
+  let refused: Record<string, number>;
+  try {
+    files = await within(drive.list(cfg.folderId), STEP_MS);
+    [known, refused] = await Promise.all([store.known(), store.refused()]);
+  } catch {
+    throw new IntakeUnavailable();
+  }
+  const { ready, left } = pairFiles(files, known, cfg);
+  for (const l of left) leave(l.name, l.reason);
+  const todo: Package[] = [];
+  for (const p of ready) {
+    if (Object.hasOwn(refused, p.pack.id) && refused[p.pack.id] === (p.pack.size ?? -1)) leave(p.pack.name, "انرفض قبل (غيّر الملف بالدرايف وبيرجع بينقرا)");
+    else todo.push(p);
+  }
+  for (const p of todo) {
+    if (report.tried >= cfg.maxPerRun || Date.now() - started > budgetMs) {
+      report.more = true;
+      break;
+    }
     report.tried++;
     let r: Awaited<ReturnType<typeof readPackage>>;
     try {
@@ -142,14 +197,24 @@ export async function runBankIntake(drive: BankDrive, store: BankStore, cfg: Int
       r = { ok: false, reason: "صار خطأ وإحنا بنقرا هالملف" };
     }
     if (!r.ok) {
-      report.left.push({ name: p.pack.name, reason: r.reason });
+      leave(p.pack.name, r.reason);
+      if (typeof p.pack.size === "number") await store.refuse(p.pack.id, p.pack.size).catch(() => undefined);
       continue;
     }
-    const added = await store.add(
-      { vName: p.parsed.base, productCode: p.parsed.product, maker: p.parsed.maker, videoNumber: p.parsed.number, dayTag: p.parsed.dayTag, scriptText: r.text, videoUrl: p.video.url ?? null, driveFileId: p.video.id, country: cfg.country || null },
-      now,
-    );
-    if (!added) continue;
+    let added: boolean;
+    try {
+      added = await store.add(
+        { vName: p.parsed.base, productCode: p.parsed.product, maker: p.parsed.maker, videoNumber: p.parsed.number, dayTag: p.parsed.dayTag, scriptText: r.text, videoUrl: p.video.url ?? null, driveFileId: p.video.id, country: cfg.country || null },
+        now,
+      );
+    } catch {
+      leave(p.pack.name, "ما انحفظ (صار خطأ بالموقع)، جرّب مرة تانية");
+      continue;
+    }
+    if (!added) {
+      leave(p.pack.name, "موجود من قبل بنفس الاسم");
+      continue;
+    }
     report.added.push(p.parsed.base);
     if (needsCard(p.parsed.maker)) report.noCard.push(p.parsed.base);
   }

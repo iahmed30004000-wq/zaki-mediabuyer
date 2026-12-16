@@ -9,9 +9,20 @@ export interface MadeEntry {
   lieSize?: number;
   flags?: number;
   unixMode?: number;
+  /** do not set the UTF-8 flag (some tools write UTF-8 names that way) */
+  noUtf8Flag?: boolean;
+  /** a comment at the end of the archive */
 }
 
-export function makeZip(entries: MadeEntry[]): Buffer {
+export interface MakeOptions {
+  comment?: Buffer;
+  /** the number of entries the end record says (a lie) */
+  totalSays?: number;
+  /** the disk number the end record says */
+  disk?: number;
+}
+
+export function makeZip(entries: MadeEntry[], opt: MakeOptions = {}): Buffer {
   const parts: Buffer[] = [];
   const dir: Buffer[] = [];
   let offset = 0;
@@ -20,7 +31,7 @@ export function makeZip(entries: MadeEntry[]): Buffer {
     const method = e.method ?? 8;
     const body = method === 8 ? deflateRawSync(raw) : raw;
     const name = Buffer.from(e.name, "utf8");
-    const flags = (e.flags ?? 0) | 0x800;
+    const flags = (e.flags ?? 0) | (e.noUtf8Flag ? 0 : 0x800);
     const crc = crc32(raw);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
@@ -50,9 +61,11 @@ export function makeZip(entries: MadeEntry[]): Buffer {
   const dirBuf = Buffer.concat(dir);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt16LE(opt.disk ?? 0, 4);
+  end.writeUInt16LE(opt.totalSays ?? entries.length, 8);
+  end.writeUInt16LE(opt.totalSays ?? entries.length, 10);
   end.writeUInt32LE(dirBuf.length, 12);
   end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...parts, dirBuf, end]);
+  end.writeUInt16LE(opt.comment?.length ?? 0, 20);
+  return Buffer.concat([...parts, dirBuf, end, opt.comment ?? Buffer.alloc(0)]);
 }

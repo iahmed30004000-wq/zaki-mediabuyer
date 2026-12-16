@@ -56,4 +56,33 @@ describe("the zip reader", () => {
     const z = makeZip([{ name: "a.txt", data: "hello world" }]);
     expect(readZipItem(z, { ...items(z)[0]!, size: 3 }, 100).ok).toBe(false);
   });
+  it("an Arabic name without the UTF-8 flag is still read as Arabic; a name that is not text falls back and is left to the planner", () => {
+    const z = makeZip([{ name: "سيناريو.txt", data: "x", noUtf8Flag: true }]);
+    expect(items(z)[0]!.name).toBe("سيناريو.txt");
+  });
+  it("what the header claims is refused: a split archive, too many entries, a lying total, a fake end record inside the comment", () => {
+    expect(listZip(makeZip([{ name: "a.txt", data: "1" }], { disk: 1 })).ok).toBe(false);
+    expect(listZip(makeZip([{ name: "a.txt", data: "1" }], { totalSays: 2 })).ok).toBe(false);
+    expect(listZip(makeZip([{ name: "a.txt", data: "1" }], { totalSays: 0xffff })).ok).toBe(false);
+    // a comment that holds a complete end record of its own: the real one (whose comment reaches the end) is the one used
+    const fake = Buffer.alloc(22);
+    fake.writeUInt32LE(0x06054b50, 0);
+    const z = makeZip([{ name: "a.txt", data: "1" }], { comment: fake });
+    const l = listZip(z);
+    expect(l.ok && l.items.map((i) => i.name)).toEqual(["a.txt"]);
+    // an archive that does not end with its end record's comment is not read
+    expect(listZip(Buffer.concat([makeZip([{ name: "a.txt", data: "1" }]), Buffer.from("junk")])).ok).toBe(false);
+  });
+  it("the local header must be the one the directory described", () => {
+    const z = makeZip([{ name: "a.txt", data: "hello" }, { name: "b.txt", data: "world" }]);
+    const [a, b] = items(z);
+    expect(readZipItem(z, { ...a!, nameLen: 3 }, 100).ok).toBe(false);
+    expect(readZipItem(z, { ...a!, name: "other.txt" }, 100).ok).toBe(false);
+    // a body that runs into the directory is refused
+    expect(readZipItem(z, { ...b!, dirOffset: b!.offset + 10 }, 100).ok).toBe(false);
+    // a stored entry whose two sizes disagree is refused before it is copied
+    const st = makeZip([{ name: "s.txt", data: "hello", method: 0 }]);
+    expect(readZipItem(st, { ...items(st)[0]!, size: 2 }, 100).ok).toBe(false);
+  });
 });
+

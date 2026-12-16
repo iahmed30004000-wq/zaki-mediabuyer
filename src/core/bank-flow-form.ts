@@ -49,7 +49,7 @@ export const intakeDocSchema = z
     maxEntries: z.number().int().min(1).max(2000).optional(),
     maxTextBytes: z.number().int().min(1_000).max(5_000_000).optional(),
     maxTotalTextBytes: z.number().int().min(1_000).max(20_000_000).optional(),
-    maxPackBytes: z.number().int().min(1_000_000).max(500_000_000).optional(),
+    maxPackBytes: z.number().int().min(1_000_000).max(100_000_000).optional(),
     maxPerRun: z.number().int().min(1).max(100).optional(),
     folderId: z.union([z.literal(""), z.string().trim().regex(/^[A-Za-z0-9_-]{10,100}$/, "رقم المجلد غلط (الجزء الأخير من رابط المجلد)")]).optional(),
     country: z.union([z.literal(""), z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "رمز البلد حرفين مثل SY")]).optional(),

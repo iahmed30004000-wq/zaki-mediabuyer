@@ -14,6 +14,7 @@ import { safeFetch } from "@/lib/call";
 
 interface IntakeAnswer {
   tried: number;
+  leftMore: number;
   added: string[];
   left: { name: string; reason: string }[];
   noCard: string[];
@@ -136,7 +137,7 @@ export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder
       const r = await safeFetch("/api/bank/intake", { method: "POST" });
       const d = (await r.json().catch(() => ({}))) as Partial<IntakeAnswer> & { error?: string };
       if (!r.ok) return toast(d.error ?? "ما قدرنا نقرا", "error");
-      setReport({ tried: d.tried ?? 0, added: d.added ?? [], left: d.left ?? [], noCard: d.noCard ?? [], more: !!d.more });
+      setReport({ tried: d.tried ?? 0, leftMore: d.leftMore ?? 0, added: d.added ?? [], left: d.left ?? [], noCard: d.noCard ?? [], more: !!d.more });
     } finally {
       setBusy(false);
     }
@@ -201,7 +202,7 @@ export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" loading={busy} disabled={!canEdit} onClick={() => void saveFolder()}>احفظ المجلد</Button>
-          <Button loading={busy} disabled={!canEdit || !intakeDoc || !("folderId" in intakeDoc) || !intakeDoc.folderId} onClick={() => void readNow()}>اقرا هلق</Button>
+          <Button loading={busy} disabled={!canEdit || !intakeDoc || !("folderId" in intakeDoc) || !intakeDoc.folderId || folder.trim() !== intakeDoc.folderId} onClick={() => void readNow()}>اقرا هلق</Button>
         </div>
         {report ? (
           <div className="space-y-2 rounded-card border border-border p-3 text-base text-fg" aria-live="polite">
@@ -212,6 +213,7 @@ export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder
                 {report.left.slice(0, 30).map((l, i) => (
                   <li key={i}><span dir="ltr">{l.name}</span> — {l.reason}</li>
                 ))}
+                {report.left.length > 30 || report.leftMore ? <li>وغيرها ({Math.max(0, report.left.length - 30) + report.leftMore})</li> : null}
               </ul>
             ) : null}
           </div>

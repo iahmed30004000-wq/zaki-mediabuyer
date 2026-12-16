@@ -186,6 +186,8 @@ export const DEFAULT_SETTINGS = {
   "bank.flow": null as Record<string, unknown> | null,
   /** B3 · the bank intake's numbers (src/core/bank-intake.ts): the tag each maker writes at the end of a file name, the kinds of file, the limits of a package. null = the owner's starting values. Written by the settings door of the bank (B4). */
   "bank.intake": null as Record<string, unknown> | null,
+  /** B3b · packages the reader refused (a package id → its size when refused), so a press does not download the same bad file again; a changed file has another size and is tried again. Written by «اقرا هلق» only, 300 at most. */
+  "bank.refused": {} as Record<string, number>,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null, teamStaleMin: DEFAULT_TEAM_STALE_MIN, teamFillTask: "" } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null; teamStaleMin: number | null; teamFillTask: string },
 } as const;
 

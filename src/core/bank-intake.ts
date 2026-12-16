@@ -81,7 +81,7 @@ export function parseIntakeConfig(input: unknown): IntakeConfig {
   // the «no pictures» rule is a safety rule: a list that holds a picture, page, archive or video kind is dropped whole
   out.textExtensions = asked.some((e) => NOT_TEXT.has(e) || out.videoExtensions.includes(e)) ? [...DEFAULT_INTAKE.textExtensions] : asked;
   if (out.textExtensions.length === 0) out.textExtensions = [...DEFAULT_INTAKE.textExtensions];
-  if (int(raw.maxPackBytes, 1_000_000, 500_000_000)) out.maxPackBytes = raw.maxPackBytes;
+  if (int(raw.maxPackBytes, 1_000_000, 100_000_000)) out.maxPackBytes = raw.maxPackBytes;
   if (int(raw.maxPerRun, 1, 100)) out.maxPerRun = raw.maxPerRun;
   if (typeof raw.folderId === "string" && /^[A-Za-z0-9_-]{10,100}$/.test(raw.folderId.trim())) out.folderId = raw.folderId.trim();
   if (typeof raw.country === "string" && /^[A-Za-z]{2}$/.test(raw.country.trim())) out.country = raw.country.trim().toUpperCase();

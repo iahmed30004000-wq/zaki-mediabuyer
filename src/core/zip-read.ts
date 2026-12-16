@@ -1,7 +1,7 @@
 /**
  * A small, safe reader of a ZIP held in memory (B3b) — pure, no dependency, only `node:zlib`. It reads the central directory (never the local headers' sizes, which a hostile file can falsify) and inflates ONE entry at a time with a hard output limit,
  * so a package that claims 1 KB and holds a gigabyte is stopped at the limit (the real bytes are counted, not the declared ones).
- * Refuses on sight: a ZIP64 archive, a split archive, a comment longer than the format allows, an entry whose local header does not match its directory record. Marks (never reads): encrypted entries, symbolic links, any method other than stored/deflate.
+ * Refuses on sight: a big (ZIP64) archive, a split archive, an end record whose comment does not end the file, an entry whose local header name or place does not match its directory record. Marks (never reads): encrypted entries, symbolic links, any method other than stored/deflate.
  */
 import { inflateRawSync } from "node:zlib";
 
@@ -13,6 +13,9 @@ export interface ZipItem {
   method: number;
   /** where its local header starts */
   offset: number;
+  /** the length of its name as the directory wrote it, and where the directory starts (its body must end before that) */
+  nameLen: number;
+  dirOffset: number;
   encrypted: boolean;
   symlink: boolean;
   unsupported: boolean;
@@ -30,7 +33,8 @@ export function listZip(buf: Buffer, maxEntries = 2000): ZipList {
   const from = Math.max(0, buf.length - 22 - 0xffff);
   let eocd = -1;
   for (let i = buf.length - 22; i >= from; i--) {
-    if (buf.readUInt32LE(i) === EOCD) {
+    // the end record is the one whose comment reaches exactly the end of the file AND whose directory ends right where it starts (a fake one inside a comment has neither)
+    if (buf.readUInt32LE(i) === EOCD && i + 22 + buf.readUInt16LE(i + 20) === buf.length && buf.readUInt32LE(i + 16) + buf.readUInt32LE(i + 12) === i) {
       eocd = i;
       break;
     }
@@ -42,7 +46,7 @@ export function listZip(buf: Buffer, maxEntries = 2000): ZipList {
   const dirSize = buf.readUInt32LE(eocd + 12);
   const dirOffset = buf.readUInt32LE(eocd + 16);
   if (disk !== 0 || dirDisk !== 0) return { ok: false, reason: "ملف مضغوط مقسوم مش مقبول" };
-  if (total === 0xffff || dirSize === 0xffffffff || dirOffset === 0xffffffff) return { ok: false, reason: "ملف مضغوط كبير (ZIP64) مش مقبول" };
+  if (total === 0xffff || dirSize === 0xffffffff || dirOffset === 0xffffffff) return { ok: false, reason: "ملف مضغوط كبير مش مقبول" };
   if (total > maxEntries) return { ok: false, reason: "الملف المضغوط فيه ملفات كتير" };
   if (dirOffset + dirSize > eocd) return { ok: false, reason: "الملف المضغوط تالف" };
   const items: ZipItem[] = [];
@@ -60,13 +64,19 @@ export function listZip(buf: Buffer, maxEntries = 2000): ZipList {
     const external = buf.readUInt32LE(p + 38);
     const offset = buf.readUInt32LE(p + 42);
     if (p + 46 + nameLen + extraLen + commentLen > eocd) return { ok: false, reason: "الملف المضغوط تالف" };
-    if (compressed === 0xffffffff || size === 0xffffffff || offset === 0xffffffff) return { ok: false, reason: "ملف مضغوط كبير (ZIP64) مش مقبول" };
+    if (compressed === 0xffffffff || size === 0xffffffff || offset === 0xffffffff) return { ok: false, reason: "ملف مضغوط كبير مش مقبول" };
     // the name as UTF-8 when the flag says so, else as written (ASCII in practice); a name that does not decode is read as latin1 and later refused by the planner
     const raw = buf.subarray(p + 46, p + 46 + nameLen);
-    const name = (flags & 0x800) !== 0 ? raw.toString("utf8") : raw.toString("latin1");
+    let name: string;
+    try {
+      // UTF-8 when the flag says so, and also when the bytes are valid UTF-8 without the flag (many tools write Arabic names that way)
+      name = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+    } catch {
+      name = raw.toString("latin1");
+    }
     // Unix mode lives in the top 16 bits of the external attributes when the archive was made on Unix (madeBy high byte 3): a symbolic link is 0o120000
     const unixMode = madeBy >> 8 === 3 ? (external >>> 16) & 0o170000 : 0;
-    items.push({ name, size, compressed, method, offset, encrypted: (flags & 1) !== 0 || (flags & 0x40) !== 0, symlink: unixMode === 0o120000, unsupported: method !== 0 && method !== 8 });
+    items.push({ name, size, compressed, method, offset, nameLen, dirOffset, encrypted: (flags & 1) !== 0 || (flags & 0x40) !== 0, symlink: unixMode === 0o120000, unsupported: method !== 0 && method !== 8 });
     p += 46 + nameLen + extraLen + commentLen;
   }
   return { ok: true, items };
@@ -82,9 +92,12 @@ export function readZipItem(buf: Buffer, it: ZipItem, limit: number): ZipRead {
   if (o + 30 > buf.length || buf.readUInt32LE(o) !== LOC) return { ok: false, reason: "الملف المضغوط تالف" };
   const nameLen = buf.readUInt16LE(o + 26);
   const extraLen = buf.readUInt16LE(o + 28);
+  // the local header must be the one the directory described: same name length, same bytes of name
+  if (nameLen !== it.nameLen || o + 30 + nameLen > buf.length || buf.subarray(o + 30, o + 30 + nameLen).toString("utf8") !== it.name && buf.subarray(o + 30, o + 30 + nameLen).toString("latin1") !== it.name) return { ok: false, reason: "الملف المضغوط تالف" };
   const start = o + 30 + nameLen + extraLen;
   const end = start + it.compressed;
-  if (end > buf.length) return { ok: false, reason: "الملف المضغوط تالف" };
+  if (end > buf.length || end > it.dirOffset) return { ok: false, reason: "الملف المضغوط تالف" };
+  if (it.method === 0 && it.compressed !== it.size) return { ok: false, reason: "حجم الملف مش متل المكتوب" };
   const body = buf.subarray(start, end);
   try {
     // the real output is capped one byte over the limit, so «more than the limit» is seen, never allocated

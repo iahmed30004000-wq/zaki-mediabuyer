@@ -3,7 +3,7 @@ import { parseIntakeConfig } from "@/core/bank-intake";
 import { isDemo } from "@/core/readiness";
 import { driveFromEnv } from "@/adapters/drive";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
-import { dbStore, driveReader, runBankIntake } from "@/server/bank-intake";
+import { IntakeUnavailable, dbStore, driveReader, runBankIntake } from "@/server/bank-intake";
 import { getSetting } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +23,9 @@ export async function POST() {
     if (running) throw new HttpError(429, "القراءة شغّالة هلق، استنى شوي");
     running = true;
     try {
-      const report = await runBankIntake(driveReader(drive), dbStore, cfg, new Date()).catch(() => {
-        throw new HttpError(502, "ما قدرنا نقرا مجلد الدرايف: تأكد إنو مشارك مع حساب الموقع ورقمو صح");
+      const report = await runBankIntake(driveReader(drive), dbStore, cfg, new Date()).catch((e: unknown) => {
+        if (e instanceof IntakeUnavailable) throw new HttpError(502, "ما قدرنا نقرا مجلد الدرايف: تأكد إنو مشارك مع حساب الموقع ورقمو صح");
+        throw e;
       });
       return NextResponse.json({ ok: true, ...report });
     } finally {
