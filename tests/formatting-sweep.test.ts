@@ -18,7 +18,7 @@ describe("the facts table", () => {
   });
   it("an empty number is a dash AND the reason, said beside it", () => {
     const out = render(h(FactsTable, { showEmpty: true, facts: [{ label: "تكلفة المؤكد", value: null }, { label: "الصرف", value: undefined, why: "ما وصل من ميتا" }] }));
-    expect(text(out)).toContain("— ما انحسب لسا");
+    expect(text(out)).toContain("— ما اتحدد");
     expect(text(out)).toContain("— ما وصل من ميتا");
   });
   it("a fact with no value is still not shown unless the table asks for the gap", () => {
@@ -36,8 +36,25 @@ describe("the empty state and the lines", () => {
   });
   it("a line of explanation has a reading width, with zero specificity (a class still wins)", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
-    expect(css).toMatch(/:where\(main\) :where\(p:not\(\[class\*="flex-1"\], \[class\*="max-w"\], \[class\*="w-"\]\)\) \{\s*max-inline-size: 72ch;/);
+    expect(css).toMatch(/:where\(main\) :where\(p:not\([^)]*\)\) \{\s*max-inline-size: 72ch;/);
+    expect(css).toContain('[class*="text-center"]');
     // a paragraph that grows beside a button, or has its own width, is left alone
     expect(css).toContain('[class*="flex-1"]');
+  });
+});
+
+describe("a fact with a value is untouched; a result card says why a figure is empty", async () => {
+  const { ResultCardView } = await import("@/components/tasks/result-cards");
+  it("a value with a reason shows the value and no dash", () => {
+    const out = render(h(FactsTable, { showEmpty: true, facts: [{ label: "الصرف", value: "$36", why: "ما وصل من ميتا" }] }));
+    expect(text(out)).toContain("$36");
+    expect(text(out)).not.toContain("—");
+    expect(text(out)).not.toContain("ما وصل من ميتا");
+  });
+  it("a result card's empty figure says it did not arrive from its source", () => {
+    const card = { kind: "summary", key: "k", title: "أرقام", state: "fyi", facts: [{ label: "الصرف", source: "ميتا" }, { label: "تكلفة", source: "" }], warn: null, changed: null, image: null, details: null, links: [], built_by: null } as never;
+    const out = text(render(h(ResultCardView, { card })));
+    expect(out).toContain("— ما وصل من ميتا");
+    expect(out).toContain("— ما وصل من المصدر");
   });
 });

@@ -27,7 +27,7 @@ export function FactsTable({ facts, showEmpty = false, className }: { facts: rea
           <dd className="min-w-0 text-start font-semibold text-fg">
             {isEmpty(f.value) ? (
               <>
-                —<span className="block text-sm font-normal text-fg-muted">{f.why ?? "ما انحسب لسا"}</span>
+                —<span className="block text-sm font-normal text-fg-muted">{f.why ?? "ما اتحدد"}</span>
               </>
             ) : (
               f.value
