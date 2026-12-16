@@ -1070,6 +1070,21 @@ model VideoBankItem {
   @@index([country, productCode, flowStatus])
 }
 
+/// D305/D322 · «شفناه» of a product hunt: a link the hunt already saw, as the sha-256 of its normalised form (never the link itself, never a name). One log per hunt; a row is never updated or deleted.
+model HuntSeen {
+  id          String   @id @default(cuid())
+  /// digital · manufacturing (the two hunts of D305)
+  hunt        String
+  /// sha-256 (hex) of the normalised link
+  hash        String
+  /// where the idea came from (a platform's plain name), never a person
+  source      String?
+  firstSeenAt DateTime @default(now())
+
+  @@unique([hunt, hash])
+  @@index([hunt, firstSeenAt])
+}
+
 /// A workflow as the owner sees it on الورك فلو: nodes and edges, a schedule, who runs it, how risky it is.
 model Workflow {
   id           String            @id @default(cuid())

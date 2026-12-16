@@ -21,6 +21,8 @@ import { loadPlaces } from "../places";
 import { loadBook } from "../topics";
 import { loadSummaryView } from "../summary-source";
 import { readBankSnapshot } from "../bank-table";
+import { HUNTS } from "@/core/hunt-seen";
+import { HuntSeenRefused, huntSeen } from "../hunt-seen";
 import { tableForReader } from "@/core/bank-table";
 import { dayBlock, dayText } from "@/core/week";
 import { z } from "zod";
@@ -706,6 +708,31 @@ export const TOOLS: ToolDef<McpCtx>[] = [
       const bad = refuseIfPrivate(JSON.stringify(t));
       if (bad) return fail(bad);
       return ok(t.built_at ? `جدول البنك: ${t.rows.length} صف${t.old ? " (قديم: آخر محاولة فشلت)" : ""}` : "جدول البنك ما انبنى لسا.", t);
+    },
+  },
+  {
+    name: "hunt_seen",
+    title: "شفناه (الصيد)",
+    description:
+      "سجل «شفناه» لصيد المنتجات (الرقمي أو التصنيعي): ابعت روابط المنتجات اللي لقيتها، وبيرجّع لكل رابط إذا الصيد شافو قبل (true) ولا جديد (false)، وبيسجّل الجداد (mark الافتراضي true) عشان ما يرجعوا. بيخزّن بصمة الرابط بس (مش الرابط ولا اسم ولا سعر)، وكل صيد إلو سجل لحالو. رابط فيه هاتف أو إيميل أو مفتاح أو اسم دخول بينرجع null وما بينخزّن. حتى 50 رابط بالمرة.",
+    input: z
+      .object({
+        hunt: z.enum(HUNTS).describe("digital = صيد المنتجات الرقمية · manufacturing = صيد المنتجات التصنيعية"),
+        links: z.array(z.string().trim().min(1).max(2000)).min(1).max(50).describe("روابط المنتجات"),
+        source: z.string().trim().min(1).max(40).optional().describe("اسم المنصة اللي إجت منها الفكرة (حروف إنجليزي وأرقام)"),
+        mark: z.boolean().optional().describe("الافتراضي true: سجّل الجداد. false = اسأل بس"),
+      })
+      .strict(),
+    readOnly: false,
+    run: async (input) => {
+      const a = input as { hunt: (typeof HUNTS)[number]; links: string[]; source?: string; mark?: boolean };
+      try {
+        const r = await huntSeen(a.hunt, a.links, { mark: a.mark !== false, source: a.source ?? null });
+        const fresh = r.results.filter((x) => x === false).length;
+        return ok(`${a.links.length} رابط: ${fresh} جديد، ${r.results.filter((x) => x === true).length} شفناه قبل${r.results.some((x) => x === null) ? `، ${r.results.filter((x) => x === null).length} رابط مش مقبول` : ""}${r.added ? ` (سجّلنا ${r.added})` : ""}`, { ...r });
+      } catch (e) {
+        return fail(e instanceof HuntSeenRefused ? e.message : "ما قدرنا نفحص السجل");
+      }
     },
   },
   {

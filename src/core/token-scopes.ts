@@ -39,6 +39,7 @@ export const TOOL_SCOPE: Readonly<Record<string, McpScope>> = {
   push_sentence_rules: "mcp:push",
   push_goals: "mcp:push",
   push_counters: "mcp:push",
+  hunt_seen: "mcp:push",
   report_reach: "mcp:run",
   log_run: "mcp:run",
   request_approval: "mcp:ask",
