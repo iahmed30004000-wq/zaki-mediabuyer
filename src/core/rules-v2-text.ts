@@ -43,9 +43,14 @@ export function missingRules(r: CampaignRules): { key: string; label: string }[]
   return out;
 }
 
-/** The break-even of a product, or null when the owner has not typed it. Matches by code, case-insensitively. */
+/** «all products» in the break-even list (D339): used for a product that has no line of its own */
+export const ALL_PRODUCTS = "*";
+
+/** The break-even of a product, or null when the owner has not typed it (neither for it nor for «all products»). Matches by code (or by whatever he typed for it), ignoring case and the spaces around it. */
 export function breakevenOf(r: CampaignRules, product: string | null | undefined): number | null {
-  if (!product) return null;
-  const hit = Object.entries(r.breakeven).find(([k]) => k.toLowerCase() === product.toLowerCase());
+  const want = (product ?? "").trim().toLowerCase();
+  const entries = Object.entries(r.breakeven);
+  // a campaign whose product the site could not tell is judged by «all products» too (when the owner typed it)
+  const hit = (want ? entries.find(([k]) => k.trim().toLowerCase() === want) : undefined) ?? entries.find(([k]) => k.trim() === ALL_PRODUCTS);
   return hit ? hit[1] : null;
 }

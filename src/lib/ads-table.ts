@@ -23,6 +23,7 @@ import { forViewer } from "@/server/redact";
 import { loadProductMarkets, spendConverter, type SpendConverter } from "@/server/money";
 import { isDemo } from "@/core/readiness";
 import { refusalOf, rulesFrom } from "@/core/rejection";
+import type { VerdictSnap } from "@/core/verdict-snapshot";
 
 // ───────────────────────────── what a screen row is ─────────────────────────────
 
@@ -70,6 +71,8 @@ export interface TableRow extends TreeRow {
   missingRates?: string[];
   /** the owner's break-even for the row's product (null until he types it) */
   breakeven: number | null;
+  /** D339: a campaign that runs, or stopped in the last 7 days, in a running ad account. false = the archive. Absent on an ad set and an ad. */
+  recent?: boolean;
   /** for an ad: its creative code (the thumbnail) and the rest of what its name says */
   creativeCode: string | null;
   codes: string | null;
@@ -91,6 +94,10 @@ export interface AdsTableData {
   rulesMissing: boolean;
   /** v6 · P11: every currency with no rate anywhere in the table */
   missingRates?: string[];
+  /** D339: the stored colour verdicts (groups and ads) the table shows on its rows; absent = none kept yet */
+  verdicts?: VerdictSnap;
+  /** the owner may press «حدّث الحكم» */
+  canRefreshVerdict?: boolean;
 }
 
 // ───────────────────────────── where the facts come from ─────────────────────────────
@@ -128,6 +135,8 @@ export interface SCampaign {
   foreign?: boolean;
   /** the ad account this campaign belongs to (its Meta id): the ads manager groups and judges the write buttons by it */
   account?: string;
+  /** D339: the ad account is running (Meta's own status 1 / ACTIVE); false = a closed or disabled account: its campaigns are the archive. Absent = not told (the demo): running. */
+  accountActive?: boolean;
 }
 
 export interface Source {
@@ -263,6 +272,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
       namingOk: c.namingOk,
       foreign: !currencyGate(c.account.currency).ok,
       account: c.account.metaId,
+      accountActive: accountRuns(c.account.status),
       notSales: !isSalesCampaign({ metaId: c.metaId, objective: c.objective }, kinds),
       budget: budgetIn(c.dailyBudget, c.account.currency),
       start: c.startTime?.toISOString() ?? null,
@@ -280,6 +290,9 @@ export async function realSource(range: Range, today: string): Promise<Source> {
     orders: orders.map((o) => orderRowOf(o, refusalRules)),
   };
 }
+
+/** Meta's own word for an ad account that runs: «1» (account_status) or «ACTIVE». Anything else (disabled, unsettled, closed) is not running. */
+export const accountRuns = (status: string | null | undefined): boolean => status === "1" || (status ?? "").toUpperCase() === "ACTIVE";
 
 /** A small deterministic number from a string (the demo's frequencies and start dates — the same every time). */
 const hash = (s: string) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
@@ -364,7 +377,8 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
     const margin = t?.margin ?? null;
     const parsed = parseCampaignName(c.name);
     const isTest = stageIsTest(c.stage ?? parsed?.stage ?? null);
-    const breakeven = ctx.breakeven(c.productCode);
+    // D339: the owner may have typed the product's NAME (not its code) in the break-even list: both read (and `breakevenOf` falls back to «all products», `*`)
+    const breakeven = ctx.breakeven(c.productCode) ?? (c.productCode && products.get(c.productCode)?.name ? ctx.breakeven(products.get(c.productCode)!.name) : null);
     const product = own ? { code: own.code, name: marketName(own.name, markets.keyOf(own.code, c.market || null), markets) } : null;
 
     const measure = (level: Level, id: string) => {
@@ -414,12 +428,14 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
     });
 
     const x = measure("campaign", c.id);
+    // D339: the default view = what runs now, or stopped in the last 7 days, in a running account; everything else is «الأرشيف»
+    const recent = c.accountActive !== false && (c.status !== "paused" || (facts.counted("campaign", c.id, W.d7).counts.spend ?? 0) > 0);
     const sumBudgets = c.adsets.reduce((n, s) => n + (s.budget ?? 0), 0);
     const budget = c.budget ?? (sumBudgets > 0 ? sumBudgets : null);
     return {
       id: c.id, level: "campaign", name: c.name, status: c.status, product, market: c.market, ...(c.account ? { account: c.account } : {}),
       decoded: parsed ? [MARKET_AR[parsed.market], own?.name ?? parsed.productCode, OBJECTIVE_AR[parsed.objective], STAGE_AR[parsed.stage]] : null,
-      needsNaming: !c.namingOk, budget: budget ?? undefined, canScale: !c.foreign && c.budget !== null && c.budget > 0,
+      needsNaming: !c.namingOk, recent, budget: budget ?? undefined, canScale: !c.foreign && c.budget !== null && c.budget > 0,
       counts: x.counts, view: x.view, tOrder: t?.tOrder ?? null,
       pages: [...new Set(c.adsets.map((s) => s.pageCode ?? parseAdSetName(s.name)?.pageCode ?? null).filter((v): v is string => !!v))],
       isTest, startTime: c.start, days: daysRunning(c.start ?? earliest([...c.adsets.map((s) => s.start), ...c.adsets.flatMap((s) => s.ads.map((a) => a.start))]), today),
