@@ -67,15 +67,26 @@ const listed = (over: Partial<ListedCard> = {}): ListedCard => ({ id: "c1", card
 describe("the cards", () => {
   it("each carries the label of where it came from (task · source), its type and when, linked to its task", () => {
     const html = render(h(ResultCardList, { cards: [listed()] }));
-    expect(html).toContain("جولة الليل · بحث الموردين");
+    const flat = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(flat).toContain("جولة الليل · بحث الموردين");
     expect(html).toContain('href="/tasks/night"');
     expect(html).toContain("مورد بسعر مناسب");
     expect(html).not.toContain("اتقرّر");
   });
-  it("a decided card says so; a card with no source says «—»", () => {
+  it("a decided card says so; a part that is only «—» is not written (D341: no «— · —» above a card)", () => {
     const html = render(h(ResultCardList, { cards: [listed({ filterState: "decided", label: "جولة الليل · —" })] }));
     expect(html).toContain("اتقرّر");
-    expect(html).toContain("جولة الليل · —");
+    expect(html).not.toContain("—");
+    const none = render(h(ResultCardList, { cards: [listed({ taskKey: "", label: "— · —" })] }));
+    expect(none).not.toMatch(/·\s*—|—\s*·/);
+  });
+  it("D341: everything is INSIDE the card: where it came from and when on top, the page where it was found and the buttons at the bottom", () => {
+    const html = render(h(ResultCardList, { cards: [listed({ link: { href: "https://example.test/x", host: "example.test" } })] }));
+    const card = html.slice(html.indexOf("<li>"), html.indexOf("</li>"));
+    // the label, the date and the link all sit inside the card's own element, not beside it
+    expect(card.indexOf("جولة الليل")).toBeGreaterThan(card.indexOf('class="rounded-card'));
+    expect(card).toContain("اضغط هنا · example.test");
+    expect(card.lastIndexOf("</div>")).toBeGreaterThan(card.indexOf("اضغط هنا"));
   });
 });
 

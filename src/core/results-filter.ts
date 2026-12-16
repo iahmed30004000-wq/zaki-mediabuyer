@@ -123,6 +123,15 @@ export function sourceLabel(task: string, sourceKeys: readonly string[], sources
   return `${task} · ${word}${named.length > 1 ? ` +${named.length - 1}` : ""}`;
 }
 
+/** D341: the newest run is newer than the newest card by this much (hours) before the page says «اشتغل بس ما بعت بطاقات» */
+export const RUN_AHEAD_HOURS = 6;
+/** The line under the cards that answers «ليش آخر نتيجة قديمة؟»: null when the cards are as new as the runs (or there is no run). */
+export function runAheadWords(x: { runAt: Date; runName: string; cardAt: Date | null } | null, dayWords: (d: Date) => string): string | null {
+  if (!x) return null;
+  if (x.cardAt && x.runAt.getTime() - x.cardAt.getTime() < RUN_AHEAD_HOURS * 3_600_000) return null;
+  return x.cardAt ? `آخر تشغيل مسجّل: «${x.runName}» ${dayWords(x.runAt)}، وآخر بطاقة نتيجة ${dayWords(x.cardAt)}: يعني التشغيلات الأحدث ما بعتت بطاقات (شوفها بـ«قائمة»).` : `في تشغيلات مسجّلة (آخرها «${x.runName}» ${dayWords(x.runAt)}) بس ما في ولا بطاقة نتيجة (شوفها بـ«قائمة»).`;
+}
+
 // ───────────────────────────── the page cursor and the address ─────────────────────────────
 
 const filterKey = (f: ResultFilters, p: Pick<ResultPeriod, "from" | "to">): string => createHash("sha256").update(JSON.stringify([f.type, f.state, f.source, f.line, f.mine, f.q, p.from, p.to])).digest("hex").slice(0, 12);

@@ -8,6 +8,7 @@ import { STATE_FILTERS, STATE_FILTER_AR, resultsAddress, type Chip as TypeChip, 
 import { LINE_FILTER_NONE } from "@/core/business-lines";
 import type { ResultLineFilter, SourceOption } from "@/server/result-list";
 import { cn } from "@/lib/utils";
+import { FilterToggle } from "@/components/tasks/filter-toggle";
 
 const SOURCES_SHOWN = 30;
 const OPTIONS = RESULT_PERIODS.map((p) => ({ value: p, label: RESULT_PERIOD_AR[p] }));
@@ -26,8 +27,21 @@ export function ResultsFilters({ base, filters, all, chips, sources, lineFilter 
   const picked = sources.find((s) => s.key === filters.source);
   // the biggest few; the one picked is always among them
   const shown = [...sources.slice(0, SOURCES_SHOWN), ...(picked && !sources.slice(0, SOURCES_SHOWN).includes(picked) ? [picked] : [])];
+  const active = [filters.type, filters.state, filters.source, filters.line, filters.mine ? "1" : null].filter(Boolean).length;
   return (
-    <div className="space-y-3">
+    <FilterToggle active={active} openAtFirst={false} leading={
+      <form method="get" action="/tasks/results" className="flex flex-wrap items-center gap-2" role="search">
+        {Object.entries(base)
+          .filter(([k, v]) => v && k !== "q")
+          .map(([k, v]) => (
+            <Input key={k} type="hidden" name={k} value={v} readOnly />
+          ))}
+        <Input type="search" name="q" defaultValue={filters.q ?? ""} placeholder="دوّر بعنوان النتيجة أو نوعها" maxLength={60} aria-label="بحث" className="h-11 min-w-0 flex-1" />
+        <Button type="submit" variant="secondary" size="sm">
+          دوّر
+        </Button>
+      </form>
+    }>
       <div className="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="النوع" data-tour="results-chips">
         <Link href={go({ type: undefined })} aria-current={!filters.type ? "true" : undefined} className="shrink-0">
           <Chip className={chip(!filters.type)}>الكل · {all}</Chip>
@@ -45,7 +59,6 @@ export function ResultsFilters({ base, filters, all, chips, sources, lineFilter 
           </Link>
         ) : null}
       </div>
-      <div data-tour="results-filters" className="space-y-3">
       <PeriodSwitcher period={period.period} from={period.from} to={period.to} yesterday={today} options={OPTIONS} keep="all" covers={coversWords(period)} />
       <div className="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="الحالة">
         <Link href={go({ state: undefined })} aria-current={!filters.state ? "true" : undefined} className="shrink-0">
@@ -98,18 +111,6 @@ export function ResultsFilters({ base, filters, all, chips, sources, lineFilter 
           <p className="m-0 pb-2 text-base text-fg-muted">ما في مصدر مكتوب على نتايج هالفترة.</p>
         )}
       </details>
-      <form method="get" action="/tasks/results" className="flex flex-wrap items-center gap-2" role="search">
-        {Object.entries(base)
-          .filter(([k, v]) => v && k !== "q")
-          .map(([k, v]) => (
-            <Input key={k} type="hidden" name={k} value={v} readOnly />
-          ))}
-        <Input type="search" name="q" defaultValue={filters.q ?? ""} placeholder="دوّر بعنوان النتيجة أو نوعها" maxLength={60} aria-label="بحث" className="h-11 min-w-0 flex-1" />
-        <Button type="submit" variant="secondary" size="sm">
-          دوّر
-        </Button>
-      </form>
-      </div>
-    </div>
+    </FilterToggle>
   );
 }
