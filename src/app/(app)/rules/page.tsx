@@ -264,7 +264,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
         <RuleModesEditor initial={parseRuleModes(modesSaved)} canEdit={owner && !demo} />
       </RuleCard>
 
-      <RuleCard id="video-verdict" title="حكم الفيديوهات" summary="ناجح · مظلوم · فاشل لكل فيديو بالمجموعة · قواعدك وأرقامك · التوقيف مطفي">
+      <RuleCard id="video-verdict" title="حكم الفيديوهات" summary="ناجح · مظلوم · فاشل لكل فيديو بالمجموعة · قواعدك وأرقامك · كل قاعدة إلها وضعها وبتبدا عارض">
         <VideoVerdictEditor initial={parseVideoDoc(verdictSaved)} canEdit={owner && !demo} />
       </RuleCard>
 
