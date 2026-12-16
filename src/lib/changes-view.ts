@@ -10,7 +10,7 @@ import { isDemo } from "@/core/readiness";
 const BY: Record<string, string> = { rule: "قاعدة", agent: "وكيل", user: "إنت", kill_switch: "الإيقاف الكامل", telegram: "تيليجرام" };
 const RULE_AR: Record<string, string> = {
   loser_no_orders: "قاعدة الخاسر", loser_no_confirmed: "قاعدة الخاسر بلا مؤكد", high_cpa: "قاعدة تكلفة المؤكد", high_return: "قاعدة المرتجع",
-  daily_cap: "قاعدة السقف اليومي", spend_spike: "قاعدة قفزة الصرف", stock_out: "قاعدة المخزون", scale: "سلّم التكبير",
+  daily_cap: "قاعدة السقف اليومي", spend_spike: "قاعدة قفزة الصرف", stock_out: "قاعدة المخزون", scale: "سلّم التكبير", group_raise: "قواعد المجموعات (زيادة)", group_revert: "قواعد المجموعات (ترجيع)", group_stop: "قواعد المجموعات (وقف)", group_replace: "قواعد المجموعات (بديلة)",
 };
 
 const when = (d: Date) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", weekday: "short", hour: "2-digit", minute: "2-digit" }).format(d);
@@ -21,6 +21,8 @@ function side(items: { op: string; objectType?: string; before: unknown; after: 
   if (i.op === "create") {
     // a launch: nothing before it; after it, what gets made (paused first, switched on after the check)
     const made = items.filter((x) => x.op === "create");
+    // a copy of one ad group (the replacement of a stopped one): say so, never «a campaign with …»
+    if (made.length === 1 && (made[0] as { objectType?: string }).objectType === "adset") return key === "before" ? "ما في شي" : "نسخة موقوفة من مجموعة";
     const n = (t: string) => made.filter((x) => (x as { objectType?: string }).objectType === t).length;
     return key === "before" ? "ما في شي" : `حملة · ${n("adset")} مجموعة · ${n("ad")} إعلان`;
   }
@@ -52,7 +54,7 @@ export async function loadChanges(): Promise<ChangeView[]> {
     by: r.source === "rule" ? RULE_AR[r.sourceRef ?? ""] ?? "قاعدة" : BY[r.source] ?? r.source,
     reasonCode: r.reasonCode,
     sentence: r.error === "loop_guard" ? `${r.sentence} — ⚠️ انعكس القرار مرتين خلال 48 ساعة، بدو مراجعتك` : r.sentence,
-    target: r.items.length === 1 ? r.items[0]!.objectId : `${r.items.length} عناصر`,
+    target: r.items.length === 1 ? ((r.items[0]!.op === "create" && (r.items[0]!.after as { name?: string } | null)?.name) || r.items[0]!.objectId) : `${r.items.length} عناصر`,
     before: side(r.items, "before"),
     after: side(r.items, "after"),
     spendDeltaDaily: Number(r.spendDeltaDaily),

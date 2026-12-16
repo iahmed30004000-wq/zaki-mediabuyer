@@ -19,6 +19,7 @@ const s = vi.hoisted(() => ({
   liveCampaigns: [] as Record<string, unknown>[],
   liveFails: false,
   liveReads: 0,
+  applied: [] as string[],
   updates: [] as { table: string; where: unknown; data: Record<string, unknown> }[],
 }));
 
@@ -82,7 +83,7 @@ vi.mock("@/meta/read", () => ({
 vi.mock("@/meta/write", async (orig) => ({
   ...(await orig<typeof import("@/meta/write")>()),
   writeMode: () => s.mode,
-  applyItem: async () => ({ verified: true, response: { ok: true }, readBack: {} }),
+  applyItem: async (_d: unknown, mode: string) => (s.applied.push(mode), { verified: true, response: { ok: true }, readBack: {} }),
 }));
 
 import { approve, killSwitch, plannedDailyOf, propose } from "@/server/changes";
@@ -154,6 +155,38 @@ describe("the owner's switch is read fresh before anything is written (D144)", (
     const r = await approve(cs.id as string, owner);
     expect(r.state).toBe("failed");
     expect(String(r.error)).toContain("انقفلت");
+  });
+});
+
+describe("B7d · a change that is only ever a trial", () => {
+  it("`forceDryRun` makes the change a trial even while the site writes live for everything else; nothing is sent", async () => {
+    s.accountCampaigns = book(60, 30);
+    s.mode = "live";
+    s.token = "t";
+    const trial = await propose({ ...prop(), forceDryRun: true }, { type: "user", id: "u" });
+    expect(trial.writeMode).toBe("dry_run");
+    const normal = await propose(prop(), { type: "user", id: "u" });
+    expect(normal.writeMode).toBe("live");
+  });
+  it("a trial executes even with no Meta key (it sends nothing)", async () => {
+    s.accountCampaigns = book(60, 30);
+    s.mode = "live";
+    s.token = null;
+    s.applied = [];
+    const trial = await propose({ ...prop(), forceDryRun: true }, { type: "user", id: "u" });
+    expect(trial.writeMode).toBe("dry_run");
+    expect((await approve(trial.id as string, owner)).state).toBe("executed");
+    expect(s.applied.every((m) => m === "dry_run")).toBe(true);
+  });
+  it("a trial that is approved and executed while the site writes live still hands the writer only «dry_run»", async () => {
+    s.accountCampaigns = book(60, 30);
+    s.mode = "live";
+    s.token = "t";
+    s.applied = [];
+    const trial = await propose({ ...prop(), forceDryRun: true }, { type: "user", id: "u" });
+    await approve(trial.id as string, owner);
+    expect(s.applied.length).toBeGreaterThan(0);
+    expect(s.applied.every((m) => m === "dry_run")).toBe(true);
   });
 });
 

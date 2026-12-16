@@ -15,6 +15,8 @@ import { loadCountryOverrides } from "@/server/country-rules";
 import { marketLabel } from "@/core/markets";
 import { VideoLimits } from "@/components/settings/video-limits";
 import { BankFlowEditor } from "@/components/settings/bank-flow-editor";
+import { GroupCopyEditor } from "@/components/settings/group-copy-editor";
+import { copyOf } from "@/core/group-replace";
 import { SlotNamesEditor } from "@/components/settings/slot-names-editor";
 import { slotsOf } from "@/core/task-slots";
 import { rowsOfSlots } from "@/core/task-slots-form";
@@ -144,7 +146,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
     return { code, name: marketLabel(code), basis, ratio: typeof o.realCostFactor === "number" ? o.realCostFactor : null, stored: o };
   });
   // B4: both bank settings are read together
-  const [flowSaved, intakeSaved, groupSaved, slotsSaved] = demo ? [null, null, null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake"), getSetting("group.rules"), getSetting("tasks.slots")]);
+  const [flowSaved, intakeSaved, groupSaved, copySaved, slotsSaved] = demo ? [null, null, null, null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake"), getSetting("group.rules"), getSetting("group.copy"), getSetting("tasks.slots")]);
   const intakeCfg = parseIntakeConfig(intakeSaved);
   const bankView = demo ? { rows: [], noCountry: 0, cut: false } : await loadBankView(new Date()).catch(() => ({ rows: [], noCountry: 0, cut: false, error: true }));
   const videoBank = demo ? { limits: null, approvedAt: null, snapshot: null } : await loadVideoBank();
@@ -250,6 +252,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
 
       <RuleCard id="group-rules" title="قواعد المجموعات الإعلانية" summary="كل كم يوم · حد الزيادة · حد التوقيف · الرجوع · لكل بلد وموسم · مطفية">
         <GroupRulesEditor initial={formOfGroups(parseGroupRules(groupSaved))} canEdit={owner && !demo} />
+        <GroupCopyEditor initial={copyOf(copySaved)} canEdit={owner && !demo} />
       </RuleCard>
 
       <RuleCard id="slot-names" title="أسماء خانات المهام" summary="اسم كل خانة وعيلتها وربطها بمهمة · ما بيعمل مهمة">

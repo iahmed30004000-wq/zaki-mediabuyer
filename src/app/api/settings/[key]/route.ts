@@ -12,6 +12,7 @@ import { loadBook } from "@/server/topics";
 import { topicRows } from "@/core/telegram-topics";
 import { flowDocSchema, intakeDocSchema } from "@/core/bank-flow-form";
 import { groupDocSchema } from "@/core/group-rules";
+import { groupCopySchema } from "@/core/group-replace";
 import { slotOverridesSchema } from "@/core/task-slots";
 
 const money = z.number().finite().min(0).max(100_000);
@@ -60,6 +61,7 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
   "results.customerTopics": z.array(z.string().trim().min(1).max(60)).max(50).transform((v) => [...new Set(v)]),
   /** B4 (D310): the bank's numbers per country and season, and the intake's tags and limits. null = back to the owner's starting values. Strict: a key the readers do not know is refused, not dropped */
   "bank.flow": flowDocSchema,
+  "group.copy": groupCopySchema,
   "tasks.slots": slotOverridesSchema,
   "sheets.off": z.boolean(),
   "group.rules": groupDocSchema,

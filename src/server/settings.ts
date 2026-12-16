@@ -184,6 +184,8 @@ export const DEFAULT_SETTINGS = {
   "assistant.selfRunCap": null as number | null,
   /** B1 · the bank's flow numbers per country and season (src/core/bank-flow.ts): slots per product, the share that goes up first, the room for wronged videos, how many times a video may be wronged. null = nothing typed, nothing planned. Written by the settings door of the bank (B4). */
   "bank.flow": null as Record<string, unknown> | null,
+  /** B7d · the template of the replacement group (src/core/group-replace.ts): Meta's copy endpoint and fields as the documentation names them, typed by the owner. Off, unverified, empty. */
+  "group.copy": null as Record<string, unknown> | null,
   /** D323 · the owner's names, families and links of the task slots (src/core/task-slots.ts): only what he changed, over the catalogue. */
   "tasks.slots": null as Record<string, unknown> | null,
   /** B9 · true = no sheet is read or written by the site (src/server/sheets-switch.ts). Off by default. */

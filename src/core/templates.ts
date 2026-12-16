@@ -198,6 +198,8 @@ export interface Expectation {
   pageId?: string;
   videoId?: string;
   budgetSharingOff?: boolean;
+  /** the check is «PAUSED» only: a COPY of an ad group carries the source's own pixel and countries, which nothing here knows */
+  statusOnly?: boolean;
 }
 
 export interface LaunchItem {
