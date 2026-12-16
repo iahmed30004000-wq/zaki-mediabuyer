@@ -73,12 +73,12 @@ describe("the map (v7 · step 7, D266): الرئيسية · النتائج · ا
     const labels = (k: string) => ALL_PLACES.find((p) => p.key === k)!.tabs.map((t) => t.label);
     expect(labels("tasks")).toEqual(["هلق", "جدول اليوم", "كل المهام"]);
     expect(labels("results")).toEqual(["النتائج", "الأهداف والتشغيل"]);
-    expect(labels("ads")).toEqual(["الحملات", "الفيديوهات", "الاختبارات"]);
+    expect(labels("ads")).toEqual(["الحملات", "الفيديوهات", "الاختبارات", "مهام الإعلانات"]);
     expect(labels("numbers")).toEqual(["الخلاصة", "المنتجات", "الفريق", "المخزون"]);
     expect(labels("office")).toEqual([]);
     expect(labels("rules")).toEqual([]);
     expect(NUMBERS_TABS.map((t) => t.label)).toEqual(["الخلاصة", "المنتجات", "الفريق", "المخزون"]);
-    expect(ADS_TABS.map((t) => t.label)).toEqual(["الحملات", "الفيديوهات", "الاختبارات"]);
+    expect(ADS_TABS.map((t) => t.label)).toEqual(["الحملات", "الفيديوهات", "الاختبارات", "مهام الإعلانات"]);
     for (const p of ALL_PLACES) {
       expect(pageExists(p.href), p.href).toBe(true);
       for (const t of p.tabs) expect(pageExists(t.href.split("?")[0]!), t.href).toBe(true);

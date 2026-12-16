@@ -36,6 +36,7 @@ export const SMOKE_PAGES = [
   "/ads",
   "/ads/videos",
   "/ads/tests",
+  "/ads/tasks",
   "/ads/health",
   "/ads/scale",
   "/inbox",
