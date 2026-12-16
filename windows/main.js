@@ -19,7 +19,7 @@ const browserSignIn = require("./browser-sign-in.js");
 const NAME = "Zaki Tasks";
 /** the program's id on Windows (taskbar, notifications). A constant: package.json › build does not exist inside the installed program. */
 const APP_ID = "app.zaki.tasks";
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+const CHECK_EVERY_MS = 60 * 60 * 1000;
 const LOG_MAX = 512 * 1024;
 /** The sign-in of Meta (the site's «connect» page goes there and comes back): it stays inside the window so the session is one. Any other address opens in the browser. */
 const LOGIN_HOSTS = ["facebook.com"];
@@ -451,10 +451,12 @@ function signInWithBrowser() {
   return job.promise;
 }
 
-// ───────── the update: tell, then ask, then ask again ─────────
+// ───────── the update: ONE question, then it downloads, installs and opens again by itself ─────────
 
 let updating = false;
 let prompting = false;
+// «مش هلق» is remembered until the program is opened again (the hourly look stays quiet; the menu and the site's button still ask)
+let declined = false;
 
 function setupUpdates() {
   // the packaged app only (a run from source has nothing to update)
@@ -472,9 +474,11 @@ function setupUpdates() {
   const title = () => win && win.setTitle(`${NAME} — ${new URL(origin).hostname}`);
   autoUpdater.on("update-available", async (info) => {
     if (updating || prompting) return;
+    if (declined && !manual) return;
     prompting = true;
-    const r = await dialog.showMessageBox(win ?? undefined, { type: "info", buttons: ["نزّل", "مش هلق"], defaultId: 0, cancelId: 1, title: "نسخة أحدث", message: `في نسخة أحدث (${info.version}). بدك تنزّلها؟` });
+    const r = await dialog.showMessageBox(win ?? undefined, { type: "info", buttons: ["نزّل وثبّت", "مش هلق"], defaultId: 0, cancelId: 1, title: "تحديث جديد", message: `في تحديث جديد (النسخة ${info.version}) — نزّله؟` });
     prompting = false;
+    manual = false;
     if (r.response === 0) {
       updating = true;
       if (win) win.setTitle(`${NAME} — عم ننزّل النسخة الجديدة…`);
@@ -484,20 +488,19 @@ function setupUpdates() {
         title();
         dialog.showErrorBox("ما نزلت النسخة", "جرّب مرة تانية بعد شوي.");
       });
+    } else {
+      declined = true;
     }
   });
   autoUpdater.on("update-not-available", () => {
     if (manual) void dialog.showMessageBox(win ?? undefined, { type: "info", buttons: ["تمام"], title: "التحديث", message: "عندك آخر نسخة." });
     manual = false;
   });
-  autoUpdater.on("update-downloaded", async () => {
+  autoUpdater.on("update-downloaded", () => {
     updating = false;
     title();
-    prompting = true;
-    const r = await dialog.showMessageBox(win ?? undefined, { type: "question", buttons: ["ركّب وأعد التشغيل", "بعدين"], defaultId: 0, cancelId: 1, title: "النسخة جاهزة", message: "نزلت النسخة الجديدة. بدك تركّبها هلق؟" });
-    prompting = false;
-    // the owner pressed «ركّب»: it installs without more questions and opens again
-    if (r.response === 0) autoUpdater.quitAndInstall(true, true);
+    // the owner already said «نزّل وثبّت»: it installs without more questions and opens again
+    autoUpdater.quitAndInstall(true, true);
   });
   autoUpdater.on("error", (e) => {
     log("updater", e);
@@ -515,6 +518,8 @@ function setupUpdates() {
   };
   // the site's «شيّك على تحديث» button: the answer in plain words (the same questions are asked in the window when there is a newer version)
   checkForSite = async () => {
+    // pressing the button is asking: «مش هلق» of an earlier look no longer keeps it quiet
+    declined = false;
     try {
       const r = await autoUpdater.checkForUpdates();
       const latest = r && r.updateInfo ? String(r.updateInfo.version) : null;
