@@ -10,6 +10,25 @@ import { useToast } from "@/components/ui/toast";
 import { docOfGroupForm, NO_GROUP_ROW, type GroupCountryRow, type GroupForm, type GroupRow, type GroupSeasonForm } from "@/core/group-rules-form";
 import { DEFAULT_GROUP } from "@/core/group-rules";
 import { safeFetch } from "@/lib/call";
+import type { GroupDecision } from "@/core/group-rules";
+
+interface TryRow {
+  adSetId: string;
+  name: string;
+  country: string | null;
+  productCode: string | null;
+  decision: GroupDecision;
+}
+interface TryAnswer {
+  gate: string | null;
+  off: number;
+  held: { targetId: string; why: string }[];
+  heldMore: number;
+  total: number;
+  rows: TryRow[];
+}
+const ACTION_AR: Record<GroupDecision["action"], string> = { raise: "زيادة", hold: "ثبات", revert: "رجوع", stop_replace: "وقف ومجموعة جديدة", wait: "انتظار" };
+const nf = new Intl.NumberFormat("en-US");
 
 /** the same bounds the door keeps (a country has at most 50 rows per layer, a year at most 24 seasons) */
 const MAX_COUNTRY_ROWS = 50;
@@ -67,6 +86,8 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
   const { toast } = useToast();
   const [f, setF] = useState<GroupForm>(initial);
   const [busy, setBusy] = useState(false);
+  const [trying, setTrying] = useState(false);
+  const [answer, setAnswer] = useState<TryAnswer | null>(null);
   const off = !canEdit || busy;
   const setSeason = (i: number, patch: Partial<GroupSeasonForm>) => setF({ ...f, seasons: f.seasons.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
 
@@ -83,6 +104,21 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
       setBusy(false);
     }
   }
+
+  async function tryNow() {
+    setTrying(true);
+    setAnswer(null);
+    try {
+      const r = await safeFetch("/api/groups/try", { method: "POST" });
+      const d = (await r.json().catch(() => ({}))) as Partial<TryAnswer> & { error?: string };
+      if (!r.ok) return toast(d.error ?? "ما قدرنا نجرّب", "error");
+      setAnswer({ gate: d.gate ?? null, off: d.off ?? 0, held: d.held ?? [], heldMore: d.heldMore ?? 0, total: d.total ?? 0, rows: d.rows ?? [] });
+    } finally {
+      setTrying(false);
+    }
+  }
+
+  const counts = answer ? answer.rows.reduce<Record<string, number>>((m, r) => ({ ...m, [r.decision.action]: (m[r.decision.action] ?? 0) + 1 }), {}) : {};
 
   return (
     <div className="space-y-5">
@@ -119,6 +155,43 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
       </section>
 
       <Button loading={busy} disabled={!canEdit} onClick={() => void save()}>احفظ قواعد المجموعات</Button>
+
+      <section className="space-y-3 border-t border-border pt-4">
+        <h3 className="text-base font-extrabold text-fg">جرّب على بياناتك</h3>
+        <p className="text-sm text-fg-muted">بيقرا أرقام مجموعاتك الحقيقية وبيقولك شو كانت رح تعمل القواعد لكل مجموعة. بس بيقرا: ما بيقترح ولا بيغيّر ولا بيبعت شي. احفظ الأرقام أول قبل ما تجرّب.</p>
+        <Button variant="secondary" loading={trying} disabled={!canEdit} onClick={() => void tryNow()}>جرّب على بياناتي</Button>
+        {answer ? (
+          <div className="space-y-2 rounded-card border border-border p-3" aria-live="polite">
+            {answer.gate ? <p className="text-base font-bold text-warn">{answer.gate}</p> : null}
+            {!answer.gate ? (
+              <p className="text-base font-bold text-fg">
+                {answer.total === 0 ? "ما في مجموعة انحكم عليها" : `${nf.format(answer.total)} مجموعة`}
+                {Object.entries(counts).map(([a, n]) => ` · ${ACTION_AR[a as GroupDecision["action"]]} ${nf.format(n)}`)}
+                {answer.off ? ` · ${nf.format(answer.off)} بلدها مطفي` : ""}
+              </p>
+            ) : null}
+            {answer.rows.length ? (
+              <ul className="space-y-1.5">
+                {answer.rows.map((r) => (
+                  <li key={r.adSetId} className="text-sm text-fg">
+                    <span className="font-bold">{r.name}</span> <span className="text-fg-muted" dir="ltr">{r.country ?? "—"}</span> · {ACTION_AR[r.decision.action]}: <span className="text-fg-muted">{r.decision.why}</span>
+                    {r.decision.action === "raise" || r.decision.action === "revert" ? <span className="text-fg-muted"> ({r.decision.from} ← {r.decision.to})</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {answer.total > answer.rows.length ? <p className="text-sm text-warn">عرضنا أول {nf.format(answer.rows.length)} من {nf.format(answer.total)}.</p> : null}
+            {answer.held.length ? (
+              <ul className="space-y-1 text-sm text-fg-muted">
+                {answer.held.map((h) => (
+                  <li key={h.targetId}>{h.why}</li>
+                ))}
+                {answer.heldMore ? <li>و{nf.format(answer.heldMore)} كمان.</li> : null}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
     </div>
   );
 }

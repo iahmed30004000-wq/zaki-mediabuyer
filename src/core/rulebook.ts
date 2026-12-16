@@ -168,7 +168,7 @@ export interface Held {
   why: string;
 }
 
-const costParams = (f: { attributionKnown: boolean }, rules: CampaignRules, fee: number): CostParams => {
+export const costParams = (f: { attributionKnown: boolean }, rules: CampaignRules, fee: number): CostParams => {
   // step 14: the number the country is judged by (the default «mixed» is exactly what this was before)
   switch (rules.numberBasis) {
     case "oms":
