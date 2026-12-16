@@ -97,7 +97,7 @@ export function CardBadges({ c }: { c: BankCard }) {
  * One video of the bank (D338 · D347). The picture of the video plays INSIDE the site on a press; the badges say whether it was uploaded, where it stands now and its verdict; the two big numbers are the cost per order from the first day and the sales;
  * a small line shows the last seven days. The player and the numbers window are ONE each for the whole list (the page keeps them), not one pair per card. «تفاصيل الأرقام» reads the rest only when pressed. A number the bank has not counted is «—», never zero. The frame is the LED of the video's state.
  */
-export function BankVideoCard({ c, size = "big", canAsk = false, onPlay, onDetails }: { c: BankCard; size?: CardSize; canAsk?: boolean; onPlay: (c: BankCard) => void; onDetails: (c: BankCard) => void }) {
+export function BankVideoCard({ c, size = "big", canAsk = false, onPlay, onDetails, onHistory }: { c: BankCard; size?: CardSize; canAsk?: boolean; onPlay: (c: BankCard) => void; onDetails: (c: BankCard) => void; onHistory: (c: BankCard) => void }) {
   const [script, setScript] = useState(false);
   const day = dayWords(c.day);
   const country = c.country ? ((COUNTRY_AR as Record<string, string>)[c.country] ?? c.country) : null;
@@ -147,6 +147,9 @@ export function BankVideoCard({ c, size = "big", canAsk = false, onPlay, onDetai
             ) : null}
             <Tap type="button" onClick={() => onDetails(c)} className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline">
               تفاصيل الأرقام
+            </Tap>
+            <Tap type="button" onClick={() => onHistory(c)} className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline">
+              السجل
             </Tap>
             {c.openUrl ? (
               <a href={c.openUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline">

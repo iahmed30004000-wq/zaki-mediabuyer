@@ -86,3 +86,25 @@ export function planFinals(files: readonly ListedFinal[], known: ReadonlySet<str
   }
   return { add, left, alreadyIn };
 }
+
+/** one product of the count «the Drive against the site» */
+export interface DriveCountLine {
+  product: string;
+  /** the final videos the Drive holds for it (by the product word of their names) */
+  drive: number;
+  /** the bank's videos of that product */
+  site: number;
+  /** drive − site: positive = videos in the Drive the site does not have yet */
+  diff: number;
+}
+
+/** The Drive's count per product against the bank's (D353). A product only one side knows is a line too (the other side's count is zero, never missing). Sorted by the biggest gap first, then by name. */
+export function driveVsBank(byProduct: Readonly<Record<string, number>>, siteByProduct: Readonly<Record<string, number>>): DriveCountLine[] {
+  const codes = new Set([...Object.keys(byProduct), ...Object.keys(siteByProduct)].map((c) => c.toUpperCase()));
+  const pick = (m: Readonly<Record<string, number>>, c: string) => Object.entries(m).filter(([k]) => k.toUpperCase() === c).reduce((t, [, v]) => t + v, 0);
+  return [...codes].map((product) => {
+    const drive = pick(byProduct, product);
+    const site = pick(siteByProduct, product);
+    return { product, drive, site, diff: drive - site };
+  }).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.product.localeCompare(b.product));
+}

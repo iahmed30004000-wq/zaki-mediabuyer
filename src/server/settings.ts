@@ -206,6 +206,8 @@ export const DEFAULT_SETTINGS = {
   "verdict.snapshot": null as Record<string, unknown> | null,
   /** D338 · each bank video's whole life (how many ads used it, its real orders, its spend) as the last «حدّث الحالات» counted it: the bank page reads this stored copy, never the ads. Written by that pass only. */
   "bank.lives": null as Record<string, unknown> | null,
+  /** D353 · what the last whole walk of the owner's Drive folders saw, per product (one row written by the worker; never editable) */
+  "bank.finals.last": null as Record<string, unknown> | null,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null, teamStaleMin: DEFAULT_TEAM_STALE_MIN, teamFillTask: "" } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null; teamStaleMin: number | null; teamFillTask: string },
 } as const;
 

@@ -26,6 +26,8 @@ export interface FinalsReport {
   left: { name: string; reason: string }[];
   /** the walk stopped at a bound (folders, files or time): press again */
   more: boolean;
+  /** the videos the Drive holds per product (every final video seen in this walk, new or known), by the product word of its name — for the count against the bank */
+  byProduct: Record<string, number>;
 }
 
 export const finalsDrive = (o: DriveOptions): FinalsDrive => ({
@@ -59,6 +61,7 @@ export async function runFinalsRead(drive: FinalsDrive, store: FinalsStore, fold
   const files: ListedFinal[] = [];
   let seen = 0;
   let already = 0;
+  const driveKeys = new Map<string, Set<string>>();
   let folders = 0;
   let more = false;
   const queue: { id: string; depth: number }[] = folderIds.map((id) => ({ id, depth: 0 }));
@@ -80,6 +83,7 @@ export async function runFinalsRead(drive: FinalsDrive, store: FinalsStore, fold
       } else {
         seen++;
         const p = parseFinalName(k.name);
+        if (p) (driveKeys.get(p.product) ?? driveKeys.set(p.product, new Set()).get(p.product)!).add(p.key);
         if (p && known.has(p.key)) already++;
         else files.push({ id: k.id, name: k.name });
       }
@@ -94,5 +98,5 @@ export async function runFinalsRead(drive: FinalsDrive, store: FinalsStore, fold
     if (await store.add(r, country, now)) added++;
     else alreadyIn++;
   }
-  return { folders, files: seen, added, alreadyIn, left: plan.left.slice(0, 50), more };
+  return { folders, files: seen, added, alreadyIn, left: plan.left.slice(0, 50), more, byProduct: Object.fromEntries([...driveKeys].map(([k, v]) => [k, v.size])) };
 }

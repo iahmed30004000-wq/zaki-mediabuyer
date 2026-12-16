@@ -25,7 +25,7 @@ const cards: BankCard[] = [
   card({ id: "d", number: "V13", status: "failed", statusWord: "فاشل", tone: "danger", maker: "shabab", country: "JO", product: "BBB", productName: "قلم" }),
   card({ id: "e", number: null, status: null, statusWord: "رابح", country: null, maker: null, day: null }),
 ];
-const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: false, products: [{ code: "AAA", name: "حرير" }, { code: "BBB", name: "قلم" }], countries: ["JO", "SY"], pages: [], adsets: [], sheets: [], view: { rows: [], noCountry: 0, cut: false }, livesAt: null, nowMs: Date.parse("2026-12-16T12:00:00Z"), ...over });
+const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: false, products: [{ code: "AAA", name: "حرير" }, { code: "BBB", name: "قلم" }], countries: ["JO", "SY"], pages: [], adsets: [], sheets: [], drive: null, view: { rows: [], noCountry: 0, cut: false }, livesAt: null, nowMs: Date.parse("2026-12-16T12:00:00Z"), ...over });
 
 describe("the filters", () => {
   it("read from the address, and anything that is not a known shape is «all»", () => {

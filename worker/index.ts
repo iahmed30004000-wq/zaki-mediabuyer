@@ -35,6 +35,7 @@
  *   result.cards   every 10 minutes, until done — the cards inside the runs are copied once into rows of their own, 40 runs a try; also marks the tasks of the owner's-requests topic once (v7 · 9-A2, D273)
  *   work.log       at each doer's own clock time (the video registration's) — one entry per doer per day: what its runs did and what the registration found (owner request 13/12, item 14, D271)
  *   video.pull     at each doer's own clock time (muse · hermes · claude; typed by the owner, empty = none) — the registration of ready videos, once a day per doer (v7 · step 6, D260); waits for «المشهد»'s door 2-و
+ *   bank.finals    every N minutes (the owner's number, default 10) — the owner's final-videos folders in Drive walked READ ONLY: every new video joins the bank by itself, none ever leaves it (D353)
  *   bank.table     every 3 hours at :20 — the bank table «البنك»: each country's sheet tab (read only) joined with the ads' runs, stored as one row for the home card, the bank tab and Claude (owner request 13/12, D270)
  *   team.evening / team.evening.supervisor daily from 22:30 — the team's evening message and the supervisor's note, sent DIRECTLY (owner decision 7); nothing is sent until the replies system opens its per-girl door (v7 · step 6, D257)
  *   cards.production daily at 09:30 — the production card (ready videos per product, who is under the low limit) built by code and put on the results board (v7 · step 6, src/jobs/site-cards.ts)
@@ -82,6 +83,8 @@ import { READY_DOOR_OPEN, registerReady } from "../src/jobs/video-pull";
 import { backfillPending, backfillResultCards } from "../src/server/result-cards";
 import { pullSettled, writeWorkLog } from "../src/server/work-log";
 import { refreshBankSnapshot } from "../src/server/bank-table";
+import { finalsSlot, syncBankFinals } from "../src/jobs/bank-finals";
+import { parseIntakeConfig } from "../src/core/bank-intake";
 import { dueDoers, pullSettingsOf } from "../src/core/video-pull";
 import { sendGirlsEvening, sendSupervisorEvening } from "../src/jobs/team-evening";
 import { runStartWatch } from "../src/jobs/start-watch";
@@ -224,6 +227,7 @@ export async function tick(now = new Date()) {
     requireKeys("studioDrive");
     return drive && root ? intakeStudioDrive(drive, root) : { skipped: "Studio Drive not linked (demo)" };
   });
+  await runOnce("bank.finals", finalsSlot(now, parseIntakeConfig(await getSetting("bank.intake").catch(() => null)).finalsEveryMin), () => syncBankFinals(now));
   await runOnce("drive.library", `${t.date}T${String(t.hour).padStart(2, "0")}:${t.minute >= 30 ? "30" : "00"}`, async () => {
     const drive = driveFromEnv();
     const root = process.env.DRIVE_PRODUCTION_FOLDER_ID?.trim();
