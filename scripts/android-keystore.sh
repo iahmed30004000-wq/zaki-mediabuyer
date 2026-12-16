@@ -23,7 +23,7 @@ alias_name="zaki"
 # the password goes to keytool through the environment (never on the command line, where `ps` would show it)
 export KS_PASS="$pass"
 if ! keytool -genkeypair -keystore "$out" -storetype PKCS12 -alias "$alias_name" -keyalg RSA -keysize 2048 -validity 10000 \
-  -storepass:env KS_PASS -keypass:env KS_PASS -dname "CN=Zaki Media Buyer" >/dev/null 2>"$out.err"; then
+  -storepass:env KS_PASS -keypass:env KS_PASS -dname "CN=Zaki Tasks" >/dev/null 2>"$out.err"; then
   echo "keytool فشل:" >&2
   grep -v "^Picked up" "$out.err" >&2 || true
   rm -f "$out" "$out.err"

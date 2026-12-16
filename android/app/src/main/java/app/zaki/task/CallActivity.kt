@@ -40,7 +40,7 @@ class CallActivity : Activity() {
             if (bold) typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 16, 0, 16)
         }
-        root.addView(text("Zaki Task", 16f, false))
+        root.addView(text("Zaki Tasks", 16f, false))
         root.addView(text(intent.getStringExtra(Ring.EXTRA_TITLE), 28f, true))
         root.addView(text(intent.getStringExtra(Ring.EXTRA_BODY), 18f, false))
         root.addView(View(this), LinearLayout.LayoutParams(1, 64))

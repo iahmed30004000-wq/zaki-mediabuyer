@@ -62,7 +62,7 @@ class StatusActivity : Activity() {
         val fullScreen = if (Build.VERSION.SDK_INT >= 34) nm.canUseFullScreenIntent() else true
         val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         info.text = buildString {
-            appendLine("Zaki Task ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("Zaki Tasks ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("الموقع: ${BuildConfig.SITE_URL}")
             appendLine()
             appendLine("الإشعارات: ${if (nm.areNotificationsEnabled()) "مفعّلة ✓" else "مطفية ✗"}")

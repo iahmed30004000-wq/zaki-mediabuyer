@@ -44,7 +44,7 @@ describe("the app and the site agree", () => {
     const c = JSON.parse(read("android/update.json")) as Record<string, string>;
     expect(Object.keys(c).sort()).toEqual(["apk", "info", "tag"]);
     expect(c.tag).toBe("android");
-    expect(c.apk).toBe("zaki-mediabuyer.apk");
+    expect(c.apk).toBe("zaki-tasks.apk");
     expect(c.info).toBe("version.json");
     const g = read("android/app/build.gradle.kts");
     for (const f of ["UPDATE_TAG", "UPDATE_APK", "UPDATE_INFO"]) {
