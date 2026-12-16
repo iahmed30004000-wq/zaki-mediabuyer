@@ -24,13 +24,20 @@ const TONE: Record<CardState, PillTone> = {
 export function ResultCardView({
   card,
   className,
+  meta,
+  footer,
 }: {
   card: ResultCard;
   className?: string;
+  /** D341: the line that says where it came from and when — INSIDE the card, on top */
+  meta?: React.ReactNode;
+  /** D341: what goes under it (the page where it was found, the decision buttons) — INSIDE the card, at the bottom */
+  footer?: React.ReactNode;
 }) {
   return (
     <Card className={cn(card.state === "danger" && "border-danger", className)}>
       <CardBody className="space-y-3">
+        {meta ? <div className="text-base text-fg-muted">{meta}</div> : null}
         <div className="flex flex-wrap items-center gap-2">
           <Chip>{KIND_AR[card.kind]}</Chip>
           <Pill tone={TONE[card.state]}>{STATE_AR[card.state]}</Pill>
@@ -72,6 +79,7 @@ export function ResultCardView({
             التفاصيل
           </a>
         ) : null}
+        {footer}
       </CardBody>
     </Card>
   );

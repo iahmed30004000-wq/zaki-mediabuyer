@@ -7,6 +7,8 @@ import { StateWord } from "@/components/ui/state-word";
 import { runWordState } from "@/core/state-word";
 import { runHref } from "@/core/tasks-view";
 import { getReport } from "@/server/reports";
+import { RunDecisions } from "@/components/tasks/run-decisions";
+import { loadRunDecisions } from "@/server/run-decisions";
 import { canOpenPath } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
 
@@ -25,6 +27,8 @@ export default async function TasksResultPage({ params: paramsP }: { params: Pro
   const r = await getReport(id);
   if (!r) notFound();
   const runId = id.startsWith("run:") ? id.slice(4) : null;
+  // D341: what the rules decided while this run was going, as a table (a run only: a periodic report has no window)
+  const decisions = runId ? await loadRunDecisions(new Date(r.at), r.finishedAt ? new Date(r.finishedAt) : null).catch(() => null) : null;
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <BackLink href="/tasks/results">النتائج</BackLink>
@@ -52,6 +56,7 @@ export default async function TasksResultPage({ params: paramsP }: { params: Pro
         </div>
       </header>
       {r.summary ? <p className="text-base font-semibold leading-7 text-fg">{r.summary}</p> : null}
+      {decisions && decisions.rows.length ? <RunDecisions rows={decisions.rows} cut={decisions.cut} /> : null}
       {r.text || r.metrics.length || r.artifacts.length ? (
         <ReportView text={r.text} metrics={Object.fromEntries(r.metrics.map((m) => [m.label, m.value]))} artifacts={r.artifacts.map((a) => ({ label: a.label, ...(a.url ? { url: a.url } : {}), ...(a.text ? { text: a.text } : {}) }))} />
       ) : (
