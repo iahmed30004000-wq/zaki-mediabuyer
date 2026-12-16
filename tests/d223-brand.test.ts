@@ -17,12 +17,12 @@ const pub = (p: string) => path.resolve(__dirname, "..", "public", p.replace(/^\
 
 describe("the name", () => {
   it("is Zaki Task in the manifest (name and short_name), the tab title and the door", () => {
-    expect(APP_NAME).toBe("Zaki Task");
+    expect(APP_NAME).toBe("Zaki Tasks");
     const m = manifest();
-    expect([m.name, m.short_name]).toEqual(["Zaki Task", "Zaki Task"]);
-    expect(metadata.title).toEqual({ default: "Zaki Task", template: "%s · Zaki Task" });
-    expect(metadata.applicationName).toBe("Zaki Task");
-    expect(AR["app.name"]).toBe("Zaki Task");
+    expect([m.name, m.short_name]).toEqual(["Zaki Tasks", "Zaki Tasks"]);
+    expect(metadata.title).toEqual({ default: "Zaki Tasks", template: "%s · Zaki Tasks" });
+    expect(metadata.applicationName).toBe("Zaki Tasks");
+    expect(AR["app.name"]).toBe("Zaki Tasks");
   });
   it("the line under the name is one constant («مدير المهمات»): the sidebar and the manifest's description use it", () => {
     expect(APP_TAGLINE).toBe("مدير المهمات");
