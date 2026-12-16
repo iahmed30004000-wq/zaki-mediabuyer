@@ -42,23 +42,27 @@ describe("the window is the site and nothing else", () => {
   });
 });
 
-describe("the update tells, then asks, then asks again", () => {
+describe("the update asks ONE question, then installs by itself", () => {
   it("nothing is downloaded or installed by itself", () => {
     expect(main).toMatch(/autoDownload = false/);
     expect(main).toMatch(/autoInstallOnAppQuit = false/);
-    // the download starts only inside the answer to «نزّل», and the install only inside the answer to «ركّب»
+    // the download starts only inside the answer to «نزّل وثبّت»; the install follows the download (no second question) and opens the program again
     expect(main).toMatch(/response === 0\) \{\s*updating = true/);
-    expect(main).toMatch(/response === 0\) autoUpdater\.quitAndInstall/);
+    expect(main).toMatch(/update-downloaded", \(\) => \{[\s\S]*?autoUpdater\.quitAndInstall\(true, true\)/);
+    expect(main).toContain('buttons: ["نزّل وثبّت", "مش هلق"]');
+    expect(main).toContain("في تحديث جديد (النسخة ${info.version}) — نزّله؟");
+    // «مش هلق» is asked again at the next opening (the flag lives in memory only)
+    expect(main).toMatch(/let declined = false/);
     expect(main).not.toMatch(/checkForUpdatesAndNotify/);
     expect(main).toMatch(/allowPrerelease = false/);
     expect(main).toMatch(/disableDifferentialDownload = true/);
     expect(main).toMatch(/quitAndInstall\(true, true\)/);
   });
-  it("it looks at ONE fixed address (the `windows-latest` release every build replaces), on open and every six hours, in the packaged app only", () => {
+  it("it looks at ONE fixed address (the `windows-latest` release every build replaces), on open and every hour, in the packaged app only", () => {
     expect(pkg.build.publish).toEqual([{ provider: "generic", url: `https://github.com/${pkg.zaki.updateRepo}/releases/download/windows-latest` }]);
     // the installer's name never carries a version: the link to it never changes
     expect(pkg.build.artifactName).toBe("zaki-tasks-setup.${ext}");
-    expect(main).toMatch(/CHECK_EVERY_MS = 6 \* 60 \* 60 \* 1000/);
+    expect(main).toMatch(/CHECK_EVERY_MS = 60 \* 60 \* 1000/);
     expect(main).toMatch(/if \(!app\.isPackaged\) return/);
   });
   it("an installer a person can choose the folder of, for the current user, built for Windows", () => {
