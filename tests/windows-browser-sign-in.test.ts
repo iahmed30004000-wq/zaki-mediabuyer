@@ -46,7 +46,7 @@ describe("the loopback listener (a real socket on 127.0.0.1)", () => {
     expect(await l.result).toEqual({ code });
     await expect(fetch(`${l.redirect}?code=${code}&state=${p.state}`)).rejects.toThrow();
   });
-  it("a wrong state, a wrong path or a short code changes nothing and the real visit still works", async () => {
+  it("a wrong state, path, method or Host changes nothing and the real visit still works", async () => {
     const p = bsi.makePkce();
     const l = await bsi.startLoopback(p.state);
     expect((await fetch(`${l.redirect}?code=${code}&state=${"x".repeat(32)}`)).status).toBe(400);
@@ -62,8 +62,21 @@ describe("the loopback listener (a real socket on 127.0.0.1)", () => {
       q.end();
     });
     expect(status).toBe(404);
+    // none of that ended the attempt: the real visit still works
+    expect((await fetch(`${l.redirect}?code=${code}&state=${p.state}`)).status).toBe(200);
+    expect(await l.result).toEqual({ code });
+  });
+  it("the right state with a bad code ends the attempt (the person tries again)", async () => {
+    const p = bsi.makePkce();
+    const l = await bsi.startLoopback(p.state);
     expect((await fetch(`${l.redirect}?code=short&state=${p.state}`)).status).toBe(400);
     await expect(l.result).rejects.toThrow("no code");
+  });
+  it("any «error» in the answer is a «no»", async () => {
+    const p = bsi.makePkce();
+    const l = await bsi.startLoopback(p.state);
+    await fetch(`${l.redirect}?error=server_error&state=${p.state}`);
+    expect(await l.result).toEqual({ denied: true });
   });
   it("«no» from the site comes back as denied, and a program that waits too long times out", async () => {
     const p = bsi.makePkce();
@@ -97,6 +110,16 @@ describe("the program, the bridge and the login page", () => {
     expect(main).toContain("no network is not a sign-out");
     expect(main).toMatch(/useSessionCookies: true/);
   });
+  it("the review's fixes: the address exists before the window, one attempt in flight from its first line, a cancel before the listener is up, no redirect followed, the sealed copy follows a sign-out", () => {
+    expect(main).toContain("const siteOrigin = () => origin || siteUrl().origin");
+    expect(main).toContain('redirect: "error"');
+    expect(main).toMatch(/signingIn = job;\s*job\.promise = \(async \(\) => \{\s*await null;/);
+    expect(main).toMatch(/if \(job\.cancelled\) throw new Error\("cancelled"\)/);
+    expect(main).toMatch(/signingIn === job\) signingIn = null/);
+    expect(main).toMatch(/r\.json\.renewed === true\) await saveSession/);
+    expect(main).toMatch(/isEncryptionAvailable\(\)\) \{\s*\/\/[^\n]*\n\s*forgetSession\(\)/);
+    expect(main).toMatch(/cause === "explicit" && cookie\.name === SESSION_COOKIE\) forgetSession\(\)/);
+  });
   it("it renews at start and every 12 hours, never in the smoke test; the sealed file is part of nothing the installer ships", () => {
     expect(main).toMatch(/RENEW_EVERY_MS = 12 \* 60 \* 60 \* 1000/);
     expect(main).toMatch(/if \(!smoke\) \{\s*void renewSession\(\)/);
@@ -111,7 +134,7 @@ describe("the program, the bridge and the login page", () => {
     // D344: it is the MAIN button (large, the first of the card); the e-mail form is «the other way in» and its own button is the quiet one
     expect(f).toContain('size="lg"');
     expect(f).toContain("أو بالإيميل وكلمة السر");
-    expect(f).toMatch(/variant=\{inProgram && !first && invite === null \? "secondary" : "primary"\}/);
+    expect(f).toMatch(/variant=\{inProgram && ready && !first && invite === null \? "secondary" : "primary"\}/);
     expect(f).toContain('"/api/auth/login"');
   });
 });

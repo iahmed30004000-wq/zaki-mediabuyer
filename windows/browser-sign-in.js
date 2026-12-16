@@ -56,7 +56,8 @@ function startLoopback(state, { timeoutMs = 5 * 60_000 } = {}) {
       finished = true;
       if (timer) clearTimeout(timer);
       const code = url.searchParams.get("code");
-      const denied = url.searchParams.get("error") === "access_denied";
+      // any «error» in the answer is «no»: the person is told so, not shown a code problem
+      const denied = url.searchParams.has("error");
       if (denied) fin(200, "ما انربط شي", "قلت «لا». بتقدر تسكّر هالصفحة وترجع للبرنامج.");
       else if (code && code.length >= 20 && code.length <= 100) fin(200, "تمام", "رجّعناك للبرنامج. بتقدر تسكّر هالصفحة.");
       else fin(400, "ما إجا رمز", "ارجع للبرنامج وجرّب من جديد.");

@@ -26,6 +26,8 @@ export function LoginForm({ next }: { next: string }) {
   const [busy, setBusy] = useState(false);
   const [inProgram, setInProgram] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  // the first look at «is there any account» has answered (the browser button is drawn after it, so it never flashes on a first run)
+  const [ready, setReady] = useState(false);
 
   useEffect(() => setInProgram(desktopBridge() !== null), []);
 
@@ -42,7 +44,9 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   useEffect(() => {
-    fetch("/api/auth/login").then((r) => r.json()).then((d: { hasUsers: boolean }) => setFirst(!d.hasUsers)).catch(() => {});
+    fetch("/api/auth/login").then((r) => r.json()).then((d: { hasUsers: boolean }) => setFirst(!d.hasUsers))
+      .catch(() => {})
+      .finally(() => setReady(true));
   }, []);
 
   return (
@@ -59,7 +63,7 @@ export function LoginForm({ next }: { next: string }) {
         else setError(d.error ?? "صار خطأ");
       }}
     >
-      {inProgram && !first && invite === null ? (
+      {inProgram && ready && !first && invite === null ? (
         <div className="space-y-2">
           <Button type="button" block size="lg" disabled={waiting || busy} onClick={() => void viaBrowser()}>
             {waiting ? "عم ننتظر المتصفح…" : "ادخل من المتصفح"}
@@ -84,11 +88,11 @@ export function LoginForm({ next }: { next: string }) {
       </div>
       <label className="block space-y-1">
         <span className="text-sm font-medium text-fg-muted">الإيميل</span>
-        <Input type="email" dir="ltr" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Input type="email" dir="ltr" autoComplete="username" required disabled={waiting} value={email} onChange={(e) => setEmail(e.target.value)} />
       </label>
       <label className="block space-y-1">
         <span className="text-sm font-medium text-fg-muted">{invite !== null ? "كلمة سرك الجديدة" : "كلمة السر"} {first || invite !== null ? "(8 أحرف على الأقل)" : ""}</span>
-        <Input type="password" dir="ltr" autoComplete={first || invite !== null ? "new-password" : "current-password"} required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Input type="password" dir="ltr" disabled={waiting} autoComplete={first || invite !== null ? "new-password" : "current-password"} required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
       {invite !== null ? (
         <label className="block space-y-1">
@@ -97,7 +101,7 @@ export function LoginForm({ next }: { next: string }) {
         </label>
       ) : null}
       {error ? <p className="rounded-lg bg-danger/10 p-2 text-sm text-danger">{error}</p> : null}
-      <Button type="submit" disabled={busy} block variant={inProgram && !first && invite === null ? "secondary" : "primary"}>
+      <Button type="submit" disabled={busy || waiting} block variant={inProgram && ready && !first && invite === null ? "secondary" : "primary"}>
         {first ? "اعمل الحساب وادخل" : invite !== null ? "ثبّت كلمة السر وادخل" : "ادخل"}
       </Button>
       {!first ? (

@@ -310,11 +310,13 @@ const SESSION_COOKIE = "mb_session";
 const RENEW_EVERY_MS = 12 * 60 * 60 * 1000;
 const sessionFile = () => path.join(app.getPath("userData"), "app-session.bin");
 let signingIn = null;
+/** the site's address before the window exists (the sealed copy is put back before the first window) */
+const siteOrigin = () => origin || siteUrl().origin;
 
 /** One request to the site from the program itself (never from a page): it shares the window's cookie jar, so the cookie the site sets lands where the window reads it. */
 function sitePost(pathname, body) {
   return new Promise((resolve, reject) => {
-    const req = net.request({ method: "POST", url: new URL(pathname, origin).href, session: session.defaultSession, useSessionCookies: true });
+    const req = net.request({ method: "POST", url: new URL(pathname, siteOrigin()).href, session: session.defaultSession, useSessionCookies: true, redirect: "error" });
     const timer = setTimeout(() => {
       req.abort();
       reject(new Error("timeout"));
@@ -342,14 +344,18 @@ function sitePost(pathname, body) {
   });
 }
 
-const readCookie = async () => (await session.defaultSession.cookies.get({ url: origin, name: SESSION_COOKIE }))[0] || null;
+const readCookie = async () => (await session.defaultSession.cookies.get({ url: siteOrigin(), name: SESSION_COOKIE }))[0] || null;
 
 /** a copy of the program's session cookie, sealed with the vault of this Windows account. Without the vault nothing is written (the window's own cookie store still keeps it). */
 async function saveSession() {
   try {
     const c = await readCookie();
     if (!c) return forgetSession();
-    if (!safeStorage.isEncryptionAvailable()) return log("no secure storage: the session is kept by the window only");
+    if (!safeStorage.isEncryptionAvailable()) {
+      // no vault: no copy, and an older copy is not left behind
+      forgetSession();
+      return log("no secure storage: the session is kept by the window only");
+    }
     const sealed = safeStorage.encryptString(JSON.stringify({ v: c.value, exp: c.expirationDate || null }));
     fs.writeFileSync(sessionFile(), sealed, { mode: 0o600 });
   } catch (e) {
@@ -371,7 +377,7 @@ async function restoreSession() {
     if (!fs.existsSync(sessionFile()) || (await readCookie()) || !safeStorage.isEncryptionAvailable()) return;
     const data = JSON.parse(safeStorage.decryptString(fs.readFileSync(sessionFile())));
     if (typeof data.v !== "string" || !data.v || (data.exp && data.exp * 1000 < Date.now())) return forgetSession();
-    await session.defaultSession.cookies.set({ url: origin, name: SESSION_COOKIE, value: data.v, path: "/", secure: true, httpOnly: true, sameSite: "lax", ...(data.exp ? { expirationDate: data.exp } : {}) });
+    await session.defaultSession.cookies.set({ url: siteOrigin(), name: SESSION_COOKIE, value: data.v, path: "/", secure: true, httpOnly: true, sameSite: "lax", ...(data.exp ? { expirationDate: data.exp } : {}) });
     log("session restored from the secure copy");
   } catch (e) {
     log("restore session", e);
@@ -388,7 +394,8 @@ async function renewSession() {
       log("renew: the device was pulled");
       return forgetSession();
     }
-    if (r.status === 200) await saveSession();
+    // only a program's own session is copied (an e-mail sign-in answers 200 with renewed:false)
+    if (r.status === 200 && r.json && r.json.renewed === true) await saveSession();
   } catch (e) {
     log("renew failed", e); // no network is not a sign-out: nothing is erased
   }
@@ -397,14 +404,26 @@ async function renewSession() {
 /** The whole round trip. Always settles with a state the site's page can show in words: ok · cancelled · denied · error. */
 function signInWithBrowser() {
   if (signingIn) return signingIn.promise;
-  const job = { cancel: () => undefined };
+  // «job» is the one in flight BEFORE the body runs, so a throw at its first line cannot leave a finished job behind
+  const job = {
+    cancelled: false,
+    stop: () => undefined,
+    cancel() {
+      job.cancelled = true;
+      job.stop();
+    },
+  };
+  signingIn = job;
   job.promise = (async () => {
+    await null;
     let loop = null;
     try {
       const pkce = browserSignIn.makePkce();
       loop = await browserSignIn.startLoopback(pkce.state);
-      job.cancel = loop.cancel;
-      const target = browserSignIn.askUrl(origin, { challenge: pkce.challenge, state: pkce.state, redirect: loop.redirect });
+      job.stop = loop.cancel;
+      // «إلغاء» pressed while the listener was still starting: the browser never opens
+      if (job.cancelled) throw new Error("cancelled");
+      const target = browserSignIn.askUrl(siteOrigin(), { challenge: pkce.challenge, state: pkce.state, redirect: loop.redirect });
       log("browser sign-in: opening the browser on port", loop.port);
       await shell.openExternal(target);
       const got = await loop.result;
@@ -426,10 +445,9 @@ function signInWithBrowser() {
       return { state: "error", message: msg === "timeout" ? "ما صار رد بالوقت المحدد. جرّب من جديد." : plainReason(e) };
     } finally {
       if (loop) loop.cancel();
-      signingIn = null;
+      if (signingIn === job) signingIn = null;
     }
   })();
-  signingIn = job;
   return job.promise;
 }
 
@@ -574,6 +592,10 @@ if (!smoke && !app.requestSingleInstanceLock()) {
       setupMenu();
       // the sealed copy of the session first (so the first page already knows the person), then the window; the renewal runs behind it
       if (!smoke) await restoreSession();
+      // a sign-out inside the window removes the cookie: the sealed copy goes with it (a cookie replaced by a new sign-in is «overwrite», not this)
+      session.defaultSession.cookies.on("changed", (_e, cookie, cause, removed) => {
+        if (removed && cause === "explicit" && cookie.name === SESSION_COOKIE) forgetSession();
+      });
       createWindow();
       if (!smoke) {
         void renewSession();
