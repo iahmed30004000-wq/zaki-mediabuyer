@@ -38,9 +38,11 @@ class StatusActivity : Activity() {
         }
         btn("دوّر على تحديث") {
             Thread {
-                val f = runCatching { Updater.latest() }.getOrNull()
+                val r = runCatching { Updater.latest() }
+                val f = r.getOrNull()
                 runOnUiThread {
-                    if (f == null) Toast.makeText(this, "أنت على آخر نسخة", Toast.LENGTH_LONG).show()
+                    if (r.isFailure) Toast.makeText(this, "ما قدرنا نوصل للتحديثات هلق، جرّب كمان شوي", Toast.LENGTH_LONG).show()
+                    else if (f == null) Toast.makeText(this, "أنت على آخر نسخة", Toast.LENGTH_LONG).show()
                     else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).also { Prefs.setLastUpdateCheck(this, 0) })
                 }
             }.start()

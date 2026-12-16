@@ -139,8 +139,10 @@ class MainActivity : Activity() {
     private fun checkUpdate() {
         if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) < 6 * 3_600_000L) return
         Thread {
-            val found = runCatching { Updater.latest() }.getOrNull()
-            Prefs.setLastUpdateCheck(applicationContext, System.currentTimeMillis())
+            val r = runCatching { Updater.latest() }
+            // a look that failed (no network) is tried again in 15 minutes, not after 6 hours and not at every open
+            Prefs.setLastUpdateCheck(applicationContext, if (r.isSuccess) System.currentTimeMillis() else System.currentTimeMillis() - 6 * 3_600_000L + 15 * 60_000L)
+            val found = r.getOrNull()
             if (found != null) runOnUiThread { offer(found) }
         }.start()
     }
@@ -149,7 +151,7 @@ class MainActivity : Activity() {
         if (isFinishing) return
         AlertDialog.Builder(this)
             .setTitle("في نسخة أحدث")
-            .setMessage("النسخة ${found.code}${if (found.test) " (تجريبية)" else ""} جاهزة. بدك تحدّث هلق؟")
+            .setMessage("النسخة ${found.name} جاهزة${if (found.notes.isNotBlank()) ": ${found.notes.take(200)}" else ""}. بدك تحدّث هلق؟ الجوال رح يطلب تأكيدك عالتركيب.")
             .setPositiveButton("حدّث") { _, _ -> updateNow(found) }
             .setNegativeButton("لاحقاً", null)
             .show()
@@ -162,7 +164,7 @@ class MainActivity : Activity() {
                 val apk = Updater.download(applicationContext, found) { p -> runOnUiThread { bar.setMessage("$p%") } }
                 runOnUiThread { bar.dismiss(); Updater.install(this, apk) }
             } catch (e: Exception) {
-                runOnUiThread { bar.dismiss(); Toast.makeText(this, "ما نزل التحديث — جرّب كمان مرة", Toast.LENGTH_LONG).show() }
+                runOnUiThread { bar.dismiss(); Toast.makeText(this, if (e is IllegalStateException) (e.message ?: "ما نزل التحديث") else "ما نزل التحديث — جرّب كمان مرة", Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
