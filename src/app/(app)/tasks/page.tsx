@@ -1,6 +1,6 @@
 import { LiveRefresh } from "@/components/tasks/live";
 import { isDemo } from "@/core/readiness";
-import { can } from "@/core/roles";
+import { can, taskScopeOf } from "@/core/roles";
 import { LegoRoot } from "@/lego";
 import { mapTasks } from "@/lego/adapter";
 import { Frame, TasksScreen, parseView } from "@/lego/tasks";
@@ -58,8 +58,8 @@ export default async function TasksPage({
     me?.demo ? Promise.resolve(undefined) : loadMissedWeek().catch(() => null),
     // v7 · step 4-C: the tasks that post where a summary is written and say nothing about their own
     me?.demo ? Promise.resolve(null) : loadSummaryView().catch(() => null),
-    // D306/D307: the slots of the tasks (a failed read leaves every slot «فاضية»: never a guess)
-    me?.demo ? Promise.resolve([]) : loadSlotTasks().catch(() => []),
+    // D306/D307: the slots of the tasks (a failed read leaves every slot «—»: never a guess)
+    me?.demo || isDemo(process.env) || !me || taskScopeOf(me.role) !== "all" ? Promise.resolve([]) : loadSlotTasks().catch(() => null),
   ]);
   const undeclared = sums?.undeclared ?? [];
   const data = mapTasks(input);
@@ -83,7 +83,7 @@ export default async function TasksPage({
                 {unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
                 {week !== undefined ? <MissedWeekLine week={week} /> : null}
                 <SummaryUndeclaredLine tasks={undeclared} />
-                <SlotsStrip views={viewsOf(TASK_SLOTS, slotTasks)} family={isFamilyKey(sp.family) ? sp.family : null} />
+                {me && taskScopeOf(me.role) === "all" ? <SlotsStrip views={viewsOf(TASK_SLOTS, slotTasks)} family={isFamilyKey(sp.family) ? sp.family : null} role={me.role} /> : null}
               </>
             }
             newTask={{

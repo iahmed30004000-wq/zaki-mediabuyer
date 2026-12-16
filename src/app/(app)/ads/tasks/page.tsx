@@ -11,14 +11,14 @@ export const dynamic = "force-dynamic";
 export default async function AdsTasksPage() {
   await requirePage("ads.view");
   const caller = await currentCaller();
-  const tasks = isDemo(process.env) || caller?.demo ? [] : await loadSlotTasks().catch(() => []);
+  const tasks = isDemo(process.env) || caller?.demo ? [] : await loadSlotTasks().catch(() => null);
   return (
     <div className="space-y-3">
       <p className="text-base text-fg-muted">جولات الإعلانات، كل وحدة بخانة لحالها. الخانة الفاضية بتضل فاضية لحد ما تنعمل مهمة بنفس رقمها.</p>
       <ul className="grid gap-2 md:grid-cols-2">
         {viewsOf(ADS_SLOTS, tasks).map((v) => (
           <li key={v.slot.id}>
-            <SlotCard view={v} />
+            <SlotCard view={v} role={caller?.role} />
           </li>
         ))}
       </ul>

@@ -72,8 +72,9 @@ export function slotsOfFamily(family: FamilyKey | null): Slot[] {
   return TASK_SLOTS.filter((s) => family === null || s.family === family);
 }
 
-export type SlotState = "empty" | "off" | "on";
-export const SLOT_STATE_AR: Record<SlotState, string> = { empty: "فاضية", off: "مطفية", on: "شغّالة" };
+/** «unknown»: the tasks could not be read, so nothing is said about the slot (never «empty» on a guess). */
+export type SlotState = "empty" | "off" | "on" | "unknown";
+export const SLOT_STATE_AR: Record<SlotState, string> = { empty: "فاضية", off: "مطفية", on: "شغّالة", unknown: "—" };
 
 /** What a task of the site is, as far as a slot needs: its number, its key, whether it is on. */
 export interface SlotTask {
@@ -90,15 +91,16 @@ export interface SlotView {
   task: SlotTask | null;
 }
 
-/** A slot's state from the tasks that exist. Two tasks with the same number: the one that is on wins, then the first by key (so the answer never depends on the order they came in). A slot with no number is always empty. */
-export function viewOf(slot: Slot, tasks: readonly SlotTask[]): SlotView {
+/** A slot's state from the tasks that exist. Two tasks with the same number: the one that is on wins, then the first by key (so the answer never depends on the order they came in). A slot with no number is always empty. `null` tasks (the read failed) = «unknown». */
+export function viewOf(slot: Slot, tasks: readonly SlotTask[] | null): SlotView {
+  if (tasks === null) return { slot, state: "unknown", task: null };
   if (slot.number === null) return { slot, state: "empty", task: null };
   const mine = tasks.filter((t) => t.number === slot.number).sort((a, b) => Number(b.enabled) - Number(a.enabled) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const task = mine[0] ?? null;
   return { slot, state: task === null ? "empty" : task.enabled ? "on" : "off", task };
 }
 
-export const viewsOf = (slots: readonly Slot[], tasks: readonly SlotTask[]): SlotView[] => slots.map((s) => viewOf(s, tasks));
+export const viewsOf = (slots: readonly Slot[], tasks: readonly SlotTask[] | null): SlotView[] => slots.map((s) => viewOf(s, tasks));
 
-/** Where a slot opens: the task's own page when one sits in it, else the slot's own page. */
-export const hrefOfSlot = (v: SlotView): string => (v.task ? `/tasks/${encodeURIComponent(v.task.key)}` : `/tasks/slot/${v.slot.id}`);
+/** Where a slot opens: the task's own page when one sits in it, else the slot's own page (the ads' rounds keep theirs inside «الإعلانات», so a role that only has the ads place never meets a closed door). */
+export const hrefOfSlot = (v: SlotView): string => (v.task ? `/tasks/${encodeURIComponent(v.task.key)}` : v.slot.family === "ads" ? `/ads/tasks/${v.slot.id}` : `/tasks/slot/${v.slot.id}`);

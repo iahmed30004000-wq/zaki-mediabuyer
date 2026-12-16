@@ -1,5 +1,7 @@
 /** D306/D307 · the task slots: the owner's 17 tasks in five families, the ads' rounds apart; a slot is a place, never a task. */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { canOpenPath, type RoleKey } from "@/core/roles";
 import { ADS_SLOTS, ALL_SLOTS, FAMILIES, FAMILY_KEYS, TASK_SLOTS, hrefOfSlot, isFamilyKey, slotById, slotsOfFamily, viewOf, viewsOf, type SlotTask } from "@/core/task-slots";
 
 const task = (o: Partial<SlotTask> = {}): SlotTask => ({ key: "k", name: "n", number: 36, enabled: true, ...o });
@@ -63,5 +65,42 @@ describe("a slot's state", () => {
   it("a slot with no number is always empty", () => {
     expect(viewOf(ADS_SLOTS[0]!, [task({ number: null })])).toMatchObject({ state: "empty", task: null });
     expect(viewsOf(ADS_SLOTS, [task({ number: 71 })]).map((v) => v.state)).toEqual(["empty", "empty", "empty", "on"]);
+  });
+});
+
+describe("a read that failed says nothing", () => {
+  it("every slot is «unknown», never «empty»", () => {
+    expect(viewsOf(ALL_SLOTS, null).every((v) => v.state === "unknown" && v.task === null)).toBe(true);
+    expect(viewOf(slotById("t36")!, null).state).toBe("unknown");
+  });
+});
+
+describe("a slot never leads to a closed door", () => {
+  const ads = viewOf(ADS_SLOTS[0]!, []);
+  const t = viewOf(slotById("t36")!, []);
+  it("the ads' rounds keep their page inside the ads; the tasks' slots inside the tasks", () => {
+    expect(hrefOfSlot(ads)).toBe("/ads/tasks/a-night");
+    expect(hrefOfSlot(t)).toBe("/tasks/slot/t36");
+  });
+  it("the ads place opens the ads' slot page and the tasks place the task slot page, for the roles that have each", () => {
+    const roles: RoleKey[] = ["OWNER", "MANAGER", "ADS_MANAGER", "ANALYST", "VIEWER"];
+    for (const r of roles) {
+      expect(canOpenPath(r, "/ads/tasks"), `${r} /ads/tasks`).toBe(canOpenPath(r, "/ads"));
+      expect(canOpenPath(r, "/ads/tasks/a-night"), `${r} /ads/tasks/a-night`).toBe(canOpenPath(r, "/ads"));
+      expect(canOpenPath(r, "/tasks/slot/t36"), `${r} /tasks/slot/t36`).toBe(canOpenPath(r, "/tasks"));
+    }
+  });
+});
+
+describe("the read is only a read", () => {
+  it("the server file writes nothing and imports no writer", () => {
+    const src = readFileSync("src/server/task-slots.ts", "utf8");
+    expect(src).not.toMatch(/\.(create|update|upsert|delete|createMany|updateMany|deleteMany)\(/);
+    expect(src).not.toMatch(/\$transaction|\$executeRaw/);
+  });
+  it("the slot pages and cards import no writer of tasks", () => {
+    for (const f of ["src/app/(app)/tasks/slot/[id]/page.tsx", "src/app/(app)/ads/tasks/[id]/page.tsx", "src/app/(app)/ads/tasks/page.tsx", "src/components/tasks/slots-strip.tsx"]) {
+      expect(readFileSync(f, "utf8"), f).not.toMatch(/createWorkflow|updateWorkflow|createTask|updateTask|setStepEnabled|safeFetch/);
+    }
   });
 });
