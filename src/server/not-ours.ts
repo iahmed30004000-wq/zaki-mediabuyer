@@ -2,8 +2,7 @@ import { parseHiddenCampaigns, withHiddenCampaign } from "@/core/not-ours";
 import { audit } from "./audit";
 import { HttpError } from "./auth";
 import { db } from "./db";
-import { forget } from "./memo";
-import { getSetting, setSetting } from "./settings";
+import { getSetting, mutateSetting } from "./settings";
 
 export const loadHiddenCampaigns = async (): Promise<string[]> => parseHiddenCampaigns(await getSetting("ads.hidden_campaigns").catch(() => []));
 
@@ -11,14 +10,18 @@ export const loadHiddenCampaigns = async (): Promise<string[]> => parseHiddenCam
 export async function setCampaignHidden(p: { metaId: string; hidden: boolean; userId: string }): Promise<string[]> {
   const campaign = await db.campaign.findUnique({ where: { metaId: p.metaId }, select: { metaId: true, name: true } });
   if (!campaign) throw new HttpError(404, "هاي الحملة مش موجودة");
-  const before = await loadHiddenCampaigns();
-  const after = withHiddenCampaign(before, p.metaId, p.hidden);
-  if (before.length !== after.length || before.some((x, i) => x !== after[i])) {
-    await setSetting("ads.hidden_campaigns", after, p.userId);
-    forget("numbers:");
-    await audit({ type: "user", id: p.userId }, "campaign.hidden", { type: "campaign", id: p.metaId }, { before: { hidden: !p.hidden }, after: { hidden: p.hidden, name: campaign.name } });
-  }
-  return after;
+  // under the setting's lock: two quick presses (two devices) wait for each other, so neither overwrites the other
+  const out = await mutateSetting(
+    "ads.hidden_campaigns",
+    async (current) => {
+      const before = parseHiddenCampaigns(current);
+      const after = withHiddenCampaign(before, p.metaId, p.hidden);
+      return before.length === after.length && before.every((x, i) => x === after[i]) ? null : { value: after, result: after };
+    },
+    p.userId,
+  );
+  if (out) await audit({ type: "user", id: p.userId }, "campaign.hidden", { type: "campaign", id: p.metaId }, { before: { hidden: !p.hidden }, after: { hidden: p.hidden, name: campaign.name } });
+  return out?.result ?? (await loadHiddenCampaigns());
 }
 
 /** the campaigns the owner took off, with their names (a campaign the site no longer has keeps its id as its name, so it can still be put back) */

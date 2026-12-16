@@ -52,7 +52,8 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
   const rules: ResultRules = parseResultRules(resultsRaw);
   // the default is what runs or stopped in the last days; the old campaigns are one choice of the state dropdown away («أرشيف»)
   const archive = searchParams.st === "archive";
-  const rows = table.rows.filter((r) => visibleAccount(hiddenAccounts, r.account) && !hiddenCampaigns.includes(r.id) && (archive ? r.recent === false : r.recent !== false));
+  const notOurs = new Set(hiddenCampaigns);
+  const rows = table.rows.filter((r) => visibleAccount(hiddenAccounts, r.account) && !notOurs.has(r.id) && (archive ? r.recent === false : r.recent !== false));
   const accounts = launch.accounts.filter((a) => visibleAccount(hiddenAccounts, a.metaId)).map((a) => ({ metaId: a.metaId, name: a.name, permission: a.permission }));
   const all = groupsOf(rows, { target: table.target });
   const filters = groupFiltersOf(searchParams);

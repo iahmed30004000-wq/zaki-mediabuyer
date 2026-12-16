@@ -5,6 +5,7 @@
 import { addDays, ammanKey, eachDay, keyMs } from "@/core/dates";
 import { breakdownOf, notCountedFrom, type OrderBreakdown } from "@/core/order-count";
 import { db } from "./db";
+import { memo } from "./memo";
 import { getSetting } from "./settings";
 
 export interface OrderBreakdownView extends OrderBreakdown {
@@ -15,7 +16,10 @@ export interface OrderBreakdownView extends OrderBreakdown {
   fake: number;
 }
 
-export async function loadOrderBreakdown(w: { from: string; to: string }, market: string | null): Promise<OrderBreakdownView> {
+/** kept for a minute, and dropped with the rest of the numbers (`forget("numbers:")`): the page asks again on every render */
+export const loadOrderBreakdown = (w: { from: string; to: string }, market: string | null): Promise<OrderBreakdownView> => memo(`numbers:breakdown:${w.from}:${w.to}:${market ?? "all"}`, 60_000, () => breakdownRead(w, market));
+
+async function breakdownRead(w: { from: string; to: string }, market: string | null): Promise<OrderBreakdownView> {
   const span = { gte: new Date(keyMs(w.from) - 3 * 3_600_000), lt: new Date(keyMs(addDays(w.to, 1)) - 3 * 3_600_000) };
   const where = { createdAtOms: span, ...(market ? { market } : {}) };
   const [rows, fake, notCounted] = await Promise.all([

@@ -15,6 +15,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!parsed.success) throw new HttpError(400, "طلب غير مفهوم");
     const { id } = await ctx.params;
     if (!CAMPAIGN_ID.test(id)) throw new HttpError(400, "رقم الحملة مش صحيح");
+    if (caller.demo) return NextResponse.json({ ok: true, demo: true, hidden: [] });
     const hidden = await setCampaignHidden({ metaId: id, hidden: parsed.data.hidden, userId: caller.id });
     return NextResponse.json({ ok: true, hidden }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {

@@ -58,7 +58,8 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
     loadHiddenCampaigns(),
   ]);
   // the accounts the owner hid (D354) are off the page: their rows, their chips and their launch choice — nothing in Meta changes
-  const table = { ...loadedTable, rows: loadedTable.rows.filter((r) => visibleAccount(hiddenAccounts, r.account) && !hiddenCampaigns.includes(r.id)) };
+  const notOurs = new Set(hiddenCampaigns);
+  const table = { ...loadedTable, rows: loadedTable.rows.filter((r) => visibleAccount(hiddenAccounts, r.account) && !notOurs.has(r.id)) };
 
   // the accounts as chips come from the launch options (already read here: one read of the accounts, not two)
   const accounts = launchOptions.accounts.filter((a) => visibleAccount(hiddenAccounts, a.metaId)).map((a) => ({ metaId: a.metaId, name: a.name, permission: a.permission }));
