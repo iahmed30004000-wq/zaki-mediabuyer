@@ -81,7 +81,10 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
   // a stop the night round already asked about (or the group rules asked about) in the last day is not asked again under another name
   const stopRules = ["adset_above_breakeven", "adset_revert_pause", "group_stop"];
   const asked = new Set((await db.ruleRun.findMany({ where: { rule: { in: stopRules }, targetId: { in: all.filter((d) => d.action === "pause").map((d) => d.targetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
-  const fresh = all.filter((d) => !(d.action === "pause" && asked.has(d.targetId)));
+  // the same for a budget put back: the night round's `adset_revert` and the group rules' `group_revert` are one question about one group (a change that is still pending or only a trial leaves no executed revert for the plan to see)
+  const revertRules = ["adset_revert", "group_revert"];
+  const reverted = new Set((await db.ruleRun.findMany({ where: { rule: { in: revertRules }, targetId: { in: all.filter((d) => d.action === "reduce").map((d) => d.targetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
+  const fresh = all.filter((d) => !(d.action === "pause" && asked.has(d.targetId)) && !(d.action === "reduce" && reverted.has(d.targetId)));
   out.skipped += all.length - fresh.length;
   const decisions = fresh.slice(0, MAX_ACT);
   out.left += fresh.length - decisions.length;
