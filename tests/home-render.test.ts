@@ -291,8 +291,16 @@ describe("«اللي صار أمس وبالليل» on the home (v7 · step 6 pa
   afterEach(() => vi.useRealTimers());
   const draw = async () => render(await HomeCardsSection());
 
-  it("draws nothing when no card was ever kept", async () => {
-    expect(await HomeCardsSection()).toBeNull();
+  it("D342: with no card ever kept the home still has both places, says why, and the owner may build them", async () => {
+    const html = await draw();
+    expect(html).toContain("شو صار امبارح بالليل");
+    expect(html).toContain("شو صار اليوم");
+    expect(html).toContain("لسا ما انبنت بطاقة أمس");
+    expect(html).toContain("بطاقة اليوم بتنبني آخر اليوم");
+    expect((html.match(/ابنيها هلق/g) ?? []).length).toBe(2);
+    state.me = { id: "u3", role: "ADS_MANAGER", demo: false };
+    expect(await draw()).not.toContain("ابنيها هلق");
+    state.me = { id: "owner", role: "OWNER", demo: false };
   });
   it("draws today's card with no old-day notice, and says it is the whole account", async () => {
     state.homeCards = keep("2026-11-22");
@@ -329,7 +337,7 @@ describe("«اللي صار اليوم» on the home (v7 · step 6 part 3, D256)
   it("shows today's end-of-day card above the morning one", async () => {
     state.homeCards = { morning: { day: "2026-11-22", cards: [mo] }, evening: { day: "2026-11-22", cards: [ev] } };
     const html = await draw();
-    expect(html).toContain("اللي صار اليوم");
+    expect(html).toContain("شو صار اليوم");
     expect(html.indexOf("أرقام اليوم لحد هلأ")).toBeLessThan(html.indexOf("أرقام أمس"));
   });
   it("shows it alone when no morning card was kept", async () => {
