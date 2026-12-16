@@ -37,6 +37,12 @@
 .lego .tkv-sw{gap:6px}
 .lego .tkv-sw button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:7px 9px;font-size:15.5px;white-space:nowrap;box-shadow:0 2px 0 var(--lip)}
 .lego .tkv-sw button.on{box-shadow:0 2px 0 var(--lip)}
+/* D340: the views are a small list under one line, not a row of buttons */
+.lego .tkv-menu summary{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:7px 12px;font-size:15.5px;font-weight:700;border-radius:13px;cursor:pointer;list-style:none;box-shadow:0 2px 0 var(--lip);background:var(--floor)}
+.lego .tkv-menu summary::-webkit-details-marker{display:none}
+.lego .tkv-list{display:flex;flex-direction:column;gap:4px;margin-top:6px;max-width:260px;padding:6px;border-radius:13px;background:var(--floor);box-shadow:0 2px 0 var(--lip)}
+.lego .tkv-list button{display:flex;align-items:center;gap:8px;min-height:44px;padding:7px 10px;font-size:15.5px;text-align:start;box-shadow:none;background:transparent}
+.lego .tkv-list button.on{font-weight:800;color:var(--ink)}
 .lego .tkv-q{position:relative;align-items:center}
 .lego .tkv-q input{padding-inline-start:44px;padding-inline-end:48px;min-height:48px}
 .lego .tkv-qi{position:absolute;inset-inline-start:15px;top:50%;transform:translateY(-50%);color:var(--ink2);font-size:19px;pointer-events:none}

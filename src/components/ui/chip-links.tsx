@@ -13,6 +13,8 @@ export interface ChipLinkItem {
   sub?: string;
   /** a number beside the label */
   count?: number;
+  /** a colour dot before the label (a token class: «bg-cat-1») */
+  dot?: string;
 }
 
 /**
@@ -59,6 +61,7 @@ function Row({ items, param, label, className, unit = "حملة" }: { items: rea
             )}
           >
             <span className="flex items-center gap-1.5 text-base font-semibold">
+              {i.dot ? <span aria-hidden className={cn("size-3 shrink-0 rounded-full", i.dot)} /> : null}
               {i.label}
               {i.count !== undefined ? <span className="tabular-nums text-sm text-fg-muted">{i.count}<span className="sr-only"> {unit}</span></span> : null}
             </span>

@@ -22,6 +22,7 @@ import { loadSummaryView } from "@/server/summary-source";
 import { SlotsStrip } from "@/components/tasks/slots-strip";
 import { isFamilyKey, slotsOf, viewsOf } from "@/core/task-slots";
 import { loadSlotView } from "@/server/task-slots";
+import { startOfJob } from "@/lego/tasks/trig";
 
 export const metadata = { title: "المهام" };
 export const dynamic = "force-dynamic";
@@ -83,7 +84,7 @@ export default async function TasksPage({
                 {unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
                 {week !== undefined ? <MissedWeekLine week={week} /> : null}
                 <SummaryUndeclaredLine tasks={undeclared} />
-                {me && slotView ? <SlotsStrip views={viewsOf(slotView.slots.tasks, slotView.tasks)} family={isFamilyKey(sp.family) ? sp.family : null} role={me.role} /> : null}
+                {me && slotView ? <SlotsStrip views={viewsOf(slotView.slots.tasks, slotView.tasks).map((v) => (v.task?.start ? { ...v, task: { ...v.task, when: startOfJob(v.task.start, null, new Date()).text } } : v))} family={isFamilyKey(sp.family) ? sp.family : null} role={me.role} /> : null}
               </>
             }
             newTask={{
