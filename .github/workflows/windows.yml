@@ -1,0 +1,78 @@
+# Windows — builds the Zaki Media Buyer program (windows/) and publishes the installer as a GitHub Release.
+#
+# Runs when `main` changes anything under windows/ (or this file), or by hand. The release is tagged `v<version>` where <version> is the one in windows/package.json:
+# RAISE IT WITH EVERY RELEASE (a release that is not newer than the installed program never offers an update). If the release of that version already exists nothing is built.
+# The installed program looks at the repository's latest NORMAL release, takes `latest.yml` and the installer from it, TELLS the owner, and downloads/installs only when he presses (windows/main.js).
+#
+# Signing: CSC_LINK (the certificate, as electron-builder reads it) and CSC_KEY_PASSWORD are repository secrets. Without them the installer is NOT signed (Windows shows a SmartScreen warning at the first install,
+# and the update then trusts only the file's hash). Adding the certificate is the owner's decision, never this file's. See windows/README.md and docs/DECISIONS.md D317.
+#
+# Known limit (D317): the phone app's releases (`android-v…`) live in the same repository. They are pre-releases, so they do not get in the way; when the owner makes them official (ANDROID_OFFICIAL=true) the
+# update check of this program will have to move to a place of its own.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+
+      - name: Version and whether it already has a release
+        id: ver
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::v$v already has a release: nothing to build (raise the version in windows/package.json for a new one)"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install
+        if: steps.ver.outputs.exists == 'false'
+        run: npm ci --no-audit --no-fund
+
+      - name: Build and publish the installer
+        if: steps.ver.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: npx electron-builder --win nsis --publish always
+
+      - name: Say if it is signed
+        if: steps.ver.outputs.exists == 'false'
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then echo "::warning::no signing certificate: the installer of v${{ steps.ver.outputs.version }} is NOT signed (SmartScreen will warn; the update trusts only the file's hash)"; fi
