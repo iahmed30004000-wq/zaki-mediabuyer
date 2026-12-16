@@ -296,7 +296,7 @@ export async function ResultsSection() {
  * «اللي صار أمس وبالليل» (owner decision 11, 13 Dec): the card the worker built in the morning, read from ONE stored value (`home.cards`) — no query of its own on the home screen. Nothing is shown before the first
  * card exists, and a card from an older day is said to be old, never passed off as today's.
  */
-export async function HomeCardsSection() {
+export async function HomeCardsSection({ always = false }: { /** the office home always has both places (D342); the older dashboard keeps its old way (nothing until a card exists) */ always?: boolean } = {}) {
   // the card carries the ads' own numbers (spend, cost of a confirmed order): it is for the roles that may see the ads
   const me = await currentCaller();
   if (!me || !can(me.role, "ads.view")) return null;
@@ -309,6 +309,7 @@ export async function HomeCardsSection() {
   const evening = eveningFresh ? cardsFor(me.role, readCards(all.evening.cards)) : [];
   const morning = cardsFor(me.role, readCards(all.morning.cards));
   const showMorning = !!all.morning.day && morning.length > 0;
+  if (!always && !evening.length && !showMorning) return null;
   const owner = can(me.role, "owner_only") && !me.demo;
   // D342: the two cards are always on the home (the owner's decision 13/12): before one is built it says so, and the owner may build it now
   const empty = (words: string, slot: "morning" | "evening") => (
@@ -331,7 +332,7 @@ export async function HomeCardsSection() {
             </div>
           </>
         ) : (
-          empty("بطاقة اليوم بتنبني آخر اليوم (بعد 10:15 بالليل). ممكن تبنيها هلق بأرقام لحد هلأ.", "evening")
+          empty("بطاقة اليوم بتنبني آخر اليوم. ممكن تبنيها هلق بأرقام لحد هلأ.", "evening")
         )}
       </section>
       <section className="space-y-3" aria-label="شو صار امبارح بالليل">
@@ -346,7 +347,7 @@ export async function HomeCardsSection() {
             </div>
           </>
         ) : (
-          empty("لسا ما انبنت بطاقة أمس: بتنبني لحالها الصبح بعد 9:30 لما يكون بناء البطاقات شغّال.", "morning")
+          empty("لسا ما انبنت بطاقة أمس: بتنبني لحالها الصبح لما يكون بناء البطاقات شغّال (من الإعدادات ← المهام الدورية).", "morning")
         )}
       </section>
     </>

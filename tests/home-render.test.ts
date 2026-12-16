@@ -291,15 +291,18 @@ describe("«اللي صار أمس وبالليل» on the home (v7 · step 6 pa
   afterEach(() => vi.useRealTimers());
   const draw = async () => render(await HomeCardsSection());
 
-  it("D342: with no card ever kept the home still has both places, says why, and the owner may build them", async () => {
-    const html = await draw();
+  it("the older dashboard keeps its way: with no card ever kept it draws nothing", async () => {
+    expect(await HomeCardsSection()).toBeNull();
+  });
+  it("D342: with no card ever kept the office home still has both places, says why, and the owner may build them", async () => {
+    const html = render(await HomeCardsSection({ always: true }));
     expect(html).toContain("شو صار امبارح بالليل");
     expect(html).toContain("شو صار اليوم");
     expect(html).toContain("لسا ما انبنت بطاقة أمس");
     expect(html).toContain("بطاقة اليوم بتنبني آخر اليوم");
     expect((html.match(/ابنيها هلق/g) ?? []).length).toBe(2);
     state.me = { id: "u3", role: "ADS_MANAGER", demo: false };
-    expect(await draw()).not.toContain("ابنيها هلق");
+    expect(render(await HomeCardsSection({ always: true }))).not.toContain("ابنيها هلق");
     state.me = { id: "owner", role: "OWNER", demo: false };
   });
   it("draws today's card with no old-day notice, and says it is the whole account", async () => {

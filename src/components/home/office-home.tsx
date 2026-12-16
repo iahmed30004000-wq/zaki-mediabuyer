@@ -13,7 +13,7 @@ import { currentCaller } from "@/server/auth";
 import { TeamHomeCard } from "@/components/home/team-card";
 import { BankBars } from "@/components/settings/bank-view";
 import { HomeCardsSection } from "@/components/home/home-sections";
-import { loadBankView } from "@/server/bank-states";
+import { loadBankCounts, type BankView } from "@/server/bank-states";
 
 /**
  * «بانتظار قرارك» on the home (v7 · step 8): the decisions that hold something up, each a `DecisionCard`, the first `HOME_DECISIONS` of them; the rest are counted behind one «شوف الكل».
@@ -52,7 +52,8 @@ export function DecisionsSection({ items, count, resultsWaiting = null }: { item
  * The first six pairs only, «افتح البنك» for the rest.
  */
 export async function BankSection() {
-  const view = await loadBankView(new Date()).catch(() => ({ rows: [], noCountry: 0, cut: false, error: true as const }));
+  // D342: the bars come from COUNTS the database makes (one groupBy), not from reading the videos: the home's cost does not grow with the bank
+  const view: BankView = await loadBankCounts(new Date()).catch(() => ({ rows: [], noCountry: 0, cut: false, error: true as const }));
   const rows = view.rows.slice(0, 6);
   return (
     <div className="space-y-3" data-tour="home-bank">
@@ -83,7 +84,7 @@ export async function OfficeHome({ items, count }: { items: readonly InboxItem[]
       {mayDecide ? <DecisionsSection items={items} count={count} /> : null}
       {can(me.role, "ads.view") ? (
         <Suspense fallback={null}>
-          <HomeCardsSection />
+          <HomeCardsSection always />
         </Suspense>
       ) : null}
       {can(me.role, "ads.view") ? (

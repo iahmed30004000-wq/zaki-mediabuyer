@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), usePathname: () => "/office" }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }) }));
-vi.mock("@/server/bank-states", () => ({ loadBankView: async () => ({ rows: [], noCountry: 0, cut: false }) }));
+vi.mock("@/server/bank-states", () => ({ loadBankCounts: async () => ({ rows: [], noCountry: 0, cut: false }) }));
 vi.mock("@/components/home/home-sections", () => ({ HomeCardsSection: () => h("i", null, "S-cards"), RequestNotes: () => h("i", null, "S-notes"), SectionSkeleton: () => null, TodayLine: () => h("i", null, "S-today"), TopStatus: () => h("i", null, "S-status") }));
 const who = vi.hoisted(() => ({ role: null as string | null }));
 vi.mock("@/server/auth", () => ({ currentCaller: async () => (who.role ? { id: "u", role: who.role, demo: false } : null) }));
@@ -92,7 +92,7 @@ describe("one home each", () => {
     for (const s of ["<RequestNotes", "<TopStatus", "<DecisionsSection", "<TodayLine"]) expect(home, s).toContain(s);
     // D342: «شو صار امبارح بالليل» and «شو صار اليوم» are on the office home, and its bank is the NEW bank (not the sheets' table)
     expect(home).toContain("<HomeCardsSection");
-    expect(home).toContain("loadBankView");
+    expect(home).toContain("loadBankCounts");
     expect(home).not.toContain("readBankView");
     expect(home).not.toContain("BankTableCard");
     expect(home).toContain("decisionsLine={false}");

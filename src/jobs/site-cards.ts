@@ -44,13 +44,17 @@ export async function postProductionCard(now = new Date()): Promise<CardJobResul
   return { posted: true, run: ref, products: rows.length };
 }
 
-export type HomeCardResult = { stored: true; day: string; products: number };
+export type HomeCardResult = { stored: true; day: string; products: number } | { stored: false; day: string; why: string };
 
 /** Builds one home card for a day's figures and keeps it in `home.cards` under `slot`; the day already kept makes this one read and no write (a retry or a second run costs nothing). */
 async function keepHomeCard(slot: keyof HomeCards, now: Date, figuresOfDay: (day: string) => Date, make: (f: MorningFigures) => CardInputT, builtBy: CardBuiltBy, overwrite = false): Promise<HomeCardResult> {
   const day = ammanKey(now);
-  if (!overwrite && homeCardsOf(await getSetting("home.cards"))[slot].day === day) return { stored: true, day, products: 0 };
+  // a card the owner built by hand is the day so far: the scheduled build replaces it
+  const keptNow = homeCardsOf(await getSetting("home.cards"))[slot];
+  if (!overwrite && keptNow.day === day && !keptNow.manual) return { stored: true, day, products: 0 };
   const f = await loadAccountFigures(figuresOfDay(day));
+  // a press by hand never replaces a card with a card of dashes (no spend row and no order row at all: the numbers are not there)
+  if (overwrite && f.insights.length === 0 && f.products.length === 0) return { stored: false, day, why: "ما في أرقام هلق، والبطاقة القديمة بقيت" };
   const word = omsWord(await loadSourceFacts({ now }));
   const card = make({ spend: f.accountSpend, hasSpendRows: f.insights.length > 0, hasOrderRows: f.products.length > 0, orders: f.total.orders, confirmed: f.total.confirmed, mature: f.total.mature, estimate: word === "تقدير" });
   const cards = normalizeCards([card], builtBy);
@@ -58,8 +62,8 @@ async function keepHomeCard(slot: keyof HomeCards, now: Date, figuresOfDay: (day
     "home.cards",
     async (current) => {
       const kept = homeCardsOf(current);
-      if (!overwrite && kept[slot].day === day) return null;
-      return { value: { ...kept, [slot]: { day, cards } }, result: null };
+      if (!overwrite && kept[slot].day === day && !kept[slot].manual) return null;
+      return { value: { ...kept, [slot]: { day, cards, ...(overwrite ? { manual: true as const } : {}) } }, result: null };
     },
     null,
   );

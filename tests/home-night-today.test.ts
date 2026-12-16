@@ -3,7 +3,7 @@ import { renderToStaticMarkup as render } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 
-const s = vi.hoisted(() => ({ owner: true, demo: false, built: [] as { slot: string; overwrite: boolean }[], fail: false, view: { rows: [] as unknown[], noCountry: 0, cut: false } }));
+const s = vi.hoisted(() => ({ owner: true, demo: false, built: [] as { slot: string; overwrite: boolean }[], fail: false, empty: false, view: { rows: [] as unknown[], noCountry: 0, cut: false } }));
 vi.mock("@/server/auth", async () => {
   class HttpError extends Error {
     constructor(public status: number, message: string) {
@@ -21,10 +21,10 @@ vi.mock("@/server/auth", async () => {
 });
 vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
 vi.mock("@/jobs/site-cards", () => ({
-  buildMorningCard: async (_n: Date, overwrite: boolean) => (s.fail ? Promise.reject(new Error("boom")) : (s.built.push({ slot: "morning", overwrite }), { stored: true, day: "2026-12-16", products: 1 })),
+  buildMorningCard: async (_n: Date, overwrite: boolean) => (s.fail ? Promise.reject(new Error("boom")) : s.empty ? { stored: false, day: "2026-12-16", why: "ما في أرقام هلق، والبطاقة القديمة بقيت" } : (s.built.push({ slot: "morning", overwrite }), { stored: true, day: "2026-12-16", products: 1 })),
   buildEveningCard: async (_n: Date, overwrite: boolean) => (s.built.push({ slot: "evening", overwrite }), { stored: true, day: "2026-12-16", products: 1 }),
 }));
-vi.mock("@/server/bank-states", () => ({ loadBankView: async () => s.view }));
+vi.mock("@/server/bank-states", () => ({ loadBankCounts: async () => s.view }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => "/office" }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }) }));
 
@@ -32,7 +32,13 @@ import { POST } from "@/app/api/home/cards/route";
 import { BankSection } from "@/components/home/office-home";
 
 const post = (body: unknown) => POST(new Request("http://x.test/api/home/cards", { method: "POST", body: JSON.stringify(body) }));
-beforeEach(() => Object.assign(s, { owner: true, demo: false, built: [], fail: false, view: { rows: [], noCountry: 0, cut: false } }));
+let tick = 0;
+beforeEach(() => {
+  // each test starts well after the last press (the route waits thirty seconds between two builds of one card)
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-16T10:00:00Z") + ++tick * 120_000);
+  Object.assign(s, { owner: true, demo: false, built: [], fail: false, empty: false, view: { rows: [], noCountry: 0, cut: false } });
+});
 
 describe("«ابنيها هلق»", () => {
   it("builds the card asked for, replacing that day's (the owner pressed), and says which day", async () => {
@@ -53,6 +59,17 @@ describe("«ابنيها هلق»", () => {
     expect((await post({ slot: "other" })).status).toBe(400);
     expect((await post({ slot: "morning", extra: 1 })).status).toBe(400);
     expect(s.built).toEqual([]);
+  });
+  it("a second press of the same card within thirty seconds waits (no loop on the database)", async () => {
+    expect((await post({ slot: "evening" })).status).toBe(200);
+    expect((await post({ slot: "evening" })).status).toBe(429);
+    expect((await post({ slot: "morning" })).status).toBe(200);
+  });
+  it("a build that finds no numbers at all does not replace the card on screen: 409 with the reason", async () => {
+    s.empty = true;
+    const r = await post({ slot: "morning" });
+    expect(r.status).toBe(409);
+    expect(JSON.stringify(await r.json())).toContain("البطاقة القديمة بقيت");
   });
   it("a failure is a plain sentence, never the error's text", async () => {
     s.fail = true;

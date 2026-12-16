@@ -13,10 +13,13 @@ export function BuildCardButton({ slot, label = "ابنيها هلق" }: { slot:
   const [busy, setBusy] = useState(false);
   async function build() {
     setBusy(true);
-    const r = await callJson("/api/home/cards", { method: "POST", body: { slot } });
-    setBusy(false);
-    if (!r.ok) return toast(r.error ?? "ما قدرنا", "error");
-    router.refresh();
+    try {
+      const r = await callJson("/api/home/cards", { method: "POST", body: { slot } });
+      if (!r.ok) return toast(r.error ?? "ما قدرنا", "error");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <Button variant="secondary" size="sm" loading={busy} onClick={() => void build()}>

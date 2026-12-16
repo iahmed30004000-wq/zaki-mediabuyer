@@ -4,7 +4,7 @@
  */
 import { videoKey } from "@/core/video-board";
 import { ammanKey } from "@/core/dates";
-import { firstWave, flowAt, isBankStatus, parseFlow, progressAll, pullNext, type BankItem, type BankStatus, type Progress } from "@/core/bank-flow";
+import { firstWave, flowAt, isBankStatus, parseFlow, progressAll, progressFromCounts, pullNext, type BankItem, type BankStatus, type Progress, type StateCount } from "@/core/bank-flow";
 import { bankOf, type AdRun } from "@/core/bank-table";
 import { analyseSuccesses, lifetimeOf, type SuccessGroup, type SuccessRow } from "@/core/bank-success";
 import { nextStates, numberOf, type StateItem } from "@/core/bank-states";
@@ -138,6 +138,22 @@ export async function loadBankView(now: Date): Promise<BankView> {
     return { ...p, wave, next: { names: pull.ids.slice(0, 5).map((id) => names.get(id) ?? ""), more: Math.max(0, pull.ids.length - 5), note: pull.note } };
   });
   return { rows: out, noCountry, cut };
+}
+
+/**
+ * D342 · the bars with COUNTS the database makes (one groupBy): no video is read, so the home's cost does not grow with the bank. The same bars as `loadBankView` without «who goes up next» (the home does not draw it).
+ */
+export async function loadBankCounts(now: Date): Promise<BankView> {
+  const [groups, noCountry, flowRaw] = await Promise.all([
+    db.videoBankItem.groupBy({ by: ["productCode", "country", "flowStatus"], where: { flowStatus: { not: null }, country: { not: null } }, _count: { _all: true } }),
+    db.videoBankItem.count({ where: { flowStatus: { not: null }, country: null } }),
+    getSetting("bank.flow"),
+  ]);
+  const counts: StateCount[] = [];
+  for (const g of groups) if (g.country && g.flowStatus && isBankStatus(g.flowStatus)) counts.push({ product: g.productCode, country: g.country, status: g.flowStatus, n: g._count._all });
+  const flow = parseFlow(flowRaw);
+  const slots = flowAt(flow, ammanKey(now)).slots;
+  return { rows: progressFromCounts(counts, { slots }).map((p): BankViewRow => ({ ...p, wave: null, next: { names: [], more: 0, note: "" } })), noCountry, cut: false };
 }
 
 export interface SuccessView {
