@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { BankBars, BankTools } from "@/components/settings/bank-view";
-import { BankVideoCard } from "@/components/bank/bank-video-card";
+import { AutoStates } from "@/components/bank/auto-states";
+import { BankFilters } from "@/components/bank/bank-filters";
+import { BankViews } from "@/components/bank/bank-views";
 import { ButtonLink } from "@/components/ui/button-link";
 import { ChipLinks, type ChipLinkItem } from "@/components/ui/chip-links";
 import { EmptyState } from "@/components/ui/card";
-import { MAX_SHOWN, PAGE_SIZE, SECTIONS, SECTION_AR, STATUS_WORD, cardsFor, countsOf, type Filters } from "@/core/bank-page";
-import { BANK_STATUSES } from "@/core/bank-flow";
-import { COUNTRY_AR } from "@/core/bank-table";
+import { MAX_SHOWN, PAGE_SIZE, SECTIONS, SECTION_AR, cardsFor, countsOf, type FilterQuery, type Filters } from "@/core/bank-page";
 import { MAX_CARDS, type BankPageData } from "@/server/bank-page";
 
+/** the day «today» is in Amman (the owner's day), not in UTC: after midnight there «اليوم» is already the new day */
+const ammanDay = (ms: number): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Amman", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
 
 const agoWords = (iso: string | null, nowMs: number): string => {
   if (!iso) return "ما انحسبت لسا";
@@ -19,50 +21,77 @@ const agoWords = (iso: string | null, nowMs: number): string => {
   return h < 36 ? `قبل ${h} ساعة` : `قبل ${Math.round(h / 24)} يوم`;
 };
 
+/** the address's own query, kept whole so «اعرض كمان» changes only the limit */
+export function keepQuery(query: FilterQuery, limit: number): string {
+  const keep = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (typeof v === "string" && v !== "" && k !== "limit") keep.set(k, v);
+  keep.set("limit", String(limit));
+  return keep.toString();
+}
+
 /**
- * البنك, the one page (D338): under the country and the product, the three sections of the drawing (ميوز · الشباب · كل الفيديوهات), the colour of each status, and the bars of how full the bank is (the owner's own numbers, from the rules).
+ * البنك, the one page (D338 · D347): a search and a switch of six views, the filters in ONE tidy block, the ready filters with their counts, the line «ميوز · الشباب · المعروض» and the bars of how full the bank is, then the videos.
  * Every filter lives in the address, so Back and a shared link keep what the owner chose. A count on a chip is what pressing it would show.
  */
-export function BankPageView({ data, filters, canRun, limit = PAGE_SIZE, scripts = {} }: { data: BankPageData; filters: Filters; canRun: boolean; limit?: number; scripts?: Record<string, string> }) {
+export function BankPageView({ data, filters, query = {}, canRun, canAsk = false, limit = PAGE_SIZE }: { data: BankPageData; filters: Filters; query?: FilterQuery; canRun: boolean; canAsk?: boolean; limit?: number }) {
   const all = data.cards;
   const shown = cardsFor(all, filters);
   const counts = countsOf(all, filters);
-  const countryItems: ChipLinkItem[] = [
-    { value: null, label: "كل البلدان", count: cardsFor(all, filters, "country").length },
-    ...[...new Set([...Object.keys(COUNTRY_AR), ...data.countries])].map((code) => ({ value: code, label: (COUNTRY_AR as Record<string, string>)[code] ?? code, count: cardsFor(all, { ...filters, country: code }).length })),
-  ];
-  const productItems: ChipLinkItem[] = [
-    { value: null, label: "كل المنتجات", count: cardsFor(all, filters, "product").length },
-    ...data.products.map((p) => ({ value: p.code, label: p.name, count: cardsFor(all, { ...filters, product: p.code }).length })),
-  ];
-  const sectionItems: ChipLinkItem[] = SECTIONS.map((s) => ({ value: s === "all" ? null : s, label: SECTION_AR[s], count: counts.section[s] }));
-  const statusItems: ChipLinkItem[] = [{ value: null, label: "كل الحالات", count: cardsFor(all, filters, "status").length }, ...BANK_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s], count: counts.status[s] ?? 0 }))];
+  const sectionItems: ChipLinkItem[] = SECTIONS.map((s) => ({ value: s === "all" ? null : s, label: s === "all" ? "المعروض" : SECTION_AR[s], count: counts.section[s] }));
   // the bars follow the country and the product chosen above
   const view = { ...data.view, rows: data.view.rows.filter((r) => (filters.country === "all" || r.country === filters.country) && (filters.product === "all" || r.product === filters.product)) };
+  const fill = view.rows.reduce((t, r) => (r.slots === null ? t : { slots: t.slots + r.slots, filled: t.filled + r.filled }), { slots: 0, filled: 0 });
   const more = Math.min(limit + PAGE_SIZE, MAX_SHOWN);
-  const keep = new URLSearchParams();
-  if (filters.country !== "all") keep.set("bcountry", filters.country);
-  if (filters.product !== "all") keep.set("product", filters.product);
-  if (filters.status !== "all") keep.set("status", filters.status);
-  if (filters.section !== "all") keep.set("section", filters.section);
-  keep.set("limit", String(more));
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <header className="space-y-1">
         <h1 className="text-xl font-extrabold text-fg">البنك</h1>
-        <p className="text-base text-fg-muted">كل فيديوهاتك بمكان واحد: مين عملها، وين وصلت، وكم جابت. الأرقام آخر مرة ضغطت «حدّث الحالات»: {agoWords(data.livesAt, data.nowMs)}.</p>
+        <p className="text-base text-fg-muted">كل فيديوهاتك وين وصلت وكم جابت. الأرقام انحسبت {agoWords(data.livesAt, data.nowMs)}.</p>
       </header>
 
-      <div data-tour="bank-filters" className="space-y-2">
-        <ChipLinks items={countryItems} param="bcountry" label="البلد" unit="فيديو" />
-        <ChipLinks items={productItems} param="product" label="المنتج" unit="فيديو" />
-      </div>
+      <AutoStates canRun={canRun} livesAt={data.livesAt} nowMs={data.nowMs} />
 
-      <section data-tour="bank-bars" aria-label="تعبئة البنك" className="space-y-2">
-        <h2 className="text-base font-extrabold text-fg">تعبئة البنك</h2>
+      <BankFilters f={filters} o={{ countries: data.countries, products: data.products, pages: data.pages, adsets: data.adsets, presetCounts: counts.preset, today: ammanDay(data.nowMs) }} />
+
+      <section data-tour="bank-bars" aria-label="امتلاء البنك" className="space-y-2">
+        <ChipLinks items={sectionItems} param="section" label="مين عمل الفيديو" unit="فيديو" />
+        {fill.slots > 0 ? (
+          <div className="space-y-1">
+            <p className="text-sm text-fg-muted">امتلاء البنك: <span className="font-bold tabular-nums text-fg">{fill.filled}</span> من <span className="tabular-nums">{fill.slots}</span> خانة</p>
+            <div className="h-3 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="امتلاء البنك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((fill.filled / fill.slots) * 100)}>
+              <div className="h-full origin-right bg-accent" style={{ transform: `scaleX(${Math.min(1, fill.filled / fill.slots)})`, width: "100%" }} />
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      <section data-tour="bank-cards" aria-label="الفيديوهات" className="space-y-3">
+        {shown.length === 0 ? (
+          all.length === 0 ? (
+            <EmptyState title="لسا ما في فيديوهات بالبنك" hint="اكتب مجلدات الدرايف (القواعد ← بنك الفيديوهات ← الفيديوهات النهائية) واضغط «اقرا الفيديوهات النهائية»، وبتنزل هون كل فيديو ببطاقة." art="empty-creatives" />
+          ) : (
+            <EmptyState title="ما في فيديو بهالاختيار" hint="شيل فلتر أو غيّر البلد أو المنتج من فوق." art="empty-creatives" />
+          )
+        ) : (
+          <>
+            <p className="text-base text-fg-muted">{shown.length === all.length ? `${all.length} فيديو` : `${shown.length} من ${all.length} فيديو`}</p>
+            <BankViews cards={shown.slice(0, limit)} sort={filters.sort} canAsk={canAsk} />
+            {shown.length > limit && limit < MAX_SHOWN ? (
+              <ButtonLink href={`/ads/videos?${keepQuery(query, more)}`} variant="secondary" scroll={false}>
+                اعرض {Math.min(PAGE_SIZE, shown.length - limit)} كمان ({shown.length - limit} باقيين)
+              </ButtonLink>
+            ) : null}
+          </>
+        )}
+        {data.cut ? <p className="text-base text-warn">فيديوهات البنك أكتر من {MAX_CARDS}: الصفحة بتعرض الأجدد.</p> : null}
+        {shown.length > limit && limit >= MAX_SHOWN ? <p className="text-base text-fg-muted">بنعرض أول {MAX_SHOWN}: ضيّق الاختيار لتشوف الباقي.</p> : null}
+      </section>
+
+      <section aria-label="تعبئة البنك" className="space-y-2">
+        <h2 className="text-base font-extrabold text-fg">تعبئة البنك لكل منتج وبلد</h2>
         <BankBars view={view} compact />
-        <p className="text-base text-fg-muted">
-          عدد الخانات لكل منتج وبلد، والنص اللي بينزل إعلانات أول، بتكتبهم إنت من{" "}
+        <p className="text-sm text-fg-muted">
+          الخانات والنص اللي بينزل إعلانات أول من{" "}
           <Link href="/rules#bank-flow" className="font-semibold text-info hover:underline">
             القواعد ← بنك الفيديوهات
           </Link>
@@ -70,36 +99,9 @@ export function BankPageView({ data, filters, canRun, limit = PAGE_SIZE, scripts
         </p>
       </section>
 
-      <section data-tour="bank-cards" aria-label="الفيديوهات" className="space-y-3">
-        <ChipLinks items={sectionItems} param="section" label="مين عمل الفيديو" unit="فيديو" />
-        <ChipLinks items={statusItems} param="status" label="الحالة" unit="فيديو" />
-        {shown.length === 0 ? (
-          all.length === 0 ? (
-            <EmptyState title="لسا ما في فيديوهات بالبنك" hint="لما تضبط مجلد الدرايف وتضغط «اقرا هلق» (القواعد ← بنك الفيديوهات) بتنزل هون كل فيديو ببطاقة." art="empty-creatives" />
-          ) : (
-            <EmptyState title="ما في فيديو بهالاختيار" hint="غيّر البلد أو المنتج أو الحالة من فوق." art="empty-creatives" />
-          )
-        ) : (
-          <>
-            <p className="text-base text-fg-muted">{shown.length === all.length ? `${all.length} فيديو` : `${shown.length} من ${all.length} فيديو`}، الأجدد أول.</p>
-            <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-              {shown.slice(0, limit).map((c) => (
-                <BankVideoCard key={c.id} c={{ ...c, script: scripts[c.id] ?? null }} />
-              ))}
-            </ul>
-            {shown.length > limit && limit < MAX_SHOWN ? (
-              <ButtonLink href={`/ads/videos?${keep.toString()}`} variant="secondary" scroll={false}>
-                اعرض {Math.min(PAGE_SIZE, shown.length - limit)} كمان ({shown.length - limit} باقيين)
-              </ButtonLink>
-            ) : null}
-          </>
-        )}
-        {data.cut ? <p className="text-base text-warn">فيديوهات البنك أكتر من {MAX_CARDS}: الصفحة بتعرض الأجدد.</p> : null}
-        {shown.length > limit && limit >= MAX_SHOWN ? <p className="text-base text-fg-muted">بنعرض أول {MAX_SHOWN}: ضيّق الاختيار (بلد أو منتج أو حالة) لتشوف الباقي.</p> : null}
-      </section>
-
       <section aria-label="تحديث وتحليل" className="space-y-2">
         <h2 className="text-base font-extrabold text-fg">تحديث الحالات وتحليل الناجح</h2>
+        <p className="text-sm text-fg-muted">الحالات بتنحسب لحالها لما بتفتح الصفحة؛ هاد الزر لو بدك تحسبها هلق.</p>
         <BankTools canEdit={canRun} />
       </section>
 

@@ -7,7 +7,9 @@ import { getSetting } from "./settings";
 import { loadBankView, type BankView } from "./bank-states";
 import { drivePreviewUrl, driveViewUrl } from "@/core/video-board";
 import { isBankStatus } from "@/core/bank-flow";
-import { LEGACY_AR, STATUS_TONE, STATUS_WORD, costOf, isMaker, lifeKey, newestFirst, parseLives, type BankCard } from "@/core/bank-page";
+import { LEGACY_AR, STATUS_TONE, STATUS_WORD, costOf, isMaker, lifeKey, newestFirst, parseLives, runOf, tiredOf, type BankCard } from "@/core/bank-page";
+import { bankOf } from "@/core/bank-table";
+import { hooksAskedForBank, loadAdFacts, type AdFacts } from "./bank-ads";
 import { numberOf } from "@/core/bank-states";
 import { nameOf, productLabels } from "@/core/product-name";
 
@@ -23,6 +25,9 @@ export interface BankPageData {
   view: BankView;
   /** when the stored lifetimes were counted (ISO), or null = never */
   livesAt: string | null;
+  /** the pages and ad sets the cards' latest ads sit in (for the filters) */
+  pages: string[];
+  adsets: string[];
   /** the clock of this read, for «قبل ساعتين» (read here, never while a component draws) */
   nowMs: number;
 }
@@ -30,9 +35,10 @@ export interface BankPageData {
 const driveOnly = (u: string | null): string | null => (u && /^https:\/\/drive\.google\.com\//.test(u) ? u : null);
 
 export async function loadBankPage(now = new Date()): Promise<BankPageData> {
-  const [rows, econ, aliases, livesRaw, view] = await Promise.all([
+  const factorP = getSetting("bank.table").then((v) => bankOf(v).pixelFactor);
+  const [rows, econ, aliases, livesRaw, view, facts, asked] = await Promise.all([
     db.videoBankItem.findMany({
-      select: { id: true, vName: true, productCode: true, country: true, flowStatus: true, status: true, maker: true, videoNumber: true, dayTag: true, videoUrl: true, driveFileId: true },
+      select: { id: true, vName: true, productCode: true, country: true, flowStatus: true, status: true, maker: true, videoNumber: true, dayTag: true, videoUrl: true, driveFileId: true, metaVideoId: true },
       orderBy: { createdAt: "desc" },
       take: MAX_CARDS + 1,
     }),
@@ -40,13 +46,22 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
     db.productAlias.findMany({ select: { productCode: true, alias: true } }),
     getSetting("bank.lives"),
     loadBankView(now).catch(() => ({ rows: [], noCountry: 0, cut: false, error: true }) as BankView),
+    // the ads' side of each card: a failure leaves those parts «—», never the whole page
+    factorP.then((f) => loadAdFacts(now, f)).catch(() => new Map<string, AdFacts>()),
+    hooksAskedForBank().catch(() => new Set<string>()),
   ]);
   const labels = productLabels(econ, aliases);
   const stored = parseLives(livesRaw);
   const cards: BankCard[] = rows.slice(0, MAX_CARDS).map((r) => {
     const status = isBankStatus(r.flowStatus) ? r.flowStatus : null;
     const n = numberOf(r.videoNumber);
-    const life = n !== null && r.country ? stored.lives[lifeKey(r.productCode, n, r.country)] : undefined;
+    const k = n !== null && r.country ? lifeKey(r.productCode, n, r.country) : null;
+    const life = k ? stored.lives[k] : undefined;
+    const ad = k ? facts.get(k) : undefined;
+    const uses = life ? life.uses : stored.builtAt && n !== null && r.country ? 0 : null;
+    // «uploaded» is known only when something says so; a video no ad can be joined to (no number) is not guessed «not uploaded»
+    const uploaded = r.metaVideoId || status === "in_ad" || status === "success" || status === "wronged" || status === "failed" ? true : uses === null ? null : uses > 0;
+    const trend = ad?.trend ?? [];
     return {
       id: r.id,
       number: r.videoNumber,
@@ -63,16 +78,27 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
       openUrl: r.driveFileId && /^[A-Za-z0-9_-]{10,80}$/.test(r.driveFileId) ? driveViewUrl(r.driveFileId) : driveOnly(r.videoUrl),
       script: null,
       // after a refresh a video that never ran an ad is a counted 0; before any refresh nothing is known
-      uses: life ? life.uses : stored.builtAt && n !== null && r.country ? 0 : null,
+      uses,
       orders: life ? life.orders : null,
       spendUsd: life ? life.spendUsd : null,
       costPerOrder: costOf(life),
+      run: runOf(status, uses, uploaded),
+      uploaded,
+      hook: null,
+      hooksAsked: asked.has(r.vName),
+      adset: ad?.adset ?? null,
+      page: ad?.page ?? null,
+      firstRunDay: ad?.firstRunDay ?? null,
+      trend,
+      tired: tiredOf(trend),
     };
   });
   cards.sort(newestFirst);
   const products = [...new Set(cards.map((c) => c.product))].sort().map((code) => ({ code, name: nameOf(labels, code) }));
   const countries = [...new Set(cards.map((c) => c.country).filter((c): c is string => !!c))].sort();
-  return { cards, cut: rows.length > MAX_CARDS, products, countries, view, livesAt: stored.builtAt, nowMs: now.getTime() };
+  const pages = [...new Set(cards.map((c) => c.page).filter((x): x is string => !!x))].sort();
+  const adsets = [...new Set(cards.map((c) => c.adset).filter((x): x is string => !!x))].sort().slice(0, 300);
+  return { cards, cut: rows.length > MAX_CARDS, products, countries, pages, adsets, view, livesAt: stored.builtAt, nowMs: now.getTime() };
 }
 
 /** The scripts of the cards on screen only (a script can be long: the page never reads the whole bank's). Customer data cannot be in one (the intake refuses it before it is stored). */
