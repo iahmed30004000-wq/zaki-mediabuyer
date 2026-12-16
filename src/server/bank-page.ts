@@ -32,7 +32,7 @@ const driveOnly = (u: string | null): string | null => (u && /^https:\/\/drive\.
 export async function loadBankPage(now = new Date()): Promise<BankPageData> {
   const [rows, econ, aliases, livesRaw, view] = await Promise.all([
     db.videoBankItem.findMany({
-      select: { id: true, vName: true, productCode: true, country: true, flowStatus: true, status: true, maker: true, videoNumber: true, dayTag: true, scriptText: true, videoUrl: true, driveFileId: true },
+      select: { id: true, vName: true, productCode: true, country: true, flowStatus: true, status: true, maker: true, videoNumber: true, dayTag: true, videoUrl: true, driveFileId: true },
       orderBy: { createdAt: "desc" },
       take: MAX_CARDS + 1,
     }),
@@ -61,7 +61,7 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
       tone: status ? STATUS_TONE[status] : "plain",
       previewUrl: r.driveFileId && /^[A-Za-z0-9_-]{10,80}$/.test(r.driveFileId) ? drivePreviewUrl(r.driveFileId) : null,
       openUrl: r.driveFileId && /^[A-Za-z0-9_-]{10,80}$/.test(r.driveFileId) ? driveViewUrl(r.driveFileId) : driveOnly(r.videoUrl),
-      script: r.scriptText,
+      script: null,
       uses: life ? life.uses : null,
       orders: life ? life.orders : null,
       spendUsd: life ? life.spendUsd : null,
@@ -72,4 +72,11 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
   const products = [...new Set(cards.map((c) => c.product))].sort().map((code) => ({ code, name: nameOf(labels, code) }));
   const countries = [...new Set(cards.map((c) => c.country).filter((c): c is string => !!c))].sort();
   return { cards, cut: rows.length > MAX_CARDS, products, countries, view, livesAt: stored.builtAt, nowMs: now.getTime() };
+}
+
+/** The scripts of the cards on screen only (a script can be long: the page never reads the whole bank's). Customer data cannot be in one (the intake refuses it before it is stored). */
+export async function scriptsOf(ids: readonly string[]): Promise<Record<string, string>> {
+  if (ids.length === 0) return {};
+  const rows = await db.videoBankItem.findMany({ where: { id: { in: [...ids] }, scriptText: { not: null } }, select: { id: true, scriptText: true }, take: ids.length });
+  return Object.fromEntries(rows.flatMap((r) => (r.scriptText ? [[r.id, r.scriptText]] : [])));
 }

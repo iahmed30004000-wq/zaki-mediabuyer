@@ -72,7 +72,7 @@ export function BankVideoCard({ c }: { c: BankCard }) {
           </a>
         ) : null}
       </div>
-      {peek && c.previewUrl ? <iframe src={c.previewUrl} title={`فيديو ${c.number ?? c.name}`} loading="lazy" allow="autoplay" referrerPolicy="no-referrer" className="aspect-[9/16] max-h-[28rem] w-full max-w-xs rounded-lg border border-border bg-surface-2" /> : null}
+      {peek && c.previewUrl ? <iframe src={c.previewUrl} title={`فيديو ${c.number ?? c.name}`} loading="lazy" allow="autoplay" sandbox="allow-scripts allow-same-origin allow-presentation" referrerPolicy="no-referrer" className="aspect-[9/16] max-h-[28rem] w-full max-w-xs rounded-lg border border-border bg-surface-2" /> : null}
       {script && c.script ? <p className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-base leading-7 text-fg">{c.script}</p> : null}
     </li>
   );

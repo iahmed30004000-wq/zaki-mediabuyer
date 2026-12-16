@@ -16,9 +16,9 @@ import { suggestForProducts } from "@/server/market-confirm";
 import { BankTableCard } from "@/components/bank/bank-table-card";
 import { readBankView } from "@/server/bank-table";
 import { VerdictPanel } from "@/components/videos/verdict-panel";
-import { BankPageView } from "@/components/bank/bank-page-view";
-import { loadBankPage } from "@/server/bank-page";
-import { filtersOf } from "@/core/bank-page";
+import { BankPageView, MAX_SHOWN, PAGE_SIZE } from "@/components/bank/bank-page-view";
+import { loadBankPage, scriptsOf } from "@/server/bank-page";
+import { cardsFor, filtersOf } from "@/core/bank-page";
 
 export const metadata = { title: "البنك" };
 export const dynamic = "force-dynamic";
@@ -43,7 +43,11 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
   const switcher = <div data-tour="tabs">{back}</div>;
   if (!flow && !table && !verdict && !board) {
     const [me, data] = await Promise.all([currentCaller(), loadBankPage()]);
-    return <BankPageView data={data} filters={filtersOf(searchParams)} limit={Math.min(3000, Math.max(40, Math.floor(Number(searchParams.limit)) || 40))} canRun={!!me && !me.demo && can(me.role, "owner_only")} />;
+    const filters = filtersOf(searchParams);
+    const limit = Math.min(MAX_SHOWN, Math.max(PAGE_SIZE, Math.floor(Number(searchParams.limit)) || PAGE_SIZE));
+    // only the cards on screen read their script
+    const scripts = await scriptsOf(cardsFor(data.cards, filters).slice(0, limit).map((c) => c.id));
+    return <BankPageView data={data} filters={filters} limit={limit} scripts={scripts} canRun={!!me && !me.demo && can(me.role, "owner_only")} />;
   }
   if (verdict) {
     const me = await currentCaller();

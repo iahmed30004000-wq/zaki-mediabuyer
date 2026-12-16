@@ -14,7 +14,6 @@ export interface ChipLinkItem {
   /** a number beside the label */
   count?: number;
 }
-/** what the number counts, said to a screen reader (default: campaigns) */
 
 /**
  * A row of choices that live in the address (an account of the ads manager): real links, the chosen one marked, every other filter of the page kept as it is,

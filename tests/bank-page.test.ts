@@ -75,7 +75,7 @@ describe("the lifetime numbers", () => {
 });
 
 describe("the page as drawn", () => {
-  const html = (f = NO_FILTERS, d = data()) => render(h(BankPageView, { data: d, filters: f, canRun: true }));
+  const html = (f = NO_FILTERS, d = data()) => render(h(BankPageView, { data: d, filters: f, canRun: true, scripts: { b: "هوك: شو تعبان؟" } }));
   it("has the country and the product above, the three sections with counts, the five statuses, and a card with everything the owner asked for", () => {
     const out = html();
     for (const w of ["البنك", "كل البلدان", "سوريا", "الأردن", "كل المنتجات", "حرير", "قلم", "كل الفيديوهات", "ميوز", "الشباب", "جديد", "شغّال", "ناجح", "مظلوم", "فاشل", "V11", "شغّله", "السيناريو", "تكلفة الطلب", "انستعمل", "مبيعاته"]) expect(out, w).toContain(w);
@@ -97,12 +97,18 @@ describe("the page as drawn", () => {
     expect(html({ ...NO_FILTERS, status: "failed", product: "AAA" })).toContain("ما في فيديو بهالاختيار");
     expect(html(NO_FILTERS, data({ cards: [] }))).toContain("لسا ما في فيديوهات بالبنك");
   });
-  it("draws forty cards at a time and offers the rest", () => {
+  it("a card shows «السيناريو» only when its script was read for it (the page reads scripts for the cards on screen only)", () => {
+    expect(render(h(BankPageView, { data: data(), filters: NO_FILTERS, canRun: false }))).not.toContain("السيناريو");
+  });
+  it("draws forty cards at a time and offers the rest, never more than two hundred", () => {
     const many = Array.from({ length: 95 }, (_, i) => card({ id: `m${i}`, number: `V${i + 1}` }));
     const out = render(h(BankPageView, { data: data({ cards: many }), filters: NO_FILTERS, canRun: false }));
     expect((out.match(/<li class="min-w-0 space-y-3/g) ?? []).length).toBe(40);
     expect(out).toContain("اعرض 40 كمان (55 باقيين)");
     expect(out).toContain("limit=80");
+    const cap = render(h(BankPageView, { data: data({ cards: Array.from({ length: 300 }, (_, i) => card({ id: `x${i}`, number: `V${i + 1}` })) }), filters: NO_FILTERS, canRun: false, limit: 200 }));
+    expect(cap).not.toContain("كمان (");
+    expect(cap).toContain("بنعرض أول 200");
   });
   it("keeps every older view one line below (nothing is removed) and the page has no row of four tabs", () => {
     const out = html();
@@ -116,5 +122,8 @@ describe("the page as drawn", () => {
     const src = readFileSync("src/server/bank-page.ts", "utf8");
     expect(src).toContain("drivePreviewUrl(r.driveFileId)");
     expect(src).toContain("drive\\.google\\.com");
+    // a script is read for the cards on screen only, never with the whole bank
+    expect(src.slice(src.indexOf("db.videoBankItem.findMany"), src.indexOf("orderBy"))).not.toContain("scriptText");
+    expect(src).toContain("export async function scriptsOf");
   });
 });

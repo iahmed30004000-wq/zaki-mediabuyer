@@ -7,10 +7,12 @@ import { EmptyState } from "@/components/ui/card";
 import { SECTIONS, SECTION_AR, STATUS_WORD, cardsFor, countsOf, type Filters } from "@/core/bank-page";
 import { BANK_STATUSES } from "@/core/bank-flow";
 import { COUNTRY_AR } from "@/core/bank-table";
-import type { BankPageData } from "@/server/bank-page";
+import { MAX_CARDS, type BankPageData } from "@/server/bank-page";
 
 /** how many cards one screen draws; «اعرض كمان» adds this many (a bank of thousands is never drawn at once) */
 export const PAGE_SIZE = 40;
+/** the most one address may ask for (a card is a client component: the payload is only what is drawn) */
+export const MAX_SHOWN = 200;
 
 const agoWords = (iso: string | null, nowMs: number): string => {
   if (!iso) return "ما انحسبت لسا";
@@ -25,7 +27,7 @@ const agoWords = (iso: string | null, nowMs: number): string => {
  * البنك, the one page (D338): under the country and the product, the three sections of the drawing (ميوز · الشباب · كل الفيديوهات), the colour of each status, and the bars of how full the bank is (the owner's own numbers, from the rules).
  * Every filter lives in the address, so Back and a shared link keep what the owner chose. A count on a chip is what pressing it would show.
  */
-export function BankPageView({ data, filters, canRun, limit = PAGE_SIZE }: { data: BankPageData; filters: Filters; canRun: boolean; limit?: number }) {
+export function BankPageView({ data, filters, canRun, limit = PAGE_SIZE, scripts = {} }: { data: BankPageData; filters: Filters; canRun: boolean; limit?: number; scripts?: Record<string, string> }) {
   const all = data.cards;
   const shown = cardsFor(all, filters);
   const counts = countsOf(all, filters);
@@ -41,7 +43,7 @@ export function BankPageView({ data, filters, canRun, limit = PAGE_SIZE }: { dat
   const statusItems: ChipLinkItem[] = [{ value: null, label: "كل الحالات", count: Object.values(counts.status).reduce((n, x) => n + x, 0) }, ...BANK_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s], count: counts.status[s] ?? 0 }))];
   // the bars follow the country and the product chosen above
   const view = { ...data.view, rows: data.view.rows.filter((r) => (filters.country === "all" || r.country === filters.country) && (filters.product === "all" || r.product === filters.product)) };
-  const more = Math.min(limit + PAGE_SIZE, 3000);
+  const more = Math.min(limit + PAGE_SIZE, MAX_SHOWN);
   const keep = new URLSearchParams();
   if (filters.country !== "all") keep.set("country", filters.country);
   if (filters.product !== "all") keep.set("product", filters.product);
@@ -86,17 +88,18 @@ export function BankPageView({ data, filters, canRun, limit = PAGE_SIZE }: { dat
             <p className="text-base text-fg-muted">{shown.length === all.length ? `${all.length} فيديو` : `${shown.length} من ${all.length} فيديو`}، الأجدد أول.</p>
             <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {shown.slice(0, limit).map((c) => (
-                <BankVideoCard key={c.id} c={c} />
+                <BankVideoCard key={c.id} c={{ ...c, script: scripts[c.id] ?? null }} />
               ))}
             </ul>
-            {shown.length > limit ? (
+            {shown.length > limit && limit < MAX_SHOWN ? (
               <ButtonLink href={`/ads/videos?${keep.toString()}`} variant="secondary" scroll={false}>
                 اعرض {Math.min(PAGE_SIZE, shown.length - limit)} كمان ({shown.length - limit} باقيين)
               </ButtonLink>
             ) : null}
           </>
         )}
-        {data.cut ? <p className="text-base text-warn">فيديوهات البنك أكتر من {3000}: الصفحة بتعرض الأجدد.</p> : null}
+        {data.cut ? <p className="text-base text-warn">فيديوهات البنك أكتر من {MAX_CARDS}: الصفحة بتعرض الأجدد.</p> : null}
+        {shown.length > limit && limit >= MAX_SHOWN ? <p className="text-base text-fg-muted">بنعرض أول {MAX_SHOWN}: ضيّق الاختيار (بلد أو منتج أو حالة) لتشوف الباقي.</p> : null}
       </section>
 
       <section aria-label="تحديث وتحليل" className="space-y-2">
