@@ -40,7 +40,7 @@ export interface ViewJob {
   /** «الأيام»: the weekdays it runs on, when the task says */
   weekdays?: number[] | null;
   /** T4 · D145: «عارض» (default) or «منفّذ» */
-  mode?: "viewer" | "executor";
+  mode?: "viewer" | "confirm" | "executor";
   /** T4: false = its agent has no token / was never heard from (src/core/alert-digest.ts): nothing is expected of it, and its slots are not «فاتت» */
   agentLinked?: boolean;
   /** one of the site's own recipes: nobody in the queue could resume it, so a stopped run is run again */
@@ -615,7 +615,7 @@ export interface AllRow {
   domain: JobDomain;
   href: string;
   /** a job: «عارض» or «منفّذ» (T4 · D145) */
-  mode?: "viewer" | "executor";
+  mode?: "viewer" | "confirm" | "executor";
   /** v7 · 9-C: the words of its lines (names only), a small label; absent on a person's task (the team's own tasks carry no line) */
   line?: string;
 }

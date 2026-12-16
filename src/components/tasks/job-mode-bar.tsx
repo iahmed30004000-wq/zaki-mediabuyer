@@ -75,6 +75,9 @@ export function JobModeBar(p: JobModeBarProps) {
         <Button size="sm" variant={p.mode === "viewer" ? "primary" : "secondary"} aria-pressed={p.mode === "viewer"} disabled={!p.canControl || busy !== null} onClick={() => void setMode("viewer")}>
           {MODE_AR.viewer}
         </Button>
+        <Button size="sm" variant={p.mode === "confirm" ? "primary" : "secondary"} aria-pressed={p.mode === "confirm"} disabled={!p.canControl || busy !== null} onClick={() => void setMode("confirm")}>
+          {MODE_AR.confirm}
+        </Button>
         <Button size="sm" variant={p.mode === "executor" ? "primary" : "secondary"} aria-pressed={p.mode === "executor"} disabled={!p.canControl || busy !== null} onClick={() => void setMode("executor")}>
           {MODE_AR.executor}
         </Button>

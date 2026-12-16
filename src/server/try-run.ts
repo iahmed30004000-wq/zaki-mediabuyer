@@ -12,7 +12,7 @@ import { planWorkflow, type PlanStep } from "@/core/step-exec";
 import { missingKeyStop, shortResult } from "@/core/piece-run";
 import { isMissingText } from "@/core/connected";
 import { GraphSchema } from "@/core/workflow";
-import { tryPassed, trySummary, type TryStep } from "@/core/job-mode";
+import { modeOf, tryPassed, trySummary, type TryStep } from "@/core/job-mode";
 import type { Bag } from "@/core/run-bag";
 import { audit, type Actor } from "./audit";
 import { db } from "./db";
@@ -49,7 +49,7 @@ export async function tryJob(key: string, actor: Actor, d: TryDeps = realTryDeps
   if (wf.permission === "black") throw new ExecRefused("هالمهمة سودا — ممنوعة على الوكلاء وعلى الموقع", 403);
   const graph = GraphSchema.parse(wf.graph);
   const { doers, names } = await loadDoerContext();
-  const plan = planWorkflow(graph, d.exec.cfg, { adapters: adapterSupports, missing: adapterMissing, doers, jobAssignee: wf.assigneeKey, names });
+  const plan = planWorkflow(graph, d.exec.cfg, { adapters: adapterSupports, missing: adapterMissing, doers, jobAssignee: wf.assigneeKey, names, ...(modeOf(wf.mode) === "confirm" ? { confirm: { approved: new Set<string>() } } : {}) });
   const now = d.exec.now();
   const steps: TryStep[] = [];
   let bag: Bag = {};
@@ -69,8 +69,8 @@ export async function tryJob(key: string, actor: Actor, d: TryDeps = realTryDeps
         steps.push({ ...base, kind: "missing", note: stopWords(s.reason!), doer: "الموقع" });
         continue;
       }
-      const approval = s.node.type === "approval" || s.node.piece === "approve";
-      steps.push({ ...base, kind: approval ? "approval" : "queue", note: approval ? "بتوقف هون لحد ما تقرر (موافقة أو رفض أو تأجيل)" : `كان رح يروح لـ${who}${s.reason ? `: ${clip(s.reason, 140)}` : ""} — ما انبعت شي`, doer: who });
+      const approval = s.node.type === "approval" || s.node.piece === "approve" || s.confirm === true;
+      steps.push({ ...base, kind: approval ? "approval" : "queue", note: s.confirm ? "جاهزة للتنفيذ: بتوقف هون لحد ما تضغط تأكيد، وبعدها الموقع بينفّذها بنفسو" : approval ? "بتوقف هون لحد ما تقرر (موافقة أو رفض أو تأجيل)" : `كان رح يروح لـ${who}${s.reason ? `: ${clip(s.reason, 140)}` : ""} — ما انبعت شي`, doer: who });
       handedOver = s.node.label;
       continue;
     }

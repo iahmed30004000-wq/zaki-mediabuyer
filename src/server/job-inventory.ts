@@ -16,11 +16,11 @@ export async function loadInventory(): Promise<InvJob[]> {
   return rows.map((w): InvJob => {
     const g = GraphSchema.safeParse(w.graph);
     const graph = g.success ? g.data : { nodes: [], edges: [] };
-    const plan = planWorkflow(graph, cfg, { adapters: adapterSupports, missing: adapterMissing, doers: ctx.doers, jobAssignee: w.assigneeKey, names: ctx.names });
+    const mode = modeOf(w.mode);
+    const plan = planWorkflow(graph, cfg, { adapters: adapterSupports, missing: adapterMissing, doers: ctx.doers, jobAssignee: w.assigneeKey, names: ctx.names, ...(mode === "confirm" ? { confirm: { approved: new Set<string>() } } : {}) });
     const steps = inventoryOf(plan, ctx.names);
     const draft = isDraftGraph(graph);
     const executes = executesOf(steps);
-    const mode = modeOf(w.mode);
     return { key: w.key, number: w.number, name: w.name, enabled: w.enabled && !w.finishedAt, mode, assignee: ctx.names(w.assigneeKey ?? "claude"), draft, executes, steps, line: jobLine(executes, steps, mode, draft) };
   });
 }

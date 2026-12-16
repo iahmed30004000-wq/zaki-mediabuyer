@@ -10,14 +10,14 @@ export const dynamic = "force-dynamic";
 
 const Body = z.object({ mode: z.enum(JOB_MODES) }).strict();
 
-/** POST /api/jobs/<key>/mode — «عارض» or «منفّذ». To «منفّذ» only after a passed try (409 «جرّبها مرة بنجاح قبل»). Spends nothing, touches no Meta. */
+/** POST /api/jobs/<key>/mode — «عارض» · «منفّذ بزر تأكيد» · «منفّذ». To either executing mode only after a passed try (409 «جرّبها مرة بنجاح قبل»). Spends nothing, touches no Meta. */
 export async function POST(req: Request, { params: paramsP }: { params: Promise<{ key: string }> }) {
   const params = await paramsP;
   try {
     const caller = await requireCapability("work.control");
     if (isDemo(process.env) || caller.demo) return NextResponse.json({ ok: true, demo: true });
     const parsed = Body.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) throw new HttpError(400, "اختار عارض أو منفّذ");
+    if (!parsed.success) throw new HttpError(400, "اختار عارض أو منفّذ بزر تأكيد أو منفّذ");
     try {
       return NextResponse.json({ ok: true, ...(await setJobMode(params.key, parsed.data.mode, { type: "user", id: caller.id })) });
     } catch (e) {

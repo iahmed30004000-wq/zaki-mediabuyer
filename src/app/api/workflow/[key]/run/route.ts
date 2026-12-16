@@ -8,7 +8,7 @@ import { isDemo } from "@/core/readiness";
 import { db } from "@/server/db";
 import { dispatchRoutine } from "@/server/routine";
 import { engineOff, isEngineJob, queueEngineRun } from "@/server/engine";
-import { modeOf } from "@/core/job-mode";
+import { modeOf, runsBySite } from "@/core/job-mode";
 import { ExecRefused, executeWorkflow, realDeps } from "@/server/step-exec";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +38,7 @@ export async function POST(_req: Request, { params: paramsP }: { params: Promise
         return NextResponse.json({ ok: true, created: !open, runId, routine: engineOff() ?? (open ? "في تشغيل بالدور من قبل" : "انحط بالدور — المحرّك بيبلّش خلال دقيقة") });
       }
       // T4 · D145: a job in «منفّذ» mode is run by the site itself right now: the steps it can, then the rest dropped into the queue for Claude, Muse or a person. A job it has nothing to run in goes to the queue as a whole, as always.
-      if (job && !job.archivedAt && modeOf(job.mode) === "executor" && !job.recipe) {
+      if (job && !job.archivedAt && runsBySite(modeOf(job.mode)) && !job.recipe) {
         try {
           const x = await executeWorkflow(job.key, { type: "user", id: caller.id }, realDeps(), { trigger: "manual" });
           return NextResponse.json({ ok: true, created: true, site: true, status: x.status, ran: x.ran, ...(x.handedOver ? { handedOver: x.handedOver } : {}) });

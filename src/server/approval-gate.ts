@@ -72,3 +72,47 @@ export async function answerGate(a: Approval, node: WfNode, wf: { key: string; n
     now,
   );
 }
+
+/** the kind of the gate a «منفّذ بزر تأكيد» job opens before a step that changes or sends something: the site's own (an agent can neither open one nor take its ref) */
+export const CONFIRM_KIND = "task_confirm";
+export const confirmRef = (runRef: string, nodeId: string): string => `confirm:${runRef}:${nodeId}`;
+
+/**
+ * «منفّذ بزر تأكيد»: the site prepared a step that CHANGES or SENDS something and holds it for ONE press by the owner, on the site. His yes does not mark the step done: it lets the SITE run it
+ * (the plan reads the approved gate of this run); his no stops the run. Same card as every decision; nothing is sent before he presses.
+ */
+export async function openConfirmGate(wf: { key: string; name: string }, node: WfNode, runRef: string, actor: Actor, now: Date): Promise<{ id: string }> {
+  const { requestApproval } = await import("./approvals");
+  const r = await requestApproval(
+    {
+      ref: confirmRef(runRef, node.id),
+      title: `نفّذ «${node.label}»؟`.slice(0, 160),
+      why: `مهمة «${wf.name}» جهّزت هالخطوة وبتستنى ضغطتك قبل ما تنفّذها. ما انبعت ولا انغيّر شي لسا.`.slice(0, 400),
+      urgency: "orange",
+      kind: CONFIRM_KIND,
+      analysis: { decision: node.label.slice(0, 600), if_yes: "الموقع بينفّذ هالخطوة بنفسو وبيكمّل المهمة", if_no: "المهمة بتوقف وما بينفّذ شي" },
+      workflow: wf.key,
+      run_ref: runRef,
+      node_id: node.id,
+    },
+    actor,
+    now,
+  );
+  await logRun({ job: wf.key, ref: runRef, status: "waiting", node: { id: node.id, status: "approval", note: OWNER_WAIT_WORD } }, actor, "ui", now, { site: true });
+  return { id: r.approval.id };
+}
+
+/** The owner pressed on a confirm gate. Yes → the run goes on and the site runs the step (the gate is read when the plan is made). No → the run stops. Anything else leaves it waiting. A failure here never undoes the answer. */
+export async function answerConfirm(a: Approval, wf: { key: string }, userId: string, now: Date): Promise<void> {
+  const runRef = a.runRef!;
+  const actor: Actor = { type: "user", id: userId };
+  // only the site's own gate counts (an agent's look-alike never makes the site run anything)
+  if (a.source === "mcp" || a.requestedBy || !a.ref?.startsWith("confirm:")) return;
+  if (a.status === "approved") {
+    const { continueRun } = await import("./step-exec");
+    await continueRun(wf.key, runRef, actor);
+    return;
+  }
+  if (a.status !== "rejected") return;
+  await logRun({ job: wf.key, ref: runRef, status: "skipped", node: { id: a.nodeId!, status: "skipped", note: "المالك رفض التنفيذ" }, summary: "المالك رفض التنفيذ — وقفت المهمة" }, actor, "ui", now, { site: true });
+}
