@@ -1,0 +1,100 @@
+# Windows — builds the Zaki Media Buyer program (windows/) and publishes the installer as a GitHub Release.
+#
+# Runs when `main` changes anything under windows/ (or this file), or by hand. The release is tagged `v<version>` where <version> is the one in windows/package.json:
+# RAISE IT WITH EVERY RELEASE (a release that is not newer than the installed program never offers an update). If the release of that version already exists nothing is built.
+# The installed program looks at the repository's latest NORMAL release, takes `latest.yml` and the installer from it, TELLS the owner, and downloads/installs only when he presses (windows/main.js).
+#
+# Signing: CSC_LINK (the certificate, as electron-builder reads it) and CSC_KEY_PASSWORD are repository secrets. Without them the installer is NOT signed (Windows shows a SmartScreen warning at the first install,
+# and the update then trusts only the file's hash). Adding the certificate is the owner's decision, never this file's. See windows/README.md and docs/DECISIONS.md D317.
+#
+# Known limit (D317): the phone app's releases (`android-v…`) live in the same repository. They are pre-releases, so they do not get in the way; when the owner makes them official (ANDROID_OFFICIAL=true) the
+# update check of this program will have to move to a place of its own.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # a release is made from `main` only (a manual run from another branch would hold the signing secrets and a write token)
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+
+      - name: Version and whether it already has a release
+        id: ver
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          # only «not found» means «no release yet»: any other failure stops the run (never a build on a guess)
+          if out=$(gh release view "v$v" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join(" ")' 2>&1); then
+            case "$out" in
+              *latest.yml*) ;;
+              *) echo "::error::v$v has a release without latest.yml (a broken one): delete that release, then run again"; exit 1 ;;
+            esac
+            case "$out" in
+              *.exe*) echo "exists=true" >> "$GITHUB_OUTPUT"; echo "::notice::v$v already has a release: nothing to build (raise the version in windows/package.json for a new one)" ;;
+              *) echo "::error::v$v has a release without the installer: delete that release, then run again"; exit 1 ;;
+            esac
+          elif echo "$out" | grep -qi "release not found"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::could not read the release of v$v: $out"
+            exit 1
+          fi
+
+      - name: Install
+        if: steps.ver.outputs.exists == 'false'
+        run: npm ci --no-audit --no-fund
+
+      - name: Build and publish the installer
+        if: steps.ver.outputs.exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          # no certificate: say so out loud (an unsigned installer), and never let the builder hunt for one
+          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          # the release is made for the commit that is the head of main now: a newer push waits its turn (concurrency) and builds its own
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" != "$GITHUB_SHA" ]; then echo "::notice::main moved on since this run started: the newer run will build"; exit 0; fi
+          npx electron-builder --win nsis --publish always
+
+      - name: Say if it is signed
+        if: steps.ver.outputs.exists == 'false'
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then echo "::warning::no signing certificate: the installer of v$VERSION is NOT signed (SmartScreen will warn; the update trusts only the file's hash)"; fi
