@@ -135,6 +135,16 @@ describe("the page as drawn", () => {
     expect(out).toContain("افتح شيت سوريا");
     expect(html()).not.toContain("افتح شيت");
   });
+  it("«الدرايف مقابل الموقع» counts only the bank rows that come from the Drive's final videos, says a partial reading and a cut bank", () => {
+    const drive = { at: "2026-12-17T00:00:00.000Z", byProduct: { YUVA: 3 }, more: false };
+    const mine = [card({ id: "d1", name: "YUVA-261208-M13", product: "YUVA" }), card({ id: "d2", name: "YUVA-261209-L14", product: "YUVA" }), card({ id: "p1", name: "YUVA_V12_2026-12-08_MZ", product: "YUVA" })];
+    const out = text(html(NO_FILTERS, data({ cards: mine, drive })));
+    expect(out).toContain("الدرايف 3 · الموقع 2");
+    expect(out).toContain("1 فيديو بالدرايف لسا ما نزلوا");
+    expect(text(html(NO_FILTERS, data({ cards: mine, drive: { ...drive, more: true } })))).toContain("القراءة ناقصة");
+    expect(text(html(NO_FILTERS, data({ cards: mine, drive, cut: true })))).toContain("الفرق مش دقيق");
+    expect(text(html(NO_FILTERS, data({ cards: mine, drive: null })))).toContain("قراءة الدرايف: ما قرات لسا");
+  });
   it("keeps every older view one line below (nothing is removed), the refresh and the success analysis, and no row of four tabs", () => {
     const out = html();
     for (const v of ["view=board", "view=verdict", "view=flow", "view=table"]) expect(out).toContain(v);

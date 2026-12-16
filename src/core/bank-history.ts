@@ -1,3 +1,4 @@
+import { ammanKey } from "./dates";
 /**
  * THE RECORD OF A BANK VIDEO (D353, the owner's order 17/12) — pure. Every video has a record: when it came to the bank, when it was first uploaded to Meta, in which ad sets it ran (from when to when), and every stop, start and budget change on those ads and ad sets, with
  * the time, who did it and why. The caller read the facts (src/server/bank-history.ts); this puts them in order and in words. Nothing is invented: an event the data does not hold is simply not in the record.
@@ -14,6 +15,8 @@ export interface HistoryAd {
 }
 export interface HistoryChange {
   at: Date;
+  /** who made it by name (the person, or the rule's key), when the data says */
+  by?: string | null;
   op: "pause" | "resume" | "set_budget";
   /** the ad set's or ad's name */
   target: string;
@@ -41,7 +44,7 @@ export interface HistoryEvent {
 }
 
 const SOURCE_AR: Record<HistoryChange["source"], string> = { user: "بإيد شخص", rule: "قاعدة بالموقع", agent: "وكيل", kill_switch: "الإيقاف الكامل", telegram: "من تيليجرام", other: "النظام" };
-const dayOf = (d: Date) => d.toISOString().slice(0, 10);
+const dayOf = (d: Date) => ammanKey(d);
 
 export function historyOf(f: HistoryFacts): HistoryEvent[] {
   const out: HistoryEvent[] = [{ at: f.cameAt, kind: "came", text: `نزل بالبنك${f.maker ? ` (عمله ${f.maker})` : ""}` }];
@@ -57,7 +60,7 @@ export function historyOf(f: HistoryFacts): HistoryEvent[] {
     out.push({ at: from, kind: "ran", text: `اشتغل بمجموعة «${ads[0]!.adSetName}» من ${dayOf(from)} ${live ? "ولسا شغّال" : last ? `لحد ${dayOf(last)}` : "(بلا أرقام صرف)"}` });
   }
   for (const c of f.changes) {
-    const who = SOURCE_AR[c.source];
+    const who = `${SOURCE_AR[c.source]}${c.by ? ` (${c.by})` : ""}`;
     if (c.op === "pause") out.push({ at: c.at, kind: "stopped", text: `وقف «${c.target}» — ${who}: ${c.why}` });
     else if (c.op === "resume") out.push({ at: c.at, kind: "started", text: `شغّل «${c.target}» — ${who}: ${c.why}` });
     else out.push({ at: c.at, kind: "budget", text: `ميزانية «${c.target}»${c.before != null && c.after != null ? `: ${c.before}$ ← ${c.after}$` : ""} — ${who}` });

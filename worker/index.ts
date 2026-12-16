@@ -227,7 +227,9 @@ export async function tick(now = new Date()) {
     requireKeys("studioDrive");
     return drive && root ? intakeStudioDrive(drive, root) : { skipped: "Studio Drive not linked (demo)" };
   });
-  await runOnce("bank.finals", finalsSlot(now, parseIntakeConfig(await getSetting("bank.intake").catch(() => null)).finalsEveryMin), () => syncBankFinals(now));
+  // no folder typed = no run row at all (a site that never uses it leaves no trace every ten minutes)
+  const finalsCfg = parseIntakeConfig(await getSetting("bank.intake").catch(() => null));
+  if (finalsCfg.finalsFolders.length > 0) await runOnce("bank.finals", finalsSlot(now, finalsCfg.finalsEveryMin), () => syncBankFinals(now));
   await runOnce("drive.library", `${t.date}T${String(t.hour).padStart(2, "0")}:${t.minute >= 30 ? "30" : "00"}`, async () => {
     const drive = driveFromEnv();
     const root = process.env.DRIVE_PRODUCTION_FOLDER_ID?.trim();

@@ -36,15 +36,18 @@ export async function loadVideoHistory(id: string): Promise<HistoryEvent[] | nul
     targets.set(a.adSet.metaId, a.adSet.name);
   }
   const items = await db.changeItem.findMany({
-    where: { objectId: { in: [...targets.keys()] }, changeSet: { state: { in: ["executed", "approved", "executing"] } } },
-    select: { op: true, objectId: true, before: true, after: true, changeSet: { select: { sentence: true, source: true, executedAt: true, createdAt: true } } },
-    orderBy: { createdAt: "asc" },
+    // only what really happened: executed, and live (a dry-run or an approved-not-yet-sent change is not a stop)
+    where: { objectId: { in: [...targets.keys()] }, changeSet: { state: "executed", writeMode: "live" } },
+    select: { op: true, objectId: true, before: true, after: true, changeSet: { select: { sentence: true, source: true, sourceRef: true, executedAt: true, createdAt: true } } },
+    orderBy: { createdAt: "desc" },
     take: 500,
   });
-  const changes: HistoryChange[] = items.flatMap((i) => {
+  const people = await db.user.findMany({ where: { id: { in: [...new Set(items.filter((i) => i.changeSet.source === "user" && i.changeSet.sourceRef).map((i) => i.changeSet.sourceRef as string))] } }, select: { id: true, name: true } });
+  const nameOf = new Map(people.map((u) => [u.id, u.name]));
+  const changes: HistoryChange[] = items.reverse().flatMap((i) => {
     if (i.op !== "pause" && i.op !== "resume" && i.op !== "set_budget") return [];
     const num = (v: unknown) => (v && typeof v === "object" && typeof (v as { dailyBudget?: unknown }).dailyBudget === "number" ? (v as { dailyBudget: number }).dailyBudget : null);
-    return [{ at: i.changeSet.executedAt ?? i.changeSet.createdAt, op: i.op, target: targets.get(i.objectId) ?? i.objectId, why: i.changeSet.sentence, source: (SOURCES as readonly string[]).includes(i.changeSet.source) ? (i.changeSet.source as HistoryChange["source"]) : "other", before: num(i.before), after: num(i.after) }];
+    return [{ at: i.changeSet.executedAt ?? i.changeSet.createdAt, op: i.op, target: targets.get(i.objectId) ?? i.objectId, by: i.changeSet.source === "user" ? (nameOf.get(i.changeSet.sourceRef ?? "") ?? null) : i.changeSet.source === "rule" ? i.changeSet.sourceRef : null, why: i.changeSet.sentence, source: (SOURCES as readonly string[]).includes(i.changeSet.source) ? (i.changeSet.source as HistoryChange["source"]) : "other", before: num(i.before), after: num(i.after) }];
   });
   return historyOf({ ...base, ads: mine.map((a) => ({ adSetId: a.adSetId, adSetName: a.adSet.name, from: a.startTime ?? a.createdAt, lastDay: lastOf.get(a.metaId) ?? null, live: a.status === "ACTIVE" })), changes });
 }

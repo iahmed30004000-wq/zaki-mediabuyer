@@ -2,7 +2,7 @@
  * THE FINAL VIDEOS OF THE DRIVE as bank rows (D347, the owner's folders 16/12) — pure. The owner's finals folder holds one folder per product and, in each, the finished videos named
  * `PRODUCT-YYMMDD-M13.mp4` (the letter says who made it: M = ميوز · L = الشباب; the number is that maker's own), sometimes with a prefix word and a copy mark: `تم ✅ CLIARDEN-261118-M01 (1).mp4`.
  * Nothing here reads Drive or a database: the reader (src/server/bank-finals.ts) lists, this decides what a name means and which files are new. A name that is not of this shape is never guessed: it is listed back as «not read».
- * The name carries NO `V` number, so a row made here has none and no ad is joined to it until the naming gives it one (the bank flow's own rows are untouched).
+ * The folders are read by the worker by itself (every few minutes) and by the owner's button; both only ADD. The name carries NO `V` number, so a row made here has none and no ad is joined to it until the naming gives it one (the bank flow's own rows are untouched).
  */
 
 import { isDay } from "./date-range";
@@ -108,3 +108,6 @@ export function driveVsBank(byProduct: Readonly<Record<string, number>>, siteByP
     return { product, drive, site, diff: drive - site };
   }).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.product.localeCompare(b.product));
 }
+
+/** a bank row's name (`vName`, without extension) read as a final video's key, or null when it is not one of the Drive's final videos (the package-intake rows `KAMAAEYE_V183_…` are not) */
+export const finalBaseOf = (vName: string): FinalName | null => parseFinalName(`${vName}.mp4`);

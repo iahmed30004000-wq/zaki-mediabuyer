@@ -1,6 +1,6 @@
 /**
  * Reads the owner's FINAL-VIDEOS folders into the bank (D347). READ ONLY on Drive: it lists folders (down a few levels, never into the inbox or the excluded one) and keeps for each new video its name, its product, its day, its maker and its link.
- * Nothing is downloaded, renamed, moved or deleted; no picture and no text of the video is read. OFF until the owner types a folder and presses the button; never an automatic job.
+ * Nothing is downloaded, renamed, moved or deleted; no picture and no text of the video is read. Runs by itself (worker job `bank.finals`) once the owner has typed a folder, and on his button; both only ADD.
  * The Drive and the table are behind small doors so the tests run on fakes.
  */
 import { listChildren, type DriveOptions } from "@/adapters/drive";
@@ -73,7 +73,8 @@ export async function runFinalsRead(drive: FinalsDrive, store: FinalsStore, fold
     }
     const cur = queue.shift()!;
     folders++;
-    const kids = await drive.list(cur.id);
+    // a hung Drive call must not hold the worker's slot: each list races the time that is left
+    const kids = await Promise.race([drive.list(cur.id), new Promise<never>((_, no) => setTimeout(() => no(new Error("drive list timeout")), Math.max(1_000, budgetMs - (Date.now() - started))).unref?.())]);
     for (const k of kids) {
       if (k.folder) {
         if (cur.depth + 1 <= FINAL_MAX_DEPTH && !FINAL_SKIP_FOLDERS.includes(k.name.trim().toLowerCase()) && !seenFolders.has(k.id)) {

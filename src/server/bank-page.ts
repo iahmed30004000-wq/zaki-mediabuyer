@@ -26,7 +26,7 @@ export interface BankPageData {
   /** when the stored lifetimes were counted (ISO), or null = never */
   livesAt: string | null;
   /** what the last walk of the Drive folders saw, per product (null = never walked) */
-  drive: { at: string; byProduct: Record<string, number> } | null;
+  drive: { at: string; byProduct: Record<string, number>; more: boolean } | null;
   /** the Google Sheet of each country the owner typed (a link that opens it), for the button on the page */
   sheets: { country: string; url: string }[];
   /** the pages and ad sets the cards' latest ads sit in (for the filters) */
@@ -114,7 +114,7 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
   const pages = [...new Set(cards.map((c) => c.page).filter((x): x is string => !!x))].sort();
   const adsets = [...new Set(cards.map((c) => c.adset).filter((x): x is string => !!x))].sort().slice(0, 300);
   const d = driveRaw as { at?: unknown; byProduct?: unknown } | null;
-  const drive = d && typeof d.at === "string" && d.byProduct && typeof d.byProduct === "object" ? { at: d.at, byProduct: Object.fromEntries(Object.entries(d.byProduct as Record<string, unknown>).filter(([, v]) => typeof v === "number" && Number.isFinite(v))) as Record<string, number> } : null;
+  const drive = d && typeof d.at === "string" && d.byProduct && typeof d.byProduct === "object" ? { at: d.at, byProduct: Object.fromEntries(Object.entries(d.byProduct as Record<string, unknown>).filter(([, v]) => typeof v === "number" && Number.isFinite(v))) as Record<string, number>, more: (d as { more?: unknown }).more === true } : null;
   return { cards, drive, sheets: sheetLinks(table.sheets), cut: rows.length > MAX_CARDS, products, countries, pages, adsets, view, livesAt: stored.builtAt, nowMs: now.getTime() };
 }
 
