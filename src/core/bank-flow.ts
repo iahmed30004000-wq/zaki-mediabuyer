@@ -160,10 +160,10 @@ export function parseFlow(raw: unknown): BankFlow {
 }
 
 /** a position inside the year, enough to tell how many days ago a season started */
-const ord = (md: string): number => Number(md.slice(0, 2)) * 31 + Number(md.slice(3, 5));
+export const ord = (md: string): number => Number(md.slice(0, 2)) * 31 + Number(md.slice(3, 5));
 /** days (in this scale) since the season's start, wrapping the new year: the season that started latest has the smallest */
-const sinceStart = (s: Season, md: string): number => (ord(md) - ord(s.from) + 12 * 31 + 31) % (12 * 31 + 31);
-const inSeason = (s: Season, md: string): boolean => (s.from <= s.to ? md >= s.from && md <= s.to : md >= s.from || md <= s.to);
+export const sinceStart = (s: Pick<Season, "from" | "to">, md: string): number => (ord(md) - ord(s.from) + 12 * 31 + 31) % (12 * 31 + 31);
+export const inSeason = (s: Pick<Season, "from" | "to">, md: string): boolean => (s.from <= s.to ? md >= s.from && md <= s.to : md >= s.from || md <= s.to);
 
 /**
  * The numbers in force on a day (YYYY-MM-DD) for a country (omit it for the whole bank): the base, then the base's own numbers for that country, then each active season (the one that started latest last, so it has the last word),
