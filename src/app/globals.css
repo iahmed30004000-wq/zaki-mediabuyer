@@ -41,6 +41,10 @@ body {
   :where(main, [role="dialog"]) :where(span, b, strong, p, a, li, td, th, h1, h2, h3, h4, label, summary, dd, dt, small, em) {
     overflow-wrap: anywhere;
   }
+  /* D343: an explanatory line is read at a comfortable width (about seventy letters), from the start edge, never thrown across the whole width of a wide screen. Zero specificity. A paragraph that grows beside a button («flex-1»), has a width of its own («w-…», «max-w-…») or is centred on purpose keeps its way. */
+  :where(main) :where(p:not([class*="flex-1"], [class*="max-w"], [class*="w-"], [class*="text-center"])) {
+    max-inline-size: 72ch;
+  }
 }
 
 ::-webkit-scrollbar {
