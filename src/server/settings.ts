@@ -184,6 +184,8 @@ export const DEFAULT_SETTINGS = {
   "assistant.selfRunCap": null as number | null,
   /** B1 · the bank's flow numbers per country and season (src/core/bank-flow.ts): slots per product, the share that goes up first, the room for wronged videos, how many times a video may be wronged. null = nothing typed, nothing planned. Written by the settings door of the bank (B4). */
   "bank.flow": null as Record<string, unknown> | null,
+  /** B7 · the group rules per country and season (src/core/group-rules.ts): every N days an ad group is judged on its real cost per order. Off until a country is switched on. */
+  "group.rules": null as Record<string, unknown> | null,
   /** B3 · the bank intake's numbers (src/core/bank-intake.ts): the tag each maker writes at the end of a file name, the kinds of file, the limits of a package. null = the owner's starting values. Written by the settings door of the bank (B4). */
   "bank.intake": null as Record<string, unknown> | null,
   /** B3b · packages the reader refused (a list of {package id, size, the limits it was judged by}, newest last), so a press does not download the same bad file again; a changed file (another size) or changed limits are tried again. Only content refusals are kept, never a network failure. Written by «اقرا هلق» only, 300 at most. */
