@@ -212,16 +212,19 @@ function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: 
     : null;
 
   const [typed, setTyped] = useState("");
+  const [sending, setSending] = useState(false);
   async function proposeBudget(r: TreeRow) {
     const dailyBudget = Number(typed);
     if (!typed.trim() || !Number.isFinite(dailyBudget) || dailyBudget <= 0) return toast("اكتب ميزانية يومية بالدولار", "error");
-    const res = await safeFetch("/api/objects/budget", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objectType: r.level, objectId: r.id, dailyBudget }) });
+    setSending(true);
+    const res = await safeFetch("/api/objects/budget", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objectType: r.level, objectId: r.id, dailyBudget }) }).finally(() => setSending(false));
     const d = (await res.json().catch(() => ({}))) as { error?: string; demo?: boolean; state?: string; before?: number; after?: number };
     if (!res.ok) return toast(d.error ?? "صار خطأ", "error");
     onClose();
     setTyped("");
     if (d.demo) toast("بالوضع التجريبي ما انعمل اقتراح فعلي.", "info");
     else if (d.state === "pending_approval") toast(`انضاف اقتراح: ${d.before}$ ← ${d.after}$ باليوم. بيستنى موافقتك بـ «المهام».`, "success");
+    else if (d.state === "executed") toast(`انغيّرت الميزانية: ${d.before}$ ← ${d.after}$ باليوم. انسجّلت وبترجّعها من «المهام».`, "success");
     else toast(`انسجّل اقتراح: ${d.before}$ ← ${d.after}$ باليوم. الحساب «مستشار» فما بيتنفّذ ولا بيستنى موافقة.`, "info");
   }
 
@@ -334,7 +337,7 @@ function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: 
               {row.level !== "ad" && row.canScale ? (
                 <div className="flex w-full flex-wrap items-center gap-2">
                   <Input type="number" inputMode="decimal" min={1} dir="ltr" value={typed} disabled={readOnly} placeholder={`ميزانية باليوم بالدولار (هلق ${row.budget ?? "—"}$)`} aria-label="ميزانية يومية بالدولار" onChange={(e) => setTyped(e.target.value)} className="min-w-48 flex-1" />
-                  <Button variant="secondary" disabled={readOnly || !typed.trim()} confirm={`غيّر الميزانية لـ ${typed}$ باليوم؟`} onClick={() => void proposeBudget(row)}>
+                  <Button variant="secondary" disabled={readOnly || !typed.trim() || sending} confirm={`غيّر الميزانية لـ ${typed}$ باليوم؟`} onClick={() => void proposeBudget(row)}>
                     غيّر الميزانية
                   </Button>
                 </div>

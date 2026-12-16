@@ -7,7 +7,7 @@ import { isDemo } from "@/core/readiness";
 const Body = z.object({ objectType: z.enum(["campaign", "adset"]), objectId: z.string().min(3), dailyBudget: z.number().finite() }).strict();
 
 /**
- * POST /api/objects/budget — the daily budget a person typed for an ad set or a campaign (D349): a PROPOSAL like «اقترح زيادة». It never spends; only a person's yes on the site executes it, after the trial, and only on an account that is switched to «قراءة وكتابة».
+ * POST /api/objects/budget — the daily budget a person typed for an ad set or a campaign (D349): a RAISE is a proposal like «اقترح زيادة» (only a person's yes on the site executes it, after the trial); a CUT only lowers spend and goes the way of «اوقف». Only on an account that is switched to «قراءة وكتابة».
  */
 export async function POST(req: Request) {
   try {

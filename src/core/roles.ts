@@ -168,6 +168,7 @@ const PAGE_RULES: readonly { test: RegExp; any: readonly Capability[]; place?: P
   // the new place «الأرقام» (v6 · P6): its summary and the products are the ads' numbers, its confirmation, shipping and stock screens are the operations'; the summary is for a role that has either
   { test: /^\/numbers\/(ops|team|stock)(\/|$)/, any: ["ops.view"], place: "ops" },
   { test: /^\/numbers\/products(\/|$)/, any: ["ads.view"], place: "ads" },
+  { test: /^\/numbers\/compare(\/|$)/, any: ["ads.view"], place: "ads" },
   { test: /^\/numbers$/, any: ["ads.view", "ops.view"], places: ["ads", "ops"] },
   { test: /^\/ads(\/|$)/, any: ["ads.view"], place: "ads" },
   { test: /^\/settings\/connections(\/|$)/, any: ["owner_only"] }, // the keys and links (D62): the owner alone, like the API behind it
