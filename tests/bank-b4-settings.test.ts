@@ -195,4 +195,11 @@ describe("the review's fixes", () => {
     f.base.share = "12.5%";
     expect(docOfForm(f)).toMatchObject({ ok: true, doc: { firstWaveShare: 0.125 } });
   });
+  it("the folder and the country of the intake: typed, cleared with an empty text, refused when wrong", async () => {
+    expect((await send("bank.intake", { folderId: "1AbCdEfGhIjKlMnOp", country: "sy", maxPerRun: 10 })).body.ok).toBe(true);
+    expect((await send("bank.intake", { folderId: "", country: "" })).body.ok).toBe(true);
+    for (const v of [{ folderId: "short" }, { folderId: "has space in it 123" }, { country: "SYR" }, { maxPerRun: 0 }, { maxPerRun: 101 }]) expect((await send("bank.intake", v)).status, JSON.stringify(v)).toBe(400);
+    expect(parseIntakeConfig({ folderId: "1AbCdEfGhIjKlMnOp", country: "sy" })).toMatchObject({ folderId: "1AbCdEfGhIjKlMnOp", country: "SY", maxPerRun: 20 });
+  });
 });
+

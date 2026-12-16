@@ -230,6 +230,8 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
         <BankFlowEditor
           initial={formOfFlow(parseFlow(flowSaved))}
           tags={parseIntakeConfig(intakeSaved).tags}
+          folderId={parseIntakeConfig(intakeSaved).folderId}
+          country={parseIntakeConfig(intakeSaved).country}
           intakeSaved={intakeSaved}
           canEdit={owner && !demo}
         />
