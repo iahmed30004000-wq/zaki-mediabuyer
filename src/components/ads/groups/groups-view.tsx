@@ -5,6 +5,14 @@ import { useRouter } from "next/navigation";
 import { AdsChartDialog } from "@/components/ads/groups/ads-chart-dialog";
 import { AdsLogDialog } from "@/components/ads/groups/ads-log-dialog";
 import { GroupCard, type GroupActions } from "@/components/ads/groups/group-card";
+import { Coverflow } from "@/components/ui/coverflow";
+import { Modal } from "@/components/ui/modal";
+import { Num } from "@/components/mb/num";
+import { Pill } from "@/components/ui/pill";
+import { Tap } from "@/components/ui/tap";
+import { GROUP_VERDICT_AR } from "@/core/ad-groups";
+import { useQueryNav } from "@/lib/use-query-nav";
+import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import type { GroupView } from "@/core/ad-groups";
@@ -16,7 +24,9 @@ type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } 
  * The ad-set cards (D356). Closed by default, one open at a time is not forced (the owner may open several). «خبّي» and «ثبّت فوق» are saved for the person (the page remembers them); a stop, a start and a budget go through the change service like every change to Meta —
  * a raise waits for a yes on the site, a stop or a cut goes through after the button's own «متأكد؟». Nothing here is decided on the screen: the answer of the server is said in plain words.
  */
-export function GroupsView({ groups, hidden: hiddenIds, days }: { groups: GroupView[]; hidden: string[]; days: number }) {
+export function GroupsView({ groups, hidden: hiddenIds, days, wheel = false }: { groups: GroupView[]; hidden: string[]; days: number; wheel?: boolean }) {
+  const nav = useQueryNav();
+  const [focused, setFocused] = useState<string | null>(null);
   const { toast } = useToast();
   const router = useRouter();
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -74,8 +84,62 @@ export function GroupsView({ groups, hidden: hiddenIds, days }: { groups: GroupV
   };
 
   if (groups.length === 0) return <EmptyState title="ما في مجموعات بهالفلاتر" hint="مسّح الفلاتر أو غيّر الفترة. الحملة بس فلتر: الصفحة بتعرض المجموعات." art="empty-creatives" />;
+  const switcher = (
+    <div role="group" aria-label="طريقة العرض" className="inline-flex gap-1 rounded-lg border border-border bg-surface-1 p-1">
+      {([["cards", "بطاقات"], ["wheel", "عجل دوّار"]] as const).map(([k, label]) => (
+        <Tap key={k} type="button" aria-pressed={(k === "wheel") === wheel} onClick={() => nav.set({ vw: k === "wheel" ? "wheel" : null })} className={cn("min-h-10 rounded-md px-3 text-base font-bold", (k === "wheel") === wheel ? "bg-accent text-accent-fg" : "text-fg-muted")}>
+          {label}
+        </Tap>
+      ))}
+    </div>
+  );
+  const one = focused ? groups.find((g) => g.id === focused) : null;
+  if (wheel) {
+    return (
+      <>
+        {switcher}
+        <Coverflow
+          label="مجموعات الإعلانات"
+          onOpen={(i) => setFocused(groups[i]?.id ?? null)}
+          items={groups.map((g) => ({
+            key: g.id,
+            title: `${g.name.product ?? ""} ${g.name.asNumber ? `AS${g.name.asNumber}` : g.rawName}`.trim(),
+            node: (
+              <div className={cn("flex h-full flex-col justify-between gap-2 border-s-4 p-4", g.verdict === "success" ? "border-s-ok" : g.verdict === "fail" ? "border-s-danger" : "border-s-border")}>
+                <span className="space-y-1">
+                  <span className="line-clamp-2 block text-lg font-extrabold text-fg">{g.name.product ?? "منتج مجهول"}{g.name.page ? ` · صفحة ${g.name.page}` : ""}</span>
+                  <span dir="auto" className="block truncate text-base text-fg-muted">{g.name.asNumber ? `AS${g.name.asNumber}` : g.rawName}</span>
+                </span>
+                <span className="flex flex-wrap gap-1.5">
+                  {g.verdict ? <Pill tone={g.verdict === "success" ? "ok" : "danger"}>{GROUP_VERDICT_AR[g.verdict]}</Pill> : null}
+                  <Pill tone={g.running ? "ok" : "neutral"}>{g.running ? "شغّالة" : "موقوفة"}</Pill>
+                </span>
+                <span className="grid grid-cols-2 gap-2 text-sm text-fg-muted">
+                  <span>صرفت <Num value={g.spend} unit="$" term="spend" /></span>
+                  <span>الميزانية <Num value={g.budget} unit="$" term="spend" /></span>
+                  <span>جابت <Num value={g.orders} term="orders" /></span>
+                  <span>تكلفة الطلب <Num value={g.costPerOrder} unit="$" term="costPerOrder" /></span>
+                </span>
+              </div>
+            ),
+          }))}
+        />
+        <p className="text-center text-sm text-fg-muted">ضغطة على البطاقة اللي بالنص بتفتحها بكل أزرارها.</p>
+        {one ? (
+          <Modal open title="المجموعة" onClose={() => setFocused(null)}>
+            <ul>
+              <GroupCard g={{ ...one, pinned: pinned.has(one.id) }} days={days} open onOpen={() => undefined} a={actions} hidden={hidden.has(one.id)} busy={busy === one.id} />
+            </ul>
+          </Modal>
+        ) : null}
+        {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+        {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+      </>
+    );
+  }
   return (
     <>
+      {switcher}
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {groups.map((g) => (
           <GroupCard key={g.id} g={{ ...g, pinned: pinned.has(g.id) }} days={days} open={open.has(g.id)} onOpen={() => setOpen((s) => { const n = new Set(s); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })} a={actions} hidden={hidden.has(g.id)} busy={busy === g.id} />

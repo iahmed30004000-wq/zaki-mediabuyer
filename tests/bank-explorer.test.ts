@@ -1,4 +1,4 @@
-/** D347 · the bank as the owner drew it: the filters, the ready filters, the sorts, where a video stands, the tired signal, the hook, the details and the six views. */
+/** D347 · the bank as the owner drew it: the filters, the ready filters, the sorts, where a video stands, the tired signal, the hook, the details and the seven views. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { NO_FILTERS, PRESETS, cardsFor, countsOf, filtersOf, hookOf, moreCount, runOf, sortCards, tiredOf, type BankCard } from "@/core/bank-page";
@@ -121,9 +121,10 @@ describe("«تفاصيل الأرقام»", () => {
   });
 });
 
-describe("the six views", () => {
-  it("are six, the remembered choice is read safely, and the default is the big cards", () => {
-    expect(BANK_VIEWS).toHaveLength(6);
+describe("the seven views", () => {
+  it("are seven, the remembered choice is read safely, and the default is the big cards", () => {
+    expect(BANK_VIEWS).toHaveLength(7);
+    expect(BANK_VIEWS).toContain("wheel");
     expect(viewOf("table")).toBe("table");
     expect(viewOf("zzz")).toBe("big");
     expect(viewOf(null)).toBe("big");

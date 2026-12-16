@@ -25,6 +25,8 @@ export interface AdGroupsSearch extends AdsSearch {
   vd?: string;
   camp?: string;
   view?: string;
+  /** the way to look at the cards: `wheel` = the turning wheel */
+  vw?: string;
 }
 
 const videoLabel = (name: string, v: { product: string; number: number } | null) => (v ? `V${v.number}` : name);
@@ -84,7 +86,7 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
       <FxNotice codes={table.missingRates ?? []} />
       <CardsPanel cards={prefs.cards} totals={totals} />
       <GroupFiltersBar f={filters} o={{ accounts, countries, products, campaigns }} count={shown.length} />
-      <GroupsView groups={views} hidden={prefs.hidden} days={rules.recentDays} />
+      <GroupsView groups={views} hidden={prefs.hidden} days={rules.recentDays} wheel={searchParams.vw === "wheel"} />
       <p className="text-base text-fg-muted">
         الجدول القديم (فيه «إطلاق حملة» والأعمدة):{" "}
         <Link href="/ads?view=table" className="font-semibold text-info hover:underline">افتحو</Link>
