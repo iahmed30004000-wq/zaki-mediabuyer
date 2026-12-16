@@ -146,7 +146,7 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
         const setDays = factsOf(s.ads.map((x) => x.metaId));
         const mine = history.filter((h) => h.objectId === s.metaId);
         const raise = [...mine].reverse().find((h) => h.changeSet.kind === "raise_step");
-        const revert = raise ? [...mine].reverse().find((h) => h.changeSet.sourceRef === "adset_revert" && at(h) > at(raise)) : undefined;
+        const revert = raise ? [...mine].reverse().find((h) => (h.changeSet.sourceRef === "adset_revert" || h.changeSet.sourceRef === "group_revert") && at(h) > at(raise)) : undefined;
         const verdict = judgeAdSet({
           adSetId: s.metaId, name: s.name, accountMetaId: acc.metaId, productCode: product, dailyBudget: s.dailyBudget ? Number(s.dailyBudget) : null,
           ageHours: (now.getTime() - start.getTime()) / HOUR, startDay: ammanKey(start), days: setDays, attributionKnown, signalKnown, breakeven,
@@ -211,7 +211,7 @@ export async function itemsFor(d: NightDecision): Promise<ChangeItemDraft[]> {
     const s = await db.adSet.findUnique({ where: { metaId: d.targetId } });
     if (!s) return [];
     const b = s.dailyBudget ? Number(s.dailyBudget) : undefined;
-    if (d.action === "reduce") return b && d.newBudget !== undefined ? [{ op: "set_budget", objectType: "adset", objectId: d.targetId, before: { dailyBudget: b }, after: { dailyBudget: d.newBudget } }] : [];
+    if (d.action === "reduce") return b && d.newBudget !== undefined && d.newBudget < b ? [{ op: "set_budget", objectType: "adset", objectId: d.targetId, before: { dailyBudget: b }, after: { dailyBudget: d.newBudget } }] : [];
     return [{ op: "pause", objectType: "adset", objectId: d.targetId, before: { status: s.status, dailyBudget: b }, after: { status: "PAUSED" } }];
   }
   // a line of one market (`CODE@JO`) stops that market's campaigns and the ones with no market — never one known to be another market's

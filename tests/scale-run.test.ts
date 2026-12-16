@@ -15,6 +15,7 @@ const s = vi.hoisted(() => ({
   orders: [] as Record<string, unknown>[],
   history: [] as Record<string, unknown>[],
   recent: false,
+  groupRules: null as unknown,
   proposals: [] as Record<string, unknown>[],
   ruleRuns: [] as Record<string, unknown>[],
 }));
@@ -31,7 +32,7 @@ vi.mock("@/server/db", () => ({
     ruleRun: { findFirst: async () => (s.recent ? { id: "r" } : null), create: async ({ data }: { data: Record<string, unknown> }) => void s.ruleRuns.push(data) },
   },
 }));
-vi.mock("@/server/settings", () => ({ getSetting: async () => 0.01 }));
+vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "group.rules" ? s.groupRules : 0.01) }));
 vi.mock("@/server/rules", () => ({ getRules: async () => ({ rules: s.rules }) }));
 vi.mock("@/server/changes", () => ({ propose: async (p: Record<string, unknown>) => (s.proposals.push(p), { id: "cs1", state: "pending_approval" }) }));
 
@@ -47,7 +48,7 @@ const adset = (over: Record<string, unknown> = {}) => ({
 const orders = () => DAYS.flatMap((d) => Array.from({ length: 5 }, () => ({ createdAtOms: new Date(`${d}T00:30:00+03:00`), status: "confirmed", matureAt: new Date("2026-11-01T00:00:00Z") })));
 
 beforeEach(() => {
-  Object.assign(s, { rules: typed(), stockDays: 20, adsets: [adset()], campaigns: [], insights: DAYS.map((d) => ({ date: new Date(`${d}T00:00:00Z`), spend: 20 })), orders: orders(), history: [], recent: false, proposals: [], ruleRuns: [] });
+  Object.assign(s, { groupRules: null, rules: typed(), stockDays: 20, adsets: [adset()], campaigns: [], insights: DAYS.map((d) => ({ date: new Date(`${d}T00:00:00Z`), spend: 20 })), orders: orders(), history: [], recent: false, proposals: [], ruleRuns: [] });
 });
 
 describe("the ladder reads only the owner's rules", () => {
@@ -62,6 +63,13 @@ describe("the ladder reads only the owner's rules", () => {
     expect(row!.facts).toMatchObject({ ceiling: 6.5, tOrder: 5, confirmedMature: 15, runningCap: null });
     expect(row!.facts.dailyCostPerConfirmed).toEqual([4.04, 4.04, 4.04]); // R-14: the 00:30 orders sit on their Amman day
     expect(row!.decision).toMatchObject({ raise: true, newBudget: 50 });
+  });
+  it("B7c: a country whose group rules are on is raised by those rules, never by this ladder as well", async () => {
+    s.groupRules = { countries: { SY: { enabled: true } } };
+    s.adsets = [adset({ campaign: { status: "ACTIVE", stage: "SCALE", productCode: "TRF01", parsedMarket: null, account: { metaId: "act_1", currency: "USD", market: "SY" } } })];
+    expect(await gatherScale(NOW)).toEqual([]);
+    s.adsets = [adset({ campaign: { status: "ACTIVE", stage: "SCALE", productCode: "TRF01", parsedMarket: null, account: { metaId: "act_1", currency: "USD", market: "JO" } } })];
+    expect((await gatherScale(NOW)).length).toBe(1);
   });
   it("the 7-day cost must not pass the product's break-even; an untyped break-even leaves that check silent", async () => {
     s.rules = typed({ breakeven: { TRF01: 3 } });

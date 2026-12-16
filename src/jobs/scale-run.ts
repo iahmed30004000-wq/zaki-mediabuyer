@@ -20,6 +20,7 @@ import { mergeMissing, missingRateText, rowCurrency, toUsd } from "@/core/curren
 import { campaignMarket, productMarkets, type ProductConflict } from "@/core/markets";
 import { loadRates } from "@/server/money";
 import { addDays, ammanInstant, ammanKey, keyMs } from "@/core/dates";
+import { groupAt, parseGroupRules } from "@/core/group-rules";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -71,7 +72,10 @@ export async function gatherScale(now = new Date()): Promise<ScaleRow[]> {
   const stored = await getSetting("oms.product_conflicts");
   const clashing = new Set((Array.isArray(stored) ? (stored as ProductConflict[]) : []).filter((c) => c.kind === "catalogue").map((c) => c.code));
 
+  // a country whose group rules are switched on: its ad groups are raised (or not) by those rules (src/jobs/group-run.ts), never by this ladder as well
+  const groupRules = parseGroupRules(await getSetting("group.rules"));
   for (const s of live) {
+    if (groupAt(groupRules, todayKey, campaignMarket(s.campaign.parsedMarket, s.campaign.account.market)).enabled) continue;
     const product = s.campaign.productCode!;
     const breakeven = breakevenOf(rules, product);
     const adIds = s.ads.map((a) => a.metaId);

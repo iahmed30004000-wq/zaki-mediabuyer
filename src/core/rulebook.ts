@@ -144,7 +144,7 @@ export interface AdSetFacts {
   activeSetsInCampaign?: number;
 }
 
-export type NightRule = "adset_above_breakeven" | "adset_revert" | "adset_revert_pause" | "ad_spend_no_sale" | "ad_spend_one_sale" | "ad_days_above" | "high_return";
+export type NightRule = "adset_above_breakeven" | "adset_revert" | "adset_revert_pause" | "group_revert" | "group_stop" | "ad_spend_no_sale" | "ad_spend_one_sale" | "ad_days_above" | "high_return";
 
 export interface NightDecision {
   rule: NightRule;
