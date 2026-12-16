@@ -33,7 +33,7 @@ describe("the account chips", () => {
     expect(page).toContain("rows: inScope"); // the rows that reach the table are the account's (and of the scope in the address: D339), not only the counts
     expect(page).toContain("const inScope = ofAccount.filter(")
     expect(page).toContain("shareOfAccount(table.rows, account, table.share");
-    expect(page).toContain("launchOptions.accounts.map");
+    expect(page).toContain("launchOptions.accounts.filter((a) => visibleAccount(hiddenAccounts, a.metaId)).map");
     // a stale link to an account the site does not know shows all, never an empty table
     expect(page).toContain("resolveAccount(accounts, searchParams.account)");
   });

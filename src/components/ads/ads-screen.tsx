@@ -19,6 +19,8 @@ import { readVerdictSnapshot } from "@/server/verdict-snapshot";
 import { snapFor } from "@/core/verdict-snapshot";
 import { ChipLinks } from "@/components/ui/chip-links";
 import { PERMISSION_AR } from "@/core/account-permission";
+import { visibleAccount } from "@/core/hidden-accounts";
+import { loadHiddenAccounts } from "@/server/hidden-accounts";
 
 export interface AdsSearch {
   open?: string;
@@ -45,16 +47,19 @@ export interface AdsSearch {
  */
 export async function AdsScreen({ tab, searchParams }: { tab: "products" | "campaigns" | "tests"; searchParams: AdsSearch }) {
   const caller = await currentCaller();
-  const [table, ds, launchOptions, experiments, columns] = await Promise.all([
+  const [loadedTable, ds, launchOptions, experiments, columns, hiddenAccounts] = await Promise.all([
     loadAdsTable(searchParams),
     loadDataset(),
     loadLaunchOptions(),
     loadExperiments(),
     loadColumns(caller && !caller.demo ? caller.id : null),
+    loadHiddenAccounts(),
   ]);
+  // the accounts the owner hid (D354) are off the page: their rows, their chips and their launch choice — nothing in Meta changes
+  const table = { ...loadedTable, rows: loadedTable.rows.filter((r) => visibleAccount(hiddenAccounts, r.account)) };
 
   // the accounts as chips come from the launch options (already read here: one read of the accounts, not two)
-  const accounts = launchOptions.accounts.map((a) => ({ metaId: a.metaId, name: a.name, permission: a.permission }));
+  const accounts = launchOptions.accounts.filter((a) => visibleAccount(hiddenAccounts, a.metaId)).map((a) => ({ metaId: a.metaId, name: a.name, permission: a.permission }));
   const spendNote = await loadSpendSource(table.range).catch(() => null);
 
   const market = await selectedMarket(searchParams);

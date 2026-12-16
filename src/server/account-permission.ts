@@ -6,6 +6,7 @@
  */
 import { isUnprotected, parsePermission, PERMISSION_AR, UNPROTECTED_WARNING, unprotectedSentence, type AccountPermission, type AccountState } from "@/core/account-permission";
 import { audit } from "./audit";
+import { loadHiddenAccounts } from "./hidden-accounts";
 import { HttpError } from "./auth";
 import { db } from "./db";
 
@@ -43,6 +44,8 @@ export interface AccountPermissionView {
   changedBy: string | null;
   /** ads running on it (only counted for a «قراءة» account — a writable one is covered, so 0) */
   liveAds: number;
+  /** the owner hid it from the ads page (it is still read and kept safe) */
+  hidden?: boolean;
 }
 
 /** Ads running (`ACTIVE`) per account id, for the accounts asked about: one count each (a handful of accounts), never a read of every ad. */
@@ -75,10 +78,11 @@ export async function raiseUnprotectedAlerts(since: Date): Promise<string[]> {
 export async function accountPermissionViews(): Promise<AccountPermissionView[]> {
   const rows = await db.adAccount.findMany({ select: { id: true, metaId: true, name: true, writePermission: true, realWriteCleanAt: true, permissionChangedAt: true, permissionChangedBy: true }, orderBy: { name: "asc" } });
   const live = await liveAdCounts(rows.filter((r) => parsePermission(r.writePermission) !== "write"));
+  const hiddenIds = await loadHiddenAccounts();
   const ids = [...new Set(rows.map((r) => r.permissionChangedBy).filter((x): x is string => !!x))];
   const users = ids.length ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
   const names = new Map(users.map((u) => [u.id, u.name]));
-  return rows.map((r) => ({ metaId: r.metaId, name: r.name ?? r.metaId, permission: parsePermission(r.writePermission), firstDone: r.realWriteCleanAt !== null, changedAt: r.permissionChangedAt?.toISOString() ?? null, changedBy: r.permissionChangedBy ? (names.get(r.permissionChangedBy) ?? null) : null, liveAds: live.get(r.id) ?? 0 }));
+  return rows.map((r) => ({ metaId: r.metaId, name: r.name ?? r.metaId, permission: parsePermission(r.writePermission), firstDone: r.realWriteCleanAt !== null, changedAt: r.permissionChangedAt?.toISOString() ?? null, changedBy: r.permissionChangedBy ? (names.get(r.permissionChangedBy) ?? null) : null, liveAds: live.get(r.id) ?? 0, hidden: hiddenIds.includes(r.metaId) }));
 }
 
 /**

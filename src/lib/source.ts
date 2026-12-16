@@ -17,8 +17,11 @@ const CONFIRMED = new Set(["confirmed", "shipped", "delivered", "returned"]);
 const SHIPPED = new Set(["shipped", "delivered", "returned"]);
 
 export function statusOf(meta: string, learning?: string | null): RowStatus {
-  if (meta === "PAUSED" || meta === "CAMPAIGN_PAUSED" || meta === "ADSET_PAUSED" || meta === "ARCHIVED") return "paused";
+  // Meta's effective_status: only ACTIVE delivers. A deleted campaign, or one that waits for a review or for billing, is never «شغّالة» (D354: the owner saw Jordanian campaigns «active» on the site that Meta had stopped)
+  if (meta === "PAUSED" || meta === "CAMPAIGN_PAUSED" || meta === "ADSET_PAUSED" || meta === "ARCHIVED" || meta === "DELETED") return "paused";
   if (meta === "DISAPPROVED" || meta === "WITH_ISSUES") return "rejected";
+  if (meta === "PENDING_REVIEW" || meta === "IN_PROCESS" || meta === "PREAPPROVED" || meta === "PENDING_BILLING_INFO") return "untested";
+  if (meta !== "ACTIVE") return "paused";
   if (learning === "LEARNING") return "learning";
   return "active";
 }
