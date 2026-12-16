@@ -4,7 +4,7 @@ import { GeneralTag } from "@/components/settings/general-strip";
 import { HashRedirect } from "@/components/settings/hash-redirect";
 import { DesktopApp } from "@/components/settings/desktop-app";
 import { AppDevices, type DeviceView } from "@/components/settings/app-devices";
-import { listAppDevices } from "@/server/app-sign-in";
+import { appDeviceViews } from "@/server/app-sign-in";
 import { GENERAL_WORDS } from "@/core/country-scope";
 import { settingsGroups, type SettingsPage } from "@/lib/settings-nav";
 import { canOpenPath } from "@/core/roles";
@@ -25,8 +25,7 @@ export default async function SettingsPage() {
   const linked = readiness ? readiness.rows.filter((r) => r.linked && !r.broken).length : null;
   const groups = settingsGroups();
   // «الأجهزة»: the programs of this person that signed in through the browser (nothing is drawn when there are none)
-  const now = Date.now();
-  const devices: DeviceView[] = me && !me.demo ? (await listAppDevices(me.id).catch(() => [])).map((d) => ({ id: d.id, label: d.label, idleMin: (now - d.lastSeenAt.getTime()) / 60_000, sinceDays: Math.floor((now - d.createdAt.getTime()) / 86_400_000), current: d.id === me.deviceId })) : [];
+  const devices: DeviceView[] = me && !me.demo ? await appDeviceViews(me.id, me.deviceId).catch(() => []) : [];
   const row = (p: SettingsPage) => (
     <li key={p.href}>
       <Link href={p.href} className="flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-surface-2">
