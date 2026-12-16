@@ -62,7 +62,8 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
       previewUrl: r.driveFileId && /^[A-Za-z0-9_-]{10,80}$/.test(r.driveFileId) ? drivePreviewUrl(r.driveFileId) : null,
       openUrl: r.driveFileId && /^[A-Za-z0-9_-]{10,80}$/.test(r.driveFileId) ? driveViewUrl(r.driveFileId) : driveOnly(r.videoUrl),
       script: null,
-      uses: life ? life.uses : null,
+      // after a refresh a video that never ran an ad is a counted 0; before any refresh nothing is known
+      uses: life ? life.uses : stored.builtAt && n !== null && r.country ? 0 : null,
       orders: life ? life.orders : null,
       spendUsd: life ? life.spendUsd : null,
       costPerOrder: costOf(life),

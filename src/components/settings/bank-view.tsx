@@ -138,7 +138,7 @@ export function BankBars({ view, compact = false }: { view: BankView; compact?: 
       {view.error ? (
         <p className="text-sm text-warn">ما قدرنا نقرا البنك هلق. جرّب تحدّث الصفحة.</p>
       ) : view.rows.length === 0 && view.noCountry === 0 ? (
-        <p className="text-sm text-fg-muted">ما في فيديوهات بالبنك لسا. اضغط «اقرا هلق» تحت لما يكون مجلد الدرايف جاهز.</p>
+        <p className="text-sm text-fg-muted">{compact ? "ما في فيديوهات بالبنك لسا. بتنزل لما تضبط مجلد الدرايف وتضغط «اقرا هلق» من القواعد ← بنك الفيديوهات." : "ما في فيديوهات بالبنك لسا. اضغط «اقرا هلق» تحت لما يكون مجلد الدرايف جاهز."}</p>
       ) : (
         <ul className="space-y-3">
           {view.rows.map((r) => (
@@ -167,7 +167,7 @@ export function BankBars({ view, compact = false }: { view: BankView; compact?: 
           ))}
         </ul>
       )}
-      {view.noCountry ? <p className="text-sm text-warn">{nf.format(view.noCountry)} فيديو بلا بلد: ما بيطلعوا بأي شريط. اكتب بلد المجلد بالإعدادات تحت.</p> : null}
+      {view.noCountry ? <p className="text-sm text-warn">{nf.format(view.noCountry)} فيديو بلا بلد: ما بيطلعوا بأي شريط. {compact ? "اكتب بلد المجلد من القواعد ← بنك الفيديوهات." : "اكتب بلد المجلد بالإعدادات تحت."}</p> : null}
       {view.cut ? <p className="text-sm text-warn">فيديوهات البنك كتيرة: الأشرطة من أول {nf.format(5000)} فيديو بس.</p> : null}
     </div>
   );

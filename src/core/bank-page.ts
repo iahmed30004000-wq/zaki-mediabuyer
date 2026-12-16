@@ -1,5 +1,5 @@
 /**
- * «البنك» as ONE page (D338, the owner's drawing 16/12): the videos of the bank as cards — number, name, product, day, who made it, the status in colour, how many times it ran, its real sales and its whole-life cost
+ * «البنك» as ONE page (D338, the owner's drawing 16/12): the videos of the bank as cards — number, name, product, day, who made it, the status in colour, how many times it ran, its sales (the bank's own count: pixel purchases ÷ the factor the owner typed) and its whole-life cost
  * per order. Pure: the filters, the counts, the colours and the stored lifetime numbers. The page gathers (src/server/bank-page.ts) and draws (src/components/bank/).
  */
 import type { AdRun } from "./bank-table";
@@ -47,7 +47,7 @@ export interface BankCard {
   previewUrl: string | null;
   openUrl: string | null;
   script: string | null;
-  /** the ads that used it, its real orders and its spend over its whole life; null = not counted yet */
+  /** the ads that used it, its orders (the pixel's purchases ÷ the owner's factor: an estimate, not the OMS's confirmed orders) and its spend over its whole life; null = not counted yet */
   uses: number | null;
   orders: number | null;
   spendUsd: number | null;
@@ -63,9 +63,9 @@ export interface Filters {
 }
 export const NO_FILTERS: Filters = { country: "all", product: "all", status: "all", section: "all" };
 
-export function filtersOf(q: { country?: string; product?: string; status?: string; section?: string }): Filters {
+export function filtersOf(q: { bcountry?: string; product?: string; status?: string; section?: string }): Filters {
   return {
-    country: q.country && /^[A-Za-z]{2,3}$/.test(q.country) ? q.country.toUpperCase() : "all",
+    country: q.bcountry && /^[A-Za-z]{2}$/.test(q.bcountry) ? q.bcountry.toUpperCase() : "all",
     product: q.product && /^[A-Za-z0-9_]{1,40}$/.test(q.product) ? q.product : "all",
     status: isBankStatus(q.status) ? q.status : "all",
     section: isSection(q.section) ? q.section : "all",
@@ -152,4 +152,13 @@ export const costOf = (l: Life | undefined): number | null => (l && l.orders !==
 export function dayWords(day: string | null): string | null {
   const m = day ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) : null;
   return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+}
+
+/** how many cards one screen draws, and the most one address may ask for (a card is a client component: the payload is only what is drawn) */
+export const PAGE_SIZE = 40;
+export const MAX_SHOWN = 200;
+/** `?limit=` as it is read: a whole number between one page and the most; anything else is one page */
+export function limitOf(raw: string | undefined): number {
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) ? Math.min(MAX_SHOWN, Math.max(PAGE_SIZE, n)) : PAGE_SIZE;
 }

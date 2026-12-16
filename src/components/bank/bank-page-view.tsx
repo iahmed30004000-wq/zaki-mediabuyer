@@ -4,15 +4,11 @@ import { BankVideoCard } from "@/components/bank/bank-video-card";
 import { ButtonLink } from "@/components/ui/button-link";
 import { ChipLinks, type ChipLinkItem } from "@/components/ui/chip-links";
 import { EmptyState } from "@/components/ui/card";
-import { SECTIONS, SECTION_AR, STATUS_WORD, cardsFor, countsOf, type Filters } from "@/core/bank-page";
+import { MAX_SHOWN, PAGE_SIZE, SECTIONS, SECTION_AR, STATUS_WORD, cardsFor, countsOf, type Filters } from "@/core/bank-page";
 import { BANK_STATUSES } from "@/core/bank-flow";
 import { COUNTRY_AR } from "@/core/bank-table";
 import { MAX_CARDS, type BankPageData } from "@/server/bank-page";
 
-/** how many cards one screen draws; «اعرض كمان» adds this many (a bank of thousands is never drawn at once) */
-export const PAGE_SIZE = 40;
-/** the most one address may ask for (a card is a client component: the payload is only what is drawn) */
-export const MAX_SHOWN = 200;
 
 const agoWords = (iso: string | null, nowMs: number): string => {
   if (!iso) return "ما انحسبت لسا";
@@ -40,12 +36,12 @@ export function BankPageView({ data, filters, canRun, limit = PAGE_SIZE, scripts
     ...data.products.map((p) => ({ value: p.code, label: p.name, count: cardsFor(all, { ...filters, product: p.code }).length })),
   ];
   const sectionItems: ChipLinkItem[] = SECTIONS.map((s) => ({ value: s === "all" ? null : s, label: SECTION_AR[s], count: counts.section[s] }));
-  const statusItems: ChipLinkItem[] = [{ value: null, label: "كل الحالات", count: Object.values(counts.status).reduce((n, x) => n + x, 0) }, ...BANK_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s], count: counts.status[s] ?? 0 }))];
+  const statusItems: ChipLinkItem[] = [{ value: null, label: "كل الحالات", count: cardsFor(all, filters, "status").length }, ...BANK_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s], count: counts.status[s] ?? 0 }))];
   // the bars follow the country and the product chosen above
   const view = { ...data.view, rows: data.view.rows.filter((r) => (filters.country === "all" || r.country === filters.country) && (filters.product === "all" || r.product === filters.product)) };
   const more = Math.min(limit + PAGE_SIZE, MAX_SHOWN);
   const keep = new URLSearchParams();
-  if (filters.country !== "all") keep.set("country", filters.country);
+  if (filters.country !== "all") keep.set("bcountry", filters.country);
   if (filters.product !== "all") keep.set("product", filters.product);
   if (filters.status !== "all") keep.set("status", filters.status);
   if (filters.section !== "all") keep.set("section", filters.section);
@@ -58,7 +54,7 @@ export function BankPageView({ data, filters, canRun, limit = PAGE_SIZE, scripts
       </header>
 
       <div data-tour="bank-filters" className="space-y-2">
-        <ChipLinks items={countryItems} param="country" label="البلد" unit="فيديو" />
+        <ChipLinks items={countryItems} param="bcountry" label="البلد" unit="فيديو" />
         <ChipLinks items={productItems} param="product" label="المنتج" unit="فيديو" />
       </div>
 

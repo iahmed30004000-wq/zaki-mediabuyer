@@ -19,6 +19,7 @@ export interface ChipLinkItem {
  * A row of choices that live in the address (an account of the ads manager): real links, the chosen one marked, every other filter of the page kept as it is,
  * so Back, a refresh and a shared link keep the choice. It scrolls sideways inside its own row on a phone; every chip is at least 44px tall.
  */
+/** `unit`: what the number on a chip counts, said to a screen reader (default: campaigns). */
 export function ChipLinks(props: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string; unit?: string }) {
   // useSearchParams needs a Suspense boundary (the static pass of the build); the fallback is an empty row of the same height
   return (
@@ -37,6 +38,7 @@ function Row({ items, param, label, className, unit = "حملة" }: { items: rea
   const hrefOf = (value: string | null) => {
     const q = new URLSearchParams(query.toString());
     q.delete("open");
+    q.delete("limit"); // a new choice starts from the first page of cards
     if (value) q.set(param, value);
     else q.delete(param);
     return `${pathname}${q.size ? `?${q}` : ""}`;

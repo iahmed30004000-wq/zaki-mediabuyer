@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }), ToastProvider: ({ children }: { children: unknown }) => children }));
 
 import { BankPageView } from "@/components/bank/bank-page-view";
-import { NO_FILTERS, costOf, countsOf, dayWords, filtersOf, cardsFor, livesOf, parseLives, newestFirst, lifeKey, type BankCard } from "@/core/bank-page";
+import { NO_FILTERS, MAX_SHOWN, PAGE_SIZE, limitOf, costOf, countsOf, dayWords, filtersOf, cardsFor, livesOf, parseLives, newestFirst, lifeKey, type BankCard } from "@/core/bank-page";
 import type { AdRun } from "@/core/bank-table";
 import type { BankPageData } from "@/server/bank-page";
 import { readFileSync } from "node:fs";
@@ -28,8 +28,8 @@ const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: 
 
 describe("the filters", () => {
   it("read from the address, and anything that is not a known shape is «all»", () => {
-    expect(filtersOf({ country: "sy", product: "AAA", status: "success", section: "muse" })).toEqual({ country: "SY", product: "AAA", status: "success", section: "muse" });
-    expect(filtersOf({ country: "<x>", product: "a b", status: "nope", section: "zzz" })).toEqual(NO_FILTERS);
+    expect(filtersOf({ bcountry: "sy", product: "AAA", status: "success", section: "muse" })).toEqual({ country: "SY", product: "AAA", status: "success", section: "muse" });
+    expect(filtersOf({ bcountry: "<x>", product: "a b", status: "nope", section: "zzz" })).toEqual(NO_FILTERS);
   });
   it("cut the cards by country, product, status and who made them; an old row (no maker, no country) is in «all» only", () => {
     expect(cardsFor(cards, NO_FILTERS)).toHaveLength(5);
@@ -45,6 +45,18 @@ describe("the filters", () => {
   });
   it("newest day first, then the higher number", () => {
     expect([...cards].sort(newestFirst).map((c) => c.id).slice(0, 2)).toEqual(["b", "d"]);
+  });
+  it("the page's own country parameter is not the header's (`country` is the site's ONE filter): «all» from the header never turns into a country here", () => {
+    expect(filtersOf({ country: "all" } as never)).toEqual(NO_FILTERS);
+    expect(filtersOf({ bcountry: "all" }).country).toBe("all");
+  });
+  it("the number of cards asked for is one page at least and two hundred at most; junk is one page", () => {
+    expect(limitOf(undefined)).toBe(PAGE_SIZE);
+    expect(limitOf("abc")).toBe(PAGE_SIZE);
+    expect(limitOf("-5")).toBe(PAGE_SIZE);
+    expect(limitOf("80")).toBe(80);
+    expect(limitOf("99999")).toBe(MAX_SHOWN);
+    expect(limitOf("Infinity")).toBe(PAGE_SIZE);
   });
   it("says a day the way the owner writes it", () => {
     expect(dayWords("2026-12-16")).toBe("16/12/2026");
@@ -91,7 +103,15 @@ describe("the page as drawn", () => {
     expect(out).toMatch(/border-s-danger/);
     expect(out).toContain("—");
     // a card's numbers are never a made-up zero: the ones with no count are «—»
-    expect(out).not.toMatch(/text-base font-bold text-fg"><[^>]*>0</);
+    const card0 = render(h(BankPageView, { data: data({ cards: [card({ uses: null, orders: null, costPerOrder: null })] }), filters: NO_FILTERS, canRun: false }));
+    const dds = [...card0.matchAll(/<dd class="text-base font-bold text-fg">(.*?)<\/dd>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, "").trim());
+    expect(dds).toHaveLength(3);
+    for (const d of dds) expect(d).toContain("—");
+    expect(dds.join("")).not.toMatch(/(^|[^\d.])0([^\d.]|$)/);
+  });
+  it("«كل الحالات» counts what pressing it shows, old rows with no status included", () => {
+    const html = render(h(BankPageView, { data: data(), filters: NO_FILTERS, canRun: false })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(html).toMatch(/كل الحالات 5 فيديو/);
   });
   it("says what the section shows when a filter leaves nothing, and what to do when the bank is empty", () => {
     expect(html({ ...NO_FILTERS, status: "failed", product: "AAA" })).toContain("ما في فيديو بهالاختيار");
