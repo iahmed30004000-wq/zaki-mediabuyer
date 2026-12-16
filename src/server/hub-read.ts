@@ -4,7 +4,7 @@
  */
 import { RATE_PER_MIN, hubReadOf, type BankProgressIn, type VideoQuery, type VideoRowIn } from "@/core/hub-read";
 import { ammanKey } from "@/core/dates";
-import { flowAt, isBankStatus, parseFlow, progressAll, type BankItem } from "@/core/bank-flow";
+import { flowAt, parseFlow, progressFromCounts, type StateCount } from "@/core/bank-flow";
 import { makeLimiter } from "@/core/rate-limit";
 import { ContractError } from "./api-token";
 import { db } from "./db";
@@ -42,15 +42,11 @@ export function refuseHttp(req: Request): void {
   if ((req.headers.get("x-forwarded-proto") ?? "").split(",")[0]!.trim().toLowerCase() === "http") throw new ContractError(400, "https_only", "الباب https بس");
 }
 
-/** The most videos one read of the bank's bars looks at (a technical bound, the same as the screen's). */
-const MAX_BANK_ROWS = 5000;
-
-/** The bars of the bank: a product and a country each, from the owner's slots (`bank.flow`) and the states of the videos. Counts only: no video, no name, no Drive id leaves. A bank bigger than the bound is refused whole, not half read. */
+/** The bars of the bank: a product and a country each, from the owner's slots (`bank.flow`) and the number of videos in each state — counted by the database, so no video is read and the size of the bank does not matter. Counts only: no video, no name, no Drive id leaves. */
 export async function loadBankProgress(now: Date): Promise<BankProgressIn[]> {
-  const rows = await db.videoBankItem.findMany({ where: { flowStatus: { not: null } }, select: { id: true, productCode: true, country: true, flowStatus: true, wrongedTimes: true, createdAt: true }, orderBy: { id: "asc" }, take: MAX_BANK_ROWS + 1 });
-  if (rows.length > MAX_BANK_ROWS) throw new ContractError(409, "too_big", "البنك أكبر من الحد: ما بنعطي أشرطة نص قراءة");
-  const items: BankItem[] = [];
-  for (const r of rows) if (r.country && isBankStatus(r.flowStatus)) items.push({ id: r.id, product: r.productCode, country: r.country, status: r.flowStatus, wrongedTimes: r.wrongedTimes, addedAt: r.createdAt.toISOString() });
+  const groups = await db.videoBankItem.groupBy({ by: ["productCode", "country", "flowStatus"], where: { flowStatus: { not: null }, country: { not: null } }, _count: { _all: true } });
+  const counts: StateCount[] = [];
+  for (const g of groups) if (g.country && g.flowStatus) counts.push({ product: g.productCode, country: g.country, status: g.flowStatus, n: g._count._all });
   const flow = parseFlow(await getSetting("bank.flow"));
-  return progressAll(items, { slots: flowAt(flow, ammanKey(now)).slots });
+  return progressFromCounts(counts, { slots: flowAt(flow, ammanKey(now)).slots });
 }

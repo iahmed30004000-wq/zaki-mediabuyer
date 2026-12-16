@@ -3,11 +3,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HUB_SCOPES, bankPage, bankRowOut, isHubToken, type BankProgressIn } from "@/core/hub-read";
 import { isMcpToken } from "@/core/token-scopes";
 
-const h = vi.hoisted(() => ({ token: null as null | Record<string, unknown>, on: true, rows: [] as unknown[], flow: null as unknown, seq: 0 }));
+const h = vi.hoisted(() => ({ token: null as null | Record<string, unknown>, on: true, rows: [] as Record<string, unknown>[], flow: null as unknown, seq: 0, asked: [] as unknown[] }));
 vi.mock("@/server/db", () => ({
   db: {
     apiToken: { findUnique: async () => h.token, update: async () => ({}) },
-    videoBankItem: { findMany: async () => h.rows },
+    videoBankItem: {
+      groupBy: async (a: { where: Record<string, unknown> }) => {
+        h.asked.push(a);
+        // what the database would answer: the rows counted by product, country and state (rows with no state or no country left out, as the `where` says)
+        const live = h.rows.filter((r) => r.flowStatus !== null && r.country !== null);
+        const by = new Map<string, Record<string, unknown>>();
+        for (const r of live) {
+          const k = `${r.productCode}|${r.country}|${r.flowStatus}`;
+          const e = by.get(k) ?? { productCode: r.productCode, country: r.country, flowStatus: r.flowStatus, _count: { _all: 0 } };
+          (e._count as { _all: number })._all++;
+          by.set(k, e);
+        }
+        return [...by.values()];
+      },
+    },
   },
 }));
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "bank.flow" ? h.flow : { on: h.on }) }));
@@ -81,11 +95,33 @@ describe("the door", () => {
     expect(r.status).toBe(400);
     expect(await r.json()).toMatchObject({ code: "https_only" });
   });
-  it("a bank bigger than the bound is refused whole, not half read", async () => {
-    h.rows = Array.from({ length: 5001 }, (_, i) => dbRow(`i${i}`));
+  it("the database counts: no video, no name and no Drive id is read, whatever the size of the bank", async () => {
+    h.rows = Array.from({ length: 6000 }, (_, i) => dbRow(`i${i}`));
     const r = await get();
-    expect(r.status).toBe(409);
-    expect(await r.json()).toMatchObject({ code: "too_big" });
+    expect(r.status).toBe(200);
+    expect((await r.json()) as { items: { counts: { new: number } }[] }).toMatchObject({ items: [{ counts: { new: 6000 } }] });
+    expect(JSON.stringify(h.asked[0])).toMatch(/"by":\["productCode","country","flowStatus"\]/);
+    expect(JSON.stringify(h.asked[0])).not.toMatch(/vName|driveFileId|scriptText|videoUrl/);
+  });
+  it("case does not split a bar, and a state nobody knows is not counted", async () => {
+    h.rows = [dbRow("a", { productCode: "kamaaeye", country: "sy" }), dbRow("b"), dbRow("c", { flowStatus: "mystery" })];
+    expect(await (await get()).json()).toMatchObject({ items: [{ productCode: "KAMAAEYE", country: "SY", filled: 2, counts: { new: 2 } }] });
+  });
+  it("the same bars the screen shows: the door and the bank view count the same videos the same way", async () => {
+    const { progressAll } = await import("@/core/bank-flow");
+    const { progressFromCounts } = await import("@/core/bank-flow");
+    const items = [dbRow("a"), dbRow("b", { flowStatus: "in_ad" }), dbRow("c", { flowStatus: "wronged" }), dbRow("d", { flowStatus: "failed", productCode: "X1" })].map((r) => ({ id: String(r.id), product: String(r.productCode), country: String(r.country), status: String(r.flowStatus) as never, wrongedTimes: 0, addedAt: "2026-12-01" }));
+    const slots = { SY: { KAMAAEYE: 100 } };
+    const viaItems = progressAll(items, { slots });
+    const viaCounts = progressFromCounts(Object.values(items.reduce<Record<string, { product: string; country: string; status: string; n: number }>>((m, i) => ({ ...m, [`${i.product}|${i.status}`]: { product: i.product, country: i.country, status: i.status, n: (m[`${i.product}|${i.status}`]?.n ?? 0) + 1 } }), {})), { slots });
+    expect(viaCounts).toEqual(viaItems);
+  });
+  it("the door answers 429 once a key has used its calls of the minute, with Retry-After", async () => {
+    h.token = tok(["hub:read:bank"]);
+    let last: Response | null = null;
+    for (let i = 0; i < 31; i++) last = await get();
+    expect(last!.status).toBe(429);
+    expect(last!.headers.get("retry-after")).toMatch(/^\d+$/);
   });
   it("an empty bank with slots typed is a bar at zero; with nothing typed it is an empty list", async () => {
     h.rows = [];
