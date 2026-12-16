@@ -89,6 +89,8 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
   const [busy, setBusy] = useState(false);
   const [trying, setTrying] = useState(false);
   const [answer, setAnswer] = useState<TryAnswer | null>(null);
+  const [proposing, setProposing] = useState(false);
+  const [proposed, setProposed] = useState<string | null>(null);
   const off = !canEdit || busy;
   const setSeason = (i: number, patch: Partial<GroupSeasonForm>) => setF({ ...f, seasons: f.seasons.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
 
@@ -119,11 +121,26 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
     }
   }
 
+  async function proposeNow() {
+    setProposing(true);
+    setProposed(null);
+    try {
+      const r = await safeFetch("/api/groups/propose", { method: "POST" });
+      const d = (await r.json().catch(() => ({}))) as { error?: string; gate?: string | null; judged?: number; raised?: number; waiting?: number; reverted?: number; stopRequests?: number; skipped?: number };
+      if (!r.ok) return toast(d.error ?? "ما قدرنا نقترح", "error");
+      if (d.gate) return setProposed(d.gate);
+      const parts = [`حكمنا على ${nf.format(d.judged ?? 0)} مجموعة`, `زيادات بانتظار قرارك ${nf.format(d.waiting ?? 0)}`, `زيادات تنفّذت ${nf.format(d.raised ?? 0)}`, `ترجيعات ${nf.format(d.reverted ?? 0)}`, `طلبات توقيف إلك ${nf.format(d.stopRequests ?? 0)}`, `ما انقترح (انقترح قبل أو ما انفع) ${nf.format(d.skipped ?? 0)}`];
+      setProposed(parts.join(" · "));
+    } finally {
+      setProposing(false);
+    }
+  }
+
   const counts = answer?.counts ?? {};
 
   return (
     <div className="space-y-5">
-      <p className="text-sm font-bold text-warn">التنفيذ لسا ما اشتغل: هاد حفظ أرقام بس، حتى لو شغّلت بلد.</p>
+      <p className="text-sm font-bold text-warn">لما تشغّل بلد: مجموعاتو بتنحكم بهالقواعد بدل سلّم التكبير وتوقيف الليل لمجموعات (إعلاناتو الفردية بتضل متل ما هي). ولا شي بيتنفّذ لحالو: بتضغط «اقترح التغييرات».</p>
       <p className="text-sm text-fg-muted">كل كم يوم بنحكم على كل مجموعة إعلانية من تكلفة الطلب الحقيقي: تحت حدّ بنزيد ميزانيتها بنسبة، بين الحدّين بتضل متل ما هي، فوق الحد التاني بتوقف وبتنعمل مجموعة جديدة مكانها (نفس المنتج والصفحة والميزانية، وبتنعمل موقوفة). مجموعة كبّرناها وصارت فوق حدّ الرجوع بترجع لميزانيتها قبل الزيادة وبعد المدة بتنحكم من جديد. هالقواعد مطفية لحد ما تشغّل بلد، وأي تنفيذ بيجي كاقتراح بموافقتك.</p>
       {!canEdit ? <p className="text-sm text-warn">التعديل للمالك بس.</p> : null}
 
@@ -161,6 +178,11 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
         <h3 className="text-base font-extrabold text-fg">جرّب على بياناتك</h3>
         <p className="text-sm text-fg-muted">بيقرا أرقام مجموعاتك الحقيقية وبيقولك شو كانت رح تعمل القواعد لكل مجموعة. بس بيقرا: ما بيقترح ولا بيغيّر ولا بيبعت شي. احفظ الأرقام أول قبل ما تجرّب.</p>
         <Button variant="secondary" loading={trying} disabled={!canEdit} onClick={() => void tryNow()}>جرّب على بياناتي</Button>
+        <div className="space-y-2 border-t border-border pt-3">
+          <p className="text-sm text-fg-muted">«اقترح التغييرات» بيحوّل قرارات القواعد لاقتراحات: الزيادة بتنزل لـ«بانتظار قرارك» حسب مستوى ثقتك، والترجيع بيمشي متل ترجيع الليل، والتوقيف طلب إلك (الموقع ما بيوقف مجموعة كاملة لحالو). بيشتغل بضغطتك بس، مرة لكل مجموعة باليوم. المجموعة الجديدة مكان الموقوفة بتنعمل يدوي لحد ما تنتأكد نقطة النسخ على ميتا.</p>
+          <Button loading={proposing} disabled={!canEdit} onClick={() => void proposeNow()}>اقترح التغييرات</Button>
+          {proposed ? <p className="text-base text-fg" aria-live="polite">{proposed}</p> : null}
+        </div>
         {answer ? (
           <div className="space-y-2 rounded-card border border-border p-3" aria-live="polite">
             {answer.gate ? <p className="text-base font-bold text-warn">{answer.gate}</p> : null}
