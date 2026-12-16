@@ -26,6 +26,13 @@ import androidx.core.view.WindowInsetsCompat
 
 /** The app is the site inside one WebView: the same session (the cookie is kept, so it stays signed in), the same pages. The phone side — the ring, the update — is native. */
 class MainActivity : Activity() {
+    private var offering = false
+
+    companion object {
+        /** «مش هلق»: in memory only, so the next opening of the app asks again. */
+        @Volatile var declined = false
+    }
+
     private lateinit var web: WebView
     private var chooser: ValueCallback<Array<Uri>>? = null
 
@@ -91,7 +98,6 @@ class MainActivity : Activity() {
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else load(intent)
-        checkUpdate()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -115,6 +121,8 @@ class MainActivity : Activity() {
             Toast.makeText(this, "فعّل «الإشعارات بشاشة كاملة» ليرنّ فوق شاشة القفل", Toast.LENGTH_LONG).show()
             runCatching { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
         }
+        // at every opening (and when it comes back to the front): at most once an hour
+        checkUpdate()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -135,25 +143,29 @@ class MainActivity : Activity() {
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 
-    /** At most once every 6 hours: is there a newer build on the repo's releases? One tap updates. */
+    /** At every opening, at most once an hour: is there a newer build on the repo's releases? One question, then it downloads and opens the installer. */
     private fun checkUpdate() {
-        if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) < 6 * 3_600_000L) return
+        // «لاحقاً» keeps it quiet until the app is opened again (the process starts again); the status screen's button asks anyway (it clears the flag)
+        if (declined) return
+        if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) < 3_600_000L) return
         Thread {
             val r = runCatching { Updater.latest() }
-            // a look that failed (no network) is tried again in 15 minutes, not after 6 hours and not at every open
-            Prefs.setLastUpdateCheck(applicationContext, if (r.isSuccess) System.currentTimeMillis() else System.currentTimeMillis() - 6 * 3_600_000L + 15 * 60_000L)
+            // a look that failed (no network) is tried again in 15 minutes, not after an hour and not at every open
+            Prefs.setLastUpdateCheck(applicationContext, if (r.isSuccess) System.currentTimeMillis() else System.currentTimeMillis() - 3_600_000L + 15 * 60_000L)
             val found = r.getOrNull()
             if (found != null) runOnUiThread { offer(found) }
         }.start()
     }
 
     fun offer(found: Updater.Found) {
-        if (isFinishing) return
+        if (isFinishing || offering) return
+        offering = true
         AlertDialog.Builder(this)
-            .setTitle("في نسخة أحدث")
-            .setMessage("النسخة ${found.name} جاهزة${if (found.notes.isNotBlank()) ": ${found.notes.take(200)}" else ""}. بدك تحدّث هلق؟ الجوال رح يطلب تأكيدك عالتركيب.")
-            .setPositiveButton("حدّث") { _, _ -> updateNow(found) }
-            .setNegativeButton("لاحقاً", null)
+            .setTitle("في تحديث جديد")
+            .setMessage("في تحديث جديد (النسخة ${found.name}) — نزّله؟${if (found.notes.isNotBlank()) "\n${found.notes.take(200)}" else ""}\nالجوال رح يطلب تأكيدك عالتركيب.")
+            .setPositiveButton("نزّل وثبّت") { _, _ -> offering = false; updateNow(found) }
+            .setNegativeButton("مش هلق") { _, _ -> offering = false; declined = true }
+            .setOnCancelListener { offering = false; declined = true }
             .show()
     }
 
