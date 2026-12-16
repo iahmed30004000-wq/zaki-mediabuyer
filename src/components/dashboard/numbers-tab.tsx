@@ -6,6 +6,7 @@ import { FunnelSection, LeakSection, ShippingPage } from "@/components/ops/ops-s
 import Link from "next/link";
 import { FxNotice } from "@/components/numbers/fx-notice";
 import { selectedMarket } from "@/server/country";
+import { ButtonLink } from "@/components/ui/button-link";
 import { SectionTitle } from "@/components/ui/section-title";
 import { isMarket, withMarket } from "@/core/markets";
 import { missingCount } from "@/core/numbers-readiness";
@@ -77,6 +78,11 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
             كل منتج: كنا وصرنا
           </SectionTitle>
           <ProductsCompareTable rows={c.products} query={query} />
+          <div data-tour="compare">
+          <ButtonLink href={`/numbers/compare?from=${c.range.from}&to=${c.range.to}${market ? `&market=${market}` : ""}`} variant="secondary" size="sm">
+            طابق الأرقام مع ميتا ونظام الطلبات
+          </ButtonLink>
+          </div>
         </section>
       ) : null}
 
