@@ -1,7 +1,7 @@
 /**
  * B5 · where each video of the bank stands, from the real ads (pure). Three moves, on the owner's own numbers:
  *  - جديد → بالإعلان: an ad with the video's name (`PRODUCT_V<n>`, in its country) exists;
- *  - مظلوم → بالإعلان: it is back in an ad that delivers now;
+ *  - مظلوم → بالإعلان: it is back in an ad that is live (delivering or only waiting);
  *  - بالإعلان → ناجح · مظلوم · فاشل: every ad of it has ended and the LAST one is judged by `judgeRun` (the owner's «bank.table» numbers: wronged under so many hours or dollars, success at or under a cost per real order, the pixel factor) and `settle` (src/core/bank-flow.ts: wronged again after the allowed times = failed for good).
  * A run that cannot be judged with the numbers typed so far leaves the video where it is — never a guess. Success and failure are ends: nothing moves them. Nothing here reads a database or a clock.
  */
@@ -65,9 +65,10 @@ export function nextStates(items: readonly StateItem[], runs: readonly AdRun[], 
       if (active) out.push({ id: it.id, from: "wronged", to: "in_ad", wrongedTimes: it.wrongedTimes, why: WHY.back });
     } else if (!active) {
       // in an ad and every ad of it has ended: the last one to end decides
-      const last = mine.map((r, i) => ({ r, i })).sort((a, b) => (a.r.at ?? -Infinity) - (b.r.at ?? -Infinity) || a.i - b.i).at(-1)!.r;
-      // an ad that never delivered (no daily numbers at all) is not a result: it waits to be switched on
-      if (last.livedHours === null) continue;
+      // an ad that never delivered (no daily numbers) is not a result, and must not hide an older one that finished
+      const ran = mine.filter((r) => r.livedHours !== null);
+      if (ran.length === 0) continue;
+      const last = ran.map((r, i) => ({ r, i })).sort((a, b) => (a.r.at ?? -Infinity) - (b.r.at ?? -Infinity) || a.i - b.i).at(-1)!.r;
       const outcome = judgeRun(last, s);
       if (outcome === null) continue;
       const done = settle(it, outcome === "won" ? "success" : outcome, { maxWrongedTimes: maxTimes(it.country) });

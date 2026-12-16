@@ -12,8 +12,11 @@ export async function POST() {
   try {
     const caller = await requireCapability("owner_only");
     if (isDemo(process.env) || caller.demo) throw new HttpError(409, "بالوضع التجريبي ما في إعلانات حقيقية");
-    const report = await refreshStates(new Date()).catch((e: unknown) => {
-      if (e instanceof StatesError) throw new HttpError(409, e.message);
+    const report = await refreshStates(new Date()).catch(async (e: unknown) => {
+      if (e instanceof StatesError) {
+        if (e.changed) await audit({ type: "user", id: caller.id }, "bank.states_refresh", undefined, { after: { changed: e.changed, partial: true } }).catch(() => undefined);
+        throw new HttpError(409, e.message);
+      }
       throw e;
     });
     await audit({ type: "user", id: caller.id }, "bank.states_refresh", undefined, { after: { checked: report.checked, changed: report.changed, skipped: report.skipped } }).catch(() => undefined);

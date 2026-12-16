@@ -32,6 +32,8 @@ describe("بالإعلان → the end", () => {
     expect(one([item()], [run({ ended: true })])[0]).toMatchObject({ to: "success" });
     expect(one([item()], [run({ livedHours: null, spendUsd: 0, purchases: 0 })])).toEqual([]);
     expect(one([item({ status: "wronged" })], [run({ ended: false })])[0]).toMatchObject({ to: "in_ad" });
+    // a newer ad that never delivered does not hide an older one that finished
+    expect(one([item()], [run({ at: 1 }), run({ at: 2, livedHours: null, spendUsd: 0, purchases: 0, ended: true })])[0]).toMatchObject({ to: "success" });
   });
   it("an ad still delivering keeps it in the ad", () => {
     expect(one([item()], [run({ active: true })])).toEqual([]);

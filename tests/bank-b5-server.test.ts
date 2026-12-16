@@ -12,6 +12,7 @@ const s = vi.hoisted(() => ({
   updates: [] as { where: Record<string, unknown>; data: Record<string, unknown> }[],
   count: null as number | null,
   fail: false,
+  failAfter: 0,
   hold: false,
   release: (() => undefined) as () => void,
   owner: true,
@@ -27,7 +28,7 @@ vi.mock("@/server/db", () => ({
         return s.rows;
       },
       updateMany: async (a: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        if (s.fail) throw new Error("db");
+        if (s.fail || (s.failAfter && s.updates.length >= s.failAfter)) throw new Error("db");
         s.updates.push(a);
         return { count: s.count ?? (a.where.id as { in: string[] }).in.length };
       },
@@ -52,7 +53,7 @@ const run = (o: Partial<AdRun> = {}): AdRun => ({ country: "SY", product: "KAMAA
 const NOW = new Date("2026-12-16T10:00:00Z");
 
 beforeEach(() => {
-  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: null, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, hold: false, owner: true, demo: false, audits: [] });
+  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: null, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, failAfter: 0, hold: false, owner: true, demo: false, audits: [] });
 });
 
 describe("refreshStates", () => {
@@ -158,6 +159,13 @@ describe("POST /api/bank/states", () => {
   it("writes one audit row of counts only", async () => {
     await POST();
     expect(s.audits).toEqual([{ action: "bank.states_refresh", after: { checked: 1, changed: 1, skipped: 0 } }]);
+  });
+  it("a pass that stopped part-way still audits what it moved", async () => {
+    s.rows = [row({ id: "a", flowStatus: "new" }), row({ id: "b", videoNumber: "V9", flowStatus: "in_ad" })];
+    s.runs = [run({ active: true }), run({ number: 9 })];
+    s.failAfter = 1;
+    expect((await POST()).status).toBe(409);
+    expect(s.audits).toEqual([{ action: "bank.states_refresh", after: { changed: 1, partial: true } }]);
   });
   it("answers the report", async () => {
     const r = await POST();

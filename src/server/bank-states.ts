@@ -13,7 +13,10 @@ import { getSetting } from "./settings";
 /** a technical bound on one pass (a bigger bank says so instead of being half read) */
 const MAX_ITEMS = 5000;
 
-export class StatesError extends Error {}
+export class StatesError extends Error {
+  /** videos already moved when the pass stopped */
+  changed = 0;
+}
 let running = false;
 
 export interface StatesReport {
@@ -68,7 +71,7 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
         changed += done.count;
       }
     } catch {
-      throw new StatesError(`وقف التحديث بنصو${changed ? ` (اتحرّك ${changed})` : ""}. اضغط تاني: اللي اتحرّك ما بيتحرّك مرتين`);
+      throw Object.assign(new StatesError(`وقف التحديث بنصو${changed ? ` (اتحرّك ${changed})` : ""}. اضغط تاني: اللي اتحرّك ما بيتحرّك مرتين`), { changed });
     }
     return { checked: items.length, changed, skipped: changes.length - changed, moves: changes.slice(0, 100).map((c) => ({ id: c.id, name: name.get(c.id) ?? "", from: c.from, to: c.to, why: c.why })) };
   } finally {
