@@ -32,6 +32,18 @@ export function AccountPermissions() {
     void load();
   }, [load]);
 
+  async function setHidden(a: AccountPermissionView, hidden: boolean) {
+    setBusy(true);
+    try {
+      const r = await callJson("/api/ad-accounts/" + encodeURIComponent(a.metaId) + "/hidden", { method: "POST", body: { hidden } });
+      if (!r.ok) return toast(r.error ?? "صار خطأ، جرّب كمان مرة", "error");
+      toast(hidden ? "اتخبّى الحساب من صفحة الإعلانات" : "رجع الحساب لصفحة الإعلانات", "success");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function change(a: AccountPermissionView) {
     const to = a.permission === "write" ? "read" : "write";
     setBusy(true);
@@ -57,10 +69,13 @@ export function AccountPermissions() {
         {list.accounts.map((a) => (
           <li key={a.metaId} className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-base text-fg">{a.name}</span>
+              <span className="min-w-0 flex-1 truncate text-base text-fg">{a.name}{a.hidden ? <span className="ms-2 text-sm text-fg-muted">(مخبّى)</span> : null}</span>
               <Pill tone={a.permission === "write" ? "warn" : "ok"}>{PERMISSION_AR[a.permission]}</Pill>
               <Button size="sm" variant="secondary" onClick={() => setAsking(a)}>
                 {a.permission === "write" ? "رجّعه قراءة" : "خلّيه قراءة وكتابة"}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy} confirm={a.hidden ? undefined : `خبّي «${a.name}» من صفحة الإعلانات؟`} onClick={() => void setHidden(a, !a.hidden)}>
+                {a.hidden ? "رجّعو لصفحة الإعلانات" : "خبّيه من الإعلانات"}
               </Button>
             </div>
             {isUnprotected(a.permission, a.liveAds) ? (
