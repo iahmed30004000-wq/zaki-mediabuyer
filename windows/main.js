@@ -26,6 +26,14 @@ const insideOk = (u) => u.origin === origin || (u.protocol === "https:" && LOGIN
 
 app.setName(NAME);
 
+// state the handlers below read: declared first, so an early failure can never meet an undeclared name
+let win = null;
+let origin = "";
+const smokeArg = process.argv.find((a) => a.startsWith("--smoke-test="));
+const smoke = smokeArg ? smokeArg.slice("--smoke-test=".length) : null;
+let smokeDone = false;
+let fatalShown = false;
+
 // ───────── the log: a file the owner can send, never anything private in it ─────────
 
 let logPath = null;
@@ -41,9 +49,18 @@ function initLog() {
 }
 /** one line: the time and words. An address is written without its path or query (a session token may ride there); an error with its stack. */
 function log(...parts) {
-  const text = parts
+  let home = "";
+  let data = "";
+  try {
+    home = os.homedir();
+    data = app.getPath("userData");
+  } catch {
+    /* no paths: nothing to hide */
+  }
+  const hide = (t) => [data, home].filter((x) => x && x.length > 3).reduce((acc, x) => acc.split(x).join("~"), t);
+  const text = hide(parts
     .map((p) => (p instanceof Error ? p.stack || p.message : String(p)))
-    .join(" ")
+    .join(" "))
     .replace(/https?:\/\/[^\s/]+\/[^\s]*/g, (m) => m.replace(/(https?:\/\/[^\s/]+)\/[^\s]*/, "$1/…"));
   try {
     if (logPath) fs.appendFileSync(logPath, `${new Date().toISOString()} ${text}\n`);
@@ -90,9 +107,11 @@ async function sendLog() {
     const res = await net.fetch(new URL("/api/desktop/log", base).href, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ app: NAME, version: app.getVersion(), os: `${process.platform} ${os.release()} ${process.arch}`, electron: process.versions.electron, text: text.slice(-30_000) }),
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ app: NAME, version: app.getVersion(), os: `${process.platform} ${os.release()} ${process.arch}`.replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 60), electron: process.versions.electron, text: text.slice(-6000) }),
     });
-    sent = res.ok;
+    const answer = res.ok ? await res.json().catch(() => null) : null;
+    sent = !!(answer && answer.ok === true);
     if (!sent) why = `الموقع رد ${res.status}`;
   } catch (e) {
     why = plainReason(e);
@@ -114,12 +133,11 @@ const openLogFolder = () => {
 
 // ───────── when it cannot open: say why, in words, with the log ─────────
 
-let fatalShown = false;
 /** A failure at start (or while running) that the program cannot go on from. Written to the log, shown in plain words, with «ابعت السجل». The program closes after it only when there is no window. */
 async function fatal(what, err) {
+  if (fatalShown) return log("FATAL again (already shown)", what, err instanceof Error ? err : String(err));
   log("FATAL", what, err instanceof Error ? err : String(err));
   if (smoke) return smokeEnd(false, `${what}: ${plainReason(err)}`);
-  if (fatalShown) return;
   fatalShown = true;
   try {
     if (!app.isReady()) await app.whenReady();
@@ -146,13 +164,10 @@ async function fatal(what, err) {
 }
 
 process.on("uncaughtException", (e) => void fatal("وقف البرنامج بخطأ", e));
-process.on("unhandledRejection", (e) => void fatal("خطأ بالبرنامج", e));
+process.on("unhandledRejection", (e) => (win ? log("unhandled rejection", e instanceof Error ? e : String(e)) : void fatal("خطأ بالبرنامج", e)));
 
 // ───────── the smoke test: CI installs the program on Windows and opens it ─────────
 
-const smokeArg = process.argv.find((a) => a.startsWith("--smoke-test="));
-const smoke = smokeArg ? smokeArg.slice("--smoke-test=".length) : null;
-let smokeDone = false;
 function smokeEnd(ok, note, extra = {}) {
   if (!smoke || smokeDone) return;
   smokeDone = true;
@@ -189,20 +204,18 @@ function siteUrl() {
   throw new Error("no https address for the site");
 }
 
-let win = null;
-let origin = "";
-
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ERROR_PAGE = (reason, code) =>
   `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>${NAME}</title><body style="font-family:Segoe UI,Tahoma,sans-serif;max-width:560px;margin:12vh auto;padding:0 20px;color:#222">
-<h1 style="font-size:24px">${NAME} ما قدر يفتح الموقع</h1><p style="font-size:18px;line-height:1.7">${reason}</p>
-<p style="color:#666;font-size:14px">${code}</p>
+<h1 style="font-size:24px">${NAME} ما قدر يفتح الموقع</h1><p style="font-size:18px;line-height:1.7">${esc(reason)}</p>
+<p style="color:#666;font-size:14px">${esc(code)}</p>
 <p style="margin-top:28px"><a href="zaki-action:retry" style="font-size:18px;padding:10px 18px;background:#5b3df5;color:#fff;border-radius:8px;text-decoration:none">جرّب كمان مرة</a>
  <a href="zaki-action:log" style="font-size:18px;padding:10px 18px;border:1px solid #888;color:#222;border-radius:8px;text-decoration:none;margin-inline-start:8px">ابعت السجل</a>
  <a href="zaki-action:folder" style="font-size:16px;margin-inline-start:12px;color:#444">افتح مجلد السجل</a></p></body></html>`;
 
 function showError(reason, code) {
   if (!win) return;
-  void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(ERROR_PAGE(reason, code))}`);
+  win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(ERROR_PAGE(reason, code))}`).catch((e) => log("error page", e));
 }
 
 function createWindow() {
@@ -225,7 +238,7 @@ function createWindow() {
     // a page of the site opens in this same window (it keeps the session); anything else goes to the browser
     try {
       const u = new URL(target);
-      if (u.origin === origin) void win?.loadURL(u.href);
+      if (u.origin === origin) win?.loadURL(u.href).catch((e) => log("loadURL", e));
       else openOutside(target);
     } catch {
       /* not an address: nothing opens */
@@ -237,7 +250,7 @@ function createWindow() {
     if (target.startsWith("zaki-action:") && win && win.webContents.getURL().startsWith("data:text/html")) {
       event.preventDefault();
       const act = target.slice("zaki-action:".length);
-      if (act === "retry") void win.loadURL(url.href);
+      if (act === "retry") win.loadURL(url.href).catch((e) => log("retry", e));
       else if (act === "log") void sendLog();
       else if (act === "folder") openLogFolder();
       return;
@@ -278,7 +291,7 @@ function createWindow() {
   win.on("closed", () => {
     win = null;
   });
-  void win.loadURL(url.href);
+  win.loadURL(url.href).catch((e) => log("loadURL", e)); // a page that cannot load is told by did-fail-load, not by this promise
 }
 
 function openOutside(target) {

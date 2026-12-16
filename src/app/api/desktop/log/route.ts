@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { refuseIfPrivate } from "@/core/refuse-private";
+import { maskPrivate } from "@/gateway/privacy";
 import { db } from "@/server/db";
 
 export const dynamic = "force-dynamic";
@@ -12,10 +12,11 @@ const KIND = "desktop.log";
 
 const Body = z
   .object({
-    app: z.string().trim().max(40),
-    version: z.string().trim().max(30),
-    os: z.string().trim().max(80),
-    electron: z.string().trim().max(30).optional(),
+    // the head of the alert is built from these: only the program's own shapes are taken (never free text from whoever finds the door)
+    app: z.literal("Zaki Tasks"),
+    version: z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,6}$/),
+    os: z.string().regex(/^[A-Za-z0-9 ._-]{1,60}$/),
+    electron: z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/).optional(),
     text: z.string().max(32_000),
   })
   .strict();
@@ -26,6 +27,8 @@ const Body = z
  * It reads nothing, changes no setting and returns only «ok».
  */
 export async function POST(req: Request) {
+  // a body that declares itself too big is refused before it is read
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return NextResponse.json({ error: "السجل فاضي أو كبير" }, { status: 413 });
   const raw = await req.text().catch(() => "");
   if (!raw || raw.length > MAX_BODY) return NextResponse.json({ error: "السجل فاضي أو كبير" }, { status: 413 });
   let json: unknown;
@@ -36,12 +39,16 @@ export async function POST(req: Request) {
   }
   const p = Body.safeParse(json);
   if (!p.success) return NextResponse.json({ error: "شكل السجل مش صح" }, { status: 400 });
-  const since = new Date(Date.now() - 3_600_000);
-  if ((await db.alert.count({ where: { kind: KIND, createdAt: { gte: since } } })) >= MAX_PER_HOUR) return NextResponse.json({ error: "وصلت سجلات كتير بآخر ساعة" }, { status: 429 });
   const head = `سجل من برنامج الكمبيوتر (${p.data.app} ${p.data.version} · ${p.data.os}${p.data.electron ? ` · electron ${p.data.electron}` : ""})`;
-  // a log is plain lines the program wrote: if anything in it looks like a phone, an e-mail or a key, the text is dropped and only the head is kept
-  const refused = refuseIfPrivate(head, p.data.text);
-  const text = refused ? `${head}\n(النص ما انحفظ: فيه شي بيشبه بيانات خاصة)` : `${head}\n${p.data.text.slice(-4000)}`;
-  await db.alert.create({ data: { kind: KIND, tone: "warn", text, href: "/settings" } });
+  // the last part of the log, with anything that looks like a phone, an e-mail or a key masked (the rest of the log stays readable: the owner needs to see why it failed)
+  const text = `${head}\n${maskPrivate(p.data.text.slice(-4000))}`;
+  // `info`, not `warn`: it is not an alarm (nothing sends it to Telegram or the phone, and it does not take a place on the first screen); the owner finds it in the alerts
+  const mine = await db.alert.create({ data: { kind: KIND, tone: "info", text, href: "/settings" }, select: { id: true } });
+  // the cap is checked AFTER the row exists, so a burst of parallel calls cannot all pass the count: the ones over the cap remove their own row
+  const since = new Date(Date.now() - 3_600_000);
+  if ((await db.alert.count({ where: { kind: KIND, createdAt: { gte: since } } })) > MAX_PER_HOUR) {
+    await db.alert.delete({ where: { id: mine.id } }).catch(() => undefined);
+    return NextResponse.json({ error: "وصلت سجلات كتير بآخر ساعة" }, { status: 429 });
+  }
   return NextResponse.json({ ok: true });
 }
