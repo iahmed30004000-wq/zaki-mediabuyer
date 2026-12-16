@@ -2,7 +2,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const s = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], created: [] as Record<string, unknown>[], failWith: null as unknown, refused: {} as Record<string, number>, saved: [] as [string, unknown][] }));
+const s = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], created: [] as Record<string, unknown>[], failWith: null as unknown, refused: [] as { id: string; size: number; cfg: string }[], saved: [] as [string, unknown][] }));
 vi.mock("@/server/db", () => ({
   db: {
     videoBankItem: {
@@ -19,7 +19,7 @@ vi.mock("@/server/settings", () => ({
   getSetting: async () => s.refused,
   setSetting: async (k: string, v: unknown) => {
     s.saved.push([k, v]);
-    s.refused = v as Record<string, number>;
+    s.refused = v as { id: string; size: number; cfg: string }[];
     return 1;
   },
 }));
@@ -28,7 +28,7 @@ import { nameKey, parseVideoName } from "@/core/bank-intake";
 import { dbStore, driveReader } from "@/server/bank-intake";
 import type { DriveOptions } from "@/adapters/drive";
 
-beforeEach(() => Object.assign(s, { rows: [], created: [], failWith: null, refused: {}, saved: [] }));
+beforeEach(() => Object.assign(s, { rows: [], created: [], failWith: null, refused: [], saved: [] }));
 
 describe("the table", () => {
   it("«known» gives exactly the keys the reader pairs by", async () => {
@@ -47,11 +47,15 @@ describe("the table", () => {
     s.failWith = Object.assign(new Error("down"), { code: "P1001" });
     await expect(dbStore.add(row, at)).rejects.toThrow("down");
   });
-  it("the refused list is kept to the newest 300", async () => {
-    for (let i = 0; i < 305; i++) await dbStore.refuse(`id${i}`, i);
-    expect(Object.keys(s.refused)).toHaveLength(300);
-    expect(s.refused["id304"]).toBe(304);
-    expect(s.refused["id0"]).toBeUndefined();
+  it("the refused list is a list (the database does not keep an object's key order): the newest 300 last, one entry per package", async () => {
+    for (let i = 0; i < 305; i++) await dbStore.refuse({ id: `id${i}`, size: i, cfg: "c" });
+    expect(s.refused).toHaveLength(300);
+    expect(s.refused.at(-1)!.id).toBe("id304");
+    expect(s.refused.find((x) => x.id === "id0")).toBeUndefined();
+    await dbStore.refuse({ id: "id304", size: 999, cfg: "c" });
+    expect(s.refused.filter((x) => x.id === "id304")).toEqual([{ id: "id304", size: 999, cfg: "c" }]);
+    s.refused = { junk: 1 } as never;
+    expect(await dbStore.refused()).toEqual([]);
   });
 });
 

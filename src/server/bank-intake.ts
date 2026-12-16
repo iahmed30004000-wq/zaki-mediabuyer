@@ -32,13 +32,22 @@ export interface BankStore {
   known(): Promise<Set<string>>;
   /** `false` when the name is already there (a second press at the same time) */
   add(row: NewBankRow, now: Date): Promise<boolean>;
-  /** packages refused before (package id → its size then) */
-  refused(): Promise<Record<string, number>>;
-  refuse(id: string, size: number): Promise<void>;
+  /** packages refused for what is IN them (newest last): the package id, its size, and the limits it was judged by (a changed limit tries it again) */
+  refused(): Promise<RefusedPack[]>;
+  refuse(r: RefusedPack): Promise<void>;
 }
 
+export interface RefusedPack {
+  id: string;
+  size: number;
+  cfg: string;
+}
+
+/** the limits a package is judged by, as one text */
+export const judgedBy = (c: IntakeConfig): string => [c.maxPackBytes, c.maxTextBytes, c.maxTotalTextBytes, c.maxEntries, c.textExtensions.join(","), Object.values(c.tags).join(",")].join("|");
+
 /** longest a press may run (the route allows 60 seconds), the longest one list or one download may take, and the most names of «not read» files sent back */
-export const PRESS_BUDGET_MS = 45_000;
+export const PRESS_BUDGET_MS = 50_000;
 const STEP_MS = 20_000;
 export const MAX_LEFT = 200;
 
@@ -106,12 +115,12 @@ export const dbStore: BankStore = {
   },
   async refused() {
     const v = await getSetting("bank.refused");
-    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    return Array.isArray(v) ? v.filter((x): x is RefusedPack => !!x && typeof x.id === "string" && typeof x.size === "number" && typeof x.cfg === "string") : [];
   },
-  async refuse(id, size) {
-    const now = { ...(await this.refused()), [id]: size };
-    // the newest 300 only
-    await setSetting("bank.refused", Object.fromEntries(Object.entries(now).slice(-300)), null);
+  async refuse(r) {
+    // a list (an object's key order is not kept by the database), the newest 300 last
+    const rest = (await this.refused()).filter((x) => x.id !== r.id);
+    await setSetting("bank.refused", [...rest, r].slice(-300), null);
   },
   async add(row, now) {
     try {
@@ -126,9 +135,10 @@ export const dbStore: BankStore = {
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
-async function readPackage(drive: BankDrive, p: Package, cfg: IntakeConfig): Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
+/** `again` = the failure is not about the file (the network, the time): it is tried again next press and never remembered as refused */
+async function readPackage(drive: BankDrive, p: Package, cfg: IntakeConfig): Promise<{ ok: true; text: string } | { ok: false; reason: string; again?: boolean }> {
   const bytes = await drive.fetchPack(p.pack.id, cfg.maxPackBytes);
-  if (!bytes) return { ok: false, reason: "ما قدرنا ننزّل الملف المضغوط أو أكبر من الحد" };
+  if (!bytes) return { ok: false, reason: "ما قدرنا ننزّل الملف المضغوط (أو أكبر من الحد)، بنجرّب مرة تانية", again: true };
   const listed = listZip(bytes, cfg.maxEntries);
   if (!listed.ok) return { ok: false, reason: listed.reason };
   const plan = planEntries(listed.items, cfg);
@@ -170,22 +180,24 @@ export async function runBankIntake(drive: BankDrive, store: BankStore, cfg: Int
   const leave = (name: string, reason: string) => (report.left.length < MAX_LEFT ? report.left.push({ name, reason }) : report.leftMore++);
   let files: ListedFile[];
   let known: Set<string>;
-  let refused: Record<string, number>;
+  let refused: RefusedPack[];
   try {
     files = await within(drive.list(cfg.folderId), STEP_MS);
-    [known, refused] = await Promise.all([store.known(), store.refused()]);
   } catch {
     throw new IntakeUnavailable();
   }
+  [known, refused] = await within(Promise.all([store.known(), store.refused()]), STEP_MS);
+  const judged = judgedBy(cfg);
   const { ready, left } = pairFiles(files, known, cfg);
   for (const l of left) leave(l.name, l.reason);
   const todo: Package[] = [];
   for (const p of ready) {
-    if (Object.hasOwn(refused, p.pack.id) && refused[p.pack.id] === (p.pack.size ?? -1)) leave(p.pack.name, "انرفض قبل (غيّر الملف بالدرايف وبيرجع بينقرا)");
+    if (refused.some((x) => x.id === p.pack.id && x.size === p.pack.size && x.cfg === judged)) leave(p.pack.name, "انرفض قبل (غيّر الملف بالدرايف وبيرجع بينقرا)");
     else todo.push(p);
   }
   for (const p of todo) {
-    if (report.tried >= cfg.maxPerRun || Date.now() - started > budgetMs) {
+    // a package may take a download (20s) and the saves: do not start one that cannot finish inside the budget
+    if (report.tried >= cfg.maxPerRun || Date.now() - started + STEP_MS + 3_000 > budgetMs) {
       report.more = true;
       break;
     }
@@ -194,19 +206,19 @@ export async function runBankIntake(drive: BankDrive, store: BankStore, cfg: Int
     try {
       r = await readPackage(drive, p, cfg);
     } catch {
-      r = { ok: false, reason: "صار خطأ وإحنا بنقرا هالملف" };
+      r = { ok: false, reason: "صار خطأ وإحنا بنقرا هالملف، بنجرّب مرة تانية", again: true };
     }
     if (!r.ok) {
       leave(p.pack.name, r.reason);
-      if (typeof p.pack.size === "number") await store.refuse(p.pack.id, p.pack.size).catch(() => undefined);
+      if (!r.again && typeof p.pack.size === "number") await within(store.refuse({ id: p.pack.id, size: p.pack.size, cfg: judged }), STEP_MS).catch(() => undefined);
       continue;
     }
     let added: boolean;
     try {
-      added = await store.add(
+      added = await within(store.add(
         { vName: p.parsed.base, productCode: p.parsed.product, maker: p.parsed.maker, videoNumber: p.parsed.number, dayTag: p.parsed.dayTag, scriptText: r.text, videoUrl: p.video.url ?? null, driveFileId: p.video.id, country: cfg.country || null },
         now,
-      );
+      ), STEP_MS);
     } catch {
       leave(p.pack.name, "ما انحفظ (صار خطأ بالموقع)، جرّب مرة تانية");
       continue;

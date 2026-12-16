@@ -1,7 +1,7 @@
 /** B3b · «اقرا هلق»: the reader on a fake Drive and a fake table, with real zip bytes. */
 import { describe, expect, it } from "vitest";
 import { parseIntakeConfig, nameKey, parseVideoName } from "@/core/bank-intake";
-import { IntakeUnavailable, MAX_LEFT, runBankIntake, type BankDrive, type BankStore, type NewBankRow } from "@/server/bank-intake";
+import { IntakeUnavailable, MAX_LEFT, runBankIntake, type BankDrive, type BankStore, type NewBankRow, type RefusedPack } from "@/server/bank-intake";
 import { makeZip } from "./helpers-zip";
 
 const cfg = (over: Record<string, unknown> = {}) => parseIntakeConfig({ folderId: "FOLDER_ID_12345", country: "sy", ...over });
@@ -25,10 +25,10 @@ function world(packs: Record<string, Buffer | null>, extraFiles: { id: string; n
     },
   };
   const rows: NewBankRow[] = [];
-  const refusedMem: Record<string, number> = {};
+  const refusedMem: RefusedPack[] = [];
   const store: BankStore = {
-    refused: async () => ({ ...refusedMem }),
-    refuse: async (id, size) => void (refusedMem[id] = size),
+    refused: async () => [...refusedMem],
+    refuse: async (r) => void refusedMem.push(r),
     known: async () => new Set(rows.map((r) => nameKey({ product: r.productCode, number: r.videoNumber, dayTag: r.dayTag, maker: r.maker as never }))),
     add: async (r) => {
       if (rows.some((x) => x.vName === r.vName)) return false;
@@ -119,9 +119,20 @@ describe("«اقرا هلق»", () => {
     expect(w.calls.fetched).toHaveLength(1);
     expect(second.tried).toBe(0);
     // the owner replaced the file: another size, tried again
-    w.refusedMem["z-BADD_V1_20261216_MUSE"] = 1;
+    w.refusedMem[0]!.size = 1;
     await runBankIntake(w.drive, w.store, cfg(), NOW);
     expect(w.calls.fetched).toHaveLength(2);
+    // the owner changed a limit the package is judged by: tried again too
+    const again = await runBankIntake(w.drive, w.store, cfg({ maxTextBytes: 900_000 }), NOW);
+    expect(again.tried).toBe(1);
+  });
+  it("a failure that is not about the file (it cannot be downloaded, the network) is never remembered as refused", async () => {
+    const w = world({ GONE_V1_20261216_MUSE: null, BOOM_V1_20261216_MUSE: good() });
+    const a = await runBankIntake(w.drive, w.store, cfg(), NOW);
+    expect(a.left.map((l) => l.name).sort()).toEqual(["BOOM_V1_20261216_MUSE.zip", "GONE_V1_20261216_MUSE.zip"]);
+    expect(w.refusedMem).toEqual([]);
+    const b = await runBankIntake(w.drive, w.store, cfg(), NOW);
+    expect(b.tried).toBe(2);
   });
   it("many bad packages do not keep the good ones out: the bad are remembered, the next press reaches the rest", async () => {
     const bad = Buffer.from("not a zip, only text bytes of some length");
@@ -155,10 +166,13 @@ describe("«اقرا هلق»", () => {
     expect(r.left.map((l) => l.name).sort()).toEqual(["AAA_V1_20261216_MUSE.zip", "BBB_V1_20261216_MUSE.zip"]);
     expect(JSON.stringify(r)).not.toContain("db down");
   });
-  it("a folder or a table that cannot be read at all is «unavailable», without its inside", async () => {
+  it("a folder that cannot be read is «unavailable», without its inside; a table that fails is not called the Drive's", async () => {
     const w = world({});
     await expect(runBankIntake({ ...w.drive, list: async () => Promise.reject(new Error("403 secret")) }, w.store, cfg(), NOW)).rejects.toBeInstanceOf(IntakeUnavailable);
-    await expect(runBankIntake(w.drive, { ...w.store, known: async () => Promise.reject(new Error("x")) }, cfg(), NOW)).rejects.toBeInstanceOf(IntakeUnavailable);
+    // a table that fails is the table's failure, never called the Drive's
+    const e = await runBankIntake(w.drive, { ...w.store, known: async () => Promise.reject(new Error("x")) }, cfg(), NOW).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Error);
+    expect(e).not.toBeInstanceOf(IntakeUnavailable);
   });
   it("the list of not-read files is cut at the cap and the rest is counted", async () => {
     const extra = Array.from({ length: MAX_LEFT + 25 }, (_, i) => ({ id: `x${i}`, name: `junk${i}.pdf` }));
