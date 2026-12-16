@@ -16,6 +16,7 @@ import { adVideo } from "@/core/bank-table";
 import { flowAt, parseFlow } from "@/core/bank-flow";
 import { numberOf } from "@/core/bank-states";
 import { campaignMarket } from "@/core/markets";
+import type { RuleMode } from "@/core/rule-mode";
 import { currencyGate } from "@/core/rulebook";
 import { isMessageCampaign } from "@/core/today";
 import { isSalesCampaign, normalizeKinds } from "@/core/campaign-kind";
@@ -46,6 +47,8 @@ export interface VideoRow {
   wrongedTimes: number;
   verdict: Verdict | null;
   tone: Tone | null;
+  /** the mode of the rule that decided: عارض (tells only) · بزر تأكيد · تنفيذي; null = no rule decided */
+  mode: RuleMode | null;
   /** the rule said stop and the group may spare it (never the last `keepMin` live videos) */
   stop: boolean;
   /** the rule said stop but the group would be left with too few live videos */
@@ -201,7 +204,7 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
         stop = settled.stop && live && heldWhy === null && !!s.campaign.productCode;
         ruleName = settled.verdict !== given.verdict ? `${settled.ruleName} (انظلم قبل: فاشل نهائياً وبينوقّف)` : settled.ruleName;
       }
-      const row: VideoRow = { adId: a.metaId, adName: a.name, video: `${v.product}_V${String(v.number).padStart(3, "0")}`, live, spendUsd: usd, sharePct, days, orders, cpo, wrongedTimes: times, verdict, tone: verdict ? VERDICT_TONE[verdict] : null, stop, stopHeld: false, ruleName, why: "" };
+      const row: VideoRow = { adId: a.metaId, adName: a.name, video: `${v.product}_V${String(v.number).padStart(3, "0")}`, live, spendUsd: usd, sharePct, days, orders, cpo, wrongedTimes: times, verdict, tone: verdict ? VERDICT_TONE[verdict] : null, mode: given && productOk ? given.mode : null, stop, stopHeld: false, ruleName, why: "" };
       row.why = whyOf(row);
       videos.push(row);
     }

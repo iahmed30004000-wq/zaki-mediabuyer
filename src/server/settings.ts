@@ -188,6 +188,8 @@ export const DEFAULT_SETTINGS = {
   "group.copy": null as Record<string, unknown> | null,
   /** D323 · the owner's names, families and links of the task slots (src/core/task-slots.ts): only what he changed, over the catalogue. */
   "tasks.slots": null as Record<string, unknown> | null,
+  /** The owner's mode for each built-in rule (src/core/rule-mode.ts): عارض · تنفيذي بزر تأكيد · تنفيذي, by the rule's name. null / a rule not in it = what it does today. */
+  "rules.modes": null as Record<string, unknown> | null,
   /** The video verdict rules (src/core/video-verdict.ts): the owner's written rules (pieces: the group's state, the video's share of its spend, days, cost of a real order, times wronged → success / wronged / failed, stop or keep), the number of live videos a running group keeps, and the switch that lets the night round carry out the stops. null = his default rules, the stops off. */
   "video.verdict": null as Record<string, unknown> | null,
   /** B7e · true = the night round also runs the group rules (propose raises/reverts/stops/replacements), the same proposals the owner's «اقترح التغييرات» press makes, through the same doors and autonomy level. Off by default: nothing changes until he turns it on. */

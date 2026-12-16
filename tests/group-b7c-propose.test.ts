@@ -13,6 +13,7 @@ const s = vi.hoisted(() => ({
   runFails: false,
   stopped: [] as string[],
   reverted: [] as string[],
+  modes: null as unknown,
   runs: [] as Record<string, unknown>[],
   recent: false,
   owner: true,
@@ -48,7 +49,7 @@ vi.mock("@/server/db", () => ({ db: { ruleRun: { findMany: async ({ where }: { w
     },
   },
 }));
-vi.mock("@/server/settings", () => ({ getSetting: async () => null }));
+vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "rules.modes" ? s.modes : null) }));
 vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string, _t: unknown, c: { after: unknown }) => void s.audits.push({ action, after: c.after }) }));
 vi.mock("@/server/auth", async (orig) => ({
   ...(await orig<typeof import("@/server/auth")>()),
@@ -69,7 +70,7 @@ const revert: GroupDecision = { action: "revert", why: "فوق $3.00 بعد ال
 const stop: GroupDecision = { action: "stop_replace", why: "فوق $4.00", replacement: { budget: 80, sameProduct: true, samePage: true, startsPaused: true } };
 
 beforeEach(() => {
-  Object.assign(s, { plan: { gate: null, rows: [], held: [], off: 0 }, acted: [], actResult: { changes: 0, skipped: 0, requests: 0, alarms: 0 }, proposals: [], proposeState: "pending_approval", proposeFails: false, runFails: false, stopped: [], reverted: [], runs: [], recent: false, owner: true, demo: false, audits: [] });
+  Object.assign(s, { plan: { gate: null, rows: [], held: [], off: 0 }, acted: [], actResult: { changes: 0, skipped: 0, requests: 0, alarms: 0 }, proposals: [], proposeState: "pending_approval", proposeFails: false, runFails: false, stopped: [], reverted: [], modes: null, runs: [], recent: false, owner: true, demo: false, audits: [] });
 });
 
 describe("runGroups", () => {
@@ -86,6 +87,25 @@ describe("runGroups", () => {
     expect(s.proposals).toHaveLength(1);
     expect(s.proposals[0]).toMatchObject({ source: "rule", sourceRef: "group_raise", kind: "raise_step", accountMetaId: "act_1", items: [{ op: "set_budget", objectType: "adset", objectId: "S1", before: { dailyBudget: 100 }, after: { dailyBudget: 125 } }] });
     expect(s.runs[0]).toMatchObject({ rule: "group_raise", targetId: "S1", changeSetId: "cs1" });
+  });
+  it("rule modes on the raise: عارض proposes nothing and tells; بزر تأكيد forces the approval; تنفيذي on a rule that spends is carried out as بزر تأكيد; no choice = as today", async () => {
+    s.plan.rows = [row("S1", raise)];
+    s.modes = { group_raise: "show" };
+    expect(await runGroups(NOW)).toMatchObject({ shown: 1, waiting: 0, raised: 0 });
+    expect(s.proposals).toEqual([]);
+    expect(s.runs[0]).toMatchObject({ rule: "group_raise", targetId: "S1", action: "shown" });
+    s.runs = [];
+    s.modes = { group_raise: "confirm" };
+    await runGroups(NOW);
+    expect(s.proposals[0]).toMatchObject({ forceApproval: true });
+    s.proposals = [];
+    s.modes = { group_raise: "auto" };
+    await runGroups(NOW);
+    expect(s.proposals[0]).toMatchObject({ forceApproval: true }); // spending never runs by itself, whatever the mode
+    s.proposals = [];
+    s.modes = null;
+    await runGroups(NOW);
+    expect(s.proposals[0]).not.toHaveProperty("forceApproval");
   });
   it("a raise that the change service carried out at once is counted as raised", async () => {
     s.plan.rows = [row("S1", raise)];

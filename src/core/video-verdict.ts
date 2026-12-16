@@ -6,10 +6,11 @@
  * sells at the limit = success) are only the DEFAULT rules (`DEFAULT_VIDEO_RULES`), each number editable; he adds his own from the same pieces. The first rule that holds decides (the order is his).
  * A fact that is not known (no real order to divide by, no cost) makes a condition on it «not holding»: never a guess, never zero. A rule with an empty number is incomplete and holds for nobody until he types it.
  * What the verdict does NOT do: it does not replace `judgeRun` (the bank's own verdict of a finished run, with its dollar and hour limits, which stay as they are) and it does not itself stop an ad:
- * the stop is carried out by the night round, behind the owner's own switch (`run`, off), through the same gates as every other pause.
+ * the stop is carried out by the night round only for a rule whose MODE the owner set to «تنفيذي بزر تأكيد» or «تنفيذي» (src/core/rule-mode.ts: a rule he writes starts as «عارض»), through the same gates as every other pause.
  */
 
 import { z } from "zod";
+import { RULE_MODES, RULE_MODE_AR, isRuleMode, type RuleMode } from "./rule-mode";
 
 export const VERDICTS = ["success", "wronged", "failed"] as const;
 export type Verdict = (typeof VERDICTS)[number];
@@ -59,16 +60,16 @@ export interface VideoRule {
   /** all of them must hold */
   when: Condition[];
   result: Verdict;
-  /** the verdict stops the video's ad (carried out only by the night round, behind the owner's switch) */
+  /** the verdict stops the video's ad (carried out only by the night round, and only in the mode below) */
   stop: boolean;
+  /** عارض (colours and tells, the default of a rule he writes) · تنفيذي بزر تأكيد (a request he presses) · تنفيذي (the night round stops it, through the pause gate) */
+  mode: RuleMode;
 }
 
 export interface VideoVerdictDoc {
   rules: VideoRule[];
   /** a running group never ends with fewer live videos than this after the stops (the owner: «ما بيوقف آخر فيديوين») */
   keepMin: number;
-  /** the owner's switch for CARRYING OUT the stops in the night round. Off by default: the verdicts are then only shown. */
-  run: boolean;
 }
 
 export const MAX_RULES = 30;
@@ -90,6 +91,7 @@ export const DEFAULT_VIDEO_RULES: readonly VideoRule[] = [
     ],
     result: "wronged",
     stop: false,
+    mode: "show",
   },
   {
     id: "failed-group-spent-no-sale",
@@ -102,6 +104,7 @@ export const DEFAULT_VIDEO_RULES: readonly VideoRule[] = [
     ],
     result: "failed",
     stop: true,
+    mode: "show",
   },
   {
     id: "success-group-small-share",
@@ -114,6 +117,7 @@ export const DEFAULT_VIDEO_RULES: readonly VideoRule[] = [
     ],
     result: "wronged",
     stop: true,
+    mode: "show",
   },
   {
     id: "success-group-sells-at-limit",
@@ -126,6 +130,7 @@ export const DEFAULT_VIDEO_RULES: readonly VideoRule[] = [
     ],
     result: "success",
     stop: false,
+    mode: "show",
   },
   {
     id: "success-group-cost-over-limit",
@@ -138,10 +143,11 @@ export const DEFAULT_VIDEO_RULES: readonly VideoRule[] = [
     ],
     result: "failed",
     stop: true,
+    mode: "show",
   },
 ];
 
-export const DEFAULT_VIDEO_DOC: VideoVerdictDoc = { rules: DEFAULT_VIDEO_RULES.map(cloneRule), keepMin: DEFAULT_KEEP_MIN, run: false };
+export const DEFAULT_VIDEO_DOC: VideoVerdictDoc = { rules: DEFAULT_VIDEO_RULES.map(cloneRule), keepMin: DEFAULT_KEEP_MIN };
 
 function cloneRule(r: VideoRule): VideoRule {
   return { ...r, when: r.when.map((c) => ({ ...c })) };
@@ -176,12 +182,12 @@ function ruleOf(raw: unknown, i: number): VideoRule | null {
   if (!(VERDICTS as readonly string[]).includes(String(raw.result))) return null;
   const id = typeof raw.id === "string" && ID_RE.test(raw.id) ? raw.id : `rule-${i + 1}`;
   const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 120) : "";
-  return { id, name: name || `قاعدة ${i + 1}`, enabled: raw.enabled === true, when, result: raw.result as Verdict, stop: raw.stop === true };
+  return { id, name: name || `قاعدة ${i + 1}`, enabled: raw.enabled === true, when, result: raw.result as Verdict, stop: raw.stop === true, mode: isRuleMode(raw.mode) ? raw.mode : "show" };
 }
 
 /** The setting as stored. Nothing stored (or unreadable) = the owner's default rules, off to run; a stored list is what he wrote, even an empty one. Whatever is wrong in one rule drops that rule only. */
 export function parseVideoDoc(raw: unknown): VideoVerdictDoc {
-  if (!isObj(raw) || !Array.isArray(raw.rules)) return { rules: DEFAULT_VIDEO_DOC.rules.map(cloneRule), keepMin: isObj(raw) ? keepOf(raw.keepMin) : DEFAULT_KEEP_MIN, run: isObj(raw) && raw.run === true };
+  if (!isObj(raw) || !Array.isArray(raw.rules)) return { rules: DEFAULT_VIDEO_DOC.rules.map(cloneRule), keepMin: isObj(raw) ? keepOf(raw.keepMin) : DEFAULT_KEEP_MIN };
   const seen = new Set<string>();
   const rules: VideoRule[] = [];
   raw.rules.slice(0, MAX_RULES).forEach((r, i) => {
@@ -191,7 +197,7 @@ export function parseVideoDoc(raw: unknown): VideoVerdictDoc {
     seen.add(rule.id);
     rules.push(rule);
   });
-  return { rules, keepMin: keepOf(raw.keepMin), run: raw.run === true };
+  return { rules, keepMin: keepOf(raw.keepMin) };
 }
 
 function keepOf(v: unknown): number {
@@ -209,9 +215,9 @@ export function conditionText(c: Condition): string {
 }
 
 /** «لو … و… ← مظلوم · وقّف إعلانو» — what the screen and the explanation say */
-export function ruleSentence(r: Pick<VideoRule, "when" | "result" | "stop">): string {
+export function ruleSentence(r: Pick<VideoRule, "when" | "result" | "stop" | "mode">): string {
   const cond = r.when.length ? r.when.map(conditionText).join(" و") : "دايماً";
-  return `لو ${cond} ← ${VERDICT_AR[r.result]}${r.stop ? " · وقّف إعلانو" : " · خلّيه"}`;
+  return `لو ${cond} ← ${VERDICT_AR[r.result]}${r.stop ? ` · وقّف إعلانو (${RULE_MODE_AR[r.mode]})` : " · خلّيه"}`;
 }
 
 /** what is missing for a rule to be able to hold (words for the screen); empty = complete */
@@ -257,13 +263,14 @@ export interface VideoVerdictResult {
   stop: boolean;
   ruleId: string;
   ruleName: string;
+  mode: RuleMode;
 }
 
 /** The first enabled rule that holds decides; none holds = no verdict (the video is left as it is). */
 export function judgeVideo(f: VideoFacts, rules: readonly VideoRule[]): VideoVerdictResult | null {
   for (const r of rules) {
     if (!r.enabled || r.when.length === 0) continue;
-    if (r.when.every((c) => holds(c, f))) return { verdict: r.result, stop: r.stop, ruleId: r.id, ruleName: r.name };
+    if (r.when.every((c) => holds(c, f))) return { verdict: r.result, stop: r.stop, ruleId: r.id, ruleName: r.name, mode: r.mode };
   }
   return null;
 }
@@ -318,12 +325,12 @@ const conditionSchema = z
   }, "الرقم أو الحالة مش بحدودها");
 
 const ruleSchema = z
-  .object({ id: z.string().regex(ID_RE, "اسم داخلي للقاعدة مش صالح"), name: z.string().trim().min(1, "اكتب اسم للقاعدة").max(120, "اسم القاعدة أطول من 120 حرف"), enabled: z.boolean(), when: z.array(conditionSchema).max(MAX_CONDITIONS, "شروط القاعدة أكتر من 8"), result: z.enum(VERDICTS), stop: z.boolean() })
+  .object({ id: z.string().regex(ID_RE, "اسم داخلي للقاعدة مش صالح"), name: z.string().trim().min(1, "اكتب اسم للقاعدة").max(120, "اسم القاعدة أطول من 120 حرف"), enabled: z.boolean(), when: z.array(conditionSchema).max(MAX_CONDITIONS, "شروط القاعدة أكتر من 8"), result: z.enum(VERDICTS), stop: z.boolean(), mode: z.enum(RULE_MODES) })
   .strict();
 
 /** the stored document as the settings door takes it; `null` = back to the owner's default rules */
 export const videoDocSchema = z
-  .object({ rules: z.array(ruleSchema).max(MAX_RULES, "القواعد أكتر من 30"), keepMin: z.number().int("عدد الفيديوهات لازم يكون رقم صحيح").min(0, "عدد الفيديوهات من 0 لـ50").max(50, "عدد الفيديوهات من 0 لـ50"), run: z.boolean() })
+  .object({ rules: z.array(ruleSchema).max(MAX_RULES, "القواعد أكتر من 30"), keepMin: z.number().int("عدد الفيديوهات لازم يكون رقم صحيح").min(0, "عدد الفيديوهات من 0 لـ50").max(50, "عدد الفيديوهات من 0 لـ50") })
   .strict()
   .refine((d) => new Set(d.rules.map((r) => r.id)).size === d.rules.length, "اسم داخلي مكرر بين القواعد")
   .nullable();

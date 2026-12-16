@@ -160,6 +160,8 @@ export interface NightDecision {
   scope?: StopScope;
   /** the name the owner reads on a request */
   name?: string;
+  /** the mode of the rule that made this verdict when the rule carries its own (a rule the owner wrote); a built-in rule's mode is read from the owner's saved choices by its name */
+  mode?: import("./rule-mode").RuleMode;
 }
 
 export interface Held {

@@ -13,6 +13,8 @@
 import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { audit } from "@/server/audit";
+import { effectiveMode, routeUnderMode, ruleDef, type RuleModes } from "@/core/rule-mode";
+import { loadRuleModes, tellShown } from "@/server/rule-modes";
 import { parseVideoDoc } from "@/core/video-verdict";
 import { getRules } from "@/server/rules";
 import { propose } from "@/server/changes";
@@ -237,12 +239,16 @@ export interface ActDeps {
   request: (d: NightDecision, cap: number | null, now: Date) => Promise<{ created: boolean }>;
   notice: (accountMetaId: string | null, name: string, count: number, now: Date) => Promise<void>;
   explain: (id: string, lines: string[]) => Promise<unknown>;
+  /** the owner's mode for each built-in rule (absent = every rule as today) */
+  ruleModes?: () => Promise<RuleModes>;
+  /** «عارض»: one notice per rule for the round */
+  shown?: (rule: string, count: number, now: Date) => Promise<void>;
 }
 
 const REAL: ActDeps = {
   modes: loadPauseModes,
   accounts: () => db.adAccount.findMany({ select: { metaId: true, name: true, dailyCap: true } }),
-  recent: async (d, since) => !!(await db.ruleRun.findFirst({ where: { rule: d.rule, targetId: d.targetId, action: { notIn: ["request", "alarm"] }, createdAt: { gte: since } } })),
+  recent: async (d, since) => !!(await db.ruleRun.findFirst({ where: { rule: d.rule, targetId: d.targetId, action: { notIn: ["request", "alarm", "shown"] }, createdAt: { gte: since } } })),
   propose,
   items: itemsFor,
   logRun: async (d, action, changeSetId) => {
@@ -253,6 +259,8 @@ const REAL: ActDeps = {
   request: openPauseRequest,
   notice: noticeRound,
   explain: (id, lines) => explainSafety(id, lines).catch(() => null),
+  ruleModes: loadRuleModes,
+  shown: (rule, count, now) => tellShown(rule, ruleDef(rule)?.title ?? rule, count, now),
 };
 
 /**
@@ -263,8 +271,10 @@ const REAL: ActDeps = {
  *   - a round's requests for one account are told in one notice.
  */
 export async function actOnDecisions(decisions: NightDecision[], now: Date, deps: ActDeps = REAL, maxPauses: number | null = null) {
-  const out = { changes: 0, skipped: 0, requests: 0, alarms: 0 };
+  const out = { changes: 0, skipped: 0, requests: 0, alarms: 0, shown: 0 };
   const modes = await deps.modes();
+  const ruleModes = (await deps.ruleModes?.()) ?? {};
+  const shownBy = new Map<string, number>();
   const byAccount = new Map((await deps.accounts()).map((a) => [a.metaId, a]));
   const asked = new Map<string | null, number>();
   const raised = new Map<string | null, number>();
@@ -282,6 +292,20 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
           d = { ...d, scope: "round_cap" };
           route = "request";
         }
+      }
+      // the rule's own mode (the owner's choice for a built-in rule, or the mode a written rule carries) can only NARROW what the gate allows: عارض tells and does nothing, تنفيذي بزر تأكيد waits for his press
+      const ruleMode = effectiveMode(d.mode ?? ruleModes[d.rule], false).mode;
+      let waits = false;
+      if (ruleMode === "show") {
+        await deps.logRun(d, "shown", null);
+        shownBy.set(d.rule, (shownBy.get(d.rule) ?? 0) + 1);
+        out.shown++;
+        continue;
+      }
+      if (ruleMode) {
+        const under = routeUnderMode(route, ruleMode, d.action);
+        route = under.route;
+        waits = under.waits;
       }
       if (route === "alarm") {
         await deps.alarm(d);
@@ -301,7 +325,7 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
       }
       const items = await deps.items(d);
       if (!items.length) continue;
-      const cs = await deps.propose({ source: "rule", sourceRef: d.rule === "adset_revert" ? "adset_revert" : d.rule, reasonCode: d.reasonCode, sentence: d.sentence, kind: d.action === "pause" ? "safety_pause" : "safety_reduce", accountMetaId: d.accountMetaId, items, cooldownHours: COOLDOWN_HOURS }, { type: "rule", id: d.rule });
+      const cs = await deps.propose({ source: "rule", sourceRef: d.rule === "adset_revert" ? "adset_revert" : d.rule, reasonCode: d.reasonCode, sentence: d.sentence, kind: d.action === "pause" ? "safety_pause" : "safety_reduce", accountMetaId: d.accountMetaId, items, cooldownHours: COOLDOWN_HOURS, ...(waits ? { forceApproval: true } : {}) }, { type: "rule", id: d.rule });
       out.changes++;
       if (d.action === "pause") selfPauses++;
       await deps.logRun(d, d.action, cs.id).catch((e) => console.error("run log failed:", e instanceof Error ? e.message : e));
@@ -313,6 +337,7 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
       out.skipped++;
     }
   }
+  for (const [rule, n] of shownBy) await deps.shown?.(rule, n, now).catch((e) => console.error("shown notice failed:", e instanceof Error ? e.message : e));
   // one red notice per manual account for the round, however many ads
   for (const [acct, c] of raised) await deps.alarmAlert(acct, acct ? (byAccount.get(acct)?.name ?? acct) : "منتج", c).catch((e) => console.error("manual alert failed:", e instanceof Error ? e.message : e));
   // a round's requests for one account reach his phone as ONE notice that counts them
@@ -338,12 +363,12 @@ export async function runGroupsInRound(now: Date): Promise<Record<string, unknow
   }
 }
 
-/** The video verdicts' stops inside the night round: only when the owner switched `run` on. A failure is a word in the round's stats and one alert, never an error that stops the round. Imported late (it takes `actOnDecisions` from this file). */
+/** The video verdicts' stops inside the night round: only when a rule he wrote that stops an ad is in «تنفيذي بزر تأكيد» or «تنفيذي» (a rule in «عارض» is shown on screen and costs the round nothing). A failure is a word in the round's stats and one alert, never an error that stops the round. Imported late (it takes `actOnDecisions` from this file). */
 export async function runVideoStopsInRound(now: Date): Promise<Record<string, unknown> | null> {
   try {
     const doc = parseVideoDoc(await getSetting("video.verdict"));
-    if (!doc.run) return null;
-    const { runVideoStops } = await import("./video-stops");
+    const { runVideoStops, stopsByMode } = await import("./video-stops");
+    if (!stopsByMode(doc)) return null;
     const r = await runVideoStops(now);
     await audit({ type: "system", id: "night.round" }, "videos.stop", undefined, { after: { asked: r.asked, changes: r.changes, requests: r.requests, alarms: r.alarms, skipped: r.skipped, left: r.left, note: r.note } }).catch((e) => console.error("audit failed:", e instanceof Error ? e.message : e));
     return { ...r };

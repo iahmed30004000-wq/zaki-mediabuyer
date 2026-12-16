@@ -8,6 +8,7 @@ import { adScope } from "@/core/pause-gate";
 import type { NightDecision } from "@/core/rulebook";
 import { actOnDecisions } from "./night-round";
 import { planVideoVerdicts } from "@/server/video-verdict-plan";
+import type { VideoVerdictDoc } from "@/core/video-verdict";
 import { db } from "@/server/db";
 import { getRules } from "@/server/rules";
 
@@ -33,9 +34,13 @@ export interface VideoStopsResult {
 
 const none = (note: string): VideoStopsResult => ({ note, asked: 0, changes: 0, requests: 0, alarms: 0, skipped: 0, left: 0 });
 
+/** does any enabled rule that stops an ad carry a mode other than «عارض»? */
+export const stopsByMode = (doc: VideoVerdictDoc): boolean => doc.rules.some((r) => r.enabled && r.stop && r.mode !== "show");
+
 export async function runVideoStops(now: Date): Promise<VideoStopsResult> {
   const plan = await planVideoVerdicts(now);
-  if (!plan.doc.run) return none("التوقيف مطفي");
+  // nothing runs for rules in «عارض» (the default of a rule he writes): they are shown on screen only, so the night round does no heavy read for them
+  if (!stopsByMode(plan.doc)) return none("كل القواعد عارض: ما في توقيف");
   if (plan.gate) return none(plan.gate);
   if (plan.stale) return none("أرقام ميتا قديمة: ما بنوقّف عليها");
   // an ad (or its group) that the night round, the group rules or an earlier night already asked about in the last 48 hours is not asked again under this rule's name: a request the owner has not answered must not come back every night
@@ -45,7 +50,7 @@ export async function runVideoStops(now: Date): Promise<VideoStopsResult> {
   const setIds = running.filter((g) => g.videos.some((v) => v.stop)).map((g) => g.adSetId);
   const [priorAds, priorSets] = adIds.length
     ? await Promise.all([
-        db.ruleRun.findMany({ where: { rule: { in: [...AD_RULES, "video_verdict"] }, targetId: { in: adIds }, createdAt: { gte: since } }, select: { targetId: true } }),
+        db.ruleRun.findMany({ where: { rule: { in: [...AD_RULES, "video_verdict"] }, action: { not: "shown" }, targetId: { in: adIds }, createdAt: { gte: since } }, select: { targetId: true } }),
         db.ruleRun.findMany({ where: { rule: { in: GROUP_RULES }, targetId: { in: setIds }, createdAt: { gte: since } }, select: { targetId: true } }),
       ])
     : [[], []];
@@ -76,6 +81,7 @@ export async function runVideoStops(now: Date): Promise<VideoStopsResult> {
         reasonCode: "S01",
         scope: adScope(left--, g.liveSetsInCampaign),
         name: v.video,
+        ...(v.mode ? { mode: v.mode } : {}),
         sentence: `اقتراح توقيف إعلان الفيديو ${v.video} (${v.verdict === "failed" ? "فاشل" : "مظلوم"}): ${v.why}. القاعدة: ${v.ruleName ?? "—"}.`,
       });
     }

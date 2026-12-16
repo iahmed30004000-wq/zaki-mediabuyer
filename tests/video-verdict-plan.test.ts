@@ -72,7 +72,7 @@ describe("planVideoVerdicts", () => {
     const g = (await planVideoVerdicts(NOW)).groups[0]!;
     expect(g.videos.filter((x) => x.stop).map((x) => x.adId)).toEqual(["d3"]);
     expect(g.videos.find((x) => x.adId === "d2")).toMatchObject({ stop: false, stopHeld: true, verdict: "wronged" });
-    s.settings["video.verdict"] = { rules: JSON.parse(JSON.stringify((await planVideoVerdicts(NOW)).doc.rules)), keepMin: 0, run: false };
+    s.settings["video.verdict"] = { rules: JSON.parse(JSON.stringify((await planVideoVerdicts(NOW)).doc.rules)), keepMin: 0 };
     const free = (await planVideoVerdicts(NOW)).groups[0]!;
     expect(free.videos.filter((x) => x.stop)).toHaveLength(2);
   });
@@ -83,7 +83,7 @@ describe("planVideoVerdicts", () => {
     expect(g.videos.every((x) => x.orders === null && x.cpo === null && x.verdict === null)).toBe(true);
   });
   it("the owner's own rule is read from the setting (a video with a share under 50% of a stopped group is wronged)", async () => {
-    s.settings["video.verdict"] = { rules: [{ id: "mine", name: "مني", enabled: true, when: [{ field: "groupState", op: "eq", value: "failed" }, { field: "sharePct", op: "lt", value: 50 }], result: "failed", stop: false }], keepMin: 2, run: false };
+    s.settings["video.verdict"] = { rules: [{ id: "mine", name: "مني", enabled: true, when: [{ field: "groupState", op: "eq", value: "failed" }, { field: "sharePct", op: "lt", value: 50 }], result: "failed", stop: false, mode: "show" }], keepMin: 2 };
     s.sets = [set("PAUSED", [ad("f1", 1, "PAUSED"), ad("f2", 2, "PAUSED")])];
     s.spend = [row("f1", 60, "2026-12-01", "2026-12-08"), row("f2", 40, "2026-12-01", "2026-12-08")];
     s.orders = [{ adId: "f1", _count: { _all: 2 } }];
