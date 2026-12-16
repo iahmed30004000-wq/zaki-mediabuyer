@@ -1,5 +1,5 @@
 /** B7b · the group rules on real numbers, read only: the facts of a group, the plan, the door. Nothing is proposed or written. */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RULES } from "@/core/rules-v2";
 import { costOfWindow, daysSince, groupFactsOf, preRaiseOf, windowOf, type PastChange } from "@/core/group-facts";
 import { decideGroup, type GroupParams } from "@/core/group-rules";
@@ -261,6 +261,9 @@ describe("planGroups", () => {
 });
 
 describe("POST /api/groups/try", () => {
+  // the door reads the clock itself: the data is «fresh» only relative to the day of the test, whatever day it is run on
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: NOW }));
+  afterEach(() => void vi.useRealTimers());
   it("owner only, demo refused", async () => {
     s.owner = false;
     expect((await POST()).status).toBe(403);
