@@ -1,6 +1,6 @@
 import { LiveRefresh } from "@/components/tasks/live";
 import { isDemo } from "@/core/readiness";
-import { can } from "@/core/roles";
+import { can, taskScopeOf } from "@/core/roles";
 import { LegoRoot } from "@/lego";
 import { mapTasks } from "@/lego/adapter";
 import { Frame, TasksScreen, parseView } from "@/lego/tasks";
@@ -19,6 +19,9 @@ import { loadMissedWeek } from "@/server/missed-week";
 import { MissedWeekLine } from "@/components/tasks/missed-week";
 import { SummaryUndeclaredLine } from "@/components/tasks/summary-undeclared";
 import { loadSummaryView } from "@/server/summary-source";
+import { SlotsStrip } from "@/components/tasks/slots-strip";
+import { TASK_SLOTS, isFamilyKey, viewsOf } from "@/core/task-slots";
+import { loadSlotTasks } from "@/server/task-slots";
 
 export const metadata = { title: "المهام" };
 export const dynamic = "force-dynamic";
@@ -35,6 +38,7 @@ export default async function TasksPage({
     v?: string | string[];
     country?: string;
     market?: string;
+    family?: string;
   }>;
 }) {
   await requirePage("work.view");
@@ -46,7 +50,7 @@ export default async function TasksPage({
     selectedCountry(sp),
     countUnplaced(),
   ]);
-  const [input, catalog, assistantOn, week, sums] = await Promise.all([
+  const [input, catalog, assistantOn, week, sums, slotTasks] = await Promise.all([
     loadTasksInput(new Date(), undefined, country),
     loadPieceCatalog(),
     assistantOnNow(),
@@ -54,6 +58,8 @@ export default async function TasksPage({
     me?.demo ? Promise.resolve(undefined) : loadMissedWeek().catch(() => null),
     // v7 · step 4-C: the tasks that post where a summary is written and say nothing about their own
     me?.demo ? Promise.resolve(null) : loadSummaryView().catch(() => null),
+    // D306/D307: the slots of the tasks (a failed read leaves every slot «—»: never a guess)
+    me?.demo || isDemo(process.env) || !me || taskScopeOf(me.role) !== "all" ? Promise.resolve([]) : loadSlotTasks().catch(() => null),
   ]);
   const undeclared = sums?.undeclared ?? [];
   const data = mapTasks(input);
@@ -73,13 +79,12 @@ export default async function TasksPage({
             canCreate={!!me && can(me.role, "work.create")}
             initialView={parseView(v)}
             banner={
-              unplaced > 0 || week !== undefined || undeclared.length > 0 ? (
-                <>
-                  {unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
-                  {week !== undefined ? <MissedWeekLine week={week} /> : null}
-                  <SummaryUndeclaredLine tasks={undeclared} />
-                </>
-              ) : null
+              <>
+                {unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
+                {week !== undefined ? <MissedWeekLine week={week} /> : null}
+                <SummaryUndeclaredLine tasks={undeclared} />
+                {me && taskScopeOf(me.role) === "all" ? <SlotsStrip views={viewsOf(TASK_SLOTS, slotTasks)} family={isFamilyKey(sp.family) ? sp.family : null} role={me.role} /> : null}
+              </>
             }
             newTask={{
               assistantOn,

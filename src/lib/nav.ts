@@ -82,6 +82,7 @@ export const PLACES: readonly Place[] = [
       { href: "/ads", label: "الحملات" },
       { href: "/ads/videos", label: "الفيديوهات" },
       { href: "/ads/tests", label: "الاختبارات" },
+      { href: "/ads/tasks", label: "مهام الإعلانات" },
     ],
     role: "ads",
   },
