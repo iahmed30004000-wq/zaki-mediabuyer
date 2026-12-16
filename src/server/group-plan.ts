@@ -29,6 +29,9 @@ const MAX_ADS = 6000;
 
 export interface GroupRow {
   adSetId: string;
+  accountMetaId: string;
+  /** how many ad groups of its campaign are live (1 = stopping it stops the whole campaign) */
+  liveSetsInCampaign: number;
   name: string;
   country: string | null;
   productCode: string | null;
@@ -176,7 +179,7 @@ export async function planGroups(now = new Date()): Promise<GroupPlan> {
   const past = new Map<string, PastChange[]>();
   for (const h of history) {
     const list = past.get(h.objectId) ?? [];
-    list.push({ at: h.changeSet.executedAt ?? h.createdAt, op: h.op, before: (h.before as { dailyBudget?: number } | null)?.dailyBudget, after: (h.after as { dailyBudget?: number } | null)?.dailyBudget, revert: h.changeSet.sourceRef === "adset_revert", raise: h.changeSet.kind === "raise_step" });
+    list.push({ at: h.changeSet.executedAt ?? h.createdAt, op: h.op, before: (h.before as { dailyBudget?: number } | null)?.dailyBudget, after: (h.after as { dailyBudget?: number } | null)?.dailyBudget, revert: h.changeSet.sourceRef === "adset_revert" || h.changeSet.sourceRef === "group_revert", raise: h.changeSet.kind === "raise_step" });
     past.set(h.objectId, list);
   }
 
@@ -207,7 +210,7 @@ export async function planGroups(now = new Date()): Promise<GroupPlan> {
       startedAt: start,
       now,
     });
-    out.rows.push({ adSetId: s.metaId, name: s.name, country: market, productCode: c.productCode, facts, decision: decideGroup(facts, params) });
+    out.rows.push({ adSetId: s.metaId, accountMetaId: acc.metaId, liveSetsInCampaign: c.adsets.filter((x) => isLive(x.status)).length, name: s.name, country: market, productCode: c.productCode, facts, decision: decideGroup(facts, params) });
   }
   return out;
 }

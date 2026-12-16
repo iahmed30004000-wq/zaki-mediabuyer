@@ -24,6 +24,7 @@ const s = vi.hoisted(() => ({
   scaleCalls: 0,
   requests: [] as Record<string, unknown>[],
   kinds: {} as Record<string, string>,
+  groupRules: null as unknown,
   objects: { ad: {}, adset: {}, campaigns: [] } as { ad: Record<string, unknown>; adset: Record<string, unknown>; campaigns: Record<string, unknown>[] },
 }));
 
@@ -41,7 +42,7 @@ vi.mock("@/server/db", () => ({
     campaign: { findMany: async () => s.objects.campaigns },
   },
 }));
-vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "campaign.kind" ? s.kinds : 0.01) }));
+vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "campaign.kind" ? s.kinds : k === "group.rules" ? s.groupRules : 0.01) }));
 vi.mock("@/server/rules", () => ({ getRules: async () => ({ rules: s.rules }) }));
 vi.mock("@/server/changes", () => ({ propose: async (p: Record<string, unknown>) => (s.proposals.push(p), { id: `cs${s.proposals.length}`, state: "executed" }) }));
 vi.mock("@/server/approvals", () => ({ requestApproval: async (i: Record<string, unknown>) => (s.requests.push(i), { created: true, approval: {}, delivery: "site_only" }) }));
@@ -61,7 +62,7 @@ const spend = (adId: string, amount: number, purchases = 0) => DAY.map((d) => ({
 const orderAtMidnight = (adId: string, day: string) => ({ adId, createdAtOms: new Date(new Date(`${day}T00:30:00+03:00`).getTime()) });
 
 beforeEach(() => {
-  Object.assign(s, { rules: { ...DEFAULT_RULES, breakeven: { TRF01: 5 } }, fresh: true, accounts: [], insights: [], orders: [], history: [], counts: [], done: false, alerts: [], ruleRuns: [], recentRun: false, proposals: [], requests: [], scaleCalls: 0, kinds: {}, objects: { ad: {}, adset: {}, campaigns: [] } });
+  Object.assign(s, { groupRules: null, rules: { ...DEFAULT_RULES, breakeven: { TRF01: 5 } }, fresh: true, accounts: [], insights: [], orders: [], history: [], counts: [], done: false, alerts: [], ruleRuns: [], recentRun: false, proposals: [], requests: [], scaleCalls: 0, kinds: {}, objects: { ad: {}, adset: {}, campaigns: [] } });
 });
 
 describe("what the round refuses to decide on", () => {
@@ -115,6 +116,16 @@ describe("what the round decides", () => {
     // 8 orders at 00:30 on each day: 2.5$ each, below 5$ — only if they land on their own Amman day (in UTC the last day would show no sale at all)
     s.orders = DAY.flatMap((d) => Array.from({ length: 8 }, () => orderAtMidnight("AD1", d)));
     expect((await planNight(NOW)).decisions).toEqual([]);
+  });
+  it("B7c: the night's SAFETY stop stays on in a country whose group rules are on (the group rules add to it, they never take it away)", async () => {
+    s.rules = { ...DEFAULT_RULES, breakeven: { TRF01: 5 }, ad: { ...DEFAULT_RULES.ad, spendZeroSales: 1 } };
+    s.insights = [...spend("AD1", 10), ...spend("AD2", 10)];
+    s.orders = DAY.map((d) => orderAtMidnight("AD1", d));
+    s.groupRules = { countries: { SY: { enabled: true } } };
+    s.accounts = [account([adset([ad("AD1"), ad("AD2")])], { market: "SY" })];
+    expect((await planNight(NOW)).decisions.map((d) => d.rule)).toContain("adset_above_breakeven");
+    s.accounts = [account([adset([ad("AD1"), ad("AD2")])], { market: "JO" })];
+    expect((await planNight(NOW)).decisions.map((d) => d.rule)).toContain("adset_above_breakeven");
   });
   it("the ads of an ad set that stays: the worst spender goes first, and the last active one is judged too — as a verdict the round may only turn into a request (step 13)", async () => {
     s.rules = { ...DEFAULT_RULES, breakeven: { TRF01: 50 }, adsetPauseDays: 9, ad: { ...DEFAULT_RULES.ad, spendZeroSales: 5 } };
@@ -242,5 +253,38 @@ describe("running the round", () => {
     s.recentRun = true;
     expect(await runNight(NOW)).toMatchObject({ acted: true, changes: 0, skipped: 1 });
     expect(s.proposals).toEqual([]);
+  });
+});
+
+describe("B7c · the group rules' decisions go through the night round's own door", () => {
+  const base = { level: "adset" as const, targetId: "AS1", accountMetaId: "act_1", reasonCode: "S02", name: "BROAD_1" };
+  beforeEach(() => {
+    s.objects.adset = { metaId: "AS1", status: "ACTIVE", dailyBudget: 125 };
+  });
+  it("a group_revert is a budget cut to the old figure, and nothing when the budget is not above it", async () => {
+    const items = await itemsFor({ ...base, rule: "group_revert", action: "reduce", newBudget: 100, sentence: "x" });
+    expect(items).toMatchObject([{ op: "set_budget", objectId: "AS1", before: { dailyBudget: 125 }, after: { dailyBudget: 100 } }]);
+    s.objects.adset = { metaId: "AS1", status: "ACTIVE", dailyBudget: 90 };
+    expect(await itemsFor({ ...base, rule: "group_revert", action: "reduce", newBudget: 100, sentence: "x" })).toEqual([]);
+  });
+  it("a group_stop of an ad group is a request to the owner, never a pause by the site, and it is logged under its own name", async () => {
+    s.accounts = [account([adset([ad("AD1")])])];
+    const d = { ...base, rule: "group_stop" as const, action: "pause" as const, scope: "adset" as const, sentence: "اقتراح توقيف المجموعة" };
+    const { actOnDecisions } = await import("@/jobs/night-round");
+    const out = await actOnDecisions([d], NOW, {
+      modes: async () => ({}),
+      accounts: async () => [{ metaId: "act_1", name: "A", dailyCap: null }],
+      recent: async () => false,
+      propose: (async () => ({ id: "x", state: "executed" })) as never,
+      items: itemsFor,
+      logRun: async (dd, action) => void s.ruleRuns.push({ rule: dd.rule, action }),
+      alarm: async () => undefined,
+      alarmAlert: async () => undefined,
+      request: async () => ({ created: true }),
+      notice: async () => undefined,
+      explain: async () => undefined,
+    });
+    expect(out).toMatchObject({ requests: 1, changes: 0 });
+    expect(s.ruleRuns).toContainEqual({ rule: "group_stop", action: "request" });
   });
 });
