@@ -40,7 +40,7 @@ export function NumbersCountEditor({ notCounted, seen = [], hiddenCampaigns, rea
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <p className="text-base text-fg-muted">الطلب الملغي بهالأسباب ما بيتعدّ طلب جديد (مثلاً نفس الزبون طلب مرتين): بيطلع من «طلبات جديدة» ومن نسبة التأكيد. شيل العلامة وبيرجع يتعدّ.</p>
+        <p className="text-base text-fg-muted">الطلب الملغي بهالأسباب ما بيتعدّ طلب جديد (مثلاً نفس الزبون طلب مرتين): بيطلع من «طلبات جديدة» ومن نسبة التأكيد. شيل العلامة وبيرجع يتعدّ. انتبه: السبب اللي بتعلّمو بيطلع كمان من نسبة التأكيد.</p>
         <ul className="grid gap-1 sm:grid-cols-2">
           {codes.map((code) => (
             <li key={code}>

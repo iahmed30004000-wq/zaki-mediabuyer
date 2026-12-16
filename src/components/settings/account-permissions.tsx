@@ -74,7 +74,7 @@ export function AccountPermissions() {
               <Button size="sm" variant="secondary" onClick={() => setAsking(a)}>
                 {a.permission === "write" ? "رجّعه قراءة" : "خلّيه قراءة وكتابة"}
               </Button>
-              <Button size="sm" variant="ghost" disabled={busy} confirm={a.hidden ? undefined : `خبّي «${a.name}» من صفحة الإعلانات؟`} onClick={() => void setHidden(a, !a.hidden)}>
+              <Button size="sm" variant="ghost" disabled={busy} confirm={a.hidden ? undefined : `خبّي «${a.name}» من صفحة الإعلانات ومن الأرقام (صرفه بيطلع من مجاميعك)؟`} onClick={() => void setHidden(a, !a.hidden)}>
                 {a.hidden ? "رجّعو لصفحة الإعلانات" : "خبّيه من الإعلانات"}
               </Button>
             </div>

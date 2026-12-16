@@ -16,6 +16,7 @@ import { dayWindow, periodQuery } from "@/core/compare";
 import { addDays, ammanKey } from "@/core/dates";
 import { compareForRole, seesAdsNumbers } from "@/core/numbers-scope";
 import { can, canOpenPath } from "@/core/roles";
+import { isDemo } from "@/core/readiness";
 import { loadCompare } from "@/lib/compare-view";
 import { chartRange, loadEvents } from "@/lib/events-view";
 import { loadNumbers } from "@/lib/numbers-view";
@@ -48,7 +49,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
   ]);
   const c = me ? compareForRole(loaded, me.role) : compareForRole(loaded, "MEMBER");
   // D359: what «طلبات جديدة» is made of, for the same days and country (one read of the orders; never blocks the page)
-  const counts = ads ? await loadOrderBreakdown(c.range, market).catch(() => null) : null;
+  const counts = ads && !me?.demo && !isDemo(process.env) ? await loadOrderBreakdown(c.range, market).catch(() => null) : null;
   const canOpen = (href: string) => !!me && canOpenPath(me.role, href);
   const win = { period: c.period, from: c.range.from, to: c.range.to, days: c.range.days };
   const query = withMarket(periodQuery({ period: c.period, from: c.range.from, to: c.range.to }), market);
