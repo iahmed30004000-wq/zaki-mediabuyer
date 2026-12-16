@@ -102,6 +102,17 @@ describe("the bank table's worker run", () => {
     expect((await loadAdRuns()).runs[0]).toMatchObject({ spendUsd: null, purchases: null });
   });
 
+  it("B9: with the sheets switched off no sheet is read: the try fails with a sentence and keeps the last copy", async () => {
+    h.settings["bank.table"] = typed();
+    h.sheets["sy-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "جديد" }];
+    h.settings["sheets.off"] = true;
+    const s = await buildBankSnapshot(now);
+    expect(s.error).toMatch(/الشيتات مطفية/);
+    expect(h.reads).toBe(0);
+    h.settings["sheets.off"] = false;
+    expect((await buildBankSnapshot(now)).error).toBeNull();
+    expect(h.reads).toBeGreaterThan(0);
+  });
   it("reads the typed sheet, joins the runs and stores one copy with the hour", async () => {
     h.settings["bank.table"] = typed();
     h.sheets["sy-sheet-id-xx!bank"] = [{ الرقم: "AA_V001", المنتج: "AA", الحالة: "جديد" }, { الرقم: "AA_V002", المنتج: "AA", الحالة: "تم" }];

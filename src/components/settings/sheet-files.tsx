@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ExternalLink, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
@@ -22,10 +23,22 @@ const sameRows = (a: Row[], b: Row[]) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * «ملفات الشيت» (step 18): the owner's list of Google files, a name and a link each. He adds, renames, re-links, removes and reorders them; the task page offers this list for «ملف ونتيجة الشيت».
- * The site never reads or writes a sheet (D222): a link here is only opened. The three first files can be renamed and re-linked but not removed.
+ * A link here is only OPENED. What the site reads and writes on a sheet (the bank table, the task pieces, the work log) is a different thing, and the switch at the top turns ALL of it off (B9, `sheets.off`). The three first files can be renamed and re-linked but not removed.
  */
-export function SheetFiles({ files, demo }: { files: SheetFileDef[]; demo: boolean }) {
+export function SheetFiles({ files, demo, off = false }: { files: SheetFileDef[]; demo: boolean; off?: boolean }) {
   const { toast } = useToast();
+  const [sheetsOff, setSheetsOff] = useState(off);
+  const [flipping, setFlipping] = useState(false);
+  async function switchOff(next: boolean) {
+    if (flipping) return;
+    setFlipping(true);
+    const r = await callJson("/api/settings/sheets.off", { method: "POST", body: { value: next } });
+    setFlipping(false);
+    if (!r.ok) return toast(r.error ?? "ما انحفظ", "error");
+    if ((r.data as { demo?: boolean } | null)?.demo) return toast("بالوضع التجريبي ما تغيّر شي", "info");
+    setSheetsOff(next);
+    toast(next ? "الشيتات انطفت: ما في قراءة ولا كتابة" : "الشيتات رجعت شغّالة", "success");
+  }
   const [saved, setSaved] = useState<Row[]>(() => rowsOf(files));
   const [rows, setRows] = useState<Row[]>(() => rowsOf(files));
   const [busy, setBusy] = useState(false);
@@ -55,7 +68,9 @@ export function SheetFiles({ files, demo }: { files: SheetFileDef[]; demo: boole
 
   return (
     <div className="space-y-3">
-      <p className="text-base leading-7 text-fg-muted">هاي ملفات الشيت اللي بتختار منها وين بتكتب كل مهمة نتيجتها. الموقع ما بيقرا الشيت ولا بيكتب عليه: بس بيفتح الرابط. الملفات التلاتة الأولى أساسية (بتغيّر اسمها ورابطها بس).</p>
+      <Checkbox label="طفّي القراءة والكتابة على الشيتات، وخلّي الموقع ودرايف بس" checked={sheetsOff} disabled={demo || flipping} onChange={(e) => void switchOff(e.target.checked)} />
+      <p className="text-sm text-fg-muted">لما تطفّيها: ما في أي قراءة ولا كتابة على أي شيت من الموقع (جدول البنك وشغلات المهام وسجل الشغل)، وكل واحدة بتقول إنو الشيتات مطفية. الروابط بتضل تنفتح. بتقدر ترجّعها بأي وقت.</p>
+      <p className="text-base leading-7 text-fg-muted">هاي ملفات الشيت اللي بتختار منها وين بتكتب كل مهمة نتيجتها. الروابط هون بتنفتح بس. قراءة الشيتات وكتابتها (جدول البنك وشغلات المهام وسجل الشغل) تحكّم فيها الخانة اللي فوق. الملفات التلاتة الأولى أساسية (بتغيّر اسمها ورابطها بس).</p>
       <ul className="m-0 list-none divide-y divide-border p-0">
         {rows.map((r, i) => {
           const href = cleanSheetUrl(r.url) ?? undefined;

@@ -119,6 +119,14 @@ describe("the sheets part", () => {
     expect(h.appended).toEqual([]);
     expect(await appendFinalsToSheets([])).toEqual({ appended: null, note: null });
   });
+  it("B9: with the sheets switched off nothing is written and the sentence says so", async () => {
+    h.settings["bank.table"] = typed();
+    h.settings["sheets.off"] = true;
+    expect((await appendFinalsToSheets(fin)).note).toMatch(/الشيتات مطفية/);
+    expect(h.appended).toEqual([]);
+    h.settings["sheets.off"] = false;
+    expect((await appendFinalsToSheets(fin)).appended).not.toBeNull();
+  });
   it("both countries' sheets get the numbers they lack, the tab quoted; the one a sheet has is not written twice", async () => {
     h.settings["bank.table"] = typed();
     h.sheets["sy-sheet-id-xx!بنك الفيديوهات"] = { headers: HEAD, rows: [{ [cols.number]: "AA_V012", [cols.product]: "AA", [cols.status]: "تم" }] };

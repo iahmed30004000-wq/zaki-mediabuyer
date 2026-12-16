@@ -8,6 +8,7 @@ import { db } from "./db";
 import { getSetting } from "./settings";
 import { driveFromEnv } from "@/adapters/drive";
 import { MAX_ROWS, SheetsError, appendRows, parseRef, readRowsPaged } from "@/adapters/sheets";
+import { SHEETS_OFF_WORDS, sheetsOff } from "./sheets-switch";
 import { BANK_COUNTRIES, MAX_ROWS_PER_SHEET, bankOf, sheetVideos } from "@/core/bank-table";
 import { isDemo } from "@/core/readiness";
 import { refuseIfPrivate } from "@/core/refuse-private";
@@ -27,6 +28,7 @@ function quoted(ref: string): string | null {
 export async function appendFinalsToSheets(finals: readonly SheetPiece[]): Promise<SheetsPart> {
   if (!finals.length) return { appended: null, note: null };
   if (isDemo(process.env)) return { appended: null, note: "الوضع التجريبي: ما انكتب شي بالشيت." };
+  if (await sheetsOff()) return { appended: null, note: `${SHEETS_OFF_WORDS}.` };
   const s = bankOf(await getSetting("bank.table"));
   const typed = BANK_COUNTRIES.filter((c) => s.sheets[c]);
   if (!typed.length) return { appended: null, note: "رابط شيت البنك مش مكتوب: ما انكتب شي بالشيت." };
