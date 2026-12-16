@@ -116,6 +116,8 @@ export interface GroupFilters {
   verdict: "success" | "fail" | "none" | "all";
   campaign: string | "all";
 }
+/** how many of the six filters are on (one place: the folded bar and the bar itself say the same number) */
+export const activeGroupFilters = (f: GroupFilters): number => [f.account, f.country, f.product, f.state, f.verdict, f.campaign].filter((v) => v !== "all").length;
 export const NO_GROUP_FILTERS: GroupFilters = { account: "all", country: "all", product: "all", state: "all", verdict: "all", campaign: "all" };
 
 export function groupFiltersOf(q: { acct?: string; cn?: string; product?: string; st?: string; vd?: string; camp?: string }): GroupFilters {

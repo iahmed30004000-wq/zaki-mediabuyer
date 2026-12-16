@@ -9,6 +9,7 @@ import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input, Select } from "@/components/ui/input";
+import { Fold } from "@/components/ui/fold";
 import { Modal } from "@/components/ui/modal";
 import { Tap } from "@/components/ui/tap";
 import { BANK_STATUSES } from "@/core/bank-flow";
@@ -158,7 +159,7 @@ function MoreFilters({ f, o, onClose }: { f: Filters; o: FilterOptions; onClose:
  * The filters of the bank in ONE tidy block (D347, the owner's order): a search and the view switch, then country · product · calendar · «فلاتر أكتر» (with how many are on) · sort — one line — and the ready filters with their counts.
  * Everything lives in the address (a shared link keeps it); the saved filters live on this device.
  */
-export function BankFilters({ f, o }: { f: Filters; o: FilterOptions }) {
+export function BankFilters({ f, o, children }: { f: Filters; o: FilterOptions; /** the section chips under the ready filters (they fold with them) */ children?: React.ReactNode }) {
   const nav = useQueryNav();
   const [more, setMore] = useState(false);
   const n = moreCount(f);
@@ -178,6 +179,7 @@ export function BankFilters({ f, o }: { f: Filters; o: FilterOptions }) {
         </form>
         <ViewSwitch />
       </div>
+      <Fold id="bank.filters" title="الفلاتر" extra={n ? `(${n} شغّالة)` : undefined}>
       <div className="flex flex-wrap items-center gap-2">
         <Select aria-label="البلد" value={f.country} onChange={(e) => nav.set({ bcountry: e.target.value === "all" ? null : e.target.value })} className="w-auto min-w-32">
           <option value="all">كل البلدان</option>
@@ -202,6 +204,8 @@ export function BankFilters({ f, o }: { f: Filters; o: FilterOptions }) {
           </Tap>
         ))}
       </nav>
+      {children}
+      </Fold>
       <Modal open={more} title="فلاتر أكتر" onClose={() => setMore(false)}>
         <MoreFilters f={f} o={o} onClose={() => setMore(false)} />
       </Modal>
