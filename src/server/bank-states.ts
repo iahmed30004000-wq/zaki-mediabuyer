@@ -8,6 +8,7 @@ import { firstWave, flowAt, isBankStatus, parseFlow, progressAll, pullNext, type
 import { bankOf, type AdRun } from "@/core/bank-table";
 import { analyseSuccesses, lifetimeOf, type SuccessGroup, type SuccessRow } from "@/core/bank-success";
 import { nextStates, numberOf, type StateItem } from "@/core/bank-states";
+import { livesOf } from "@/core/bank-page";
 import { db } from "./db";
 import { loadAdRuns } from "./bank-table";
 import { getSetting } from "./settings";
@@ -45,10 +46,20 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
       const n = numberOf(r.videoNumber);
       if (n !== null && isBankStatus(r.flowStatus)) items.push({ id: r.id, product: r.productCode, number: n, country: r.country, status: r.flowStatus, wrongedTimes: r.wrongedTimes });
     }
-    if (items.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
+    const hasBank = items.length > 0 || (await db.videoBankItem.count({ where: { videoNumber: { not: null } } })) > 0;
+    if (!hasBank) return { checked: 0, changed: 0, skipped: 0, moves: [] };
     const { runs, capped } = await loadAdRuns();
     if (capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
     const settings = bankOf(await getSetting("bank.table"));
+    // D338: the same pass leaves each video's whole life (its ads, real orders and spend) for the bank page to read; a write that fails never stops the moves below
+    // (one row, no version history, like `bank.snapshot`: it is rebuilt every press)
+    const stored = { builtAt: now.toISOString(), lives: livesOf(runs.filter((r) => r.livedHours !== null), settings.pixelFactor) };
+    try {
+      await db.setting.upsert({ where: { key: "bank.lives" }, create: { key: "bank.lives", value: stored as never, version: 1, updatedBy: null }, update: { value: stored as never } });
+    } catch {
+      /* the numbers on the cards stay as they were; the moves below are not held back */
+    }
+    if (items.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
     const flow = parseFlow(await getSetting("bank.flow"));
     const day = ammanKey(now);
     const changes = nextStates(items, runs, settings, (country) => flowAt(flow, day, country ?? undefined).maxWrongedTimes, (country) => flowAt(flow, day, country ?? undefined).successMinSales);
