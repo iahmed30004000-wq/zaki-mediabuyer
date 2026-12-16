@@ -9,11 +9,12 @@
  */
 "use strict";
 
-const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain, clipboard, net } = require("electron");
+const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain, clipboard, net, safeStorage } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const pkg = require("./package.json");
+const browserSignIn = require("./browser-sign-in.js");
 
 const NAME = "Zaki Tasks";
 /** the program's id on Windows (taskbar, notifications). A constant: package.json › build does not exist inside the installed program. */
@@ -302,6 +303,154 @@ function openOutside(target) {
   }
 }
 
+// ───────── «ادخل من المتصفح»: the sign-in through the default browser (D337) ─────────
+
+/** the site's cookie of a program that signed in through the browser (the name the site gives it) and the file that keeps a copy of it, sealed with Windows' own vault (DPAPI, through safeStorage) */
+const SESSION_COOKIE = "mb_session";
+const RENEW_EVERY_MS = 12 * 60 * 60 * 1000;
+const sessionFile = () => path.join(app.getPath("userData"), "app-session.bin");
+let signingIn = null;
+/** the site's address before the window exists (the sealed copy is put back before the first window) */
+const siteOrigin = () => origin || siteUrl().origin;
+
+/** One request to the site from the program itself (never from a page): it shares the window's cookie jar, so the cookie the site sets lands where the window reads it. */
+function sitePost(pathname, body) {
+  return new Promise((resolve, reject) => {
+    const req = net.request({ method: "POST", url: new URL(pathname, siteOrigin()).href, session: session.defaultSession, useSessionCookies: true, redirect: "error" });
+    const timer = setTimeout(() => {
+      req.abort();
+      reject(new Error("timeout"));
+    }, 20_000);
+    req.setHeader("content-type", "application/json");
+    req.on("response", (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => {
+        clearTimeout(timer);
+        let json = null;
+        try {
+          json = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        } catch {
+          /* no body */
+        }
+        resolve({ status: res.statusCode, json });
+      });
+    });
+    req.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    req.end(body ? JSON.stringify(body) : undefined);
+  });
+}
+
+const readCookie = async () => (await session.defaultSession.cookies.get({ url: siteOrigin(), name: SESSION_COOKIE }))[0] || null;
+
+/** a copy of the program's session cookie, sealed with the vault of this Windows account. Without the vault nothing is written (the window's own cookie store still keeps it). */
+async function saveSession() {
+  try {
+    const c = await readCookie();
+    if (!c) return forgetSession();
+    if (!safeStorage.isEncryptionAvailable()) {
+      // no vault: no copy, and an older copy is not left behind
+      forgetSession();
+      return log("no secure storage: the session is kept by the window only");
+    }
+    const sealed = safeStorage.encryptString(JSON.stringify({ v: c.value, exp: c.expirationDate || null }));
+    fs.writeFileSync(sessionFile(), sealed, { mode: 0o600 });
+  } catch (e) {
+    log("save session", e);
+  }
+}
+
+function forgetSession() {
+  try {
+    fs.rmSync(sessionFile(), { force: true });
+  } catch (e) {
+    log("forget session", e);
+  }
+}
+
+/** At start: if the window's own store lost the cookie but the sealed copy is here, put it back. Only the program's own origin, https, httpOnly. */
+async function restoreSession() {
+  try {
+    if (!fs.existsSync(sessionFile()) || (await readCookie()) || !safeStorage.isEncryptionAvailable()) return;
+    const data = JSON.parse(safeStorage.decryptString(fs.readFileSync(sessionFile())));
+    if (typeof data.v !== "string" || !data.v || (data.exp && data.exp * 1000 < Date.now())) return forgetSession();
+    await session.defaultSession.cookies.set({ url: siteOrigin(), name: SESSION_COOKIE, value: data.v, path: "/", secure: true, httpOnly: true, sameSite: "lax", ...(data.exp ? { expirationDate: data.exp } : {}) });
+    log("session restored from the secure copy");
+  } catch (e) {
+    log("restore session", e);
+    forgetSession();
+  }
+}
+
+/** The program is in use: the site pushes the session forward. A 401 means the device was pulled (or the person signed out everywhere): the copy is erased, the window shows the sign-in. */
+async function renewSession() {
+  try {
+    if (!(await readCookie())) return forgetSession();
+    const r = await sitePost("/api/auth/app-sign-in/renew");
+    if (r.status === 401) {
+      log("renew: the device was pulled");
+      return forgetSession();
+    }
+    // only a program's own session is copied (an e-mail sign-in answers 200 with renewed:false)
+    if (r.status === 200 && r.json && r.json.renewed === true) await saveSession();
+  } catch (e) {
+    log("renew failed", e); // no network is not a sign-out: nothing is erased
+  }
+}
+
+/** The whole round trip. Always settles with a state the site's page can show in words: ok · cancelled · denied · error. */
+function signInWithBrowser() {
+  if (signingIn) return signingIn.promise;
+  // «job» is the one in flight BEFORE the body runs, so a throw at its first line cannot leave a finished job behind
+  const job = {
+    cancelled: false,
+    stop: () => undefined,
+    cancel() {
+      job.cancelled = true;
+      job.stop();
+    },
+  };
+  signingIn = job;
+  job.promise = (async () => {
+    await null;
+    let loop = null;
+    try {
+      const pkce = browserSignIn.makePkce();
+      loop = await browserSignIn.startLoopback(pkce.state);
+      job.stop = loop.cancel;
+      // «إلغاء» pressed while the listener was still starting: the browser never opens
+      if (job.cancelled) throw new Error("cancelled");
+      const target = browserSignIn.askUrl(siteOrigin(), { challenge: pkce.challenge, state: pkce.state, redirect: loop.redirect });
+      log("browser sign-in: opening the browser on port", loop.port);
+      await shell.openExternal(target);
+      const got = await loop.result;
+      if (got.denied) return { state: "denied" };
+      const r = await sitePost("/api/auth/app-sign-in/exchange", { code: got.code, verifier: pkce.verifier, redirect: loop.redirect });
+      if (r.status !== 200) {
+        log("browser sign-in: the site said", r.status);
+        return { state: "error", message: r.status === 401 ? "الموقع ما قبل الرمز (انتهى أو انستعمل). جرّب من جديد." : "الموقع ما رد بشكل صحيح. جرّب بعد شوي." };
+      }
+      await saveSession();
+      win?.show();
+      win?.focus();
+      log("browser sign-in: done");
+      return { state: "ok" };
+    } catch (e) {
+      const msg = e && e.message;
+      if (msg === "cancelled") return { state: "cancelled" };
+      log("browser sign-in failed", e instanceof Error ? e : String(e));
+      return { state: "error", message: msg === "timeout" ? "ما صار رد بالوقت المحدد. جرّب من جديد." : plainReason(e) };
+    } finally {
+      if (loop) loop.cancel();
+      if (signingIn === job) signingIn = null;
+    }
+  })();
+  return job.promise;
+}
+
 // ───────── the update: ONE question, then it downloads, installs and opens again by itself ─────────
 
 let updating = false;
@@ -417,7 +566,7 @@ if (!smoke && !app.requestSingleInstanceLock()) {
   });
   app
     .whenReady()
-    .then(() => {
+    .then(async () => {
       app.setAppUserModelId(APP_ID);
       // the window asks for nothing but notifications, and only from the site itself
       session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
@@ -440,8 +589,23 @@ if (!smoke && !app.requestSingleInstanceLock()) {
       };
       ipcMain.handle("zaki:version", (e) => (fromSite(e) ? app.getVersion() : null));
       ipcMain.handle("zaki:check", (e) => (fromSite(e) ? (app.isPackaged ? checkForSite() : { state: "source", current: app.getVersion(), latest: null }) : null));
+      ipcMain.handle("zaki:browser-sign-in", (e) => (fromSite(e) ? signInWithBrowser() : { state: "error", message: "غير مسموح" }));
+      ipcMain.handle("zaki:browser-sign-in-cancel", (e) => {
+        if (fromSite(e) && signingIn) signingIn.cancel();
+        return true;
+      });
       setupMenu();
+      // the sealed copy of the session first (so the first page already knows the person), then the window; the renewal runs behind it
+      if (!smoke) await restoreSession();
+      // a sign-out inside the window removes the cookie: the sealed copy goes with it (a cookie replaced by a new sign-in is «overwrite», not this)
+      session.defaultSession.cookies.on("changed", (_e, cookie, cause, removed) => {
+        if (removed && cause === "explicit" && cookie.name === SESSION_COOKIE) forgetSession();
+      });
       createWindow();
+      if (!smoke) {
+        void renewSession();
+        setInterval(() => void renewSession(), RENEW_EVERY_MS).unref();
+      }
       setupUpdates();
       if (smoke) setTimeout(() => smokeEnd(false, "no answer from the window in 60 seconds"), 60_000).unref();
     })
