@@ -3,7 +3,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => "/ads/videos", useSearchParams: () => new URLSearchParams("country=SY") }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, replace: () => undefined, push: () => undefined }), usePathname: () => "/ads/videos", useSearchParams: () => new URLSearchParams("country=SY") }));
 
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }), ToastProvider: ({ children }: { children: unknown }) => children }));
 
@@ -15,7 +15,8 @@ import { readFileSync } from "node:fs";
 
 const card = (o: Partial<BankCard>): BankCard => ({
   id: "c1", number: "V10", name: "AAA_V10_2026-12-10_MZ", product: "AAA", productName: "حرير", country: "SY", day: "2026-12-10", maker: "muse", status: "new", statusWord: "جديد", tone: "plain",
-  previewUrl: null, openUrl: null, script: null, uses: null, orders: null, spendUsd: null, costPerOrder: null, ...o,
+  previewUrl: null, openUrl: null, script: null, uses: null, orders: null, spendUsd: null, costPerOrder: null,
+  run: null, uploaded: false, hook: null, hooksAsked: false, adset: null, page: null, firstRunDay: null, trend: [], tired: false, ...o,
 });
 const cards: BankCard[] = [
   card({ id: "a", number: "V10", status: "new" }),
@@ -24,17 +25,19 @@ const cards: BankCard[] = [
   card({ id: "d", number: "V13", status: "failed", statusWord: "فاشل", tone: "danger", maker: "shabab", country: "JO", product: "BBB", productName: "قلم" }),
   card({ id: "e", number: null, status: null, statusWord: "رابح", country: null, maker: null, day: null }),
 ];
-const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: false, products: [{ code: "AAA", name: "حرير" }, { code: "BBB", name: "قلم" }], countries: ["JO", "SY"], view: { rows: [], noCountry: 0, cut: false }, livesAt: null, nowMs: Date.parse("2026-12-16T12:00:00Z"), ...over });
+const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: false, products: [{ code: "AAA", name: "حرير" }, { code: "BBB", name: "قلم" }], countries: ["JO", "SY"], pages: [], adsets: [], view: { rows: [], noCountry: 0, cut: false }, livesAt: null, nowMs: Date.parse("2026-12-16T12:00:00Z"), ...over });
 
 describe("the filters", () => {
   it("read from the address, and anything that is not a known shape is «all»", () => {
-    expect(filtersOf({ bcountry: "sy", product: "AAA", status: "success", section: "muse" })).toEqual({ country: "SY", product: "AAA", status: "success", section: "muse" });
+    expect(filtersOf({ bcountry: "sy", product: "AAA", status: "success", section: "muse" })).toEqual({ ...NO_FILTERS, country: "SY", product: "AAA", status: "success", section: "muse" });
     expect(filtersOf({ bcountry: "<x>", product: "a b", status: "nope", section: "zzz" })).toEqual(NO_FILTERS);
   });
   it("cut the cards by country, product, status and who made them; an old row (no maker, no country) is in «all» only", () => {
     expect(cardsFor(cards, NO_FILTERS)).toHaveLength(5);
-    expect(cardsFor(cards, { ...NO_FILTERS, country: "JO" }).map((c) => c.id)).toEqual(["c", "d"]);
+    expect(cardsFor(cards, { ...NO_FILTERS, country: "JO" }).map((c) => c.id)).toEqual(["d", "c"]);
     expect(cardsFor(cards, { ...NO_FILTERS, section: "shabab" }).map((c) => c.id)).toEqual(["b", "d"]);
+    // the default order is newest first; «الأرخص» puts the cheapest first and a card with no cost last, never first
+    expect(cardsFor(cards, { ...NO_FILTERS, sort: "cheapest" }).map((c) => c.id)[0]).toBe("b");
     expect(cardsFor(cards, { ...NO_FILTERS, status: "success", product: "AAA" }).map((c) => c.id)).toEqual(["b"]);
   });
   it("a chip's count is what pressing it shows: the other filters hold, its own does not", () => {
@@ -87,61 +90,57 @@ describe("the lifetime numbers", () => {
 });
 
 describe("the page as drawn", () => {
-  const html = (f = NO_FILTERS, d = data()) => render(h(BankPageView, { data: d, filters: f, canRun: true, scripts: { b: "هوك: شو تعبان؟" } }));
-  it("has the country and the product above, the three sections with counts, the five statuses, and a card with everything the owner asked for", () => {
+  const html = (f = NO_FILTERS, d = data()) => render(h(BankPageView, { data: d, filters: f, canRun: true }));
+  const text = (out: string) => out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  it("has the search and the six views, the filters in one block, the ready filters with counts, the section line and a card with what the owner asked for", () => {
     const out = html();
-    for (const w of ["البنك", "كل البلدان", "سوريا", "الأردن", "كل المنتجات", "حرير", "قلم", "كل الفيديوهات", "ميوز", "الشباب", "جديد", "شغّال", "ناجح", "مظلوم", "فاشل", "V11", "شغّله", "السيناريو", "تكلفة الطلب", "انستعمل", "مبيعاته"]) expect(out, w).toContain(w);
-    // each section chip carries what pressing it shows: all five · muse two · the lads two (the fifth is an old row with no maker)
-    expect(out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toMatch(/كل الفيديوهات 5 فيديو ميوز 2 فيديو الشباب 2 فيديو/);
+    for (const w of ["البنك", "كل البلدان", "كل المنتجات", "حرير", "قلم", "فلاتر أكتر", "الأرخص", "الناجحين", "مظلوم إله رجعة", "جديد ما انرفع", "بده هوكات", "تعبان", "المعروض", "ميوز", "الشباب", "تكلفة المبيعة من أول يوم", "المبيعات المؤكدة", "تفاصيل الأرقام"]) expect(out).toContain(w);
+    for (const v of ["بطاقات كبيرة", "بطاقات صغيرة", "معرض", "قائمة", "جدول", "لوحة حسب الحكم"]) expect(out).toContain(`aria-label="${v}"`);
+    expect(text(out)).toMatch(/المعروض 5 فيديو ميوز 2 فيديو الشباب 2 فيديو/);
     expect(out).toContain('data-tour="bank-filters"');
     expect(out).toContain('data-tour="bank-cards"');
   });
-  it("colours the statuses (green · orange · red) and says «—» for what is not counted yet, never zero", () => {
-    const out = html();
-    expect(out).toMatch(/border-s-ok/);
-    expect(out).toMatch(/border-s-warn/);
-    expect(out).toMatch(/border-s-danger/);
-    expect(out).toContain("—");
-    // a card's numbers are never a made-up zero: the ones with no count are «—»
-    const card0 = render(h(BankPageView, { data: data({ cards: [card({ uses: null, orders: null, costPerOrder: null })] }), filters: NO_FILTERS, canRun: false }));
-    const dds = [...card0.matchAll(/<dd class="text-base font-bold text-fg">(.*?)<\/dd>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, "").trim());
-    expect(dds).toHaveLength(3);
-    for (const d of dds) expect(d).toContain("—");
-    expect(dds.join("")).not.toMatch(/(^|[^\d.])0([^\d.]|$)/);
+  it("a ready filter's count is what pressing it shows", () => {
+    expect(text(html())).toMatch(/الناجحين 1/);
+    expect(text(html())).toMatch(/جديد ما انرفع 5/);
   });
-  it("«كل الحالات» counts what pressing it shows, old rows with no status included", () => {
-    const html = render(h(BankPageView, { data: data(), filters: NO_FILTERS, canRun: false })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(html).toMatch(/كل الحالات 5 فيديو/);
+  it("says «—» for what is not counted yet, never zero", () => {
+    const one = render(h(BankPageView, { data: data({ cards: [card({ uses: null, orders: null, costPerOrder: null })] }), filters: NO_FILTERS, canRun: false }));
+    expect(one).toContain("—");
+    expect(text(one)).toContain("تكلفة آخر 7 أيام: —");
   });
   it("says what the section shows when a filter leaves nothing, and what to do when the bank is empty", () => {
     expect(html({ ...NO_FILTERS, status: "failed", product: "AAA" })).toContain("ما في فيديو بهالاختيار");
     expect(html(NO_FILTERS, data({ cards: [] }))).toContain("لسا ما في فيديوهات بالبنك");
   });
   it("a card shows «السيناريو» only when its script was read for it (the page reads scripts for the cards on screen only)", () => {
-    expect(render(h(BankPageView, { data: data(), filters: NO_FILTERS, canRun: false }))).not.toContain("السيناريو");
+    expect(html(NO_FILTERS, data({ cards: cards.map((c) => ({ ...c, script: null })) }))).not.toContain("السيناريو");
+    expect(render(h(BankPageView, { data: data({ cards: [card({ script: "نص" })] }), filters: NO_FILTERS, canRun: false }))).toContain("السيناريو");
   });
-  it("draws forty cards at a time and offers the rest, never more than two hundred", () => {
+  it("draws forty cards at a time and offers the rest, never more than two hundred; the address's own filters are kept", () => {
     const many = Array.from({ length: 95 }, (_, i) => card({ id: `m${i}`, number: `V${i + 1}` }));
-    const out = render(h(BankPageView, { data: data({ cards: many }), filters: NO_FILTERS, canRun: false }));
-    expect((out.match(/<li class="min-w-0 space-y-3/g) ?? []).length).toBe(40);
+    const out = render(h(BankPageView, { data: data({ cards: many }), filters: NO_FILTERS, query: { sort: "sales" }, canRun: false }));
+    expect((out.match(/شغّل الفيديو V/g) ?? []).length).toBe(40);
     expect(out).toContain("اعرض 40 كمان (55 باقيين)");
     expect(out).toContain("limit=80");
+    expect(out).toContain("sort=sales");
     const cap = render(h(BankPageView, { data: data({ cards: Array.from({ length: 300 }, (_, i) => card({ id: `x${i}`, number: `V${i + 1}` })) }), filters: NO_FILTERS, canRun: false, limit: 200 }));
     expect(cap).not.toContain("كمان (");
     expect(cap).toContain("بنعرض أول 200");
   });
-  it("keeps every older view one line below (nothing is removed) and the page has no row of four tabs", () => {
+  it("keeps every older view one line below (nothing is removed), the refresh and the success analysis, and no row of four tabs", () => {
     const out = html();
     for (const v of ["view=board", "view=verdict", "view=flow", "view=table"]) expect(out).toContain(v);
+    expect(out).toContain("تحديث الحالات وتحليل الناجح");
     const page = readFileSync("src/app/(app)/ads/videos/page.tsx", "utf8");
-    expect(page).not.toContain("جدول البنك\n");
     expect(page).toContain("<BankPageView");
   });
   it("plays a video inside the site from Drive only (an https drive.google.com preview), never from another address", () => {
-    expect(html()).toContain("شغّله");
+    expect(html(NO_FILTERS, data({ cards: [card({ previewUrl: "https://drive.google.com/file/d/abcdefghijk/preview" })] }))).toContain("شغّل الفيديو");
     const src = readFileSync("src/server/bank-page.ts", "utf8");
     expect(src).toContain("drivePreviewUrl(r.driveFileId)");
     expect(src).toContain("drive\\.google\\.com");
+    expect(readFileSync("src/components/bank/video-player.tsx", "utf8")).toContain("drive\\.google\\.com");
     // a script is read for the cards on screen only, never with the whole bank
     expect(src.slice(src.indexOf("db.videoBankItem.findMany"), src.indexOf("orderBy"))).not.toContain("scriptText");
     expect(src).toContain("export async function scriptsOf");

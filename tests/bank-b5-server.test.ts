@@ -168,31 +168,41 @@ describe("loadBankView", () => {
 describe("POST /api/bank/states", () => {
   it("owner only", async () => {
     s.owner = false;
-    expect((await POST()).status).toBe(403);
+    expect((await POST(new Request("http://x/api/bank/states", { method: "POST" }))).status).toBe(403);
     expect(s.updates).toEqual([]);
   });
   it("demo is refused", async () => {
     s.demo = true;
-    expect((await POST()).status).toBe(409);
+    expect((await POST(new Request("http://x/api/bank/states", { method: "POST" }))).status).toBe(409);
   });
   it("writes one audit row of counts only", async () => {
-    await POST();
+    await POST(new Request("http://x/api/bank/states", { method: "POST" }));
     expect(s.audits).toEqual([{ action: "bank.states_refresh", after: { checked: 1, changed: 1, skipped: 0 } }]);
   });
   it("a pass that stopped part-way still audits what it moved", async () => {
     s.rows = [row({ id: "a", flowStatus: "new" }), row({ id: "b", videoNumber: "V9", flowStatus: "in_ad" })];
     s.runs = [run({ active: true }), run({ number: 9 })];
     s.failAfter = 1;
-    expect((await POST()).status).toBe(409);
+    expect((await POST(new Request("http://x/api/bank/states", { method: "POST" }))).status).toBe(409);
     expect(s.audits).toEqual([{ action: "bank.states_refresh", after: { changed: 1, partial: true } }]);
   });
   it("answers the report", async () => {
-    const r = await POST();
+    const r = await POST(new Request("http://x/api/bank/states", { method: "POST" }));
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ ok: true, changed: 1 });
   });
   it("a refused pass is a 409 sentence", async () => {
     s.capped = true;
-    expect((await POST()).status).toBe(409);
+    expect((await POST(new Request("http://x/api/bank/states", { method: "POST" }))).status).toBe(409);
+  });
+  it("the page's automatic ask (`?auto=1`) is held back when the last count is younger than ten minutes, and the owner's own press never is", async () => {
+    // the settings mock answers every key but «bank.flow» with the same object, so the stored count's time is set on it
+    const saved = s.table;
+    s.table = { ...(saved as object), builtAt: new Date().toISOString(), lives: {} };
+    const held = await POST(new Request("http://x/api/bank/states?auto=1", { method: "POST" }));
+    expect(await held.json()).toMatchObject({ ok: true, skipped: true });
+    const press = await POST(new Request("http://x/api/bank/states", { method: "POST" }));
+    expect(((await press.json()) as { skipped?: unknown }).skipped).not.toBe(true);
+    s.table = saved;
   });
 });

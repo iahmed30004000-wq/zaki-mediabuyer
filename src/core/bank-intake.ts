@@ -31,6 +31,8 @@ export interface IntakeConfig {
   country: string;
   /** how many packages one press of «اقرا هلق» takes */
   maxPerRun: number;
+  /** the owner's FINAL-videos folders (D347: one folder per product inside, the videos named PRODUCT-YYMMDD-M13): read by their own button, never by the package reader */
+  finalsFolders: string[];
 }
 
 /** The owner's starting values (his word 16/12: all editable; these are the defaults). */
@@ -45,10 +47,11 @@ export const DEFAULT_INTAKE: Readonly<IntakeConfig> = Object.freeze({
   folderId: "",
   country: "",
   maxPerRun: 20,
+  finalsFolders: Object.freeze([]) as unknown as string[],
 });
 
 /** a fresh copy every time, so nobody can change the defaults for the whole process */
-const fresh = (): IntakeConfig => ({ ...DEFAULT_INTAKE, tags: { ...DEFAULT_INTAKE.tags }, textExtensions: [...DEFAULT_INTAKE.textExtensions], videoExtensions: [...DEFAULT_INTAKE.videoExtensions] });
+const fresh = (): IntakeConfig => ({ ...DEFAULT_INTAKE, tags: { ...DEFAULT_INTAKE.tags }, textExtensions: [...DEFAULT_INTAKE.textExtensions], videoExtensions: [...DEFAULT_INTAKE.videoExtensions], finalsFolders: [] });
 
 const TAG = /^[A-Z0-9]{2,12}$/;
 const EXT = /^\.[a-z0-9]{1,8}$/;
@@ -85,6 +88,7 @@ export function parseIntakeConfig(input: unknown): IntakeConfig {
   if (int(raw.maxPerRun, 1, 100)) out.maxPerRun = raw.maxPerRun;
   if (typeof raw.folderId === "string" && /^[A-Za-z0-9_-]{10,100}$/.test(raw.folderId.trim())) out.folderId = raw.folderId.trim();
   if (typeof raw.country === "string" && /^[A-Za-z]{2}$/.test(raw.country.trim())) out.country = raw.country.trim().toUpperCase();
+  if (Array.isArray(raw.finalsFolders)) out.finalsFolders = [...new Set(raw.finalsFolders.filter((v): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{10,100}$/.test(v.trim())).map((v) => v.trim()))].slice(0, 6);
   if (int(raw.maxEntries, 1, 2000)) out.maxEntries = raw.maxEntries;
   if (int(raw.maxTextBytes, 1_000, 5_000_000)) out.maxTextBytes = raw.maxTextBytes;
   if (int(raw.maxTotalTextBytes, 1_000, 20_000_000)) out.maxTotalTextBytes = raw.maxTotalTextBytes;

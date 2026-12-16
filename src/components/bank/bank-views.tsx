@@ -1,0 +1,222 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { Columns3, Grid2x2, Image as ImageIcon, LayoutGrid, List, Play, Table2 } from "lucide-react";
+import { BankVideoCard, CardBadges } from "@/components/bank/bank-video-card";
+import { LedFrame } from "@/components/bank/led";
+import { VideoPlayer } from "@/components/bank/video-player";
+import { VideoDetailsDialog } from "@/components/bank/video-details-dialog";
+import { Num } from "@/components/mb/num";
+import { IconButton } from "@/components/ui/icon-button";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { Table } from "@/components/ui/table";
+import { Tap } from "@/components/ui/tap";
+import { BANK_VIEWS, BANK_VIEW_AR, BANK_VIEW_KEY, viewOf, type BankView } from "@/core/bank-views";
+import { STATUS_WORD, dayWords, type BankCard, type Sort, type Tone } from "@/core/bank-page";
+import { BANK_STATUSES } from "@/core/bank-flow";
+import { useQueryNav } from "@/lib/use-query-nav";
+import { useSaved } from "@/lib/use-saved";
+import { cn } from "@/lib/utils";
+
+const ICON: Record<BankView, typeof List> = { big: LayoutGrid, small: Grid2x2, gallery: ImageIcon, list: List, table: Table2, board: Columns3 };
+const PILL: Record<Tone, PillTone> = { ok: "ok", warn: "warn", danger: "danger", plain: "neutral" };
+
+/** the one switch of the six views; the choice is kept on this device */
+export function useBankView() {
+  return useSaved(BANK_VIEW_KEY);
+}
+export function ViewSwitch() {
+  const [saved, set] = useBankView();
+  const view = viewOf(saved);
+  return (
+    <div role="group" aria-label="طريقة العرض" className="inline-flex gap-1 rounded-lg border border-border bg-surface-1 p-1">
+      {BANK_VIEWS.map((v) => {
+        const I = ICON[v];
+        return (
+          <IconButton key={v} aria-label={BANK_VIEW_AR[v]} aria-pressed={view === v} title={BANK_VIEW_AR[v]} onClick={() => set(v)} className={cn("size-11", view === v && "bg-accent text-accent-fg hover:bg-accent hover:text-accent-fg")}>
+            <I className="size-5" aria-hidden />
+          </IconButton>
+        );
+      })}
+    </div>
+  );
+}
+
+function Gallery({ cards, play }: { cards: BankCard[]; play: (c: BankCard) => void }) {
+  return (
+    <>
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {cards.map((c) => (
+          <li key={c.id} className="min-w-0 list-none">
+            <LedFrame run={c.run}>
+              <Tap type="button" onClick={() => play(c)} disabled={!c.previewUrl} aria-label={`شغّل الفيديو ${c.number ?? c.name}`} className="relative flex aspect-[9/16] w-full flex-col items-center justify-between overflow-hidden rounded-[1.5rem] border border-border bg-surface-2 p-3">
+                <span className="self-start text-sm font-bold text-fg-muted">{c.productName}</span>
+                <span className="flex flex-col items-center gap-2">
+                  <Play className="size-8 text-accent" aria-hidden />
+                  <span dir="ltr" className="text-xl font-extrabold tabular-nums text-fg">{c.number ?? "—"}</span>
+                </span>
+                <span className="text-sm text-fg-muted">{c.statusWord}</span>
+              </Tap>
+            </LedFrame>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Rows({ cards, play }: { cards: BankCard[]; play: (c: BankCard) => void }) {
+  return (
+    <>
+      <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface-1">
+        {cards.map((c) => (
+          <li key={c.id} className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
+            <Tap type="button" onClick={() => play(c)} disabled={!c.previewUrl} aria-label={`شغّل الفيديو ${c.number ?? c.name}`} className="inline-flex size-11 items-center justify-center rounded-lg bg-surface-2 text-accent disabled:text-fg-muted">
+              <Play className="size-5" aria-hidden />
+            </Tap>
+            <span dir="ltr" className="w-16 text-lg font-extrabold tabular-nums text-fg">{c.number ?? "—"}</span>
+            <span className="min-w-0 flex-1 truncate text-base text-fg">{c.productName} <span dir="ltr" className="text-sm text-fg-muted">{c.name}</span></span>
+            <CardBadges c={c} />
+            <span className="w-24 text-end"><Num value={c.costPerOrder} unit="$" term="bankCost" /></span>
+            <span className="w-16 text-end"><Num value={c.orders === null ? null : Math.round(c.orders)} term="bankOrders" /></span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+const COLS: { sort: Sort | null; header: string }[] = [
+  { sort: null, header: "الفيديو" },
+  { sort: null, header: "المنتج" },
+  { sort: null, header: "البلد" },
+  { sort: "newest", header: "التاريخ" },
+  { sort: null, header: "الحالة" },
+  { sort: "cheapest", header: "تكلفة المبيعة" },
+  { sort: "sales", header: "المبيعات" },
+  { sort: "spend", header: "الصرف" },
+];
+
+function SortHeader({ col, current }: { col: (typeof COLS)[number]; current: Sort }) {
+  const nav = useQueryNav();
+  if (!col.sort) return <th scope="col" className="h-11 whitespace-nowrap px-3 text-start text-sm font-bold">{col.header}</th>;
+  const q = new URLSearchParams(nav.query.toString());
+  q.delete("limit");
+  q.set("sort", col.sort);
+  return (
+    <th scope="col" aria-sort={current === col.sort ? (col.sort === "cheapest" ? "ascending" : "descending") : "none"} className="h-11 whitespace-nowrap px-3 text-start text-sm font-bold">
+      <Link href={`${nav.pathname}?${q}`} scroll={false} className={cn("inline-flex min-h-11 items-center gap-1 hover:text-fg", current === col.sort ? "text-fg" : "text-fg-muted")}>
+        {col.header} {current === col.sort ? <span aria-hidden>↓</span> : null}
+      </Link>
+    </th>
+  );
+}
+
+function Grid({ cards, sort, play }: { cards: BankCard[]; sort: Sort; play: (c: BankCard) => void }) {
+  return (
+    <>
+      <div className="overflow-x-auto rounded-card border border-border bg-surface-1">
+        <Table aria-label="فيديوهات البنك">
+          <thead>
+            <tr className="bg-surface-2 text-fg-muted">
+              {COLS.map((c) => (
+                <SortHeader key={c.header} col={c} current={sort} />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {cards.map((c) => (
+              <tr key={c.id} className="h-12 border-t border-border hover:bg-surface-2/60">
+                <td className="px-3">
+                  <Tap type="button" onClick={() => play(c)} disabled={!c.previewUrl} className="inline-flex min-h-11 items-center gap-2 font-bold text-accent disabled:text-fg-muted">
+                    <Play className="size-4" aria-hidden /> <span dir="ltr" className="tabular-nums">{c.number ?? c.name}</span>
+                  </Tap>
+                </td>
+                <td className="px-3 text-base">{c.productName}</td>
+                <td className="px-3 text-base">{c.country ?? "—"}</td>
+                <td dir="ltr" className="px-3 text-start text-base tabular-nums">{dayWords(c.day) ?? "—"}</td>
+                <td className="px-3"><Pill tone={PILL[c.tone]}>{c.statusWord}</Pill></td>
+                <td className="px-3 text-end tabular-nums [direction:ltr]"><Num value={c.costPerOrder} unit="$" term="bankCost" /></td>
+                <td className="px-3 text-end tabular-nums [direction:ltr]"><Num value={c.orders === null ? null : Math.round(c.orders)} term="bankOrders" /></td>
+                <td className="px-3 text-end tabular-nums [direction:ltr]"><Num value={c.spendUsd} unit="$" term="bankSpend" /></td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </div>
+    </>
+  );
+}
+
+interface Handlers {
+  onPlay: (c: BankCard) => void;
+  onDetails: (c: BankCard) => void;
+}
+
+function Board({ cards, canAsk, onPlay, onDetails }: { cards: BankCard[]; canAsk: boolean } & Handlers) {
+  const old = cards.filter((c) => c.status === null);
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {BANK_STATUSES.map((s) => {
+          const mine = cards.filter((c) => c.status === s);
+          return (
+            <section key={s} aria-label={STATUS_WORD[s]} className="min-w-0 space-y-3">
+              <h3 className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2 text-base font-extrabold text-fg">
+                {STATUS_WORD[s]} <span className="tabular-nums text-fg-muted">{mine.length}</span>
+              </h3>
+              <ul className="space-y-3">
+                {mine.map((c) => (
+                  <BankVideoCard key={c.id} c={c} size="small" canAsk={canAsk} onPlay={onPlay} onDetails={onDetails} />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+      {old.length ? (
+        <section aria-label="بلا حالة" className="space-y-3">
+          <h3 className="rounded-lg bg-surface-2 px-3 py-2 text-base font-extrabold text-fg">فيديوهات قديمة بلا حالة <span className="tabular-nums text-fg-muted">{old.length}</span></h3>
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {old.map((c) => (
+              <BankVideoCard key={c.id} c={c} size="small" canAsk={canAsk} onPlay={onPlay} onDetails={onDetails} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/** the cards in the view the person chose (kept on his device); ONE player and ONE numbers window serve every card */
+export function BankViews({ cards, sort, canAsk }: { cards: BankCard[]; sort: Sort; canAsk: boolean }) {
+  const [saved] = useBankView();
+  const view = viewOf(saved);
+  const [playing, setPlaying] = useState<BankCard | null>(null);
+  const [detailsOf, setDetailsOf] = useState<BankCard | null>(null);
+  const h: Handlers = { onPlay: setPlaying, onDetails: setDetailsOf };
+  const body =
+    view === "gallery" ? (
+      <Gallery cards={cards} play={setPlaying} />
+    ) : view === "list" ? (
+      <Rows cards={cards} play={setPlaying} />
+    ) : view === "table" ? (
+      <Grid cards={cards} sort={sort} play={setPlaying} />
+    ) : view === "board" ? (
+      <Board cards={cards} canAsk={canAsk} {...h} />
+    ) : (
+      <ul className={cn("grid gap-3", view === "big" ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3")}>
+        {cards.map((c) => (
+          <BankVideoCard key={c.id} c={c} size={view === "big" ? "big" : "small"} canAsk={canAsk} {...h} />
+        ))}
+      </ul>
+    );
+  return (
+    <>
+      {body}
+      <VideoPlayer open={playing !== null} onClose={() => setPlaying(null)} title={playing ? `فيديو ${playing.number ?? playing.name}` : "فيديو"} previewUrl={playing?.previewUrl ?? null} openUrl={playing?.openUrl ?? null} />
+      {detailsOf ? <VideoDetailsDialog open onClose={() => setDetailsOf(null)} c={detailsOf} /> : null}
+    </>
+  );
+}
