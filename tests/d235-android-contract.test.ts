@@ -79,6 +79,22 @@ describe("the app and the site agree", () => {
     for (const k of ["ANDROID_KEYSTORE_B64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"]) expect(sh).toContain(k);
     expect(sh).not.toMatch(/git (add|commit)/);
   });
+  it("the update is ONE question — «نزّل وثبّت» / «مش هلق» — asked at every opening, at most once an hour; «مش هلق» keeps it quiet until the next opening", () => {
+    const m = kt("MainActivity");
+    expect(m).toContain('"نزّل وثبّت"');
+    expect(m).toContain('"مش هلق"');
+    expect(m).toContain("في تحديث جديد (النسخة ${found.name}) — نزّله؟");
+    expect(m).toMatch(/< 3_600_000L\) return/);
+    expect(m).not.toContain("6 * 3_600_000L");
+    // checked from onResume (every opening), not only the first creation
+    expect(m).toMatch(/override fun onResume\(\)[\s\S]*?checkUpdate\(\)/);
+    expect(m).toMatch(/@Volatile var declined = false/);
+    // the status screen keeps the version line and the «دوّر على تحديث» button, and pressing it asks again
+    const st = kt("StatusActivity");
+    expect(st).toContain("BuildConfig.VERSION_NAME");
+    expect(st).toContain('btn("دوّر على تحديث")');
+    expect(st).toContain("MainActivity.declined = false");
+  });
   it("no key is in the repo", () => {
     expect(read(".gitignore")).toContain("*.jks");
   });
