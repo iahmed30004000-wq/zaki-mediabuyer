@@ -1,4 +1,4 @@
-# Android — builds the Media Buyer app (android/) and publishes the APK on ONE fixed GitHub release.
+# Android — builds the Zaki Tasks app (android/) and publishes the APK on ONE fixed GitHub release.
 #
 # Runs when `main` changes anything under android/ (or this file), or by hand. The release tag and the two file names are the ones in android/update.json (the app reads the same file at build time):
 # tag `android`, `zaki-mediabuyer.apk` and `version.json` ({code, name, sha256, notes}). Every build REPLACES those two files, so the download link never changes:
@@ -139,7 +139,7 @@ jobs:
           tag=$(jq -r .tag android/update.json)
           apk_name=$(jq -r .apk android/update.json)
           info_name=$(jq -r .info android/update.json)
-          note="Zaki Media Buyer app - the latest build is always the file below (build $N, commit ${GITHUB_SHA::7}). The link never changes."
+          note="Zaki Tasks app - the latest build is always the file below (build $N, commit ${GITHUB_SHA::7}). The link never changes."
           exists=no
           if out=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" 2>&1); then exists=yes
           elif echo "$out" | grep -qi "not found"; then exists=no
@@ -155,5 +155,5 @@ jobs:
             gh release upload "$tag" "dist/$info_name" --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$tag" --prerelease --notes "$note" --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$tag" "dist/$apk_name" "dist/$info_name" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Zaki Media Buyer (Android)" --notes "$note" --prerelease
+            gh release create "$tag" "dist/$apk_name" "dist/$info_name" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Zaki Tasks (Android)" --notes "$note" --prerelease
           fi

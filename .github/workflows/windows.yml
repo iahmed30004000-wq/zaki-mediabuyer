@@ -116,11 +116,19 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP "smoke.json"
           $data = Join-Path $env:RUNNER_TEMP "zt-data"
           $app = Start-Process -FilePath $exe -ArgumentList "--smoke-test=$out", "--user-data-dir=$data" -PassThru
-          for ($i = 0; $i -lt 100 -and -not (Test-Path $out); $i++) { Start-Sleep -Seconds 1 }
+          for ($i = 0; $i -lt 100; $i++) {
+            if ((Test-Path $out) -and (Get-Item $out).Length -gt 0) { break }
+            Start-Sleep -Seconds 1
+          }
           $log = Join-Path $data "logs\zaki-tasks.log"
           if (Test-Path $log) { Write-Host "---- the program's log ----"; Get-Content $log -Tail 40 }
           if (-not (Test-Path $out)) { try { $app.Kill() } catch {} ; throw "the installed program gave no answer in 100 seconds (it did not open)" }
-          $r = Get-Content $out -Raw | ConvertFrom-Json
+          # the file may be seen while it is still being written: read it again a few times before giving up
+          $r = $null
+          for ($j = 0; $j -lt 5 -and -not $r; $j++) { try { $r = Get-Content $out -Raw | ConvertFrom-Json } catch { Start-Sleep -Seconds 1 } }
+          try { $app.Kill() } catch {}
+          Get-Process -Name "Zaki Tasks" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if (-not $r) { throw "the answer of the installed program could not be read" }
           Write-Host ($r | ConvertTo-Json)
           if (-not $r.ok) { throw "the installed program did not open: $($r.note)" }
           if (-not $r.packaged) { throw "the smoke test ran a program that is not the installed one" }
