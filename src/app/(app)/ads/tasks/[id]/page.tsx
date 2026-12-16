@@ -5,7 +5,7 @@ import { Card, CardBody } from "@/components/ui/card";
 import { isDemo } from "@/core/readiness";
 import { SLOT_STATE_AR, hrefOfSlot, slotById, viewOf } from "@/core/task-slots";
 import { currentCaller, requirePage } from "@/server/auth";
-import { loadSlotTasks } from "@/server/task-slots";
+import { loadSlotView } from "@/server/task-slots";
 
 export const metadata = { title: "خانة مهمة إعلانات" };
 export const dynamic = "force-dynamic";
@@ -14,10 +14,11 @@ export const dynamic = "force-dynamic";
 export default async function AdsSlotPage({ params: paramsP }: { params: Promise<{ id: string }> }) {
   await requirePage("ads.view");
   const { id } = await paramsP;
-  const slot = slotById(id);
-  if (!slot || slot.family !== "ads") notFound();
   const caller = await currentCaller();
-  const view = viewOf(slot, isDemo(process.env) || caller?.demo ? [] : await loadSlotTasks().catch(() => null));
+  const { slots, tasks } = await loadSlotView(!(isDemo(process.env) || caller?.demo));
+  const slot = slotById(id, slots.all);
+  if (!slot || slot.family !== "ads") notFound();
+  const view = viewOf(slot, tasks);
   if (view.task) redirect(hrefOfSlot(view));
   return (
     <div className="space-y-4">

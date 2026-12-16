@@ -5,7 +5,7 @@ import { Card, CardBody } from "@/components/ui/card";
 import { SLOT_STATE_AR, familyOf, hrefOfSlot, slotById, viewOf } from "@/core/task-slots";
 import { isDemo } from "@/core/readiness";
 import { currentCaller, requirePage } from "@/server/auth";
-import { loadSlotTasks } from "@/server/task-slots";
+import { loadSlotView } from "@/server/task-slots";
 
 export const metadata = { title: "خانة مهمة" };
 export const dynamic = "force-dynamic";
@@ -14,11 +14,12 @@ export const dynamic = "force-dynamic";
 export default async function SlotPage({ params: paramsP }: { params: Promise<{ id: string }> }) {
   await requirePage("work.view");
   const { id } = await paramsP;
-  const slot = slotById(id);
+  const caller = await currentCaller();
+  const { slots, tasks } = await loadSlotView(!(isDemo(process.env) || caller?.demo));
+  const slot = slotById(id, slots.all);
   // the ads' rounds have their own page inside «الإعلانات»
   if (!slot || slot.family === "ads") notFound();
-  const caller = await currentCaller();
-  const view = viewOf(slot, isDemo(process.env) || caller?.demo ? [] : await loadSlotTasks().catch(() => null));
+  const view = viewOf(slot, tasks);
   if (view.task) redirect(hrefOfSlot(view));
   const family = familyOf(slot.family);
   return (
