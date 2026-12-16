@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { Fold } from "@/components/ui/fold";
 import { CardsPanel } from "@/components/ads/groups/cards-panel";
 import { GroupFiltersBar } from "@/components/ads/groups/group-filters";
 import { GroupsView } from "@/components/ads/groups/groups-view";
 import { FxNotice } from "@/components/numbers/fx-notice";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { parseResultRules, resultOf, isUnfair, type ResultRules } from "@/core/ad-results";
-import { filterGroups, groupFiltersOf, groupsOf, metaUrlOf, orderGroups, totalsOf, type GroupView, type VideoView } from "@/core/ad-groups";
+import { activeGroupFilters, filterGroups, groupFiltersOf, groupsOf, metaUrlOf, orderGroups, totalsOf, type GroupView, type VideoView } from "@/core/ad-groups";
 import { readOnlyAccountOf } from "@/core/ads-table";
 import { visibleAccount } from "@/core/hidden-accounts";
 import { loadAdsTable } from "@/lib/ads-table";
@@ -66,6 +67,7 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
     lastRaiseBefore(new Map(live.map((g) => [g.id, g.budget]))).catch(() => new Map<string, number>()),
     resumableIds(shown.flatMap((g) => [g.id, ...g.videos.map((v) => v.id)])).catch(() => new Set<string>()),
   ]);
+  const activeFilters = activeGroupFilters(filters);
   const accountName = new Map(accounts.map((a) => [a.metaId, a.name]));
   const launchCurrency = new Map(launch.accounts.map((a) => [a.metaId, a.currency]));
   const views: GroupView[] = shown.map((g) => ({
@@ -95,8 +97,8 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
       </header>
       <p className="text-base font-bold text-fg">الفترة: <span dir="ltr" className="tabular-nums">{table.label}</span> — كل الأرقام تحتها على هالأيام</p>
       <FxNotice codes={table.missingRates ?? []} />
-      <CardsPanel cards={prefs.cards} totals={totals} />
-      <GroupFiltersBar f={filters} o={{ accounts, countries, products, campaigns }} count={shown.length} />
+      <Fold id="ads.cards" title="الأرقام"><CardsPanel cards={prefs.cards} totals={totals} /></Fold>
+      <Fold id="ads.filters" tour="ads-filters" title="الفلاتر" extra={activeFilters ? `(${activeFilters} شغّالة)` : undefined}><GroupFiltersBar f={filters} o={{ accounts, countries, products, campaigns }} count={shown.length} /></Fold>
       <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays} wheel={searchParams.vw === "wheel"} />
       <p className="text-base text-fg-muted">
         الجدول القديم (فيه «إطلاق حملة» والأعمدة):{" "}

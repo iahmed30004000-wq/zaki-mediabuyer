@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
-import type { GroupFilters } from "@/core/ad-groups";
+import { activeGroupFilters, type GroupFilters } from "@/core/ad-groups";
 import { COUNTRY_AR } from "@/core/bank-table";
 import { useQueryNav } from "@/lib/use-query-nav";
 
@@ -20,9 +20,9 @@ export interface GroupFilterOptions {
 export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilterOptions; count: number }) {
   const nav = useQueryNav();
   const on = (key: string) => (e: React.ChangeEvent<HTMLSelectElement>) => nav.set({ [key]: e.target.value === "all" ? null : e.target.value });
-  const active = [f.account, f.country, f.product, f.state, f.verdict, f.campaign].filter((v) => v !== "all").length;
+  const active = activeGroupFilters(f);
   return (
-    <div data-tour="ads-filters" className="space-y-2">
+    <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         <Select aria-label="الحساب الإعلاني" value={f.account} onChange={on("acct")} className="col-span-2 md:col-span-1">
           <option value="all">كل الحسابات</option>
@@ -37,7 +37,7 @@ export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilt
           {o.products.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
         </Select>
       </div>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         <Select aria-label="الحالة" value={f.state} onChange={on("st")}>
           <option value="all">كل الحالات</option>
           <option value="running">شغّالة</option>
@@ -51,15 +51,17 @@ export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilt
           <option value="fail">فاشلة</option>
           <option value="none">بلا حكم</option>
         </Select>
-        <Select aria-label="الحملة" value={f.campaign} onChange={on("camp")}>
+        <Select aria-label="الحملة" value={f.campaign} onChange={on("camp")} className="col-span-2 md:col-span-1">
           <option value="all">كل الحملات</option>
           {o.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
-        <Button variant="secondary" disabled={active === 0} onClick={() => nav.set({ acct: null, cn: null, product: null, st: null, vd: null, camp: null })}>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-fg-muted">{count} مجموعة</p>
+        <Button variant="ghost" size="sm" disabled={active === 0} onClick={() => nav.set({ acct: null, cn: null, product: null, st: null, vd: null, camp: null })}>
           مسح الفلاتر{active ? <span className="tabular-nums"> ({active})</span> : null}
         </Button>
       </div>
-      <p className="text-sm text-fg-muted">{count} مجموعة</p>
     </div>
   );
 }
