@@ -18,7 +18,7 @@ export function AdResultsEditor({ initial, canEdit }: { initial: ResultRules; ca
   const [busy, setBusy] = useState(false);
   async function save() {
     const value = { successBelow: Number(v.successBelow), failAbove: Number(v.failAbove), unfairShareBelowPct: Number(v.unfairShareBelowPct), recentDays: Number(v.recentDays) };
-    if (Object.values(value).some((n) => !Number.isFinite(n))) return toast("اكتب أرقام بس", "error");
+    if (Object.values(v).some((x) => x.trim() === "") || Object.values(value).some((n) => !Number.isFinite(n))) return toast("عبّي الحقول الأربعة بأرقام", "error");
     setBusy(true);
     try {
       const r = await safeFetch("/api/settings/ads.results", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value }) });
@@ -31,7 +31,7 @@ export function AdResultsEditor({ initial, canEdit }: { initial: ResultRules; ca
   const off = !canEdit || busy;
   return (
     <div className="space-y-3">
-      <p className="text-base text-fg-muted">بتحدد «ناجح · متعادل · فاشل · مظلوم» للفيديو والمجموعة بصفحة الإعلانات. التكلفة هي تكلفة الطلب الحقيقي.</p>
+      <p className="text-base text-fg-muted">بتحدد «ناجح · متعادل · فاشل · مظلوم» للفيديو بصفحة الإعلانات (تكلفة الطلب الحقيقي). ناجحة/فاشلة للمجموعة بتيجي من هدفك ونقطة تعادلك بقواعد الحملات.</p>
       {!canEdit ? <p className="text-sm text-warn">التعديل للمالك بس.</p> : null}
       <div className="grid gap-3 md:grid-cols-4">
         <Field label="ناجح لما التكلفة تحت ($)"><Input dir="ltr" inputMode="decimal" value={v.successBelow} disabled={off} onChange={(e) => setV({ ...v, successBelow: e.target.value })} /></Field>

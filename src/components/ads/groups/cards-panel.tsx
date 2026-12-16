@@ -18,13 +18,12 @@ function Value({ k, t }: { k: CardKey; t: Totals }) {
     case "profit": return <Num value={t.profit} unit="$" term="profitEst" big tone={t.profit === null ? undefined : t.profit < 0 ? "danger" : "ok"} />;
     case "budget": return <Num value={t.budget} unit="$" term="spend" big />;
     case "clicks": return <Num value={t.clicks} big />;
-    case "confirmRate": return <Num value={null} unit="%" term="confirmRate" big />;
     case "perProduct":
       return t.perProduct.length === 0 ? (
         <Num value={null} big />
       ) : (
         <ul className="space-y-1">
-          {t.perProduct.slice(0, 4).map((p) => (
+          {t.perProduct.slice(0, 5).map((p) => (
             <li key={p.code} className="flex items-baseline justify-between gap-2 text-base">
               <span className="truncate text-fg">{p.name}</span>
               <Num value={p.cost} unit="$" term="costPerOrder" />

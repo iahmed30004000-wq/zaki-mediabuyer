@@ -17,8 +17,8 @@ import { seriesOf } from "@/core/ads-series";
 const g = (o: Partial<GroupView> = {}): GroupView => ({
   id: "9988776655", account: "act_12345", market: "SY", campaignId: "c1", campaignName: "Camp", name: { product: "حرير", page: "SP", asNumber: "03", startDay: "2026-12-10" }, rawName: "AS03 SY", productCode: "AAA", status: "active", running: true,
   spend: 100, budget: 20, orders: 40, costPerOrder: 2.5, clicks: 400, impressions: 9000, confirmed: 30, delivered: 20, profit: 30, verdict: "success", canScale: true,
-  videos: [{ id: "111111", label: "V10", running: true, spend: 60, since: { cost: 4.5, result: "fail" }, recent: { cost: 2.5, result: "success" }, trend: "down", unfair: null }],
-  accountName: "كيوان 3", readOnly: null, lastRaiseBefore: 15, metaUrl: "https://adsmanager.facebook.com/adsmanager/manage/adsets?act=12345&selected_adset_ids=9988776655", pinned: false, ...o,
+  videos: [{ id: "111111", label: "V10", running: true, spend: 60, since: { cost: 4.5, result: "fail" }, recent: { cost: 2.5, result: "success" }, trend: "down", unfair: null, canResume: true }],
+  accountName: "كيوان 3", readOnly: null, lastRaiseBefore: 15, canResume: true, dollars: true, metaUrl: "https://adsmanager.facebook.com/adsmanager/manage/adsets?act=12345&selected_adset_ids=9988776655", pinned: false, ...o,
 });
 const a: GroupActions = { toggle: () => undefined, budget: () => undefined, hide: () => undefined, pin: () => undefined, log: () => undefined, chart: () => undefined, copy: () => undefined };
 const card = (gv: GroupView, open = false, extra: Partial<Parameters<typeof GroupCard>[0]> = {}) => render(h(GroupCard, { g: gv, days: 3, open, onOpen: () => undefined, a, hidden: false, busy: false, ...extra }));
@@ -45,8 +45,14 @@ describe("the group card", () => {
   });
   it("open: raise by % or $ with the new budget SHOWN, the way back to the budget before the last raise, the log, the chart, hide, the detail numbers and the videos (each on one line with its two results and an arrow)", () => {
     const t = text(card(g(), true));
-    for (const w of ["كبّر الميزانية", "الميزانية هلق 20$", "رجّع للميزانية قبل آخر تكبير (15$)", "السجل", "رسم", "خبّي", "كليكات", "ظهور", "مؤكد", "مسلّم", "الفيديوهات (1)", "V10", "من أول ما نزل", "آخر 3 أيام", "فاشل", "ناجح"]) expect(t).toContain(w);
+    for (const w of ["كبّر الميزانية", "الميزانية هلق 20$", "رجّع للميزانية قبل آخر تكبير (15$)", "السجل", "رسم", "خبّي", "كليكات", "ظهور", "مؤكد", "مسلّم", "الفيديوهات (1)", "V10", "من أول ما نزل", "آخر 3 أيام (تقدير من البكسل)", "فاشل", "ناجح"]) expect(t).toContain(w);
     expect(card(g(), true)).toContain("التكلفة عم تنزل");
+  });
+  it("a stopped group the site cannot undo says to start it in Meta, with no «شغّل» that would fail; one it can undo has the button", () => {
+    const t = text(card(g({ running: false, status: "paused", canResume: false })));
+    expect(t).toContain("موقوفة من برّا الموقع: شغّلها من ميتا");
+    expect(t).not.toContain("شغّل هالمجموعة");
+    expect(card(g({ running: false, status: "paused", canResume: true }))).toContain("شغّل");
   });
   it("a «قراءة» account: every button that writes is off and the line says where the owner opens it", () => {
     const out = card(g({ readOnly: "كيوان 3" }), true);

@@ -5,6 +5,7 @@
  */
 import type { TableRow } from "@/lib/ads-table";
 import type { RowStatus } from "./ads-model";
+import { budgetStepAllowed } from "./budget-bounds";
 
 export type GroupVerdict = "success" | "fail" | null;
 export const GROUP_VERDICT_AR: Record<"success" | "fail", string> = { success: "ناجحة", fail: "فاشلة" };
@@ -105,7 +106,7 @@ export function groupsOf(rows: readonly TableRow[], rules: { target: number | nu
 
 // ───────────────────────────── the dropdown filters ─────────────────────────────
 
-export type RunFilter = "running" | "stopped" | "hidden" | "all";
+export type RunFilter = "running" | "stopped" | "hidden" | "archive" | "all";
 export interface GroupFilters {
   account: string | "all";
   country: string | "all";
@@ -122,7 +123,7 @@ export function groupFiltersOf(q: { acct?: string; cn?: string; product?: string
     account: q.acct && /^act_\d{5,25}$/.test(q.acct) ? q.acct : "all",
     country: q.cn && /^[A-Za-z]{2}$/.test(q.cn) ? q.cn.toUpperCase() : "all",
     product: q.product && /^[A-Za-z0-9_]{1,40}$/.test(q.product) ? q.product : "all",
-    state: q.st === "running" || q.st === "stopped" || q.st === "hidden" ? q.st : "all",
+    state: q.st === "running" || q.st === "stopped" || q.st === "hidden" || q.st === "archive" ? q.st : "all",
     verdict: q.vd === "success" || q.vd === "fail" || q.vd === "none" ? q.vd : "all",
     campaign: q.camp && /^[A-Za-z0-9_-]{3,40}$/.test(q.camp) ? q.camp : "all",
   };
@@ -136,7 +137,7 @@ export function filterGroups(groups: readonly GroupCard[], f: GroupFilters, hidd
       (f.account === "all" || g.account === f.account) &&
       (f.country === "all" || g.market === f.country) &&
       (f.product === "all" || g.productCode === f.product) &&
-      (f.state === "all" || f.state === "hidden" || (f.state === "running") === g.running) &&
+      (f.state === "all" || f.state === "hidden" || f.state === "archive" || (f.state === "running") === g.running) &&
       (f.verdict === "all" || (f.verdict === "none" ? g.verdict === null : g.verdict === f.verdict)) &&
       (f.campaign === "all" || g.campaignId === f.campaign),
   );
@@ -150,9 +151,9 @@ export function orderGroups(groups: readonly GroupCard[], pinned: readonly strin
 
 // ───────────────────────────── the small cards on top ─────────────────────────────
 
-export const CARD_KEYS = ["spend", "orders", "costPerOrder", "profit", "perProduct", "budget", "clicks", "confirmRate"] as const;
+export const CARD_KEYS = ["spend", "orders", "costPerOrder", "profit", "perProduct", "budget", "clicks"] as const;
 export type CardKey = (typeof CARD_KEYS)[number];
-export const CARD_AR: Record<CardKey, string> = { spend: "الصرف", orders: "الطلبات المؤكدة", costPerOrder: "تكلفة الطلب", profit: "الربح / الخسارة", perProduct: "التكلفة لكل منتج", budget: "الميزانية اليومية", clicks: "النقرات", confirmRate: "نسبة التأكيد" };
+export const CARD_AR: Record<CardKey, string> = { spend: "الصرف", orders: "الطلبات المؤكدة", costPerOrder: "تكلفة الطلب", profit: "الربح / الخسارة", perProduct: "التكلفة لكل منتج", budget: "الميزانية اليومية", clicks: "النقرات" };
 /** what is on the panel before the owner changes it: the five of his design */
 export const DEFAULT_CARDS: readonly CardKey[] = ["spend", "orders", "costPerOrder", "profit", "perProduct"];
 
@@ -228,6 +229,8 @@ export interface VideoView {
   recent: { cost: number | null; result: Result | null };
   trend: VideoResult["trend"];
   unfair: boolean | null;
+  /** the site holds a stop of this ad it can undo */
+  canResume: boolean;
 }
 export interface GroupView extends Omit<GroupCard, "videos"> {
   videos: VideoView[];
@@ -238,6 +241,10 @@ export interface GroupView extends Omit<GroupCard, "videos"> {
   lastRaiseBefore: number | null;
   /** the address of the ad set in Meta's ads manager, or null */
   metaUrl: string | null;
+  /** the site holds a stop of THIS ad set it can undo (so «شغّل» works); a group stopped in Meta must be started in Meta */
+  canResume: boolean;
+  /** the account bills in dollars (a typed budget is in dollars) */
+  dollars: boolean;
   pinned: boolean;
 }
 
@@ -247,9 +254,10 @@ export function metaUrlOf(account: string | null, adSetId: string): string | nul
   return /^\d{5,20}$/.test(act) && /^\d{5,25}$/.test(adSetId) ? `https://adsmanager.facebook.com/adsmanager/manage/adsets?act=${act}&selected_adset_ids=${adSetId}` : null;
 }
 
-/** the new daily budget of a step: «+25%» or «+5$» (a raise), rounded to cents, never under a dollar; null when the step is not a number or the budget is not known */
+/** the new daily budget of a step: «+25%» or «+5$» (a raise), rounded to cents; null when the step is not a number, the budget is not known, or the server would refuse it (under a dollar, over 100,000$, more than double) */
 export function stepBudget(current: number | null, mode: "pct" | "usd", value: number): number | null {
   if (current === null || !Number.isFinite(value) || value <= 0) return null;
-  const next = mode === "pct" ? current * (1 + value / 100) : current + value;
-  return Math.max(1, Math.round(next * 100) / 100);
+  const next = Math.round((mode === "pct" ? current * (1 + value / 100) : current + value) * 100) / 100;
+  // the same bounds the server holds (one place): a number the server would refuse is no preview
+  return budgetStepAllowed(current, next) ? next : null;
 }

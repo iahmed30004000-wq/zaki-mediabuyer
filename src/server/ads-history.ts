@@ -55,22 +55,54 @@ export async function loadAdsHistory(level: LogLevel, id: string): Promise<LogEv
   return logOf(changes);
 }
 
-/** for each ad set: the budget it had before its last executed RAISE (so «رجّع للميزانية قبل آخر تكبير» says the number it would go back to); only ad sets with such a raise are in the map */
-export async function lastRaiseBefore(adSetIds: readonly string[]): Promise<Map<string, number>> {
+/**
+ * For each ad set: the budget it had before its LAST executed change of budget, when that last change was a raise AND the ad set still has the budget the raise gave it (so «رجّع للميزانية قبل آخر تكبير» says the number it really goes back to, and is never offered after a return or a hand change).
+ * `current` is each ad set's budget now. Only ad sets that qualify are in the map.
+ */
+export async function lastRaiseBefore(current: ReadonlyMap<string, number | null>): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  if (adSetIds.length === 0) return out;
+  const ids = [...current.keys()].slice(0, 1500);
+  if (ids.length === 0) return out;
   const items = await db.changeItem.findMany({
-    where: { objectId: { in: adSetIds.slice(0, 1500) }, op: "set_budget", changeSet: { state: "executed", writeMode: "live" } },
+    where: { objectId: { in: ids }, op: "set_budget", changeSet: { state: "executed", writeMode: "live" } },
     select: { objectId: true, before: true, after: true },
     orderBy: { createdAt: "desc" },
     take: 3000,
   });
   const num = (v: unknown) => (v && typeof v === "object" && typeof (v as { dailyBudget?: unknown }).dailyBudget === "number" ? (v as { dailyBudget: number }).dailyBudget : null);
+  const seen = new Set<string>();
   for (const i of items) {
-    if (out.has(i.objectId)) continue;
+    // the newest change of each ad set decides; an older raise behind a return is not offered
+    if (seen.has(i.objectId)) continue;
+    seen.add(i.objectId);
     const b = num(i.before);
     const a = num(i.after);
-    if (b !== null && a !== null && a > b) out.set(i.objectId, b);
+    const now = current.get(i.objectId);
+    if (b !== null && a !== null && a > b && now !== null && now !== undefined && Math.abs(now - a) < 0.005) out.set(i.objectId, b);
+  }
+  return out;
+}
+
+/** the objects (ad sets or ads, by Meta id) the site stopped itself with a one-item stop it can undo: only those can be started from the page (`/api/objects/resume` undoes that stop); anything stopped in Meta must be started in Meta */
+export async function resumableIds(ids: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const list = ids.slice(0, 3000);
+  if (list.length === 0) return out;
+  const sets = await db.changeSet.findMany({
+    where: { state: "executed", items: { some: { objectId: { in: list }, op: "pause" } } },
+    select: { executedAt: true, items: { select: { objectId: true, op: true } } },
+    orderBy: { executedAt: "desc" },
+    take: 3000,
+  });
+  const want = new Set(list);
+  const done = new Set<string>();
+  for (const cs of sets) {
+    for (const it of cs.items) {
+      if (it.op !== "pause" || !want.has(it.objectId) || done.has(it.objectId)) continue;
+      // the latest executed stop of the object decides; a stop that took down several things is the owner's to undo in Meta
+      done.add(it.objectId);
+      if (cs.items.length === 1) out.add(it.objectId);
+    }
   }
   return out;
 }

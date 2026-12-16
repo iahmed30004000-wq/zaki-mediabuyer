@@ -24,14 +24,14 @@ type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } 
  * The ad-set cards (D356). Closed by default, one open at a time is not forced (the owner may open several). «خبّي» and «ثبّت فوق» are saved for the person (the page remembers them); a stop, a start and a budget go through the change service like every change to Meta —
  * a raise waits for a yes on the site, a stop or a cut goes through after the button's own «متأكد؟». Nothing here is decided on the screen: the answer of the server is said in plain words.
  */
-export function GroupsView({ groups, hidden: hiddenIds, days, wheel = false }: { groups: GroupView[]; hidden: string[]; days: number; wheel?: boolean }) {
+export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel = false }: { groups: GroupView[]; hidden: string[]; /** every card this person pinned (also the ones a filter hides) */ pinnedAll: string[]; days: number; wheel?: boolean }) {
   const nav = useQueryNav();
   const [focused, setFocused] = useState<string | null>(null);
   const { toast } = useToast();
   const router = useRouter();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [hidden, setHidden] = useState<Set<string>>(new Set(hiddenIds));
-  const [pinned, setPinned] = useState<Set<string>>(new Set(groups.filter((g) => g.pinned).map((g) => g.id)));
+  const [pinned, setPinned] = useState<Set<string>>(new Set(pinnedAll));
   const [busy, setBusy] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
 
@@ -54,7 +54,7 @@ export function GroupsView({ groups, hidden: hiddenIds, days, wheel = false }: {
       ),
     budget: (id, dailyBudget) =>
       void guarded<{ state?: string; before?: number; after?: number; demo?: boolean }>(id, () => callJson("/api/objects/budget", { method: "POST", body: { objectType: "adset", objectId: id, dailyBudget } }), (d) =>
-        d?.demo ? "بالوضع التجريبي ما انغيّر شي" : d?.state === "executed" ? `انغيّرت الميزانية: ${d.before}$ ← ${d.after}$ باليوم` : `انضاف اقتراح: ${d?.before}$ ← ${d?.after}$ باليوم، بيستنى موافقتك بـ «المهام»`,
+        d?.demo ? "بالوضع التجريبي ما انغيّر شي" : d?.state === "executed" ? `انغيّرت الميزانية: ${d.before}$ ← ${d.after}$ باليوم` : d?.state === "pending_approval" ? `انضاف اقتراح: ${d.before}$ ← ${d.after}$ باليوم، بيستنى موافقتك بـ «المهام»` : `انسجّل اقتراح: ${d?.before}$ ← ${d?.after}$ باليوم (الحساب «مستشار»: ما بيتنفّذ)`,
       ),
     hide: (id, hide) => {
       const next = new Set(hidden);
@@ -79,7 +79,9 @@ export function GroupsView({ groups, hidden: hiddenIds, days, wheel = false }: {
     log: (level, id, title) => setDialog({ kind: "log", level, id, title }),
     chart: (id, title) => setDialog({ kind: "chart", id, title }),
     copy: (text) => {
-      void navigator.clipboard.writeText(text).then(() => toast("اننسخ الاسم", "success"), () => toast("ما قدرنا ننسخ", "error"));
+      const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+      if (!clip) return toast("المتصفح ما بيسمح بالنسخ هون", "error");
+      void clip.writeText(text).then(() => toast("اننسخ الاسم", "success"), () => toast("ما قدرنا ننسخ", "error"));
     },
   };
 

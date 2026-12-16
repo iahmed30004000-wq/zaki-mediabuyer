@@ -8,9 +8,9 @@ const Body = z.object({ cards: z.array(z.string().max(30)).max(20).optional(), h
 /** PUT /api/ads/page-prefs — the small cards, the hidden and the pinned ad-set cards this person wants on the ads page, saved for them (not for the team). */
 export async function PUT(req: Request) {
   try {
+    const caller = await requireCapability("ads.view");
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new HttpError(400, "طلب غير مفهوم");
-    const caller = await requireCapability("ads.view");
     if (caller.demo) return NextResponse.json({ ok: true, demo: true, prefs: sanitizePrefs(parsed.data) });
     return NextResponse.json({ ok: true, prefs: await savePagePrefs(caller.id, parsed.data) });
   } catch (e) {

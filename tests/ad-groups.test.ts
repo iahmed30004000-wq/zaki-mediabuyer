@@ -67,7 +67,7 @@ describe("the cards on top", () => {
   });
   it("the saved cards are read safely and start as the five of the design", () => {
     expect(sanitizeCards(null)).toEqual([...DEFAULT_CARDS]);
-    expect(sanitizeCards(["clicks", "clicks", "nope", "spend"])).toEqual(["clicks", "spend"]);
+    expect(sanitizeCards(["clicks", "clicks", "nope", "confirmRate", "spend"])).toEqual(["clicks", "spend"]);
     expect(DEFAULT_CARDS).toEqual(["spend", "orders", "costPerOrder", "profit", "perProduct"]);
   });
 });
@@ -80,6 +80,10 @@ describe("the steps of a raise", () => {
     expect(stepBudget(null, "pct", 10)).toBeNull();
     expect(stepBudget(20, "pct", 0)).toBeNull();
     expect(stepBudget(20, "usd", Number.NaN)).toBeNull();
+    // the preview is never a number the server would refuse: more than double, or over the top
+    expect(stepBudget(20, "pct", 100)).toBe(40);
+    expect(stepBudget(20, "pct", 101)).toBeNull();
+    expect(stepBudget(60_000, "usd", 50_000)).toBeNull();
   });
   it("the Meta address is built only from numeric ids", () => {
     expect(metaUrlOf("act_12345", "9988776655")).toBe("https://adsmanager.facebook.com/adsmanager/manage/adsets?act=12345&selected_adset_ids=9988776655");

@@ -35,7 +35,7 @@ export function VideoRow({ v, days, readOnly, busy, onToggle, onLog }: { v: Vide
         <Pill tone={v.running ? "ok" : "neutral"}>{v.running ? "شغّال" : "موقوف"}</Pill>
         {v.unfair ? <Pill tone="info">مظلوم</Pill> : null}
         <span className="ms-auto flex gap-2">
-          <Button size="sm" variant="secondary" disabled={!!readOnly || busy} confirm={`${v.running ? "وقّف" : "شغّل"} ${v.label}؟`} onClick={() => onToggle(v)}>
+          <Button size="sm" variant="secondary" disabled={!!readOnly || busy || (!v.running && !v.canResume)} title={!v.running && !v.canResume ? "موقوف من برّا الموقع: شغّلو من ميتا" : undefined} confirm={`${v.running ? "وقّف" : "شغّل"} ${v.label}؟`} onClick={() => onToggle(v)}>
             {v.running ? "وقّف" : "شغّل"}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => onLog(v)}>سجل</Button>
@@ -43,7 +43,7 @@ export function VideoRow({ v, days, readOnly, busy, onToggle, onLog }: { v: Vide
       </div>
       <div className="grid grid-cols-2 gap-3">
         <One label="من أول ما نزل" cost={v.since.cost} result={v.since.result} />
-        <One label={`آخر ${days} أيام`} cost={v.recent.cost} result={v.recent.result} arrow={v.trend} />
+        <One label={`آخر ${days} أيام (تقدير من البكسل)`} cost={v.recent.cost} result={v.recent.result} arrow={v.trend} />
       </div>
     </li>
   );

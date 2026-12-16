@@ -43,6 +43,7 @@ export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilt
           <option value="running">شغّالة</option>
           <option value="stopped">موقوفة</option>
           <option value="hidden">مخفية</option>
+          <option value="archive">أرشيف (حملات قديمة)</option>
         </Select>
         <Select aria-label="الحكم" value={f.verdict} onChange={on("vd")}>
           <option value="all">كل الأحكام</option>
