@@ -15,12 +15,16 @@ import { safeFetch } from "@/lib/call";
 const NO_NUMBERS: NumbersRow = { share: "", wronged: "", times: "" };
 
 /** One save to the settings door: say what happened, refresh the numbers. */
-async function post(key: string, value: unknown, toast: (m: string, k?: "success" | "error" | "info") => void, refresh: () => void): Promise<void> {
+async function post(key: string, value: unknown, toast: (m: string, k?: "success" | "error" | "info") => void, refresh: () => void): Promise<boolean> {
   const r = await safeFetch(`/api/settings/${key}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value }) });
   const d = (await r.json().catch(() => ({}))) as { error?: string; demo?: boolean };
-  if (!r.ok) return toast(d.error ?? "ما انحفظ", "error");
+  if (!r.ok) {
+    toast(d.error ?? "ما انحفظ", "error");
+    return false;
+  }
   toast(d.demo ? "بالوضع التجريبي ما تغيّر شي" : "انحفظ ✓", d.demo ? "info" : "success");
   refresh();
+  return !d.demo;
 }
 
 function Slots({ rows, onChange, disabled }: { rows: SlotRow[]; onChange: (r: SlotRow[]) => void; disabled: boolean }) {
@@ -80,6 +84,7 @@ export function BankFlowEditor({ initial, tags: savedTags, intakeSaved, canEdit 
   const { toast } = useToast();
   const [f, setF] = useState<FlowForm>(initial);
   const [tags, setTags] = useState<Record<string, string>>({ ...savedTags });
+  const [intakeDoc, setIntakeDoc] = useState<Record<string, unknown> | null>(intakeSaved);
   const [busy, setBusy] = useState(false);
   const off = !canEdit || busy;
   const setSeason = (i: number, patch: Partial<SeasonForm>) => setF({ ...f, seasons: f.seasons.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
@@ -97,7 +102,8 @@ export function BankFlowEditor({ initial, tags: savedTags, intakeSaved, canEdit 
   async function saveTags() {
     setBusy(true);
     try {
-      await post("bank.intake", { ...(intakeSaved ?? {}), tags }, toast, () => undefined);
+      const next = { ...(intakeDoc ?? {}), tags };
+      if (await post("bank.intake", next, toast, () => undefined)) setIntakeDoc(next);
     } finally {
       setBusy(false);
     }

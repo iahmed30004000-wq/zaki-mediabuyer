@@ -145,6 +145,7 @@ describe("the review's fixes", () => {
       { videoExtensions: [".txt"] },
       { textExtensions: [".mov"], videoExtensions: [".mov"] },
       { maxTextBytes: 2_000_000, maxTotalTextBytes: 1_000_000 },
+      { maxTextBytes: 3_000_000 },
     ];
     for (const v of bad) expect((await send("bank.intake", v)).status, JSON.stringify(v)).toBe(400);
     expect((await send("bank.intake", { textExtensions: [".csv", ".txt"], videoExtensions: [".mp4", ".m4v"] })).body.ok).toBe(true);
@@ -184,5 +185,14 @@ describe("the review's fixes", () => {
     expect((await send("not.a.key", 1)).status).toBe(404);
     expect((await send("constructor", 1)).status).toBe(404);
   });
+  it("a whole-number field takes digits only: «1,000» and «5%» are refused, not read as 1 and 5", () => {
+    for (const bad of ["1,000", "5%", "1.5", "1e3", "-1", "٢٠٫٥"]) {
+      const f = formOfFlow(parseFlow(null));
+      f.base.wronged = bad;
+      expect(docOfForm(f).ok, bad).toBe(false);
+    }
+    const f = formOfFlow(parseFlow(null));
+    f.base.share = "12.5%";
+    expect(docOfForm(f)).toMatchObject({ ok: true, doc: { firstWaveShare: 0.125 } });
+  });
 });
-

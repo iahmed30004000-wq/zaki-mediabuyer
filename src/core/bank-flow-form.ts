@@ -61,7 +61,7 @@ export const intakeDocSchema = z
     const video = v.videoExtensions ?? DEFAULT_INTAKE.videoExtensions;
     if (v.videoExtensions?.some((e) => !VIDEO_KINDS.has(e))) bad("نوع الفيديو لازم يكون mp4 أو mov أو webm أو avi أو mkv أو m4v");
     if (v.textExtensions?.some((e) => NOT_TEXT.has(e) || video.includes(e))) bad("نوع النص ما بيكون صورة ولا صفحة ولا ملف مضغوط ولا فيديو");
-    if (v.maxTotalTextBytes !== undefined && v.maxTotalTextBytes < (v.maxTextBytes ?? DEFAULT_INTAKE.maxTextBytes)) bad("حجم كل النصوص أصغر من حجم الملف الواحد");
+    if ((v.maxTotalTextBytes ?? DEFAULT_INTAKE.maxTotalTextBytes) < (v.maxTextBytes ?? DEFAULT_INTAKE.maxTextBytes)) bad("حجم كل النصوص أصغر من حجم الملف الواحد");
   });
 
 // ───────────────────────────── the screen's model ─────────────────────────────
@@ -117,7 +117,14 @@ export function formOfFlow(flow: BankFlow): FlowForm {
 export type Doc = { ok: true; doc: Record<string, unknown> } | { ok: false; reason: string };
 
 const blank = (s: string) => s.trim() === "";
-const num = (s: string): number => Number(s.trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[٫,]/g, ".").replace(/%$/, "").trim() || NaN);
+const western = (s: string): string => s.trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+/** a whole number: digits only («1,000» and «5%» are refused, never read as 1 or 5) */
+const num = (s: string): number => (/^\d{1,9}$/.test(western(s)) ? Number(western(s)) : NaN);
+/** the share: digits with one decimal point or Arabic comma, and an optional % */
+const pctNum = (s: string): number => {
+  const t = western(s).replace(/%$/, "").trim().replace("٫", ".");
+  return /^\d{1,3}(\.\d{1,6})?$/.test(t) ? Number(t) : NaN;
+};
 
 /** the layer's three numbers: an empty field is left out (unchanged); `nullable` (the base) makes an empty field an explicit «not typed» */
 function scalarsDoc(r: NumbersRow, base: boolean): { ok: true; v: Record<string, unknown> } | { ok: false; reason: string } {
@@ -126,7 +133,7 @@ function scalarsDoc(r: NumbersRow, base: boolean): { ok: true; v: Record<string,
     if (base) v.firstWaveShare = null;
   } else if (!base && r.share.trim() === NULL_MARK) v.firstWaveShare = null;
   else {
-    const p = num(r.share);
+    const p = pctNum(r.share);
     if (!Number.isFinite(p) || p < 0 || p > 100) return { ok: false, reason: "نسبة الدفعة الأولى من 0 لـ100" };
     v.firstWaveShare = Math.round(p * 1e6) / 1e8;
   }
