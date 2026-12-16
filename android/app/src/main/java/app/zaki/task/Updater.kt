@@ -49,7 +49,7 @@ object Updater {
     /** Downloads the APK to the app's cache; `progress` gets 0..100 (only when the number changes). Blocking. The file is checked against the note's SHA-256 and deleted if anything is wrong. */
     fun download(c: Context, f: Found, progress: (Int) -> Unit): File {
         val dir = File(c.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-        val out = File(dir, "zaki-mediabuyer-${f.code}.apk")
+        val out = File(dir, "zaki-tasks-${f.code}.apk")
         val md = MessageDigest.getInstance("SHA-256")
         val conn = URL(f.url).openConnection() as HttpURLConnection
         try {

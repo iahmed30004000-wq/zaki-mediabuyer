@@ -1,21 +1,188 @@
 /**
- * Zaki Media Buyer for Windows (D308 ب): the site inside a window, nothing else. The window holds no logic of its own: the same session, the same pages. What it adds is the installer and the update:
- * it looks for a newer version on the repository's releases, TELLS the owner, downloads only when he presses «نزّل», and installs only when he presses «ركّب». Nothing is downloaded or installed by itself.
- * The site's address is a setting (the file `config.json` in the app's data folder, or the variable ZAKI_SITE_URL), never a secret, and only https is accepted.
+ * Zaki Tasks for Windows (D308 ب · D335 · D336): the site inside a window, nothing else. The window holds no logic of its own: the same session, the same pages. What it adds is the installer, the update, and a way to know WHY it did not open.
+ * It looks for a newer version at ONE fixed address, TELLS the owner, downloads only when he presses «نزّل», and installs only when he presses «ركّب». Nothing is downloaded or installed by itself.
+ * The site's address is a setting (the file `config.json` in the app's data folder, or the variable ZAKI_SITE_URL when run from source), never a secret, and only https is accepted.
+ *
+ * WHY THIS FILE IS CAREFUL (D336): v1.0.0 started and showed NOTHING. electron-builder strips `build` (and `scripts`, `devDependencies`) from the package.json that goes inside the program, and v1.0.0 read `pkg.build.appId` while
+ * starting: a TypeError inside `whenReady`, no window, no message. Now (1) nothing here reads anything from package.json but `zaki` (the one key that survives), (2) every failure at start is caught, written to a log file and shown in
+ * plain words with the buttons «ابعت السجل» and «افتح مجلد السجل», and (3) CI installs the built program on a real Windows machine and opens it (`--smoke-test`) before anything is published.
  */
 "use strict";
 
-const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain } = require("electron");
+const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain, clipboard, net } = require("electron");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const pkg = require("./package.json");
 
+const NAME = "Zaki Tasks";
+/** the program's id on Windows (taskbar, notifications). A constant: package.json › build does not exist inside the installed program. */
+const APP_ID = "app.zaki.tasks";
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+const LOG_MAX = 512 * 1024;
 /** The sign-in of Meta (the site's «connect» page goes there and comes back): it stays inside the window so the session is one. Any other address opens in the browser. */
 const LOGIN_HOSTS = ["facebook.com"];
 const insideOk = (u) => u.origin === origin || (u.protocol === "https:" && LOGIN_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`)));
 
-/** The site's address: the variable, then the owner's file, then the one the build was made with. Anything that is not an https address is refused. */
+app.setName(NAME);
+
+// state the handlers below read: declared first, so an early failure can never meet an undeclared name
+let win = null;
+let origin = "";
+const smokeArg = process.argv.find((a) => a.startsWith("--smoke-test="));
+const smoke = smokeArg ? smokeArg.slice("--smoke-test=".length) : null;
+let smokeDone = false;
+let fatalShown = false;
+
+// ───────── the log: a file the owner can send, never anything private in it ─────────
+
+let logPath = null;
+function initLog() {
+  try {
+    const dir = path.join(app.getPath("userData"), "logs");
+    fs.mkdirSync(dir, { recursive: true });
+    logPath = path.join(dir, "zaki-tasks.log");
+    if (fs.existsSync(logPath) && fs.statSync(logPath).size > LOG_MAX) fs.renameSync(logPath, `${logPath}.old`);
+  } catch {
+    logPath = null;
+  }
+}
+/** one line: the time and words. An address is written without its path or query (a session token may ride there); an error with its stack. */
+function log(...parts) {
+  let home = "";
+  let data = "";
+  try {
+    home = os.homedir();
+    data = app.getPath("userData");
+  } catch {
+    /* no paths: nothing to hide */
+  }
+  const hide = (t) => [data, home].filter((x) => x && x.length > 3).reduce((acc, x) => acc.split(x).join("~"), t);
+  const text = hide(parts
+    .map((p) => (p instanceof Error ? p.stack || p.message : String(p)))
+    .join(" "))
+    .replace(/https?:\/\/[^\s/]+\/[^\s]*/g, (m) => m.replace(/(https?:\/\/[^\s/]+)\/[^\s]*/, "$1/…"));
+  try {
+    if (logPath) fs.appendFileSync(logPath, `${new Date().toISOString()} ${text}\n`);
+  } catch {
+    /* a log that cannot be written is not a reason to stop */
+  }
+}
+initLog();
+log(`start ${NAME} ${app.getVersion()} packaged=${app.isPackaged} ${process.platform} ${os.release()} ${process.arch} electron=${process.versions.electron}`);
+
+const logTail = (bytes = 40_000) => {
+  try {
+    const buf = fs.readFileSync(logPath);
+    return buf.subarray(Math.max(0, buf.length - bytes)).toString("utf8");
+  } catch {
+    return "";
+  }
+};
+const header = () => `${NAME} ${app.getVersion()} · ${process.platform} ${os.release()} ${process.arch} · electron ${process.versions.electron}`;
+
+/** The reason in plain words (for a person who is not a programmer): the page's own network codes, then the general case. */
+function plainReason(err) {
+  const msg = String((err && err.message) || err || "");
+  const table = [
+    [/ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED/, "ما في إنترنت على الكمبيوتر هلق."],
+    [/ERR_NAME_NOT_RESOLVED/, "ما قدرنا نلاقي عنوان الموقع (الإنترنت أو الـDNS)."],
+    [/ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_CONNECTION_CLOSED|ERR_EMPTY_RESPONSE/, "الموقع رفض الاتصال أو قطعو. جرّب بعد شوي."],
+    [/ERR_CONNECTION_TIMED_OUT|ERR_TIMED_OUT/, "الموقع تأخّر كتير بالرد."],
+    [/ERR_CERT|ERR_SSL|ERR_BAD_SSL/, "شهادة أمان الموقع مش مقبولة عند الكمبيوتر. غالباً ساعة الكمبيوتر أو التاريخ غلط."],
+    [/ERR_PROXY|ERR_TUNNEL/, "إعدادات الوكيل (البروكسي) أو الجدار الناري عم تمنع الاتصال."],
+    [/no https address/, "عنوان الموقع بالإعداد مش صالح (لازم يبدأ بـ https)."],
+  ];
+  for (const [re, words] of table) if (re.test(msg)) return words;
+  return `خطأ داخلي بالبرنامج: ${msg.slice(0, 200) || "غير معروف"}`;
+}
+
+/** «ابعت السجل»: the program's own log (the last part) goes to the site, which tells the owner. If it cannot be sent, it is copied and its folder opens: nothing is lost. */
+async function sendLog() {
+  const text = `${header()}\n${logTail()}`;
+  let sent = false;
+  let why = "";
+  try {
+    const base = origin || siteUrl().origin;
+    const res = await net.fetch(new URL("/api/desktop/log", base).href, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ app: NAME, version: app.getVersion(), os: `${process.platform} ${os.release()} ${process.arch}`.replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 60), electron: process.versions.electron, text: text.slice(-6000) }),
+    });
+    const answer = res.ok ? await res.json().catch(() => null) : null;
+    sent = !!(answer && answer.ok === true);
+    if (!sent) why = `الموقع رد ${res.status}`;
+  } catch (e) {
+    why = plainReason(e);
+  }
+  log("send-log", sent ? "sent" : `not sent: ${why}`);
+  if (sent) {
+    await dialog.showMessageBox(win ?? undefined, { type: "info", buttons: ["تمام"], title: NAME, message: "وصل السجل. شكراً." });
+    return true;
+  }
+  clipboard.writeText(text);
+  if (logPath) shell.showItemInFolder(logPath);
+  await dialog.showMessageBox(win ?? undefined, { type: "info", buttons: ["تمام"], title: NAME, message: "ما قدرنا نبعت السجل", detail: `${why}\nنسخنا السجل للحافظة وفتحنا مجلدو: الصقو بالمحادثة.` });
+  return false;
+}
+
+const openLogFolder = () => {
+  if (logPath) shell.showItemInFolder(logPath);
+};
+
+// ───────── when it cannot open: say why, in words, with the log ─────────
+
+/** A failure at start (or while running) that the program cannot go on from. Written to the log, shown in plain words, with «ابعت السجل». The program closes after it only when there is no window. */
+async function fatal(what, err) {
+  if (fatalShown) return log("FATAL again (already shown)", what, err instanceof Error ? err : String(err));
+  log("FATAL", what, err instanceof Error ? err : String(err));
+  if (smoke) return smokeEnd(false, `${what}: ${plainReason(err)}`);
+  fatalShown = true;
+  try {
+    if (!app.isReady()) await app.whenReady();
+    for (;;) {
+      const r = await dialog.showMessageBox(win ?? undefined, {
+        type: "error",
+        title: NAME,
+        message: `${NAME} ما قدر يفتح`,
+        detail: `${what}\n\nالسبب: ${plainReason(err)}\n\nالسجل: ${logPath ?? "—"}`,
+        buttons: ["ابعت السجل", "افتح مجلد السجل", "إغلاق"],
+        defaultId: 0,
+        cancelId: 2,
+        noLink: true,
+      });
+      if (r.response === 0) await sendLog();
+      else if (r.response === 1) openLogFolder();
+      else break;
+    }
+  } catch (e) {
+    log("the message could not be shown", e);
+  }
+  if (!win) app.exit(1);
+  fatalShown = false;
+}
+
+process.on("uncaughtException", (e) => void fatal("وقف البرنامج بخطأ", e));
+process.on("unhandledRejection", (e) => (win ? log("unhandled rejection", e instanceof Error ? e : String(e)) : void fatal("خطأ بالبرنامج", e)));
+
+// ───────── the smoke test: CI installs the program on Windows and opens it ─────────
+
+function smokeEnd(ok, note, extra = {}) {
+  if (!smoke || smokeDone) return;
+  smokeDone = true;
+  try {
+    fs.writeFileSync(smoke, JSON.stringify({ ok, note, version: app.getVersion(), packaged: app.isPackaged, platform: process.platform, windowCreated: !!win, ...extra }));
+  } catch (e) {
+    log("smoke file", e);
+  }
+  log("smoke", ok ? "ok" : "FAILED", note);
+  app.exit(ok ? 0 : 1);
+}
+
+// ───────── the site's address ─────────
+
+/** The site's address: the variable (from source only), then the owner's file, then the one the build was made with. Anything that is not an https address is refused. */
 function siteUrl() {
   const fromFile = (() => {
     try {
@@ -25,7 +192,7 @@ function siteUrl() {
     }
   })();
   // the variable counts only when running from source: the installed program takes the owner's file or the address it was built with
-  for (const c of [app.isPackaged ? undefined : process.env.ZAKI_SITE_URL, fromFile, pkg.zaki.siteUrl]) {
+  for (const c of [app.isPackaged ? undefined : process.env.ZAKI_SITE_URL, fromFile, pkg.zaki && pkg.zaki.siteUrl]) {
     if (typeof c !== "string") continue;
     try {
       const u = new URL(c);
@@ -37,26 +204,41 @@ function siteUrl() {
   throw new Error("no https address for the site");
 }
 
-let win = null;
-let origin = "";
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ERROR_PAGE = (reason, code) =>
+  `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>${NAME}</title><body style="font-family:Segoe UI,Tahoma,sans-serif;max-width:560px;margin:12vh auto;padding:0 20px;color:#222">
+<h1 style="font-size:24px">${NAME} ما قدر يفتح الموقع</h1><p style="font-size:18px;line-height:1.7">${esc(reason)}</p>
+<p style="color:#666;font-size:14px">${esc(code)}</p>
+<p style="margin-top:28px"><a href="zaki-action:retry" style="font-size:18px;padding:10px 18px;background:#5b3df5;color:#fff;border-radius:8px;text-decoration:none">جرّب كمان مرة</a>
+ <a href="zaki-action:log" style="font-size:18px;padding:10px 18px;border:1px solid #888;color:#222;border-radius:8px;text-decoration:none;margin-inline-start:8px">ابعت السجل</a>
+ <a href="zaki-action:folder" style="font-size:16px;margin-inline-start:12px;color:#444">افتح مجلد السجل</a></p></body></html>`;
+
+function showError(reason, code) {
+  if (!win) return;
+  win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(ERROR_PAGE(reason, code))}`).catch((e) => log("error page", e));
+}
 
 function createWindow() {
   const url = siteUrl();
   origin = url.origin;
+  const icon = path.join(__dirname, "build", "icon.png");
   win = new BrowserWindow({
     width: 1280,
     height: 860,
     minWidth: 360,
-    title: `Zaki Media Buyer — ${url.hostname}`,
+    title: `${NAME} — ${url.hostname}`,
     autoHideMenuBar: true,
+    ...(fs.existsSync(icon) ? { icon } : {}),
+    show: !smoke,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, preload: path.join(__dirname, "preload.js"), additionalArguments: [`--zaki-origin=${origin}`] },
   });
+  log("window created", origin);
   // the site's own pages stay in the window; any other address opens in the browser (https only), never inside
   win.webContents.setWindowOpenHandler(({ url: target }) => {
     // a page of the site opens in this same window (it keeps the session); anything else goes to the browser
     try {
       const u = new URL(target);
-      if (u.origin === origin) void win?.loadURL(u.href);
+      if (u.origin === origin) win?.loadURL(u.href).catch((e) => log("loadURL", e));
       else openOutside(target);
     } catch {
       /* not an address: nothing opens */
@@ -64,6 +246,15 @@ function createWindow() {
     return { action: "deny" };
   });
   const guard = (event, target) => {
+    // the program's own error page has three links (retry · send the log · open the folder): they are ours, only from that page
+    if (target.startsWith("zaki-action:") && win && win.webContents.getURL().startsWith("data:text/html")) {
+      event.preventDefault();
+      const act = target.slice("zaki-action:".length);
+      if (act === "retry") win.loadURL(url.href).catch((e) => log("retry", e));
+      else if (act === "log") void sendLog();
+      else if (act === "folder") openLogFolder();
+      return;
+    }
     let ok = false;
     try {
       ok = insideOk(new URL(target));
@@ -80,10 +271,27 @@ function createWindow() {
   win.webContents.on("will-frame-navigate", (event) => {
     if (!event.isMainFrame) guard(event, event.url);
   });
+  // the page did not load: say why in the window (never a white screen)
+  win.webContents.on("did-fail-load", (_e, code, description, failedUrl, isMainFrame) => {
+    if (!isMainFrame || code === -3) return; // -3 = a navigation that was replaced by another one
+    let where = "";
+    try {
+      where = new URL(failedUrl).origin;
+    } catch {
+      /* no address */
+    }
+    log("did-fail-load", code, description, where);
+    if (smoke) return smokeEnd(true, "the window opened (the page could not load here)", { loaded: false, reason: description });
+    showError(plainReason(description), description);
+  });
+  win.webContents.on("did-finish-load", () => {
+    if (smoke && win && !win.webContents.getURL().startsWith("data:")) smokeEnd(true, "the window opened and the page loaded", { loaded: true });
+  });
+  win.webContents.on("render-process-gone", (_e, d) => void fatal("نافذة البرنامج وقفت", new Error(`render-process-gone ${d.reason}`)));
   win.on("closed", () => {
     win = null;
   });
-  void win.loadURL(url.href);
+  win.loadURL(url.href).catch((e) => log("loadURL", e)); // a page that cannot load is told by did-fail-load, not by this promise
 }
 
 function openOutside(target) {
@@ -103,6 +311,8 @@ function setupUpdates() {
   // the packaged app only (a run from source has nothing to update)
   if (!app.isPackaged) return;
   const { autoUpdater } = require("electron-updater");
+  // the smoke test only proves the module is inside the program: it asks nothing from the network
+  if (smoke) return;
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   // the update comes from ONE fixed address (the `windows-latest` release: package.json › build.publish), the same link every build replaces: see windows/README.md
@@ -110,7 +320,7 @@ function setupUpdates() {
   // the installer has one fixed name (no version in it): the old package for a differential download cannot be told apart, so the whole file is always downloaded
   autoUpdater.disableDifferentialDownload = true;
   let manual = false;
-  const title = () => win && win.setTitle(`Zaki Media Buyer — ${new URL(origin).hostname}`);
+  const title = () => win && win.setTitle(`${NAME} — ${new URL(origin).hostname}`);
   autoUpdater.on("update-available", async (info) => {
     if (updating || prompting) return;
     prompting = true;
@@ -118,8 +328,9 @@ function setupUpdates() {
     prompting = false;
     if (r.response === 0) {
       updating = true;
-      if (win) win.setTitle("Zaki Media Buyer — عم ننزّل النسخة الجديدة…");
-      void autoUpdater.downloadUpdate().catch(() => {
+      if (win) win.setTitle(`${NAME} — عم ننزّل النسخة الجديدة…`);
+      void autoUpdater.downloadUpdate().catch((e) => {
+        log("download failed", e);
         updating = false;
         title();
         dialog.showErrorBox("ما نزلت النسخة", "جرّب مرة تانية بعد شوي.");
@@ -139,13 +350,14 @@ function setupUpdates() {
     // the owner pressed «ركّب»: it installs without more questions and opens again
     if (r.response === 0) autoUpdater.quitAndInstall(true, true);
   });
-  autoUpdater.on("error", () => {
+  autoUpdater.on("error", (e) => {
+    log("updater", e);
     updating = false;
     title();
     if (manual) dialog.showErrorBox("ما قدرنا ندوّر", "جرّب مرة تانية بعد شوي.");
     manual = false;
   });
-  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined);
+  const check = () => void autoUpdater.checkForUpdates().catch((e) => log("check failed", e));
   check();
   setInterval(check, CHECK_EVERY_MS).unref();
   checkNow = () => {
@@ -158,7 +370,8 @@ function setupUpdates() {
       const r = await autoUpdater.checkForUpdates();
       const latest = r && r.updateInfo ? String(r.updateInfo.version) : null;
       return latest && latest !== app.getVersion() && r.isUpdateAvailable ? { state: "available", current: app.getVersion(), latest } : { state: "latest", current: app.getVersion(), latest };
-    } catch {
+    } catch (e) {
+      log("check for site failed", e);
       return { state: "error", current: app.getVersion(), latest: null };
     }
   };
@@ -170,7 +383,16 @@ let checkForSite = async () => ({ state: "error", current: app.getVersion(), lat
 function setupMenu() {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      { label: "التطبيق", submenu: [{ label: `دوّر على نسخة أحدث (النسخة ${app.getVersion()})`, click: () => checkNow() }, { type: "separator" }, { role: "quit", label: "إغلاق" }] },
+      {
+        label: "التطبيق",
+        submenu: [
+          { label: `دوّر على نسخة أحدث (النسخة ${app.getVersion()})`, click: () => checkNow() },
+          { label: "ابعت السجل", click: () => void sendLog() },
+          { label: "افتح مجلد السجل", click: () => openLogFolder() },
+          { type: "separator" },
+          { role: "quit", label: "إغلاق" },
+        ],
+      },
       { label: "تحرير", submenu: [{ role: "undo", label: "تراجع" }, { role: "redo", label: "إعادة" }, { type: "separator" }, { role: "cut", label: "قص" }, { role: "copy", label: "نسخ" }, { role: "paste", label: "لصق" }, { role: "selectAll", label: "تحديد الكل" }] },
       { label: "عرض", submenu: [{ role: "reload", label: "تحديث الصفحة" }, { role: "togglefullscreen", label: "ملء الشاشة" }] },
     ]),
@@ -179,7 +401,7 @@ function setupMenu() {
 
 // ───────── start ─────────
 
-if (!app.requestSingleInstanceLock()) {
+if (!smoke && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
@@ -188,32 +410,36 @@ if (!app.requestSingleInstanceLock()) {
       win.focus();
     }
   });
-  app.whenReady().then(() => {
-    app.setAppUserModelId(pkg.build.appId);
-    // the window asks for nothing but notifications, and only from the site itself
-    session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
-      let same = false;
-      try {
-        same = new URL(details.requestingUrl).origin === origin;
-      } catch {
-        /* no */
-      }
-      callback(permission === "notifications" && same && details.isMainFrame !== false);
-    });
-    session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => permission === "notifications" && requestingOrigin === origin);
-    // the two things the site's own pages may ask (and only from the site's own main frame)
-    const fromSite = (e) => {
-      try {
-        return e.senderFrame === e.sender.mainFrame && new URL(e.senderFrame.url).origin === origin;
-      } catch {
-        return false;
-      }
-    };
-    ipcMain.handle("zaki:version", (e) => (fromSite(e) ? app.getVersion() : null));
-    ipcMain.handle("zaki:check", (e) => (fromSite(e) ? (app.isPackaged ? checkForSite() : { state: "source", current: app.getVersion(), latest: null }) : null));
-    setupMenu();
-    createWindow();
-    setupUpdates();
-  });
+  app
+    .whenReady()
+    .then(() => {
+      app.setAppUserModelId(APP_ID);
+      // the window asks for nothing but notifications, and only from the site itself
+      session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+        let same = false;
+        try {
+          same = new URL(details.requestingUrl).origin === origin;
+        } catch {
+          /* no */
+        }
+        callback(permission === "notifications" && same && details.isMainFrame !== false);
+      });
+      session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => permission === "notifications" && requestingOrigin === origin);
+      // the two things the site's own pages may ask (and only from the site's own main frame)
+      const fromSite = (e) => {
+        try {
+          return e.senderFrame === e.sender.mainFrame && new URL(e.senderFrame.url).origin === origin;
+        } catch {
+          return false;
+        }
+      };
+      ipcMain.handle("zaki:version", (e) => (fromSite(e) ? app.getVersion() : null));
+      ipcMain.handle("zaki:check", (e) => (fromSite(e) ? (app.isPackaged ? checkForSite() : { state: "source", current: app.getVersion(), latest: null }) : null));
+      setupMenu();
+      createWindow();
+      setupUpdates();
+      if (smoke) setTimeout(() => smokeEnd(false, "no answer from the window in 60 seconds"), 60_000).unref();
+    })
+    .catch((e) => void fatal("البرنامج وقف وهو عم يفتح", e));
   app.on("window-all-closed", () => app.quit());
 }

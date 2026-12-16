@@ -57,14 +57,14 @@ describe("the update tells, then asks, then asks again", () => {
   it("it looks at ONE fixed address (the `windows-latest` release every build replaces), on open and every six hours, in the packaged app only", () => {
     expect(pkg.build.publish).toEqual([{ provider: "generic", url: `https://github.com/${pkg.zaki.updateRepo}/releases/download/windows-latest` }]);
     // the installer's name never carries a version: the link to it never changes
-    expect(pkg.build.artifactName).toBe("zaki-media-buyer-setup.${ext}");
+    expect(pkg.build.artifactName).toBe("zaki-tasks-setup.${ext}");
     expect(main).toMatch(/CHECK_EVERY_MS = 6 \* 60 \* 60 \* 1000/);
     expect(main).toMatch(/if \(!app\.isPackaged\) return/);
   });
   it("an installer a person can choose the folder of, for the current user, built for Windows", () => {
     expect(pkg.build.win.target).toEqual(["nsis"]);
     expect(pkg.build.nsis.oneClick).toBe(false);
-    expect(pkg.build.appId).toBe("app.zaki.mediabuyer");
+    expect(pkg.build.appId).toBe("app.zaki.tasks");
   });
   it("the packages are pinned (no range) and carry no secret", () => {
     for (const v of [...Object.values(pkg.dependencies), ...Object.values(pkg.devDependencies)]) expect(v).toMatch(/^\d+\.\d+\.\d+$/);
@@ -99,3 +99,40 @@ describe("what the site may ask of the program (D335): the version and a check, 
     expect(readFileSync("src/app/(app)/settings/page.tsx", "utf8")).toContain("<DesktopApp />");
   });
 });
+
+describe("why v1.0.0 did not open, and what keeps it from happening again (D336)", () => {
+  // the code only (the comments tell this very story and name the key)
+  const code = main.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const keys = new Set([...code.matchAll(/\bpkg\.(\w+)/g)].map((m) => m[1]));
+  it("main.js reads from package.json ONLY what survives electron-builder (`zaki`): `build`, `scripts` and `devDependencies` are removed from the copy inside the program, so pkg.build.appId threw at start and no window opened", () => {
+    expect([...keys]).toEqual(["zaki"]);
+    expect(code).not.toMatch(/pkg\.build|pkg\.scripts|pkg\.devDependencies/);
+    expect(main).toMatch(/const APP_ID = "app\.zaki\.tasks"/);
+    expect(pkg.build.appId).toBe("app.zaki.tasks");
+  });
+  it("a failure at start is caught: a log file, the reason in plain words, and the buttons «ابعت السجل» and «افتح مجلد السجل»", () => {
+    expect(main).toMatch(/\.catch\(\(e\) => void fatal\(/);
+    expect(main).toContain('process.on("uncaughtException"');
+    expect(main).toContain('process.on("unhandledRejection"');
+    expect(main).toContain("ابعت السجل");
+    expect(main).toContain("افتح مجلد السجل");
+    expect(main).toContain("/api/desktop/log");
+    expect(main).toContain("did-fail-load");
+    // a page that does not load shows a page with the reason, never a white window
+    expect(main).toContain("ERROR_PAGE");
+  });
+  it("the program is called Zaki Tasks: the window, the installer, the shortcut, the icon", () => {
+    expect(main).toContain('const NAME = "Zaki Tasks"');
+    expect((pkg as unknown as { build: { productName: string; win: { icon: string } } }).build.productName).toBe("Zaki Tasks");
+    expect((pkg as unknown as { build: { win: { icon: string } } }).build.win.icon).toBe("build/icon.ico");
+    expect(readFileSync("windows/build/icon.ico").subarray(0, 4).toString("hex")).toBe("00000100");
+    expect(readFileSync("android/app/src/main/res/values/strings.xml", "utf8")).toContain("<string name=\"app_name\">Zaki Tasks</string>");
+    expect(JSON.parse(readFileSync("android/update.json", "utf8")).apk).toBe("zaki-tasks.apk");
+  });
+  it("CI opens the installed program (--smoke-test) before anything is published: the program answers it with a file and an exit code, and the log never keeps an address's path", () => {
+    expect(main).toContain("--smoke-test=");
+    expect(main).toMatch(/app\.exit\(ok \? 0 : 1\)/);
+    expect(main).toMatch(/https\?:\\\/\\\/\[\^\\s\/\]\+/);
+  });
+});
+

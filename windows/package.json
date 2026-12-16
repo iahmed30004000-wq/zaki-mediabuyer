@@ -1,8 +1,8 @@
 {
-  "name": "zaki-mediabuyer-desktop",
+  "name": "zaki-tasks-desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "Zaki Media Buyer for Windows: the site inside a window, with an installer and self-update",
+  "description": "Zaki Tasks for Windows: the site inside a window, with an installer and self-update",
   "main": "main.js",
   "author": "Zaki",
   "scripts": {
@@ -21,13 +21,39 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "app.zaki.mediabuyer",
-    "productName": "Zaki Media Buyer",
-    "artifactName": "zaki-media-buyer-setup.${ext}",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "preload.js", "package.json"],
-    "win": { "target": ["nsis"] },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false, "deleteAppDataOnUninstall": false },
-    "publish": [{ "provider": "generic", "url": "https://github.com/iahmed30004000-wq/zaki-mediabuyer/releases/download/windows-latest" }]
+    "appId": "app.zaki.tasks",
+    "productName": "Zaki Tasks",
+    "artifactName": "zaki-tasks-setup.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "Zaki Tasks",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/iahmed30004000-wq/zaki-mediabuyer/releases/download/windows-latest"
+      }
+    ]
   }
 }
