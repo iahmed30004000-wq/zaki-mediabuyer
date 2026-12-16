@@ -56,7 +56,7 @@ export async function loadDay(day: string, now = new Date(), opts: { workday?: b
       db.changeSet.findMany({ where: { state: "executed", executedAt: { gte: from, lt: to } }, orderBy: { executedAt: "asc" }, take: CAP }),
       db.approval.findMany({ where: { decidedAt: { gte: from, lt: to }, status: { in: ["approved", "rejected", "postponed", "cancelled"] } }, orderBy: { decidedAt: "asc" }, take: CAP }),
       db.task.findMany({ where: { status: "done", updatedAt: { gte: from, lt: to } }, orderBy: { updatedAt: "asc" }, take: CAP }),
-      db.videoBankItem.findMany({ where: { updatedAt: { gte: from, lt: to }, status: { not: "bank" } }, orderBy: { updatedAt: "asc" }, take: CAP }),
+      db.videoBankItem.findMany({ where: { updatedAt: { gte: from, lt: to }, status: { not: "bank" } }, select: { vName: true, job: true, status: true, updatedAt: true }, orderBy: { updatedAt: "asc" }, take: CAP }),
       db.handoff.findMany({ where: { status: "done", doneAt: { gte: from, lt: to } }, orderBy: { doneAt: "asc" }, take: CAP }),
     ]);
     for (const r of runs) done.push(runItem({ name: r.workflow.name, status: r.status, at: iso(r.finishedAt ?? r.startedAt), summary: runTextFor(opts.role ?? null, r.summary), metrics: runMetricsFor(opts.role ?? null, (r.metrics as Record<string, unknown> | null) ?? null), source: r.source }));
