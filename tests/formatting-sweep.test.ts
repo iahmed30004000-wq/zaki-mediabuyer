@@ -36,6 +36,8 @@ describe("the empty state and the lines", () => {
   });
   it("a line of explanation has a reading width, with zero specificity (a class still wins)", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
-    expect(css).toMatch(/:where\(main\) :where\(p\) \{\s*max-inline-size: 72ch;/);
+    expect(css).toMatch(/:where\(main\) :where\(p:not\(\[class\*="flex-1"\], \[class\*="max-w"\], \[class\*="w-"\]\)\) \{\s*max-inline-size: 72ch;/);
+    // a paragraph that grows beside a button, or has its own width, is left alone
+    expect(css).toContain('[class*="flex-1"]');
   });
 });

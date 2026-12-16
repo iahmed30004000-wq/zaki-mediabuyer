@@ -42,7 +42,7 @@ body {
     overflow-wrap: anywhere;
   }
   /* D343: an explanatory line is read at a comfortable width (about seventy letters), from the start edge, never thrown across the whole width of a wide screen. Zero specificity: a class (a table cell, a flex child with its own width) still wins. */
-  :where(main) :where(p) {
+  :where(main) :where(p:not([class*="flex-1"], [class*="max-w"], [class*="w-"])) {
     max-inline-size: 72ch;
   }
 }
