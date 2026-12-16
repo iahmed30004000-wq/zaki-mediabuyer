@@ -13,13 +13,16 @@ export interface ChipLinkItem {
   sub?: string;
   /** a number beside the label */
   count?: number;
+  /** a colour dot before the label (a token class: «bg-cat-1») */
+  dot?: string;
 }
 
 /**
  * A row of choices that live in the address (an account of the ads manager): real links, the chosen one marked, every other filter of the page kept as it is,
  * so Back, a refresh and a shared link keep the choice. It scrolls sideways inside its own row on a phone; every chip is at least 44px tall.
  */
-export function ChipLinks(props: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string }) {
+/** `unit`: what the number on a chip counts, said to a screen reader (default: campaigns). */
+export function ChipLinks(props: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string; unit?: string }) {
   // useSearchParams needs a Suspense boundary (the static pass of the build); the fallback is an empty row of the same height
   return (
     <Suspense fallback={<div aria-hidden className="min-h-11" />}>
@@ -28,7 +31,7 @@ export function ChipLinks(props: { items: readonly ChipLinkItem[]; param: string
   );
 }
 
-function Row({ items, param, label, className }: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string }) {
+function Row({ items, param, label, className, unit = "حملة" }: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string; unit?: string }) {
   const pathname = usePathname();
   const query = useSearchParams();
   const asked = query.get(param);
@@ -37,6 +40,7 @@ function Row({ items, param, label, className }: { items: readonly ChipLinkItem[
   const hrefOf = (value: string | null) => {
     const q = new URLSearchParams(query.toString());
     q.delete("open");
+    q.delete("limit"); // a new choice starts from the first page of cards
     if (value) q.set(param, value);
     else q.delete(param);
     return `${pathname}${q.size ? `?${q}` : ""}`;
@@ -52,13 +56,14 @@ function Row({ items, param, label, className }: { items: readonly ChipLinkItem[
             scroll={false}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex min-h-11 shrink-0 flex-col justify-center rounded-xl border px-3 py-1 text-start transition-colors focus-visible:ring-[3px] focus-visible:ring-info",
+              "relative flex min-h-11 shrink-0 flex-col justify-center rounded-xl border px-3 py-1 text-start transition-colors focus-visible:ring-[3px] focus-visible:ring-info",
               active ? "border-accent bg-accent/10 text-fg" : "border-border bg-surface-1 text-fg-muted hover:text-fg",
             )}
           >
             <span className="flex items-center gap-1.5 text-base font-semibold">
+              {i.dot ? <span aria-hidden className={cn("size-3 shrink-0 rounded-full", i.dot)} /> : null}
               {i.label}
-              {i.count !== undefined ? <span className="tabular-nums text-sm text-fg-muted">{i.count}<span className="sr-only"> حملة</span></span> : null}
+              {i.count !== undefined ? <span className="tabular-nums text-sm text-fg-muted">{i.count}<span className="sr-only"> {unit}</span></span> : null}
             </span>
             {i.sub ? <span className="text-sm text-fg-muted">{i.sub}</span> : null}
           </Link>

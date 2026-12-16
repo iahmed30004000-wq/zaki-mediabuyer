@@ -18,6 +18,7 @@ const s = vi.hoisted(() => ({
   owner: true,
   demo: false,
   audits: [] as unknown[],
+  lives: [] as unknown[],
 }));
 vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string, _t: unknown, c: { after: unknown }) => void s.audits.push({ action, after: c.after }) }));
 vi.mock("@/server/db", () => ({
@@ -27,12 +28,14 @@ vi.mock("@/server/db", () => ({
         if (s.hold) await new Promise<void>((go) => (s.release = go));
         return s.rows;
       },
+      count: async () => s.rows.length,
       updateMany: async (a: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
         if (s.fail || (s.failAfter && s.updates.length >= s.failAfter)) throw new Error("db");
         s.updates.push(a);
         return { count: s.count ?? (a.where.id as { in: string[] }).in.length };
       },
     },
+    setting: { upsert: async (a: { create: { key: string; value: unknown } }) => void s.lives.push(a.create) },
   },
 }));
 vi.mock("@/server/bank-table", () => ({ loadAdRuns: async () => ({ runs: s.runs, capped: s.capped }) }));
@@ -53,7 +56,7 @@ const run = (o: Partial<AdRun> = {}): AdRun => ({ country: "SY", product: "KAMAA
 const NOW = new Date("2026-12-16T10:00:00Z");
 
 beforeEach(() => {
-  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: { successMinSales: null }, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, failAfter: 0, hold: false, owner: true, demo: false, audits: [] });
+  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: { successMinSales: null }, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, failAfter: 0, hold: false, owner: true, demo: false, audits: [], lives: [] });
 });
 
 describe("refreshStates", () => {
@@ -92,6 +95,12 @@ describe("refreshStates", () => {
     s.runs = [run({ active: true })];
     s.fail = true;
     await expect(refreshStates(NOW)).rejects.toBeInstanceOf(StatesError);
+  });
+  it("D338: the same pass leaves each video's whole life (ads, real orders, spend) for the bank page, one row, even when nothing moves", async () => {
+    s.runs = [run({ product: "KAMAAEYE", number: 183, spendUsd: 100, purchases: 58, livedHours: 48 }), run({ spendUsd: 50, purchases: 29, livedHours: 24 }), run({ livedHours: null, spendUsd: 999, purchases: 999 })];
+    await refreshStates(NOW);
+    expect(s.lives).toHaveLength(1);
+    expect(s.lives[0]).toMatchObject({ key: "bank.lives", value: { builtAt: NOW.toISOString(), lives: { "KAMAAEYE|183|SY": { uses: 2, orders: 75, spendUsd: 150 } } } });
   });
   it("no videos to look at: the ads are not even read", async () => {
     s.rows = [];

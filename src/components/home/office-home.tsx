@@ -11,8 +11,9 @@ import { can } from "@/core/roles";
 import { resultsWaitingLine, seeAllWords, splitDecisions } from "@/core/office-home";
 import { currentCaller } from "@/server/auth";
 import { TeamHomeCard } from "@/components/home/team-card";
-import { BankTableCard } from "@/components/bank/bank-table-card";
-import { readBankView } from "@/server/bank-table";
+import { BankBars } from "@/components/settings/bank-view";
+import { HomeCardsSection } from "@/components/home/home-sections";
+import { loadBankCounts, type BankView } from "@/server/bank-states";
 
 /**
  * «بانتظار قرارك» on the home (v7 · step 8): the decisions that hold something up, each a `DecisionCard`, the first `HOME_DECISIONS` of them; the rest are counted behind one «شوف الكل».
@@ -46,14 +47,18 @@ export function DecisionsSection({ items, count, resultsWaiting = null }: { item
   );
 }
 
-/** «البنك» on the home (owner request 13/12, D270): the stored table, one read of one setting; for the roles that see the ads. Nothing is drawn until the first build. */
+/**
+ * «البنك» on the home (D342): the NEW bank — for each product and country how full it is and how many of each state (the bars of the bank page), read from the bank's own rows. It no longer reads the sheets' table («ما في فيديوهات بالشيت»).
+ * The first six pairs only, «افتح البنك» for the rest.
+ */
 export async function BankSection() {
-  const { snapshot: snap, nowMs } = await readBankView();
-  if (!snap.builtAt && !snap.error) return null;
+  // D342: the bars come from COUNTS the database makes (one groupBy), not from reading the videos: the home's cost does not grow with the bank
+  const view: BankView = await loadBankCounts(new Date()).catch(() => ({ rows: [], noCountry: 0, cut: false, error: true as const }));
+  const rows = view.rows.slice(0, 6);
   return (
-    <div className="space-y-3">
-      <SectionTitle>البنك</SectionTitle>
-      <BankTableCard snapshot={snap} nowMs={nowMs} compact />
+    <div className="space-y-3" data-tour="home-bank">
+      <SectionTitle href="/ads/videos" linkLabel={view.rows.length > rows.length ? `افتح البنك (+${view.rows.length - rows.length})` : "افتح البنك"}>البنك</SectionTitle>
+      <BankBars view={{ ...view, rows }} compact />
     </div>
   );
 }
@@ -77,6 +82,11 @@ export async function OfficeHome({ items, count }: { items: readonly InboxItem[]
         <TopStatus plan={plan} decisionsLine={false} />
       </Suspense>
       {mayDecide ? <DecisionsSection items={items} count={count} /> : null}
+      {can(me.role, "ads.view") ? (
+        <Suspense fallback={null}>
+          <HomeCardsSection always />
+        </Suspense>
+      ) : null}
       {can(me.role, "ads.view") ? (
         <Suspense fallback={null}>
           <BankSection />

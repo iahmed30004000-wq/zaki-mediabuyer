@@ -13,7 +13,7 @@ import { currencyGate } from "@/core/rulebook";
 import { campaignMarket, marketName, productMarkets } from "@/core/markets";
 import { MARKET_AR, OBJECTIVE_AR, STAGE_AR, parseAdName, parseAdSetName, parseCampaignName } from "@/core/naming";
 import { nameOf, productLabels } from "@/core/product-name";
-import { breakevenOf, readRules } from "@/core/rules-v2";
+import { breakevenOf, breakevenShownOf, readRules } from "@/core/rules-v2";
 import { isSalesCampaign, normalizeKinds } from "@/core/campaign-kind";
 import { DEMO, targetsOf, viewOf, type Product, type RowStatus, type RowView } from "@/lib/mock/data";
 import { statusOf, toProduct } from "@/lib/source";
@@ -23,6 +23,7 @@ import { forViewer } from "@/server/redact";
 import { loadProductMarkets, spendConverter, type SpendConverter } from "@/server/money";
 import { isDemo } from "@/core/readiness";
 import { refusalOf, rulesFrom } from "@/core/rejection";
+import type { VerdictSnap } from "@/core/verdict-snapshot";
 
 // ───────────────────────────── what a screen row is ─────────────────────────────
 
@@ -70,6 +71,8 @@ export interface TableRow extends TreeRow {
   missingRates?: string[];
   /** the owner's break-even for the row's product (null until he types it) */
   breakeven: number | null;
+  /** D339: a campaign that runs, or stopped in the last 7 days, in a running ad account. false = the archive. Absent on an ad set and an ad. */
+  recent?: boolean;
   /** for an ad: its creative code (the thumbnail) and the rest of what its name says */
   creativeCode: string | null;
   codes: string | null;
@@ -91,6 +94,12 @@ export interface AdsTableData {
   rulesMissing: boolean;
   /** v6 · P11: every currency with no rate anywhere in the table */
   missingRates?: string[];
+  /** D339: the stored colour verdicts (groups and ads) the table shows on its rows; absent = none kept yet */
+  verdicts?: VerdictSnap;
+  /** the owner may press «حدّث الحكم» */
+  canRefreshVerdict?: boolean;
+  /** D339: how many campaigns are in the default view and in the archive (the page sends only the rows of the scope in the address, so the counts travel as numbers) */
+  scopeCounts?: { recent: number; archive: number };
 }
 
 // ───────────────────────────── where the facts come from ─────────────────────────────
@@ -128,6 +137,8 @@ export interface SCampaign {
   foreign?: boolean;
   /** the ad account this campaign belongs to (its Meta id): the ads manager groups and judges the write buttons by it */
   account?: string;
+  /** D339: the ad account is running (Meta's own status 1 / ACTIVE); false = a closed or disabled account: its campaigns are the archive. Absent = not told (the demo): running. */
+  accountActive?: boolean;
 }
 
 export interface Source {
@@ -263,6 +274,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
       namingOk: c.namingOk,
       foreign: !currencyGate(c.account.currency).ok,
       account: c.account.metaId,
+      accountActive: accountRuns(c.account.status),
       notSales: !isSalesCampaign({ metaId: c.metaId, objective: c.objective }, kinds),
       budget: budgetIn(c.dailyBudget, c.account.currency),
       start: c.startTime?.toISOString() ?? null,
@@ -280,6 +292,9 @@ export async function realSource(range: Range, today: string): Promise<Source> {
     orders: orders.map((o) => orderRowOf(o, refusalRules)),
   };
 }
+
+/** Meta's own word for an ad account that runs: «1» (account_status) or «ACTIVE». Anything else (disabled, unsettled, closed) is not running. */
+export const accountRuns = (status: string | null | undefined): boolean => status === "1" || (status ?? "").toUpperCase() === "ACTIVE";
 
 /** A small deterministic number from a string (the demo's frequencies and start dates — the same every time). */
 const hash = (s: string) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
@@ -351,6 +366,10 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
   const products = new Map(src.products.map((p) => [p.code, p]));
   const fee = (n: number | null) => (n === null ? null : r2(n * (1 + ctx.fx)));
 
+  // D339: the objects (any level) that spent in the last 7 days; a spend whose currency has no rate counts too (it spent, only its dollars are unknown)
+  const spentIds = new Set(src.insights.filter((r) => r.day >= W.d7.from && r.day <= W.d7.to && (r.spend > 0 || !!r.fxMissing)).map((r) => r.id));
+  const touched = (c: SCampaign) => spentIds.has(c.id) || c.adsets.some((s) => spentIds.has(s.id) || s.ads.some((a) => spentIds.has(a.id)));
+
   const roots: Node[] = src.campaigns.map((c) => ({ id: c.id, level: "campaign", children: c.adsets.map((s) => ({ id: s.id, level: "adset", children: s.ads.map((a) => ({ id: a.id, level: "ad", children: [] })) })) }));
   const facts = indexFacts(roots, src.insights, src.orders, now.getTime());
 
@@ -414,12 +433,14 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
     });
 
     const x = measure("campaign", c.id);
+    // D339: the default view = what runs now, or stopped in the last 7 days, in a running account; everything else is «الأرشيف»
+        const recent = c.accountActive !== false && (c.status !== "paused" || touched(c));
     const sumBudgets = c.adsets.reduce((n, s) => n + (s.budget ?? 0), 0);
     const budget = c.budget ?? (sumBudgets > 0 ? sumBudgets : null);
     return {
       id: c.id, level: "campaign", name: c.name, status: c.status, product, market: c.market, ...(c.account ? { account: c.account } : {}),
       decoded: parsed ? [MARKET_AR[parsed.market], own?.name ?? parsed.productCode, OBJECTIVE_AR[parsed.objective], STAGE_AR[parsed.stage]] : null,
-      needsNaming: !c.namingOk, budget: budget ?? undefined, canScale: !c.foreign && c.budget !== null && c.budget > 0,
+      needsNaming: !c.namingOk, recent, budget: budget ?? undefined, canScale: !c.foreign && c.budget !== null && c.budget > 0,
       counts: x.counts, view: x.view, tOrder: t?.tOrder ?? null,
       pages: [...new Set(c.adsets.map((s) => s.pageCode ?? parseAdSetName(s.name)?.pageCode ?? null).filter((v): v is string => !!v))],
       isTest, startTime: c.start, days: daysRunning(c.start ?? earliest([...c.adsets.map((s) => s.start), ...c.adsets.flatMap((s) => s.ads.map((a) => a.start))]), today),
@@ -463,7 +484,8 @@ async function loadAdsTableRaw(q: { d?: string | null; from?: string | null; to?
     testLimit: split.test,
     stepPct: Number(stepPct),
     target: demo ? 3 : rules.targetCost,
-    breakeven: (code) => (demo ? (code === "TRF01" ? 4.5 : code === "TIN01" ? 6 : null) : breakevenOf(rules, code)),
+    // D339: what the table SHOWS also reads the owner's «all products» line; the rounds read `breakevenOf` (the product's own line) only
+    breakeven: (code) => (demo ? (code === "TRF01" ? 4.5 : code === "TIN01" ? 6 : null) : breakevenShownOf(rules, code)),
     rulesMissing: !demo && (rules.targetCost === null || !Object.keys(rules.breakeven).length),
   });
 }

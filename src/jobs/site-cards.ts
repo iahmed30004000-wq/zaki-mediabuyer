@@ -44,13 +44,17 @@ export async function postProductionCard(now = new Date()): Promise<CardJobResul
   return { posted: true, run: ref, products: rows.length };
 }
 
-export type HomeCardResult = { stored: true; day: string; products: number };
+export type HomeCardResult = { stored: true; day: string; products: number } | { stored: false; day: string; why: string };
 
 /** Builds one home card for a day's figures and keeps it in `home.cards` under `slot`; the day already kept makes this one read and no write (a retry or a second run costs nothing). */
-async function keepHomeCard(slot: keyof HomeCards, now: Date, figuresOfDay: (day: string) => Date, make: (f: MorningFigures) => CardInputT, builtBy: CardBuiltBy): Promise<HomeCardResult> {
+async function keepHomeCard(slot: keyof HomeCards, now: Date, figuresOfDay: (day: string) => Date, make: (f: MorningFigures) => CardInputT, builtBy: CardBuiltBy, overwrite = false): Promise<HomeCardResult> {
   const day = ammanKey(now);
-  if (homeCardsOf(await getSetting("home.cards"))[slot].day === day) return { stored: true, day, products: 0 };
+  // a card the owner built by hand is the day so far: the scheduled build replaces it
+  const keptNow = homeCardsOf(await getSetting("home.cards"))[slot];
+  if (!overwrite && keptNow.day === day && !keptNow.manual) return { stored: true, day, products: 0 };
   const f = await loadAccountFigures(figuresOfDay(day));
+  // a press by hand never replaces a card with a card of dashes (no spend row and no order row at all: the numbers are not there)
+  if (overwrite && f.insights.length === 0 && f.products.length === 0) return { stored: false, day, why: "ما في أرقام هلق، والبطاقة القديمة بقيت" };
   const word = omsWord(await loadSourceFacts({ now }));
   const card = make({ spend: f.accountSpend, hasSpendRows: f.insights.length > 0, hasOrderRows: f.products.length > 0, orders: f.total.orders, confirmed: f.total.confirmed, mature: f.total.mature, estimate: word === "تقدير" });
   const cards = normalizeCards([card], builtBy);
@@ -58,8 +62,8 @@ async function keepHomeCard(slot: keyof HomeCards, now: Date, figuresOfDay: (day
     "home.cards",
     async (current) => {
       const kept = homeCardsOf(current);
-      if (kept[slot].day === day) return null;
-      return { value: { ...kept, [slot]: { day, cards } }, result: null };
+      if (!overwrite && kept[slot].day === day && !kept[slot].manual) return null;
+      return { value: { ...kept, [slot]: { day, cards, ...(overwrite ? { manual: true as const } : {}) } }, result: null };
     },
     null,
   );
@@ -70,7 +74,7 @@ async function keepHomeCard(slot: keyof HomeCards, now: Date, figuresOfDay: (day
  * «اللي صار أمس وبالليل»: yesterday's account figures (the same function the morning report reads) as a card kept for the media buyer's HOME screen (owner decision 11, 13 Dec). No task, no results board, no Telegram, no
  * model. The snapshot is the screen's only read.
  */
-export const buildMorningCard = (now = new Date()) => keepHomeCard("morning", now, (day) => new Date(new Date(`${day}T00:00:00Z`).getTime() - 86_400_000), morningCard, MORNING_BUILT_BY);
+export const buildMorningCard = (now = new Date(), overwrite = false) => keepHomeCard("morning", now, (day) => new Date(new Date(`${day}T00:00:00Z`).getTime() - 86_400_000), morningCard, MORNING_BUILT_BY, overwrite);
 
 /** «اللي صار اليوم» (owner decision 12, D256): today's figures, built at the end of the day, kept the same way. */
-export const buildEveningCard = (now = new Date()) => keepHomeCard("evening", now, (day) => new Date(`${day}T00:00:00Z`), eveningCard, EVENING_BUILT_BY);
+export const buildEveningCard = (now = new Date(), overwrite = false) => keepHomeCard("evening", now, (day) => new Date(`${day}T00:00:00Z`), eveningCard, EVENING_BUILT_BY, overwrite);

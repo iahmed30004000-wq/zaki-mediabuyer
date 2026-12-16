@@ -106,6 +106,28 @@ describe("the job", () => {
     expect(h.asked).toHaveLength(0);
     expect(JSON.stringify(h.settings["home.cards"])).toBe(before);
   });
+  it("D342 · a build by hand is the day so far: it replaces the day's card, the scheduled build then replaces IT, and a scheduled card is never replaced by another scheduled build", async () => {
+    await buildEveningCard(NOW);
+    h.figures = { ...h.figures, total: { spend: 55, orders: 12, confirmed: 6, mature: 12 }, accountSpend: 55 };
+    expect(await buildEveningCard(NOW)).toMatchObject({ stored: true, products: 0 }); // scheduled twice: the first stays
+    expect(homeCardsOf(h.settings["home.cards"]).evening.manual).toBeUndefined();
+    await buildEveningCard(NOW, true); // the owner pressed
+    const byHand = homeCardsOf(h.settings["home.cards"]).evening;
+    expect(byHand.manual).toBe(true);
+    expect(JSON.stringify(byHand.cards)).toContain("55");
+    h.figures = { ...h.figures, total: { spend: 90, orders: 20, confirmed: 9, mature: 20 }, accountSpend: 90 };
+    await buildEveningCard(NOW); // the end of the day: the hand-built card is replaced
+    const final = homeCardsOf(h.settings["home.cards"]).evening;
+    expect(final.manual).toBeUndefined();
+    expect(JSON.stringify(final.cards)).toContain("90");
+  });
+  it("D342 · a press with no spend row and no order row at all writes nothing (the card on screen stays)", async () => {
+    await buildEveningCard(NOW);
+    const before = JSON.stringify(h.settings["home.cards"]);
+    h.figures = { ...h.figures, products: [], insights: [], accountSpend: 0 };
+    expect(await buildEveningCard(NOW, true)).toMatchObject({ stored: false });
+    expect(JSON.stringify(h.settings["home.cards"])).toBe(before);
+  });
   it("a stale order system makes the card say «تقدير»; no spend row leaves the spend «—», never zero", async () => {
     h.stale = true;
     h.figures = { ...h.figures, insights: [], accountSpend: 0 };

@@ -202,6 +202,10 @@ export const DEFAULT_SETTINGS = {
   "bank.intake": null as Record<string, unknown> | null,
   /** B3b · packages the reader refused (a list of {package id, size, the limits it was judged by}, newest last), so a press does not download the same bad file again; a changed file (another size) or changed limits are tried again. Only content refusals are kept, never a network failure. Written by «اقرا هلق» only, 300 at most. */
   "bank.refused": [] as { id: string; size: number; cfg: string }[],
+  /** D339 · the colour verdicts of the video rules, kept so the campaigns table shows them on its rows (src/core/verdict-snapshot.ts). Written only by «حدّث الحكم» (the owner), one row, no history. */
+  "verdict.snapshot": null as Record<string, unknown> | null,
+  /** D338 · each bank video's whole life (how many ads used it, its real orders, its spend) as the last «حدّث الحالات» counted it: the bank page reads this stored copy, never the ads. Written by that pass only. */
+  "bank.lives": null as Record<string, unknown> | null,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null, teamStaleMin: DEFAULT_TEAM_STALE_MIN, teamFillTask: "" } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null; teamStaleMin: number | null; teamFillTask: string },
 } as const;
 

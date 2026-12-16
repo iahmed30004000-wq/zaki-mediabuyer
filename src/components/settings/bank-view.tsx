@@ -19,8 +19,11 @@ interface Report {
 const BANK_DOT: Partial<Record<BankStatus, string>> = { success: "bg-ok", wronged: "bg-warn", failed: "bg-danger" };
 const nf = new Intl.NumberFormat("en-US");
 
-/** The bank as the owner reads it: for each product and country a bar (how full the slots are), the count of each state, and who goes up next. «حدّث الحالات» moves videos by the real ads, only when pressed. */
-export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: boolean }) {
+/**
+ * The two buttons of the bank (D338: they now live on the bank page too): «حدّث الحالات» moves videos by the real ads (and counts each video's whole life for the cards), «حلّل الناجح» reads the successes. Both only when pressed.
+ * `children` sit between the two (the rules page puts the bars there).
+ */
+export function BankTools({ canEdit, children }: { canEdit: boolean; children?: React.ReactNode }) {
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -88,38 +91,7 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
           {report.changed > Math.min(report.moves.length, 30) ? <p className="text-sm text-fg-muted">و{nf.format(report.changed - Math.min(report.moves.length, 30))} كمان اتحرّكوا.</p> : null}
         </div>
       ) : null}
-      {view.error ? (
-        <p className="text-sm text-warn">ما قدرنا نقرا البنك هلق. جرّب تحدّث الصفحة.</p>
-      ) : view.rows.length === 0 && view.noCountry === 0 ? (
-        <p className="text-sm text-fg-muted">ما في فيديوهات بالبنك لسا. اضغط «اقرا هلق» تحت لما يكون مجلد الدرايف جاهز.</p>
-      ) : (
-        <ul className="space-y-3">
-          {view.rows.map((r) => (
-            <li key={`${r.country}|${r.product}`} className="space-y-1.5 rounded-card border border-border p-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-base font-bold text-fg"><span dir="ltr">{r.product}</span> · <span dir="ltr">{r.country}</span></p>
-                <p className="text-sm text-fg-muted">{r.slots === null ? "ما انكتبت خانات" : `${nf.format(r.filled)} من ${nf.format(r.slots)} خانة${r.missing ? ` · ناقص ${nf.format(r.missing)}` : ""}`}</p>
-              </div>
-              <div className="h-3 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.ratio === null ? undefined : Math.round(r.ratio * 100)} aria-label={`تعبئة ${r.product} ${r.country}`}>
-                {r.ratio !== null ? <div className="h-full origin-right bg-accent" style={{ transform: `scaleX(${r.ratio})`, width: "100%" }} /> : null}
-              </div>
-              <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">
-                {BANK_STATUSES.map((st) => (
-                  <span key={st} className="inline-flex items-center gap-1.5">
-                    {BANK_DOT[st] ? <span aria-hidden className={`inline-block size-2.5 rounded-full ${BANK_DOT[st]}`} /> : null}
-                    {BANK_STATUS_AR[st]} <span className="font-bold text-fg">{nf.format(r.counts[st])}</span>
-                  </span>
-                ))}
-              </p>
-              <p className="text-sm text-fg-muted">
-                {r.wave === null ? "الدفعة الأولى: ما انكتبت الخانات أو النسبة" : `الدفعة الأولى ${nf.format(r.wave.target)} · بيطلع هلق ${nf.format(r.wave.toLaunch)}`}
-                {r.next.names.length ? ` · الجاي: ${r.next.names.join("، ")}${r.next.more ? ` و${nf.format(r.next.more)} كمان` : ""}` : ""}
-                {r.next.note ? ` · ${r.next.note}` : ""}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+      {children}
       <div className="space-y-2 border-t border-border pt-3">
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" loading={winBusy} disabled={!canEdit} onClick={() => void analyse()}>حلّل الناجح</Button>
@@ -155,8 +127,57 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
         ) : null}
         {wins && wins.total > wins.max ? <p className="text-sm text-warn">الناجحين {nf.format(wins.total)}: التحليل من أحدث {nf.format(wins.max)}.</p> : null}
       </div>
-      {view.noCountry ? <p className="text-sm text-warn">{nf.format(view.noCountry)} فيديو بلا بلد: ما بيطلعوا بأي شريط. اكتب بلد المجلد بالإعدادات تحت.</p> : null}
+    </div>
+  );
+}
+
+/** The bars: for each product and country how full the slots are, the count of each state, and who goes up next. Display only. */
+export function BankBars({ view, compact = false }: { view: BankView; compact?: boolean }) {
+  return (
+    <div className="space-y-3">
+      {view.error ? (
+        <p className="text-sm text-warn">ما قدرنا نقرا البنك هلق. جرّب تحدّث الصفحة.</p>
+      ) : view.rows.length === 0 && view.noCountry === 0 ? (
+        <p className="text-sm text-fg-muted">{compact ? "ما في فيديوهات بالبنك لسا. بتنزل لما تضبط مجلد الدرايف وتضغط «اقرا هلق» من القواعد ← بنك الفيديوهات." : "ما في فيديوهات بالبنك لسا. اضغط «اقرا هلق» تحت لما يكون مجلد الدرايف جاهز."}</p>
+      ) : (
+        <ul className="space-y-3">
+          {view.rows.map((r) => (
+            <li key={`${r.country}|${r.product}`} className="space-y-1.5 rounded-card border border-border p-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-base font-bold text-fg"><span dir="ltr">{r.product}</span> · <span dir="ltr">{r.country}</span></p>
+                <p className="text-sm text-fg-muted">{r.slots === null ? "ما انكتبت خانات" : `${nf.format(r.filled)} من ${nf.format(r.slots)} خانة${r.missing ? ` · ناقص ${nf.format(r.missing)}` : ""}`}</p>
+              </div>
+              <div className="h-3 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.ratio === null ? undefined : Math.round(r.ratio * 100)} aria-label={`تعبئة ${r.product} ${r.country}`}>
+                {r.ratio !== null ? <div className="h-full origin-right bg-accent" style={{ transform: `scaleX(${r.ratio})`, width: "100%" }} /> : null}
+              </div>
+              <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">
+                {BANK_STATUSES.map((st) => (
+                  <span key={st} className="inline-flex items-center gap-1.5">
+                    {BANK_DOT[st] ? <span aria-hidden className={`inline-block size-2.5 rounded-full ${BANK_DOT[st]}`} /> : null}
+                    {BANK_STATUS_AR[st]} <span className="font-bold text-fg">{nf.format(r.counts[st])}</span>
+                  </span>
+                ))}
+              </p>
+              <p className="break-words text-sm text-fg-muted">
+                {r.wave === null ? "الدفعة الأولى: ما انكتبت الخانات أو النسبة" : `الدفعة الأولى ${nf.format(r.wave.target)} · بيطلع هلق ${nf.format(r.wave.toLaunch)}`}
+                {!compact && r.next.names.length ? ` · الجاي: ${r.next.names.join("، ")}${r.next.more ? ` و${nf.format(r.next.more)} كمان` : ""}` : ""}
+                {r.next.note ? ` · ${r.next.note}` : ""}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {view.noCountry ? <p className="text-sm text-warn">{nf.format(view.noCountry)} فيديو بلا بلد: ما بيطلعوا بأي شريط. {compact ? "اكتب بلد المجلد من القواعد ← بنك الفيديوهات." : "اكتب بلد المجلد بالإعدادات تحت."}</p> : null}
       {view.cut ? <p className="text-sm text-warn">فيديوهات البنك كتيرة: الأشرطة من أول {nf.format(5000)} فيديو بس.</p> : null}
     </div>
+  );
+}
+
+/** The bank as the owner reads it on the rules page: the bars between the two buttons. */
+export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: boolean }) {
+  return (
+    <BankTools canEdit={canEdit}>
+      <BankBars view={view} />
+    </BankTools>
   );
 }

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, OctagonAlert } from "lucide-r
 import { AlertStrip } from "@/components/home/alert-strip";
 import { TileView } from "@/components/numbers/summary";
 import { RunCard } from "@/components/tasks/run-card";
+import { BuildCardButton } from "@/components/home/build-card-button";
 import { ResultCardView } from "@/components/tasks/result-cards";
 import { DayBoard } from "@/components/ui/day-board";
 import { JobNumber } from "@/components/ui/job-number";
@@ -295,7 +296,7 @@ export async function ResultsSection() {
  * «اللي صار أمس وبالليل» (owner decision 11, 13 Dec): the card the worker built in the morning, read from ONE stored value (`home.cards`) — no query of its own on the home screen. Nothing is shown before the first
  * card exists, and a card from an older day is said to be old, never passed off as today's.
  */
-export async function HomeCardsSection() {
+export async function HomeCardsSection({ always = false }: { /** the office home always has both places (D342); the older dashboard keeps its old way (nothing until a card exists) */ always?: boolean } = {}) {
   // the card carries the ads' own numbers (spend, cost of a confirmed order): it is for the roles that may see the ads
   const me = await currentCaller();
   if (!me || !can(me.role, "ads.view")) return null;
@@ -308,31 +309,47 @@ export async function HomeCardsSection() {
   const evening = eveningFresh ? cardsFor(me.role, readCards(all.evening.cards)) : [];
   const morning = cardsFor(me.role, readCards(all.morning.cards));
   const showMorning = !!all.morning.day && morning.length > 0;
-  if (!evening.length && !showMorning) return null;
+  if (!always && !evening.length && !showMorning) return null;
+  const owner = can(me.role, "owner_only") && !me.demo;
+  // D342: the two cards are always on the home (the owner's decision 13/12): before one is built it says so, and the owner may build it now
+  const empty = (words: string, slot: "morning" | "evening") => (
+    <div className="flex flex-wrap items-center gap-3 rounded-card border border-dashed border-border bg-surface-1 p-4">
+      <p className="m-0 min-w-0 flex-1 text-base text-fg-muted">{words}</p>
+      {owner ? <BuildCardButton slot={slot} /> : null}
+    </div>
+  );
   return (
     <>
-      {evening.length ? (
-        <section className="space-y-3" aria-label="اللي صار اليوم">
-          <SectionTitle>اللي صار اليوم (كل الحسابات)</SectionTitle>
-          {all.evening.day !== today ? <p className="m-0 text-sm text-fg-muted">هاي بطاقة يوم {all.evening.day}.</p> : null}
-          <div className="space-y-3">
-            {evening.map((c, i) => (
-              <ResultCardView key={c.key ?? i} card={c} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-      {showMorning ? (
-        <section className="space-y-3" aria-label="اللي صار أمس وبالليل">
-          <SectionTitle>اللي صار أمس وبالليل (كل الحسابات)</SectionTitle>
-          {all.morning.day !== today ? <p className="m-0 text-sm text-fg-muted">هاي بطاقة يوم {all.morning.day}، لسا ما انبنت بطاقة اليوم.</p> : null}
-          <div className="space-y-3">
-            {morning.map((c, i) => (
-              <ResultCardView key={c.key ?? i} card={c} />
-            ))}
-          </div>
-        </section>
-      ) : null}
+      <section className="space-y-3" aria-label="شو صار اليوم">
+        <SectionTitle>شو صار اليوم (كل الحسابات)</SectionTitle>
+        {evening.length ? (
+          <>
+            {all.evening.day !== today ? <p className="m-0 text-sm text-fg-muted">هاي بطاقة يوم {all.evening.day}.</p> : null}
+            <div className="space-y-3">
+              {evening.map((c, i) => (
+                <ResultCardView key={c.key ?? i} card={c} />
+              ))}
+            </div>
+          </>
+        ) : (
+          empty("بطاقة اليوم بتنبني آخر اليوم. ممكن تبنيها هلق بأرقام لحد هلأ.", "evening")
+        )}
+      </section>
+      <section className="space-y-3" aria-label="شو صار امبارح بالليل">
+        <SectionTitle>شو صار امبارح بالليل (كل الحسابات)</SectionTitle>
+        {showMorning ? (
+          <>
+            {all.morning.day !== today ? <p className="m-0 text-sm text-fg-muted">هاي بطاقة يوم {all.morning.day}، لسا ما انبنت بطاقة اليوم.</p> : null}
+            <div className="space-y-3">
+              {morning.map((c, i) => (
+                <ResultCardView key={c.key ?? i} card={c} />
+              ))}
+            </div>
+          </>
+        ) : (
+          empty("لسا ما انبنت بطاقة أمس: بتنبني لحالها الصبح لما يكون بناء البطاقات شغّال (من الإعدادات ← المهام الدورية).", "morning")
+        )}
+      </section>
     </>
   );
 }

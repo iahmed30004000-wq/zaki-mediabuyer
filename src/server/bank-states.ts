@@ -4,10 +4,11 @@
  */
 import { videoKey } from "@/core/video-board";
 import { ammanKey } from "@/core/dates";
-import { firstWave, flowAt, isBankStatus, parseFlow, progressAll, pullNext, type BankItem, type BankStatus, type Progress } from "@/core/bank-flow";
+import { firstWave, flowAt, isBankStatus, parseFlow, progressAll, progressFromCounts, pullNext, type BankItem, type BankStatus, type Progress, type StateCount } from "@/core/bank-flow";
 import { bankOf, type AdRun } from "@/core/bank-table";
 import { analyseSuccesses, lifetimeOf, type SuccessGroup, type SuccessRow } from "@/core/bank-success";
 import { nextStates, numberOf, type StateItem } from "@/core/bank-states";
+import { livesOf } from "@/core/bank-page";
 import { db } from "./db";
 import { loadAdRuns } from "./bank-table";
 import { getSetting } from "./settings";
@@ -45,10 +46,20 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
       const n = numberOf(r.videoNumber);
       if (n !== null && isBankStatus(r.flowStatus)) items.push({ id: r.id, product: r.productCode, number: n, country: r.country, status: r.flowStatus, wrongedTimes: r.wrongedTimes });
     }
-    if (items.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
+    const hasBank = items.length > 0 || (await db.videoBankItem.count({ where: { videoNumber: { not: null } } })) > 0;
+    if (!hasBank) return { checked: 0, changed: 0, skipped: 0, moves: [] };
     const { runs, capped } = await loadAdRuns();
     if (capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
     const settings = bankOf(await getSetting("bank.table"));
+    // D338: the same pass leaves each video's whole life (its ads, real orders and spend) for the bank page to read; a write that fails never stops the moves below
+    // (one row, no version history, like `bank.snapshot`: it is rebuilt every press)
+    const stored = { builtAt: now.toISOString(), lives: livesOf(runs.filter((r) => r.livedHours !== null), settings.pixelFactor) };
+    try {
+      await db.setting.upsert({ where: { key: "bank.lives" }, create: { key: "bank.lives", value: stored as never, version: 1, updatedBy: null }, update: { value: stored as never } });
+    } catch {
+      /* the numbers on the cards stay as they were; the moves below are not held back */
+    }
+    if (items.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
     const flow = parseFlow(await getSetting("bank.flow"));
     const day = ammanKey(now);
     const changes = nextStates(items, runs, settings, (country) => flowAt(flow, day, country ?? undefined).maxWrongedTimes, (country) => flowAt(flow, day, country ?? undefined).successMinSales);
@@ -127,6 +138,22 @@ export async function loadBankView(now: Date): Promise<BankView> {
     return { ...p, wave, next: { names: pull.ids.slice(0, 5).map((id) => names.get(id) ?? ""), more: Math.max(0, pull.ids.length - 5), note: pull.note } };
   });
   return { rows: out, noCountry, cut };
+}
+
+/**
+ * D342 · the bars with COUNTS the database makes (one groupBy): no video is read, so the home's cost does not grow with the bank. The same bars as `loadBankView` without «who goes up next» (the home does not draw it).
+ */
+export async function loadBankCounts(now: Date): Promise<BankView> {
+  const [groups, noCountry, flowRaw] = await Promise.all([
+    db.videoBankItem.groupBy({ by: ["productCode", "country", "flowStatus"], where: { flowStatus: { not: null }, country: { not: null } }, _count: { _all: true } }),
+    db.videoBankItem.count({ where: { flowStatus: { not: null }, country: null } }),
+    getSetting("bank.flow"),
+  ]);
+  const counts: StateCount[] = [];
+  for (const g of groups) if (g.country && g.flowStatus && isBankStatus(g.flowStatus)) counts.push({ product: g.productCode, country: g.country, status: g.flowStatus, n: g._count._all });
+  const flow = parseFlow(flowRaw);
+  const slots = flowAt(flow, ammanKey(now)).slots;
+  return { rows: progressFromCounts(counts, { slots }).map((p): BankViewRow => ({ ...p, wave: null, next: { names: [], more: 0, note: "" } })), noCountry, cut: false };
 }
 
 export interface SuccessView {
