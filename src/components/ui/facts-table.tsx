@@ -5,6 +5,8 @@ export interface Fact {
   label: string;
   /** null, undefined or "" = the fact is not known. */
   value: ReactNode | null | undefined;
+  /** D343: why the value is «—» (said beside the dash: an empty number says why it is empty) */
+  why?: string;
 }
 
 const isEmpty = (v: ReactNode | null | undefined) => v === null || v === undefined || v === "" || v === false;
@@ -19,9 +21,18 @@ export function FactsTable({ facts, showEmpty = false, className }: { facts: rea
   return (
     <dl className={cn("divide-y divide-border rounded-card border border-border bg-surface-1", className)}>
       {rows.map((f) => (
-        <div key={f.label} className="flex items-baseline justify-between gap-4 px-4 py-2.5 text-base">
-          <dt className="shrink-0 text-fg-muted">{f.label}</dt>
-          <dd className="min-w-0 text-end font-semibold text-fg">{isEmpty(f.value) ? "—" : f.value}</dd>
+        // D343: the label and its value sit side by side from the same edge (not a label at one end and a value at the far end of a wide card)
+        <div key={f.label} className="grid grid-cols-[minmax(6.5rem,36%)_minmax(0,1fr)] items-baseline gap-x-4 px-4 py-2.5 text-start text-base">
+          <dt className="text-fg-muted">{f.label}</dt>
+          <dd className="min-w-0 text-start font-semibold text-fg">
+            {isEmpty(f.value) ? (
+              <>
+                —<span className="block text-sm font-normal text-fg-muted">{f.why ?? "ما انحسب لسا"}</span>
+              </>
+            ) : (
+              f.value
+            )}
+          </dd>
         </div>
       ))}
     </dl>
