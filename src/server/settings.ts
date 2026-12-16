@@ -208,6 +208,8 @@ export const DEFAULT_SETTINGS = {
   /** D354 · the ad accounts the owner does not want on the ads page (Meta ids): hidden from the page and its filters, never removed or stopped. Written by the owner from the accounts card in the settings. */
   "ads.hidden_accounts": [] as string[],
   "bank.lives": null as Record<string, unknown> | null,
+  /** D353 · what the last whole walk of the owner's Drive folders saw, per product (one row written by the worker; never editable) */
+  "bank.finals.last": null as Record<string, unknown> | null,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null, teamStaleMin: DEFAULT_TEAM_STALE_MIN, teamFillTask: "" } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null; teamStaleMin: number | null; teamFillTask: string },
 } as const;
 

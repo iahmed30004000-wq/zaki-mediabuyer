@@ -9,6 +9,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { ChipLinks, type ChipLinkItem } from "@/components/ui/chip-links";
 import { EmptyState } from "@/components/ui/card";
 import { MAX_SHOWN, PAGE_SIZE, SECTIONS, SECTION_AR, cardsFor, countsOf, type FilterQuery, type Filters } from "@/core/bank-page";
+import { driveVsBank, finalBaseOf } from "@/core/bank-finals";
 import { MAX_CARDS, type BankPageData } from "@/server/bank-page";
 
 /** the day «today» is in Amman (the owner's day), not in UTC: after midnight there «اليوم» is already the new day */
@@ -101,6 +102,8 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
         </p>
       </section>
 
+      <DriveCount data={data} />
+
       <section aria-label="تحديث وتحليل" className="space-y-2">
         <h2 className="text-base font-extrabold text-fg">تحديث الحالات وتحليل الناجح</h2>
         <p className="text-sm text-fg-muted">الحالات بتنحسب لحالها لما بتفتح الصفحة؛ هاد الزر لو بدك تحسبها هلق.</p>
@@ -120,5 +123,33 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
         ))}
       </p>
     </div>
+  );
+}
+
+/** «الدرايف مقابل الموقع» (D353): per product, the videos in the Drive folders against the bank's; a gap says how many have not come in yet (the worker reads the folders by itself, every few minutes) */
+function DriveCount({ data }: { data: BankPageData }) {
+  if (!data.drive) return <EmptyState title="قراءة الدرايف: ما قرات لسا" hint="القراءة تلقائية: اكتب المجلدات من القواعد ← بنك الفيديوهات ← الفيديوهات النهائية وبتبلّش لحالها." art="empty-creatives" />;
+  const site: Record<string, number> = {};
+  // only the bank's rows that come from the Drive's final videos count (a package-intake row is not one of them)
+  for (const c of data.cards) {
+    const p = finalBaseOf(c.name);
+    if (p) site[p.product] = (site[p.product] ?? 0) + 1;
+  }
+  const lines = driveVsBank(data.drive.byProduct, site);
+  const gap = lines.reduce((t, l) => t + Math.max(0, l.diff), 0);
+  return (
+    <section aria-label="الدرايف مقابل الموقع" className="space-y-2">
+      <h2 className="text-base font-extrabold text-fg">الدرايف مقابل الموقع لكل منتج</h2>
+      <p className="text-sm text-fg-muted">آخر قراءة: {agoWords(data.drive.at, data.nowMs)}. {data.drive.more ? "القراءة ناقصة (المجلدات كبيرة): العدّ تحت مش كامل. " : ""}{data.cut ? "البنك أكتر من الحد: الفرق مش دقيق. " : gap === 0 ? "كل فيديو بالدرايف عندنا." : `${gap} فيديو بالدرايف لسا ما نزلوا (بينزلوا بالقراءة الجاية).`}</p>
+      <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface-1">
+        {lines.map((l) => (
+          <li key={l.product} className="flex items-center justify-between gap-3 px-3 py-2 text-base">
+            <span dir="ltr" className="font-bold text-fg">{l.product}</span>
+            <span className="tabular-nums text-fg-muted">الدرايف {l.drive} · الموقع {l.site}</span>
+            <span className={l.diff === 0 ? "tabular-nums text-ok" : "tabular-nums font-bold text-warn"} dir="ltr">{l.diff > 0 ? `+${l.diff}` : l.diff}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

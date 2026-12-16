@@ -18,6 +18,7 @@ export const WORKER_JOBS: readonly WorkerJob[] = [
   { key: "cards.evening", title: "بطاقة المساء بالرئيسية", line: "مرة باليوم، بعد ١٠:١٥ بالليل" },
   { key: "cards.production", title: "بطاقة الإنتاج", line: "مرة باليوم، بعد ٩:٣٠ الصبح، لمّا تسمّي مهمة إلها" },
   { key: "bank.table", title: "جدول البنك", line: "كل ٣ ساعات" },
+  { key: "bank.finals", title: "قراءة فولدرات البنك بالدرايف", line: "كل ١٠ دقايق (الرقم من القواعد ← بنك الفيديوهات)" },
   { key: "video.pull", title: "تسجيل الفيديوهات الجاهزة", line: "لكل منفّذ بوقته اللي كتبته" },
   { key: "work.log", title: "سجل شغل المنفّذين اليومي", line: "لكل منفّذ، بعد تسجيل فيديوهاته" },
 ];

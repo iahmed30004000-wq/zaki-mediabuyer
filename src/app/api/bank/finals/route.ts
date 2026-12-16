@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 let running = false;
 
-/** POST /api/bank/finals — «اقرا الفيديوهات النهائية»: walks the owner's final-videos folders once (read only) and adds every new video to the bank. Owner only; one at a time; nothing runs by itself. */
+/** POST /api/bank/finals — «اقرا الفيديوهات النهائية»: walks the owner's final-videos folders once (read only) and adds every new video to the bank. Owner only; one at a time (the worker does the same walk by itself every few minutes). */
 export async function POST() {
   try {
     const caller = await requireCapability("owner_only");
