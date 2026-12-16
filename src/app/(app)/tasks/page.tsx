@@ -20,8 +20,8 @@ import { MissedWeekLine } from "@/components/tasks/missed-week";
 import { SummaryUndeclaredLine } from "@/components/tasks/summary-undeclared";
 import { loadSummaryView } from "@/server/summary-source";
 import { SlotsStrip } from "@/components/tasks/slots-strip";
-import { TASK_SLOTS, isFamilyKey, viewsOf } from "@/core/task-slots";
-import { loadSlotTasks } from "@/server/task-slots";
+import { isFamilyKey, slotsOf, viewsOf } from "@/core/task-slots";
+import { loadSlotView } from "@/server/task-slots";
 
 export const metadata = { title: "المهام" };
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ export default async function TasksPage({
     selectedCountry(sp),
     countUnplaced(),
   ]);
-  const [input, catalog, assistantOn, week, sums, slotTasks] = await Promise.all([
+  const [input, catalog, assistantOn, week, sums, slotView] = await Promise.all([
     loadTasksInput(new Date(), undefined, country),
     loadPieceCatalog(),
     assistantOnNow(),
@@ -59,7 +59,7 @@ export default async function TasksPage({
     // v7 · step 4-C: the tasks that post where a summary is written and say nothing about their own
     me?.demo ? Promise.resolve(null) : loadSummaryView().catch(() => null),
     // D306/D307: the slots of the tasks (a failed read leaves every slot «—»: never a guess)
-    me?.demo || isDemo(process.env) || !me || taskScopeOf(me.role) !== "all" ? Promise.resolve([]) : loadSlotTasks().catch(() => null),
+    !me || taskScopeOf(me.role) !== "all" ? Promise.resolve(null) : loadSlotView(!(me.demo || isDemo(process.env))).catch(() => ({ slots: slotsOf(null), tasks: null })),
   ]);
   const undeclared = sums?.undeclared ?? [];
   const data = mapTasks(input);
@@ -83,7 +83,7 @@ export default async function TasksPage({
                 {unplaced > 0 ? <CountryStrip count={unplaced} /> : null}
                 {week !== undefined ? <MissedWeekLine week={week} /> : null}
                 <SummaryUndeclaredLine tasks={undeclared} />
-                {me && taskScopeOf(me.role) === "all" ? <SlotsStrip views={viewsOf(TASK_SLOTS, slotTasks)} family={isFamilyKey(sp.family) ? sp.family : null} role={me.role} /> : null}
+                {me && slotView ? <SlotsStrip views={viewsOf(slotView.slots.tasks, slotView.tasks)} family={isFamilyKey(sp.family) ? sp.family : null} role={me.role} /> : null}
               </>
             }
             newTask={{
