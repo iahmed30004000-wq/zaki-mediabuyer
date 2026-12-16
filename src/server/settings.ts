@@ -186,6 +186,8 @@ export const DEFAULT_SETTINGS = {
   "bank.flow": null as Record<string, unknown> | null,
   /** B7d · the template of the replacement group (src/core/group-replace.ts): Meta's copy endpoint and fields as the documentation names them, typed by the owner. Off, unverified, empty. */
   "group.copy": null as Record<string, unknown> | null,
+  /** D323 · the owner's names, families and links of the task slots (src/core/task-slots.ts): only what he changed, over the catalogue. */
+  "tasks.slots": null as Record<string, unknown> | null,
   /** B9 · true = no sheet is read or written by the site (src/server/sheets-switch.ts). Off by default. */
   "sheets.off": false as boolean,
   /** B7 · the group rules per country and season (src/core/group-rules.ts): every N days an ad group is judged on its real cost per order. Off until a country is switched on. */
