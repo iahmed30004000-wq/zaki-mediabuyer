@@ -126,10 +126,11 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
     setProposed(null);
     try {
       const r = await safeFetch("/api/groups/propose", { method: "POST" });
-      const d = (await r.json().catch(() => ({}))) as { error?: string; gate?: string | null; judged?: number; raised?: number; waiting?: number; reverted?: number; stopRequests?: number; skipped?: number };
+      const d = (await r.json().catch(() => ({}))) as { error?: string; gate?: string | null; judged?: number; raised?: number; waiting?: number; reverted?: number; stopRequests?: number; skipped?: number; left?: number };
       if (!r.ok) return toast(d.error ?? "ما قدرنا نقترح", "error");
       if (d.gate) return setProposed(d.gate);
       const parts = [`حكمنا على ${nf.format(d.judged ?? 0)} مجموعة`, `زيادات بانتظار قرارك ${nf.format(d.waiting ?? 0)}`, `زيادات تنفّذت ${nf.format(d.raised ?? 0)}`, `ترجيعات ${nf.format(d.reverted ?? 0)}`, `طلبات توقيف إلك ${nf.format(d.stopRequests ?? 0)}`, `ما انقترح (انقترح قبل أو ما انفع) ${nf.format(d.skipped ?? 0)}`];
+      if (d.left) parts.push(`باقي ${nf.format(d.left)}: اضغط تاني`);
       setProposed(parts.join(" · "));
     } finally {
       setProposing(false);
@@ -140,7 +141,7 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
 
   return (
     <div className="space-y-5">
-      <p className="text-sm font-bold text-warn">لما تشغّل بلد: مجموعاتو بتنحكم بهالقواعد بدل سلّم التكبير وتوقيف الليل لمجموعات (إعلاناتو الفردية بتضل متل ما هي). ولا شي بيتنفّذ لحالو: بتضغط «اقترح التغييرات».</p>
+      <p className="text-sm font-bold text-warn">لما تشغّل بلد: تكبير مجموعاتو بيصير بهالقواعد بدل سلّم التكبير، وأمان الليل (توقيف فوق التعادل وترجيع الزيادة) بيضل شغّال متل ما هو. ولا شي بيتنفّذ لحالو: بتضغط «اقترح التغييرات».</p>
       <p className="text-sm text-fg-muted">كل كم يوم بنحكم على كل مجموعة إعلانية من تكلفة الطلب الحقيقي: تحت حدّ بنزيد ميزانيتها بنسبة، بين الحدّين بتضل متل ما هي، فوق الحد التاني بتوقف وبتنعمل مجموعة جديدة مكانها (نفس المنتج والصفحة والميزانية، وبتنعمل موقوفة). مجموعة كبّرناها وصارت فوق حدّ الرجوع بترجع لميزانيتها قبل الزيادة وبعد المدة بتنحكم من جديد. هالقواعد مطفية لحد ما تشغّل بلد، وأي تنفيذ بيجي كاقتراح بموافقتك.</p>
       {!canEdit ? <p className="text-sm text-warn">التعديل للمالك بس.</p> : null}
 

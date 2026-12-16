@@ -10,6 +10,8 @@ const s = vi.hoisted(() => ({
   proposals: [] as Record<string, unknown>[],
   proposeState: "pending_approval",
   proposeFails: false,
+  runFails: false,
+  stopped: [] as string[],
   runs: [] as Record<string, unknown>[],
   recent: false,
   owner: true,
@@ -30,7 +32,17 @@ vi.mock("@/server/changes", () => ({
     return { id: `cs${s.proposals.length}`, state: s.proposeState };
   },
 }));
-vi.mock("@/server/db", () => ({ db: { ruleRun: { findFirst: async () => (s.recent ? { id: "r" } : null), create: async ({ data }: { data: Record<string, unknown> }) => void s.runs.push(data) } } }));
+vi.mock("@/server/db", () => ({ db: { ruleRun: { findMany: async ({ where }: { where: { rule: string | { in: string[] }; targetId: { in: string[] } } }) => {
+        const stopQuery = typeof where.rule === "object";
+        if (stopQuery) return s.stopped.filter((t) => where.targetId.in.includes(t)).map((targetId) => ({ targetId }));
+        return s.recent ? where.targetId.in.map((targetId) => ({ targetId })) : [];
+      }, create: async ({ data }: { data: Record<string, unknown> }) => {
+        if (s.runFails) throw new Error("db");
+        s.runs.push(data);
+      },
+    },
+  },
+}));
 vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string, _t: unknown, c: { after: unknown }) => void s.audits.push({ action, after: c.after }) }));
 vi.mock("@/server/auth", async (orig) => ({
   ...(await orig<typeof import("@/server/auth")>()),
@@ -51,7 +63,7 @@ const revert: GroupDecision = { action: "revert", why: "فوق $3.00 بعد ال
 const stop: GroupDecision = { action: "stop_replace", why: "فوق $4.00", replacement: { budget: 80, sameProduct: true, samePage: true, startsPaused: true } };
 
 beforeEach(() => {
-  Object.assign(s, { plan: { gate: null, rows: [], held: [], off: 0 }, acted: [], actResult: { changes: 0, skipped: 0, requests: 0, alarms: 0 }, proposals: [], proposeState: "pending_approval", proposeFails: false, runs: [], recent: false, owner: true, demo: false, audits: [] });
+  Object.assign(s, { plan: { gate: null, rows: [], held: [], off: 0 }, acted: [], actResult: { changes: 0, skipped: 0, requests: 0, alarms: 0 }, proposals: [], proposeState: "pending_approval", proposeFails: false, runFails: false, stopped: [], runs: [], recent: false, owner: true, demo: false, audits: [] });
 });
 
 describe("runGroups", () => {
@@ -80,6 +92,22 @@ describe("runGroups", () => {
     expect(await runGroups(NOW)).toMatchObject({ skipped: 1, waiting: 0 });
     expect(s.proposals).toEqual([]);
   });
+  it("a press carries at most 40 and says how many are left; past its deadline it starts no new one", async () => {
+    s.plan.rows = Array.from({ length: 45 }, (_, i) => row(`S${i}`, raise));
+    const r = await runGroups(NOW);
+    expect(r).toMatchObject({ waiting: 40, left: 5 });
+    s.proposals = [];
+    s.plan.rows = [row("T1", raise), row("T2", raise)];
+    let t = 0;
+    const late = await runGroups(NOW, () => (t += 30_000));
+    expect(late.waiting + late.left).toBe(2);
+    expect(late.left).toBeGreaterThanOrEqual(1);
+  });
+  it("a run row that cannot be written does not turn a made proposal into a failure", async () => {
+    s.plan.rows = [row("S1", raise)];
+    s.runFails = true;
+    expect(await runGroups(NOW)).toMatchObject({ waiting: 1, skipped: 0 });
+  });
   it("a proposal that cannot be made never stops the others", async () => {
     s.plan.rows = [row("S1", raise), row("S2", raise)];
     s.proposeFails = true;
@@ -95,6 +123,19 @@ describe("runGroups", () => {
     expect(s.acted[1]!.sentence).toMatch(/يدوي/);
     expect(r).toMatchObject({ reverted: 1, stopRequests: 1 });
     expect(s.proposals).toEqual([]);
+  });
+  it("a stop the night round (or the group rules) already asked about today is not asked again under another name; a revert still goes", async () => {
+    s.plan.rows = [row("S1", revert), row("S2", stop)];
+    s.stopped = ["S2"];
+    const r = await runGroups(NOW);
+    expect(s.acted.map((d) => d.targetId)).toEqual(["S1"]);
+    expect(r.skipped).toBe(1);
+  });
+  it("the cuts and stops of one press are at most 15; the rest are counted as left", async () => {
+    s.plan.rows = Array.from({ length: 20 }, (_, i) => row(`R${i}`, revert));
+    const r = await runGroups(NOW);
+    expect(s.acted).toHaveLength(15);
+    expect(r.left).toBe(5);
   });
   it("a stop of one of several groups is scoped as an ad group (not the whole campaign)", async () => {
     s.plan.rows = [row("S2", stop, { liveSetsInCampaign: 3 })];
@@ -124,7 +165,7 @@ describe("POST /api/groups/propose", () => {
     const r = await POST();
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ ok: true, judged: 1, waiting: 1 });
-    expect(s.audits).toEqual([{ action: "groups.propose", after: { judged: 1, raised: 0, waiting: 1, reverted: 0, stopRequests: 0, skipped: 0 } }]);
+    expect(s.audits).toEqual([{ action: "groups.propose", after: { judged: 1, raised: 0, waiting: 1, reverted: 0, stopRequests: 0, skipped: 0, left: 0 } }]);
   });
 });
 

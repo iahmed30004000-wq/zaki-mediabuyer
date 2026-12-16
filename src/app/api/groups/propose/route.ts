@@ -9,7 +9,7 @@ export const maxDuration = 60;
 
 let runningSince = 0;
 /** A run that never came back (a hung read) frees the door after this long. */
-const STALE_MS = 120_000;
+const STALE_MS = 75_000;
 
 /**
  * POST /api/groups/propose — «اقترح التغييرات»: what the group rules say about each live ad group becomes proposals through the change service (a raise for the owner's approval by his level, a budget back, a stop as a request to him).
@@ -23,7 +23,7 @@ export async function POST() {
     runningSince = Date.now();
     try {
       const r = await runGroups(new Date());
-      await audit({ type: "user", id: caller.id }, "groups.propose", undefined, { after: { judged: r.judged, raised: r.raised, waiting: r.waiting, reverted: r.reverted, stopRequests: r.stopRequests, skipped: r.skipped } }).catch(() => undefined);
+      await audit({ type: "user", id: caller.id }, "groups.propose", undefined, { after: { judged: r.judged, raised: r.raised, waiting: r.waiting, reverted: r.reverted, stopRequests: r.stopRequests, skipped: r.skipped, left: r.left } }).catch((e) => console.error("audit failed:", e instanceof Error ? e.message : e));
       return NextResponse.json({ ok: true, ...r });
     } finally {
       runningSince = 0;

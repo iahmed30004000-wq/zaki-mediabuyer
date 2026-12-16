@@ -31,7 +31,6 @@ import { runScale } from "./scale-run";
 import { routeOf, pauseModeOf, type PauseMode } from "@/core/pause-gate";
 import { loadPauseModes, noticeRound, openPauseRequest, raiseManualAlarm, raiseManualAlert } from "@/server/pause-request";
 import { lastSuccess } from "./runner";
-import { groupAt, parseGroupRules } from "@/core/group-rules";
 
 const HOUR = 3_600_000;
 const SHIPPED = new Set(["shipped", "delivered", "returned"]);
@@ -56,8 +55,6 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
   // step 14: each market is judged by its own rules (the base with the owner's overrides); none saved = the base for every market, as before
   const overrides = await loadCountryOverrides();
   const fee = Number(await getSetting("economics.fx_fee")) || 0;
-  // a country whose group rules are switched on: its ad GROUPS are judged by those rules (src/jobs/group-run.ts), not by the break-even ladder below; its single ads still are
-  const groupRules = parseGroupRules(await getSetting("group.rules"));
   const decisions: NightDecision[] = [];
   const held: Held[] = [];
 
@@ -137,7 +134,6 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
       const crules = rulesForMarket(rules, overrides, campaignMarket(c.parsedMarket, acc.market));
       const breakeven = breakevenOf(crules, product);
       const liveSets = c.adsets.filter((x) => isLive(x.status)).length;
-      const groupsOwn = groupAt(groupRules, todayKey, campaignMarket(c.parsedMarket, acc.market)).enabled;
       for (const s of c.adsets) {
         if (!isLive(s.status)) continue;
         const start = s.startTime ?? c.startTime ?? s.createdAt;
@@ -150,8 +146,8 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
         const setDays = factsOf(s.ads.map((x) => x.metaId));
         const mine = history.filter((h) => h.objectId === s.metaId);
         const raise = [...mine].reverse().find((h) => h.changeSet.kind === "raise_step");
-        const revert = raise ? [...mine].reverse().find((h) => h.changeSet.sourceRef === "adset_revert" && at(h) > at(raise)) : undefined;
-        const verdict = groupsOwn ? { decision: null, held: null } : judgeAdSet({
+        const revert = raise ? [...mine].reverse().find((h) => (h.changeSet.sourceRef === "adset_revert" || h.changeSet.sourceRef === "group_revert") && at(h) > at(raise)) : undefined;
+        const verdict = judgeAdSet({
           adSetId: s.metaId, name: s.name, accountMetaId: acc.metaId, productCode: product, dailyBudget: s.dailyBudget ? Number(s.dailyBudget) : null,
           ageHours: (now.getTime() - start.getTime()) / HOUR, startDay: ammanKey(start), days: setDays, attributionKnown, signalKnown, breakeven,
           lastRaise: raise ? { at: at(raise), from: Number((raise.before as { dailyBudget?: number }).dailyBudget ?? 0), to: Number((raise.after as { dailyBudget?: number }).dailyBudget ?? 0) } : null,
@@ -215,7 +211,7 @@ export async function itemsFor(d: NightDecision): Promise<ChangeItemDraft[]> {
     const s = await db.adSet.findUnique({ where: { metaId: d.targetId } });
     if (!s) return [];
     const b = s.dailyBudget ? Number(s.dailyBudget) : undefined;
-    if (d.action === "reduce") return b && d.newBudget !== undefined ? [{ op: "set_budget", objectType: "adset", objectId: d.targetId, before: { dailyBudget: b }, after: { dailyBudget: d.newBudget } }] : [];
+    if (d.action === "reduce") return b && d.newBudget !== undefined && d.newBudget < b ? [{ op: "set_budget", objectType: "adset", objectId: d.targetId, before: { dailyBudget: b }, after: { dailyBudget: d.newBudget } }] : [];
     return [{ op: "pause", objectType: "adset", objectId: d.targetId, before: { status: s.status, dailyBudget: b }, after: { status: "PAUSED" } }];
   }
   // a line of one market (`CODE@JO`) stops that market's campaigns and the ones with no market — never one known to be another market's
