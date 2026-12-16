@@ -76,21 +76,21 @@ describe("the update happens by itself when the program opens", () => {
 
 describe("what the site may ask of the program (D335): the version and a check, from its own pages only", () => {
   const preload = readFileSync("windows/preload.js", "utf8");
-  it("the window loads the preload, which hands the site exactly two functions and only on the site's own origin", () => {
+  it("the window loads the preload, which hands the site exactly four functions (version, check, and D337's sign-in through the browser and its cancel) and only on the site's own origin", () => {
     expect(pkg.build.files).toContain("preload.js");
     expect(main).toMatch(/preload: path\.join\(__dirname, "preload\.js"\)/);
     expect(main).toContain("--zaki-origin=");
     expect(preload).toContain('contextBridge.exposeInMainWorld("zakiDesktop"');
     expect(preload).toMatch(/window\.location\.origin === origin/);
-    expect(preload.match(/ipcRenderer\.invoke\(/g)).toHaveLength(2);
+    expect(preload.match(/ipcRenderer\.invoke\(/g)).toHaveLength(4);
     // nothing else of Node or the machine reaches the page
     expect(preload).not.toMatch(/require\("(fs|child_process|path|os)"\)|process\.env|shell\./);
   });
-  it("the program answers the two calls only to the main frame of the site", () => {
+  it("the program answers the four calls only to the main frame of the site", () => {
     expect(main).toContain('ipcMain.handle("zaki:version"');
     expect(main).toContain('ipcMain.handle("zaki:check"');
     expect(main).toMatch(/e\.senderFrame === e\.sender\.mainFrame && new URL\(e\.senderFrame\.url\)\.origin === origin/);
-    expect((main.match(/ipcMain\.handle\(/g) ?? []).length).toBe(2);
+    expect((main.match(/ipcMain\.handle\(/g) ?? []).length).toBe(4);
   });
   it("the site draws the line «النسخة» and the button «شيّك على تحديث» in the settings, only inside the program", () => {
     const card = readFileSync("src/components/settings/desktop-app.tsx", "utf8");

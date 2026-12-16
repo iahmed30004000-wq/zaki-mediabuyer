@@ -30,6 +30,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "browser-sign-in.js",
       "package.json",
       "build/icon.png"
     ],
