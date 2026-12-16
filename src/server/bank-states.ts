@@ -54,7 +54,11 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
     // D338: the same pass leaves each video's whole life (its ads, real orders and spend) for the bank page to read; a write that fails never stops the moves below
     // (one row, no version history, like `bank.snapshot`: it is rebuilt every press)
     const stored = { builtAt: now.toISOString(), lives: livesOf(runs.filter((r) => r.livedHours !== null), settings.pixelFactor) };
-    await db.setting.upsert({ where: { key: "bank.lives" }, create: { key: "bank.lives", value: stored as never, version: 1, updatedBy: null }, update: { value: stored as never } }).catch(() => undefined);
+    try {
+      await db.setting.upsert({ where: { key: "bank.lives" }, create: { key: "bank.lives", value: stored as never, version: 1, updatedBy: null }, update: { value: stored as never } });
+    } catch {
+      /* the numbers on the cards stay as they were; the moves below are not held back */
+    }
     if (items.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
     const flow = parseFlow(await getSetting("bank.flow"));
     const day = ammanKey(now);

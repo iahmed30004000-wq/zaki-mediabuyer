@@ -100,7 +100,7 @@ describe("the page as drawn", () => {
   it("draws forty cards at a time and offers the rest", () => {
     const many = Array.from({ length: 95 }, (_, i) => card({ id: `m${i}`, number: `V${i + 1}` }));
     const out = render(h(BankPageView, { data: data({ cards: many }), filters: NO_FILTERS, canRun: false }));
-    expect((out.match(/<li class="space-y-3/g) ?? []).length).toBe(40);
+    expect((out.match(/<li class="min-w-0 space-y-3/g) ?? []).length).toBe(40);
     expect(out).toContain("اعرض 40 كمان (55 باقيين)");
     expect(out).toContain("limit=80");
   });
