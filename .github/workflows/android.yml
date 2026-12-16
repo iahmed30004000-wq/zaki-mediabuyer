@@ -1,12 +1,15 @@
-# Android — builds the Zaki Task app (android/) and publishes the APK as a GitHub Release.
+# Android — builds the Media Buyer app (android/) and publishes the APK on ONE fixed GitHub release.
 #
-# Runs when `main` changes anything under android/ (or this file), or by hand. The release is tagged `android-v<N>` (N = this run's number = the app's build number) and holds
-# `zaki-task-<N>.apk`; the installed app looks at these releases and offers the update in one tap. Every release is marked PRE-RELEASE (a test build) until the repository variable
-# ANDROID_OFFICIAL is set to `true` — turning that on is the owner's decision, never this file's.
+# Runs when `main` changes anything under android/ (or this file), or by hand. The release tag and the two file names are the ones in android/update.json (the app reads the same file at build time):
+# tag `android`, `zaki-mediabuyer.apk` and `version.json` ({code, name, sha256, notes}). Every build REPLACES those two files, so the download link never changes:
+#   https://github.com/<owner>/<repo>/releases/download/android/zaki-mediabuyer.apk
+# The release is always a PRE-RELEASE: the desktop app's updater (electron-updater) follows the latest NORMAL release, and this one must never become it.
 #
-# Signing: the key comes from four repository secrets (ANDROID_KEYSTORE_B64 = the keystore file in base64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
-# Without them the APK is signed with a throw-away key: good to try, but a later build signed with the real key cannot update over it (the phone refuses a different signature), and the
-# release says so. See android/README.md for the one-time steps.
+# Signing: the key must be the SAME one on every build (a phone refuses an update signed with another key), so without it the build is compiled and checked but NOT published.
+# The four secrets (ANDROID_KEYSTORE_B64 = the keystore file in base64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) belong to the GitHub ENVIRONMENT `android-release`,
+# restricted to the `main` branch (Settings > Environments), not to the repository: a branch someone pushes cannot read them. See android/README.md.
+#
+# Keep this file's name and `name: Android`: the run number continues from the earlier runs, so the app's build number stays higher than every build already installed.
 name: Android
 
 on:
@@ -16,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-release
@@ -26,8 +29,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # the signing secrets live in this environment (restricted to main); a run from another branch gets none of them and only compiles
+    environment: android-release
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
@@ -44,43 +51,109 @@ jobs:
       - name: Signing key
         id: key
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_B64 || '' }}
+          KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
+          # only the keystore FILE and its path go to the later steps; the passwords stay in this step and the Build step's own env
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "file=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
             echo "signed=release" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::no signing secrets: the APK is signed with a throw-away key (it cannot be updated over by a build signed with the real key)"
-            echo "signed=throwaway" >> "$GITHUB_OUTPUT"
+            echo "signed=none" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build
-        run: gradle -p android :app:assembleRelease -PversionCode=${{ github.run_number }} -PsiteUrl="${{ vars.APP_URL || 'https://mediabuyer.zakiai.io' }}" -PupdateRepo="${{ github.repository }}"
+        env:
+          SITE_URL: ${{ vars.APP_URL || 'https://mediabuyer.zakiai.io' }}
+          UPDATE_REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          ANDROID_KEYSTORE_FILE: ${{ steps.key.outputs.file }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: gradle -p android :app:assembleRelease -PversionCode="$RUN_NUMBER" -PsiteUrl="$SITE_URL" -PupdateRepo="$UPDATE_REPO"
 
-      - name: Check the APK
+      - name: Check the APK and write the version note
+        env:
+          N: ${{ github.run_number }}
+          SIGNED: ${{ steps.key.outputs.signed }}
         run: |
+          set -euo pipefail
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | head -3
-          cp "$APK" "zaki-task-${{ github.run_number }}.apk"
+          certs=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK")
+          echo "$certs" | head -3
+          # a build that is meant to be published must NOT be signed with the debug key (the build falls back to it when the keystore is missing)
+          if [ "$SIGNED" = "release" ] && echo "$certs" | grep -qi "Android Debug"; then echo "::error::the APK is signed with the debug key"; exit 1; fi
+          apk_name=$(jq -r .apk android/update.json)
+          info_name=$(jq -r .info android/update.json)
+          mkdir -p dist
+          cp "$APK" "dist/$apk_name"
+          sha=$(sha256sum "dist/$apk_name" | cut -d' ' -f1)
+          jq -n --argjson code "$N" --arg name "0.1.$N" --arg sha "$sha" --arg notes "build $N (commit ${GITHUB_SHA::7})" '{code:$code,name:$name,sha256:$sha,notes:$notes}' > "dist/$info_name"
+          cat "dist/$info_name"
 
-      - name: Publish the release
+      - name: Keep the files for the publish job
+        if: steps.key.outputs.signed == 'release' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-dist
+          path: dist/
+          retention-days: 1
+
+      - name: Not published (no signing key)
+        if: steps.key.outputs.signed != 'release'
+        run: |
+          echo "::warning::the APK was built and checked but NOT published - the four signing secrets of the android-release environment are missing (see android/README.md). A build signed with a throw-away key on the fixed link could never be updated over."
+
+  publish:
+    needs: build
+    # the only job that can write to the repository; it never sees the signing key or runs the project's build
+    if: github.ref == 'refs/heads/main' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: android/update.json
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-dist
+          path: dist
+        continue-on-error: true
+
+      - name: Publish on the fixed release
         env:
           GH_TOKEN: ${{ github.token }}
           N: ${{ github.run_number }}
-          SIGNED: ${{ steps.key.outputs.signed }}
-          OFFICIAL: ${{ vars.ANDROID_OFFICIAL }}
         run: |
-          flags=(--prerelease)
-          [ "$OFFICIAL" = "true" ] && flags=()
-          note="Zaki Task — build $N (commit ${GITHUB_SHA::7})."
-          [ "$SIGNED" = "throwaway" ] && note="$note
-          Signed with a throw-away key (no signing secrets yet): fine to try, but it cannot be updated over by a build signed with the real key — uninstall it first then."
-          gh release create "android-v$N" "zaki-task-$N.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Zaki Task $N" --notes "$note" "${flags[@]}"
+          set -euo pipefail
+          if [ ! -d dist ] || [ -z "$(ls -A dist 2>/dev/null)" ]; then echo "nothing to publish (the build was not signed with the release key)"; exit 0; fi
+          tag=$(jq -r .tag android/update.json)
+          apk_name=$(jq -r .apk android/update.json)
+          info_name=$(jq -r .info android/update.json)
+          note="Zaki Media Buyer app - the latest build is always the file below (build $N, commit ${GITHUB_SHA::7}). The link never changes."
+          exists=no
+          if out=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" 2>&1); then exists=yes
+          elif echo "$out" | grep -qi "not found"; then exists=no
+          else echo "::error::could not read the release: $out"; exit 1; fi
+          if [ "$exists" = yes ]; then
+            # a newer build already published must never be overwritten by an older run that finished later (read with the token, not through the CDN)
+            cur=$(gh release download "$tag" --pattern "$info_name" --output - --repo "$GITHUB_REPOSITORY" 2>/dev/null | jq -r '.code // 0' 2>/dev/null || true)
+            cur=${cur:-0}
+            if ! [[ "$cur" =~ ^[0-9]+$ ]]; then cur=0; fi
+            if [ "$cur" -gt "$N" ]; then echo "a newer build ($cur) is already published: leaving it"; exit 0; fi
+            # the version note goes LAST: the app only offers an update once the note names a build whose APK is already there
+            gh release upload "$tag" "dist/$apk_name" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$tag" "dist/$info_name" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --prerelease --notes "$note" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "dist/$apk_name" "dist/$info_name" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Zaki Media Buyer (Android)" --notes "$note" --prerelease
+          fi

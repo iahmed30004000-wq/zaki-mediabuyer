@@ -7,8 +7,7 @@
 # Signing: CSC_LINK (the certificate, as electron-builder reads it) and CSC_KEY_PASSWORD are repository secrets. Without them the installer is NOT signed (Windows shows a SmartScreen warning at the first install,
 # and the update then trusts only the file's hash). Adding the certificate is the owner's decision, never this file's. See windows/README.md and docs/DECISIONS.md D317.
 #
-# Known limit (D317): the phone app's releases (`android-v…`) live in the same repository. They are pre-releases, so they do not get in the way; when the owner makes them official (ANDROID_OFFICIAL=true) the
-# update check of this program will have to move to a place of its own.
+# The phone app publishes on its own fixed release (tag `android`, always a pre-release, D326), so it never becomes the "latest release" this program's updater follows.
 name: Windows
 
 on:
