@@ -16,36 +16,35 @@ import { suggestForProducts } from "@/server/market-confirm";
 import { BankTableCard } from "@/components/bank/bank-table-card";
 import { readBankView } from "@/server/bank-table";
 import { VerdictPanel } from "@/components/videos/verdict-panel";
+import { BankPageView } from "@/components/bank/bank-page-view";
+import { loadBankPage } from "@/server/bank-page";
+import { filtersOf } from "@/core/bank-page";
 
-export const metadata = { title: "الفيديوهات" };
+export const metadata = { title: "البنك" };
 export const dynamic = "force-dynamic";
 
 /**
- * الإعلانات ← الفيديوهات: two ways to look at the same videos — the board per product (the bank against 50, the winners, the tired)
- * and the road each video walks from Drive to live to tired. `?view=flow` is the road; the board is the first.
+ * الإعلانات ← البنك (D338, the owner's drawing 16/12): ONE page — the bank's videos as cards under the country and product, in three sections (ميوز · الشباب · كل الفيديوهات), each with its status in colour, how many times it ran, its
+ * sales and its whole-life cost per order. The older views stay (nothing is removed): `?view=board` (the requests to Hermes and the winners per product), `?view=verdict` (the colour judgement of the groups),
+ * `?view=table` (the sheet table) and `?view=flow` (the road each video walks) — they open from the one line under the cards, not from a row of tabs.
  */
-export default async function VideosPage({ searchParams: searchParamsP }: { searchParams: Promise<{ view?: string; unplaced?: string; country?: string; market?: string }> }) {
+export default async function VideosPage({ searchParams: searchParamsP }: { searchParams: Promise<{ view?: string; unplaced?: string; country?: string; market?: string; product?: string; status?: string; section?: string; limit?: string }> }) {
   await requirePage("ads.view");
   const searchParams = await searchParamsP;
   const flow = searchParams.view === "flow";
   const table = searchParams.view === "table";
   const verdict = searchParams.view === "verdict";
-  const switcher = (
-    <div className="flex flex-wrap gap-2" data-tour="tabs">
-      <ButtonLink href="/ads/videos" size="sm" variant={flow || table || verdict ? "ghost" : "secondary"}>
-        البنك
-      </ButtonLink>
-      <ButtonLink href="/ads/videos?view=table" size="sm" variant={table ? "secondary" : "ghost"}>
-        جدول البنك
-      </ButtonLink>
-      <ButtonLink href="/ads/videos?view=verdict" size="sm" variant={verdict ? "secondary" : "ghost"}>
-        الحكم بالألوان
-      </ButtonLink>
-      <ButtonLink href="/ads/videos?view=flow" size="sm" variant={flow ? "secondary" : "ghost"}>
-        المسار
-      </ButtonLink>
-    </div>
+  const board = searchParams.view === "board";
+  const back = (
+    <ButtonLink href="/ads/videos" size="sm" variant="ghost">
+      ← رجوع للبنك
+    </ButtonLink>
   );
+  const switcher = <div data-tour="tabs">{back}</div>;
+  if (!flow && !table && !verdict && !board) {
+    const [me, data] = await Promise.all([currentCaller(), loadBankPage()]);
+    return <BankPageView data={data} filters={filtersOf(searchParams)} limit={Math.min(3000, Math.max(40, Math.floor(Number(searchParams.limit)) || 40))} canRun={!!me && !me.demo && can(me.role, "owner_only")} />;
+  }
   if (verdict) {
     const me = await currentCaller();
     return (
@@ -71,8 +70,8 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
     const w = marketShows(homes.get(code) ?? null, choice);
     return unplacedMode ? w === "unplaced" : w === "shown";
   };
-  const here = flow ? "/ads/videos?view=flow" : "/ads/videos";
-  if (!flow) {
+  const here = flow ? "/ads/videos?view=flow" : "/ads/videos?view=board";
+  if (board) {
     const [whole, me] = await Promise.all([loadBoard(), currentCaller()]);
     const board = boardOf(whole, keep);
     // T11 · D188: in the list of products with no market, each one shows what the site suggests and a confirm button (nothing is written before)
@@ -82,8 +81,8 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
     return (
       <div className="space-y-4">
         {switcher}
-        <CountryStrip count={unplaced} text={noProductMarketWords} href="/ads/videos?unplaced=1" />
-        {unplacedMode ? <Link href="/ads/videos" className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">رجوع للفيديوهات</Link> : null}
+        <CountryStrip count={unplaced} text={noProductMarketWords} href="/ads/videos?view=board&unplaced=1" />
+        {unplacedMode ? <Link href="/ads/videos?view=board" className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">رجوع للفيديوهات</Link> : null}
         {unplacedMode ? <MarketSuggestList items={suggestions} options={options} canConfirm={!!me && !me.demo && can(me.role, "owner_only")} /> : null}
         <BoardView data={board} canEdit={!!me && !me.demo && can(me.role, "ads.propose")} />
       </div>
