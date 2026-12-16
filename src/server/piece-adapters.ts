@@ -20,6 +20,7 @@ import { createTextFile, driveFromEnv, listNewFiles } from "@/adapters/drive";
 import { allowedChats, sendTelegram, telegramFromEnv } from "@/adapters/telegram";
 import { isPrivateIp, replyNote, resolveTarget, signBody, siteConfigFrom, type SiteConfig } from "@/core/step-exec";
 import { SheetsError, appendRows, parseRef, readRows } from "@/adapters/sheets";
+import { SHEETS_OFF_WORDS, sheetsOff } from "./sheets-switch";
 import { refuseIfPrivate } from "@/core/push-rows";
 import { cleanItems, type Item } from "@/core/run-bag";
 import type { Breach } from "@/core/run-rules";
@@ -273,6 +274,7 @@ const readSheet: AdapterDef = {
   needs: (s) => (onSheets(s) ? "sheets" : null),
   supports: (s) => onSheets(s) && !!s.what?.trim(),
   run: async (c) => {
+    if (await sheetsOff()) return refuse(SHEETS_OFF_WORDS);
     const o = driveFromEnv();
     if (!o) return refuse(missingConnection("sheets"));
     const what = c.node.slots?.what ?? "";
@@ -296,6 +298,7 @@ const rowsToSheet: AdapterDef = {
   needs: (s) => (onSheets(s) ? "sheets" : null),
   supports: (s) => onSheets(s) && !!s.what?.trim(),
   run: async (c) => {
+    if (await sheetsOff()) return refuse(SHEETS_OFF_WORDS);
     const o = driveFromEnv();
     if (!o) return refuse(missingConnection("sheets"));
     const bad = needItems(c);

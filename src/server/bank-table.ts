@@ -7,6 +7,7 @@ import { getSetting } from "./settings";
 import { spendConverter } from "./money";
 import { driveFromEnv } from "@/adapters/drive";
 import { SheetsError, readRowsPaged } from "@/adapters/sheets";
+import { SHEETS_OFF_WORDS, sheetsOff } from "./sheets-switch";
 import { refuseIfPrivate } from "@/core/refuse-private";
 import {
   BANK_COUNTRIES,
@@ -80,6 +81,7 @@ export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> 
 
 /** The sheets the owner typed, read one after the other. A sheet that fails, or that carries a customer's data, fails the whole try (the last good copy stays). */
 async function loadSheets(): Promise<{ videos: SheetVideo[]; skipped: number } | { error: string }> {
+  if (await sheetsOff()) return { error: SHEETS_OFF_WORDS };
   const s = bankOf(await getSetting("bank.table"));
   const o = driveFromEnv();
   const videos: SheetVideo[] = [];
