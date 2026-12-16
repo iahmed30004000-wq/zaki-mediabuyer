@@ -352,7 +352,7 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
     }
     return out;
   }, [shown, open, active, snap, allSections]);
-  const hiddenSections = useMemo(() => (allSections ? 0 : Math.max(0, sectionsOf(shown, (m) => m).length - SECTIONS_AT_FIRST)), [shown, allSections, active]);
+  const hiddenSections = useMemo(() => (allSections ? 0 : Math.max(0, sectionsOf(shown, (m) => m).length - SECTIONS_AT_FIRST)), [shown, allSections]);
 
   const setF = (patch: Partial<Filters>) => {
     const next = { ...own, ...patch };
