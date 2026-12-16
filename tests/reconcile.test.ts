@@ -1,6 +1,6 @@
 /** D348 · «طابق الأرقام»: the three sides of the same days, the way each cost is worked out, and the reasons — written from the numbers, never guessed. */
 import { describe, expect, it } from "vitest";
-import { compareLine } from "@/core/reconcile";
+import { accountLine, allWithin, compareLine, foldAccounts, type SpendPart } from "@/core/reconcile";
 import { SET_KEYS, type NumbersSet } from "@/core/numbers";
 
 const set = (o: Partial<NumbersSet>): NumbersSet => ({ ...(Object.fromEntries(SET_KEYS.map((k) => [k, null])) as NumbersSet), ...o });
@@ -48,5 +48,55 @@ describe("a line of the comparison", () => {
     expect(l.site.judgedBy).toContain("× 1.16");
     expect(compareLine({ ...base, basis: "oms", set: s }).site.judgedBy).toContain("الـOMS");
     expect(compareLine({ ...base, basis: "mixed", set: s }).site.judgedBy).toContain("متل اليوم");
+  });
+});
+
+describe("an ad account: the site's spend against Meta's own total", () => {
+  const a = (meta: number | null, site: number | null, o: object = {}) => accountLine({ metaId: "act_1", name: "كيوان 3", market: "SY", meta, site, ...o });
+  it("is fine under five percent, and says the percent either way", () => {
+    expect(a(1579, 1560)).toMatchObject({ state: "ok", diffPct: -1.2 });
+    expect(a(1000, 1049)).toMatchObject({ state: "ok", diffPct: 4.9 });
+    expect(a(1000, 1050)).toMatchObject({ state: "off", diffPct: 5 });
+    expect(a(1000, 1000)).toMatchObject({ state: "ok", diffPct: 0 });
+  });
+  it("an account Meta has spend for and the site holds none of is «missing» — never «ok» and never a small number", () => {
+    const m = a(1579, 0);
+    expect(m).toMatchObject({ state: "missing", diffPct: -100 });
+    expect(m.why).toContain("ما انسحب");
+  });
+  it("nobody has spend = none; a missing rate says it cannot compare; the table is «كامل» only when nothing is off or missing", () => {
+    expect(a(0, 0).state).toBe("none");
+    expect(a(null, 5).state).toBe("off");
+    expect(a(10, 5, { missingRate: true }).diffPct).toBeNull();
+    expect(allWithin([a(1000, 1010), a(0, 0)])).toBe(true);
+    expect(allWithin([a(1000, 1010), a(1579, 0)])).toBe(false);
+  });
+});
+
+describe("folding the pull's rows into accounts", () => {
+  const acc = [{ metaId: "act_1", name: "كيوان 3", market: "SY" }, { metaId: "act_2", name: "كيوان 5", market: "JO" }];
+  const part = (o: Partial<SpendPart>): SpendPart => ({ acct: "act_1", day: "2026-12-14", level: "ad", residual: false, usd: 0, ...o });
+  it("Meta's total is the account-level rows; the site's is the finest level each day has, with the part no ad explained kept in it and shown", () => {
+    const lines = foldAccounts(acc, [
+      part({ level: "account", usd: 500 }), part({ day: "2026-12-15", level: "account", usd: 520 }),
+      part({ usd: 440 }), part({ residual: true, usd: 60 }),
+      // 15th: only campaign rows were written (a push): they count, like on the Numbers screen
+      part({ day: "2026-12-15", level: "campaign", usd: 520 }),
+      // a coarser level on a day that has ad rows is not added on top
+      part({ level: "campaign", usd: 500 }),
+    ]);
+    expect(lines[0]).toMatchObject({ meta: 1020, site: 1020, diffPct: 0, state: "ok", unplaced: 60 });
+    expect(lines[0]!.why).toBe("الفرق 0% (أقل من 5%).");
+  });
+  it("an account with Meta spend and no rows of the site is «missing»; one with a currency that has no rate is not compared; nobody's spend is «none»", () => {
+    const lines = foldAccounts(acc, [part({ level: "account", usd: 1579 }), part({ acct: "act_2", level: "ad", usd: null })]);
+    expect(lines[0]).toMatchObject({ state: "missing", diffPct: -100 });
+    expect(lines[1]).toMatchObject({ meta: null, site: null, diffPct: null });
+    expect(foldAccounts([acc[0]!], [])[0]!.state).toBe("none");
+  });
+  it("says when a big part of a «matching» total sits on no campaign", () => {
+    const l = foldAccounts([acc[0]!], [part({ level: "account", usd: 100 }), part({ residual: true, usd: 70 }), part({ usd: 30 })])[0]!;
+    expect(l.state).toBe("ok");
+    expect(l.why).toContain("منو 70$ (70%) ما انربط بحملة");
   });
 });

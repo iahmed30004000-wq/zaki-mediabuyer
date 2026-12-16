@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 export const metadata = { title: "موافقة على ربط" };
 export const dynamic = "force-dynamic";
 
-/** One short screen, in the middle: «هل بدك تسمح لـ … توصل للميديا باير؟» — the scopes in plain words, and two buttons. */
+/** One short screen, in the middle: «هل بدك تسمح لـ … توصل لـZaki Tasks؟» — the scopes in plain words, and two buttons. */
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-4 py-8">

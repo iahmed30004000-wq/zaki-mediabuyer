@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     token = await requireToken(req, "mcp");
   } catch (e) {
     if (e instanceof ContractError) return no(e.status, e.message);
-    return no(500, "صار خطأ عند الميديا باير");
+    return no(500, "صار خطأ عند Zaki Tasks");
   }
   if (!token.actorKey || !toolAllowed(token.scopes, "log_run")) return no(403, "التوكن لازم يكون لمنفّذ وبصلاحية «يسجّل تشغيلات»");
   const rl = limit(token.id, Date.now(), 1);
@@ -46,6 +46,6 @@ export async function POST(req: Request) {
     if (e instanceof RunRefused) return no(409, e.message);
     if (e instanceof UnknownJob) return no(404, "المهمة مش موجودة");
     console.error("executor report failed:", e instanceof Error ? e.message : e);
-    return no(500, "صار خطأ عند الميديا باير");
+    return no(500, "صار خطأ عند Zaki Tasks");
   }
 }

@@ -155,7 +155,7 @@ export async function productMarketFacts(product: string | null, country: string
   let code = /^[A-Z]{3}\d{2}$/.test(key.toUpperCase()) ? key.toUpperCase() : null;
   if (!code) code = (await db.productAlias.findFirst({ where: { alias: { equals: key, mode: "insensitive" } } }))?.productCode ?? null;
   const e = code ? await db.productEconomics.findUnique({ where: { productCode: code } }) : null;
-  if (!e) throw new ContractError(404, "not_found", "المنتج مش معروف عند الميديا باير");
+  if (!e) throw new ContractError(404, "not_found", "المنتج مش معروف عند Zaki Tasks");
   const facts = productFacts(e, country && /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : null);
   if (!facts) throw new ContractError(404, "not_found", "ما عنا حقائق لهالمنتج بهالسوق");
   return facts;

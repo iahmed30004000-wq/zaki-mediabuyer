@@ -1,7 +1,7 @@
 import { Num } from "@/components/mb/num";
 import { Pill } from "@/components/ui/pill";
 import { Table } from "@/components/ui/table";
-import type { CompareLine } from "@/core/reconcile";
+import { MAX_DIFF_PCT, type CompareLine } from "@/core/reconcile";
 
 const whole = (n: number | null) => (n === null ? null : Math.round(n));
 const HEAD = "h-11 whitespace-nowrap px-3 text-start text-sm font-bold";
@@ -21,7 +21,7 @@ export function CompareBlock({ l, total = false }: { l: CompareLine; total?: boo
         </h3>
         {total ? null : <Pill tone={l.basis === "meta" || l.basis === "meta_ratio" ? "warn" : "neutral"}>بنحكم فيه: {l.site.judgedBy}</Pill>}
       </div>
-      <div className="overflow-x-auto">
+      <div>
         <Table aria-label={`ميتا والموقع ونظام الطلبات: ${l.name}`}>
           <thead>
             <tr className="bg-surface-2 text-fg-muted">
@@ -53,6 +53,9 @@ export function CompareBlock({ l, total = false }: { l: CompareLine; total?: boo
           </tbody>
         </Table>
       </div>
+      <p className={l.ordersDiffPct !== null && Math.abs(l.ordersDiffPct) >= MAX_DIFF_PCT ? "text-base font-semibold text-warn" : "text-base text-fg-muted"}>
+        فرق الطلبات (البكسل مقابل نظام الطلبات): {l.ordersDiffPct === null ? "—" : <span dir="ltr" className="tabular-nums">{l.ordersDiffPct > 0 ? "+" : ""}{l.ordersDiffPct}%</span>}
+      </p>
       <p className="text-sm text-fg-muted">الطلبات: ميتا = شراء البكسل · الموقع = طلبات النظام الجديدة · النظام = المؤكد بيوم التأكيد.</p>
       {l.why.length === 0 ? <p className="text-base text-fg-muted">ما في فرق ملحوظ بين الجهات الثلاث.</p> : null}
       <ul className="list-disc space-y-1 ps-5 text-base text-fg-muted">

@@ -57,7 +57,7 @@ export const TASK_SLOTS: readonly Slot[] = [
   { id: "t38", number: 38, name: "دورة طلبات الشام أبو طلال", family: "ops" },
   { id: "t63", number: 63, name: "الموردين والمصانع", family: "ops" },
   { id: "t49", number: 49, name: "تقرير آخر اليوم", family: "reports" },
-  { id: "t83", number: 83, name: "فحص الميديا باير اليومي", family: "reports" },
+  { id: "t83", number: 83, name: "فحص Zaki Tasks اليومي", family: "reports" },
   { id: "t86", number: 86, name: "شيك جلسات كلود كود", family: "reports" },
   { id: "t73", number: 73, name: "نبض جلسة جوجل", family: "reports" },
 ];

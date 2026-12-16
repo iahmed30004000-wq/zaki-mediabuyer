@@ -112,5 +112,5 @@ export function reading(signals: Signal[], state: StateRow[], now: Date): { rais
 export function telegramText(alerts: { tone: string; text: string }[], siteUrl: string | null): string {
   const order = (t: string) => (t === "danger" ? 0 : t === "warn" ? 1 : 2);
   const lines = [...alerts].sort((a, b) => order(a.tone) - order(b.tone)).map((a) => `${a.tone === "danger" ? "🔴" : "🟠"} ${a.text}`);
-  return ["تنبيهات الميديا باير", ...lines, ...(siteUrl ? ["", `افتح: ${siteUrl}`] : [])].join("\n");
+  return ["تنبيهات Zaki Tasks", ...lines, ...(siteUrl ? ["", `افتح: ${siteUrl}`] : [])].join("\n");
 }

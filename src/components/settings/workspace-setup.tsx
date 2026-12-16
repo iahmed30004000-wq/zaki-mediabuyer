@@ -111,7 +111,7 @@ export function WorkspaceSetup() {
   if (failed) return <p className="text-base text-fg-muted">{failed}</p>;
   if (!s) return <p className="text-base text-fg-muted">عم نقرا…</p>;
   if (!s.connected) return <p className="text-base text-fg-muted">الورك سبيس مش مربوط: الصق العنوان والتوكن فوق أول.</p>;
-  if (!s.linked) return <p className="text-base text-fg-muted">{s.linked === false ? "المفتاح لسا القديم. اعمل مفتاح جديد من «توكنات الأنظمة» بالورك سبيس (نظام الميديا باير)، الصقه فوق، وبعدين الغِ القديم." : "الورك سبيس ما ردّ هلق — جرّب بعد شوي."}</p>;
+  if (!s.linked) return <p className="text-base text-fg-muted">{s.linked === false ? "المفتاح لسا القديم. اعمل مفتاح جديد من «توكنات الأنظمة» بالورك سبيس (نظام Zaki Tasks)، الصقه فوق، وبعدين الغِ القديم." : "الورك سبيس ما ردّ هلق — جرّب بعد شوي."}</p>;
   const chosen = Object.fromEntries(STAGES.flatMap((k) => (columns[k] ? [[k, columns[k]!]] : [])));
   return (
     <div className="space-y-3">

@@ -589,7 +589,7 @@ const postAny: AdapterDef = {
 
 const onSite = (s: Slots) => s.sys === "mediabuyer";
 /**
- * «اقرا {…} من الميديا باير» (T8 · D166): the site's own views for the day's report — «جدول تشغيل مهام اليوم» (counts and the tasks that broke), «أرقام اليوم» (the site's own spend · orders · confirmed · delivered, «—» when
+ * «اقرا {…} من Zaki Tasks» (T8 · D166): the site's own views for the day's report — «جدول تشغيل مهام اليوم» (counts and the tasks that broke), «أرقام اليوم» (the site's own spend · orders · confirmed · delivered, «—» when
  * unknown) and «قدرة الرد» (the replies system's last reading; with no replies key saved it stops with the exact key sentence). Words and counts only, no customer data, nothing written.
  */
 const readSite: AdapterDef = {

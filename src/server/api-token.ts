@@ -30,7 +30,7 @@ export class ContractError extends Error {
 export function contractResponse(e: unknown) {
   if (e instanceof ContractError) return NextResponse.json({ code: e.code, message: e.message }, { status: e.status });
   console.error(e);
-  return NextResponse.json({ code: "server_error", message: "صار خطأ عند الميديا باير، جرّب بعدين" }, { status: 500 });
+  return NextResponse.json({ code: "server_error", message: "صار خطأ عند Zaki Tasks، جرّب بعدين" }, { status: 500 });
 }
 
 /** The caller's token must exist, be live and carry `scope`. */
