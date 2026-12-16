@@ -25,7 +25,7 @@ const cards: BankCard[] = [
   card({ id: "d", number: "V13", status: "failed", statusWord: "فاشل", tone: "danger", maker: "shabab", country: "JO", product: "BBB", productName: "قلم" }),
   card({ id: "e", number: null, status: null, statusWord: "رابح", country: null, maker: null, day: null }),
 ];
-const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: false, products: [{ code: "AAA", name: "حرير" }, { code: "BBB", name: "قلم" }], countries: ["JO", "SY"], pages: [], adsets: [], view: { rows: [], noCountry: 0, cut: false }, livesAt: null, nowMs: Date.parse("2026-12-16T12:00:00Z"), ...over });
+const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: false, products: [{ code: "AAA", name: "حرير" }, { code: "BBB", name: "قلم" }], countries: ["JO", "SY"], pages: [], adsets: [], sheets: [], view: { rows: [], noCountry: 0, cut: false }, livesAt: null, nowMs: Date.parse("2026-12-16T12:00:00Z"), ...over });
 
 describe("the filters", () => {
   it("read from the address, and anything that is not a known shape is «all»", () => {
@@ -127,6 +127,13 @@ describe("the page as drawn", () => {
     const cap = render(h(BankPageView, { data: data({ cards: Array.from({ length: 300 }, (_, i) => card({ id: `x${i}`, number: `V${i + 1}` })) }), filters: NO_FILTERS, canRun: false, limit: 200 }));
     expect(cap).not.toContain("كمان (");
     expect(cap).toContain("بنعرض أول 200");
+  });
+  it("a button opens each country's Google Sheet the owner linked (a real-looking id only)", async () => {
+    const { sheetLinks } = await import("@/server/bank-page");
+    expect(sheetLinks({ SY: "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789!بنك", JO: "x", XX: null })).toEqual([{ country: "SY", url: "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit" }]);
+    const out = html(NO_FILTERS, data({ sheets: [{ country: "SY", url: "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit" }] }));
+    expect(out).toContain("افتح شيت سوريا");
+    expect(html()).not.toContain("افتح شيت");
   });
   it("keeps every older view one line below (nothing is removed), the refresh and the success analysis, and no row of four tabs", () => {
     const out = html();
