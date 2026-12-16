@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
-import type { GroupFilters } from "@/core/ad-groups";
+import { activeGroupFilters, type GroupFilters } from "@/core/ad-groups";
 import { COUNTRY_AR } from "@/core/bank-table";
 import { useQueryNav } from "@/lib/use-query-nav";
 
@@ -20,9 +20,9 @@ export interface GroupFilterOptions {
 export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilterOptions; count: number }) {
   const nav = useQueryNav();
   const on = (key: string) => (e: React.ChangeEvent<HTMLSelectElement>) => nav.set({ [key]: e.target.value === "all" ? null : e.target.value });
-  const active = [f.account, f.country, f.product, f.state, f.verdict, f.campaign].filter((v) => v !== "all").length;
+  const active = activeGroupFilters(f);
   return (
-    <div data-tour="ads-filters" className="space-y-2">
+    <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         <Select aria-label="الحساب الإعلاني" value={f.account} onChange={on("acct")} className="col-span-2 md:col-span-1">
           <option value="all">كل الحسابات</option>

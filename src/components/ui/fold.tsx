@@ -10,11 +10,11 @@ import { cn } from "@/lib/utils";
  * A part of a page the person can fold away and bring back with one button (the owner's order 17/12: the cards and the filters stood on top of the cards «معجوجين» and he wanted to hide them to see the page). The choice is remembered on his device, per part (`id`);
  * it starts open. What is folded is only hidden from view (`hidden`), still on the page, so nothing typed or chosen in it is lost.
  */
-export function Fold({ id, title, children, extra, className }: { id: string; title: string; children: ReactNode; /** a small line beside the title, always seen (the count of what is on) */ extra?: ReactNode; className?: string }) {
+export function Fold({ id, title, children, extra, className, tour }: { id: string; title: string; children: ReactNode; /** the guide's target: it sits on the whole part, so the tour still finds it while the inside is folded */ tour?: string; /** a small line beside the title, always seen (the count of what is on) */ extra?: ReactNode; className?: string }) {
   const [saved, set] = useSaved(`fold.${id}`);
   const open = saved !== "closed";
   return (
-    <section className={cn("space-y-2", className)}>
+    <section aria-label={title} data-tour={tour} className={cn("space-y-2", className)}>
       <div className="flex items-center justify-between gap-2">
         <p className="flex min-w-0 items-center gap-2 text-base font-extrabold text-fg">
           {title}
