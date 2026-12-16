@@ -6,6 +6,8 @@ import { GROUP_STATES, VERDICTS, type GroupState, type Verdict } from "./video-v
 
 /** one video-ad: its verdict, its share of the group's spend, its spend, orders and cost per order, and the «why» line */
 export interface SnapAd {
+  /** the video it carries, «TRF01_V183» */
+  vn: string;
   v: Verdict | null;
   sh: number | null;
   sp: number | null;
@@ -47,9 +49,12 @@ interface PlanLike {
     state: GroupState;
     spendUsd: number | null;
     liveVideos: number;
-    videos: { adId: string; verdict: Verdict | null; sharePct: number | null; spendUsd: number | null; orders: number | null; cpo: number | null; why: string; stop: boolean; stopHeld: boolean }[];
+    videos: { adId: string; video: string; verdict: Verdict | null; sharePct: number | null; spendUsd: number | null; orders: number | null; cpo: number | null; why: string; stop: boolean; stopHeld: boolean }[];
   }[];
 }
+
+/** the «why» without its first part («حصته 8% من صرف المجموعة»): the table shows the share on its own line */
+const withoutShare = (why: string): string => (why.startsWith("حصته") || why.startsWith("حصة") ? why.split(" · ").slice(1).join(" · ") : why).slice(0, 200);
 
 const r2 = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
 
@@ -63,7 +68,7 @@ export function snapOf(plan: PlanLike, now: Date): VerdictSnap {
     for (const v of g.videos) {
       if (nAds >= MAX_SNAP_ADS) break;
       nAds++;
-      ads[v.adId] = { v: v.verdict, sh: v.sharePct === null ? null : Math.round(v.sharePct * 10) / 10, sp: r2(v.spendUsd), o: v.orders, c: r2(v.cpo), w: v.why.slice(0, 200), ...(v.stop ? { st: 1 as const } : {}), ...(v.stopHeld ? { hd: 1 as const } : {}) };
+      ads[v.adId] = { vn: v.video.slice(0, 60), v: v.verdict, sh: v.sharePct === null ? null : Math.round(v.sharePct * 10) / 10, sp: r2(v.spendUsd), o: v.orders, c: r2(v.cpo), w: withoutShare(v.why), ...(v.stop ? { st: 1 as const } : {}), ...(v.stopHeld ? { hd: 1 as const } : {}) };
     }
   }
   return { builtAt: now.toISOString(), stale: plan.stale, gate: plan.gate, groups, ads };
@@ -88,7 +93,7 @@ export function parseSnap(raw: unknown): VerdictSnap {
     for (const [id, a] of Object.entries(raw.ads).slice(0, MAX_SNAP_ADS)) {
       if (!isObj(a)) continue;
       const v = (VERDICTS as readonly string[]).includes(String(a.v)) ? (a.v as Verdict) : null;
-      ads[id] = { v, sh: num(a.sh), sp: num(a.sp), o: num(a.o), c: num(a.c), w: typeof a.w === "string" ? a.w.slice(0, 200) : "", ...(a.st === 1 ? { st: 1 as const } : {}), ...(a.hd === 1 ? { hd: 1 as const } : {}) };
+      ads[id] = { vn: typeof a.vn === "string" ? a.vn.slice(0, 60) : "", v, sh: num(a.sh), sp: num(a.sp), o: num(a.o), c: num(a.c), w: typeof a.w === "string" ? a.w.slice(0, 200) : "", ...(a.st === 1 ? { st: 1 as const } : {}), ...(a.hd === 1 ? { hd: 1 as const } : {}) };
     }
   }
   return { builtAt, stale: raw.stale === true, gate: typeof raw.gate === "string" ? raw.gate : null, groups, ads };

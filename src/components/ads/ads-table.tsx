@@ -30,7 +30,7 @@ import { useRouter } from "next/navigation";
 import { STATUS_LABEL, StatusChip } from "./status-chip";
 
 const DEF = new Map(COLUMNS.map((c) => [c.key, c]));
-const WIDTH: Partial<Record<ColumnKey, string>> = { name: "min-w-[15rem] max-w-[19rem]", product: "min-w-[7rem]", spendTY: "min-w-[8rem]", costPerOrder: "min-w-[7.5rem]", profit: "min-w-[6.5rem]" };
+const WIDTH: Partial<Record<ColumnKey, string>> = { name: "min-w-[9rem] max-w-[12rem] md:min-w-[15rem] md:max-w-[19rem]", verdict: "min-w-[8rem] max-w-[10rem] whitespace-normal", product: "min-w-[7rem]", spendTY: "min-w-[8rem]", costPerOrder: "min-w-[7.5rem]", profit: "min-w-[6.5rem]" };
 const TONE = { ok: "text-ok", warn: "text-warn", danger: "text-danger" } as const;
 
 /** Writes the filters into the address (so Back, a refresh and a shared link keep them) without asking the server again. */
@@ -123,7 +123,7 @@ function Cell({ def, row, compare, target, snap }: { def: ColumnDef; row: TableR
 }
 
 /** The name cell: the chevron that opens what is under it, the thumbnail of an ad, the name, what the name says. */
-function NameCell({ row, depth, hasKids, open, onToggle, onOpen, why }: { row: TableRow; depth: number; hasKids: boolean; open: boolean; onToggle: () => void; onOpen: (r: TableRow) => void; why?: string }) {
+function NameCell({ row, depth, hasKids, open, onToggle, onOpen, why, video }: { row: TableRow; depth: number; hasKids: boolean; open: boolean; onToggle: () => void; onOpen: (r: TableRow) => void; why?: string; video?: string }) {
   return (
     <div className="flex items-start gap-1.5">
       {hasKids ? (
@@ -136,11 +136,13 @@ function NameCell({ row, depth, hasKids, open, onToggle, onOpen, why }: { row: T
       {depth === 2 && row.creativeCode ? <Thumb code={row.creativeCode} /> : null}
       <Tap onClick={() => onOpen(row)} className="min-w-0 flex-1 text-start">
         <span className="flex items-center gap-1.5">
-          <span dir="ltr" className={cn("block truncate tabular-nums text-fg hover:text-accent", depth === 0 ? "text-sm font-semibold" : "text-sm")}>{row.name}</span>
+          <span dir="ltr" className={cn("block truncate tabular-nums text-fg hover:text-accent", depth === 0 || video ? "text-sm font-semibold" : "text-sm")}>{video ?? row.name}</span>
         </span>
-        {row.decoded ? <span className="block truncate text-sm text-fg-muted">{row.decoded.join(" · ")}</span> : null}
-        {depth === 2 && row.codes ? <span dir="ltr" className="block truncate tabular-nums text-sm text-fg-muted">{row.codes}</span> : null}
-        {why ? <span className="block text-sm text-fg-muted">{why}</span> : null}
+        {/* D339: an ad that carries a video is that video (its number is the title); its own name is the second line */}
+        {video ? <span dir="ltr" className="block truncate text-start text-sm tabular-nums text-fg-muted">{row.name}</span> : null}
+        {row.decoded && !video ? <span className="block truncate text-sm text-fg-muted">{row.decoded.join(" · ")}</span> : null}
+        {depth === 2 && row.codes && !video ? <span dir="ltr" className="block truncate tabular-nums text-sm text-fg-muted">{row.codes}</span> : null}
+        {why ? <span className="hidden text-sm text-fg-muted md:block">{why}</span> : null}
         {row.note ? <span className="block truncate text-sm text-warn">{row.note}</span> : null}
         {row.losing && row.status !== "paused" ? <span className="block text-sm font-semibold text-danger">{row.losing}</span> : null}
         {row.missingRates?.length ? <span className="block truncate text-sm text-warn">{missingRateText(row.missingRates)}</span> : null}
@@ -326,7 +328,8 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
   const lines = useMemo(() => {
     const out: { row: TableRow; depth: 0 | 1 | 2; hasKids: boolean; open: boolean; section?: string }[] = [];
     // campaigns that run show their ad sets; a filter opens everything so a match is never hidden
-    const isOpen = (r: TableRow, depth: number) => open[r.id] ?? (active ? true : depth === 0 ? r.status !== "paused" : false);
+    // D339: with the verdict kept, a running group shows its videos at once (the two levels are the screen)
+    const isOpen = (r: TableRow, depth: number) => open[r.id] ?? (active ? true : depth === 0 ? r.status !== "paused" : depth === 1 ? snap?.groups[r.id]?.s === "success" : false);
     // «مقسوم بالبلد ثم المنتج»: a heading before each country-and-product group (a single group needs none)
     const groups = sectionsOf(shown, (m) => (MARKET_AR as Record<string, string>)[m] ?? m);
     const ordered = groups.length > 1 ? groups.flatMap((g) => g.rows.map((r, i) => ({ r, head: i === 0 ? g.label : undefined }))) : shown.map((r) => ({ r, head: undefined as string | undefined }));
@@ -341,7 +344,7 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
       }
     }
     return out;
-  }, [shown, open, active]);
+  }, [shown, open, active, snap]);
 
   const setF = (patch: Partial<Filters>) => {
     const next = { ...filters, ...patch };
@@ -449,7 +452,7 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
                     {defs.map((d) =>
                       d.key === "name" ? (
                         <td key={d.key} className={cn("sticky start-0 z-10 py-2 pe-3", bg, WIDTH.name)} style={{ paddingInlineStart: `${8 + depth * 14}px` }}>
-                          <NameCell row={row} depth={depth} hasKids={hasKids} open={isOpen} onToggle={() => setOpen((o) => ({ ...o, [row.id]: !isOpen }))} onOpen={onOpen} why={depth === 2 ? snap?.ads[row.id]?.w : undefined} />
+                          <NameCell row={row} depth={depth} hasKids={hasKids} open={isOpen} onToggle={() => setOpen((o) => ({ ...o, [row.id]: !isOpen }))} onOpen={onOpen} why={depth === 2 ? snap?.ads[row.id]?.w : undefined} video={depth === 2 ? snap?.ads[row.id]?.vn || undefined : undefined} />
                         </td>
                       ) : (
                         <td key={d.key} className={cn("whitespace-nowrap px-3 py-2 align-top", WIDTH[d.key])}>

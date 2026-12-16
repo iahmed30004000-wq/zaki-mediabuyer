@@ -40,11 +40,12 @@ export interface ColumnDef {
 
 export const COLUMNS: ColumnDef[] = [
   { key: "name", label: "الاسم", term: null, unit: "", good: "none", on: true },
+  // D339: the verdict sits next to the name (on a phone the rest scrolls sideways; the colour must be the first thing beside the name)
+  { key: "verdict", label: "الحكم", term: null, unit: "", good: "none", on: true },
   { key: "status", label: "الحالة", term: null, unit: "", good: "none", on: true },
   { key: "spend", label: "الصرف", term: "spend", unit: "$", good: "none", metric: "spend", on: true },
   { key: "orders", label: "طلبات جديدة", term: "realOrders", unit: "", good: "up", metric: "orders", on: true },
   { key: "costPerOrder", label: "تكلفة الطلب", term: "costPerOrder", unit: "$", good: "down", metric: "costPerOrder", on: true },
-  { key: "verdict", label: "الحكم", term: null, unit: "", good: "none", on: true },
   // not on by default: «أعمدة أكتر» adds them
   { key: "product", label: "المنتج", term: null, unit: "", good: "none", on: false },
   { key: "page", label: "الصفحة", term: "pageCode", unit: "", good: "none", on: false },

@@ -48,7 +48,7 @@ describe("the scope: what runs, or stopped in the last 7 days, in a running acco
     expect(filterTree(rows, { archive: true }).map((r) => r.id).sort()).toEqual(["C-CLOSED-ACCOUNT", "C-STOPPED-OLD"]);
   });
   it("a row that does not say (the older shape) is shown in the default view", () => {
-    const rows = table().rows.map((r) => ({ ...r, recent: undefined }));
+    const rows = table().rows.map((r) => ({ ...r, recent: undefined })) as unknown as ReturnType<typeof table>["rows"];
     expect(filterTree(rows, {})).toHaveLength(5);
     expect(filterTree(rows, { archive: true })).toHaveLength(0);
   });
@@ -87,12 +87,14 @@ describe("the break-even that is read (the owner's 4.5$ for every product)", () 
 });
 
 describe("the verdict kept for the rows", () => {
-  const plan = { gate: null, stale: false, groups: [{ adSetId: "S1", state: "success" as const, spendUsd: 40, liveVideos: 2, videos: [{ adId: "A1", verdict: "success" as const, sharePct: 62.54, spendUsd: 25, orders: 12, cpo: 2.08, why: "حصته 62.5% · 12 طلب", stop: false, stopHeld: false }, { adId: "A2", verdict: "failed" as const, sharePct: 5, spendUsd: 2, orders: 0, cpo: null, why: "صرف $2 وما باع", stop: true, stopHeld: false }] }, { adSetId: "S2", state: "failed" as const, spendUsd: 3, liveVideos: 0, videos: [] }] };
+  const plan = { gate: null, stale: false, groups: [{ adSetId: "S1", state: "success" as const, spendUsd: 40, liveVideos: 2, videos: [{ adId: "A1", video: "TRF01_V183", verdict: "success" as const, sharePct: 62.54, spendUsd: 25, orders: 12, cpo: 2.08, why: "حصته 62.5% · 12 طلب", stop: false, stopHeld: false }, { adId: "A2", video: "TRF01_V190", verdict: "failed" as const, sharePct: 5, spendUsd: 2, orders: 0, cpo: null, why: "صرف $2 وما باع", stop: true, stopHeld: false }] }, { adSetId: "S2", state: "failed" as const, spendUsd: 3, liveVideos: 0, videos: [] }] };
   it("keeps the groups and the ads compactly, and reads them back safely", () => {
     const snap = snapOf(plan, NOW);
     expect(snap.groups.S1).toEqual({ s: "success", sp: 40, n: 2 });
     expect(snap.ads.A1).toMatchObject({ v: "success", sh: 62.5, o: 12 });
     expect(snap.ads.A2).toMatchObject({ v: "failed", st: 1 });
+    // the share is on its own line: the «why» keeps the rest
+    expect(snap.ads.A1!.w).toBe("12 طلب");
     expect(parseSnap(JSON.parse(JSON.stringify(snap)))).toEqual(snap);
     expect(parseSnap({ groups: { X: { s: "nope" } }, ads: { Y: { v: "bogus", sh: "x" } } })).toMatchObject({ groups: {}, ads: { Y: { v: null, sh: null } } });
     expect(parseSnap(null)).toEqual(EMPTY_SNAP);
@@ -100,7 +102,7 @@ describe("the verdict kept for the rows", () => {
   it("the table shows them ON the rows (the group in green or red, the ad's verdict and its share), and says when they were counted", () => {
     const withKids = { ...table(), verdicts: snapOf(plan, NOW), canRefreshVerdict: true };
     const html = render(h(AdsTable, { data: withKids, initialColumns: DEFAULT_COLUMNS as never, initialFilters: { product: "TRF01" }, onOpen: () => undefined }));
-    for (const w of ["ناجحة (شغّالة)", "ناجح", "فاشل", "حصته 62.5% من صرف المجموعة", "رح ينوقّف", "حدّث الحكم", "الأرشيف (2)", "الشغّال هلق (3)"]) expect(html, w).toContain(w);
+    for (const w of ["ناجحة (شغّالة)", "ناجح", "فاشل", "حصته 62.5% من صرف المجموعة", "رح ينوقّف", "TRF01_V183", "حدّث الحكم", "الأرشيف (2)", "الشغّال هلق (3)"]) expect(html, w).toContain(w);
     expect(html).toContain("bg-ok");
     expect(html).toContain("bg-danger");
   });
