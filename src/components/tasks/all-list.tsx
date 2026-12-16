@@ -22,7 +22,7 @@ function Row({ r, canSwitch }: { r: AllRow; canSwitch: boolean }) {
         </span>
       </Link>
       <Pill>{r.kindLabel}</Pill>
-      {r.type === "job" ? <Pill tone={r.mode === "executor" ? "info" : "neutral"}>{MODE_AR[r.mode ?? "viewer"]}</Pill> : null}
+      {r.type === "job" ? <Pill tone={r.mode && r.mode !== "viewer" ? "info" : "neutral"}>{MODE_AR[r.mode ?? "viewer"]}</Pill> : null}
       {r.word ? (
         <StateWord state={r.word} who={r.who} />
       ) : r.type === "person" && r.lamp !== "off" ? (

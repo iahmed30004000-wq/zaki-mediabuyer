@@ -46,6 +46,8 @@ export interface PlanOpts {
   gated?: boolean;
   /** the job's own assignee (where a piece nobody was chosen for goes) */
   jobAssignee?: string | null;
+  /** «منفّذ بزر تأكيد» (the job's mode): a piece that changes or sends something, which the site could run, is held for the owner's press even when no approval piece precedes it. `approved` = the nodes he has already pressed for in this run. */
+  confirm?: { approved: ReadonlySet<string> };
 }
 
 const canAdapt = (a: PlanOpts["adapters"], piece: string, slots?: Slots): boolean => (!a ? false : typeof a === "function" ? a(piece, slots) : a.has(piece));

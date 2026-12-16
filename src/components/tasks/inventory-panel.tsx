@@ -24,7 +24,7 @@ export function InventoryPanel({ jobs }: { jobs: InvJob[] }) {
         <Panel key={j.key} className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <b className="min-w-0 flex-1 basis-56 text-base text-fg">{j.number ? `${j.number}. ` : ""}{j.name}</b>
-            <Pill tone={j.mode === "executor" ? "info" : "neutral"}>{MODE_AR[j.mode]}</Pill>
+            <Pill tone={j.mode !== "viewer" ? "info" : "neutral"}>{MODE_AR[j.mode]}</Pill>
             {j.enabled ? null : <Pill>مطفية</Pill>}
           </div>
           <p className="text-sm text-fg-muted">{j.line}</p>

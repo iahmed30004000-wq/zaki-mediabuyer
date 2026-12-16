@@ -180,7 +180,7 @@ async function tieToRun(row: Approval, input: ApprovalInputT, actor: Actor, now:
 /** Creates (or finds, by `ref`) a request for the owner's decision. Throws Refused when the text carries private data. */
 export async function requestApproval(input: ApprovalInputT, actor: Actor, now = new Date(), opts: { requestedBy?: string | null; /** false: the caller sends ONE notice for a round of requests */ announce?: boolean } = {}): Promise<{ approval: ApprovalView; created: boolean; delivery: DeliveryWord | "already" }> {
   // step 13: «وقّف؟» and its `pause:` refs are the site's own — an agent can neither open one (the owner's yes would make the site pause what the agent chose) nor take a ref first (the site's request would then never open)
-  if (actor.type === "agent" && (input.kind === "pause_request" || input.ref?.startsWith("pause:"))) throw new Refused("هالنوع من الطلبات للموقع وحدو");
+  if (actor.type === "agent" && (input.kind === "pause_request" || input.ref?.startsWith("pause:") || input.kind === "task_confirm" || input.ref?.startsWith("confirm:"))) throw new Refused("هالنوع من الطلبات للموقع وحدو");
   if (input.ref) {
     const found = await db.approval.findUnique({ where: { ref: input.ref } });
     if (found) return { approval: approvalView(found), created: false, delivery: "already" };
@@ -375,6 +375,12 @@ async function afterDecision(a: Approval, userId: string, now: Date): Promise<vo
     const graph = GraphSchema.parse(wf.graph);
     // LEGO · L12: the gate of a piece in a run the site drives — its own answer (go on · stop · ask again · back to Claude), not a request to an agent
     const gate = graph.nodes.find((n) => n.id === a.nodeId);
+    // «منفّذ بزر تأكيد»: the site's own confirm gate before a step it prepared — its own answer (the site runs the step · the run stops)
+    if (a.kind === "task_confirm") {
+      const { answerConfirm } = await import("./approval-gate");
+      await answerConfirm(a, wf, userId, now);
+      return;
+    }
     if (gate?.piece === "approve" && (a.runRef.startsWith("site-") || wf.wake === "site_run")) {
       const { answerGate } = await import("./approval-gate");
       await answerGate(a, gate, wf, userId, now);

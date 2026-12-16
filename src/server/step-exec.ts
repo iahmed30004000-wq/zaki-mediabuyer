@@ -20,8 +20,9 @@ import { createHandoff } from "./handoffs";
 import { loadJob } from "./job-map";
 import { ADAPTERS, adapterMissing, adapterSupports } from "./piece-adapters";
 import { cleanBag, type Bag } from "@/core/run-bag";
-import { openApprovalGate } from "./approval-gate";
+import { openApprovalGate, openConfirmGate, CONFIRM_KIND } from "./approval-gate";
 import { OWNER_WAIT_WORD } from "@/core/owner-wait";
+import { modeOf } from "@/core/job-mode";
 import type { Breach } from "@/core/run-rules";
 import type { RuleLike } from "@/core/sentence-rules";
 import { applyBreach, enforceRepeats, timeCheck } from "./run-rules";
@@ -175,14 +176,21 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   if (wf.permission === "black") throw new ExecRefused("هالورك فلو أسود — ممنوع على الوكلاء وعلى الموقع", 403);
   const graph = GraphSchema.parse(wf.graph);
   const { doers, names } = await loadDoerContext();
-  const full = planWorkflow(graph, d.cfg, { adapters: adapterSupports, missing: adapterMissing, doers, jobAssignee: wf.assigneeKey, names });
+  // «منفّذ بزر تأكيد»: what the owner already pressed for in THIS run lets its step through (only the site's own gate counts: see openConfirmGate)
+  const confirmOn = modeOf(wf.mode) === "confirm";
+  const approvedHere = new Set<string>();
+  if (confirmOn && opts.resume && opts.ref) {
+    const rows = await db.approval.findMany({ where: { kind: CONFIRM_KIND, ref: { startsWith: "confirm:" }, status: "approved", source: { not: "mcp" }, requestedBy: null, runRef: opts.ref, workflowKey: key }, select: { nodeId: true } });
+    for (const r of rows) if (r.nodeId) approvedHere.add(r.nodeId);
+  }
+  const full = planWorkflow(graph, d.cfg, { adapters: adapterSupports, missing: adapterMissing, doers, jobAssignee: wf.assigneeKey, names, ...(confirmOn ? { confirm: { approved: approvedHere } } : {}) });
   // a run that goes on: the pieces already done (by the site, or by whoever took them) are not done again
   const resumed = opts.resume && opts.ref ? await db.workflowRun.findFirst({ where: { workflowId: wf.id, ref: opts.ref } }) : null;
   const states = ((resumed?.nodeStates ?? {}) as unknown as NodeStates) ?? {};
   const plan = resumed ? full.filter((p) => !["done", "skipped"].includes(states[p.node.id]?.status ?? "")) : full;
   let prev: string | null = resumed ? shortResult([...full].reverse().map((p) => (states[p.node.id]?.status === "done" ? states[p.node.id]?.note : null)).find(Boolean)) : null;
   const mine = siteRun(plan);
-  if (!mine.length && !resumed && plan[0]?.node.piece !== "approve") throw new ExecRefused(`ما في خطوة بينفّذها الموقع هون${plan[0]?.reason ? ` — أول خطوة («${plan[0].node.label}»): ${plan[0].reason}` : ""}. استعمل «شغّل هلق» لتسلّمها لـ Claude.`);
+  if (!mine.length && !resumed && plan[0]?.node.piece !== "approve" && !plan[0]?.confirm) throw new ExecRefused(`ما في خطوة بينفّذها الموقع هون${plan[0]?.reason ? ` — أول خطوة («${plan[0].node.label}»): ${plan[0].reason}` : ""}. استعمل «شغّل هلق» لتسلّمها لـ Claude.`);
   if (await db.handoff.findFirst({ where: { workflowKey: key, status: { in: ["open", "claimed"] } } })) throw new ExecRefused("في تسليم مفتوح للورك فلو — خلّصه أو الغِه أول", 409);
 
   const now = d.now();
@@ -289,6 +297,12 @@ export async function executeWorkflow(key: string, actor: Actor, d: ExecDeps = r
   if (next?.node.piece === "approve") {
     await openApprovalGate(wf, next.node, ref, actor, d.now());
     await audit(actor, "workflow.execute", { type: "workflow", id: key }, { after: { ref, ran: ran.length, gate: next.node.id } });
+    return { ref, status: "waiting", ran, handedOver: { id: next.node.id, label: next.node.label, why: OWNER_WAIT_WORD } };
+  }
+  // «منفّذ بزر تأكيد»: the step the site could run waits for the owner's press on the site; his yes lets the SITE run it
+  if (next?.confirm) {
+    await openConfirmGate(wf, next.node, ref, actor, d.now());
+    await audit(actor, "workflow.execute", { type: "workflow", id: key }, { after: { ref, ran: ran.length, confirm: next.node.id } });
     return { ref, status: "waiting", ran, handedOver: { id: next.node.id, label: next.node.label, why: OWNER_WAIT_WORD } };
   }
   if (next) {

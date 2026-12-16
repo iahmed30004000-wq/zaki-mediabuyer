@@ -4,23 +4,28 @@
  *   عارض (viewer)   the site follows and records; the agent (Claude · Muse) runs the job and reports with `log_run` — exactly as it always did. Every job starts here.
  *   منفّذ (executor) the site itself runs the steps it can (a read, a count, a compare) at the scheduled time and on «شغّل هلق», and drops the steps that need Claude, Muse or a person into the handoff queue; the run waits for them and goes on.
  *
- * A job may become an executor only after a «جرّب» that PASSED, for this same version of its steps (a change to the steps asks for a new one). A try-run does the REAL READS and shows every write — a publish, a message, an ad paused or
+ *   منفّذ بزر تأكيد (confirm)  as «منفّذ», and every step that CHANGES or SENDS something which the site could run waits for ONE press by the owner on the site even when the chain has no approval piece; his yes lets the site run it, his no stops the run. Reads are never held. (D333)
+ *
+ * A job may become an executor (either one) only after a «جرّب» that PASSED, for this same version of its steps (a change to the steps asks for a new one). A try-run does the REAL READS and shows every write — a publish, a message, an ad paused or
  * scaled, a handoff — as «هاد اللي كان رح ينعمل» without doing it; it is not a run: it is not in the runs table or in any counter.
  * Nothing here reads a database or a clock.
  */
-export const JOB_MODES = ["viewer", "executor"] as const;
+export const JOB_MODES = ["viewer", "confirm", "executor"] as const;
 export type JobMode = (typeof JOB_MODES)[number];
-export const MODE_AR: Record<JobMode, string> = { viewer: "عارض", executor: "منفّذ" };
+export const MODE_AR: Record<JobMode, string> = { viewer: "عارض", confirm: "منفّذ بزر تأكيد", executor: "منفّذ" };
+/** the site runs the job's steps itself (as «منفّذ» always did): both executing modes. «بزر تأكيد» differs only in what happens at a step that CHANGES or SENDS something. */
+export const runsBySite = (mode: unknown): boolean => mode === "executor" || mode === "confirm";
 export const MODE_HINT: Record<JobMode, string> = {
   viewer: "الموقع بيتابع وبيسجّل بس. Claude أو ميوز بينفّذوا وبيبلّغوا (متل الأول).",
-  executor: "الموقع بينفّذ الخطوات اللي بيقدر عليها بنفسه، وبيسلّم خطوات Claude وميوز والناس إلهم وبيكمّل لما يرجعوا.",
+  confirm: "متل «منفّذ»، بس كل خطوة بتغيّر أو بتبعت شي (اللي الموقع بيقدر ينفّذها) بتوقف وبتستنى ضغطتك بالموقع، وبعدها الموقع بينفّذها بنفسه. القراءة بتمشي لحالها.",
+  executor: "الموقع بينفّذ الخطوات اللي بيقدر عليها بنفسه، وبيسلّم خطوات Claude وميوز والناس إلهم وبيكمّل لما يرجعوا. اللي بيغيّر أو بيبعت شي بينفّذو بعد قطعة «موافقة» بنفس المهمة.",
 };
 
-export const modeOf = (raw: unknown): JobMode => (raw === "executor" ? "executor" : "viewer");
-export const isJobMode = (v: unknown): v is JobMode => v === "viewer" || v === "executor";
+export const modeOf = (raw: unknown): JobMode => (raw === "executor" ? "executor" : raw === "confirm" ? "confirm" : "viewer");
+export const isJobMode = (v: unknown): v is JobMode => v === "viewer" || v === "confirm" || v === "executor";
 
 /** What a job's clock does with its mode: an executor job that would have waited for its agent to wake itself is woken by the site; every other wake stays as it was. */
-export const effectiveWake = (wake: string, mode: unknown): string => (modeOf(mode) === "executor" && wake === "self" ? "site" : wake);
+export const effectiveWake = (wake: string, mode: unknown): string => (runsBySite(modeOf(mode)) && wake === "self" ? "site" : wake);
 
 export interface TryFacts {
   /** the last try passed */
@@ -37,7 +42,7 @@ export const TRY_FAILED = "آخر تجربة ما نجحت — صلّح اللي
 
 export type SwitchCheck = { ok: true } | { ok: false; why: string };
 
-/** May this job be switched to this mode? Back to «عارض» is always allowed; to «منفّذ» only after a passed try-run of the same version. */
+/** May this job be switched to this mode? Back to «عارض» is always allowed; to «منفّذ» or «منفّذ بزر تأكيد» only after a passed try-run of the same version. */
 export function canSwitchTo(to: JobMode, f: TryFacts): SwitchCheck {
   if (to === "viewer") return { ok: true };
   if (f.tryOk === null || f.tryVersion === null) return { ok: false, why: NEEDS_TRY };

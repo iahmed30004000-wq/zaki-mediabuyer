@@ -32,7 +32,7 @@ import { ExecRefused, executeWorkflow, realDeps } from "@/server/step-exec";
 import { isEngineJob, queueEngineRun } from "@/server/engine";
 import { logRun } from "@/server/workflows";
 import { isDraftGraph, unlinkedNotice } from "@/core/alert-digest";
-import { effectiveWake, modeOf } from "@/core/job-mode";
+import { effectiveWake, modeOf, runsBySite } from "@/core/job-mode";
 import { loadAgentLinks } from "@/server/agent-link";
 import { createNotification } from "@/server/notify";
 import { logAskTitle } from "@/server/log-rule";
@@ -207,7 +207,7 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
         case "fire": {
           const wf = await db.workflow.findUnique({ where: { key: a.jobKey } });
           // a task whose doer is the site is the site's to wake, whatever its old «wake» said
-          if (!wf || !wf.enabled || wf.archivedAt || (wf.wake === "self" && !siteWakes(wf) && modeOf(wf.mode) !== "executor")) { skip(); continue; }
+          if (!wf || !wf.enabled || wf.archivedAt || (wf.wake === "self" && !siteWakes(wf) && !runsBySite(modeOf(wf.mode)))) { skip(); continue; }
           const slot = new Date(a.slot);
           const ref = slotRef(slot);
           if (await db.workflowRun.findUnique({ where: { workflowId_ref: { workflowId: wf.id, ref } }, select: { id: true } })) { skip(); continue; }
@@ -220,7 +220,7 @@ export async function applyWatch(actions: readonly WatchAction[], now: Date): Pr
           }
           // LEGO · L14: a chain of pieces is driven by the site when the clock asks — it runs the pieces it can and hands the rest to their doers (a job of old steps keeps its old way)
           // T4 · D145: a job in «منفّذ» mode is run by the site whatever its steps are made of (a job of old steps runs the ones the site may and hands the rest over)
-          if (wf.wake === "site_run" || (modeOf(wf.mode) === "executor" && !wf.recipe) || (wf.wake === "site" && !wf.recipe && (wf.graph as { nodes?: { piece?: string }[] } | null)?.nodes?.some((n) => !!n.piece))) {
+          if (wf.wake === "site_run" || (runsBySite(modeOf(wf.mode)) && !wf.recipe) || (wf.wake === "site" && !wf.recipe && (wf.graph as { nodes?: { piece?: string }[] } | null)?.nodes?.some((n) => !!n.piece))) {
             try {
               const r = await executeWorkflow(wf.key, ACTOR, realDeps(), { ref, scheduledFor: slot, trigger: "schedule" });
               await audit(ACTOR, "workflow.scheduled", { type: "workflow", id: wf.key }, { after: { slot: a.slot, how: "site", status: r.status } });

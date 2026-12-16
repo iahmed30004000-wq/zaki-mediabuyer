@@ -17,6 +17,8 @@ import { isSiteExecutor, stepOrder, type SiteExecutor, type WfGraph, type WfNode
 
 export { SITE_EXECUTORS, isSiteExecutor, type SiteExecutor } from "./workflow";
 
+/** the words of a step the site prepared and holds for the owner's press */
+export const CONFIRM_WORD = "جاهزة للتنفيذ — بدها ضغطتك";
 export const MAX_BODY = 4_000;
 export const MAX_TIMEOUT_S = 120;
 export const DEFAULT_TIMEOUT_S = 30;
@@ -169,6 +171,8 @@ export interface PlanStep {
   target?: Target;
   /** LEGO · L9: a piece the site runs by itself (its adapter), who a handed-over piece is for, and the system its doer cannot reach */
   adapter?: string;
+  /** «منفّذ بزر تأكيد»: the site could run this step, and holds it for the owner's press first */
+  confirm?: true;
   assignee?: string;
   cut?: string;
 }
@@ -186,7 +190,13 @@ export function planWorkflow(graph: WfGraph, cfg: SiteConfig, pieces?: PlanOpts 
       if (node.type === "approval") return { node, mode: "handoff", reason: "بوّابة موافقة — بانتظار قرارك" };
       if (node.type === "wait") return { node, mode: "handoff", reason: "انتظار — بدها حدا يكمّل بعده" };
       // LEGO · L9: a piece is carried out by its own doer — the site when it has an adapter for it, else the agent or person it is for (a link reported cut sends it to the fallback)
-      const piece = pieces && !isSiteExecutor(node.executor) ? planPiece(node, { ...pieces, gated: wasGated }, pieces.names) : null;
+      const approvedHere = !!pieces?.confirm?.approved.has(node.id);
+      const piece = pieces && !isSiteExecutor(node.executor) ? planPiece(node, { ...pieces, gated: wasGated || approvedHere }, pieces.names) : null;
+      // «منفّذ بزر تأكيد»: a piece that CHANGES or SENDS something (yellow) which the site would run once the owner said yes — held for his press now (a press already given in this run lets it through)
+      if (piece && pieces?.confirm && !wasGated && !approvedHere && node.permission === "yellow" && piece.mode !== "site") {
+        const asked = planPiece(node, { ...pieces, gated: true }, pieces.names);
+        if (asked?.mode === "site") return { node, mode: "handoff", confirm: true, assignee: "owner", reason: CONFIRM_WORD };
+      }
       if (piece) return piece.mode === "site" ? { node, mode: "site", adapter: piece.adapter } : { node, mode: "handoff", reason: piece.reason, ...(piece.assignee ? { assignee: piece.assignee } : {}), ...(piece.cut ? { cut: piece.cut } : {}) };
       if (!isSiteExecutor(node.executor)) return { node, mode: "handoff", reason: "منفّذها Claude أو شخص" };
       if (node.permission !== "green") return { node, mode: "handoff", reason: "الصلاحية مش خضراء — الموقع بينفّذ الأخضر بس" };

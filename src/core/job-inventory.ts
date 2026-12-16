@@ -41,7 +41,7 @@ export function inventoryOf(plan: readonly PlanStep[], names: (key: string) => s
       return { ...base, doerName: "الموقع", how: s.adapter ? (write ? "site_write" : "site_read") : "site_old", fromSite: true, missing: null };
     }
     const missing = isMissingText(s.reason) || /الصلاحية مش خضراء|الموقع لسا ما بينفّذ/.test(s.reason ?? "") ? s.reason! : null;
-    if (doer === "owner") return { ...base, doerName: "المالك", how: "approval", fromSite: false, missing };
+    if (doer === "owner" || s.confirm) return { ...base, doerName: "المالك", how: "approval", fromSite: false, missing };
     const who = s.assignee ? names(s.assignee) : doer === "claude" ? "Claude" : "—";
     // a step for an agent or a person is words the site hands over: it displays it and waits for the return
     return { ...base, doerName: who, how: missing && !isMissingText(s.reason) ? "display_only" : "queue", fromSite: false, missing };
@@ -55,7 +55,7 @@ export interface InvJob {
   number: number | null;
   name: string;
   enabled: boolean;
-  mode: "viewer" | "executor";
+  mode: "viewer" | "confirm" | "executor";
   /** who the job is for */
   assignee: string;
   /** a draft: every step is «ناقص» */
@@ -66,14 +66,14 @@ export interface InvJob {
   line: string;
 }
 
-export function jobLine(executes: JobExecutes, steps: readonly InvStep[], mode: "viewer" | "executor", draft: boolean): string {
+export function jobLine(executes: JobExecutes, steps: readonly InvStep[], mode: "viewer" | "confirm" | "executor", draft: boolean): string {
   if (draft) return "مسوّدة: خطواتها «ناقص» — ما حدا عرّفها";
   if (executes === "no_steps") return "ما إلها خطوات — بتنعرض بس، والوكيل بينفّذها من تعليماته ويسجّل تشغيلاته";
   const site = steps.filter((s) => s.fromSite).length;
   const miss = steps.filter((s) => s.missing).length;
   const where = executes === "site" ? "كلها بينفّذها الموقع" : executes === "mixed" ? `${site} من ${steps.length} بينفّذها الموقع والباقي لوكيل أو شخص` : "الوكيل بينفّذها والموقع بيعرضها ويسجّل";
   const tail = miss ? ` · ناقص: ${miss === 1 ? "شي وحد" : `${miss} أشياء`} يمنع الموقع` : "";
-  return `${where}${tail}${mode === "viewer" ? " — الوضع «عارض»" : " — الوضع «منفّذ»"}`;
+  return `${where}${tail}${mode === "viewer" ? " — الوضع «عارض»" : mode === "confirm" ? " — الوضع «منفّذ بزر تأكيد»" : " — الوضع «منفّذ»"}`;
 }
 
 export function executesOf(steps: readonly InvStep[]): JobExecutes {
