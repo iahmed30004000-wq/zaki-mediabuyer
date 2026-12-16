@@ -29,7 +29,7 @@ const ENDPOINT = /^\/?\{id\}(\/[A-Za-z0-9_]{1,40}){1,3}$/;
 /** the names a status field may have (the owner picks one after reading the documentation): a name that Meta does not read as a status would leave the copy in its default state */
 export const STATUS_FIELDS = ["status", "status_option"] as const;
 /** fields that never go in the request: a key or token, the method override, targeting, a budget, a bid, a spend cap */
-const FORBIDDEN_FIELD = /token|^_?method$|targeting|budget|bid|spend_cap|^(callback|redirect)/i;
+const FORBIDDEN_FIELD = /token|secret|proof|^_?method$|targeting|budget|^bid|_bid|spend_cap|^(callback|redirect)|(campaign|adset|account)_id/i;
 const FIELD = /^[A-Za-z][A-Za-z0-9_.]{0,59}$/;
 const MAX_FIELDS = 20;
 

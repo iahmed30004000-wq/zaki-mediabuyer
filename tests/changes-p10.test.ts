@@ -168,6 +168,16 @@ describe("B7d · a change that is only ever a trial", () => {
     const normal = await propose(prop(), { type: "user", id: "u" });
     expect(normal.writeMode).toBe("live");
   });
+  it("a trial executes even with no Meta key (it sends nothing)", async () => {
+    s.accountCampaigns = book(60, 30);
+    s.mode = "live";
+    s.token = null;
+    s.applied = [];
+    const trial = await propose({ ...prop(), forceDryRun: true }, { type: "user", id: "u" });
+    expect(trial.writeMode).toBe("dry_run");
+    expect((await approve(trial.id as string, owner)).state).toBe("executed");
+    expect(s.applied.every((m) => m === "dry_run")).toBe(true);
+  });
   it("a trial that is approved and executed while the site writes live still hands the writer only «dry_run»", async () => {
     s.accountCampaigns = book(60, 30);
     s.mode = "live";

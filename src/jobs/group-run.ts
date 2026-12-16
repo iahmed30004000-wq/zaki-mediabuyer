@@ -27,7 +27,7 @@ const MAX_ACT = 15;
 /** replacement groups per press */
 const MAX_REPLACE = 10;
 /** a replacement is asked once per group for this long (two weeks): the stop that goes with it can wait for the owner, and a pile of copies of one group helps nobody */
-const REPLACE_WINDOW_H = 14 * 24;
+const REPLACE_WINDOW_H = 14 * 24, TRIAL_WINDOW_H = 48;
 const DEADLINE_MS = 45_000;
 
 export interface GroupRunResult {
@@ -99,7 +99,10 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
     const gap = copyGap(tpl);
     if (gap) out.replaceNote = gap;
     else {
-      const doneCopy = new Set((await db.ruleRun.findMany({ where: { rule: "group_replace", action: "replace", targetId: { in: stops.map((r) => r.adSetId) }, createdAt: { gte: new Date(now.getTime() - REPLACE_WINDOW_H * HOUR) } }, select: { targetId: true } })).map((x) => x.targetId));
+      // a real replacement blocks for 14 days; a trial blocks only another trial (48 h), so verifying the template later is never held back by a trial
+      const ago = (h: number) => new Date(now.getTime() - h * HOUR);
+      const windows = [{ action: "replace", createdAt: { gte: ago(REPLACE_WINDOW_H) } }, ...(tpl.verified ? [] : [{ action: "replace_trial", createdAt: { gte: ago(TRIAL_WINDOW_H) } }])];
+      const doneCopy = new Set((await db.ruleRun.findMany({ where: { rule: "group_replace", OR: windows, targetId: { in: stops.map((r) => r.adSetId) } }, select: { targetId: true } })).map((x) => x.targetId));
       let made = 0;
       // a freeze on creating (the owner's) holds the replacement like any other creation
       const accounts = [...new Set(stops.map((r) => r.accountMetaId))];

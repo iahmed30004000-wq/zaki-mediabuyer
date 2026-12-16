@@ -53,6 +53,12 @@ export interface ApplyResult {
   mismatches?: Mismatch[];
 }
 
+/** A just-created ad group or campaign is paused when its state is not known to be paused. null = not an object that spends; true/false = the pause went through or not. */
+async function pauseCreated(client: MetaClient, item: ChangeItemDraft, id: string): Promise<boolean | null> {
+  if (item.objectType !== "adset" && item.objectType !== "campaign") return null;
+  return client.post(id, { status: "PAUSED" }).then(() => true, () => false);
+}
+
 export async function applyItem(item: ChangeItemDraft, mode: WriteMode, client: MetaClient | null): Promise<ApplyResult> {
   // a live write with no client is never a quiet dry-run: it stops, saying what is missing
   if (mode === "live" && !client) throw new Error("الكتابة على ميتا ما بتمشي — ناقص توكن ميتا (الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)»)");
@@ -74,13 +80,19 @@ export async function applyItem(item: ChangeItemDraft, mode: WriteMode, client: 
     try {
       readBack = await client.get<Record<string, unknown>>(response.id, { fields: READ_FIELDS[item.objectType] });
     } catch {
-      return { response, verified: false, readBack: null, createdId: response.id, mismatches: [{ object: (item.after as { name?: string }).name ?? ref, field: "قراءة الجديد", expected: "تنقرأ", actual: "فشلت", sentence: "انعمل على ميتا بس ما قدرنا نقراه بعدين: شيّكو بإيدك" }] };
+      // its status is unknown: a pause is attempted at once (always allowed), and the sentence says whether it went through
+      const paused = await pauseCreated(client, item, response.id);
+      return { response, verified: false, readBack: null, createdId: response.id, mismatches: [{ object: (item.after as { name?: string }).name ?? ref, field: "قراءة الجديد", expected: "تنقرأ", actual: "فشلت", sentence: `انعمل على ميتا بس ما قدرنا نقراه بعدين${paused === null ? "" : paused ? " (وقّفناه احتياطاً)" : " (وفشل الإيقاف الاحتياطي: وقّفو بإيدك)"}: شيّكو بإيدك` }] };
     }
     const expect = (item.after as { expect?: Expectation }).expect ?? { type: item.objectType };
     const mismatches = verifyCreated((item.after as { name?: string }).name ?? ref, readBack, expect);
     // an object that came out of Meta NOT paused is paused at once (a pause is always allowed): nothing created by the site is left spending
-    if ((item.objectType === "adset" || item.objectType === "campaign") && readBack.status !== undefined && readBack.status !== "PAUSED") {
-      await client.post(response.id, { status: "PAUSED" }).catch(() => undefined);
+    if (readBack.status !== undefined && readBack.status !== "PAUSED") {
+      const paused = await pauseCreated(client, item, response.id);
+      if (paused !== null) {
+        const m = mismatches.find((x) => x.field === "status");
+        if (m) m.sentence += paused ? " — وقّفناه فوراً" : " — وفشل الإيقاف: وقّفو بإيدك هلق";
+      }
     }
     return { response, verified: mismatches.length === 0, readBack, createdId: response.id, mismatches };
   }

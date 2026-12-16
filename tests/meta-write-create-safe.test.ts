@@ -49,3 +49,15 @@ describe("verifyCreated · statusOnly", () => {
     expect(verifyCreated("x", { status: "ACTIVE" }, { type: "adset", statusOnly: true })).toHaveLength(1);
   });
 });
+
+describe("applyItem · pause when unsure", () => {
+  it("a failed read-back pauses the new ad group and says so", async () => {
+    const { client, posts } = fake({ copied_adset_id: "999" }, new Error("down"));
+    const r = await applyItem(item, "live", client);
+    expect(posts.some((p) => p.path === "999" && JSON.stringify(p.body) === JSON.stringify({ status: "PAUSED" }))).toBe(true);
+    expect(r.mismatches?.[0]?.sentence).toMatch(/وقّفناه/);
+  });
+  it("a status that Meta did not return is a mismatch for a status-only check", () => {
+    expect(verifyCreated("x", {}, { type: "adset", statusOnly: true })).toHaveLength(1);
+  });
+});

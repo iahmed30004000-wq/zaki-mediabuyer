@@ -86,6 +86,7 @@ const s = vi.hoisted(() => ({
   copy: null as unknown,
   copied: [] as string[],
   frozen: [] as string[],
+  windows: [] as string[],
 }));
 vi.mock("@/server/group-plan", () => ({ planGroups: async () => s.plan }));
 vi.mock("@/jobs/night-round", () => ({ actOnDecisions: async (d: NightDecision[]) => ((s.acted = d), { changes: 0, skipped: 0, requests: d.length, alarms: 0 }) }));
@@ -95,7 +96,7 @@ vi.mock("@/server/db", () => ({
   db: {
     freeze: { findFirst: async (a: { where: { targetId: string } }) => (s.frozen.includes(a.where.targetId) ? { id: "f1" } : null) },
     ruleRun: {
-      findMany: async (a: { where: { rule: string | { in: string[] }; targetId: { in: string[] } } }) => (a.where.rule === "group_replace" ? s.copied.filter((t) => a.where.targetId.in.includes(t)).map((targetId) => ({ targetId })) : []),
+      findMany: async (a: { where: { rule: string | { in: string[] }; targetId: { in: string[] }; OR?: { action: string }[] } }) => ((a.where.rule === "group_replace" && (s.windows = a.where.OR?.map((o) => o.action) ?? [])), a.where.rule === "group_replace" ? s.copied.filter((t) => a.where.targetId.in.includes(t)).map((targetId) => ({ targetId })) : []),
       create: async ({ data }: { data: Record<string, unknown> }) => void s.runs.push(data),
     },
   },
@@ -139,6 +140,14 @@ describe("runGroups · the replacement", () => {
     const r = await runGroups(NOW);
     expect(r).toMatchObject({ replaced: 10 });
     expect(r.left).toBeGreaterThanOrEqual(3);
+  });
+  it("an unverified template looks back for trials too; a verified one only for real replacements", async () => {
+    s.copy = { ...READY, verified: false };
+    await runGroups(NOW);
+    expect(s.windows).toEqual(["replace", "replace_trial"]);
+    s.copy = READY;
+    await runGroups(NOW);
+    expect(s.windows).toEqual(["replace"]);
   });
   it("a frozen account's group gets no replacement; the others still do", async () => {
     s.copy = READY;
