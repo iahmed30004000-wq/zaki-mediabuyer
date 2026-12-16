@@ -1,10 +1,17 @@
 /** B7e · the group rules inside the night round: only when the owner's switch is on, never failing the round. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const s = vi.hoisted(() => ({ on: null as unknown, ran: 0, fail: false }));
-vi.mock("@/server/db", () => ({ db: { alert: { create: async () => ({}) } } }));
-vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
-vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "group.round" ? s.on : null) }));
+const s = vi.hoisted(() => ({ on: null as unknown, ran: 0, fail: false, video: null as unknown, stops: 0, stopFail: false, audits: [] as string[], alerts: [] as string[] }));
+vi.mock("@/server/db", () => ({ db: { alert: { create: async ({ data }: { data: { kind: string } }) => void s.alerts.push(data.kind) } } }));
+vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string) => void s.audits.push(action) }));
+vi.mock("@/jobs/video-stops", () => ({
+  runVideoStops: async () => {
+    s.stops++;
+    if (s.stopFail) throw new Error("kaput");
+    return { note: null, asked: 3, changes: 1, requests: 2, alarms: 0, skipped: 0, left: 0 };
+  },
+}));
+vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "group.round" ? s.on : k === "video.verdict" ? s.video : null) }));
 vi.mock("@/server/rules", () => ({ getRules: async () => ({ rules: {} }) }));
 vi.mock("@/server/changes", () => ({ propose: async () => ({}) }));
 vi.mock("@/agents/monitor", () => ({ explainSafety: async () => undefined }));
@@ -17,9 +24,9 @@ vi.mock("@/jobs/group-run", () => ({
     return { gate: null, judged: 3, raised: 1 };
   },
 }));
-import { runGroupsInRound } from "@/jobs/night-round";
+import { runGroupsInRound, runVideoStopsInRound } from "@/jobs/night-round";
 
-beforeEach(() => Object.assign(s, { on: null, ran: 0, fail: false }));
+beforeEach(() => Object.assign(s, { on: null, ran: 0, fail: false, video: null, stops: 0, stopFail: false, audits: [], alerts: [] }));
 const NOW = new Date("2026-12-16T22:00:00Z");
 
 describe("runGroupsInRound", () => {
@@ -39,5 +46,27 @@ describe("runGroupsInRound", () => {
     s.on = true;
     s.fail = true;
     expect(await runGroupsInRound(NOW)).toMatchObject({ failed: true, why: "boom" });
+  });
+});
+
+describe("runVideoStopsInRound", () => {
+  it("does nothing unless the owner's `run` is exactly true (the default rules alone never stop an ad)", async () => {
+    for (const v of [null, {}, { rules: [], keepMin: 2, run: false }, { rules: [], keepMin: 2, run: "yes" }]) {
+      s.video = v;
+      expect(await runVideoStopsInRound(NOW)).toBeNull();
+    }
+    expect(s.stops).toBe(0);
+  });
+  it("runs the stops when it is on, leaves an audit row and returns their answer", async () => {
+    s.video = { rules: [], keepMin: 2, run: true };
+    expect(await runVideoStopsInRound(NOW)).toMatchObject({ asked: 3, requests: 2 });
+    expect(s.stops).toBe(1);
+    expect(s.audits).toContain("videos.stop");
+  });
+  it("a failure is a word in the answer and an alert, never a throw", async () => {
+    s.video = { rules: [], keepMin: 2, run: true };
+    s.stopFail = true;
+    expect(await runVideoStopsInRound(NOW)).toMatchObject({ failed: true, why: "kaput" });
+    expect(s.alerts).toContain("videos.round_failed");
   });
 });

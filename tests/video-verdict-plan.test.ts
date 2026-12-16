@@ -28,7 +28,7 @@ import { POST } from "@/app/api/videos/verdict/try/route";
 
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
 const ad = (id: string, n: number, status = "ACTIVE") => ({ metaId: id, name: `KAMA_V${String(n).padStart(3, "0")}_x`, status });
-const set = (status: string, ads: ReturnType<typeof ad>[], market = "SY") => ({ metaId: `S-${status}`, name: "مجموعة", status, updatedAt: NOW, campaign: { status: "ACTIVE", parsedMarket: market, productCode: "KAMA", account: { metaId: "act_1", market } }, ads });
+const set = (status: string, ads: ReturnType<typeof ad>[], market = "SY") => ({ metaId: `S-${status}`, name: "مجموعة", status, updatedAt: NOW, campaign: { status: "ACTIVE", parsedMarket: market, productCode: "KAMA", adsets: [{ status }, { status: "ACTIVE" }], account: { metaId: "act_1", market } }, ads });
 const row = (id: string, usd: number, first: string, last: string) => ({ objectId: id, currency: "USD", source: "meta", _sum: { spend: usd }, _min: { date: day(first) }, _max: { date: day(last) } });
 
 beforeEach(() => Object.assign(s, { settings: {}, sets: [], spend: [], orders: [], bank: [], caller: { id: "u", role: "OWNER", demo: false } }));
@@ -40,7 +40,7 @@ describe("planVideoVerdicts", () => {
     s.orders = [{ adId: "a1", _count: { _all: 4 } }];
     const plan = await planVideoVerdicts(NOW);
     const g = plan.groups[0]!;
-    expect(g).toMatchObject({ state: "success", tone: "ok", liveVideos: 4 });
+    expect(g).toMatchObject({ state: "success", tone: "ok", liveVideos: 4, liveAdsInSet: 4, liveSetsInCampaign: 2 });
     const v = Object.fromEntries(g.videos.map((x) => [x.adId, x]));
     expect(v.a3).toMatchObject({ verdict: "wronged", tone: "wronged", stop: true, sharePct: 8 });
     expect(v.a4).toMatchObject({ verdict: null }); // 2% share but only 2 days: the days of grace

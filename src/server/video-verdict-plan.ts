@@ -62,6 +62,9 @@ export interface GroupVerdictRow {
   tone: Tone;
   spendUsd: number | null;
   liveVideos: number;
+  /** every live ad of the group (video or not) and the live groups of its campaign: what a stop would take down (the pause gate's scope) */
+  liveAdsInSet: number;
+  liveSetsInCampaign: number;
   videos: VideoRow[];
   /** how many videos the answer left out of this group (the screen says so) */
   videosCut?: number;
@@ -103,7 +106,7 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
   const NOT_LIVE = [{ status: { contains: "PAUSED" } }, { status: { contains: "ARCHIVED" } }, { status: { contains: "DELETED" } }];
   const sets = await db.adSet.findMany({
     where: { OR: [{ NOT: NOT_LIVE }, { updatedAt: { gte: since } }], ads: { some: { name: { contains: "_V", mode: "insensitive" } } } },
-    select: { metaId: true, name: true, status: true, updatedAt: true, campaign: { select: { status: true, parsedMarket: true, productCode: true, account: { select: { metaId: true, market: true } } } }, ads: { select: { metaId: true, name: true, status: true } } },
+    select: { metaId: true, name: true, status: true, updatedAt: true, campaign: { select: { status: true, parsedMarket: true, productCode: true, adsets: { select: { status: true } }, account: { select: { metaId: true, market: true } } } }, ads: { select: { metaId: true, name: true, status: true } } },
     orderBy: { updatedAt: "desc" },
     take: MAX_SETS + 1,
   });
@@ -198,7 +201,7 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
       const allowed = new Set(stopsAllowed(liveVideos, videos.filter((x) => x.stop).map((x) => ({ adId: x.adId, stop: true, sharePct: x.sharePct ?? 101 })), doc.keepMin).map((x) => x.adId));
       for (const x of videos) if (x.stop && !allowed.has(x.adId)) Object.assign(x, { stop: false, stopHeld: true });
     }
-    groups.push({ adSetId: s.metaId, accountMetaId: s.campaign.account.metaId, name: s.name, country, productCode: s.campaign.productCode, state, tone: GROUP_TONE[state], spendUsd: total, liveVideos, videos });
+    groups.push({ adSetId: s.metaId, accountMetaId: s.campaign.account.metaId, name: s.name, country, productCode: s.campaign.productCode, state, tone: GROUP_TONE[state], spendUsd: total, liveVideos, liveAdsInSet: s.ads.filter((a) => !/PAUSED|ARCHIVED|DELETED|DISAPPROVED/.test(a.status ?? "")).length, liveSetsInCampaign: s.campaign.adsets.filter((x) => !/PAUSED|ARCHIVED|DELETED/.test(x.status)).length, videos });
   }
   return { gate: null, stale, groups, doc, capped };
 }

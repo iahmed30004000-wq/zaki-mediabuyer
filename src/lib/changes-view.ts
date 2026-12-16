@@ -10,7 +10,7 @@ import { isDemo } from "@/core/readiness";
 const BY: Record<string, string> = { rule: "قاعدة", agent: "وكيل", user: "إنت", kill_switch: "الإيقاف الكامل", telegram: "تيليجرام" };
 const RULE_AR: Record<string, string> = {
   loser_no_orders: "قاعدة الخاسر", loser_no_confirmed: "قاعدة الخاسر بلا مؤكد", high_cpa: "قاعدة تكلفة المؤكد", high_return: "قاعدة المرتجع",
-  daily_cap: "قاعدة السقف اليومي", spend_spike: "قاعدة قفزة الصرف", stock_out: "قاعدة المخزون", scale: "سلّم التكبير", group_raise: "قواعد المجموعات (زيادة)", group_revert: "قواعد المجموعات (ترجيع)", group_stop: "قواعد المجموعات (وقف)", group_replace: "قواعد المجموعات (بديلة)",
+  daily_cap: "قاعدة السقف اليومي", spend_spike: "قاعدة قفزة الصرف", stock_out: "قاعدة المخزون", scale: "سلّم التكبير", group_raise: "قواعد المجموعات (زيادة)", group_revert: "قواعد المجموعات (ترجيع)", group_stop: "قواعد المجموعات (وقف)", group_replace: "قواعد المجموعات (بديلة)", video_verdict: "حكم الفيديوهات (وقف)",
 };
 
 const when = (d: Date) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { timeZone: "Asia/Amman", weekday: "short", hour: "2-digit", minute: "2-digit" }).format(d);
