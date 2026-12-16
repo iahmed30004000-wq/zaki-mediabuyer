@@ -56,7 +56,7 @@ export function EmptyState({
   action?: { label: string; href: string };
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border p-8 text-center">
+    <div className="flex flex-col items-start justify-center gap-2 rounded-card border border-dashed border-border p-6 text-start">
       <p className="text-base font-bold text-fg">{title}</p>
       {hint ? <p className="text-sm text-fg-muted">{hint}</p> : null}
       {children}
