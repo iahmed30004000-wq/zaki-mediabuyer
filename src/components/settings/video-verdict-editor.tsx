@@ -11,7 +11,6 @@ import { useToast } from "@/components/ui/toast";
 import { VerdictAnswerView, askVerdicts, type VerdictAnswer } from "@/components/videos/verdict-panel";
 import { FIELDS, GROUP_STATES, GROUP_STATE_AR, MAX_CONDITIONS, MAX_RULES, OPS, OP_AR, VERDICTS, VERDICT_AR, fieldOf, ruleGaps, ruleSentence, videoDocSchema, type Condition, type FieldKey, type GroupState, type VideoRule, type VideoVerdictDoc } from "@/core/video-verdict";
 import { safeFetch } from "@/lib/call";
-import type { GroupVerdictRow } from "@/server/video-verdict-plan";
 
 /** a value box keeps the text as typed; it becomes a number (or «not typed») when the rule is saved */
 type Draft = Omit<Condition, "value"> & { text: string };

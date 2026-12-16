@@ -31,7 +31,7 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
   const table = searchParams.view === "table";
   const verdict = searchParams.view === "verdict";
   const switcher = (
-    <div className="flex gap-2" data-tour="tabs">
+    <div className="flex flex-wrap gap-2" data-tour="tabs">
       <ButtonLink href="/ads/videos" size="sm" variant={flow || table || verdict ? "ghost" : "secondary"}>
         البنك
       </ButtonLink>
