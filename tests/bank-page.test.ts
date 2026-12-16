@@ -1,0 +1,149 @@
+/** «البنك» as one page (D338): the pure pieces (filters, counts, colours, the stored lifetimes) and the page as drawn. Every name is invented. */
+import { createElement as h } from "react";
+import { renderToStaticMarkup as render } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => "/ads/videos", useSearchParams: () => new URLSearchParams("country=SY") }));
+
+vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }), ToastProvider: ({ children }: { children: unknown }) => children }));
+
+import { BankPageView } from "@/components/bank/bank-page-view";
+import { NO_FILTERS, MAX_SHOWN, PAGE_SIZE, limitOf, costOf, countsOf, dayWords, filtersOf, cardsFor, livesOf, parseLives, newestFirst, lifeKey, type BankCard } from "@/core/bank-page";
+import type { AdRun } from "@/core/bank-table";
+import type { BankPageData } from "@/server/bank-page";
+import { readFileSync } from "node:fs";
+
+const card = (o: Partial<BankCard>): BankCard => ({
+  id: "c1", number: "V10", name: "AAA_V10_2026-12-10_MZ", product: "AAA", productName: "حرير", country: "SY", day: "2026-12-10", maker: "muse", status: "new", statusWord: "جديد", tone: "plain",
+  previewUrl: null, openUrl: null, script: null, uses: null, orders: null, spendUsd: null, costPerOrder: null, ...o,
+});
+const cards: BankCard[] = [
+  card({ id: "a", number: "V10", status: "new" }),
+  card({ id: "b", number: "V11", status: "success", statusWord: "ناجح", tone: "ok", maker: "shabab", day: "2026-12-12", uses: 3, orders: 220.4, spendUsd: 400, costPerOrder: 1.81, previewUrl: "https://drive.google.com/file/d/abcdefghijk/preview", script: "هوك: شو تعبان؟" }),
+  card({ id: "c", number: "V12", status: "wronged", statusWord: "مظلوم", tone: "warn", country: "JO", product: "BBB", productName: "قلم" }),
+  card({ id: "d", number: "V13", status: "failed", statusWord: "فاشل", tone: "danger", maker: "shabab", country: "JO", product: "BBB", productName: "قلم" }),
+  card({ id: "e", number: null, status: null, statusWord: "رابح", country: null, maker: null, day: null }),
+];
+const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: false, products: [{ code: "AAA", name: "حرير" }, { code: "BBB", name: "قلم" }], countries: ["JO", "SY"], view: { rows: [], noCountry: 0, cut: false }, livesAt: null, nowMs: Date.parse("2026-12-16T12:00:00Z"), ...over });
+
+describe("the filters", () => {
+  it("read from the address, and anything that is not a known shape is «all»", () => {
+    expect(filtersOf({ bcountry: "sy", product: "AAA", status: "success", section: "muse" })).toEqual({ country: "SY", product: "AAA", status: "success", section: "muse" });
+    expect(filtersOf({ bcountry: "<x>", product: "a b", status: "nope", section: "zzz" })).toEqual(NO_FILTERS);
+  });
+  it("cut the cards by country, product, status and who made them; an old row (no maker, no country) is in «all» only", () => {
+    expect(cardsFor(cards, NO_FILTERS)).toHaveLength(5);
+    expect(cardsFor(cards, { ...NO_FILTERS, country: "JO" }).map((c) => c.id)).toEqual(["c", "d"]);
+    expect(cardsFor(cards, { ...NO_FILTERS, section: "shabab" }).map((c) => c.id)).toEqual(["b", "d"]);
+    expect(cardsFor(cards, { ...NO_FILTERS, status: "success", product: "AAA" }).map((c) => c.id)).toEqual(["b"]);
+  });
+  it("a chip's count is what pressing it shows: the other filters hold, its own does not", () => {
+    const f = { ...NO_FILTERS, country: "SY" };
+    const c = countsOf(cards, f);
+    expect(c.section).toEqual({ all: 2, muse: 1, shabab: 1 });
+    expect(c.status).toEqual({ new: 1, success: 1 });
+  });
+  it("newest day first, then the higher number", () => {
+    expect([...cards].sort(newestFirst).map((c) => c.id).slice(0, 2)).toEqual(["b", "d"]);
+  });
+  it("the page's own country parameter is not the header's (`country` is the site's ONE filter): «all» from the header never turns into a country here", () => {
+    expect(filtersOf({ country: "all" } as never)).toEqual(NO_FILTERS);
+    expect(filtersOf({ bcountry: "all" }).country).toBe("all");
+  });
+  it("the number of cards asked for is one page at least and two hundred at most; junk is one page", () => {
+    expect(limitOf(undefined)).toBe(PAGE_SIZE);
+    expect(limitOf("abc")).toBe(PAGE_SIZE);
+    expect(limitOf("-5")).toBe(PAGE_SIZE);
+    expect(limitOf("80")).toBe(80);
+    expect(limitOf("99999")).toBe(MAX_SHOWN);
+    expect(limitOf("Infinity")).toBe(PAGE_SIZE);
+  });
+  it("says a day the way the owner writes it", () => {
+    expect(dayWords("2026-12-16")).toBe("16/12/2026");
+    expect(dayWords(null)).toBeNull();
+    expect(dayWords("junk")).toBeNull();
+  });
+});
+
+describe("the lifetime numbers", () => {
+  const run = (o: Partial<AdRun>): AdRun => ({ country: "SY", product: "AAA", number: 11, active: false, spendUsd: 100, purchases: 58, livedHours: 48, ...o });
+  it("counts each video's ads, its real orders (pixel ÷ factor) and its spend; an ad that never delivered is no part of its life", () => {
+    const l = livesOf([run({}), run({ spendUsd: 300, purchases: 116 }), run({ livedHours: null, spendUsd: 999, purchases: 999 })], 1.16);
+    expect(l[lifeKey("AAA", 11, "SY")]).toEqual({ uses: 2, orders: 150, spendUsd: 400 });
+  });
+  it("with no factor typed the orders are unknown (never zero), and the cost is «—»", () => {
+    const l = livesOf([run({})], null);
+    expect(l[lifeKey("AAA", 11, "SY")]!.orders).toBeNull();
+    expect(costOf(l[lifeKey("AAA", 11, "SY")])).toBeNull();
+    expect(costOf({ uses: 1, orders: 0, spendUsd: 5 })).toBeNull();
+    expect(costOf({ uses: 1, orders: 200, spendUsd: 360 })).toBe(1.8);
+  });
+  it("reads the stored copy safely: a bad key or a bad number is dropped, never made zero", () => {
+    const p = parseLives({ builtAt: "2026-12-16T10:00:00.000Z", lives: { "AAA|11|SY": { uses: 2, orders: 5, spendUsd: 9 }, "bad key": { uses: 1 }, "AAA|12|SY": { uses: 1, orders: -4, spendUsd: "x" } } });
+    expect(Object.keys(p.lives)).toEqual(["AAA|11|SY", "AAA|12|SY"]);
+    expect(p.lives["AAA|12|SY"]).toEqual({ uses: 1, orders: null, spendUsd: null });
+    expect(parseLives(null).builtAt).toBeNull();
+  });
+});
+
+describe("the page as drawn", () => {
+  const html = (f = NO_FILTERS, d = data()) => render(h(BankPageView, { data: d, filters: f, canRun: true, scripts: { b: "هوك: شو تعبان؟" } }));
+  it("has the country and the product above, the three sections with counts, the five statuses, and a card with everything the owner asked for", () => {
+    const out = html();
+    for (const w of ["البنك", "كل البلدان", "سوريا", "الأردن", "كل المنتجات", "حرير", "قلم", "كل الفيديوهات", "ميوز", "الشباب", "جديد", "شغّال", "ناجح", "مظلوم", "فاشل", "V11", "شغّله", "السيناريو", "تكلفة الطلب", "انستعمل", "مبيعاته"]) expect(out, w).toContain(w);
+    // each section chip carries what pressing it shows: all five · muse two · the lads two (the fifth is an old row with no maker)
+    expect(out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toMatch(/كل الفيديوهات 5 فيديو ميوز 2 فيديو الشباب 2 فيديو/);
+    expect(out).toContain('data-tour="bank-filters"');
+    expect(out).toContain('data-tour="bank-cards"');
+  });
+  it("colours the statuses (green · orange · red) and says «—» for what is not counted yet, never zero", () => {
+    const out = html();
+    expect(out).toMatch(/border-s-ok/);
+    expect(out).toMatch(/border-s-warn/);
+    expect(out).toMatch(/border-s-danger/);
+    expect(out).toContain("—");
+    // a card's numbers are never a made-up zero: the ones with no count are «—»
+    const card0 = render(h(BankPageView, { data: data({ cards: [card({ uses: null, orders: null, costPerOrder: null })] }), filters: NO_FILTERS, canRun: false }));
+    const dds = [...card0.matchAll(/<dd class="text-base font-bold text-fg">(.*?)<\/dd>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, "").trim());
+    expect(dds).toHaveLength(3);
+    for (const d of dds) expect(d).toContain("—");
+    expect(dds.join("")).not.toMatch(/(^|[^\d.])0([^\d.]|$)/);
+  });
+  it("«كل الحالات» counts what pressing it shows, old rows with no status included", () => {
+    const html = render(h(BankPageView, { data: data(), filters: NO_FILTERS, canRun: false })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(html).toMatch(/كل الحالات 5 فيديو/);
+  });
+  it("says what the section shows when a filter leaves nothing, and what to do when the bank is empty", () => {
+    expect(html({ ...NO_FILTERS, status: "failed", product: "AAA" })).toContain("ما في فيديو بهالاختيار");
+    expect(html(NO_FILTERS, data({ cards: [] }))).toContain("لسا ما في فيديوهات بالبنك");
+  });
+  it("a card shows «السيناريو» only when its script was read for it (the page reads scripts for the cards on screen only)", () => {
+    expect(render(h(BankPageView, { data: data(), filters: NO_FILTERS, canRun: false }))).not.toContain("السيناريو");
+  });
+  it("draws forty cards at a time and offers the rest, never more than two hundred", () => {
+    const many = Array.from({ length: 95 }, (_, i) => card({ id: `m${i}`, number: `V${i + 1}` }));
+    const out = render(h(BankPageView, { data: data({ cards: many }), filters: NO_FILTERS, canRun: false }));
+    expect((out.match(/<li class="min-w-0 space-y-3/g) ?? []).length).toBe(40);
+    expect(out).toContain("اعرض 40 كمان (55 باقيين)");
+    expect(out).toContain("limit=80");
+    const cap = render(h(BankPageView, { data: data({ cards: Array.from({ length: 300 }, (_, i) => card({ id: `x${i}`, number: `V${i + 1}` })) }), filters: NO_FILTERS, canRun: false, limit: 200 }));
+    expect(cap).not.toContain("كمان (");
+    expect(cap).toContain("بنعرض أول 200");
+  });
+  it("keeps every older view one line below (nothing is removed) and the page has no row of four tabs", () => {
+    const out = html();
+    for (const v of ["view=board", "view=verdict", "view=flow", "view=table"]) expect(out).toContain(v);
+    const page = readFileSync("src/app/(app)/ads/videos/page.tsx", "utf8");
+    expect(page).not.toContain("جدول البنك\n");
+    expect(page).toContain("<BankPageView");
+  });
+  it("plays a video inside the site from Drive only (an https drive.google.com preview), never from another address", () => {
+    expect(html()).toContain("شغّله");
+    const src = readFileSync("src/server/bank-page.ts", "utf8");
+    expect(src).toContain("drivePreviewUrl(r.driveFileId)");
+    expect(src).toContain("drive\\.google\\.com");
+    // a script is read for the cards on screen only, never with the whole bank
+    expect(src.slice(src.indexOf("db.videoBankItem.findMany"), src.indexOf("orderBy"))).not.toContain("scriptText");
+    expect(src).toContain("export async function scriptsOf");
+  });
+});

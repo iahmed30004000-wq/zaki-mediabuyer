@@ -80,7 +80,7 @@ export const PLACES: readonly Place[] = [
     // the deeper pages (`/ads/videos`, `/ads/tests`…) keep their addresses; the tabs of the place are `ADS_TABS`
     tabs: [
       { href: "/ads", label: "الحملات" },
-      { href: "/ads/videos", label: "الفيديوهات" },
+      { href: "/ads/videos", label: "البنك" },
       { href: "/ads/tests", label: "الاختبارات" },
       { href: "/ads/tasks", label: "مهام الإعلانات" },
     ],

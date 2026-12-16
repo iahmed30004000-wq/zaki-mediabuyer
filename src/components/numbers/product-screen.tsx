@@ -98,7 +98,7 @@ export async function ProductScreen({ code, search }: { code: string; search: { 
       </section>
 
       <section className="space-y-3">
-        <SectionTitle href="/ads/videos" linkLabel="الفيديوهات">
+        <SectionTitle href="/ads/videos" linkLabel="البنك">
           المخزون والفيديو
         </SectionTitle>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
