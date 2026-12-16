@@ -4,7 +4,8 @@
  */
 import { ammanKey } from "@/core/dates";
 import { firstWave, flowAt, isBankStatus, parseFlow, progressAll, pullNext, type BankItem, type BankStatus, type Progress } from "@/core/bank-flow";
-import { bankOf } from "@/core/bank-table";
+import { bankOf, type AdRun } from "@/core/bank-table";
+import { analyseSuccesses, lifetimeOf, type SuccessGroup, type SuccessRow } from "@/core/bank-success";
 import { nextStates, numberOf, type StateItem } from "@/core/bank-states";
 import { db } from "./db";
 import { loadAdRuns } from "./bank-table";
@@ -49,7 +50,7 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
     const settings = bankOf(await getSetting("bank.table"));
     const flow = parseFlow(await getSetting("bank.flow"));
     const day = ammanKey(now);
-    const changes = nextStates(items, runs, settings, (country) => flowAt(flow, day, country ?? undefined).maxWrongedTimes);
+    const changes = nextStates(items, runs, settings, (country) => flowAt(flow, day, country ?? undefined).maxWrongedTimes, (country) => flowAt(flow, day, country ?? undefined).successMinSales);
     const name = new Map(rows.map((r) => [r.id, r.vName]));
     const was = new Map(items.map((i) => [i.id, i.wrongedTimes]));
     // one conditional write per kind of move: only the videos still in the status AND at the count they were read with move
@@ -125,4 +126,39 @@ export async function loadBankView(now: Date): Promise<BankView> {
     return { ...p, wave, next: { names: pull.ids.slice(0, 5).map((id) => names.get(id) ?? ""), more: Math.max(0, pull.ids.length - 5), note: pull.note } };
   });
   return { rows: out, noCountry, cut };
+}
+
+export interface SuccessView {
+  groups: (Omit<SuccessGroup, "best"> & { best: (SuccessRow & { key: string })[] })[];
+  /** how many successes the bank has (the groups cover at most the newest `MAX_SUCCESSES`) */
+  total: number;
+}
+const MAX_SUCCESSES = 500;
+
+/** B6 · the numbers of the successes, on demand (it reads the ads of the account, so it is a button, not a page load). Nothing is written. */
+export async function loadSuccesses(): Promise<SuccessView> {
+  const where = { flowStatus: "success", videoNumber: { not: null } } as const;
+  const [rows, total] = await Promise.all([
+    db.videoBankItem.findMany({ where, select: { id: true, vName: true, job: true, productCode: true, videoNumber: true, country: true, maker: true }, orderBy: [{ flowStatusAt: "desc" }, { id: "asc" }], take: MAX_SUCCESSES }),
+    db.videoBankItem.count({ where }),
+  ]);
+  if (rows.length === 0) return { groups: [], total };
+  const { runs, capped } = await loadAdRuns();
+  if (capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحلّل نص تحليل");
+  const settings = bankOf(await getSetting("bank.table"));
+  const by = new Map<string, AdRun[]>();
+  for (const r of runs) {
+    const k = `${r.product}|${r.number}|${r.country}`;
+    (by.get(k) ?? by.set(k, []).get(k)!).push(r);
+  }
+  const keyOf = new Map<string, string>();
+  const list: SuccessRow[] = [];
+  for (const r of rows) {
+    const n = numberOf(r.videoNumber);
+    const mine = n === null || !r.country ? [] : (by.get(`${r.productCode.toUpperCase()}|${n}|${r.country.toUpperCase()}`) ?? []);
+    const life = lifetimeOf(mine, settings.pixelFactor);
+    list.push({ id: r.id, name: r.vName, product: r.productCode, country: r.country, maker: r.maker, orders: life.orders, spendUsd: life.spendUsd, hours: life.hours });
+    keyOf.set(r.id, `${r.job}|${r.vName}`);
+  }
+  return { groups: analyseSuccesses(list).map((g) => ({ ...g, best: g.best.map((b) => ({ ...b, key: keyOf.get(b.id) ?? "" })) })), total };
 }

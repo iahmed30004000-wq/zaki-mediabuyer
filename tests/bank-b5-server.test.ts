@@ -53,7 +53,7 @@ const run = (o: Partial<AdRun> = {}): AdRun => ({ country: "SY", product: "KAMAA
 const NOW = new Date("2026-12-16T10:00:00Z");
 
 beforeEach(() => {
-  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: null, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, failAfter: 0, hold: false, owner: true, demo: false, audits: [] });
+  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: { successMinSales: null }, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, failAfter: 0, hold: false, owner: true, demo: false, audits: [] });
 });
 
 describe("refreshStates", () => {
@@ -75,7 +75,7 @@ describe("refreshStates", () => {
     await refreshStates(NOW);
     expect(s.updates[0]).toMatchObject({ where: { wrongedTimes: 1 }, data: { flowStatus: "wronged", wrongedTimes: 2 } });
     s.updates = [];
-    s.flow = null;
+    s.flow = { successMinSales: null };
     await refreshStates(NOW);
     expect(s.updates[0]?.data).toMatchObject({ flowStatus: "failed" });
   });
