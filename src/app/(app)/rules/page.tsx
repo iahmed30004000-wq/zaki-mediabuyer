@@ -15,6 +15,9 @@ import { loadCountryOverrides } from "@/server/country-rules";
 import { marketLabel } from "@/core/markets";
 import { VideoLimits } from "@/components/settings/video-limits";
 import { BankFlowEditor } from "@/components/settings/bank-flow-editor";
+import { GroupRulesEditor } from "@/components/settings/group-rules-editor";
+import { formOfGroups } from "@/core/group-rules-form";
+import { parseGroupRules } from "@/core/group-rules";
 import { BankViewPanel } from "@/components/settings/bank-view";
 import { loadBankView } from "@/server/bank-states";
 import { parseFlow } from "@/core/bank-flow";
@@ -138,7 +141,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
     return { code, name: marketLabel(code), basis, ratio: typeof o.realCostFactor === "number" ? o.realCostFactor : null, stored: o };
   });
   // B4: both bank settings are read together
-  const [flowSaved, intakeSaved] = demo ? [null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake")]);
+  const [flowSaved, intakeSaved, groupSaved] = demo ? [null, null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake"), getSetting("group.rules")]);
   const intakeCfg = parseIntakeConfig(intakeSaved);
   const bankView = demo ? { rows: [], noCountry: 0, cut: false } : await loadBankView(new Date()).catch(() => ({ rows: [], noCountry: 0, cut: false, error: true }));
   const videoBank = demo ? { limits: null, approvedAt: null, snapshot: null } : await loadVideoBank();
@@ -240,6 +243,10 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
           intakeSaved={intakeSaved}
           canEdit={owner && !demo}
         />
+      </RuleCard>
+
+      <RuleCard id="group-rules" title="قواعد المجموعات الإعلانية" summary="كل كم يوم · حد الزيادة · حد التوقيف · الرجوع · لكل بلد وموسم · مطفية">
+        <GroupRulesEditor initial={formOfGroups(parseGroupRules(groupSaved))} canEdit={owner && !demo} />
       </RuleCard>
 
       <RuleCard id="rejection" title="أسباب الرفض" summary="كل سبب رفض بيروح لمصدره: الإعلان · العرض والتأكيد · الشحن · غير محدد">
