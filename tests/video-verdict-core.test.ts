@@ -69,7 +69,8 @@ describe("the last videos of a running group are never stopped", () => {
     expect(stopsAllowed(5, w(5), 2).map((x) => x.adId)).toEqual(["a0", "a1", "a2"]);
     expect(stopsAllowed(2, w(2), 2)).toEqual([]);
     expect(stopsAllowed(3, w(3), 2).map((x) => x.adId)).toEqual(["a0"]);
-    expect(stopsAllowed(1, w(1), 0).map((x) => x.adId)).toEqual(["a0"]);
+    expect(stopsAllowed(1, w(1), 0)).toEqual([]); // never all of them, even with a keep-min of 0
+    expect(stopsAllowed(3, w(3), 0).map((x) => x.adId)).toEqual(["a0", "a1"]);
   });
 });
 

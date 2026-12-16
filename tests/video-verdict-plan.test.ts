@@ -28,7 +28,7 @@ import { POST } from "@/app/api/videos/verdict/try/route";
 
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
 const ad = (id: string, n: number, status = "ACTIVE") => ({ metaId: id, name: `KAMA_V${String(n).padStart(3, "0")}_x`, status });
-const set = (status: string, ads: ReturnType<typeof ad>[], market = "SY") => ({ metaId: `S-${status}`, name: "مجموعة", status, updatedAt: NOW, campaign: { status: "ACTIVE", parsedMarket: market, productCode: "KAMA", account: { metaId: "act_1", market } }, ads });
+const set = (status: string, ads: ReturnType<typeof ad>[], market = "SY") => ({ metaId: `S-${status}`, name: "مجموعة", status, updatedAt: NOW, campaign: { status: "ACTIVE", parsedMarket: market, metaId: "c1", name: "KAMA SY", objective: "OUTCOME_SALES", parsedObjective: null, productCode: "KAMA", adsets: [{ status }, { status: "ACTIVE" }], account: { metaId: "act_1", market, currency: "USD" } }, ads });
 const row = (id: string, usd: number, first: string, last: string) => ({ objectId: id, currency: "USD", source: "meta", _sum: { spend: usd }, _min: { date: day(first) }, _max: { date: day(last) } });
 
 beforeEach(() => Object.assign(s, { settings: {}, sets: [], spend: [], orders: [], bank: [], caller: { id: "u", role: "OWNER", demo: false } }));
@@ -40,7 +40,7 @@ describe("planVideoVerdicts", () => {
     s.orders = [{ adId: "a1", _count: { _all: 4 } }];
     const plan = await planVideoVerdicts(NOW);
     const g = plan.groups[0]!;
-    expect(g).toMatchObject({ state: "success", tone: "ok", liveVideos: 4 });
+    expect(g).toMatchObject({ state: "success", tone: "ok", liveVideos: 4, liveAdsInSet: 4, liveSetsInCampaign: 2 });
     const v = Object.fromEntries(g.videos.map((x) => [x.adId, x]));
     expect(v.a3).toMatchObject({ verdict: "wronged", tone: "wronged", stop: true, sharePct: 8 });
     expect(v.a4).toMatchObject({ verdict: null }); // 2% share but only 2 days: the days of grace
@@ -114,6 +114,37 @@ describe("planVideoVerdicts", () => {
     s.bank = [{ productCode: "KAMA", videoNumber: "V003", country: null, wrongedTimes: 1 }, { productCode: "KAMA", videoNumber: "V003", country: "SY", wrongedTimes: 0 }];
     const v = (await planVideoVerdicts(NOW)).groups[0]!.videos.find((x) => x.adId === "j3")!;
     expect(v).toMatchObject({ wrongedTimes: 1, verdict: "failed" });
+  });
+  it("a message campaign or an account not in dollars is shown but never marked for a stop, and «sold nothing» is not read there", async () => {
+    const g = set("ACTIVE", [ad("m1", 1), ad("m2", 2), ad("m3", 3), ad("m4", 4)]);
+    s.spend = [row("m1", 40, "2026-12-01", "2026-12-15"), row("m2", 50, "2026-12-01", "2026-12-15"), row("m3", 4, "2026-12-01", "2026-12-15"), row("m4", 6, "2026-12-01", "2026-12-15")];
+    s.orders = [{ adId: "m1", _count: { _all: 2 } }];
+    s.sets = [{ ...g, campaign: { ...g.campaign, name: "KAMA_MSG_SY" } }];
+    let r = (await planVideoVerdicts(NOW)).groups[0]!;
+    expect(r.heldWhy).toMatch(/رسائل/);
+    expect(r.videos.every((v) => !v.stop && v.orders === null)).toBe(true);
+    s.sets = [{ ...g, campaign: { ...g.campaign, account: { ...g.campaign.account, currency: "SYP" } } }];
+    r = (await planVideoVerdicts(NOW)).groups[0]!;
+    expect(r.heldWhy).toMatch(/عملة/);
+    expect(r.videos.every((v) => !v.stop)).toBe(true);
+    s.sets = [g];
+    expect((await planVideoVerdicts(NOW)).groups[0]!.heldWhy).toBeNull();
+  });
+  it("another product's video name in the group never takes a verdict (its bank count is not this video's)", async () => {
+    const g = set("ACTIVE", [ad("p1", 1), ad("p2", 2), ad("p3", 3), { metaId: "p4", name: "OTHER_V004_x", status: "ACTIVE" }]);
+    s.sets = [g];
+    s.spend = [row("p1", 40, "2026-12-01", "2026-12-15"), row("p2", 50, "2026-12-01", "2026-12-15"), row("p3", 5, "2026-12-01", "2026-12-15"), row("p4", 3, "2026-12-01", "2026-12-15")];
+    s.orders = [{ adId: "p1", _count: { _all: 2 } }];
+    const v = (await planVideoVerdicts(NOW)).groups[0]!.videos;
+    expect(v.find((x) => x.adId === "p4")).toMatchObject({ verdict: null, stop: false });
+    expect(v.find((x) => x.adId === "p3")).toMatchObject({ verdict: "wronged", stop: true });
+  });
+  it("a video made «failed for good» by the bank's count says so in its rule line", async () => {
+    s.sets = [set("ACTIVE", [ad("q1", 1), ad("q2", 2), ad("q3", 3), ad("q4", 4)])];
+    s.spend = [row("q1", 40, "2026-12-01", "2026-12-15"), row("q2", 50, "2026-12-01", "2026-12-15"), row("q3", 3, "2026-12-01", "2026-12-15"), row("q4", 40, "2026-12-01", "2026-12-15")];
+    s.bank = [{ productCode: "KAMA", videoNumber: "V003", country: "SY", wrongedTimes: 1 }];
+    s.orders = [{ adId: "q1", _count: { _all: 1 } }];
+    expect((await planVideoVerdicts(NOW)).groups[0]!.videos.find((x) => x.adId === "q3")!.ruleName).toContain("فاشل نهائياً");
   });
   it("«why» says the video's own numbers in plain words", () => {
     expect(whyOf({ sharePct: 8.04, days: 9, orders: 3, cpo: 4.5, spendUsd: 13.5, wrongedTimes: 1 })).toBe("حصته 8% من صرف المجموعة · 9 يوم · 3 طلب بتكلفة $4.5 · انظلم 1 مرة");

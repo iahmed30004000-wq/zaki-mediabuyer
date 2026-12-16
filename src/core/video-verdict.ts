@@ -297,11 +297,11 @@ export interface LiveVideo {
 }
 
 /**
- * Of the videos of ONE running group that the verdicts say to stop, the ones that may be stopped now: the group is never left with fewer than `keepMin` live videos
- * (the lowest share goes first). `live` = how many live videos the group has now.
+ * Of the videos of ONE running group that the verdicts say to stop, the ones that may be stopped now: the group is never left with fewer than `keepMin` live videos, and never with none
+ * (a `keepMin` of 0 still keeps one: the lowest share goes first). `live` = how many live videos the group has now.
  */
 export function stopsAllowed(live: number, wanted: readonly LiveVideo[], keepMin: number): LiveVideo[] {
-  const room = Math.max(0, live - Math.max(0, keepMin));
+  const room = Math.max(0, live - Math.max(1, keepMin));
   return [...wanted].sort((a, b) => a.sharePct - b.sharePct || (a.adId < b.adId ? -1 : 1)).slice(0, room);
 }
 

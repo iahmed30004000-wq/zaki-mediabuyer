@@ -16,6 +16,9 @@ import { adVideo } from "@/core/bank-table";
 import { flowAt, parseFlow } from "@/core/bank-flow";
 import { numberOf } from "@/core/bank-states";
 import { campaignMarket } from "@/core/markets";
+import { currencyGate } from "@/core/rulebook";
+import { isMessageCampaign } from "@/core/today";
+import { isSalesCampaign, normalizeKinds } from "@/core/campaign-kind";
 import { GROUP_TONE, VERDICT_TONE, groupStateOf, judgeVideo, parseVideoDoc, settleVerdict, stopsAllowed, type GroupState, type Tone, type Verdict, type VideoVerdictDoc } from "@/core/video-verdict";
 
 const HOUR = 3_600_000;
@@ -62,7 +65,12 @@ export interface GroupVerdictRow {
   tone: Tone;
   spendUsd: number | null;
   liveVideos: number;
+  /** every live ad of the group (video or not) and the live groups of its campaign: what a stop would take down (the pause gate's scope) */
+  liveAdsInSet: number;
+  liveSetsInCampaign: number;
   videos: VideoRow[];
+  /** why no stop is ever carried out for this group (a message or non-sales campaign, an account not in dollars): its orders are not the OMS's to count, so «sold nothing» says nothing. null = a stop may be carried out. */
+  heldWhy: string | null;
   /** how many videos the answer left out of this group (the screen says so) */
   videosCut?: number;
 }
@@ -103,7 +111,7 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
   const NOT_LIVE = [{ status: { contains: "PAUSED" } }, { status: { contains: "ARCHIVED" } }, { status: { contains: "DELETED" } }];
   const sets = await db.adSet.findMany({
     where: { OR: [{ NOT: NOT_LIVE }, { updatedAt: { gte: since } }], ads: { some: { name: { contains: "_V", mode: "insensitive" } } } },
-    select: { metaId: true, name: true, status: true, updatedAt: true, campaign: { select: { status: true, parsedMarket: true, productCode: true, account: { select: { metaId: true, market: true } } } }, ads: { select: { metaId: true, name: true, status: true } } },
+    select: { metaId: true, name: true, status: true, updatedAt: true, campaign: { select: { metaId: true, name: true, objective: true, parsedObjective: true, status: true, parsedMarket: true, productCode: true, adsets: { select: { status: true } }, account: { select: { metaId: true, market: true, currency: true } } } }, ads: { select: { metaId: true, name: true, status: true } } },
     orderBy: { updatedAt: "desc" },
     take: MAX_SETS + 1,
   });
@@ -148,6 +156,7 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
     wronged.set(key, Math.max(wronged.get(key) ?? 0, b.wrongedTimes));
   }
   const flow = parseFlow(await getSetting("bank.flow"));
+  const kinds = normalizeKinds(await getSetting("campaign.kind"));
   const today = ammanKey(now);
   const todayMs = Date.parse(`${today}T00:00:00Z`);
 
@@ -156,7 +165,10 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
     // a group is running only when its campaign is too (an active ad set under a paused campaign delivers nothing)
     const state = groupStateOf(`${s.status} ${s.campaign.status}`);
     const country = campaignMarket(s.campaign.parsedMarket, s.campaign.account.market);
-    const knowsOrders = accountHasOrders.get(s.campaign.account.metaId) === true;
+    // a message campaign (its orders come from the replies system), a campaign that is not for sales, or an account not in dollars: the verdict is shown, no stop is ever carried out, and «sold nothing» is not read
+    const cur = currencyGate(s.campaign.account.currency);
+    const heldWhy = isMessageCampaign(s.campaign) ? "حملة رسائل: طلباتها من نظام الردود" : !isSalesCampaign({ metaId: s.campaign.metaId, objective: s.campaign.objective }, kinds) ? "حملة مش مبيعات" : !cur.ok ? cur.why : null;
+    const knowsOrders = accountHasOrders.get(s.campaign.account.metaId) === true && heldWhy === null;
     // the group's whole spend, every ad of it (a video's share is a share of THIS)
     // the group's spend: the ads that have numbers (an ad with none has not spent anything we know of); one with a currency that has no rate makes the group's spend unknown
     const withNumbers = s.ads.map((a) => spend.get(a.metaId)).filter((x): x is NonNullable<typeof x> => !!x);
@@ -180,12 +192,14 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
       let verdict: Verdict | null = null;
       let stop = false;
       let ruleName: string | null = null;
-      const given = judgeVideo({ groupState: state, sharePct, days, cpo, orders, spend: usd, wrongedTimes: times }, doc.rules);
+      // the product in the ad's name must be the campaign's own: another product's `X_V012` never takes this video's count (and is never stopped by it)
+      const productOk = !s.campaign.productCode || s.campaign.productCode.toUpperCase() === v.product;
+      const given = !productOk ? null : judgeVideo({ groupState: state, sharePct, days, cpo, orders, spend: usd, wrongedTimes: times }, doc.rules);
       if (given) {
         const settled = settleVerdict(given, times, maxTimes);
         verdict = settled.verdict;
-        stop = settled.stop && live;
-        ruleName = settled.ruleName;
+        stop = settled.stop && live && heldWhy === null && !!s.campaign.productCode;
+        ruleName = settled.verdict !== given.verdict ? `${settled.ruleName} (انظلم قبل: فاشل نهائياً وبينوقّف)` : settled.ruleName;
       }
       const row: VideoRow = { adId: a.metaId, adName: a.name, video: `${v.product}_V${String(v.number).padStart(3, "0")}`, live, spendUsd: usd, sharePct, days, orders, cpo, wrongedTimes: times, verdict, tone: verdict ? VERDICT_TONE[verdict] : null, stop, stopHeld: false, ruleName, why: "" };
       row.why = whyOf(row);
@@ -198,7 +212,7 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
       const allowed = new Set(stopsAllowed(liveVideos, videos.filter((x) => x.stop).map((x) => ({ adId: x.adId, stop: true, sharePct: x.sharePct ?? 101 })), doc.keepMin).map((x) => x.adId));
       for (const x of videos) if (x.stop && !allowed.has(x.adId)) Object.assign(x, { stop: false, stopHeld: true });
     }
-    groups.push({ adSetId: s.metaId, accountMetaId: s.campaign.account.metaId, name: s.name, country, productCode: s.campaign.productCode, state, tone: GROUP_TONE[state], spendUsd: total, liveVideos, videos });
+    groups.push({ adSetId: s.metaId, accountMetaId: s.campaign.account.metaId, name: s.name, country, productCode: s.campaign.productCode, state, tone: GROUP_TONE[state], spendUsd: total, heldWhy, liveVideos, liveAdsInSet: s.ads.filter((a) => !/PAUSED|ARCHIVED|DELETED|DISAPPROVED/.test(a.status ?? "")).length, liveSetsInCampaign: s.campaign.adsets.filter((x) => !/PAUSED|ARCHIVED|DELETED/.test(x.status)).length, videos });
   }
   return { gate: null, stale, groups, doc, capped };
 }

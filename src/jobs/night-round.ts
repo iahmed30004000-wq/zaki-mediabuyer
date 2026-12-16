@@ -13,6 +13,7 @@
 import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { audit } from "@/server/audit";
+import { parseVideoDoc } from "@/core/video-verdict";
 import { getRules } from "@/server/rules";
 import { propose } from "@/server/changes";
 import { explainSafety } from "@/agents/monitor";
@@ -337,6 +338,23 @@ export async function runGroupsInRound(now: Date): Promise<Record<string, unknow
   }
 }
 
+/** The video verdicts' stops inside the night round: only when the owner switched `run` on. A failure is a word in the round's stats and one alert, never an error that stops the round. Imported late (it takes `actOnDecisions` from this file). */
+export async function runVideoStopsInRound(now: Date): Promise<Record<string, unknown> | null> {
+  try {
+    const doc = parseVideoDoc(await getSetting("video.verdict"));
+    if (!doc.run) return null;
+    const { runVideoStops } = await import("./video-stops");
+    const r = await runVideoStops(now);
+    await audit({ type: "system", id: "night.round" }, "videos.stop", undefined, { after: { asked: r.asked, changes: r.changes, requests: r.requests, alarms: r.alarms, skipped: r.skipped, left: r.left, note: r.note } }).catch((e) => console.error("audit failed:", e instanceof Error ? e.message : e));
+    return { ...r };
+  } catch (e) {
+    const why = e instanceof Error ? e.message.slice(0, 200) : "خطأ";
+    console.error("video stops in the night round failed:", why);
+    await db.alert.create({ data: { kind: "videos.round_failed", tone: "warn", text: "توقيف الفيديوهات ما اشتغل بجولة الليل: شوف «الحكم بالألوان» بإيدك", href: "/ads/videos?view=verdict" } }).catch(() => undefined);
+    return { failed: true, why };
+  }
+}
+
 /** The night round: the gate and the window, the plan, the proposals, then the ladder (and the group rules when the owner switched them on). One acting run per Amman day. */
 export async function runNight(now = new Date()) {
   const { rules } = await getRules();
@@ -359,5 +377,8 @@ export async function runNight(now = new Date()) {
   // B7e: the owner's switch «شغّلها كمان بجولة الليل» (off by default): the group rules make the same proposals as his press, through the same doors. Never fails the round.
   const groups = await runGroupsInRound(now);
   if (groups) Object.assign(stats, { groups });
+  // the owner's video verdicts: the stops, in one batch, only behind his own switch (`video.verdict` → run)
+  const videos = await runVideoStopsInRound(now);
+  if (videos) Object.assign(stats, { videos });
   return stats;
 }

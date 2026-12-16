@@ -112,6 +112,20 @@ describe("the night round with each choice", () => {
     expect(r).toMatchObject({ alarms: 2, changes: 1 });
     expect(calls.alerts).toEqual([["act_1", 2]]); // ONE red notice for the account, not one per ad
   });
+  it("the video verdicts' stops (rule `video_verdict`, an ad) go through the same gate: one of several is paused by the site, the last is a request, a cooled one is skipped, a «يدوي» account gets an alarm", async () => {
+    const v = (id: string, scope: StopScope) => dec({ rule: "video_verdict", targetId: id, scope, name: id });
+    const { d, calls } = deps();
+    const r = await actOnDecisions([v("V1", "ad"), v("V2", "last_ad"), v("V3", "campaign")], NOW, d);
+    expect(calls.proposed).toHaveLength(1);
+    expect(calls.requests).toEqual(["V2", "V3"]);
+    expect(r).toMatchObject({ changes: 1, requests: 2 });
+    const cooled = deps({ recent: async (x) => x.targetId === "V1" });
+    expect(await actOnDecisions([v("V1", "ad")], NOW, cooled.d)).toMatchObject({ changes: 0, skipped: 1 });
+    const manual = deps({ modes: { act_1: "manual" } });
+    await actOnDecisions([v("V4", "ad")], NOW, manual.d);
+    expect(manual.calls.alarms).toEqual(["V4"]);
+    expect(manual.calls.proposed).toEqual([]);
+  });
   it("a pause verdict with no scope is asked, never paused by the site", async () => {
     const { d, calls } = deps();
     await actOnDecisions([dec({ scope: undefined })], NOW, d);
