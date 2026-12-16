@@ -1,0 +1,184 @@
+/**
+ * B4 · the bank's settings, as the owner edits them (pure). Two jobs:
+ *  1. the DOOR's strict check (`flowDocSchema`, `intakeDocSchema`): what is saved under `bank.flow` / `bank.intake` is exactly what the readers (`parseFlow`, `parseIntakeConfig`) understand, nothing dropped quietly, every size capped;
+ *  2. the SCREEN's model (`formOfFlow` / `docOfForm`): the saved numbers as text fields, and back. An empty field on a layer (a country or a season) means «unchanged»; an empty field on the base means «not typed» (nothing is planned on it).
+ * No number or rule of the owner's is written here: his starting values are `DEFAULT_FLOW` and `DEFAULT_INTAKE`.
+ */
+import { z } from "zod";
+import { CODE, MAX_COUNTRIES, MAX_PRODUCTS_PER_COUNTRY, MAX_SLOTS, parseFlow, validMd, type BankFlow, type Scalars } from "./bank-flow";
+
+const count = z.number().int("اكتب عدد صحيح").min(0, "ما بيصير سالب").max(MAX_SLOTS, "الرقم كبير كتير");
+const share = z.number().min(0, "النسبة من 0 لـ100").max(1, "النسبة من 0 لـ100");
+const times = z.number().int("اكتب عدد صحيح").min(0).max(20, "الحد 20");
+const country = z.string().regex(/^[A-Za-z]{2}$/, "رمز البلد حرفين مثل SY");
+const md = z.string().refine(validMd, "اليوم لازم يكون شهر-يوم مثل 11-15");
+const uniqueUpper = (keys: string[]) => new Set(keys.map((k) => k.toUpperCase())).size === keys.length;
+
+const slotsZ = z
+  .record(country, z.record(z.string().regex(CODE, "رمز المنتج حروف إنجليزي وأرقام"), count).refine((o) => Object.keys(o).length <= MAX_PRODUCTS_PER_COUNTRY && uniqueUpper(Object.keys(o)), "منتج مكرر أو كتير منتجات"))
+  .refine((o) => Object.keys(o).length <= MAX_COUNTRIES && uniqueUpper(Object.keys(o)), "بلد مكرر أو كتير بلدان");
+const scalars = { firstWaveShare: share.nullable().optional(), wrongedSlots: count.nullable().optional(), maxWrongedTimes: times.optional() };
+const countriesZ = z.record(country, z.strictObject(scalars)).refine((o) => Object.keys(o).length <= MAX_COUNTRIES && uniqueUpper(Object.keys(o)), "بلد مكرر أو كتير بلدان");
+
+/** `bank.flow` as the door takes it (null = back to the owner's starting numbers). A key the reader does not know is refused, not ignored. */
+export const flowDocSchema = z
+  .strictObject({
+    slots: slotsZ.optional(),
+    ...scalars,
+    countries: countriesZ.optional(),
+    seasons: z
+      .array(z.strictObject({ name: z.string().trim().min(1, "للموسم اسم").max(60, "اسم الموسم طويل"), from: md, to: md, slots: slotsZ.optional(), ...scalars, countries: countriesZ.optional() }))
+      .max(24, "24 موسم بالكتير")
+      .optional(),
+  })
+  .nullable();
+
+const tag = z.string().trim().regex(/^[A-Za-z0-9]{2,12}$/, "علامة الصانع حروف إنجليزي وأرقام (2–12)");
+const ext = z.string().trim().toLowerCase().regex(/^\.[a-z0-9]{1,8}$/, "الامتداد مثل .txt");
+/** `bank.intake` as the door takes it. The tags may not repeat; a text list may not hold a picture, page, archive or video kind (the «no pictures» rule is not editable from here). */
+export const intakeDocSchema = z
+  .strictObject({
+    tags: z.strictObject({ muse: tag, shabab: tag, test: tag }).partial().optional(),
+    textExtensions: z.array(ext).min(1).max(12).optional(),
+    videoExtensions: z.array(ext).min(1).max(12).optional(),
+    maxEntries: z.number().int().min(1).max(2000).optional(),
+    maxTextBytes: z.number().int().min(1_000).max(5_000_000).optional(),
+    maxTotalTextBytes: z.number().int().min(1_000).max(20_000_000).optional(),
+    maxPackBytes: z.number().int().min(1_000_000).max(500_000_000).optional(),
+  })
+  .nullable()
+  .refine((v) => !v?.tags || uniqueUpper(Object.values(v.tags).filter((t): t is string => typeof t === "string")), "علامتين متشابهتين");
+
+// ───────────────────────────── the screen's model ─────────────────────────────
+
+export interface SlotRow {
+  country: string;
+  product: string;
+  n: string;
+}
+export interface NumbersRow {
+  /** a percent, 0..100 */
+  share: string;
+  wronged: string;
+  times: string;
+}
+export interface CountryRow extends NumbersRow {
+  country: string;
+}
+export interface SeasonForm extends NumbersRow {
+  name: string;
+  from: string;
+  to: string;
+  slots: SlotRow[];
+  countries: CountryRow[];
+}
+export interface FlowForm {
+  base: NumbersRow & { slots: SlotRow[] };
+  countries: CountryRow[];
+  seasons: SeasonForm[];
+}
+
+const text = (n: number | null | undefined): string => (n === null || n === undefined ? "" : String(n));
+const pct = (n: number | null | undefined): string => (n === null || n === undefined ? "" : String(Math.round(n * 10000) / 100));
+const numbers = (s: Scalars): NumbersRow => ({ share: pct(s.firstWaveShare), wronged: text(s.wrongedSlots), times: text(s.maxWrongedTimes) });
+const slotRows = (slots: Record<string, Record<string, number>> | undefined): SlotRow[] =>
+  Object.entries(slots ?? {}).flatMap(([c, per]) => Object.entries(per).map(([product, n]) => ({ country: c, product, n: String(n) })));
+
+/** The saved flow as fields. */
+export function formOfFlow(flow: BankFlow): FlowForm {
+  return {
+    base: { ...numbers({ firstWaveShare: flow.base.firstWaveShare, wrongedSlots: flow.base.wrongedSlots, maxWrongedTimes: flow.base.maxWrongedTimes }), slots: slotRows(flow.base.slots) },
+    countries: Object.entries(flow.countries).map(([c, s]) => ({ country: c, ...numbers(s) })),
+    seasons: flow.seasons.map((s) => ({ name: s.name, from: s.from, to: s.to, ...numbers(s), slots: slotRows(s.slots), countries: Object.entries(s.countries ?? {}).map(([c, v]) => ({ country: c, ...numbers(v) })) })),
+  };
+}
+
+export type Doc = { ok: true; doc: Record<string, unknown> } | { ok: false; reason: string };
+
+const blank = (s: string) => s.trim() === "";
+const num = (s: string): number => Number(s.trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+
+/** the layer's three numbers: an empty field is left out (unchanged); `nullable` (the base) makes an empty field an explicit «not typed» */
+function scalarsDoc(r: NumbersRow, base: boolean): { ok: true; v: Record<string, unknown> } | { ok: false; reason: string } {
+  const v: Record<string, unknown> = {};
+  if (blank(r.share)) {
+    if (base) v.firstWaveShare = null;
+  } else {
+    const p = num(r.share);
+    if (!Number.isFinite(p) || p < 0 || p > 100) return { ok: false, reason: "نسبة الدفعة الأولى من 0 لـ100" };
+    v.firstWaveShare = Math.round(p * 100) / 10000;
+  }
+  if (blank(r.wronged)) {
+    if (base) v.wrongedSlots = null;
+  } else {
+    const w = num(r.wronged);
+    if (!Number.isSafeInteger(w) || w < 0) return { ok: false, reason: "خانات المظلوم عدد صحيح" };
+    v.wrongedSlots = w;
+  }
+  if (!blank(r.times)) {
+    const t = num(r.times);
+    if (!Number.isSafeInteger(t) || t < 0) return { ok: false, reason: "مرات الظلم عدد صحيح" };
+    v.maxWrongedTimes = t;
+  } else if (base) return { ok: false, reason: "اكتب كم مرة بينظلم الفيديو قبل ما يفشل" };
+  return { ok: true, v };
+}
+
+function slotsDoc(rows: SlotRow[]): { ok: true; v: Record<string, Record<string, number>> } | { ok: false; reason: string } {
+  const out: Record<string, Record<string, number>> = {};
+  for (const r of rows) {
+    if (blank(r.country) && blank(r.product) && blank(r.n)) continue;
+    const c = r.country.trim().toUpperCase();
+    const p = r.product.trim().toUpperCase();
+    const n = num(r.n);
+    if (!/^[A-Z]{2}$/.test(c)) return { ok: false, reason: "اكتب رمز البلد (حرفين مثل SY) بكل سطر" };
+    if (!CODE.test(p)) return { ok: false, reason: "اكتب رمز المنتج بكل سطر" };
+    if (!Number.isSafeInteger(n) || n < 0) return { ok: false, reason: "عدد الخانات عدد صحيح" };
+    if (Object.hasOwn(out, c) && Object.hasOwn(out[c]!, p)) return { ok: false, reason: `المنتج ${p} مكرر للبلد ${c}` };
+    (out[c] ??= {})[p] = n;
+  }
+  return { ok: true, v: out };
+}
+
+function countriesDoc(rows: CountryRow[]): { ok: true; v: Record<string, Record<string, unknown>> } | { ok: false; reason: string } {
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const r of rows) {
+    if (blank(r.country) && blank(r.share) && blank(r.wronged) && blank(r.times)) continue;
+    const c = r.country.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(c)) return { ok: false, reason: "اكتب رمز البلد (حرفين مثل SY)" };
+    if (Object.hasOwn(out, c)) return { ok: false, reason: `البلد ${c} مكرر` };
+    const s = scalarsDoc(r, false);
+    if (!s.ok) return s;
+    out[c] = s.v;
+  }
+  return { ok: true, v: out };
+}
+
+/** The fields as the saved document, or the first thing that does not hold, in words. The result also passes `flowDocSchema` (checked by the door again). */
+export function docOfForm(f: FlowForm): Doc {
+  const base = scalarsDoc(f.base, true);
+  if (!base.ok) return base;
+  const slots = slotsDoc(f.base.slots);
+  if (!slots.ok) return slots;
+  const countries = countriesDoc(f.countries);
+  if (!countries.ok) return countries;
+  const seasons: Record<string, unknown>[] = [];
+  for (const s of f.seasons) {
+    const name = s.name.trim();
+    if (!name) return { ok: false, reason: "للموسم اسم" };
+    if (!validMd(s.from) || !validMd(s.to)) return { ok: false, reason: `موسم «${name}»: اكتب اليوم شهر-يوم مثل 11-15` };
+    const sc = scalarsDoc(s, false);
+    if (!sc.ok) return sc;
+    const ss = slotsDoc(s.slots);
+    if (!ss.ok) return ss;
+    const sct = countriesDoc(s.countries);
+    if (!sct.ok) return sct;
+    seasons.push({ name, from: s.from, to: s.to, ...sc.v, ...(Object.keys(ss.v).length ? { slots: ss.v } : {}), ...(Object.keys(sct.v).length ? { countries: sct.v } : {}) });
+  }
+  const doc = { slots: slots.v, ...base.v, ...(Object.keys(countries.v).length ? { countries: countries.v } : {}), ...(seasons.length ? { seasons } : {}) };
+  const checked = flowDocSchema.safeParse(doc);
+  if (!checked.success) return { ok: false, reason: checked.error.issues[0]?.message ?? "فيه رقم مش صحيح" };
+  return { ok: true, doc };
+}
+
+/** the saved document with nothing dropped by the reader (used by tests and by the screen to tell «ما انقرا» apart from «ما انكتب») */
+export const readsWhole = (doc: unknown): boolean => flowDocSchema.safeParse(doc).success && parseFlow(doc).seasons.length === ((doc as { seasons?: unknown[] } | null)?.seasons?.length ?? 0);

@@ -76,13 +76,13 @@ export interface BankFlow {
 const MD = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** a real calendar day of a year that may be a leap year (02-29 allowed, 02-30 and 04-31 not) */
-const validMd = (v: string): boolean => MD.test(v) && Number(v.slice(3, 5)) <= DAYS_IN[Number(v.slice(0, 2)) - 1]!;
+export const validMd = (v: string): boolean => MD.test(v) && Number(v.slice(3, 5)) <= DAYS_IN[Number(v.slice(0, 2)) - 1]!;
 const isCount = (v: unknown, max = MAX_SLOTS): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= max;
 const isShare = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
-const CODE = /^[A-Za-z0-9_]{1,40}$/;
-const MAX_COUNTRIES = 50;
-const MAX_PRODUCTS_PER_COUNTRY = 500;
+export const CODE = /^[A-Za-z0-9_]{1,40}$/;
+export const MAX_COUNTRIES = 50;
+export const MAX_PRODUCTS_PER_COUNTRY = 500;
 
 /** the slots typed for a product here: the caller's codes are upper-cased and only own entries count (a word like «constructor» is nothing) */
 function slotOf(slots: Record<string, Record<string, number>>, country: string, product: string): number | null {

@@ -14,6 +14,10 @@ import { CountryRules, type CountryRow } from "@/components/settings/country-rul
 import { loadCountryOverrides } from "@/server/country-rules";
 import { marketLabel } from "@/core/markets";
 import { VideoLimits } from "@/components/settings/video-limits";
+import { BankFlowEditor } from "@/components/settings/bank-flow-editor";
+import { parseFlow } from "@/core/bank-flow";
+import { formOfFlow } from "@/core/bank-flow-form";
+import { parseIntakeConfig } from "@/core/bank-intake";
 import { loadVideoBank } from "@/server/video-bank";
 import { RulesEditorGate } from "@/components/settings/rules-editor-gate";
 import { OrdersSection } from "@/components/work/orders-section";
@@ -218,6 +222,14 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
 
       <RuleCard id="video-limits" title="تصنيف الفيديو" summary={videoBank.limits ? "حدود سارية" : "حدود مقترحة، مستنية موافقتك"}>
         <VideoLimits approved={videoBank.limits} snapshot={videoBank.snapshot as never} canEdit={owner && !demo} />
+      </RuleCard>
+
+      <RuleCard id="bank-flow" title="بنك الفيديوهات" summary="خانات كل منتج وبلد · الدفعة الأولى · المظلوم · المواسم">
+        <BankFlowEditor
+          initial={formOfFlow(parseFlow(demo ? null : await getSetting("bank.flow")))}
+          intake={parseIntakeConfig(demo ? null : await getSetting("bank.intake"))}
+          canEdit={owner && !demo}
+        />
       </RuleCard>
 
       <RuleCard id="rejection" title="أسباب الرفض" summary="كل سبب رفض بيروح لمصدره: الإعلان · العرض والتأكيد · الشحن · غير محدد">
