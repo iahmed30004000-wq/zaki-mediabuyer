@@ -137,6 +137,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   });
   // B4: both bank settings are read together
   const [flowSaved, intakeSaved] = demo ? [null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake")]);
+  const intakeCfg = parseIntakeConfig(intakeSaved);
   const videoBank = demo ? { limits: null, approvedAt: null, snapshot: null } : await loadVideoBank();
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
@@ -229,7 +230,9 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
       <RuleCard id="bank-flow" title="بنك الفيديوهات" summary="خانات كل منتج وبلد · الدفعة الأولى · المظلوم · المواسم">
         <BankFlowEditor
           initial={formOfFlow(parseFlow(flowSaved))}
-          tags={parseIntakeConfig(intakeSaved).tags}
+          tags={intakeCfg.tags}
+          folderId={intakeCfg.folderId}
+          country={intakeCfg.country}
           intakeSaved={intakeSaved}
           canEdit={owner && !demo}
         />

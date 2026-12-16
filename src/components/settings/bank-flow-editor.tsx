@@ -12,6 +12,15 @@ import { DEFAULT_FLOW } from "@/core/bank-flow";
 import { MAKERS, MAKER_AR } from "@/core/bank-intake";
 import { safeFetch } from "@/lib/call";
 
+interface IntakeAnswer {
+  tried: number;
+  leftMore: number;
+  added: string[];
+  left: { name: string; reason: string }[];
+  noCard: string[];
+  more: boolean;
+}
+
 const NO_NUMBERS: NumbersRow = { share: "", wronged: "", times: "" };
 
 /** One save to the settings door: say what happened, refresh the numbers. */
@@ -80,11 +89,14 @@ function CountryRows({ rows, onChange, disabled }: { rows: CountryRow[]; onChang
 }
 
 /** The bank's numbers per country and season, on one screen. The owner's starting values are in the fields at first; every one is his to change, and nothing here is a fixed rule. */
-export function BankFlowEditor({ initial, tags: savedTags, intakeSaved, canEdit }: { initial: FlowForm; tags: Record<string, string>; intakeSaved: Record<string, unknown> | null; canEdit: boolean }) {
+export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder, country: savedCountry, intakeSaved, canEdit }: { initial: FlowForm; tags: Record<string, string>; folderId: string; country: string; intakeSaved: Record<string, unknown> | null; canEdit: boolean }) {
   const { toast } = useToast();
   const [f, setF] = useState<FlowForm>(initial);
   const [tags, setTags] = useState<Record<string, string>>({ ...savedTags });
   const [intakeDoc, setIntakeDoc] = useState<Record<string, unknown> | null>(intakeSaved);
+  const [folder, setFolder] = useState(savedFolder);
+  const [country, setCountry] = useState(savedCountry);
+  const [report, setReport] = useState<IntakeAnswer | null>(null);
   const [busy, setBusy] = useState(false);
   const off = !canEdit || busy;
   const setSeason = (i: number, patch: Partial<SeasonForm>) => setF({ ...f, seasons: f.seasons.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
@@ -104,6 +116,28 @@ export function BankFlowEditor({ initial, tags: savedTags, intakeSaved, canEdit 
     try {
       const next = { ...(intakeDoc ?? {}), tags };
       if (await post("bank.intake", next, toast, () => undefined)) setIntakeDoc(next);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveFolder() {
+    setBusy(true);
+    try {
+      const next = { ...(intakeDoc ?? {}), folderId: folder.trim(), country: country.trim() };
+      if (await post("bank.intake", next, toast, () => undefined)) setIntakeDoc(next);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function readNow() {
+    setBusy(true);
+    setReport(null);
+    try {
+      const r = await safeFetch("/api/bank/intake", { method: "POST" });
+      const d = (await r.json().catch(() => ({}))) as Partial<IntakeAnswer> & { error?: string };
+      if (!r.ok) return toast(d.error ?? "ما قدرنا نقرا", "error");
+      setReport({ tried: d.tried ?? 0, leftMore: d.leftMore ?? 0, added: d.added ?? [], left: d.left ?? [], noCard: d.noCard ?? [], more: !!d.more });
     } finally {
       setBusy(false);
     }
@@ -157,6 +191,33 @@ export function BankFlowEditor({ initial, tags: savedTags, intakeSaved, canEdit 
           ))}
         </div>
         <Button variant="secondary" loading={busy} disabled={!canEdit} onClick={() => void saveTags()}>احفظ العلامات</Button>
+      </section>
+
+      <section className="space-y-3 border-t border-border pt-4">
+        <h3 className="text-base font-extrabold text-fg">قراءة الفيديوهات من الدرايف</h3>
+        <p className="text-sm text-fg-muted">الموقع بيقرا مجلد «كل الفيديوهات» بس (ما بيغيّر ولا بيمسح شي بالدرايف) وبيحفظ النص ورابط الفيديو، بلا صور. ما بيقرا لحاله: بس لما تضغط «اقرا هلق».</p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="رقم المجلد" hint="الجزء الأخير من رابط المجلد، والمجلد مشارك مع حساب الموقع" className="md:col-span-2"><Input dir="ltr" value={folder} disabled={off} onChange={(e) => setFolder(e.target.value)} /></Field>
+          <Field label="بلد هالفيديوهات" hint="حرفين مثل SY. فاضي = بلا بلد"><Input dir="ltr" maxLength={2} value={country} disabled={off} onChange={(e) => setCountry(e.target.value)} /></Field>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" loading={busy} disabled={!canEdit} onClick={() => void saveFolder()}>احفظ المجلد</Button>
+          <Button loading={busy} disabled={!canEdit || !intakeDoc || !("folderId" in intakeDoc) || !intakeDoc.folderId || folder.trim() !== intakeDoc.folderId} onClick={() => void readNow()}>اقرا هلق</Button>
+        </div>
+        {report ? (
+          <div className="space-y-2 rounded-card border border-border p-3 text-base text-fg" aria-live="polite">
+            <p className="font-bold">{report.added.length ? `انضاف ${report.added.length} فيديو` : "ما في فيديو جديد"}{report.more ? " · في كمان، اضغط مرة تانية" : ""}</p>
+            {report.noCard.length ? <p className="text-sm text-warn">فيديوهات الشباب بلا بطاقة مهمة: {report.noCard.join("، ")}</p> : null}
+            {report.left.length ? (
+              <ul className="space-y-1 text-sm text-fg-muted">
+                {report.left.slice(0, 30).map((l, i) => (
+                  <li key={i}><span dir="ltr">{l.name}</span> — {l.reason}</li>
+                ))}
+                {report.left.length > 30 || report.leftMore ? <li>وغيرها ({Math.max(0, report.left.length - 30) + report.leftMore})</li> : null}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
       </section>
     </div>
   );

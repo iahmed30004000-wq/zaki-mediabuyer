@@ -25,6 +25,12 @@ export interface IntakeConfig {
   maxTotalTextBytes: number;
   /** the biggest package (compressed, as listed) the reader may even download */
   maxPackBytes: number;
+  /** the Drive folder «كل الفيديوهات» the site reads (empty = not typed: nothing is read) */
+  folderId: string;
+  /** the country the videos of that folder are for (2 letters), empty = no country on entry */
+  country: string;
+  /** how many packages one press of «اقرا هلق» takes */
+  maxPerRun: number;
 }
 
 /** The owner's starting values (his word 16/12: all editable; these are the defaults). */
@@ -36,6 +42,9 @@ export const DEFAULT_INTAKE: Readonly<IntakeConfig> = Object.freeze({
   maxTextBytes: 500_000,
   maxTotalTextBytes: 2_000_000,
   maxPackBytes: 50_000_000,
+  folderId: "",
+  country: "",
+  maxPerRun: 20,
 });
 
 /** a fresh copy every time, so nobody can change the defaults for the whole process */
@@ -72,7 +81,10 @@ export function parseIntakeConfig(input: unknown): IntakeConfig {
   // the «no pictures» rule is a safety rule: a list that holds a picture, page, archive or video kind is dropped whole
   out.textExtensions = asked.some((e) => NOT_TEXT.has(e) || out.videoExtensions.includes(e)) ? [...DEFAULT_INTAKE.textExtensions] : asked;
   if (out.textExtensions.length === 0) out.textExtensions = [...DEFAULT_INTAKE.textExtensions];
-  if (int(raw.maxPackBytes, 1_000_000, 500_000_000)) out.maxPackBytes = raw.maxPackBytes;
+  if (int(raw.maxPackBytes, 1_000_000, 100_000_000)) out.maxPackBytes = raw.maxPackBytes;
+  if (int(raw.maxPerRun, 1, 100)) out.maxPerRun = raw.maxPerRun;
+  if (typeof raw.folderId === "string" && /^[A-Za-z0-9_-]{10,100}$/.test(raw.folderId.trim())) out.folderId = raw.folderId.trim();
+  if (typeof raw.country === "string" && /^[A-Za-z]{2}$/.test(raw.country.trim())) out.country = raw.country.trim().toUpperCase();
   if (int(raw.maxEntries, 1, 2000)) out.maxEntries = raw.maxEntries;
   if (int(raw.maxTextBytes, 1_000, 5_000_000)) out.maxTextBytes = raw.maxTextBytes;
   if (int(raw.maxTotalTextBytes, 1_000, 20_000_000)) out.maxTotalTextBytes = raw.maxTotalTextBytes;
