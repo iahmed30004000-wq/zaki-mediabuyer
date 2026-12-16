@@ -39,7 +39,7 @@ export const stopsByMode = (doc: VideoVerdictDoc): boolean => doc.rules.some((r)
 
 export async function runVideoStops(now: Date): Promise<VideoStopsResult> {
   const plan = await planVideoVerdicts(now);
-  // nothing runs for rules in «عارض» (the default of a rule he writes): they are shown on screen only, so the night round does no heavy read for them
+  // nothing runs for rules in «عارض» (the default of a rule he writes): they are shown on screen only, so the night round does not even start it (the check is in `runVideoStopsInRound`)
   if (!stopsByMode(plan.doc)) return none("كل القواعد عارض: ما في توقيف");
   if (plan.gate) return none(plan.gate);
   if (plan.stale) return none("أرقام ميتا قديمة: ما بنوقّف عليها");
@@ -51,7 +51,7 @@ export async function runVideoStops(now: Date): Promise<VideoStopsResult> {
   const [priorAds, priorSets] = adIds.length
     ? await Promise.all([
         db.ruleRun.findMany({ where: { rule: { in: [...AD_RULES, "video_verdict"] }, action: { not: "shown" }, targetId: { in: adIds }, createdAt: { gte: since } }, select: { targetId: true } }),
-        db.ruleRun.findMany({ where: { rule: { in: GROUP_RULES }, targetId: { in: setIds }, createdAt: { gte: since } }, select: { targetId: true } }),
+        db.ruleRun.findMany({ where: { rule: { in: GROUP_RULES }, action: { not: "shown" }, targetId: { in: setIds }, createdAt: { gte: since } }, select: { targetId: true } }),
       ])
     : [[], []];
   const askedAds = new Set(priorAds.map((x) => x.targetId));
@@ -87,6 +87,8 @@ export async function runVideoStops(now: Date): Promise<VideoStopsResult> {
     }
   }
   if (all.length === 0) return { ...none("ما في إعلان لازم ينوقّف"), skipped };
+  // the rules that really act come first: cases of a rule in «عارض» never use up the round's room
+  all.sort((a, b) => Number(a.mode === "show") - Number(b.mode === "show"));
   const decisions = all.slice(0, MAX_STOPS_PER_ROUND);
   // the round's own cap on pauses the site makes by itself applies here too
   const r = await actOnDecisions(decisions, now, undefined, (await getRules()).rules.maxPausesPerRound);

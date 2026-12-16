@@ -14,7 +14,7 @@ import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
 import { audit } from "@/server/audit";
 import { effectiveMode, routeUnderMode, ruleDef, type RuleModes } from "@/core/rule-mode";
-import { loadRuleModes, tellShown } from "@/server/rule-modes";
+import { loadRuleModes, logShown, tellShown } from "@/server/rule-modes";
 import { parseVideoDoc } from "@/core/video-verdict";
 import { getRules } from "@/server/rules";
 import { propose } from "@/server/changes";
@@ -252,6 +252,7 @@ const REAL: ActDeps = {
   propose,
   items: itemsFor,
   logRun: async (d, action, changeSetId) => {
+    if (action === "shown") return logShown({ rule: d.rule, level: d.level, targetId: d.targetId, sentence: d.sentence }, new Date());
     await db.ruleRun.create({ data: { rule: d.rule, level: d.level, targetId: d.targetId, action, alertOnly: !changeSetId, sentence: d.sentence, changeSetId } });
   },
   alarm: raiseManualAlarm,
@@ -270,6 +271,9 @@ const REAL: ActDeps = {
  *   - on a «تلقائي» account (every account today) one ad of several is paused by the site; the last active ad, a whole ad set, a whole campaign or a product is a REQUEST for the owner, never a pause;
  *   - a round's requests for one account are told in one notice.
  */
+/** the most requests «تنفيذي بزر تأكيد» rules open for single ads in one round */
+export const MAX_CONFIRM_REQUESTS = 40;
+
 export async function actOnDecisions(decisions: NightDecision[], now: Date, deps: ActDeps = REAL, maxPauses: number | null = null) {
   const out = { changes: 0, skipped: 0, requests: 0, alarms: 0, shown: 0 };
   const modes = await deps.modes();
@@ -279,6 +283,7 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
   const asked = new Map<string | null, number>();
   const raised = new Map<string | null, number>();
   let selfPauses = 0;
+  let confirmAsks = 0;
   for (let d of decisions) {
     try {
       if (await deps.recent(d, new Date(now.getTime() - COOLDOWN_HOURS * HOUR))) {
@@ -311,6 +316,11 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
         await deps.alarm(d);
         raised.set(d.accountMetaId, (raised.get(d.accountMetaId) ?? 0) + 1);
         out.alarms++;
+        continue;
+      }
+      if (route === "request" && ruleMode === "confirm" && d.scope === "ad" && ++confirmAsks > MAX_CONFIRM_REQUESTS) {
+        // the owner's inbox is not filled by one round: the rest wait for the next night
+        out.skipped++;
         continue;
       }
       if (route === "request") {

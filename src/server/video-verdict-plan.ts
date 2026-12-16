@@ -212,8 +212,8 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
     // a running group is never left with fewer than `keepMin` live videos: the lowest share is stopped first, the rest wait
     const liveVideos = videos.filter((x) => x.live).length;
     if (state === "success") {
-      const allowed = new Set(stopsAllowed(liveVideos, videos.filter((x) => x.stop).map((x) => ({ adId: x.adId, stop: true, sharePct: x.sharePct ?? 101 })), doc.keepMin).map((x) => x.adId));
-      for (const x of videos) if (x.stop && !allowed.has(x.adId)) Object.assign(x, { stop: false, stopHeld: true });
+      const allowed = new Set(stopsAllowed(liveVideos, videos.filter((x) => x.stop && x.mode !== "show").map((x) => ({ adId: x.adId, stop: true, sharePct: x.sharePct ?? 101 })), doc.keepMin).map((x) => x.adId));
+      for (const x of videos) if (x.stop && x.mode !== "show" && !allowed.has(x.adId)) Object.assign(x, { stop: false, stopHeld: true });
     }
     groups.push({ adSetId: s.metaId, accountMetaId: s.campaign.account.metaId, name: s.name, country, productCode: s.campaign.productCode, state, tone: GROUP_TONE[state], spendUsd: total, heldWhy, liveVideos, liveAdsInSet: s.ads.filter((a) => !/PAUSED|ARCHIVED|DELETED|DISAPPROVED/.test(a.status ?? "")).length, liveSetsInCampaign: s.campaign.adsets.filter((x) => !/PAUSED|ARCHIVED|DELETED/.test(x.status)).length, videos });
   }

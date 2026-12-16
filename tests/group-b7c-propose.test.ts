@@ -34,7 +34,7 @@ vi.mock("@/server/changes", () => ({
     return { id: `cs${s.proposals.length}`, state: s.proposeState };
   },
 }));
-vi.mock("@/server/db", () => ({ db: { ruleRun: { findMany: async ({ where }: { where: { rule: string | { in: string[] }; targetId: { in: string[] } } }) => {
+vi.mock("@/server/db", () => ({ db: { ruleRun: { findFirst: async () => null, findMany: async ({ where }: { where: { rule: string | { in: string[] }; targetId: { in: string[] } } }) => {
         const stopQuery = typeof where.rule === "object";
         if (stopQuery && (where.rule as { in: string[] }).in.includes("adset_revert")) {
           expect((where.rule as { in: string[] }).in).toEqual(["adset_revert", "group_revert"]);

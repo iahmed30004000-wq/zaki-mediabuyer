@@ -16,7 +16,7 @@ import { refuseIfPrivate } from "@/core/refuse-private";
 import { buildReplacement, copyGap, copyOf } from "@/core/group-replace";
 import { getSetting } from "@/server/settings";
 import { effectiveOfKey, ruleDef } from "@/core/rule-mode";
-import { loadRuleModes, tellShown } from "@/server/rule-modes";
+import { loadRuleModes, logShown, tellShown } from "@/server/rule-modes";
 
 /** An ad group's name is free text from Meta: a name that carries a phone, an e-mail or a key is never written into a sentence — its id stands in. */
 const nameOf = (r: GroupRow): string => (refuseIfPrivate(r.name) ? r.adSetId : r.name);
@@ -81,6 +81,8 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
   const modes = await loadRuleModes();
   const raiseMode = effectiveOfKey("group_raise", modes);
   const replaceMode = effectiveOfKey("group_replace", modes);
+  // a group whose stop is only SHOWN was never stopped: no replacement is planned for it
+  const stopOnlyShown = effectiveOfKey("group_stop", modes).mode === "show";
   let shownRaise = 0;
   let shownReplace = 0;
   // the day's mark of a raise lasts as long as the change service's own cooldown on it (48 hours), so a raise left unanswered is not asked again to fail its check
@@ -90,10 +92,10 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
   const all = plan.rows.map(decisionOf).filter((d): d is NightDecision => d !== null);
   // a stop the night round already asked about (or the group rules asked about) in the last day is not asked again under another name
   const stopRules = ["adset_above_breakeven", "adset_revert_pause", "group_stop"];
-  const asked = new Set((await db.ruleRun.findMany({ where: { rule: { in: stopRules }, targetId: { in: all.filter((d) => d.action === "pause").map((d) => d.targetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
+  const asked = new Set((await db.ruleRun.findMany({ where: { rule: { in: stopRules }, action: { not: "shown" }, targetId: { in: all.filter((d) => d.action === "pause").map((d) => d.targetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
   // the same for a budget put back: the night round's `adset_revert` and the group rules' `group_revert` are one question about one group (a change that is still pending or only a trial leaves no executed revert for the plan to see)
   const revertRules = ["adset_revert", "group_revert"];
-  const reverted = new Set((await db.ruleRun.findMany({ where: { rule: { in: revertRules }, targetId: { in: all.filter((d) => d.action === "reduce").map((d) => d.targetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
+  const reverted = new Set((await db.ruleRun.findMany({ where: { rule: { in: revertRules }, action: { not: "shown" }, targetId: { in: all.filter((d) => d.action === "reduce").map((d) => d.targetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
   const fresh = all.filter((d) => !(d.action === "pause" && asked.has(d.targetId)) && !(d.action === "reduce" && reverted.has(d.targetId)));
   out.skipped += all.length - fresh.length;
   const decisions = fresh.slice(0, MAX_ACT);
@@ -107,7 +109,7 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
   }
 
   // the replacement of a stopped group: a PAUSED copy, planned only when the owner has typed and switched on the template; a template he has not verified is a trial (never sent)
-  const stops = plan.rows.filter((r) => r.decision.action === "stop_replace");
+  const stops = stopOnlyShown ? [] : plan.rows.filter((r) => r.decision.action === "stop_replace");
   if (stops.length) {
     const tpl = copyOf(await getSetting("group.copy"));
     const gap = copyGap(tpl);
@@ -138,7 +140,7 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
         if (replaceMode.mode === "show") {
           out.shown++;
           shownReplace++;
-          await db.ruleRun.create({ data: { rule: "group_replace", level: "adset", targetId: r.adSetId, action: "shown", alertOnly: true, sentence: r.decision.why } }).catch(() => undefined);
+          await logShown({ rule: "group_replace", level: "adset", targetId: r.adSetId, sentence: r.decision.why }, now).catch(() => undefined);
           continue;
         }
         const rep = buildReplacement({ sourceId: r.adSetId, sourceName: nameOf(r) }, tpl);
@@ -191,7 +193,7 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
     if (raiseMode.mode === "show") {
       out.shown++;
       shownRaise++;
-      await db.ruleRun.create({ data: { rule: "group_raise", level: "adset", targetId: r.adSetId, action: "shown", alertOnly: true, sentence: r.decision.why } }).catch(() => undefined);
+      await logShown({ rule: "group_raise", level: "adset", targetId: r.adSetId, sentence: r.decision.why }, now).catch(() => undefined);
       continue;
     }
     proposed++;

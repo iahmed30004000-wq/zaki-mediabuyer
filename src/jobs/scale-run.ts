@@ -22,7 +22,7 @@ import { loadRates } from "@/server/money";
 import { addDays, ammanInstant, ammanKey, keyMs } from "@/core/dates";
 import { groupAt, parseGroupRules } from "@/core/group-rules";
 import { effectiveOfKey, ruleDef } from "@/core/rule-mode";
-import { loadRuleModes, tellShown } from "@/server/rule-modes";
+import { loadRuleModes, logShown, tellShown } from "@/server/rule-modes";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -180,7 +180,7 @@ export async function runScale(now = new Date()) {
     }
     if (mode.mode === "show") {
       stats.shown++;
-      await db.ruleRun.create({ data: { rule: "scale", level: "adset", targetId: r.adSetId, action: "shown", alertOnly: true, sentence: r.decision.sentence } }).catch(() => undefined);
+      await logShown({ rule: "scale", level: "adset", targetId: r.adSetId, sentence: r.decision.sentence }, now).catch(() => undefined);
       continue;
     }
     const cs = await propose(

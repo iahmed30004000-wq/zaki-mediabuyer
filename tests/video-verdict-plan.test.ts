@@ -26,6 +26,8 @@ vi.mock("@/server/auth", async (orig) => ({ ...(await orig<typeof import("@/serv
 import { planVideoVerdicts, whyOf } from "@/server/video-verdict-plan";
 import { POST } from "@/app/api/videos/verdict/try/route";
 
+import { DEFAULT_VIDEO_RULES } from "@/core/video-verdict";
+const acting = (keepMin = 2) => ({ rules: DEFAULT_VIDEO_RULES.map((r) => ({ ...r, mode: "auto" as const })), keepMin });
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
 const ad = (id: string, n: number, status = "ACTIVE") => ({ metaId: id, name: `KAMA_V${String(n).padStart(3, "0")}_x`, status });
 const set = (status: string, ads: ReturnType<typeof ad>[], market = "SY") => ({ metaId: `S-${status}`, name: "مجموعة", status, updatedAt: NOW, campaign: { status: "ACTIVE", parsedMarket: market, metaId: "c1", name: "KAMA SY", objective: "OUTCOME_SALES", parsedObjective: null, productCode: "KAMA", adsets: [{ status }, { status: "ACTIVE" }], account: { metaId: "act_1", market, currency: "USD" } }, ads });
@@ -66,13 +68,14 @@ describe("planVideoVerdicts", () => {
     expect(v).toMatchObject({ verdict: "failed", wrongedTimes: 1, stop: true });
   });
   it("a running group never loses its last two live videos: the lowest share stops first and the rest are held", async () => {
+    s.settings["video.verdict"] = acting();
     s.sets = [set("ACTIVE", [ad("d1", 1), ad("d2", 2), ad("d3", 3)])];
     s.spend = [row("d1", 94, "2026-12-01", "2026-12-15"), row("d2", 3, "2026-12-01", "2026-12-15"), row("d3", 2, "2026-12-01", "2026-12-15")];
     s.orders = [{ adId: "d1", _count: { _all: 1 } }];
     const g = (await planVideoVerdicts(NOW)).groups[0]!;
     expect(g.videos.filter((x) => x.stop).map((x) => x.adId)).toEqual(["d3"]);
     expect(g.videos.find((x) => x.adId === "d2")).toMatchObject({ stop: false, stopHeld: true, verdict: "wronged" });
-    s.settings["video.verdict"] = { rules: JSON.parse(JSON.stringify((await planVideoVerdicts(NOW)).doc.rules)), keepMin: 0 };
+    s.settings["video.verdict"] = acting(0);
     const free = (await planVideoVerdicts(NOW)).groups[0]!;
     expect(free.videos.filter((x) => x.stop)).toHaveLength(2);
   });
@@ -90,6 +93,14 @@ describe("planVideoVerdicts", () => {
     const g = (await planVideoVerdicts(NOW)).groups[0]!;
     expect(g.videos.find((x) => x.adId === "f2")).toMatchObject({ verdict: "failed", ruleName: "مني" });
     expect(g.videos.find((x) => x.adId === "f1")!.verdict).toBeNull();
+  });
+  it("a case of a rule in «عارض» is shown as «was going to stop» and never uses up the room of the rules that act", async () => {
+    s.sets = [set("ACTIVE", [ad("w1", 1), ad("w2", 2), ad("w3", 3), ad("w4", 4)])];
+    s.spend = [row("w1", 85, "2026-12-01", "2026-12-15"), row("w2", 12, "2026-12-01", "2026-12-15"), row("w3", 3, "2026-12-01", "2026-12-15"), row("w4", 3, "2026-12-01", "2026-12-15")];
+    s.orders = [{ adId: "w1", _count: { _all: 1 } }];
+    const r = (await planVideoVerdicts(NOW)).groups[0]!.videos; // the default rules: every one in «عارض»
+    expect(r.filter((v) => v.stop && v.mode === "show").map((v) => v.adId).sort()).toEqual(["w3", "w4"]);
+    expect(r.every((v) => !v.stopHeld)).toBe(true);
   });
   it("an active ad group under a PAUSED campaign is a stopped group (its videos are not live and nothing is stopped)", async () => {
     const g = set("ACTIVE", [ad("h1", 1), ad("h2", 2)]);
@@ -155,6 +166,7 @@ describe("planVideoVerdicts", () => {
 
 describe("the door", () => {
   it("is owner only, answers counts and the two layers, and writes nothing", async () => {
+    s.settings["video.verdict"] = acting();
     s.sets = [set("ACTIVE", [ad("g1", 1), ad("g2", 2), ad("g3", 3)])];
     s.spend = [row("g1", 90, "2026-12-01", "2026-12-15"), row("g2", 6, "2026-12-01", "2026-12-15"), row("g3", 4, "2026-12-01", "2026-12-15")];
     s.orders = [{ adId: "g1", _count: { _all: 1 } }];

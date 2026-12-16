@@ -120,6 +120,18 @@ describe("the night round honours each rule's mode", () => {
     expect(calls.alarms).toEqual(["AD1"]);
     expect(calls.requests).toEqual([]);
   });
+  it("«عارض» logs a case once per day, and the room of a round is not used up by cases of a rule in «عارض»", async () => {
+    const { d, calls } = deps({ ad_spend_no_sale: "show" });
+    await actOnDecisions([dec()], NOW, d);
+    expect(calls.runs).toEqual(["AD1:shown"]);
+  });
+  it("a round opens at most 40 requests for single ads in «بزر تأكيد» (the owner's inbox is not filled by one night); the rest wait", async () => {
+    const { d, calls } = deps({ ad_spend_no_sale: "confirm" });
+    const many = Array.from({ length: 45 }, (_, i) => dec({ targetId: `AD${i}` }));
+    const r = await actOnDecisions(many, NOW, d);
+    expect(calls.requests).toHaveLength(40);
+    expect(r).toMatchObject({ requests: 40, skipped: 5 });
+  });
   it("a rule that carries its own mode (one the owner wrote) wins over the saved map, and one rule's mode never touches another's", async () => {
     const { d, calls } = deps({ video_verdict: "auto" } as never);
     await actOnDecisions([dec({ rule: "video_verdict", mode: "show" }), dec({ targetId: "AD3" })], NOW, d);

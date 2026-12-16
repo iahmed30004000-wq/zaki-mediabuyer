@@ -2,7 +2,7 @@
 import { getSetting } from "./settings";
 import { parseRuleModes, type RuleModes } from "@/core/rule-mode";
 import { db } from "./db";
-import { ammanKey } from "@/core/dates";
+import { ammanKey, keyMs } from "@/core/dates";
 
 export async function loadRuleModes(): Promise<RuleModes> {
   try {
@@ -10,6 +10,13 @@ export async function loadRuleModes(): Promise<RuleModes> {
   } catch {
     return {}; // an unreadable setting is «as today», never a widened rule
   }
+}
+
+/** A case a rule in «عارض» saw: one row per rule and target per 24 hours (the rule runs every night: the log must not pile up). */
+export async function logShown(x: { rule: string; level: string; targetId: string; sentence: string }, now: Date): Promise<void> {
+  const seen = await db.ruleRun.findFirst({ where: { rule: x.rule, targetId: x.targetId, action: "shown", createdAt: { gte: new Date(now.getTime() - 24 * 3_600_000) } }, select: { id: true } });
+  if (seen) return;
+  await db.ruleRun.create({ data: { rule: x.rule, level: x.level, targetId: x.targetId, action: "shown", alertOnly: true, sentence: x.sentence } });
 }
 
 /**
@@ -20,8 +27,7 @@ export async function tellShown(rule: string, title: string, count: number, now:
   if (!count) return;
   const kind = `rule.shown.${rule}`;
   const day = ammanKey(now);
-  const since = new Date(`${day}T00:00:00Z`);
-  const told = await db.alert.findFirst({ where: { kind, createdAt: { gte: new Date(since.getTime() - 3 * 3_600_000) } }, select: { id: true } });
+  const told = await db.alert.findFirst({ where: { kind, createdAt: { gte: new Date(keyMs(day)) } }, select: { id: true } });
   if (told) return;
-  await db.alert.create({ data: { kind, tone: "info", text: `«${title}» (عارض) شافت ${count} حالة وما نفّذت شي. شوفها من «الحكم بالألوان» أو «جرّب على بياناتي».`, href: "/rules" } });
+  await db.alert.create({ data: { kind, tone: "info", text: `«${rule === "video_verdict" ? "قواعد الفيديو" : title}» (عارض) شافت ${count} حالة وما نفّذت شي. شوفها من «الحكم بالألوان» أو «جرّب على بياناتي».`, href: "/rules" } });
 }
