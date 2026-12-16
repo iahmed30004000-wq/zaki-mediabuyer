@@ -107,6 +107,8 @@ function setupUpdates() {
   autoUpdater.autoInstallOnAppQuit = false;
   // the update comes from ONE fixed address (the `windows-latest` release: package.json › build.publish), the same link every build replaces: see windows/README.md
   autoUpdater.allowPrerelease = false;
+  // the installer has one fixed name (no version in it): the old package for a differential download cannot be told apart, so the whole file is always downloaded
+  autoUpdater.disableDifferentialDownload = true;
   let manual = false;
   const title = () => win && win.setTitle(`Zaki Media Buyer — ${new URL(origin).hostname}`);
   autoUpdater.on("update-available", async (info) => {

@@ -51,6 +51,7 @@ describe("the update tells, then asks, then asks again", () => {
     expect(main).toMatch(/response === 0\) autoUpdater\.quitAndInstall/);
     expect(main).not.toMatch(/checkForUpdatesAndNotify/);
     expect(main).toMatch(/allowPrerelease = false/);
+    expect(main).toMatch(/disableDifferentialDownload = true/);
     expect(main).toMatch(/quitAndInstall\(true, true\)/);
   });
   it("it looks at ONE fixed address (the `windows-latest` release every build replaces), on open and every six hours, in the packaged app only", () => {
