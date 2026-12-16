@@ -12,6 +12,7 @@ const s = vi.hoisted(() => ({
   proposeFails: false,
   runFails: false,
   stopped: [] as string[],
+  reverted: [] as string[],
   runs: [] as Record<string, unknown>[],
   recent: false,
   owner: true,
@@ -34,6 +35,10 @@ vi.mock("@/server/changes", () => ({
 }));
 vi.mock("@/server/db", () => ({ db: { ruleRun: { findMany: async ({ where }: { where: { rule: string | { in: string[] }; targetId: { in: string[] } } }) => {
         const stopQuery = typeof where.rule === "object";
+        if (stopQuery && (where.rule as { in: string[] }).in.includes("adset_revert")) {
+          expect((where.rule as { in: string[] }).in).toEqual(["adset_revert", "group_revert"]);
+          return s.reverted.filter((t) => where.targetId.in.includes(t)).map((targetId) => ({ targetId }));
+        }
         if (stopQuery) return s.stopped.filter((t) => where.targetId.in.includes(t)).map((targetId) => ({ targetId }));
         return s.recent ? where.targetId.in.map((targetId) => ({ targetId })) : [];
       }, create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -64,7 +69,7 @@ const revert: GroupDecision = { action: "revert", why: "فوق $3.00 بعد ال
 const stop: GroupDecision = { action: "stop_replace", why: "فوق $4.00", replacement: { budget: 80, sameProduct: true, samePage: true, startsPaused: true } };
 
 beforeEach(() => {
-  Object.assign(s, { plan: { gate: null, rows: [], held: [], off: 0 }, acted: [], actResult: { changes: 0, skipped: 0, requests: 0, alarms: 0 }, proposals: [], proposeState: "pending_approval", proposeFails: false, runFails: false, stopped: [], runs: [], recent: false, owner: true, demo: false, audits: [] });
+  Object.assign(s, { plan: { gate: null, rows: [], held: [], off: 0 }, acted: [], actResult: { changes: 0, skipped: 0, requests: 0, alarms: 0 }, proposals: [], proposeState: "pending_approval", proposeFails: false, runFails: false, stopped: [], reverted: [], runs: [], recent: false, owner: true, demo: false, audits: [] });
 });
 
 describe("runGroups", () => {
@@ -130,6 +135,13 @@ describe("runGroups", () => {
     s.stopped = ["S2"];
     const r = await runGroups(NOW);
     expect(s.acted.map((d) => d.targetId)).toEqual(["S1"]);
+    expect(r.skipped).toBe(1);
+  });
+  it("a revert the night round (or an earlier press) already asked about in 48 hours is not asked again; a stop of the same group still goes", async () => {
+    s.plan.rows = [row("S1", revert), row("S2", revert), row("S3", stop)];
+    s.reverted = ["S1"];
+    const r = await runGroups(NOW);
+    expect(s.acted.map((d) => d.targetId)).toEqual(["S2", "S3"]);
     expect(r.skipped).toBe(1);
   });
   it("the cuts and stops of one press are at most 15; the rest are counted as left", async () => {
