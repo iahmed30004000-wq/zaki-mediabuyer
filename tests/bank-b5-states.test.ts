@@ -15,10 +15,10 @@ describe("the number of a video", () => {
 });
 
 describe("جديد → بالإعلان", () => {
-  it("an ad with its name in its country starts it; another country's ad does not; a video with no country takes any", () => {
+  it("an ad with its name in its country starts it; another country's ad does not; a video with no country is left alone", () => {
     expect(one([item({ status: "new" })], [run({ active: true })])[0]).toMatchObject({ from: "new", to: "in_ad" });
     expect(one([item({ status: "new" })], [run({ country: "JO" })])).toEqual([]);
-    expect(one([item({ status: "new", country: null })], [run({ country: "JO" })])[0]).toMatchObject({ to: "in_ad" });
+    expect(one([item({ status: "new", country: null })], [run({ country: "JO" })])).toEqual([]);
     expect(one([item({ status: "new" })], [])).toEqual([]);
   });
   it("an old finished run also shows it was used", () => {
@@ -27,6 +27,12 @@ describe("جديد → بالإعلان", () => {
 });
 
 describe("بالإعلان → the end", () => {
+  it("an ad that only waits (campaign paused, in review) is not over; one that never delivered is not a result", () => {
+    expect(one([item()], [run({ ended: false })])).toEqual([]);
+    expect(one([item()], [run({ ended: true })])[0]).toMatchObject({ to: "success" });
+    expect(one([item()], [run({ livedHours: null, spendUsd: 0, purchases: 0 })])).toEqual([]);
+    expect(one([item({ status: "wronged" })], [run({ ended: false })])[0]).toMatchObject({ to: "in_ad" });
+  });
   it("an ad still delivering keeps it in the ad", () => {
     expect(one([item()], [run({ active: true })])).toEqual([]);
     expect(one([item()], [run(), run({ active: true, at: 2 })])).toEqual([]);

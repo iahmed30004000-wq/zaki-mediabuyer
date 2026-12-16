@@ -10,12 +10,15 @@ const s = vi.hoisted(() => ({
   flow: null as unknown,
   table: null as unknown,
   updates: [] as { where: Record<string, unknown>; data: Record<string, unknown> }[],
-  count: 1,
+  count: null as number | null,
+  fail: false,
   hold: false,
   release: (() => undefined) as () => void,
   owner: true,
   demo: false,
+  audits: [] as unknown[],
 }));
+vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string, _t: unknown, c: { after: unknown }) => void s.audits.push({ action, after: c.after }) }));
 vi.mock("@/server/db", () => ({
   db: {
     videoBankItem: {
@@ -24,8 +27,9 @@ vi.mock("@/server/db", () => ({
         return s.rows;
       },
       updateMany: async (a: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        if (s.fail) throw new Error("db");
         s.updates.push(a);
-        return { count: s.count };
+        return { count: s.count ?? (a.where.id as { in: string[] }).in.length };
       },
     },
   },
@@ -48,7 +52,7 @@ const run = (o: Partial<AdRun> = {}): AdRun => ({ country: "SY", product: "KAMAA
 const NOW = new Date("2026-12-16T10:00:00Z");
 
 beforeEach(() => {
-  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: null, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: 1, hold: false, owner: true, demo: false });
+  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: null, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, hold: false, owner: true, demo: false, audits: [] });
 });
 
 describe("refreshStates", () => {
@@ -56,12 +60,42 @@ describe("refreshStates", () => {
     const r = await refreshStates(NOW);
     expect(r).toMatchObject({ checked: 1, changed: 1, skipped: 0 });
     expect(r.moves[0]).toMatchObject({ from: "in_ad", to: "success", name: "KAMAAEYE_V183_20260101_MUSE" });
-    expect(s.updates[0]?.where).toEqual({ id: "a", flowStatus: "in_ad" });
+    expect(s.updates[0]?.where).toEqual({ id: { in: ["a"] }, flowStatus: "in_ad", wrongedTimes: 0 });
     expect(s.updates[0]?.data).toMatchObject({ flowStatus: "success", flowStatusAt: NOW });
   });
   it("a move the database refuses (already moved) is skipped, not counted", async () => {
     s.count = 0;
     expect(await refreshStates(NOW)).toMatchObject({ changed: 0, skipped: 1 });
+  });
+  it("the wronged limit is the bank's own, per country: wronged once more at limit 2, failed for good at limit 1", async () => {
+    s.rows = [row({ wrongedTimes: 1 })];
+    s.runs = [run({ livedHours: 24, spendUsd: 40 })];
+    s.flow = { maxWrongedTimes: 2 };
+    await refreshStates(NOW);
+    expect(s.updates[0]).toMatchObject({ where: { wrongedTimes: 1 }, data: { flowStatus: "wronged", wrongedTimes: 2 } });
+    s.updates = [];
+    s.flow = null;
+    await refreshStates(NOW);
+    expect(s.updates[0]?.data).toMatchObject({ flowStatus: "failed" });
+  });
+  it("same kind of move is one write, and a wronged video coming back to an ad stamps the ad time", async () => {
+    s.rows = [row({ id: "a", flowStatus: "new" }), row({ id: "b", flowStatus: "new" }), row({ id: "c", videoNumber: "V9", flowStatus: "wronged", wrongedTimes: 1 })];
+    s.runs = [run({ active: true }), run({ active: true, number: 9 })];
+    const r = await refreshStates(NOW);
+    expect(r.changed).toBe(3);
+    expect(s.updates).toHaveLength(2);
+    expect(s.updates.every((u) => u.data.lastAdAt === NOW)).toBe(true);
+  });
+  it("a database failure part-way says so and is safe to repeat", async () => {
+    s.rows = [row({ id: "a", flowStatus: "new" })];
+    s.runs = [run({ active: true })];
+    s.fail = true;
+    await expect(refreshStates(NOW)).rejects.toBeInstanceOf(StatesError);
+  });
+  it("no videos to look at: the ads are not even read", async () => {
+    s.rows = [];
+    s.capped = true;
+    expect(await refreshStates(NOW)).toMatchObject({ checked: 0, changed: 0 });
   });
   it("a new video with an ad goes to in_ad and stamps the ad time", async () => {
     s.rows = [row({ flowStatus: "new" })];
@@ -120,6 +154,10 @@ describe("POST /api/bank/states", () => {
   it("demo is refused", async () => {
     s.demo = true;
     expect((await POST()).status).toBe(409);
+  });
+  it("writes one audit row of counts only", async () => {
+    await POST();
+    expect(s.audits).toEqual([{ action: "bank.states_refresh", after: { checked: 1, changed: 1, skipped: 0 } }]);
   });
   it("answers the report", async () => {
     const r = await POST();

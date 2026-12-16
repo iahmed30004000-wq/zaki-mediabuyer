@@ -40,6 +40,7 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
       const n = numberOf(r.videoNumber);
       if (n !== null && isBankStatus(r.flowStatus)) items.push({ id: r.id, product: r.productCode, number: n, country: r.country, status: r.flowStatus, wrongedTimes: r.wrongedTimes });
     }
+    if (items.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
     const { runs, capped } = await loadAdRuns();
     if (capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
     const settings = bankOf(await getSetting("bank.table"));
@@ -47,13 +48,27 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
     const day = ammanKey(now);
     const changes = nextStates(items, runs, settings, (country) => flowAt(flow, day, country ?? undefined).maxWrongedTimes);
     const name = new Map(rows.map((r) => [r.id, r.vName]));
-    let changed = 0;
+    const was = new Map(items.map((i) => [i.id, i.wrongedTimes]));
+    // one conditional write per kind of move: only the videos still in the status AND at the count they were read with move
+    const groups = new Map<string, { from: BankStatus; to: BankStatus; read: number; write: number; ids: string[] }>();
     for (const c of changes) {
-      const done = await db.videoBankItem.updateMany({
-        where: { id: c.id, flowStatus: c.from },
-        data: { flowStatus: c.to, flowStatusAt: now, wrongedTimes: c.wrongedTimes, ...(c.to === "in_ad" ? { lastAdAt: now } : {}) },
-      });
-      changed += done.count;
+      const read = was.get(c.id) ?? 0;
+      const k = `${c.from}|${c.to}|${read}|${c.wrongedTimes}`;
+      const g = groups.get(k) ?? { from: c.from, to: c.to, read, write: c.wrongedTimes, ids: [] };
+      g.ids.push(c.id);
+      groups.set(k, g);
+    }
+    let changed = 0;
+    try {
+      for (const g of groups.values()) {
+        const done = await db.videoBankItem.updateMany({
+          where: { id: { in: g.ids }, flowStatus: g.from, wrongedTimes: g.read },
+          data: { flowStatus: g.to, flowStatusAt: now, wrongedTimes: g.write, ...(g.to === "in_ad" ? { lastAdAt: now } : {}) },
+        });
+        changed += done.count;
+      }
+    } catch {
+      throw new StatesError(`وقف التحديث بنصو${changed ? ` (اتحرّك ${changed})` : ""}. اضغط تاني: اللي اتحرّك ما بيتحرّك مرتين`);
     }
     return { checked: items.length, changed, skipped: changes.length - changed, moves: changes.slice(0, 100).map((c) => ({ id: c.id, name: name.get(c.id) ?? "", from: c.from, to: c.to, why: c.why })) };
   } finally {
@@ -65,15 +80,17 @@ export interface BankViewRow extends Progress {
   /** «النص الأول»: how many should be up and how many more go up now; null = not typed */
   wave: { target: number; toLaunch: number } | null;
   /** who goes up next (names) and why or why not, in words */
-  next: { names: string[]; note: string };
+  next: { names: string[]; more: number; note: string };
 }
 
 export interface BankView {
   rows: BankViewRow[];
   /** videos read with no country: they are in no bar */
   noCountry: number;
-  /** more videos than the screen reads: the bars are of the newest part */
+  /** more videos than the screen reads: the bars are of the first part by id */
   cut: boolean;
+  /** the read failed: the screen says so instead of «no videos» */
+  error?: boolean;
 }
 
 /** The bars and the next pull, read only. A pair with slots but no video yet is a bar at zero. */
@@ -102,7 +119,7 @@ export async function loadBankView(now: Date): Promise<BankView> {
     const f = flowAt(flow, day, p.country);
     const wave = firstWave(items, { slots: f.slots, firstWaveShare: f.firstWaveShare }, p.product, p.country);
     const pull = pullNext(items, { wrongedSlots: f.wrongedSlots }, p.product, p.country, wave?.toLaunch ?? 0);
-    return { ...p, wave, next: { names: pull.ids.map((id) => names.get(id) ?? ""), note: pull.note } };
+    return { ...p, wave, next: { names: pull.ids.slice(0, 5).map((id) => names.get(id) ?? ""), more: Math.max(0, pull.ids.length - 5), note: pull.note } };
   });
   return { rows: out, noCountry, cut };
 }

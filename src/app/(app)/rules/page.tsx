@@ -140,7 +140,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   // B4: both bank settings are read together
   const [flowSaved, intakeSaved] = demo ? [null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake")]);
   const intakeCfg = parseIntakeConfig(intakeSaved);
-  const bankView = demo ? { rows: [], noCountry: 0, cut: false } : await loadBankView(new Date()).catch(() => ({ rows: [], noCountry: 0, cut: false }));
+  const bankView = demo ? { rows: [], noCountry: 0, cut: false } : await loadBankView(new Date()).catch(() => ({ rows: [], noCountry: 0, cut: false, error: true }));
   const videoBank = demo ? { limits: null, approvedAt: null, snapshot: null } : await loadVideoBank();
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (

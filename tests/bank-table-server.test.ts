@@ -74,8 +74,8 @@ describe("the bank table's worker run", () => {
     ];
     const { runs } = await loadAdRuns();
     expect(runs).toEqual([
-      { country: "SY", product: "AA", number: 3, active: true, spendUsd: 12, purchases: 3, livedHours: null, at: expect.any(Number) },
-      { country: "JO", product: "AA", number: 4, active: false, spendUsd: 1, purchases: 0, livedHours: null, at: expect.any(Number) },
+      { country: "SY", product: "AA", number: 3, active: true, ended: false, spendUsd: 12, purchases: 3, livedHours: null, at: expect.any(Number) },
+      { country: "JO", product: "AA", number: 4, active: false, ended: true, spendUsd: 1, purchases: 0, livedHours: null, at: expect.any(Number) },
     ]);
   });
 

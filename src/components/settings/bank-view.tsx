@@ -42,6 +42,7 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" loading={busy} disabled={!canEdit} onClick={() => void refresh()}>حدّث الحالات</Button>
+        {canEdit ? null : <p className="w-full text-sm text-fg-muted">الزر للمالك بس، وما بيشتغل بالوضع التجريبي.</p>}
         <p className="min-w-0 flex-1 text-sm text-fg-muted">بيحرّك الفيديوهات حسب إعلاناتها الحقيقية وأرقامك (جديد ← بالإعلان ← ناجح أو مظلوم أو فاشل). ما بيشتغل لحاله.</p>
       </div>
       {report ? (
@@ -54,9 +55,12 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
               ))}
             </ul>
           ) : null}
+          {report.changed > Math.min(report.moves.length, 30) ? <p className="text-sm text-fg-muted">و{nf.format(report.changed - Math.min(report.moves.length, 30))} كمان اتحرّكوا.</p> : null}
         </div>
       ) : null}
-      {view.rows.length === 0 ? (
+      {view.error ? (
+        <p className="text-sm text-warn">ما قدرنا نقرا البنك هلق. جرّب تحدّث الصفحة.</p>
+      ) : view.rows.length === 0 && view.noCountry === 0 ? (
         <p className="text-sm text-fg-muted">ما في فيديوهات بالبنك لسا. اضغط «اقرا هلق» تحت لما يكون مجلد الدرايف جاهز.</p>
       ) : (
         <ul className="space-y-3">
@@ -76,7 +80,7 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
               </p>
               <p className="text-sm text-fg-muted">
                 {r.wave === null ? "الدفعة الأولى: ما انكتبت الخانات أو النسبة" : `الدفعة الأولى ${nf.format(r.wave.target)} · بيطلع هلق ${nf.format(r.wave.toLaunch)}`}
-                {r.next.names.length ? ` · الجاي: ${r.next.names.slice(0, 5).join("، ")}${r.next.names.length > 5 ? "…" : ""}` : ""}
+                {r.next.names.length ? ` · الجاي: ${r.next.names.join("، ")}${r.next.more ? ` و${nf.format(r.next.more)} كمان` : ""}` : ""}
                 {r.next.note ? ` · ${r.next.note}` : ""}
               </p>
             </li>

@@ -161,6 +161,8 @@ export interface AdRun {
   number: number;
   /** the ad is delivering now */
   active: boolean;
+  /** the ad is really over (stopped, archived, deleted, rejected) · false = it only waits (campaign or set paused, in review, with an issue) · absent = «not active» means over */
+  ended?: boolean;
   /** the ad's whole life, USD · null = the archive has none */
   spendUsd: number | null;
   /** the pixel's Purchase events over its whole life · null = none counted */

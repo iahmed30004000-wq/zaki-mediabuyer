@@ -53,9 +53,12 @@ export function nextStates(items: readonly StateItem[], runs: readonly AdRun[], 
   const out: Change[] = [];
   for (const it of items) {
     if (it.status === "success" || it.status === "failed") continue;
-    const mine = (by.get(`${it.product.toUpperCase()}|${it.number}`) ?? []).filter((r) => it.country === null || r.country === it.country.toUpperCase());
+    // a video with no country is nobody's: another country's ad must not move it
+    if (it.country === null) continue;
+    const mine = (by.get(`${it.product.toUpperCase()}|${it.number}`) ?? []).filter((r) => r.country === it.country!.toUpperCase());
     if (mine.length === 0) continue;
-    const active = mine.some((r) => r.active);
+    // «live»: delivering, or only waiting (campaign paused, in review): not over, so not judged yet
+    const active = mine.some((r) => r.active || r.ended === false);
     if (it.status === "new") {
       out.push({ id: it.id, from: "new", to: "in_ad", wrongedTimes: it.wrongedTimes, why: WHY.started });
     } else if (it.status === "wronged") {
@@ -63,6 +66,8 @@ export function nextStates(items: readonly StateItem[], runs: readonly AdRun[], 
     } else if (!active) {
       // in an ad and every ad of it has ended: the last one to end decides
       const last = mine.map((r, i) => ({ r, i })).sort((a, b) => (a.r.at ?? -Infinity) - (b.r.at ?? -Infinity) || a.i - b.i).at(-1)!.r;
+      // an ad that never delivered (no daily numbers at all) is not a result: it waits to be switched on
+      if (last.livedHours === null) continue;
       const outcome = judgeRun(last, s);
       if (outcome === null) continue;
       const done = settle(it, outcome === "won" ? "success" : outcome, { maxWrongedTimes: maxTimes(it.country) });

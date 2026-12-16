@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isDemo } from "@/core/readiness";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
+import { audit } from "@/server/audit";
 import { StatesError, refreshStates } from "@/server/bank-states";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export async function POST() {
       if (e instanceof StatesError) throw new HttpError(409, e.message);
       throw e;
     });
+    await audit({ type: "user", id: caller.id }, "bank.states_refresh", undefined, { after: { checked: report.checked, changed: report.changed, skipped: report.skipped } }).catch(() => undefined);
     return NextResponse.json({ ok: true, ...report });
   } catch (e) {
     return errorResponse(e);
