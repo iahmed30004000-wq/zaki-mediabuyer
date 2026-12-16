@@ -22,6 +22,10 @@ const s = vi.hoisted(() => ({
   recentRun: false,
   proposals: [] as Record<string, unknown>[],
   scaleCalls: 0,
+  groupRound: false as unknown,
+  groupRan: 0,
+  groupFails: false,
+  audits: [] as string[],
   requests: [] as Record<string, unknown>[],
   kinds: {} as Record<string, string>,
   groupRules: null as unknown,
@@ -42,13 +46,21 @@ vi.mock("@/server/db", () => ({
     campaign: { findMany: async () => s.objects.campaigns },
   },
 }));
-vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "campaign.kind" ? s.kinds : k === "group.rules" ? s.groupRules : 0.01) }));
+vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "campaign.kind" ? s.kinds : k === "group.rules" ? s.groupRules : k === "group.round" ? s.groupRound : 0.01) }));
 vi.mock("@/server/rules", () => ({ getRules: async () => ({ rules: s.rules }) }));
 vi.mock("@/server/changes", () => ({ propose: async (p: Record<string, unknown>) => (s.proposals.push(p), { id: `cs${s.proposals.length}`, state: "executed" }) }));
 vi.mock("@/server/approvals", () => ({ requestApproval: async (i: Record<string, unknown>) => (s.requests.push(i), { created: true, approval: {}, delivery: "site_only" }) }));
 vi.mock("@/server/notify", () => ({ createNotification: async () => ({ id: "n1", created: true }), dispatchNotification: async () => ({ delivered: false }) }));
 vi.mock("@/agents/monitor", () => ({ explainSafety: async () => undefined }));
 vi.mock("@/jobs/runner", () => ({ lastSuccess: async () => (s.fresh ? new Date(NOW.getTime() - 35 * 60_000) : null) }));
+vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string) => void s.audits.push(action) }));
+vi.mock("@/jobs/group-run", () => ({
+  runGroups: async () => {
+    s.groupRan++;
+    if (s.groupFails) throw new Error("boom");
+    return { gate: null, judged: 2, raised: 0, waiting: 1, reverted: 0, stopRequests: 0, skipped: 0, left: 0, replaced: 0, replacedTrial: 0 };
+  },
+}));
 vi.mock("@/jobs/scale-run", () => ({ runScale: async () => (s.scaleCalls++, { adsets: 0 }) }));
 
 import { itemsFor, planNight, runNight } from "@/jobs/night-round";
@@ -62,7 +74,7 @@ const spend = (adId: string, amount: number, purchases = 0) => DAY.map((d) => ({
 const orderAtMidnight = (adId: string, day: string) => ({ adId, createdAtOms: new Date(new Date(`${day}T00:30:00+03:00`).getTime()) });
 
 beforeEach(() => {
-  Object.assign(s, { groupRules: null, rules: { ...DEFAULT_RULES, breakeven: { TRF01: 5 } }, fresh: true, accounts: [], insights: [], orders: [], history: [], counts: [], done: false, alerts: [], ruleRuns: [], recentRun: false, proposals: [], requests: [], scaleCalls: 0, kinds: {}, objects: { ad: {}, adset: {}, campaigns: [] } });
+  Object.assign(s, { groupRules: null, rules: { ...DEFAULT_RULES, breakeven: { TRF01: 5 } }, fresh: true, accounts: [], insights: [], orders: [], history: [], counts: [], done: false, alerts: [], ruleRuns: [], recentRun: false, proposals: [], requests: [], scaleCalls: 0, groupRound: false, groupRan: 0, groupFails: false, audits: [], kinds: {}, objects: { ad: {}, adset: {}, campaigns: [] } });
 });
 
 describe("what the round refuses to decide on", () => {
@@ -247,6 +259,25 @@ describe("running the round", () => {
     expect(s.requests[0]).toMatchObject({ kind: "pause_request" });
     expect(s.ruleRuns[0]).toMatchObject({ rule: "adset_above_breakeven", targetId: "AS1", action: "request" });
     expect(s.scaleCalls).toBe(1);
+  });
+  it("B7e: with the owner's switch off the round does not touch the group rules; on, it runs them after the ladder and adds their answer", async () => {
+    winnerless();
+    const off = await runNight(NOW);
+    expect(s.groupRan).toBe(0);
+    expect(off).not.toHaveProperty("groups");
+    s.groupRound = true;
+    const on = await runNight(NOW);
+    expect(s.groupRan).toBe(1);
+    expect(on).toMatchObject({ acted: true, groups: { judged: 2, waiting: 1 } });
+    expect(s.audits).toContain("groups.propose");
+  });
+  it("B7e: a failure of the group rules still leaves an acting round, tells the owner and says why", async () => {
+    winnerless();
+    s.groupRound = true;
+    s.groupFails = true;
+    const r = await runNight(NOW);
+    expect(r).toMatchObject({ acted: true, groups: { failed: true, why: "boom" } });
+    expect(s.alerts.some((a) => a.kind === "groups.round_failed")).toBe(true);
   });
   it("a decision inside its 24-hour cooldown is not proposed again", async () => {
     winnerless();

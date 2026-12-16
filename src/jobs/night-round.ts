@@ -12,6 +12,7 @@
  */
 import { db } from "@/server/db";
 import { getSetting } from "@/server/settings";
+import { audit } from "@/server/audit";
 import { getRules } from "@/server/rules";
 import { propose } from "@/server/changes";
 import { explainSafety } from "@/agents/monitor";
@@ -318,7 +319,25 @@ export async function actOnDecisions(decisions: NightDecision[], now: Date, deps
   return out;
 }
 
-/** The night round: the gate and the window, the plan, the proposals, then the ladder. One acting run per Amman day. */
+/** The group rules inside the night round: only when the owner switched `group.round` on. A failure is a word in the round's stats, never an error that stops the round. Imported late: group-run takes `actOnDecisions` from this file. */
+export async function runGroupsInRound(now: Date): Promise<Record<string, unknown> | null> {
+  try {
+    if ((await getSetting("group.round")) !== true) return null;
+    const { runGroups } = await import("./group-run");
+    const r = await runGroups(now);
+    // the press leaves an audit row; the clock leaves one too, so it is visible that the round (not a person) made these proposals
+    await audit({ type: "system", id: "night.round" }, "groups.propose", undefined, { after: { judged: r.judged, raised: r.raised, waiting: r.waiting, reverted: r.reverted, stopRequests: r.stopRequests, skipped: r.skipped, left: r.left, replaced: r.replaced, replacedTrial: r.replacedTrial } }).catch((e) => console.error("audit failed:", e instanceof Error ? e.message : e));
+    return { ...r };
+  } catch (e) {
+    const why = e instanceof Error ? e.message.slice(0, 200) : "خطأ";
+    console.error("group rules in the night round failed:", why);
+    // the owner is told once a day that his switch did nothing tonight
+    await db.alert.create({ data: { kind: "groups.round_failed", tone: "warn", text: "قواعد المجموعات ما اشتغلت بجولة الليل: جرّب «اقترح التغييرات» بإيدك", href: "/rules" } }).catch(() => undefined);
+    return { failed: true, why };
+  }
+}
+
+/** The night round: the gate and the window, the plan, the proposals, then the ladder (and the group rules when the owner switched them on). One acting run per Amman day. */
 export async function runNight(now = new Date()) {
   const { rules } = await getRules();
   if (!nightDue(ammanClock(now), rules.nightRound)) return { acted: false, skipped: "outside the night-round window" };
@@ -337,5 +356,8 @@ export async function runNight(now = new Date()) {
   const stats = { acted: true, decisions: plan.decisions.length, changes: 0, skipped: 0, held: plan.held.length, requests: 0, alarms: 0, scale: null as unknown };
   Object.assign(stats, await actOnDecisions(plan.decisions, now, REAL, rules.maxPausesPerRound));
   stats.scale = await runScale(now);
+  // B7e: the owner's switch «شغّلها كمان بجولة الليل» (off by default): the group rules make the same proposals as his press, through the same doors. Never fails the round.
+  const groups = await runGroupsInRound(now);
+  if (groups) Object.assign(stats, { groups });
   return stats;
 }

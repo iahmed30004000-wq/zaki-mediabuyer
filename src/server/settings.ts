@@ -188,6 +188,8 @@ export const DEFAULT_SETTINGS = {
   "group.copy": null as Record<string, unknown> | null,
   /** D323 · the owner's names, families and links of the task slots (src/core/task-slots.ts): only what he changed, over the catalogue. */
   "tasks.slots": null as Record<string, unknown> | null,
+  /** B7e · true = the night round also runs the group rules (propose raises/reverts/stops/replacements), the same proposals the owner's «اقترح التغييرات» press makes, through the same doors and autonomy level. Off by default: nothing changes until he turns it on. */
+  "group.round": false as boolean,
   /** B9 · true = no sheet is read or written by the site (src/server/sheets-switch.ts). Off by default. */
   "sheets.off": false as boolean,
   /** B7 · the group rules per country and season (src/core/group-rules.ts): every N days an ad group is judged on its real cost per order. Off until a country is switched on. */

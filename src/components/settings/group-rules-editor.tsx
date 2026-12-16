@@ -9,7 +9,8 @@ import { Input, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { docOfGroupForm, NO_GROUP_ROW, type GroupCountryRow, type GroupForm, type GroupRow, type GroupSeasonForm } from "@/core/group-rules-form";
 import { DEFAULT_GROUP } from "@/core/group-rules";
-import { safeFetch } from "@/lib/call";
+import { Checkbox } from "@/components/ui/checkbox";
+import { callJson, safeFetch } from "@/lib/call";
 import type { GroupDecision } from "@/core/group-rules";
 
 interface TryRow {
@@ -83,8 +84,20 @@ function CountryRows({ rows, onChange, disabled }: { rows: GroupCountryRow[]; on
 }
 
 /** The group rules per country and season on one screen. They are OFF until a country is switched on; every number is the owner's, and the starting ones are only what the fields show first. */
-export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; canEdit: boolean }) {
+export function GroupRulesEditor({ initial, canEdit, inRound = false }: { initial: GroupForm; canEdit: boolean; inRound?: boolean }) {
   const { toast } = useToast();
+  const [round, setRound] = useState(inRound);
+  const [flipping, setFlipping] = useState(false);
+  async function flipRound(next: boolean) {
+    if (flipping) return;
+    setFlipping(true);
+    const r = await callJson("/api/settings/group.round", { method: "POST", body: { value: next } });
+    setFlipping(false);
+    if (!r.ok) return toast(r.error ?? "ما انحفظ", "error");
+    if ((r.data as { demo?: boolean } | null)?.demo) return toast("بالوضع التجريبي ما تغيّر شي", "info");
+    setRound(next);
+    toast(next ? "القواعد صارت بجولة الليل كمان" : "القواعد صارت بزرّ «اقترح التغييرات» بس", "success");
+  }
   const [f, setF] = useState<GroupForm>(initial);
   const [busy, setBusy] = useState(false);
   const [trying, setTrying] = useState(false);
@@ -146,6 +159,10 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
       <p className="text-sm font-bold text-warn">لما تشغّل بلد: تكبير مجموعاتو بيصير بهالقواعد بدل سلّم التكبير، وأمان الليل (توقيف فوق التعادل وترجيع الزيادة) بيضل شغّال متل ما هو. ولا شي بيتنفّذ لحالو: بتضغط «اقترح التغييرات».</p>
       <p className="text-sm text-fg-muted">كل كم يوم بنحكم على كل مجموعة إعلانية من تكلفة الطلب الحقيقي: تحت حدّ بنزيد ميزانيتها بنسبة، بين الحدّين بتضل متل ما هي، فوق الحد التاني بتوقف وبتنعمل مجموعة جديدة مكانها (نفس المنتج والصفحة والميزانية، وبتنعمل موقوفة). مجموعة كبّرناها وصارت فوق حدّ الرجوع بترجع لميزانيتها قبل الزيادة وبعد المدة بتنحكم من جديد. هالقواعد مطفية لحد ما تشغّل بلد، وأي تنفيذ بيجي كاقتراح بموافقتك.</p>
       {!canEdit ? <p className="text-sm text-warn">التعديل للمالك بس.</p> : null}
+      <div className="space-y-1">
+        <Checkbox label="شغّلها كمان بجولة الليل" checked={round} disabled={!canEdit || flipping} onChange={(e) => void flipRound(e.target.checked)} />
+        <p className="text-sm text-fg-muted">مطفية لحد ما تشغّلها: بتعمل بالليل نفس اقتراحات «اقترح التغييرات»، وبنفس مستوى ثقتك (الزيادة والمجموعة الجديدة بموافقتك إلا لو أنت حاطها «لحالها»، والتوقيف طلب إلك).</p>
+      </div>
 
       <section className="space-y-3">
         <h3 className="text-base font-extrabold text-fg">الأساس</h3>

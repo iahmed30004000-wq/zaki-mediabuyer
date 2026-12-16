@@ -64,6 +64,7 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
   "group.copy": groupCopySchema,
   "tasks.slots": slotOverridesSchema,
   "sheets.off": z.boolean(),
+  "group.round": z.boolean(),
   "group.rules": groupDocSchema,
   "bank.intake": intakeDocSchema,
   /** «وضع التجربة» — one switch, default off (src/server/demo.ts) */
