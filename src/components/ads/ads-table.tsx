@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Info, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { ChangeDelta } from "@/components/ads/change-delta";
 import { SourceBadge } from "@/components/mb/num";
@@ -15,7 +15,9 @@ import { EmptyState } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { missingRateText } from "@/core/missing-currencies";
 import { MARKETS, MARKET_AR } from "@/core/naming";
-import { COLUMNS, DEFAULT_COLUMNS, filterTree, filtersActive, type ColumnDef, type ColumnKey, type Filters } from "@/core/ads-table";
+import { COLUMNS, DEFAULT_COLUMNS, filterTree, filtersActive, sectionsOf, type ColumnDef, type ColumnKey, type Filters } from "@/core/ads-table";
+import { GROUP_STATE_AR, VERDICT_AR, GROUP_TONE, VERDICT_TONE, type Tone } from "@/core/video-verdict";
+import type { VerdictSnap } from "@/core/verdict-snapshot";
 import { costTone } from "@/core/numbers";
 import { fmt } from "@/lib/format";
 import { GLOSSARY, SOURCE_HINT, type TermKey } from "@/lib/glossary";
@@ -24,16 +26,17 @@ import { cn } from "@/lib/utils";
 import { Pill } from "@/components/ui/pill";
 import { productVerdict } from "@/core/verdict";
 import { safeFetch } from "@/lib/call";
+import { useRouter } from "next/navigation";
 import { STATUS_LABEL, StatusChip } from "./status-chip";
 
 const DEF = new Map(COLUMNS.map((c) => [c.key, c]));
-const WIDTH: Partial<Record<ColumnKey, string>> = { name: "min-w-[15rem] max-w-[19rem]", product: "min-w-[7rem]", spendTY: "min-w-[8rem]", costPerOrder: "min-w-[7.5rem]", profit: "min-w-[6.5rem]" };
+const WIDTH: Partial<Record<ColumnKey, string>> = { name: "min-w-[9rem] max-w-[12rem] md:min-w-[15rem] md:max-w-[19rem]", verdict: "min-w-[8rem] max-w-[10rem] whitespace-normal", product: "min-w-[7rem]", spendTY: "min-w-[8rem]", costPerOrder: "min-w-[7.5rem]", profit: "min-w-[6.5rem]" };
 const TONE = { ok: "text-ok", warn: "text-warn", danger: "text-danger" } as const;
 
 /** Writes the filters into the address (so Back, a refresh and a shared link keep them) without asking the server again. */
 function writeFilters(f: Filters) {
   const q = new URLSearchParams(window.location.search);
-  for (const [k, v] of Object.entries({ product: f.product, page: f.page, market: f.market, kind: f.kind && f.kind !== "all" ? f.kind : null, status: f.status })) (v ? q.set(k, v) : q.delete(k));
+  for (const [k, v] of Object.entries({ product: f.product, page: f.page, market: f.market, kind: f.kind && f.kind !== "all" ? f.kind : null, status: f.status, scope: f.archive ? "archive" : null })) (v ? q.set(k, v) : q.delete(k));
   window.history.replaceState(null, "", `${window.location.pathname}${q.size ? `?${q}` : ""}`);
 }
 
@@ -44,8 +47,20 @@ function Thumb({ code }: { code: string }) {
   return <img src={`/api/creatives/${encodeURIComponent(code)}/thumb/1`} alt="" loading="lazy" onError={() => setBad(true)} className="size-8 shrink-0 rounded-md bg-surface-2 object-cover" />;
 }
 
+/** The owner's colours, by role (tokens only): green = succeeded, orange = wronged, red = failed. The word is always beside the dot. */
+const DOT: Record<Tone, string> = { ok: "bg-ok", wronged: "bg-warn", bad: "bg-danger" };
+const WORD: Record<Tone, string> = { ok: "text-ok", wronged: "text-warn", bad: "text-danger" };
+function VerdictWord({ tone, word }: { tone: Tone; word: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-bold", WORD[tone])}>
+      <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", DOT[tone])} />
+      {word}
+    </span>
+  );
+}
+
 /** One cell of the table. Numbers read the row's own metrics; «قارن» puts the window before's change under each. */
-function Cell({ def, row, compare, target }: { def: ColumnDef; row: TableRow; compare: boolean; target: number | null }) {
+function Cell({ def, row, compare, target, snap }: { def: ColumnDef; row: TableRow; compare: boolean; target: number | null; snap?: VerdictSnap }) {
   const dash = <span className="text-fg-muted">—</span>;
   if (def.metric) {
     const v = row.m[def.metric];
@@ -59,10 +74,25 @@ function Cell({ def, row, compare, target }: { def: ColumnDef; row: TableRow; co
   }
   switch (def.key) {
     case "verdict": {
-      // the verdict of the row's cost against the owner's target and break-even — shown, never decided here
+      // D339: two levels, each judged by its own rule, on the row itself — the group (running green · stopped red) and the video-ad under it (success green · wronged orange · failed red) with its share of the group's spend
+      const ad = row.level === "ad" ? snap?.ads[row.id] : undefined;
+      if (ad) {
+        return (
+          <div className="flex flex-col gap-0.5">
+            {ad.v ? <VerdictWord tone={VERDICT_TONE[ad.v]} word={VERDICT_AR[ad.v]} /> : <span className="text-fg-muted">بلا حكم</span>}
+            <span className="text-sm text-fg-muted">{ad.sh === null ? "حصته —" : `حصته ${ad.sh}% من صرف المجموعة`}</span>
+            {ad.st ? <span className="text-sm font-bold text-danger">رح ينوقّف</span> : null}
+          </div>
+        );
+      }
+      const group = row.level === "adset" ? snap?.groups[row.id] : undefined;
+      if (group) return <VerdictWord tone={GROUP_TONE[group.s]} word={GROUP_STATE_AR[group.s]} />;
+      // the campaign: the cost of a real order against the owner's target and break-even — shown, never decided here. An ad set or an ad with no verdict kept says nothing (no «ناقص…» on every row).
+      if (row.level !== "campaign") return dash;
       // D231: a campaign that is not for sales (hiring, followers…) is not judged by the cost of an order
-      if (row.notSales) return <Pill tone="neutral">مش مبيعات</Pill>;
+      if (row.notSales) return dash;
       const v = productVerdict(row.m.costPerOrder, target, row.breakeven);
+      if (v.key === "norule") return <span className="text-sm text-fg-muted">{row.product ? `ناقص نقطة التعادل لـ«${row.product.name}»` : "ناقص نقطة التعادل (وما انعرف المنتج)"}</span>;
       return <Pill tone={v.tone}>{v.label}</Pill>;
     }
     case "product":
@@ -93,7 +123,7 @@ function Cell({ def, row, compare, target }: { def: ColumnDef; row: TableRow; co
 }
 
 /** The name cell: the chevron that opens what is under it, the thumbnail of an ad, the name, what the name says. */
-function NameCell({ row, depth, hasKids, open, onToggle, onOpen }: { row: TableRow; depth: number; hasKids: boolean; open: boolean; onToggle: () => void; onOpen: (r: TableRow) => void }) {
+function NameCell({ row, depth, hasKids, open, onToggle, onOpen, why, video }: { row: TableRow; depth: number; hasKids: boolean; open: boolean; onToggle: () => void; onOpen: (r: TableRow) => void; why?: string; video?: string }) {
   return (
     <div className="flex items-start gap-1.5">
       {hasKids ? (
@@ -106,11 +136,13 @@ function NameCell({ row, depth, hasKids, open, onToggle, onOpen }: { row: TableR
       {depth === 2 && row.creativeCode ? <Thumb code={row.creativeCode} /> : null}
       <Tap onClick={() => onOpen(row)} className="min-w-0 flex-1 text-start">
         <span className="flex items-center gap-1.5">
-          {row.needsNaming ? <span className="shrink-0 rounded-md bg-warn/10 px-1 py-0.5 text-sm font-semibold text-warn">بدها تسمية</span> : null}
-          <span dir="ltr" className={cn("block truncate tabular-nums text-fg hover:text-accent", depth === 0 ? "text-sm font-semibold" : "text-sm")}>{row.name}</span>
+          <span dir="ltr" className={cn("block truncate tabular-nums text-fg hover:text-accent", depth === 0 || video ? "text-sm font-semibold" : "text-sm")}>{video ?? row.name}</span>
         </span>
-        {row.decoded ? <span className="block truncate text-sm text-fg-muted">{row.decoded.join(" · ")}</span> : null}
-        {depth === 2 && row.codes ? <span dir="ltr" className="block truncate tabular-nums text-sm text-fg-muted">{row.codes}</span> : null}
+        {/* D339: an ad that carries a video is that video (its number is the title); its own name is the second line */}
+        {video ? <span dir="ltr" className="block truncate text-start text-sm tabular-nums text-fg-muted">{row.name}</span> : null}
+        {row.decoded && !video ? <span className="block truncate text-sm text-fg-muted">{row.decoded.join(" · ")}</span> : null}
+        {depth === 2 && row.codes && !video ? <span dir="ltr" className="block truncate tabular-nums text-sm text-fg-muted">{row.codes}</span> : null}
+        {why ? <span className="hidden text-sm text-fg-muted md:block">{why}</span> : null}
         {row.note ? <span className="block truncate text-sm text-warn">{row.note}</span> : null}
         {row.losing && row.status !== "paused" ? <span className="block text-sm font-semibold text-danger">{row.losing}</span> : null}
         {row.missingRates?.length ? <span className="block truncate text-sm text-warn">{missingRateText(row.missingRates)}</span> : null}
@@ -211,6 +243,8 @@ function ColumnPicker({ open, onOpenChange, cols, onChange }: { open: boolean; o
 }
 
 const select = "w-auto min-w-[9rem] shrink-0";
+/** how many country-and-product groups are drawn before «اعرض الباقي» */
+const SECTIONS_AT_FIRST = 4;
 
 /** The test-share gauge: how much of the spend went into tests, against the limit. */
 function Gauge({ share }: { share: AdsTableData["share"] }) {
@@ -229,14 +263,58 @@ function Gauge({ share }: { share: AdsTableData["share"] }) {
   );
 }
 
+const nfAgo = (iso: string, nowMs: number) => {
+  const min = Math.max(0, Math.round((nowMs - Date.parse(iso)) / 60_000));
+  if (min < 2) return "هلأ";
+  if (min < 90) return `قبل ${min} دقيقة`;
+  const h = Math.round(min / 60);
+  return h < 36 ? `قبل ${h} ساعة` : `قبل ${Math.round(h / 24)} يوم`;
+};
+
+/** D339: the line above the table that says when the colours were counted, with «حدّث الحكم» for the owner. The colours themselves are on the rows. */
+function VerdictBar({ snap, canRefresh }: { snap?: VerdictSnap; canRefresh: boolean }) {
+  const { toast } = useToast();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [nowMs] = useState(() => Date.now());
+  async function refresh() {
+    setBusy(true);
+    try {
+      const r = await safeFetch("/api/videos/verdict/refresh", { method: "POST" });
+      const d = (await r.json().catch(() => ({}))) as { error?: string; gate?: string | null };
+      if (!r.ok) return toast(d.error ?? "ما قدرنا نحسب الحكم", "error");
+      if (d.gate) toast(d.gate, "info");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div data-tour="verdict" className="flex flex-wrap items-center gap-2">
+      <p suppressHydrationWarning className="min-w-0 flex-1 text-base text-fg-muted">
+        {snap ? `الحكم بالألوان على صفوف المجموعات والفيديوهات، انحسب ${nfAgo(snap.builtAt ?? "", nowMs)}.${snap.stale ? " أرقام ميتا قديمة: الحكم تقريبي." : ""}` : "الحكم بالألوان لسا ما انحسب: بيظهر على صفوف المجموعات والفيديوهات بعد ما تضغط «حدّث الحكم»."}
+      </p>
+      {canRefresh ? (
+        <Button size="sm" variant="secondary" loading={busy} onClick={() => void refresh()}>
+          حدّث الحكم
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * «الإعلانات»: one table, campaign → ad set → ad inline. The columns are the person's own (saved), the filters live in the
  * address, «قارن» sets each number beside the window before, and every header explains how its number is made.
  */
 export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { data: AdsTableData; initialColumns: ColumnKey[]; initialFilters: Filters; onOpen: (row: TableRow) => void }) {
   const { toast } = useToast();
+  const router = useRouter();
+  const [allSections, setAllSections] = useState(false);
   const [cols, setCols] = useState<ColumnKey[]>(initialColumns);
-  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [own, setFilters] = useState<Filters>(initialFilters);
+  // D339: the scope (running · archive) is the address's: changing it asks the server for the other rows
+  const filters = useMemo<Filters>(() => ({ ...own, archive: initialFilters.archive }), [own, initialFilters.archive]);
   const [compare, setCompare] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [picker, setPicker] = useState(false);
@@ -245,16 +323,26 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
   // T11 · D182: the market is the header's country, not a filter of this table: it never makes the table «filtered»
   const active = filtersActive({ ...filters, market: null });
   const shown = useMemo(() => filterTree(data.rows, filters), [data.rows, filters]);
-  const namingCount = data.rows.filter((r) => r.needsNaming).length;
+  const { namingCount, notSalesCount } = useMemo(() => ({ namingCount: data.rows.filter((r) => r.needsNaming).length, notSalesCount: data.rows.filter((r) => r.notSales).length }), [data.rows]);
+  // D339: what the default view holds, and what is in the archive (the page sends the counts: it sends only one of the two lists)
+  const recentCount = data.scopeCounts?.recent ?? data.rows.filter((r) => r.recent !== false).length;
+  const archiveCount = data.scopeCounts?.archive ?? data.rows.filter((r) => r.recent === false).length;
+  const snap = data.verdicts && data.verdicts.builtAt ? data.verdicts : undefined;
   const defs = cols.map((k) => DEF.get(k)!).filter(Boolean);
 
   const lines = useMemo(() => {
-    const out: { row: TableRow; depth: 0 | 1 | 2; hasKids: boolean; open: boolean }[] = [];
+    const out: { row: TableRow; depth: 0 | 1 | 2; hasKids: boolean; open: boolean; section?: string }[] = [];
     // campaigns that run show their ad sets; a filter opens everything so a match is never hidden
-    const isOpen = (r: TableRow, depth: number) => open[r.id] ?? (active ? true : depth === 0 ? r.status !== "paused" : false);
-    for (const c of shown) {
+    // D339: with the verdict kept, a running group shows its videos at once (the two levels are the screen)
+    const isOpen = (r: TableRow, depth: number) => open[r.id] ?? (active ? true : depth === 0 ? r.status !== "paused" : depth === 1 ? snap?.groups[r.id]?.s === "success" : false);
+    // «مقسوم بالبلد ثم المنتج»: a heading before each country-and-product group (a single group needs none)
+    const groups = sectionsOf(shown, (m) => (MARKET_AR as Record<string, string>)[m] ?? m);
+    // a phone draws the first few groups; the rest comes with «اعرض الباقي» (a table of hundreds of rows is never mounted at once)
+    const drawn = groups.length > SECTIONS_AT_FIRST && !allSections ? groups.slice(0, SECTIONS_AT_FIRST) : groups;
+    const ordered = groups.length > 1 ? drawn.flatMap((g) => g.rows.map((r, i) => ({ r, head: i === 0 ? g.label : undefined }))) : shown.map((r) => ({ r, head: undefined as string | undefined }));
+    for (const { r: c, head } of ordered) {
       const co = isOpen(c, 0);
-      out.push({ row: c, depth: 0, hasKids: c.children.length > 0, open: co });
+      out.push({ row: c, depth: 0, hasKids: c.children.length > 0, open: co, ...(head ? { section: head } : {}) });
       if (!co) continue;
       for (const s of c.children) {
         const so = isOpen(s, 1);
@@ -263,12 +351,19 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
       }
     }
     return out;
-  }, [shown, open, active]);
+  }, [shown, open, active, snap, allSections]);
+  const hiddenSections = useMemo(() => (allSections ? 0 : Math.max(0, sectionsOf(shown, (m) => m).length - SECTIONS_AT_FIRST)), [shown, allSections]);
 
   const setF = (patch: Partial<Filters>) => {
-    const next = { ...filters, ...patch };
+    const next = { ...own, ...patch };
     setFilters(next);
-    writeFilters(next);
+    writeFilters({ ...next, archive: filters.archive });
+  };
+  const goScope = (archive: boolean) => {
+    const q = new URLSearchParams(window.location.search);
+    if (archive) q.set("scope", "archive");
+    else q.delete("scope");
+    router.replace(`${window.location.pathname}${q.size ? `?${q}` : ""}`, { scroll: false });
   };
 
   async function saveColumns(next: ColumnKey[]) {
@@ -282,6 +377,19 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
       {data.demo ? <p className="rounded-lg border border-dashed border-warn/50 bg-warn/5 p-3 text-sm leading-5 text-warn">بيانات تجريبية — أرقام مثال بنفس الحسابات. لما يبعت Claude أرقامك (أو ينربط ميتا والـ OMS) وتشغّل الموقع على الحقيقي، بتطلع حملاتك الفعلية.</p> : null}
 
       <Gauge share={data.share} />
+
+      <div data-tour="scope" className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant={filters.archive ? "ghost" : "secondary"} onClick={() => goScope(false)}>
+          الشغّال هلق ({recentCount})
+        </Button>
+        <Button size="sm" variant={filters.archive ? "secondary" : "ghost"} onClick={() => goScope(true)}>
+          الأرشيف ({archiveCount})
+        </Button>
+        <p className="min-w-0 flex-1 text-base text-fg-muted">
+          {filters.archive ? "الحملات الموقوفة من أكتر من 7 أيام، وحملات الحسابات المقفولة." : "الحملات الشغّالة، وآخر موقوفة خلال 7 أيام، من الحسابات الشغّالة."}
+        </p>
+      </div>
+      <VerdictBar snap={snap} canRefresh={!!data.canRefreshVerdict && !data.demo} />
 
       {/* one scrollable row on a phone (the table must stay near the top), wrapped from sm up */}
       <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0" data-tour="filters">
@@ -308,6 +416,7 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
             <option key={s} value={s}>{STATUS_LABEL[s]}</option>
           ))}
           {namingCount ? <option value="naming">بدها تسمية ({namingCount})</option> : null}
+          {notSalesCount ? <option value="notsales">مش مبيعات ({notSalesCount})</option> : null}
         </Select>
         {active ? (
           <Button variant="ghost" size="sm" onClick={() => setF({ product: null, page: null, kind: "all", status: null })}>
@@ -315,6 +424,7 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
           </Button>
         ) : null}
       </div>
+      {filters.status === "paused" && !filters.archive ? <p className="text-base text-fg-muted">هون الموقوفة آخر 7 أيام بس؛ الأقدم بزر «الأرشيف».</p> : null}
       <div className="flex items-center gap-3">
         <Checkbox label="قارن" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
         <Button variant="secondary" size="sm" onClick={() => setPicker(true)} className="ms-auto">
@@ -344,22 +454,29 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
               </tr>
             </thead>
             <tbody>
-              {lines.map(({ row, depth, hasKids, open: isOpen }) => {
+              {lines.map(({ row, depth, hasKids, open: isOpen, section }) => {
                 const bg = depth === 1 ? "bg-surface-2" : "bg-surface-1";
                 return (
-                  <tr key={row.id} className={cn("border-b border-border/60 last:border-b-0", bg)}>
+                  <Fragment key={row.id}>
+                    {section ? (
+                      <tr className="border-b border-border bg-surface-2">
+                        <th scope="colgroup" colSpan={defs.length} className="sticky start-0 px-3 py-2 text-start text-base font-extrabold text-fg">{section}</th>
+                      </tr>
+                    ) : null}
+                  <tr className={cn("border-b border-border/60 last:border-b-0", bg)}>
                     {defs.map((d) =>
                       d.key === "name" ? (
                         <td key={d.key} className={cn("sticky start-0 z-10 py-2 pe-3", bg, WIDTH.name)} style={{ paddingInlineStart: `${8 + depth * 14}px` }}>
-                          <NameCell row={row} depth={depth} hasKids={hasKids} open={isOpen} onToggle={() => setOpen((o) => ({ ...o, [row.id]: !isOpen }))} onOpen={onOpen} />
+                          <NameCell row={row} depth={depth} hasKids={hasKids} open={isOpen} onToggle={() => setOpen((o) => ({ ...o, [row.id]: !isOpen }))} onOpen={onOpen} why={depth === 2 ? snap?.ads[row.id]?.w : undefined} video={depth === 2 ? snap?.ads[row.id]?.vn || undefined : undefined} />
                         </td>
                       ) : (
                         <td key={d.key} className={cn("whitespace-nowrap px-3 py-2 align-top", WIDTH[d.key])}>
-                          <Cell def={d} row={row} compare={compare} target={data.target} />
+                          <Cell def={d} row={row} compare={compare} target={data.target} snap={snap} />
                         </td>
                       ),
                     )}
                   </tr>
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -368,6 +485,12 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
       ) : (
         <EmptyState title={active ? "ما في شي بهالفلاتر" : "ما في حملات لسا"} hint={active ? "غيّر الفلاتر أو شيلها." : "أول ما يبعت Claude أرقامك (أو ينربط ميتا) بتطلع هون."} art="empty-ads" />
       )}
+
+      {hiddenSections > 0 ? (
+        <Button variant="secondary" onClick={() => setAllSections(true)}>
+          اعرض الباقي ({hiddenSections} مجموعة بلد ومنتج)
+        </Button>
+      ) : null}
 
       {data.rulesMissing && !data.demo ? (
         <p className="rounded-lg border border-border bg-surface-1 p-3 text-sm leading-5 text-fg-muted">

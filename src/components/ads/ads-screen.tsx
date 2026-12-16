@@ -15,6 +15,8 @@ import { loadSpendSource } from "@/lib/spend-source";
 import { loadDataset } from "@/lib/source";
 import { loadColumns } from "@/server/ads-prefs";
 import { currentCaller } from "@/server/auth";
+import { readVerdictSnapshot } from "@/server/verdict-snapshot";
+import { snapFor } from "@/core/verdict-snapshot";
 import { ChipLinks } from "@/components/ui/chip-links";
 import { PERMISSION_AR } from "@/core/account-permission";
 
@@ -26,6 +28,8 @@ export interface AdsSearch {
   status?: string;
   market?: string;
   country?: string;
+  /** D339: `archive` = the campaigns that are not running and did not spend in the last 7 days, or are in a closed account */
+  scope?: string;
   /** an ad account (its Meta id): only its campaigns */
   account?: string;
   /** T11 · D182: `1` lists the campaigns that have no market */
@@ -63,7 +67,12 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
   const rowsHere = onlyAccount(inMarket, account);
   // the test-share gauge counts what is on screen: with an account chosen it is that account's campaigns (a spend with no rate keeps it unknown, as before)
   const share = shareOfAccount(table.rows, account, table.share, (table.missingRates ?? []).length > 0);
-  const scoped = { ...table, share, rows: ofAccount, products: market || account ? table.products.filter((p) => rowsHere.some((r) => r.product?.code === p.code)) : table.products, pages: market || account ? [...new Set(rowsHere.flatMap((r) => r.pages))].sort() : table.pages };
+  // D339: only the campaigns of the scope in the address travel to the page (the archive is hundreds of old rows: it comes when it is asked for)
+  const archive = searchParams.scope === "archive";
+  const scopeCounts = { recent: ofAccount.filter((r) => r.recent !== false).length, archive: ofAccount.filter((r) => r.recent === false).length };
+  const inScope = ofAccount.filter((r) => (archive ? r.recent === false : r.recent !== false));
+  const verdicts = await readVerdictSnapshot().then((s) => snapFor(s, inScope)).catch(() => undefined);
+  const scoped = { ...table, verdicts, scopeCounts, canRefreshVerdict: !!caller && !caller.demo && can(caller.role, "owner_only"), share, rows: inScope, products: market || account ? table.products.filter((p) => rowsHere.some((r) => r.product?.code === p.code)) : table.products, pages: market || account ? [...new Set(rowsHere.flatMap((r) => r.pages))].sort() : table.pages };
   // v6 · P11: «حسب المنتج» is a line per product AND market — a product in two markets is never folded into one
   const products = productMarketViews(ds)
     .filter((v) => !market || v.market === market)
@@ -76,6 +85,7 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
     kind: searchParams.kind === "test" || searchParams.kind === "scale" ? searchParams.kind : "all",
     status: searchParams.status || null,
     market,
+    archive: searchParams.scope === "archive",
   };
 
   const here = tab === "tests" ? "/ads/tests" : "/ads";
