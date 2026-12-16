@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { BANK_STATUSES, BANK_STATUS_AR, type BankStatus } from "@/core/bank-flow";
 import { safeFetch } from "@/lib/call";
-import type { BankView } from "@/server/bank-states";
+import type { BankView, SuccessView } from "@/server/bank-states";
 
 interface Report {
   checked: number;
@@ -23,6 +23,34 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
+
+  const [wins, setWins] = useState<SuccessView | null>(null);
+  const [winBusy, setWinBusy] = useState(false);
+  const [asked, setAsked] = useState<Record<string, boolean>>({});
+
+  async function analyse() {
+    setWinBusy(true);
+    try {
+      const r = await safeFetch("/api/bank/successes");
+      const d = (await r.json().catch(() => ({}))) as Partial<SuccessView> & { error?: string };
+      if (!r.ok) return toast(d.error ?? "ما قدرنا نحلّل", "error");
+      setWins({ groups: d.groups ?? [], total: d.total ?? 0, max: d.max ?? 500 });
+    } finally {
+      setWinBusy(false);
+    }
+  }
+
+  async function askLike(key: string) {
+    if (asked[key]) return;
+    setAsked((a) => ({ ...a, [key]: true }));
+    const r = await safeFetch("/api/videos/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, kind: "new_script", note: "سيناريو شبه هالفيديو الناجح" }) });
+    const d = (await r.json().catch(() => ({}))) as { error?: string };
+    if (!r.ok) {
+      setAsked((a) => ({ ...a, [key]: false }));
+      return toast(d.error ?? "ما انبعت الطلب", "error");
+    }
+    toast("انبعت الطلب، بتلاقيه بالمهام", "success");
+  }
 
   async function refresh() {
     setBusy(true);
@@ -87,6 +115,41 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
           ))}
         </ul>
       )}
+      <div className="space-y-2 border-t border-border pt-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" loading={winBusy} disabled={!canEdit} onClick={() => void analyse()}>حلّل الناجح</Button>
+          <p className="min-w-0 flex-1 text-sm text-fg-muted">بيحسب الفيديوهات الناجحة لكل منتج وبلد (كم بيعت، بكم، كم يوم، مين عملها). بيقرا بس، وما بيطلب شي إلا لما تضغط «اطلب سيناريو شبهو».</p>
+        </div>
+        {wins ? (
+          wins.groups.length === 0 ? (
+            <p className="text-sm text-fg-muted">ما في فيديو ناجح لسا.</p>
+          ) : (
+            <ul className="space-y-3">
+              {wins.groups.map((g) => (
+                <li key={`${g.country}|${g.product}`} className="space-y-1.5 rounded-card border border-border p-3">
+                  <p className="text-base font-bold text-fg"><span dir="ltr">{g.product}</span> · <span dir="ltr">{g.country ?? "—"}</span> · {nf.format(g.count)} ناجح</p>
+                  <p className="text-sm text-fg-muted">
+                    {`طلبات حقيقية ${nf.format(Math.round(g.orders))}`}
+                    {` · التكلفة للطلب ${g.costPerOrder === null ? "—" : `$${g.costPerOrder.toFixed(2)}`}`}
+                    {` · متوسط أيام الإعلانات ${g.avgHours === null ? "—" : `${nf.format(Math.round(g.avgHours / 24))} يوم`}`}
+                    {` · ${Object.entries(g.makers).map(([m, n]) => `${m} ${nf.format(n)}`).join("، ")}`}
+                  </p>
+                  <ul className="space-y-1">
+                    {g.best.map((b) => (
+                      <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 text-sm text-fg">
+                        <span dir="ltr">{b.name}</span>
+                        <span className="text-fg-muted">{b.orders === null ? "—" : `${nf.format(Math.round(b.orders))} طلب`}</span>
+                        <Button variant="ghost" disabled={!canEdit || !b.key || asked[b.key]} onClick={() => void askLike(b.key)}>{asked[b.key] ? "انطلب" : "اطلب سيناريو شبهو"}</Button>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : null}
+        {wins && wins.total > wins.max ? <p className="text-sm text-warn">الناجحين {nf.format(wins.total)}: التحليل من أحدث {nf.format(wins.max)}.</p> : null}
+      </div>
       {view.noCountry ? <p className="text-sm text-warn">{nf.format(view.noCountry)} فيديو بلا بلد: ما بيطلعوا بأي شريط. اكتب بلد المجلد بالإعدادات تحت.</p> : null}
       {view.cut ? <p className="text-sm text-warn">فيديوهات البنك كتيرة: الأشرطة من أول {nf.format(5000)} فيديو بس.</p> : null}
     </div>

@@ -82,7 +82,7 @@ describe("the screen's model", () => {
   });
   it("the owner's starting numbers show as fields: half goes up first, one wronged chance, no slots, room for wronged not typed", () => {
     const f = formOfFlow(parseFlow(null));
-    expect(f.base).toEqual({ share: "50", wronged: "", times: "1", slots: [] });
+    expect(f.base).toEqual({ share: "50", wronged: "", times: "1", sales: "200", slots: [] });
     const out = docOfForm(f);
     expect(out.ok).toBe(true);
     if (out.ok) expect(parseFlow(out.doc).base).toEqual(DEFAULT_FLOW);
@@ -90,7 +90,7 @@ describe("the screen's model", () => {
   it("on a layer an empty field is «unchanged» (left out); on the base it is «not typed» (null)", () => {
     const f: FlowForm = { base: { share: "", wronged: "", times: "1", slots: [] }, countries: [{ country: "sy", share: "", wronged: "7", times: "" }], seasons: [] };
     const out = docOfForm(f);
-    expect(out).toEqual({ ok: true, doc: { slots: {}, firstWaveShare: null, wrongedSlots: null, maxWrongedTimes: 1, countries: { SY: { wrongedSlots: 7 } } } });
+    expect(out).toEqual({ ok: true, doc: { slots: {}, firstWaveShare: null, wrongedSlots: null, maxWrongedTimes: 1, successMinSales: null, countries: { SY: { wrongedSlots: 7 } } } });
   });
   it("a percent becomes a share without float noise, and codes are upper-cased", () => {
     const f = formOfFlow(parseFlow(null));

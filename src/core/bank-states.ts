@@ -5,6 +5,7 @@
  *  - بالإعلان → ناجح · مظلوم · فاشل: every ad of it has ended and the LAST one is judged by `judgeRun` (the owner's «bank.table» numbers: wronged under so many hours or dollars, success at or under a cost per real order, the pixel factor) and `settle` (src/core/bank-flow.ts: wronged again after the allowed times = failed for good).
  * A run that cannot be judged with the numbers typed so far leaves the video where it is — never a guess. Success and failure are ends: nothing moves them. Nothing here reads a database or a clock.
  */
+import { enoughSales, lifetimeOf } from "./bank-success";
 import { settle, type BankStatus, type FlowSettings } from "./bank-flow";
 import { judgeRun, type AdRun, type BankSettings } from "./bank-table";
 
@@ -44,7 +45,7 @@ const WHY = {
 } as const;
 
 /** The moves to make now. `maxTimes(country)` is the number of times a video may be wronged where it is judged (the bank's own setting, per country). */
-export function nextStates(items: readonly StateItem[], runs: readonly AdRun[], s: BankSettings, maxTimes: (country: string | null) => number): Change[] {
+export function nextStates(items: readonly StateItem[], runs: readonly AdRun[], s: BankSettings, maxTimes: (country: string | null) => number, minSales: (country: string | null) => number | null = () => null): Change[] {
   const by = new Map<string, AdRun[]>();
   for (const r of runs) {
     const k = `${r.product}|${r.number}`;
@@ -71,6 +72,8 @@ export function nextStates(items: readonly StateItem[], runs: readonly AdRun[], 
       const last = ran.map((r, i) => ({ r, i })).sort((a, b) => (a.r.at ?? -Infinity) - (b.r.at ?? -Infinity) || a.i - b.i).at(-1)!.r;
       const outcome = judgeRun(last, s);
       if (outcome === null) continue;
+      // a cheap run is a success only with enough real orders over the video's whole life; short of that it waits (never called a success, never failed on this alone)
+      if (outcome === "won" && !enoughSales(lifetimeOf(ran, s.pixelFactor).orders, minSales(it.country))) continue;
       const done = settle(it, outcome === "won" ? "success" : outcome, { maxWrongedTimes: maxTimes(it.country) });
       const why = done.status === "success" ? WHY.won : done.status === "wronged" ? WHY.wronged : outcome === "wronged" ? WHY.failedForGood : WHY.failed;
       out.push({ id: it.id, from: "in_ad", to: done.status, wrongedTimes: done.wrongedTimes, why });
