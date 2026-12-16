@@ -11,6 +11,9 @@ const path = require("node:path");
 const pkg = require("./package.json");
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+/** The sign-in of Meta (the site's «connect» page goes there and comes back): it stays inside the window so the session is one. Any other address opens in the browser. */
+const LOGIN_HOSTS = ["facebook.com"];
+const insideOk = (u) => u.origin === origin || (u.protocol === "https:" && LOGIN_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`)));
 
 /** The site's address: the variable, then the owner's file, then the one the build was made with. Anything that is not an https address is refused. */
 function siteUrl() {
@@ -21,7 +24,8 @@ function siteUrl() {
       return undefined;
     }
   })();
-  for (const c of [process.env.ZAKI_SITE_URL, fromFile, pkg.zaki.siteUrl]) {
+  // the variable counts only when running from source: the installed program takes the owner's file or the address it was built with
+  for (const c of [app.isPackaged ? undefined : process.env.ZAKI_SITE_URL, fromFile, pkg.zaki.siteUrl]) {
     if (typeof c !== "string") continue;
     try {
       const u = new URL(c);
@@ -43,20 +47,38 @@ function createWindow() {
     width: 1280,
     height: 860,
     minWidth: 360,
-    title: "Zaki Media Buyer",
+    title: `Zaki Media Buyer — ${url.hostname}`,
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });
   // the site's own pages stay in the window; any other address opens in the browser (https only), never inside
   win.webContents.setWindowOpenHandler(({ url: target }) => {
-    openOutside(target);
+    // a page of the site opens in this same window (it keeps the session); anything else goes to the browser
+    try {
+      const u = new URL(target);
+      if (u.origin === origin) void win?.loadURL(u.href);
+      else openOutside(target);
+    } catch {
+      /* not an address: nothing opens */
+    }
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (event, target) => {
-    if (new URL(target).origin !== origin) {
+  const guard = (event, target) => {
+    let ok = false;
+    try {
+      ok = insideOk(new URL(target));
+    } catch {
+      /* not an address: no */
+    }
+    if (!ok) {
       event.preventDefault();
       openOutside(target);
     }
+  };
+  win.webContents.on("will-navigate", guard);
+  win.webContents.on("will-redirect", guard);
+  win.webContents.on("will-frame-navigate", (event) => {
+    if (!event.isMainFrame) guard(event, event.url);
   });
   win.on("closed", () => {
     win = null;
@@ -75,6 +97,7 @@ function openOutside(target) {
 // ───────── the update: tell, then ask, then ask again ─────────
 
 let updating = false;
+let prompting = false;
 
 function setupUpdates() {
   // the packaged app only (a run from source has nothing to update)
@@ -82,33 +105,63 @@ function setupUpdates() {
   const { autoUpdater } = require("electron-updater");
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
-  autoUpdater.allowPrerelease = true;
+  // the releases of this repository that the Windows program publishes are normal ones (the phone app's are test builds): see windows/README.md
+  autoUpdater.allowPrerelease = false;
+  let manual = false;
+  const title = () => win && win.setTitle(`Zaki Media Buyer — ${new URL(origin).hostname}`);
   autoUpdater.on("update-available", async (info) => {
-    if (updating) return;
+    if (updating || prompting) return;
+    prompting = true;
     const r = await dialog.showMessageBox(win ?? undefined, { type: "info", buttons: ["نزّل", "مش هلق"], defaultId: 0, cancelId: 1, title: "نسخة أحدث", message: `في نسخة أحدث (${info.version}). بدك تنزّلها؟` });
+    prompting = false;
     if (r.response === 0) {
       updating = true;
       if (win) win.setTitle("Zaki Media Buyer — عم ننزّل النسخة الجديدة…");
       void autoUpdater.downloadUpdate().catch(() => {
         updating = false;
-        if (win) win.setTitle("Zaki Media Buyer");
+        title();
         dialog.showErrorBox("ما نزلت النسخة", "جرّب مرة تانية بعد شوي.");
       });
     }
   });
+  autoUpdater.on("update-not-available", () => {
+    if (manual) void dialog.showMessageBox(win ?? undefined, { type: "info", buttons: ["تمام"], title: "التحديث", message: "عندك آخر نسخة." });
+    manual = false;
+  });
   autoUpdater.on("update-downloaded", async () => {
     updating = false;
-    if (win) win.setTitle("Zaki Media Buyer");
+    title();
+    prompting = true;
     const r = await dialog.showMessageBox(win ?? undefined, { type: "question", buttons: ["ركّب وأعد التشغيل", "بعدين"], defaultId: 0, cancelId: 1, title: "النسخة جاهزة", message: "نزلت النسخة الجديدة. بدك تركّبها هلق؟" });
-    if (r.response === 0) autoUpdater.quitAndInstall();
+    prompting = false;
+    // the owner pressed «ركّب»: it installs without more questions and opens again
+    if (r.response === 0) autoUpdater.quitAndInstall(true, true);
   });
   autoUpdater.on("error", () => {
     updating = false;
+    title();
+    if (manual) dialog.showErrorBox("ما قدرنا ندوّر", "جرّب مرة تانية بعد شوي.");
+    manual = false;
   });
   const check = () => void autoUpdater.checkForUpdates().catch(() => undefined);
   check();
   setInterval(check, CHECK_EVERY_MS).unref();
-  Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: "التطبيق", submenu: [{ label: "دوّر على نسخة أحدث", click: check }, { type: "separator" }, { role: "quit", label: "إغلاق" }] }, { label: "عرض", submenu: [{ role: "reload", label: "تحديث الصفحة" }, { role: "togglefullscreen", label: "ملء الشاشة" }] }]));
+  checkNow = () => {
+    manual = true;
+    check();
+  };
+}
+
+let checkNow = () => undefined;
+
+function setupMenu() {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { label: "التطبيق", submenu: [{ label: "دوّر على نسخة أحدث", click: () => checkNow() }, { type: "separator" }, { role: "quit", label: "إغلاق" }] },
+      { label: "تحرير", submenu: [{ role: "undo", label: "تراجع" }, { role: "redo", label: "إعادة" }, { type: "separator" }, { role: "cut", label: "قص" }, { role: "copy", label: "نسخ" }, { role: "paste", label: "لصق" }, { role: "selectAll", label: "تحديد الكل" }] },
+      { label: "عرض", submenu: [{ role: "reload", label: "تحديث الصفحة" }, { role: "togglefullscreen", label: "ملء الشاشة" }] },
+    ]),
+  );
 }
 
 // ───────── start ─────────
@@ -132,8 +185,10 @@ if (!app.requestSingleInstanceLock()) {
       } catch {
         /* no */
       }
-      callback(permission === "notifications" && same);
+      callback(permission === "notifications" && same && details.isMainFrame !== false);
     });
+    session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => permission === "notifications" && requestingOrigin === origin);
+    setupMenu();
     createWindow();
     setupUpdates();
   });

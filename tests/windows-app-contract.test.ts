@@ -29,6 +29,11 @@ describe("the window is the site and nothing else", () => {
   it("addresses outside the site open in the browser, https only; the window asks for nothing but notifications from the site", () => {
     expect(main).toContain("setWindowOpenHandler");
     expect(main).toContain("will-navigate");
+    expect(main).toContain("will-redirect");
+    expect(main).toContain("will-frame-navigate");
+    expect(main).toContain("setPermissionCheckHandler");
+    expect(main).toMatch(/app\.isPackaged \? undefined : process\.env\.ZAKI_SITE_URL/);
+    expect(main).toMatch(/LOGIN_HOSTS = \["facebook.com"\]/);
     expect(main).toMatch(/shell\.openExternal/);
     expect(main).toMatch(/permission === "notifications" && same/);
   });
@@ -45,9 +50,11 @@ describe("the update tells, then asks, then asks again", () => {
     expect(main).toMatch(/response === 0\) \{\s*updating = true/);
     expect(main).toMatch(/response === 0\) autoUpdater\.quitAndInstall/);
     expect(main).not.toMatch(/checkForUpdatesAndNotify/);
+    expect(main).toMatch(/allowPrerelease = false/);
+    expect(main).toMatch(/quitAndInstall\(true, true\)/);
   });
   it("it looks at the repository's releases, on open and every six hours, in the packaged app only", () => {
-    expect(pkg.build.publish).toEqual([{ provider: "github", owner: "iahmed30004000-wq", repo: "zaki-mediabuyer", releaseType: "prerelease" }]);
+    expect(pkg.build.publish).toEqual([{ provider: "github", owner: "iahmed30004000-wq", repo: "zaki-mediabuyer", releaseType: "release" }]);
     expect(`${pkg.build.publish[0]!.owner}/${pkg.build.publish[0]!.repo}`).toBe(pkg.zaki.updateRepo);
     expect(main).toMatch(/CHECK_EVERY_MS = 6 \* 60 \* 60 \* 1000/);
     expect(main).toMatch(/if \(!app\.isPackaged\) return/);

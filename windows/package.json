@@ -14,11 +14,11 @@
     "updateRepo": "iahmed30004000-wq/zaki-mediabuyer"
   },
   "dependencies": {
-    "electron-updater": "6.3.9"
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
-    "electron": "33.2.1",
-    "electron-builder": "25.1.8"
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "app.zaki.mediabuyer",
@@ -28,6 +28,6 @@
     "files": ["main.js", "package.json"],
     "win": { "target": ["nsis"] },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false, "deleteAppDataOnUninstall": false },
-    "publish": [{ "provider": "github", "owner": "iahmed30004000-wq", "repo": "zaki-mediabuyer", "releaseType": "prerelease" }]
+    "publish": [{ "provider": "github", "owner": "iahmed30004000-wq", "repo": "zaki-mediabuyer", "releaseType": "release" }]
   }
 }
