@@ -39,7 +39,7 @@ export function makeDoor(door: Door) {
     } catch (e) {
       if (e instanceof ContractError) return rpcError(e.status, -32001, e.message, e.status === 401 ? { "WWW-Authenticate": wwwAuthenticate(appOrigin(), door.path) } : {});
       console.error("mcp auth failed:", e instanceof Error ? e.message : e);
-      return rpcError(500, -32603, "صار خطأ عند الميديا باير");
+      return rpcError(500, -32603, "صار خطأ عند Zaki Tasks");
     }
 
     const raw = await req.text();

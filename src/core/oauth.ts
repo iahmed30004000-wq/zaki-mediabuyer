@@ -66,7 +66,7 @@ export function clientName(raw: unknown): string {
 
 /** The discovery documents (RFC 9728 and RFC 8414) for an origin. */
 export function protectedResourceMetadata(origin: string, path = "/mcp") {
-  return { resource: `${origin}${path}`, authorization_servers: [origin], bearer_methods_supported: ["header"], scopes_supported: path.endsWith("/mcp/telegram") ? ["mcp:telegram"] : [...OAUTH_SCOPES], resource_name: "الميديا باير" };
+  return { resource: `${origin}${path}`, authorization_servers: [origin], bearer_methods_supported: ["header"], scopes_supported: path.endsWith("/mcp/telegram") ? ["mcp:telegram"] : [...OAUTH_SCOPES], resource_name: "Zaki Tasks" };
 }
 
 export function authorizationServerMetadata(origin: string) {

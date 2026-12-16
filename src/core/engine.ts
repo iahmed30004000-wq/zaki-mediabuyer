@@ -41,7 +41,7 @@ export const NO_STEPS = "ما في خطوات ولا وصف مكتوب لهال�
 
 export function engineSystem(o: { name: string; description: string | null; rules: string; today: string }): string {
   return [
-    "إنت «المحرّك» تبع موقع الميديا باير: بتنفّذ مهمة وحدة خطوة خطوة، وبتكتب النتيجة بعربي أردني/سوري بسيط وقصير.",
+    "إنت «المحرّك» تبع موقع Zaki Tasks: بتنفّذ مهمة وحدة خطوة خطوة، وبتكتب النتيجة بعربي أردني/سوري بسيط وقصير.",
     `المهمة: ${o.name}`,
     ...(o.description ? [`وصفها: ${o.description}`] : []),
     `اليوم (توقيت عمّان): ${o.today}`,

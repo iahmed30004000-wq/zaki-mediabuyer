@@ -95,7 +95,7 @@ const SYSTEMS: WorldSystemView[] = [
   ["pages", "صفحات ذكي", "LayoutTemplate", "#35C9A8"],
   ["replies", "نظام الردود", "MessageCircleQuestion", "#9B7BFF"],
   ["bank", "بنك الفيديوهات", "Film", "#F58FB9"],
-  ["mb", "الميديا باير", "Megaphone", "#3B8BFF"],
+  ["mb", "Zaki Tasks", "Megaphone", "#3B8BFF"],
   ["meta", "مدير الإعلانات", "Megaphone", "#2F6BFF"],
   ["sheet", "Google Sheets", "Sheet", "#1FA552"],
   ["drive", "Google Drive", "FolderTree", "#F2C66D"],

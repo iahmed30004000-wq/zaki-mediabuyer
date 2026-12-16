@@ -168,7 +168,7 @@ export const lineTime = (i: DayItem): string => (i.kind === "due" ? "—" : cloc
 
 /** The day as plain lines — the Telegram summary and the top of the PDF read the same text. */
 export function summaryOfDay(title: string, done: DayGroup[], planned: DayGroup[], demo = false): string {
-  const lines: string[] = [`الميديا باير — الإنجاز · ${title}${demo ? " · (بيانات تجريبية)" : ""}`];
+  const lines: string[] = [`Zaki Tasks — الإنجاز · ${title}${demo ? " · (بيانات تجريبية)" : ""}`];
   const block = (head: string, groups: DayGroup[]) => {
     if (!countItems(groups)) return;
     lines.push("", `${head} (${countItems(groups)})`);

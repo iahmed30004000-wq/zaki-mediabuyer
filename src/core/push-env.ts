@@ -59,4 +59,4 @@ export function platformOf(ua: string, h?: UaHints): "android" | "ios" | "deskto
 }
 
 /** The three steps for an iPhone (the same ones as the mock-up), in the owner's words. */
-export const IOS_STEPS: readonly string[] = ["افتح الموقع بـ Safari (مش من تطبيق تاني).", "اضغط زر المشاركة، وبعدين «إضافة إلى الشاشة الرئيسية».", "افتح الميديا باير من الأيقونة اللي انضافت، وارجع هون وفعّل الإشعارات."];
+export const IOS_STEPS: readonly string[] = ["افتح الموقع بـ Safari (مش من تطبيق تاني).", "اضغط زر المشاركة، وبعدين «إضافة إلى الشاشة الرئيسية».", "افتح Zaki Tasks من الأيقونة اللي انضافت، وارجع هون وفعّل الإشعارات."];

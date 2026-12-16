@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     const token = await requireToken(req, "hub:read:bank");
     const rl = hubLimit(token.id);
     if (!rl.ok) return NextResponse.json({ code: "rate_limited", message: `كتير نداءات — جرّب بعد ${rl.retryAfterS} ثانية` }, { status: 429, headers: { ...NO_STORE, "Retry-After": String(rl.retryAfterS) } });
-    if (!(await hubReadOn())) throw new ContractError(404, "hub_off", "باب القراءة مطفي عند الميديا باير");
+    if (!(await hubReadOn())) throw new ContractError(404, "hub_off", "باب القراءة مطفي عند Zaki Tasks");
     const now = new Date();
     const page = bankPage(await loadBankProgress(now), now);
     assertSafe(page);

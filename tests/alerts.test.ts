@@ -26,6 +26,6 @@ describe("instant alerts (spec 12.3)", () => {
     expect(reading([{ key: "token", kind: "k", tone: "danger", text: "t", href: "/", instant: true }], [], t0).raise).toHaveLength(1);
   });
   it("one Telegram message, danger first, with the site's link", () => {
-    expect(telegramText([{ tone: "warn", text: "ب" }, { tone: "danger", text: "أ" }], "https://mediabuyer.zakiai.io")).toBe("تنبيهات الميديا باير\n🔴 أ\n🟠 ب\n\nافتح: https://mediabuyer.zakiai.io");
+    expect(telegramText([{ tone: "warn", text: "ب" }, { tone: "danger", text: "أ" }], "https://mediabuyer.zakiai.io")).toBe("تنبيهات Zaki Tasks\n🔴 أ\n🟠 ب\n\nافتح: https://mediabuyer.zakiai.io");
   });
 });

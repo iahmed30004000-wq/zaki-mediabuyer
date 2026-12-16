@@ -159,7 +159,7 @@ export interface SetupStep {
 
 export const SETUP_STEPS: SetupStep[] = [
   { key: "meta", title: "اربط فيسبوك", why: "عشان النظام يقرأ أرقام إعلاناتك بالـ API الرسمي، بلا متصفح.", how: "اعمل تطبيق Meta Developer + System User بصلاحيات على حساباتك بس، وحط الأرقام بملف .env.", who: "owner", done: false },
-  { key: "oms", title: "اربط الـ OMS", why: "الحقيقة: الطلبات المؤكدة والمُسلَّمة برقم الإعلان.", how: "الـ OMS بيفتح API قراءة (/orders/attribution) بتوكن خاص بالميديا باير.", who: "owner", done: false },
+  { key: "oms", title: "اربط الـ OMS", why: "الحقيقة: الطلبات المؤكدة والمُسلَّمة برقم الإعلان.", how: "الـ OMS بيفتح API قراءة (/orders/attribution) بتوكن خاص بـZaki Tasks.", who: "owner", done: false },
   { key: "tracking", title: "رقم الإعلان مع كل طلب", why: "بدونه الحقيقة بتصير تقدير على مستوى الحملة.", how: "صفحة الهبوط بتحفظ ad_id و fbclid، ونظام الردود بيلقط رقم الإعلان من أول رسالة.", who: "owner", done: false },
   { key: "products", title: "أرقام المنتجات", why: "الحاسبة: السعر، تكلفة الوحدة، التوصيل والمرتجع.", how: "عبّيها من الإعدادات ← المنتجات، أو بتنسحب من الـ OMS.", who: "owner", done: true },
   { key: "caps", title: "السقف اليومي والشهري", why: "ولا دولار فوقه، ولا حملة جديدة بلاه.", how: "من الإعدادات ← المال والسقوف.", who: "owner", done: true },
