@@ -13,7 +13,8 @@ export const PAUSE_AR: Record<PauseMode, string> = { auto: "تلقائي", manua
 /** How much of Meta's tree a stop would take down. «ad» is one ad of an ad set that keeps others running. */
 export type StopScope = "ad" | "last_ad" | "adset" | "campaign" | "product" | "round_cap";
 
-export const SCOPE_AR: Record<Exclude<StopScope, "ad">, string> = {
+export const SCOPE_AR: Record<StopScope, string> = {
+  ad: "إعلان واحد",
   last_ad: "آخر إعلان شغّال بمجموعته",
   adset: "المجموعة كلها",
   campaign: "الحملة كلها",
@@ -72,7 +73,7 @@ export function waitCost(dailyCap: number | null, unit = "$"): { text: string; d
 }
 
 /** The request's title and text for one verdict. */
-export function requestWords(d: { scope: Exclude<StopScope, "ad">; name: string; sentence: string }, cost: { text: string }): { title: string; why: string } {
+export function requestWords(d: { scope: StopScope; name: string; sentence: string }, cost: { text: string }): { title: string; why: string } {
   return { title: `وقّف ${d.name}؟ (${SCOPE_AR[d.scope]})`.slice(0, 160), why: `${d.sentence} ${cost.text}`.slice(0, 400) };
 }
 

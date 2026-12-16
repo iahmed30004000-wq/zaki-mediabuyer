@@ -10,6 +10,7 @@ import { Input, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { VerdictAnswerView, askVerdicts, type VerdictAnswer } from "@/components/videos/verdict-panel";
 import { FIELDS, GROUP_STATES, GROUP_STATE_AR, MAX_CONDITIONS, MAX_RULES, OPS, OP_AR, VERDICTS, VERDICT_AR, fieldOf, ruleGaps, ruleSentence, videoDocSchema, type Condition, type FieldKey, type GroupState, type VideoRule, type VideoVerdictDoc } from "@/core/video-verdict";
+import { RULE_MODES, RULE_MODE_AR, RULE_MODE_HINT, type RuleMode } from "@/core/rule-mode";
 import { safeFetch } from "@/lib/call";
 
 /** a value box keeps the text as typed; it becomes a number (or «not typed») when the rule is saved */
@@ -43,7 +44,6 @@ export function VideoVerdictEditor({ initial, canEdit }: { initial: VideoVerdict
   const { toast } = useToast();
   const [rules, setRules] = useState<DraftRule[]>(() => initial.rules.map(toDraft));
   const [keepMin, setKeepMin] = useState(String(initial.keepMin));
-  const [run, setRun] = useState(initial.run);
   const [busy, setBusy] = useState(false);
   const [trying, setTrying] = useState(false);
   const [answer, setAnswer] = useState<VerdictAnswer | null>(null);
@@ -65,7 +65,7 @@ export function VideoVerdictEditor({ initial, canEdit }: { initial: VideoVerdict
       toast("عدد الفيديوهات اللي بتضل بالمجموعة: رقم صحيح من 0 لـ50", "error");
       return null;
     }
-    const value: VideoVerdictDoc = { rules: rules.map(fromDraft), keepMin: n, run };
+    const value: VideoVerdictDoc = { rules: rules.map(fromDraft), keepMin: n };
     const checked = videoDocSchema.safeParse(value);
     if (!checked.success) {
       toast(checked.error.issues[0]?.message ?? "فيه قاعدة مش صح", "error");
@@ -163,8 +163,15 @@ export function VideoVerdictEditor({ initial, canEdit }: { initial: VideoVerdict
                     ))}
                   </Select>
                 </Field>
-                <div className="flex items-end">
+                <div className="space-y-2">
                   <Checkbox label="وقّف إعلانو" checked={r.stop} disabled={off} onChange={(e) => patch(i, { stop: e.target.checked })} />
+                  <Field label="وضع القاعدة" hint={RULE_MODE_HINT[r.mode]}>
+                    <Select value={r.mode} disabled={off} onChange={(e) => patch(i, { mode: e.target.value as RuleMode })}>
+                      {RULE_MODES.map((m) => (
+                        <option key={m} value={m}>{RULE_MODE_AR[m]}</option>
+                      ))}
+                    </Select>
+                  </Field>
                 </div>
               </div>
               <p className="text-base text-fg">{ruleSentence(fromDraft(r))}</p>
@@ -174,7 +181,7 @@ export function VideoVerdictEditor({ initial, canEdit }: { initial: VideoVerdict
         })}
       </ol>
 
-      <Button variant="secondary" disabled={off || rules.length >= MAX_RULES} onClick={() => setRules([...rules, { id: newId(rules), name: "قاعدة جديدة", enabled: false, when: [{ field: "groupState", op: "eq", text: "success" }], result: "wronged", stop: false }])}>
+      <Button variant="secondary" disabled={off || rules.length >= MAX_RULES} onClick={() => setRules([...rules, { id: newId(rules), name: "قاعدة جديدة", enabled: false, when: [{ field: "groupState", op: "eq", text: "success" }], result: "wronged", stop: false, mode: "show" }])}>
         <Plus className="size-4" aria-hidden /> قاعدة جديدة
       </Button>
 
@@ -182,10 +189,7 @@ export function VideoVerdictEditor({ initial, canEdit }: { initial: VideoVerdict
         <Field label="أقل عدد فيديوهات بتضل بالمجموعة الشغّالة" hint="التوقيف ما بينزّل المجموعة عن هالعدد (بيوقف الأضعف حصة أول). الديفولت 2.">
           <Input dir="ltr" inputMode="numeric" value={keepMin} disabled={off} onChange={(e) => setKeepMin(e.target.value)} />
         </Field>
-        <div className="space-y-1">
-          <Checkbox label="خلّي جولة الليل تنفّذ التوقيف (مرة باليوم، كلهم مع بعض)" checked={run} disabled={off} onChange={(e) => setRun(e.target.checked)} />
-          <p className="text-sm text-fg-muted">مطفي لحد ما تشغّلو. التوقيف بيمرّ على نفس بوابات الإيقاف، وما بيوقّف آخر إعلان بالمجموعة.</p>
-        </div>
+        <p className="text-sm text-fg-muted">كل قاعدة إلها وضعها: «عارض» (بتلوّن وبتقلّك بس) أو «تنفيذي بزر تأكيد» (بتجهّز الإيقاف وبتستنى ضغطتك) أو «تنفيذي» (جولة الليل بتوقّف لحالها وبتبلّغك). القاعدة اللي بتكتبها بتبدا «عارض». التوقيف بيمرّ على نفس بوابات الإيقاف، وما بيوقّف آخر إعلان بالمجموعة.</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

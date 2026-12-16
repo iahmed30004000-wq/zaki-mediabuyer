@@ -15,6 +15,8 @@ import type { NightDecision } from "@/core/rulebook";
 import { refuseIfPrivate } from "@/core/refuse-private";
 import { buildReplacement, copyGap, copyOf } from "@/core/group-replace";
 import { getSetting } from "@/server/settings";
+import { effectiveOfKey, ruleDef } from "@/core/rule-mode";
+import { loadRuleModes, tellShown } from "@/server/rule-modes";
 
 /** An ad group's name is free text from Meta: a name that carries a phone, an e-mail or a key is never written into a sentence — its id stands in. */
 const nameOf = (r: GroupRow): string => (refuseIfPrivate(r.name) ? r.adSetId : r.name);
@@ -45,6 +47,8 @@ export interface GroupRunResult {
   replacedTrial: number;
   /** why no replacement was planned (the template is not ready), null when it was or none was needed */
   replaceNote: string | null;
+  /** cases a rule in «عارض» saw and did nothing about */
+  shown: number;
 }
 
 const decisionOf = (r: GroupRow): NightDecision | null => {
@@ -71,8 +75,14 @@ const decisionOf = (r: GroupRow): NightDecision | null => {
 export async function runGroups(now = new Date(), clock: () => number = Date.now): Promise<GroupRunResult> {
   const started = clock();
   const plan = await planGroups(now);
-  const out: GroupRunResult = { gate: plan.gate, judged: plan.rows.length, raised: 0, waiting: 0, reverted: 0, stopRequests: 0, skipped: 0, left: 0, replaced: 0, replacedTrial: 0, replaceNote: null };
+  const out: GroupRunResult = { gate: plan.gate, judged: plan.rows.length, raised: 0, waiting: 0, reverted: 0, stopRequests: 0, skipped: 0, left: 0, replaced: 0, replacedTrial: 0, replaceNote: null, shown: 0 };
   if (plan.gate) return out;
+  // the owner's mode for each rule (src/core/rule-mode.ts): عارض tells and does nothing · بزر تأكيد waits for his press · تنفيذي = as before; spending and creating never run by themselves
+  const modes = await loadRuleModes();
+  const raiseMode = effectiveOfKey("group_raise", modes);
+  const replaceMode = effectiveOfKey("group_replace", modes);
+  let shownRaise = 0;
+  let shownReplace = 0;
   // the day's mark of a raise lasts as long as the change service's own cooldown on it (48 hours), so a raise left unanswered is not asked again to fail its check
   const since = new Date(now.getTime() - 48 * HOUR);
 
@@ -93,6 +103,7 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
     out.reverted += acted.changes;
     out.stopRequests += acted.requests + acted.alarms;
     out.skipped += acted.skipped;
+    out.shown += acted.shown;
   }
 
   // the replacement of a stopped group: a PAUSED copy, planned only when the owner has typed and switched on the template; a template he has not verified is a trial (never sent)
@@ -105,7 +116,7 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
       // a real replacement blocks for 14 days; a trial blocks only another trial (48 h), so verifying the template later is never held back by a trial
       const ago = (h: number) => new Date(now.getTime() - h * HOUR);
       const windows = [{ action: "replace", createdAt: { gte: ago(REPLACE_WINDOW_H) } }, ...(tpl.verified ? [] : [{ action: "replace_trial", createdAt: { gte: ago(TRIAL_WINDOW_H) } }])];
-      const doneCopy = new Set((await db.ruleRun.findMany({ where: { rule: "group_replace", OR: windows, targetId: { in: stops.map((r) => r.adSetId) } }, select: { targetId: true } })).map((x) => x.targetId));
+      const doneCopy = new Set((await db.ruleRun.findMany({ where: { rule: "group_replace", action: { not: "shown" }, OR: windows, targetId: { in: stops.map((r) => r.adSetId) } }, select: { targetId: true } })).map((x) => x.targetId));
       let made = 0;
       // a freeze on creating (the owner's) holds the replacement like any other creation
       const accounts = [...new Set(stops.map((r) => r.accountMetaId))];
@@ -122,6 +133,12 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
         }
         if (made >= MAX_REPLACE || clock() - started > DEADLINE_MS) {
           out.left++;
+          continue;
+        }
+        if (replaceMode.mode === "show") {
+          out.shown++;
+          shownReplace++;
+          await db.ruleRun.create({ data: { rule: "group_replace", level: "adset", targetId: r.adSetId, action: "shown", alertOnly: true, sentence: r.decision.why } }).catch(() => undefined);
           continue;
         }
         const rep = buildReplacement({ sourceId: r.adSetId, sourceName: nameOf(r) }, tpl);
@@ -141,6 +158,7 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
               items: [rep.item],
               cooldownHours: 48,
               forceDryRun: rep.trial,
+              ...(replaceMode.mode === "confirm" ? { forceApproval: true } : {}),
             },
             { type: "rule", id: "group_replace" },
           );
@@ -158,7 +176,7 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
 
   // a raise: one proposal per ad group per day (a raise waiting for the owner is not proposed again inside the cooldown)
   const raises = plan.rows.filter((r) => r.decision.action === "raise");
-  const done = new Set((await db.ruleRun.findMany({ where: { rule: "group_raise", targetId: { in: raises.map((r) => r.adSetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
+  const done = new Set((await db.ruleRun.findMany({ where: { rule: "group_raise", action: { not: "shown" }, targetId: { in: raises.map((r) => r.adSetId) }, createdAt: { gte: since } }, select: { targetId: true } })).map((x) => x.targetId));
   let proposed = 0;
   for (const r of raises) {
     if (r.decision.action !== "raise") continue;
@@ -168,6 +186,12 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
     }
     if (proposed >= MAX_PER_PRESS || clock() - started > DEADLINE_MS) {
       out.left++;
+      continue;
+    }
+    if (raiseMode.mode === "show") {
+      out.shown++;
+      shownRaise++;
+      await db.ruleRun.create({ data: { rule: "group_raise", level: "adset", targetId: r.adSetId, action: "shown", alertOnly: true, sentence: r.decision.why } }).catch(() => undefined);
       continue;
     }
     proposed++;
@@ -182,6 +206,7 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
           accountMetaId: r.accountMetaId,
           items: [{ op: "set_budget", objectType: "adset", objectId: r.adSetId, before: { dailyBudget: r.decision.from }, after: { dailyBudget: r.decision.to } }],
           cooldownHours: 48,
+          ...(raiseMode.mode === "confirm" ? { forceApproval: true } : {}),
         },
         { type: "rule", id: "group_raise" },
       );
@@ -195,5 +220,8 @@ export async function runGroups(now = new Date(), clock: () => number = Date.now
       out.skipped++;
     }
   }
+  // «عارض»: one notice per rule for the run (never one per group)
+  if (shownRaise) await tellShown("group_raise", ruleDef("group_raise")!.title, shownRaise, now).catch(() => undefined);
+  if (shownReplace) await tellShown("group_replace", ruleDef("group_replace")!.title, shownReplace, now).catch(() => undefined);
   return out;
 }

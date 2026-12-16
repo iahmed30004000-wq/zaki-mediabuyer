@@ -45,6 +45,8 @@ export interface Proposal {
   cooldownHours?: number;
   /** this change is only ever a trial (nothing is sent to Meta even when the site writes live): a thing whose write is not verified yet */
   forceDryRun?: boolean;
+  /** the rule is in «تنفيذي بزر تأكيد»: it never runs by itself, whatever the level says — it waits for one press on the site */
+  forceApproval?: boolean;
 }
 
 const SAFETY = new Set<ActionKind>(["safety_pause", "safety_reduce"]);
@@ -215,7 +217,7 @@ export async function propose(p: Proposal, actor: Actor) {
   // a person's «رجّع» is a request, not a suggestion: on a restricted account too it waits where it can be approved (or refused)
   if (mode === "suggest" && !isRollback(p.sourceRef)) return db.changeSet.findUniqueOrThrow({ where: { id: created.id } });
   // an agent only ever suggests: its changes wait for a person, whatever the level or the choice (spec 11.1); what the owner's «لحاله» lifted runs only from a rule or a job of the site
-  if (mode === "auto" && sim.ok && mayRunByItself(p.source, widened)) {
+  if (mode === "auto" && sim.ok && !p.forceApproval && mayRunByItself(p.source, widened)) {
     await move(created.id, "simulated", "approved", { approvedBy: widened ? CHOICE_OWN_STAMP : `level-${level}`, approvedAt: new Date() });
     return execute(created.id, actor);
   }

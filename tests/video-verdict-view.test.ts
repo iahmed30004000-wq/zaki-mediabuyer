@@ -8,7 +8,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { VerdictAnswerView, VerdictPanel, type VerdictAnswer } from "@/components/videos/verdict-panel";
 import type { GroupVerdictRow, VideoRow } from "@/server/video-verdict-plan";
 
-const video = (o: Partial<VideoRow>): VideoRow => ({ adId: "a", adName: "n", video: "KAMA_V001", live: true, spendUsd: 10, sharePct: 40, days: 9, orders: 3, cpo: 3.3, wrongedTimes: 0, verdict: null, tone: null, stop: false, stopHeld: false, ruleName: null, why: "حصته 40% من صرف المجموعة · 9 يوم · 3 طلب بتكلفة $3.3", ...o });
+const video = (o: Partial<VideoRow>): VideoRow => ({ adId: "a", adName: "n", video: "KAMA_V001", live: true, spendUsd: 10, sharePct: 40, days: 9, orders: 3, cpo: 3.3, wrongedTimes: 0, verdict: null, tone: null, mode: null, stop: false, stopHeld: false, ruleName: null, why: "حصته 40% من صرف المجموعة · 9 يوم · 3 طلب بتكلفة $3.3", ...o });
 const group = (o: Partial<GroupVerdictRow>): GroupVerdictRow => ({ adSetId: "S1", accountMetaId: "act", name: "مجموعة الحرير", country: "SY", productCode: "KAMA", state: "success", tone: "ok", spendUsd: 100, liveVideos: 3, liveAdsInSet: 3, liveSetsInCampaign: 2, heldWhy: null, videos: [], ...o });
 
 describe("VerdictLayers", () => {

@@ -5,6 +5,7 @@ const s = vi.hoisted(() => ({ on: null as unknown, ran: 0, fail: false, video: n
 vi.mock("@/server/db", () => ({ db: { alert: { create: async ({ data }: { data: { kind: string } }) => void s.alerts.push(data.kind) } } }));
 vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string) => void s.audits.push(action) }));
 vi.mock("@/jobs/video-stops", () => ({
+  stopsByMode: (doc: { rules: { enabled: boolean; stop: boolean; mode: string }[] }) => doc.rules.some((r) => r.enabled && r.stop && r.mode !== "show"),
   runVideoStops: async () => {
     s.stops++;
     if (s.stopFail) throw new Error("kaput");
@@ -50,21 +51,21 @@ describe("runGroupsInRound", () => {
 });
 
 describe("runVideoStopsInRound", () => {
-  it("does nothing unless the owner's `run` is exactly true (the default rules alone never stop an ad)", async () => {
-    for (const v of [null, {}, { rules: [], keepMin: 2, run: false }, { rules: [], keepMin: 2, run: "yes" }]) {
+  it("does nothing unless an enabled rule that stops an ad is in «تنفيذي بزر تأكيد» or «تنفيذي» (the default rules, all «عارض», never wake it)", async () => {
+    for (const v of [null, {}, { rules: [], keepMin: 2 }, { rules: [{ id: "a", name: "a", enabled: true, when: [], result: "failed", stop: true, mode: "show" }], keepMin: 2 }, { rules: [{ id: "a", name: "a", enabled: false, when: [], result: "failed", stop: true, mode: "auto" }], keepMin: 2 }, { rules: [{ id: "a", name: "a", enabled: true, when: [], result: "failed", stop: false, mode: "auto" }], keepMin: 2 }]) {
       s.video = v;
       expect(await runVideoStopsInRound(NOW)).toBeNull();
     }
     expect(s.stops).toBe(0);
   });
   it("runs the stops when it is on, leaves an audit row and returns their answer", async () => {
-    s.video = { rules: [], keepMin: 2, run: true };
+    s.video = { rules: [{ id: "a", name: "a", enabled: true, when: [], result: "failed", stop: true, mode: "confirm" }], keepMin: 2 };
     expect(await runVideoStopsInRound(NOW)).toMatchObject({ asked: 3, requests: 2 });
     expect(s.stops).toBe(1);
     expect(s.audits).toContain("videos.stop");
   });
   it("a failure is a word in the answer and an alert, never a throw", async () => {
-    s.video = { rules: [], keepMin: 2, run: true };
+    s.video = { rules: [{ id: "a", name: "a", enabled: true, when: [], result: "failed", stop: true, mode: "confirm" }], keepMin: 2 };
     s.stopFail = true;
     expect(await runVideoStopsInRound(NOW)).toMatchObject({ failed: true, why: "kaput" });
     expect(s.alerts).toContain("videos.round_failed");

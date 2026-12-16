@@ -21,6 +21,8 @@ import { campaignMarket, productMarkets, type ProductConflict } from "@/core/mar
 import { loadRates } from "@/server/money";
 import { addDays, ammanInstant, ammanKey, keyMs } from "@/core/dates";
 import { groupAt, parseGroupRules } from "@/core/group-rules";
+import { effectiveOfKey, ruleDef } from "@/core/rule-mode";
+import { loadRuleModes, tellShown } from "@/server/rule-modes";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -162,16 +164,23 @@ export async function gatherScale(now = new Date()): Promise<ScaleRow[]> {
 
 export async function runScale(now = new Date()) {
   const rows = await gatherScale(now);
-  const stats = { adsets: rows.length, raised: 0, waiting: 0, held: 0, skipped: 0 };
+  const stats = { adsets: rows.length, raised: 0, waiting: 0, held: 0, skipped: 0, shown: 0 };
+  // the owner's mode for the ladder: عارض tells and raises nothing · بزر تأكيد waits for his press · تنفيذي = as before (a raise spends: it never runs by itself on top of what the level already decides)
+  const mode = effectiveOfKey("scale", await loadRuleModes());
   for (const r of rows) {
     if (!r.decision.raise) {
       stats.held++;
       continue;
     }
     // one proposal per ad set per day: a raise waiting for the owner is not proposed again
-    const recent = await db.ruleRun.findFirst({ where: { rule: "scale", targetId: r.adSetId, createdAt: { gte: new Date(now.getTime() - 24 * HOUR) } } });
+    const recent = await db.ruleRun.findFirst({ where: { rule: "scale", action: { not: "shown" }, targetId: r.adSetId, createdAt: { gte: new Date(now.getTime() - 24 * HOUR) } } });
     if (recent) {
       stats.skipped++;
+      continue;
+    }
+    if (mode.mode === "show") {
+      stats.shown++;
+      await db.ruleRun.create({ data: { rule: "scale", level: "adset", targetId: r.adSetId, action: "shown", alertOnly: true, sentence: r.decision.sentence } }).catch(() => undefined);
       continue;
     }
     const cs = await propose(
@@ -184,6 +193,7 @@ export async function runScale(now = new Date()) {
         accountMetaId: r.accountMetaId,
         items: [{ op: "set_budget", objectType: "adset", objectId: r.adSetId, before: { dailyBudget: r.facts.dailyBudget }, after: { dailyBudget: r.decision.newBudget! } }],
         cooldownHours: 48,
+        ...(mode.mode === "confirm" ? { forceApproval: true } : {}),
       },
       { type: "rule", id: "scale" },
     );
@@ -191,5 +201,6 @@ export async function runScale(now = new Date()) {
     if (cs.state === "executed") stats.raised++;
     else stats.waiting++;
   }
+  if (stats.shown) await tellShown("scale", ruleDef("scale")!.title, stats.shown, now).catch(() => undefined);
   return stats;
 }

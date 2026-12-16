@@ -9,20 +9,30 @@ vi.mock("@/server/rules", () => ({ getRules: async () => ({ rules: { maxPausesPe
 vi.mock("@/server/db", () => ({ db: { ruleRun: { findMany: async ({ where }: { where: { rule: { in: string[] }; targetId: { in: string[] } } }) => s.before.filter((b) => where.rule.in.includes(b.rule) && where.targetId.in.includes(b.target)).map((b) => ({ targetId: b.target })) } } }));
 vi.mock("@/server/video-verdict-plan", () => ({ planVideoVerdicts: async () => s.plan }));
 vi.mock("@/jobs/night-round", () => ({ actOnDecisions: async (d: NightDecision[], _n: Date, _deps: unknown, cap: unknown) => ((s.acted = d), (s.capSeen = cap), s.act) }));
-import { MAX_STOPS_PER_ROUND, runVideoStops } from "@/jobs/video-stops";
+import { MAX_STOPS_PER_ROUND, runVideoStops, stopsByMode } from "@/jobs/video-stops";
 
 const NOW = new Date("2026-12-16T22:00:00Z");
-const video = (o: Partial<VideoRow>): VideoRow => ({ adId: "a1", adName: "n", video: "KAMA_V001", live: true, spendUsd: 5, sharePct: 4, days: 9, orders: 1, cpo: 5, wrongedTimes: 0, verdict: "wronged", tone: "wronged", stop: true, stopHeld: false, ruleName: "حصته قليلة", why: "حصته 4% من صرف المجموعة", ...o });
+const video = (o: Partial<VideoRow>): VideoRow => ({ adId: "a1", adName: "n", video: "KAMA_V001", live: true, spendUsd: 5, sharePct: 4, days: 9, orders: 1, cpo: 5, wrongedTimes: 0, verdict: "wronged", tone: "wronged", mode: "auto", stop: true, stopHeld: false, ruleName: "حصته قليلة", why: "حصته 4% من صرف المجموعة", ...o });
 const group = (o: Partial<GroupVerdictRow>): GroupVerdictRow => ({ adSetId: "S1", accountMetaId: "act_1", name: "g", country: "SY", productCode: "KAMA", state: "success", tone: "ok", spendUsd: 100, liveVideos: 4, liveAdsInSet: 4, liveSetsInCampaign: 2, heldWhy: null, videos: [video({})], ...o });
-const plan = (o: Partial<VideoVerdictPlan> = {}, doc: Partial<VideoVerdictDoc> = {}): VideoVerdictPlan => ({ gate: null, stale: false, capped: false, groups: [group({})], doc: { ...DEFAULT_VIDEO_DOC, run: true, ...doc }, ...o });
+const plan = (o: Partial<VideoVerdictPlan> = {}, doc: Partial<VideoVerdictDoc> = {}): VideoVerdictPlan => ({ gate: null, stale: false, capped: false, groups: [group({})], doc: { ...DEFAULT_VIDEO_DOC, rules: DEFAULT_VIDEO_DOC.rules.map((r) => (r.stop ? { ...r, mode: "auto" as const } : r)), ...doc }, ...o });
 
 beforeEach(() => Object.assign(s, { plan: plan(), acted: [], act: { changes: 1, skipped: 0, requests: 2, alarms: 0 }, cap: null, capSeen: undefined, before: [] }));
 
 describe("runVideoStops", () => {
-  it("with the switch off nothing is asked, whatever the verdicts say", async () => {
-    s.plan = plan({}, { run: false });
-    expect(await runVideoStops(NOW)).toMatchObject({ note: "التوقيف مطفي", asked: 0 });
+  it("every rule in «عارض» (the default): nothing is asked and no heavy read is needed; one rule in «تنفيذي بزر تأكيد» or «تنفيذي» wakes it", async () => {
+    const show = DEFAULT_VIDEO_DOC.rules.map((r) => ({ ...r, mode: "show" as const }));
+    s.plan = plan({}, { rules: show });
+    expect(await runVideoStops(NOW)).toMatchObject({ asked: 0, note: expect.stringContaining("عارض") });
     expect(s.acted).toEqual([]);
+    expect(stopsByMode({ ...DEFAULT_VIDEO_DOC, rules: show })).toBe(false);
+    expect(stopsByMode({ ...DEFAULT_VIDEO_DOC, rules: show.map((r) => (r.stop ? { ...r, mode: "confirm" as const } : r)) })).toBe(true);
+    // an off rule or a rule that does not stop an ad never wakes it
+    expect(stopsByMode({ ...DEFAULT_VIDEO_DOC, rules: show.map((r) => ({ ...r, mode: "auto" as const, enabled: false })) })).toBe(false);
+  });
+  it("the rule's own mode travels with each decision to the gate", async () => {
+    s.plan = plan({ groups: [group({ videos: [video({ adId: "a1", mode: "confirm" }), video({ adId: "a2", video: "KAMA_V002", mode: "show" })] })] });
+    await runVideoStops(NOW);
+    expect(s.acted.map((d) => [d.targetId, d.mode])).toEqual([["a1", "confirm"], ["a2", "show"]]);
   });
   it("old numbers or a plan gate stop nothing", async () => {
     s.plan = plan({ stale: true });

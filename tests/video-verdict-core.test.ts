@@ -33,13 +33,13 @@ describe("the owner's default rules", () => {
 
 describe("judging", () => {
   it("the first rule that holds decides, in the owner's order", () => {
-    const a: VideoRule = { id: "a", name: "a", enabled: true, when: [{ field: "days", op: "gte", value: 1 }], result: "success", stop: false };
-    const b: VideoRule = { id: "b", name: "b", enabled: true, when: [{ field: "days", op: "gte", value: 1 }], result: "failed", stop: true };
+    const a: VideoRule = { id: "a", name: "a", enabled: true, when: [{ field: "days", op: "gte", value: 1 }], result: "success", stop: false, mode: "show" };
+    const b: VideoRule = { id: "b", name: "b", enabled: true, when: [{ field: "days", op: "gte", value: 1 }], result: "failed", stop: true, mode: "show" };
     expect(judgeVideo(facts(), [a, b])?.ruleId).toBe("a");
     expect(judgeVideo(facts(), [b, a])?.ruleId).toBe("b");
   });
   it("an unknown fact never holds (never zero), an off rule and a rule with no condition decide nothing", () => {
-    const r: VideoRule = { id: "x", name: "x", enabled: true, when: [{ field: "cpo", op: "lt", value: 100 }], result: "success", stop: false };
+    const r: VideoRule = { id: "x", name: "x", enabled: true, when: [{ field: "cpo", op: "lt", value: 100 }], result: "success", stop: false, mode: "show" };
     expect(judgeVideo(facts({ cpo: null }), [r])).toBeNull();
     expect(judgeVideo(facts(), [{ ...r, enabled: false }])).toBeNull();
     expect(judgeVideo(facts(), [{ ...r, when: [] }])).toBeNull();
@@ -52,14 +52,14 @@ describe("judging", () => {
     expect(groupStateOf("CAMPAIGN_PAUSED")).toBe("failed");
   });
   it("wronged again after the allowed times = failed for good (the bank's own rule)", () => {
-    const w = { verdict: "wronged" as const, stop: false, ruleId: "x", ruleName: "x" };
+    const w = { verdict: "wronged" as const, stop: false, ruleId: "x", ruleName: "x", mode: "show" as const };
     expect(settleVerdict(w, 0, 1).verdict).toBe("wronged");
     expect(settleVerdict(w, 1, 1)).toMatchObject({ verdict: "failed", stop: true });
     expect(settleVerdict({ ...w, verdict: "success" }, 5, 1).verdict).toBe("success");
   });
   it("every piece of the editor is a real field and the sentence says the rule in words", () => {
     expect(FIELDS.map((f) => f.key)).toEqual(["groupState", "sharePct", "days", "cpo", "orders", "spend", "wrongedTimes"]);
-    expect(ruleSentence(DEFAULT_VIDEO_RULES[2]!)).toBe("لو حالة المجموعة ناجحة وحصة الفيديو من صرف المجموعة أقل من 10 % وأيام تشغيل الفيديو أكتر من أو يساوي 7 يوم ← مظلوم · وقّف إعلانو");
+    expect(ruleSentence(DEFAULT_VIDEO_RULES[2]!)).toBe("لو حالة المجموعة ناجحة وحصة الفيديو من صرف المجموعة أقل من 10 % وأيام تشغيل الفيديو أكتر من أو يساوي 7 يوم ← مظلوم · وقّف إعلانو (عارض)");
   });
 });
 
@@ -75,9 +75,9 @@ describe("the last videos of a running group are never stopped", () => {
 });
 
 describe("what is stored", () => {
-  it("nothing stored = the default rules and the stops off", () => {
+  it("nothing stored = the default rules, every one in «عارض» (nothing is carried out)", () => {
     expect(parseVideoDoc(null)).toEqual(DEFAULT_VIDEO_DOC);
-    expect(parseVideoDoc(null).run).toBe(false);
+    expect(parseVideoDoc(null).rules.every((r) => r.mode === "show")).toBe(true);
     expect(parseVideoDoc("x").rules).toHaveLength(DEFAULT_VIDEO_RULES.length);
   });
   it("a stored list is what the owner wrote (even empty); a bad rule drops only itself; bad numbers become «not typed»", () => {
@@ -91,14 +91,15 @@ describe("what is stored", () => {
         "junk",
       ],
       keepMin: 3,
-      run: true,
     });
     expect(doc.rules).toHaveLength(1);
     expect(doc.rules[0]!.when).toEqual([{ field: "sharePct", op: "lt", value: 12 }, { field: "days", op: "gte", value: null }]);
-    expect(doc).toMatchObject({ keepMin: 3, run: true });
+    expect(doc).toMatchObject({ keepMin: 3 });
     expect(parseVideoDoc({ rules: [] }).rules).toEqual([]);
     expect(parseVideoDoc({ rules: [], keepMin: 99 }).keepMin).toBe(2);
-    expect(parseVideoDoc({ rules: [], run: "yes" }).run).toBe(false);
+    // a rule with no mode, or a word that is not a mode, is «عارض»; a real mode is kept
+    const modes = parseVideoDoc({ rules: [1, 2, 3].map((n) => ({ id: `m${n}`, name: "m", enabled: true, when: [], result: "failed", stop: true, mode: [undefined, "banana", "confirm"][n - 1] })) });
+    expect(modes.rules.map((r) => r.mode)).toEqual(["show", "show", "confirm"]);
   });
   it("duplicate ids are made unique and the list is capped", () => {
     const r = { id: "same", name: "a", enabled: true, when: [], result: "success" };
@@ -113,11 +114,12 @@ describe("the settings door", () => {
     expect(videoDocSchema.safeParse(DEFAULT_VIDEO_DOC).success).toBe(true);
     expect(videoDocSchema.safeParse(null).success).toBe(true);
     const r = DEFAULT_VIDEO_RULES[0]!;
-    const bad = (o: object) => videoDocSchema.safeParse({ rules: [r], keepMin: 2, run: false, ...o }).success;
+    const bad = (o: object) => videoDocSchema.safeParse({ rules: [r], keepMin: 2, ...o }).success;
+    expect(bad({ rules: [{ ...r, mode: "banana" }] })).toBe(false);
     expect(bad({})).toBe(true);
     expect(bad({ extra: 1 })).toBe(false);
     expect(bad({ keepMin: -1 })).toBe(false);
-    expect(bad({ run: "yes" })).toBe(false);
+    expect(bad({ run: true })).toBe(false); // the old global switch is gone: the mode is on each rule
     expect(bad({ rules: [r, r] })).toBe(false);
     expect(bad({ rules: [{ ...r, when: [{ field: "sharePct", op: "lt", value: 120 }] }] })).toBe(false);
     expect(bad({ rules: [{ ...r, when: [{ field: "groupState", op: "gt", value: "failed" }] }] })).toBe(false);
