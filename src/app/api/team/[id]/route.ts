@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/server/db";
 import { audit } from "@/server/audit";
+import { endAllAppDevices } from "@/server/app-sign-in";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { hashInvite, INVITE_HOURS, newInviteCode, teamChange } from "@/server/team";
 import { ROLES } from "@/core/roles";
@@ -37,6 +38,7 @@ export async function PATCH(req: Request, { params: paramsP }: { params: Promise
     // any change to who they are ends their open sessions
     data.sessionVer = { increment: 1 };
     await db.user.update({ where: { id: user.id }, data });
+    await endAllAppDevices(user.id); // D337: their programs end with the version
     await audit({ type: "user", id: caller.id }, parsed.data.reinvite ? "team.reinvite" : "team.update", { type: "user", id: user.id }, { before: { role: user.role, active: user.active }, after: { role: parsed.data.role ?? user.role, active: parsed.data.active ?? user.active } });
     return NextResponse.json({ ok: true, ...(code ? { code, hours: INVITE_HOURS } : {}) });
   } catch (e) {

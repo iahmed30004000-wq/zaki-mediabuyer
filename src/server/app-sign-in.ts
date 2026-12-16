@@ -23,8 +23,8 @@ const TOUCH_EVERY_MS = 3_600_000;
 
 export async function approveAppSignIn(userId: string, sessionVer: number, ask: AppSignInAsk, now = new Date()): Promise<{ redirectTo: string }> {
   const code = crypto.randomBytes(32).toString("base64url");
-  // spent and expired rows hold nothing usable: sweep them, and keep a person's waiting codes few
-  await db.appSignInCode.deleteMany({ where: { OR: [{ expiresAt: { lt: new Date(now.getTime() - 3_600_000) } }, { usedAt: { not: null }, createdAt: { lt: new Date(now.getTime() - 3_600_000) } }] } });
+  // spent and expired rows (a spent one expires five minutes after it was made) hold nothing usable: sweep them, and keep a person's waiting codes few
+  await db.appSignInCode.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 3_600_000) } } });
   const waiting = await db.appSignInCode.findMany({ where: { userId, usedAt: null, expiresAt: { gt: now } }, orderBy: { createdAt: "desc" }, select: { id: true } });
   const surplus = waiting.slice(MAX_WAITING - 1).map((r) => r.id);
   if (surplus.length > 0) await db.appSignInCode.deleteMany({ where: { id: { in: surplus }, userId } });
@@ -62,6 +62,16 @@ export async function openAppDevice(userId: string, client: AppSignInClient, now
 export async function appDeviceAlive(deviceId: string, userId: string, now = new Date()): Promise<boolean> {
   const d = await db.appDevice.findUnique({ where: { id: deviceId }, select: { userId: true, revokedAt: true, lastSeenAt: true } });
   if (!d || d.userId !== userId || d.revokedAt) return false;
-  if (now.getTime() - d.lastSeenAt.getTime() > TOUCH_EVERY_MS) await db.appDevice.update({ where: { id: deviceId }, data: { lastSeenAt: now } }).catch(() => undefined);
+  // one conditional write, so the requests that arrive together when the hour turns make ONE write (the others find it already moved)
+  if (now.getTime() - d.lastSeenAt.getTime() > TOUCH_EVERY_MS) await db.appDevice.updateMany({ where: { id: deviceId, lastSeenAt: { lt: new Date(now.getTime() - TOUCH_EVERY_MS) } }, data: { lastSeenAt: now } }).catch(() => undefined);
   return true;
+}
+
+/** The person's session version moved (signed out everywhere, or the owner changed who they are): every program of theirs is dead with it, so the list must say so (revoked, never deleted). */
+export async function endAllAppDevices(userId: string, now = new Date()): Promise<void> {
+  try {
+    await db.appDevice.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+  } catch {
+    /* the version already moved: the programs are dead either way; only the list's wording would lag */
+  }
 }

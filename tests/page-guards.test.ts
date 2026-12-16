@@ -9,8 +9,8 @@ import path from "node:path";
 const root = path.join(__dirname, "..", "src", "app");
 const pages = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? pages(path.join(dir, e.name)) : e.name === "page.tsx" ? [path.join(dir, e.name)] : []));
 
-/** The door itself, the offline page, and the OAuth consent screen (it reads the session on its own and says so to a signed-out visitor). */
-const PUBLIC = new Set(["login/page.tsx", "offline/page.tsx", "oauth/authorize/page.tsx"]);
+/** The door itself, the offline page, and the two consent screens (OAuth's and the desktop program's «ادخل من المتصفح»: each reads the session on its own, and a signed-out visitor goes to the door and comes back with the ask kept; neither is a place of any role). */
+const PUBLIC = new Set(["login/page.tsx", "offline/page.tsx", "oauth/authorize/page.tsx", "app-sign-in/page.tsx"]);
 
 describe("every page asks for itself", () => {
   const all = pages(root).map((f) => path.relative(root, f).split(path.sep).join("/"));

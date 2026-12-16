@@ -17,7 +17,14 @@ export default async function AppSignInPage({ searchParams: searchParamsP }: { s
   const sp = await searchParamsP;
   const pick = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const me = await currentCaller();
-  if (!me) redirect("/login");
+  if (!me) {
+    const qs = new URLSearchParams();
+    for (const k of ["challenge", "redirect", "state", "client"]) {
+      const v = pick(k);
+      if (v) qs.set(k, v);
+    }
+    redirect(`/login?next=${encodeURIComponent(`/app-sign-in?${qs.toString()}`)}`);
+  }
   const user = me.demo ? null : await db.user.findUnique({ where: { id: me.id }, select: { name: true } });
   const ask = me.demo ? null : readAppSignInAsk({ challenge: pick("challenge"), redirect: pick("redirect"), state: pick("state"), client: pick("client") });
   return (

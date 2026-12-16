@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     if (!parsed.success || !isLoopbackRedirect(parsed.data.redirect)) return refuse();
     const got = await exchangeAppSignIn(parsed.data);
     if (!got) return refuse();
-    const user = await db.user.findUnique({ where: { id: got.userId } });
+    const user = await db.user.findUnique({ where: { id: got.userId }, select: { id: true, role: true, sessionVer: true, active: true } });
     // the same rules as a cookie: the person's session version must still be the one the code was approved under, and the account must be active
     if (!user || !user.active || user.sessionVer !== got.sessionVer) return refuse();
     const device = await openAppDevice(user.id, got.client);

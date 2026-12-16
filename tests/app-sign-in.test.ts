@@ -47,7 +47,7 @@ vi.mock("@/server/db", () => ({ db: { appSignInCode: h.table(() => h.s.codes), a
 process.env.AUTH_SECRET = "x".repeat(40);
 
 import { APP_CLIENT_LABEL, callbackUrl, deniedUrl, isLoopbackRedirect, readAppSignInAsk } from "@/lib/app-sign-in";
-import { MAX_DEVICES, appDeviceAlive, approveAppSignIn, exchangeAppSignIn, openAppDevice } from "@/server/app-sign-in";
+import { MAX_DEVICES, appDeviceAlive, endAllAppDevices, approveAppSignIn, exchangeAppSignIn, openAppDevice } from "@/server/app-sign-in";
 import { APP_SESSION_DAYS, SESSION_DAYS, readSession, signSession } from "@/lib/session-token";
 import { readFileSync } from "node:fs";
 
@@ -123,7 +123,15 @@ describe("the device line and the cookie", () => {
     expect(app).toEqual({ sub: "u1", role: "OWNER", ver: 2, dev: "d1" });
     const browser = await readSession(await signSession({ sub: "u1", role: "OWNER", ver: 2 }));
     expect(browser?.dev).toBeUndefined();
-    expect(APP_SESSION_DAYS).toBeGreaterThan(SESSION_DAYS);
+    // a browser's cookie is still 14 days; a program's is 90
+    const life = async (dev?: string) => {
+      const tok = await signSession({ sub: "u1", role: "OWNER", ver: 2, ...(dev ? { dev } : {}) });
+      const p = JSON.parse(Buffer.from(tok.split(".")[1]!, "base64url").toString()) as { exp: number; iat: number };
+      return p.exp - p.iat;
+    };
+    expect(await life()).toBe(SESSION_DAYS * 86400);
+    expect(await life("d1")).toBe(APP_SESSION_DAYS * 86400);
+    expect(SESSION_DAYS).toBe(14);
   });
 });
 
@@ -151,9 +159,22 @@ describe("how the site uses it", () => {
     expect(r).toContain("me.deviceId");
     expect(r).toContain("sessionVer: { increment: 1 }");
   });
+  it("a program's own cookie cannot approve a new program; a browser's sign-out and the owner's change of a person end their programs in the list too", () => {
+    expect(src("src/app/api/auth/app-sign-in/approve/route.ts")).toMatch(/if \(me\.deviceId\) throw new HttpError\(403/);
+    expect(src("src/app/api/auth/logout/route.ts")).toContain("endAllAppDevices(me.id)");
+    expect(src("src/app/api/team/[id]/route.ts")).toContain("endAllAppDevices(user.id)");
+  });
+  it("«end all» marks every live line revoked and leaves other people's alone", async () => {
+    await openAppDevice("u1", "windows");
+    await openAppDevice("u1", "windows");
+    await openAppDevice("u2", "windows");
+    await endAllAppDevices("u1");
+    expect(s.devices.filter((d) => d.userId === "u1").every((d) => d.revokedAt)).toBe(true);
+    expect(s.devices.find((d) => d.userId === "u2")!.revokedAt).toBeNull();
+  });
   it("the page is not open: the door sends a signed-out person to the sign-in and brings them back", () => {
     const mw = src("src/middleware.ts");
-    expect(mw).not.toMatch(/OPEN = \[[^\]]*app-sign-in\b(?!\\\/)/);
+    expect(mw).not.toContain("app-sign-in");
     expect(mw).toContain("encodeURIComponent(path + req.nextUrl.search)");
   });
 });
