@@ -55,6 +55,9 @@ const config: Config = {
         "lamp-wait": "0 0 0 3px rgb(var(--warn) / 0.25), 0 0 12px rgb(var(--warn))",
         "lamp-fail": "0 0 0 3px rgb(var(--danger) / 0.25), 0 0 12px rgb(var(--danger))",
         "diode-ok": "0 0 6px rgb(var(--ok))",
+        // the LED frame of a bank video (D347): a ring and a halo of its state colour
+        "led-ok": "0 0 0 1px rgb(var(--ok) / 0.35), 0 0 14px rgb(var(--ok) / 0.6)",
+        "led-fail": "0 0 0 1px rgb(var(--danger) / 0.35), 0 0 14px rgb(var(--danger) / 0.6)",
       },
       keyframes: {
         "fade-in": { from: { opacity: "0", transform: "translateY(2px)" }, to: { opacity: "1", transform: "none" } },
@@ -63,6 +66,7 @@ const config: Config = {
         breathe: { "50%": { transform: "scale(1.25)", opacity: "0.75" } },
         blink: { "50%": { opacity: "0.35" } },
         chase: { "0%, 100%": { opacity: "0.25" }, "40%": { opacity: "1" } },
+        led: { "0%, 100%": { opacity: "1" }, "50%": { opacity: "0.35" } },
       },
       animation: {
         "fade-in": "fade-in 150ms ease-out",
@@ -70,6 +74,7 @@ const config: Config = {
         breathe: "breathe 1.4s ease-in-out infinite", // «نبض»: running
         blink: "blink 1.1s steps(2, jump-none) infinite", // «رمش»: needs you
         chase: "chase 1s linear infinite", // «جري»: the diodes behind the running step
+        led: "led 1.6s ease-in-out infinite", // the frame of a bank video that runs or has stopped
       },
     },
   },

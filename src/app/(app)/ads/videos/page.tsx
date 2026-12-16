@@ -18,7 +18,7 @@ import { readBankView } from "@/server/bank-table";
 import { VerdictPanel } from "@/components/videos/verdict-panel";
 import { BankPageView } from "@/components/bank/bank-page-view";
 import { loadBankPage, scriptsOf } from "@/server/bank-page";
-import { cardsFor, filtersOf, limitOf } from "@/core/bank-page";
+import { cardsFor, filtersOf, hookOf, limitOf, type FilterQuery } from "@/core/bank-page";
 
 export const metadata = { title: "البنك" };
 export const dynamic = "force-dynamic";
@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
  * sales and its whole-life cost per order. The older views stay (nothing is removed): `?view=board` (the requests to Hermes and the winners per product), `?view=verdict` (the colour judgement of the groups),
  * `?view=table` (the sheet table) and `?view=flow` (the road each video walks) — they open from the one line under the cards, not from a row of tabs.
  */
-export default async function VideosPage({ searchParams: searchParamsP }: { searchParams: Promise<{ view?: string; unplaced?: string; country?: string; market?: string; bcountry?: string; product?: string; status?: string; section?: string; limit?: string }> }) {
+export default async function VideosPage({ searchParams: searchParamsP }: { searchParams: Promise<FilterQuery & { view?: string; unplaced?: string; country?: string; market?: string; limit?: string }> }) {
   await requirePage("ads.view");
   const searchParams = await searchParamsP;
   const flow = searchParams.view === "flow";
@@ -46,8 +46,11 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
     const filters = filtersOf(searchParams);
     const limit = limitOf(searchParams.limit);
     // only the cards on screen read their script
-    const scripts = await scriptsOf(cardsFor(data.cards, filters).slice(0, limit).map((c) => c.id));
-    return <BankPageView data={data} filters={filters} limit={limit} scripts={scripts} canRun={!!me && !me.demo && can(me.role, "owner_only")} />;
+    const onScreen = cardsFor(data.cards, filters).slice(0, limit);
+    const scripts = await scriptsOf(onScreen.map((c) => c.id));
+    // the cards on screen carry their script and its first line (the hook); the rest of the bank carries neither
+    const cards = data.cards.map((c) => (scripts[c.id] ? { ...c, script: scripts[c.id]!, hook: hookOf(scripts[c.id]) } : c));
+    return <BankPageView data={{ ...data, cards }} filters={filters} query={searchParams} limit={limit} canRun={!!me && !me.demo && can(me.role, "owner_only")} canAsk={!!me && !me.demo && can(me.role, "ads.propose")} />;
   }
   if (verdict) {
     const me = await currentCaller();

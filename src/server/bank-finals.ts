@@ -1,0 +1,98 @@
+/**
+ * Reads the owner's FINAL-VIDEOS folders into the bank (D347). READ ONLY on Drive: it lists folders (down a few levels, never into the inbox or the excluded one) and keeps for each new video its name, its product, its day, its maker and its link.
+ * Nothing is downloaded, renamed, moved or deleted; no picture and no text of the video is read. OFF until the owner types a folder and presses the button; never an automatic job.
+ * The Drive and the table are behind small doors so the tests run on fakes.
+ */
+import { listChildren, type DriveOptions } from "@/adapters/drive";
+import { FINAL_MAX_DEPTH, FINAL_MAX_FILES, FINAL_MAX_FOLDERS, FINAL_SKIP_FOLDERS, parseFinalName, planFinals, type ListedFinal, type NewFinal } from "@/core/bank-finals";
+import { db } from "./db";
+
+export interface FinalsDrive {
+  /** the children of a folder: folders and files */
+  list(folderId: string): Promise<{ id: string; name: string; folder: boolean }[]>;
+}
+export interface FinalsStore {
+  /** the names (keys) the bank already holds */
+  known(): Promise<Set<string>>;
+  /** false when the name is already there (a second press at the same time) */
+  add(row: NewFinal, country: string | null, now: Date): Promise<boolean>;
+}
+
+export interface FinalsReport {
+  folders: number;
+  files: number;
+  added: number;
+  alreadyIn: number;
+  left: { name: string; reason: string }[];
+  /** the walk stopped at a bound (folders, files or time): press again */
+  more: boolean;
+}
+
+export const finalsDrive = (o: DriveOptions): FinalsDrive => ({
+  async list(folderId) {
+    const items = await listChildren(o, folderId);
+    return items.map((i) => ({ id: i.id, name: i.name, folder: i.mimeType === "application/vnd.google-apps.folder" }));
+  },
+});
+
+export const finalsStore: FinalsStore = {
+  async known() {
+    const rows = await db.videoBankItem.findMany({ where: { job: "bank" }, select: { vName: true }, take: 50_000 });
+    return new Set(rows.map((r) => r.vName));
+  },
+  async add(r, country, now) {
+    try {
+      await db.videoBankItem.create({ data: { job: "bank", vName: r.vName, productCode: r.productCode, maker: r.maker, dayTag: r.dayTag, driveFileId: r.driveFileId, videoUrl: r.videoUrl, country, status: "bank", source: "drive", flowStatus: "new", flowStatusAt: now } });
+      return true;
+    } catch (e) {
+      if ((e as { code?: string }).code === "P2002") return false;
+      throw e;
+    }
+  },
+};
+
+/** One press: walk the typed folders, plan, add. `budgetMs` ends the walk early (the rest is read by the next press, names already in are skipped). */
+export async function runFinalsRead(drive: FinalsDrive, store: FinalsStore, folderIds: readonly string[], country: string | null, now: Date, budgetMs = 45_000): Promise<FinalsReport> {
+  const started = Date.now();
+  // the names the bank holds are read first, so the cap below counts NEW videos only (a big bank does not hide the new ones behind the old)
+  const known = await store.known();
+  const files: ListedFinal[] = [];
+  let seen = 0;
+  let already = 0;
+  let folders = 0;
+  let more = false;
+  const queue: { id: string; depth: number }[] = folderIds.map((id) => ({ id, depth: 0 }));
+  const seenFolders = new Set<string>(folderIds);
+  while (queue.length > 0) {
+    if (Date.now() - started > budgetMs || folders >= FINAL_MAX_FOLDERS || files.length >= FINAL_MAX_FILES) {
+      more = true;
+      break;
+    }
+    const cur = queue.shift()!;
+    folders++;
+    const kids = await drive.list(cur.id);
+    for (const k of kids) {
+      if (k.folder) {
+        if (cur.depth + 1 <= FINAL_MAX_DEPTH && !FINAL_SKIP_FOLDERS.includes(k.name.trim().toLowerCase()) && !seenFolders.has(k.id)) {
+          seenFolders.add(k.id);
+          queue.push({ id: k.id, depth: cur.depth + 1 });
+        }
+      } else {
+        seen++;
+        const p = parseFinalName(k.name);
+        if (p && known.has(p.key)) already++;
+        else files.push({ id: k.id, name: k.name });
+      }
+    }
+  }
+  // a folder cut in the middle by the cap still said «more» above; a listing that went over the cap says it too
+  if (files.length > FINAL_MAX_FILES) more = true;
+  const plan = planFinals(files.slice(0, FINAL_MAX_FILES), known);
+  let added = 0;
+  let alreadyIn = plan.alreadyIn + already;
+  for (const r of plan.add) {
+    if (await store.add(r, country, now)) added++;
+    else alreadyIn++;
+  }
+  return { folders, files: seen, added, alreadyIn, left: plan.left.slice(0, 50), more };
+}

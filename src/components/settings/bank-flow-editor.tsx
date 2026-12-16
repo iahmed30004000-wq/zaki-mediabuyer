@@ -5,7 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { docOfForm, type CountryRow, type FlowForm, type NumbersRow, type SeasonForm, type SlotRow } from "@/core/bank-flow-form";
 import { DEFAULT_FLOW } from "@/core/bank-flow";
@@ -99,6 +99,8 @@ export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder
   const [intakeDoc, setIntakeDoc] = useState<Record<string, unknown> | null>(intakeSaved);
   const [folder, setFolder] = useState(savedFolder);
   const [country, setCountry] = useState(savedCountry);
+  const [finals, setFinals] = useState(Array.isArray(intakeSaved?.finalsFolders) ? (intakeSaved.finalsFolders as string[]).join("\n") : "");
+  const [finalsReport, setFinalsReport] = useState<{ added: number; alreadyIn: number; files: number; more: boolean; left: { name: string; reason: string }[] } | null>(null);
   const [report, setReport] = useState<IntakeAnswer | null>(null);
   const [busy, setBusy] = useState(false);
   const off = !canEdit || busy;
@@ -129,6 +131,28 @@ export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder
     try {
       const next = { ...(intakeDoc ?? {}), folderId: folder.trim(), country: country.trim() };
       if (await post("bank.intake", next, toast, () => undefined)) setIntakeDoc(next);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function saveFinals() {
+    setBusy(true);
+    try {
+      const list = finals.split(/[\s,،]+/).map((x) => x.trim()).filter(Boolean);
+      const next = { ...(intakeDoc ?? {}), finalsFolders: list };
+      if (await post("bank.intake", next, toast, () => undefined)) setIntakeDoc(next);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function readFinals() {
+    setBusy(true);
+    setFinalsReport(null);
+    try {
+      const r = await safeFetch("/api/bank/finals", { method: "POST" });
+      const d = (await r.json().catch(() => ({}))) as { error?: string; added?: number; alreadyIn?: number; files?: number; more?: boolean; left?: { name: string; reason: string }[] };
+      if (!r.ok) return toast(d.error ?? "ما قدرنا نقرا", "error");
+      setFinalsReport({ added: d.added ?? 0, alreadyIn: d.alreadyIn ?? 0, files: d.files ?? 0, more: !!d.more, left: d.left ?? [] });
     } finally {
       setBusy(false);
     }
@@ -217,6 +241,28 @@ export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder
                   <li key={i}><span dir="ltr">{l.name}</span> — {l.reason}</li>
                 ))}
                 {report.left.length > 30 || report.leftMore ? <li>وغيرها ({Math.max(0, report.left.length - 30) + report.leftMore})</li> : null}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      <section className="space-y-3 border-t border-border pt-4">
+        <h3 className="text-base font-extrabold text-fg">الفيديوهات النهائية من الدرايف</h3>
+        <p className="text-sm text-fg-muted">مجلد «الفيديوهات النهائية» (فيه مجلد لكل منتج) ومجلد ميوز: الموقع بيمشي عليهم بالقراءة بس وبيضيف كل فيديو جديد للبنك باسمو ومنتجو وتاريخو ومين عملو (M ميوز · L الشباب) ورابطو. ما بيغيّر ولا بيمسح شي.</p>
+        <Field label="أرقام المجلدات" hint="كل رقم بسطر (الجزء الأخير من رابط المجلد)، والمجلدات مشاركة مع حساب الموقع"><Textarea dir="ltr" rows={3} value={finals} disabled={off} onChange={(e) => setFinals(e.target.value)} /></Field>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" loading={busy} disabled={!canEdit} onClick={() => void saveFinals()}>احفظ المجلدات</Button>
+          <Button loading={busy} disabled={!canEdit || !intakeDoc || !Array.isArray(intakeDoc.finalsFolders) || intakeDoc.finalsFolders.length === 0} onClick={() => void readFinals()}>اقرا الفيديوهات النهائية</Button>
+        </div>
+        {finalsReport ? (
+          <div className="space-y-2 rounded-card border border-border p-3 text-base text-fg" aria-live="polite">
+            <p className="font-bold">{finalsReport.added ? `انضاف ${finalsReport.added} فيديو` : "ما في فيديو جديد"} · بالبنك أصلاً {finalsReport.alreadyIn}{finalsReport.more ? " · في كمان، اضغط مرة تانية" : ""}</p>
+            {finalsReport.left.length ? (
+              <ul className="space-y-1 text-sm text-fg-muted">
+                {finalsReport.left.slice(0, 20).map((l, i) => (
+                  <li key={i}><span dir="ltr">{l.name}</span> — {l.reason}</li>
+                ))}
               </ul>
             ) : null}
           </div>
