@@ -67,7 +67,7 @@ describe("every place that touches a sheet asks first", () => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
         const p = `${dir}/${e.name}`;
         if (e.isDirectory()) walk(p);
-        else if (/\.(ts|tsx)$/.test(e.name) && p !== "src/adapters/sheets.ts" && /from "@\/adapters\/sheets"/.test(readFileSync(p, "utf8"))) users.push(p);
+        else if (/\.(ts|tsx)$/.test(e.name) && p !== "src/adapters/sheets.ts" && /adapters\/sheets"|sheets\.googleapis\.com/.test(readFileSync(p, "utf8"))) users.push(p);
       }
     };
     walk("src");
