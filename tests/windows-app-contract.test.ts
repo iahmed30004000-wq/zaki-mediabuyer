@@ -42,21 +42,19 @@ describe("the window is the site and nothing else", () => {
   });
 });
 
-describe("the update asks ONE question, then installs by itself", () => {
-  it("nothing is downloaded or installed by itself", () => {
-    expect(main).toMatch(/autoDownload = false/);
-    expect(main).toMatch(/autoInstallOnAppQuit = false/);
-    // the download starts only inside the answer to «نزّل وثبّت»; the install follows the download (no second question) and opens the program again
-    expect(main).toMatch(/response === 0\) \{\s*updating = true/);
-    expect(main).toMatch(/update-downloaded", \(\) => \{[\s\S]*?autoUpdater\.quitAndInstall\(true, true\)/);
-    expect(main).toContain('buttons: ["نزّل وثبّت", "مش هلق"]');
-    expect(main).toContain("في تحديث جديد (النسخة ${info.version}) — نزّله؟");
-    // «مش هلق» is asked again at the next opening (the flag lives in memory only)
-    expect(main).toMatch(/let declined = false/);
+describe("the update happens by itself when the program opens", () => {
+  it("a newer version downloads by itself and installs at once at the opening — no question; the hourly look only downloads and installs on close", () => {
+    expect(main).toMatch(/autoDownload = true/);
+    expect(main).toMatch(/autoInstallOnAppQuit = true/);
+    expect(main).not.toContain("مش هلق");
+    expect(main).not.toMatch(/showMessageBox\([^)]*نزّل/);
+    // the opening's look (and the menu's and the site button's) installs at once and opens again; the hourly look does not
+    expect(main).toMatch(/update-downloaded", \(\) => \{[\s\S]*?if \(installNow\) autoUpdater\.quitAndInstall\(true, true\)/);
+    expect(main).toMatch(/check\(true\);\s*\/\/ every hour/);
+    expect(main).toMatch(/setInterval\(\(\) => check\(false\), CHECK_EVERY_MS\)/);
     expect(main).not.toMatch(/checkForUpdatesAndNotify/);
     expect(main).toMatch(/allowPrerelease = false/);
     expect(main).toMatch(/disableDifferentialDownload = true/);
-    expect(main).toMatch(/quitAndInstall\(true, true\)/);
   });
   it("it looks at ONE fixed address (the `windows-latest` release every build replaces), on open and every hour, in the packaged app only", () => {
     expect(pkg.build.publish).toEqual([{ provider: "generic", url: `https://github.com/${pkg.zaki.updateRepo}/releases/download/windows-latest` }]);

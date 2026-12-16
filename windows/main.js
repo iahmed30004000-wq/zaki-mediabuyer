@@ -302,12 +302,9 @@ function openOutside(target) {
   }
 }
 
-// ───────── the update: ONE question, then it downloads, installs and opens again by itself ─────────
+// ───────── the update: it updates ITSELF when the program opens (the owner's order 16/12 — no question) ─────────
 
 let updating = false;
-let prompting = false;
-// «مش هلق» is remembered until the program is opened again (the hourly look stays quiet; the menu and the site's button still ask)
-let declined = false;
 
 function setupUpdates() {
   // the packaged app only (a run from source has nothing to update)
@@ -315,33 +312,23 @@ function setupUpdates() {
   const { autoUpdater } = require("electron-updater");
   // the smoke test only proves the module is inside the program: it asks nothing from the network
   if (smoke) return;
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
+  // a newer version is downloaded by itself; WHEN it installs depends on who looked: the look at the opening (and the menu's, and the site's button) installs it at once and opens the program again;
+  // the look every hour (while somebody works) only downloads it, and it installs when the program is closed — never a restart in the middle of work
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
   // the update comes from ONE fixed address (the `windows-latest` release: package.json › build.publish), the same link every build replaces: see windows/README.md
   autoUpdater.allowPrerelease = false;
   // the installer has one fixed name (no version in it): the old package for a differential download cannot be told apart, so the whole file is always downloaded
   autoUpdater.disableDifferentialDownload = true;
+  // true while the look in progress is one that installs at once
+  let installNow = true;
   let manual = false;
   const title = () => win && win.setTitle(`${NAME} — ${new URL(origin).hostname}`);
-  autoUpdater.on("update-available", async (info) => {
-    if (updating || prompting) return;
-    if (declined && !manual) return;
-    prompting = true;
-    const r = await dialog.showMessageBox(win ?? undefined, { type: "info", buttons: ["نزّل وثبّت", "مش هلق"], defaultId: 0, cancelId: 1, title: "تحديث جديد", message: `في تحديث جديد (النسخة ${info.version}) — نزّله؟` });
-    prompting = false;
-    manual = false;
-    if (r.response === 0) {
-      updating = true;
-      if (win) win.setTitle(`${NAME} — عم ننزّل النسخة الجديدة…`);
-      void autoUpdater.downloadUpdate().catch((e) => {
-        log("download failed", e);
-        updating = false;
-        title();
-        dialog.showErrorBox("ما نزلت النسخة", "جرّب مرة تانية بعد شوي.");
-      });
-    } else {
-      declined = true;
-    }
+  autoUpdater.on("update-available", () => {
+    if (updating) return;
+    updating = true;
+    if (win) win.setTitle(`${NAME} — عم نحدّث للنسخة الجديدة…`);
+    log("update available: downloading", installNow ? "(installs at once)" : "(installs on close)");
   });
   autoUpdater.on("update-not-available", () => {
     if (manual) void dialog.showMessageBox(win ?? undefined, { type: "info", buttons: ["تمام"], title: "التحديث", message: "عندك آخر نسخة." });
@@ -350,8 +337,8 @@ function setupUpdates() {
   autoUpdater.on("update-downloaded", () => {
     updating = false;
     title();
-    // the owner already said «نزّل وثبّت»: it installs without more questions and opens again
-    autoUpdater.quitAndInstall(true, true);
+    // the opening's look: install now and open again, with no question; the hourly look leaves it for the next close (autoInstallOnAppQuit)
+    if (installNow) autoUpdater.quitAndInstall(true, true);
   });
   autoUpdater.on("error", (e) => {
     log("updater", e);
@@ -360,17 +347,21 @@ function setupUpdates() {
     if (manual) dialog.showErrorBox("ما قدرنا ندوّر", "جرّب مرة تانية بعد شوي.");
     manual = false;
   });
-  const check = () => void autoUpdater.checkForUpdates().catch((e) => log("check failed", e));
-  check();
-  setInterval(check, CHECK_EVERY_MS).unref();
+  const check = (now) => {
+    installNow = now;
+    void autoUpdater.checkForUpdates().catch((e) => log("check failed", e));
+  };
+  // at the opening: install at once
+  check(true);
+  // every hour: download quietly, install on close
+  setInterval(() => check(false), CHECK_EVERY_MS).unref();
   checkNow = () => {
     manual = true;
-    check();
+    check(true);
   };
-  // the site's «شيّك على تحديث» button: the answer in plain words (the same questions are asked in the window when there is a newer version)
+  // the site's «شيّك على تحديث» button: the answer in plain words (a newer version is downloaded and installed by itself)
   checkForSite = async () => {
-    // pressing the button is asking: «مش هلق» of an earlier look no longer keeps it quiet
-    declined = false;
+    installNow = true;
     try {
       const r = await autoUpdater.checkForUpdates();
       const latest = r && r.updateInfo ? String(r.updateInfo.version) : null;

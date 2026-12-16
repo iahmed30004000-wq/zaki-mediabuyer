@@ -26,12 +26,8 @@ import androidx.core.view.WindowInsetsCompat
 
 /** The app is the site inside one WebView: the same session (the cookie is kept, so it stays signed in), the same pages. The phone side — the ring, the update — is native. */
 class MainActivity : Activity() {
-    private var offering = false
-
-    companion object {
-        /** «مش هلق»: in memory only, so the next opening of the app asks again. */
-        @Volatile var declined = false
-    }
+    /** an update is downloading or its installer is on screen: a second look must not start another */
+    private var updating = false
 
     private lateinit var web: WebView
     private var chooser: ValueCallback<Array<Uri>>? = null
@@ -143,40 +139,28 @@ class MainActivity : Activity() {
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 
-    /** At every opening, at most once an hour: is there a newer build on the repo's releases? One question, then it downloads and opens the installer. */
+    /** At every opening, at most once an hour: is there a newer build on the repo's releases? If there is, it downloads by itself and the installer opens — no question first (the owner's order 16/12). The phone's own «install?» screen still asks once: Android does not let an app install itself. */
     private fun checkUpdate() {
-        // «لاحقاً» keeps it quiet until the app is opened again (the process starts again); the status screen's button asks anyway (it clears the flag)
-        if (declined) return
+        if (updating) return
         if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) < 3_600_000L) return
         Thread {
             val r = runCatching { Updater.latest() }
             // a look that failed (no network) is tried again in 15 minutes, not after an hour and not at every open
             Prefs.setLastUpdateCheck(applicationContext, if (r.isSuccess) System.currentTimeMillis() else System.currentTimeMillis() - 3_600_000L + 15 * 60_000L)
             val found = r.getOrNull()
-            if (found != null) runOnUiThread { offer(found) }
+            if (found != null) runOnUiThread { if (!isFinishing && !updating) updateNow(found) }
         }.start()
     }
 
-    fun offer(found: Updater.Found) {
-        if (isFinishing || offering) return
-        offering = true
-        AlertDialog.Builder(this)
-            .setTitle("في تحديث جديد")
-            .setMessage("في تحديث جديد (النسخة ${found.name}) — نزّله؟${if (found.notes.isNotBlank()) "\n${found.notes.take(200)}" else ""}\nالجوال رح يطلب تأكيدك عالتركيب.")
-            .setPositiveButton("نزّل وثبّت") { _, _ -> offering = false; updateNow(found) }
-            .setNegativeButton("مش هلق") { _, _ -> offering = false; declined = true }
-            .setOnCancelListener { offering = false; declined = true }
-            .show()
-    }
-
     fun updateNow(found: Updater.Found) {
-        val bar = AlertDialog.Builder(this).setTitle("عم ننزّل التحديث…").setMessage("0%").setCancelable(false).show()
+        updating = true
+        val bar = AlertDialog.Builder(this).setTitle("عم نحدّث للنسخة ${found.name}…").setMessage("0%").setCancelable(false).show()
         Thread {
             try {
                 val apk = Updater.download(applicationContext, found) { p -> runOnUiThread { bar.setMessage("$p%") } }
-                runOnUiThread { bar.dismiss(); Updater.install(this, apk) }
+                runOnUiThread { bar.dismiss(); updating = false; Updater.install(this, apk) }
             } catch (e: Exception) {
-                runOnUiThread { bar.dismiss(); Toast.makeText(this, if (e is IllegalStateException) (e.message ?: "ما نزل التحديث") else "ما نزل التحديث — جرّب كمان مرة", Toast.LENGTH_LONG).show() }
+                runOnUiThread { bar.dismiss(); updating = false; Toast.makeText(this, if (e is IllegalStateException) (e.message ?: "ما نزل التحديث") else "ما نزل التحديث — جرّب كمان مرة", Toast.LENGTH_LONG).show() }
             }
         }.start()
     }

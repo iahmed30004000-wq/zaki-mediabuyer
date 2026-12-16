@@ -43,7 +43,7 @@ class StatusActivity : Activity() {
                 runOnUiThread {
                     if (r.isFailure) Toast.makeText(this, "ما قدرنا نوصل للتحديثات هلق، جرّب كمان شوي", Toast.LENGTH_LONG).show()
                     else if (f == null) Toast.makeText(this, "أنت على آخر نسخة", Toast.LENGTH_LONG).show()
-                    else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).also { MainActivity.declined = false; Prefs.setLastUpdateCheck(this, 0) })
+                    else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).also { Prefs.setLastUpdateCheck(this, 0) })
                 }
             }.start()
         }
