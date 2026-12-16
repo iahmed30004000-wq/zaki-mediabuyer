@@ -21,7 +21,7 @@ interface IntakeAnswer {
   more: boolean;
 }
 
-const NO_NUMBERS: NumbersRow = { share: "", wronged: "", times: "" };
+const NO_NUMBERS: NumbersRow = { share: "", wronged: "", times: "", sales: "" };
 
 /** One save to the settings door: say what happened, refresh the numbers. */
 async function post(key: string, value: unknown, toast: (m: string, k?: "success" | "error" | "info") => void, refresh: () => void): Promise<boolean> {
@@ -57,7 +57,7 @@ function Slots({ rows, onChange, disabled }: { rows: SlotRow[]; onChange: (r: Sl
 function Numbers({ row, onChange, disabled, layer }: { row: NumbersRow; onChange: (r: NumbersRow) => void; disabled: boolean; layer: boolean }) {
   const hint = "فاضي = متل الأساس · — = ما انكتب لهالبلد/الموسم";
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className="grid gap-3 md:grid-cols-4">
       <Field label="الدفعة الأولى للإعلانات (%)" hint={layer ? hint : `الديفولت ${(DEFAULT_FLOW.firstWaveShare ?? 0) * 100}: هالنسبة من البنك بتطلع أول`}>
         <Input dir="ltr" inputMode="decimal" value={row.share} disabled={disabled} onChange={(e) => onChange({ ...row, share: e.target.value })} />
       </Field>
@@ -66,6 +66,9 @@ function Numbers({ row, onChange, disabled, layer }: { row: NumbersRow; onChange
       </Field>
       <Field label="كم مرة بينظلم الفيديو" hint={layer ? hint : `الديفولت ${DEFAULT_FLOW.maxWrongedTimes}: بعد هالعدد بيصير فاشل للأبد`}>
         <Input dir="ltr" inputMode="numeric" value={row.times} disabled={disabled} onChange={(e) => onChange({ ...row, times: e.target.value })} />
+      </Field>
+      <Field label="مبيعات الناجح (طلبات حقيقية)" hint={layer ? hint : `الديفولت ${DEFAULT_FLOW.successMinSales}: الفيديو بيصير ناجح لما يبيع هالعدد أو أكتر (200 يعني 200 وفوق). فاضي = بلا هالشرط`}>
+        <Input dir="ltr" inputMode="numeric" value={row.sales ?? ""} disabled={disabled} onChange={(e) => onChange({ ...row, sales: e.target.value })} />
       </Field>
     </div>
   );

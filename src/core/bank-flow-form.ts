@@ -21,7 +21,7 @@ const uniqueUpper = (keys: string[]) => new Set(keys.map((k) => k.toUpperCase())
 const slotsZ = z
   .record(country, z.record(z.string().regex(CODE, "رمز المنتج حروف إنجليزي وأرقام"), count).refine((o) => Object.keys(o).length <= MAX_PRODUCTS_PER_COUNTRY && uniqueUpper(Object.keys(o)), "منتج مكرر أو كتير منتجات"))
   .refine((o) => Object.keys(o).length <= MAX_COUNTRIES && uniqueUpper(Object.keys(o)), "بلد مكرر أو كتير بلدان");
-const scalars = { firstWaveShare: share.nullable().optional(), wrongedSlots: count.nullable().optional(), maxWrongedTimes: times.optional() };
+const scalars = { firstWaveShare: share.nullable().optional(), wrongedSlots: count.nullable().optional(), maxWrongedTimes: times.optional(), successMinSales: count.nullable().optional() };
 const countriesZ = z.record(country, z.strictObject(scalars)).refine((o) => Object.keys(o).length <= MAX_COUNTRIES && uniqueUpper(Object.keys(o)), "بلد مكرر أو كتير بلدان");
 
 /** `bank.flow` as the door takes it (null = back to the owner's starting numbers). A key the reader does not know is refused, not ignored. */
@@ -79,6 +79,8 @@ export interface NumbersRow {
   share: string;
   wronged: string;
   times: string;
+  /** the real orders a video needs to count as a success */
+  sales?: string;
 }
 export interface CountryRow extends NumbersRow {
   country: string;
@@ -104,6 +106,7 @@ const numbers = (s: Scalars, layer: boolean): NumbersRow => ({
   share: layer && s.firstWaveShare === null ? NULL_MARK : pct(s.firstWaveShare),
   wronged: layer && s.wrongedSlots === null ? NULL_MARK : text(s.wrongedSlots),
   times: text(s.maxWrongedTimes),
+  sales: layer && s.successMinSales === null ? NULL_MARK : text(s.successMinSales),
 });
 const slotRows = (slots: Record<string, Record<string, number>> | undefined): SlotRow[] =>
   Object.entries(slots ?? {}).flatMap(([c, per]) => Object.entries(per).map(([product, n]) => ({ country: c, product, n: String(n) })));
@@ -111,7 +114,7 @@ const slotRows = (slots: Record<string, Record<string, number>> | undefined): Sl
 /** The saved flow as fields. */
 export function formOfFlow(flow: BankFlow): FlowForm {
   return {
-    base: { ...numbers({ firstWaveShare: flow.base.firstWaveShare, wrongedSlots: flow.base.wrongedSlots, maxWrongedTimes: flow.base.maxWrongedTimes }, false), slots: slotRows(flow.base.slots) },
+    base: { ...numbers({ firstWaveShare: flow.base.firstWaveShare, wrongedSlots: flow.base.wrongedSlots, maxWrongedTimes: flow.base.maxWrongedTimes, successMinSales: flow.base.successMinSales }, false), slots: slotRows(flow.base.slots) },
     countries: Object.entries(flow.countries).map(([c, s]) => ({ country: c, ...numbers(s, true) })),
     seasons: flow.seasons.map((s) => ({ name: s.name, from: s.from, to: s.to, ...numbers(s, true), slots: slotRows(s.slots), countries: Object.entries(s.countries ?? {}).map(([c, v]) => ({ country: c, ...numbers(v, true) })) })),
   };
@@ -153,6 +156,15 @@ function scalarsDoc(r: NumbersRow, base: boolean): { ok: true; v: Record<string,
     if (!Number.isSafeInteger(t) || t < 0) return { ok: false, reason: "مرات الظلم عدد صحيح" };
     v.maxWrongedTimes = t;
   } else if (base) return { ok: false, reason: "اكتب كم مرة بينظلم الفيديو قبل ما يفشل" };
+  const sales = r.sales ?? "";
+  if (blank(sales)) {
+    if (base) v.successMinSales = null;
+  } else if (!base && sales.trim() === NULL_MARK) v.successMinSales = null;
+  else {
+    const n = num(sales);
+    if (!Number.isSafeInteger(n) || n < 0) return { ok: false, reason: "حد المبيعات للناجح عدد صحيح" };
+    v.successMinSales = n;
+  }
   return { ok: true, v };
 }
 
@@ -176,7 +188,7 @@ function slotsDoc(rows: SlotRow[]): { ok: true; v: Record<string, Record<string,
 function countriesDoc(rows: CountryRow[]): { ok: true; v: Record<string, Record<string, unknown>> } | { ok: false; reason: string } {
   const out: Record<string, Record<string, unknown>> = {};
   for (const r of rows) {
-    if (blank(r.country) && blank(r.share) && blank(r.wronged) && blank(r.times)) continue;
+    if (blank(r.country) && blank(r.share) && blank(r.wronged) && blank(r.times) && blank(r.sales ?? "")) continue;
     const c = r.country.trim().toUpperCase();
     if (!/^[A-Z]{2}$/.test(c)) return { ok: false, reason: "اكتب رمز البلد (حرفين مثل SY)" };
     if (Object.hasOwn(out, c)) return { ok: false, reason: `البلد ${c} مكرر` };

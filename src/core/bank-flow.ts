@@ -40,11 +40,13 @@ export interface FlowSettings {
   wrongedSlots: number | null;
   /** how many times a video may be wronged before it fails for good; the owner's rule is «once» */
   maxWrongedTimes: number;
+  /** a video is a success only when it made at least this many real orders over its run (the owner's «أكتر من 200 مبيعة»); null = not typed (no such condition) */
+  successMinSales: number | null;
 }
 
 export const MAX_SLOTS = 100_000;
 /** The owner's own starting numbers (his word 16/12: «كلو قابل للتعديل لكن هذا الديفولت»): half of the bank goes up first and a wronged video gets one more chance. The slots and the room for wronged videos he has not given a single number for, so they start empty. */
-export const DEFAULT_FLOW: FlowSettings = { slots: {}, firstWaveShare: 0.5, wrongedSlots: null, maxWrongedTimes: 1 };
+export const DEFAULT_FLOW: FlowSettings = { slots: {}, firstWaveShare: 0.5, wrongedSlots: null, maxWrongedTimes: 1, successMinSales: 200 };
 
 /** A season changes some numbers between two days of the year (MM-DD, both ends included, may wrap over the new year). The later start wins. */
 export interface Season {
@@ -55,15 +57,17 @@ export interface Season {
   firstWaveShare?: number | null;
   wrongedSlots?: number | null;
   maxWrongedTimes?: number;
+  successMinSales?: number | null;
   /** the same three numbers for one country only (they win over this season's own for that country) */
   countries?: Record<string, Scalars>;
 }
 
-/** the three numbers that are not a table: each may be set for the whole bank, for one country, in a season, or for one country in a season */
+/** the numbers that are not a table: each may be set for the whole bank, for one country, in a season, or for one country in a season */
 export interface Scalars {
   firstWaveShare?: number | null;
   wrongedSlots?: number | null;
   maxWrongedTimes?: number;
+  successMinSales?: number | null;
 }
 
 export interface BankFlow {
@@ -122,6 +126,7 @@ function scalarsOf(raw: unknown): Scalars {
   if (raw.firstWaveShare === null || isShare(raw.firstWaveShare)) out.firstWaveShare = raw.firstWaveShare;
   if (raw.wrongedSlots === null || isCount(raw.wrongedSlots)) out.wrongedSlots = raw.wrongedSlots;
   if (isCount(raw.maxWrongedTimes, 20)) out.maxWrongedTimes = raw.maxWrongedTimes;
+  if (raw.successMinSales === null || isCount(raw.successMinSales)) out.successMinSales = raw.successMinSales;
   return out;
 }
 
@@ -145,6 +150,7 @@ export function parseFlow(raw: unknown): BankFlow {
     firstWaveShare: sc.firstWaveShare === undefined ? DEFAULT_FLOW.firstWaveShare : sc.firstWaveShare,
     wrongedSlots: sc.wrongedSlots === undefined ? DEFAULT_FLOW.wrongedSlots : sc.wrongedSlots,
     maxWrongedTimes: sc.maxWrongedTimes ?? DEFAULT_FLOW.maxWrongedTimes,
+    successMinSales: sc.successMinSales === undefined ? DEFAULT_FLOW.successMinSales : sc.successMinSales,
   };
   const seasons: Season[] = [];
   if (Array.isArray(raw.seasons)) {
@@ -178,6 +184,7 @@ export function flowAt(flow: BankFlow, day: string, country?: string): FlowSetti
     ...(sc.firstWaveShare !== undefined ? { firstWaveShare: sc.firstWaveShare } : {}),
     ...(sc.wrongedSlots !== undefined ? { wrongedSlots: sc.wrongedSlots } : {}),
     ...(sc.maxWrongedTimes !== undefined ? { maxWrongedTimes: sc.maxWrongedTimes } : {}),
+    ...(sc.successMinSales !== undefined ? { successMinSales: sc.successMinSales } : {}),
   });
   let out = lay({ ...flow.base, slots: { ...flow.base.slots } }, own(flow.countries));
   if (!md || !validMd(md)) return out;
