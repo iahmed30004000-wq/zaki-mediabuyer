@@ -13,7 +13,7 @@ import { currencyGate } from "@/core/rulebook";
 import { campaignMarket, marketName, productMarkets } from "@/core/markets";
 import { MARKET_AR, OBJECTIVE_AR, STAGE_AR, parseAdName, parseAdSetName, parseCampaignName } from "@/core/naming";
 import { nameOf, productLabels } from "@/core/product-name";
-import { breakevenOf, readRules } from "@/core/rules-v2";
+import { breakevenOf, breakevenShownOf, readRules } from "@/core/rules-v2";
 import { isSalesCampaign, normalizeKinds } from "@/core/campaign-kind";
 import { DEMO, targetsOf, viewOf, type Product, type RowStatus, type RowView } from "@/lib/mock/data";
 import { statusOf, toProduct } from "@/lib/source";
@@ -98,6 +98,8 @@ export interface AdsTableData {
   verdicts?: VerdictSnap;
   /** the owner may press «حدّث الحكم» */
   canRefreshVerdict?: boolean;
+  /** D339: how many campaigns are in the default view and in the archive (the page sends only the rows of the scope in the address, so the counts travel as numbers) */
+  scopeCounts?: { recent: number; archive: number };
 }
 
 // ───────────────────────────── where the facts come from ─────────────────────────────
@@ -364,6 +366,10 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
   const products = new Map(src.products.map((p) => [p.code, p]));
   const fee = (n: number | null) => (n === null ? null : r2(n * (1 + ctx.fx)));
 
+  // D339: the objects (any level) that spent in the last 7 days; a spend whose currency has no rate counts too (it spent, only its dollars are unknown)
+  const spentIds = new Set(src.insights.filter((r) => r.day >= W.d7.from && r.day <= W.d7.to && (r.spend > 0 || !!r.fxMissing)).map((r) => r.id));
+  const touched = (c: SCampaign) => spentIds.has(c.id) || c.adsets.some((s) => spentIds.has(s.id) || s.ads.some((a) => spentIds.has(a.id)));
+
   const roots: Node[] = src.campaigns.map((c) => ({ id: c.id, level: "campaign", children: c.adsets.map((s) => ({ id: s.id, level: "adset", children: s.ads.map((a) => ({ id: a.id, level: "ad", children: [] })) })) }));
   const facts = indexFacts(roots, src.insights, src.orders, now.getTime());
 
@@ -377,8 +383,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
     const margin = t?.margin ?? null;
     const parsed = parseCampaignName(c.name);
     const isTest = stageIsTest(c.stage ?? parsed?.stage ?? null);
-    // D339: the owner may have typed the product's NAME (not its code) in the break-even list: both read (and `breakevenOf` falls back to «all products», `*`)
-    const breakeven = ctx.breakeven(c.productCode) ?? (c.productCode && products.get(c.productCode)?.name ? ctx.breakeven(products.get(c.productCode)!.name) : null);
+    const breakeven = ctx.breakeven(c.productCode);
     const product = own ? { code: own.code, name: marketName(own.name, markets.keyOf(own.code, c.market || null), markets) } : null;
 
     const measure = (level: Level, id: string) => {
@@ -429,7 +434,7 @@ export function assembleTable(src: Source, range: Range, now: Date, ctx: Ctx): A
 
     const x = measure("campaign", c.id);
     // D339: the default view = what runs now, or stopped in the last 7 days, in a running account; everything else is «الأرشيف»
-    const recent = c.accountActive !== false && (c.status !== "paused" || (facts.counted("campaign", c.id, W.d7).counts.spend ?? 0) > 0);
+        const recent = c.accountActive !== false && (c.status !== "paused" || touched(c));
     const sumBudgets = c.adsets.reduce((n, s) => n + (s.budget ?? 0), 0);
     const budget = c.budget ?? (sumBudgets > 0 ? sumBudgets : null);
     return {
@@ -479,7 +484,8 @@ async function loadAdsTableRaw(q: { d?: string | null; from?: string | null; to?
     testLimit: split.test,
     stepPct: Number(stepPct),
     target: demo ? 3 : rules.targetCost,
-    breakeven: (code) => (demo ? (code === "TRF01" ? 4.5 : code === "TIN01" ? 6 : null) : breakevenOf(rules, code)),
+    // D339: what the table SHOWS also reads the owner's «all products» line; the rounds read `breakevenOf` (the product's own line) only
+    breakeven: (code) => (demo ? (code === "TRF01" ? 4.5 : code === "TIN01" ? 6 : null) : breakevenShownOf(rules, code)),
     rulesMissing: !demo && (rules.targetCost === null || !Object.keys(rules.breakeven).length),
   });
 }

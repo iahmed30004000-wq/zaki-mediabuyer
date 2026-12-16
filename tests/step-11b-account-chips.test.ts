@@ -30,7 +30,8 @@ describe("the account chips", () => {
     expect(page).toContain('param="account"');
     expect(page).toContain("كل الحسابات");
     expect(page).toContain("sub: PERMISSION_AR[a.permission]");
-    expect(page).toContain("rows: ofAccount"); // the rows that reach the table are the account's, not only the counts
+    expect(page).toContain("rows: inScope"); // the rows that reach the table are the account's (and of the scope in the address: D339), not only the counts
+    expect(page).toContain("const inScope = ofAccount.filter(")
     expect(page).toContain("shareOfAccount(table.rows, account, table.share");
     expect(page).toContain("launchOptions.accounts.map");
     // a stale link to an account the site does not know shows all, never an empty table

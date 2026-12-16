@@ -130,4 +130,4 @@ function merge<T>(base: T, over: unknown): T {
 
 export { describeRules, missingRules } from "./rules-v2-text";
 
-export { ALL_PRODUCTS, breakevenOf } from "./rules-v2-text";
+export { BREAKEVEN_ALL, breakevenOf, breakevenShownOf } from "./rules-v2-text";

@@ -221,7 +221,7 @@ export function RulesEditor({ initial, version, products, demo }: { initial: Cam
             ))}
             {!rules.breakeven["*"] ? (
               <p className="text-sm text-fg-muted">
-                رقم واحد لكل المنتجات (بيخدم أي منتج ما إلو سطر لحالو):{" "}
+                رقم واحد لكل المنتجات (جدول الحملات بيلوّن فيه أي منتج ما إلو سطر لحالو؛ جولة الليل بتضل على سطر كل منتج):{" "}
                 <Button size="sm" variant="ghost" onClick={() => { setCode("*"); }}>
                   اكتب «كل المنتجات»
                 </Button>

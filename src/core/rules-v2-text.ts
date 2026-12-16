@@ -43,14 +43,21 @@ export function missingRules(r: CampaignRules): { key: string; label: string }[]
   return out;
 }
 
-/** «all products» in the break-even list (D339): used for a product that has no line of its own */
-export const ALL_PRODUCTS = "*";
+/** «all products» in the break-even list (D339). It is read by the campaigns table to colour a row whose product has no line (`breakevenShownOf`); the night round and the scale run keep reading only the product's own line (`breakevenOf`), so nothing is stopped or raised by it. */
+export const BREAKEVEN_ALL = "*";
 
-/** The break-even of a product, or null when the owner has not typed it (neither for it nor for «all products»). Matches by code (or by whatever he typed for it), ignoring case and the spaces around it. */
+/** The break-even of a product, or null when the owner has not typed it. Matches by code, ignoring case and the spaces around it. A product with no line of its own has none (no «all products» here: this is what the rounds act on). */
 export function breakevenOf(r: CampaignRules, product: string | null | undefined): number | null {
   const want = (product ?? "").trim().toLowerCase();
-  const entries = Object.entries(r.breakeven);
-  // a campaign whose product the site could not tell is judged by «all products» too (when the owner typed it)
-  const hit = (want ? entries.find(([k]) => k.trim().toLowerCase() === want) : undefined) ?? entries.find(([k]) => k.trim() === ALL_PRODUCTS);
+  if (!want) return null;
+  const hit = Object.entries(r.breakeven).find(([k]) => k.trim().toLowerCase() === want);
   return hit ? hit[1] : null;
+}
+
+/** What the campaigns table shows: the product's own line, else the owner's «all products» line (also for a campaign whose product the site could not tell). Display only. */
+export function breakevenShownOf(r: CampaignRules, product: string | null | undefined): number | null {
+  const own = breakevenOf(r, product);
+  if (own !== null) return own;
+  const all = Object.entries(r.breakeven).find(([k]) => k.trim() === BREAKEVEN_ALL);
+  return all ? all[1] : null;
 }

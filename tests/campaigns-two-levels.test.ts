@@ -8,7 +8,7 @@ vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefi
 
 import { filterTree, sectionsOf, DEFAULT_COLUMNS } from "@/core/ads-table";
 import { parseRange } from "@/core/dates";
-import { breakevenOf, ALL_PRODUCTS, readRules } from "@/core/rules-v2";
+import { breakevenOf, breakevenShownOf, BREAKEVEN_ALL, readRules } from "@/core/rules-v2";
 import { EMPTY_SNAP, parseSnap, snapFor, snapOf } from "@/core/verdict-snapshot";
 import { AdsTable } from "@/components/ads/ads-table";
 import { accountRuns, assembleTable, type Ctx, type Source } from "@/lib/ads-table";
@@ -42,6 +42,12 @@ describe("the scope: what runs, or stopped in the last 7 days, in a running acco
     const by = Object.fromEntries(t.rows.map((r) => [r.id, r.recent]));
     expect(by).toEqual({ "C-RUN": true, "C-STOPPED-FRESH": true, "C-STOPPED-OLD": false, "C-CLOSED-ACCOUNT": false, "C-JO": true });
   });
+  it("a stopped campaign that spent in the last 7 days in a currency with no rate is still recent (only its dollars are unknown)", () => {
+    const s = source();
+    s.insights.push({ ...ins("C-STOPPED-OLD", "2026-11-12", 0), fxMissing: ["SYP"] } as never);
+    const t = assembleTable(s, parseRange({ d: "7d" }, NOW), NOW, ctx);
+    expect(t.rows.find((r) => r.id === "C-STOPPED-OLD")!.recent).toBe(true);
+  });
   it("the default view holds the recent ones; «الأرشيف» holds the others; an ad set under a campaign follows it", () => {
     const rows = table().rows;
     expect(filterTree(rows, {}).map((r) => r.id).sort()).toEqual(["C-JO", "C-RUN", "C-STOPPED-FRESH"]);
@@ -67,22 +73,23 @@ describe("the sections: per country, then per product", () => {
   });
 });
 
-describe("the break-even that is read (the owner's 4.5$ for every product)", () => {
+describe("the break-even (the owner's 4.5$ for every product)", () => {
   const rules = (be: Record<string, number>) => ({ ...readRules({}), breakeven: be });
-  it("matches the code ignoring case and spaces, and falls back to «all products» for a product with no line of its own", () => {
+  it("what the rounds read matches the code, ignoring case and spaces, and nothing else: «all products» never reaches them", () => {
     expect(breakevenOf(rules({ " trf01 ": 4 }), "TRF01")).toBe(4);
-    expect(breakevenOf(rules({ [ALL_PRODUCTS]: 4.5 }), "ANY01")).toBe(4.5);
-    expect(breakevenOf(rules({ TRF01: 3, [ALL_PRODUCTS]: 4.5 }), "TRF01")).toBe(3);
-  });
-  it("a campaign whose product the site could not tell is judged by «all products» too; with none typed it is null", () => {
-    expect(breakevenOf(rules({ [ALL_PRODUCTS]: 4.5 }), null)).toBe(4.5);
-    expect(breakevenOf(rules({ TRF01: 4 }), null)).toBeNull();
+    expect(breakevenOf(rules({ [BREAKEVEN_ALL]: 4.5 }), "ANY01")).toBeNull();
+    expect(breakevenOf(rules({ [BREAKEVEN_ALL]: 4.5 }), null)).toBeNull();
     expect(breakevenOf(rules({}), "TRF01")).toBeNull();
   });
-  it("the table also reads what the owner typed as the product's NAME", () => {
-    const named: Ctx = { ...ctx, breakeven: (c) => (c === trf.name ? 4.5 : null) };
-    const t = assembleTable(source(), parseRange({ d: "7d" }, NOW), NOW, named);
-    expect(t.rows.find((r) => r.id === "C-RUN")!.breakeven).toBe(4.5);
+  it("what the table shows falls to the owner's «all products» line for a product with no line, or whose product the site could not tell", () => {
+    expect(breakevenShownOf(rules({ TRF01: 3, [BREAKEVEN_ALL]: 4.5 }), "TRF01")).toBe(3);
+    expect(breakevenShownOf(rules({ [BREAKEVEN_ALL]: 4.5 }), "ANY01")).toBe(4.5);
+    expect(breakevenShownOf(rules({ [BREAKEVEN_ALL]: 4.5 }), null)).toBe(4.5);
+    expect(breakevenShownOf(rules({ TRF01: 4 }), null)).toBeNull();
+  });
+  it("the table's context reads the shown one and the night round and the scale run read the strict one", () => {
+    expect(readFileSync("src/lib/ads-table.ts", "utf8")).toContain("breakevenShownOf(rules, code)");
+    for (const f of ["src/jobs/night-round.ts", "src/jobs/scale-run.ts"]) expect(readFileSync(f, "utf8"), f).not.toContain("breakevenShownOf");
   });
 });
 
@@ -110,6 +117,7 @@ describe("the verdict kept for the rows", () => {
   it("the table shows them ON the rows (the group in green or red, the ad's verdict and its share), and says when they were counted", () => {
     const withKids = { ...table(), verdicts: snapOf(plan, NOW), canRefreshVerdict: true };
     const html = render(h(AdsTable, { data: withKids, initialColumns: DEFAULT_COLUMNS as never, initialFilters: { product: "TRF01" }, onOpen: () => undefined }));
+    expect(html).not.toContain("اعرض الباقي");
     for (const w of ["ناجحة (شغّالة)", "ناجح", "فاشل", "حصته 62.5% من صرف المجموعة", "رح ينوقّف", "TRF01_V183", "حدّث الحكم", "الأرشيف (2)", "الشغّال هلق (3)"]) expect(html, w).toContain(w);
     expect(html).toContain("bg-ok");
     expect(html).toContain("bg-danger");
@@ -120,10 +128,64 @@ describe("the verdict kept for the rows", () => {
     expect(src).not.toContain("shrink-0 rounded-md bg-warn/10 px-1 py-0.5 text-sm font-semibold text-warn\">بدها تسمية");
     expect(src).toContain('if (row.level !== "campaign") return dash;');
   });
+  it("the page asks the server for the other list (the archive is not sent until it is asked for) and draws only the first groups at first", () => {
+    const s = readFileSync("src/components/ads/ads-screen.tsx", "utf8");
+    expect(s).toContain('const archive = searchParams.scope === "archive"');
+    expect(s).toContain("rows: inScope");
+    const c = readFileSync("src/components/ads/ads-table.tsx", "utf8");
+    expect(c).toContain("router.replace(");
+    expect(c).toContain("SECTIONS_AT_FIRST");
+    expect(c).toContain("اعرض الباقي");
+  });
+  it("a read with a gate never overwrites the colours on screen, a busy press is 429, a press right after a good one answers that one", () => {
+    const s = readFileSync("src/server/verdict-snapshot.ts", "utf8");
+    expect(s).toContain("if (snap.gate) return");
+    expect(s).toContain("MIN_GAP_MS");
+    expect(readFileSync("src/app/api/videos/verdict/refresh/route.ts", "utf8")).toContain("new HttpError(429");
+  });
   it("the snapshot is written only by the owner's press, to one setting row", () => {
     const r = readFileSync("src/app/api/videos/verdict/refresh/route.ts", "utf8");
     expect(r).toContain('requireCapability("owner_only")');
     const s = readFileSync("src/server/verdict-snapshot.ts", "utf8");
     expect(s).toContain('key: "verdict.snapshot"');
+  });
+});
+
+describe("«حدّث الحكم» (the read that keeps the copy)", () => {
+  it("a press while one runs is busy, a press right after a good one answers that one, a gate never overwrites the colours on screen", async () => {
+    vi.resetModules();
+    const store: { value: unknown } = { value: null };
+    let calls = 0;
+    let release: () => void = () => undefined;
+    let gate: string | null = null;
+    vi.doMock("@/server/db", () => ({ db: { setting: { upsert: async (a: { update: { value: unknown } }) => void (store.value = a.update.value) } } }));
+    vi.doMock("@/server/settings", () => ({ getSetting: async () => store.value }));
+    vi.doMock("@/server/video-verdict-plan", () => ({
+      planVideoVerdicts: async () => {
+        calls++;
+        await new Promise<void>((go) => (release = go));
+        return { gate, stale: false, groups: [{ adSetId: "S1", state: "success", spendUsd: 1, liveVideos: 1, videos: [] }] };
+      },
+    }));
+    const { refreshVerdictSnapshot, VerdictBusy, MIN_GAP_MS } = await import("@/server/verdict-snapshot");
+    const t0 = new Date("2026-12-16T10:00:00Z");
+    const first = refreshVerdictSnapshot(t0);
+    await expect(refreshVerdictSnapshot(new Date(t0.getTime() + 1000))).rejects.toBeInstanceOf(VerdictBusy);
+    await vi.waitFor(() => expect(calls).toBe(1));
+    release();
+    expect((await first).fresh).toBe(true);
+    expect(calls).toBe(1);
+    // right after: the kept copy, no second read
+    const again = await refreshVerdictSnapshot(new Date(t0.getTime() + 5000));
+    expect([again.fresh, calls]).toEqual([false, 1]);
+    // later, with a gate: the colours on screen stay
+    gate = "إعلانات المجموعات أكتر من الحد";
+    const later = refreshVerdictSnapshot(new Date(t0.getTime() + MIN_GAP_MS + 1000));
+    await vi.waitFor(() => expect(calls).toBe(2));
+    release();
+    const r = await later;
+    expect(r.fresh).toBe(false);
+    expect(Object.keys((store.value as { groups: object }).groups)).toEqual(["S1"]);
+    expect(r.snap.gate).toBe(gate);
   });
 });

@@ -54,7 +54,7 @@ interface PlanLike {
 }
 
 /** the «why» without its first part («حصته 8% من صرف المجموعة»): the table shows the share on its own line */
-const withoutShare = (why: string): string => (why.startsWith("حصته") || why.startsWith("حصة") ? why.split(" · ").slice(1).join(" · ") : why).slice(0, 200);
+const withoutShare = (why: string): string => (why.startsWith("حصته") || why.startsWith("حصة") ? why.split(" · ").slice(1).join(" · ") : why).slice(0, 120);
 
 const r2 = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
 

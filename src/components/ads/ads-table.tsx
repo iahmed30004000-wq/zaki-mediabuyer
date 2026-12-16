@@ -243,6 +243,8 @@ function ColumnPicker({ open, onOpenChange, cols, onChange }: { open: boolean; o
 }
 
 const select = "w-auto min-w-[9rem] shrink-0";
+/** how many country-and-product groups are drawn before «اعرض الباقي» */
+const SECTIONS_AT_FIRST = 4;
 
 /** The test-share gauge: how much of the spend went into tests, against the limit. */
 function Gauge({ share }: { share: AdsTableData["share"] }) {
@@ -289,7 +291,7 @@ function VerdictBar({ snap, canRefresh }: { snap?: VerdictSnap; canRefresh: bool
   }
   return (
     <div data-tour="verdict" className="flex flex-wrap items-center gap-2">
-      <p className="min-w-0 flex-1 text-base text-fg-muted">
+      <p suppressHydrationWarning className="min-w-0 flex-1 text-base text-fg-muted">
         {snap ? `الحكم بالألوان على صفوف المجموعات والفيديوهات، انحسب ${nfAgo(snap.builtAt ?? "", nowMs)}.${snap.stale ? " أرقام ميتا قديمة: الحكم تقريبي." : ""}` : "الحكم بالألوان لسا ما انحسب: بيظهر على صفوف المجموعات والفيديوهات بعد ما تضغط «حدّث الحكم»."}
       </p>
       {canRefresh ? (
@@ -307,8 +309,12 @@ function VerdictBar({ snap, canRefresh }: { snap?: VerdictSnap; canRefresh: bool
  */
 export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { data: AdsTableData; initialColumns: ColumnKey[]; initialFilters: Filters; onOpen: (row: TableRow) => void }) {
   const { toast } = useToast();
+  const router = useRouter();
+  const [allSections, setAllSections] = useState(false);
   const [cols, setCols] = useState<ColumnKey[]>(initialColumns);
-  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [own, setFilters] = useState<Filters>(initialFilters);
+  // D339: the scope (running · archive) is the address's: changing it asks the server for the other rows
+  const filters = useMemo<Filters>(() => ({ ...own, archive: initialFilters.archive }), [own, initialFilters.archive]);
   const [compare, setCompare] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [picker, setPicker] = useState(false);
@@ -317,11 +323,10 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
   // T11 · D182: the market is the header's country, not a filter of this table: it never makes the table «filtered»
   const active = filtersActive({ ...filters, market: null });
   const shown = useMemo(() => filterTree(data.rows, filters), [data.rows, filters]);
-  const namingCount = data.rows.filter((r) => r.needsNaming).length;
-  const notSalesCount = data.rows.filter((r) => r.notSales).length;
-  // D339: what the default view holds, and what is in the archive (counted with the other filters off: the chips say what pressing them shows)
-  const recentCount = data.rows.filter((r) => r.recent !== false).length;
-  const archiveCount = data.rows.length - recentCount;
+  const { namingCount, notSalesCount } = useMemo(() => ({ namingCount: data.rows.filter((r) => r.needsNaming).length, notSalesCount: data.rows.filter((r) => r.notSales).length }), [data.rows]);
+  // D339: what the default view holds, and what is in the archive (the page sends the counts: it sends only one of the two lists)
+  const recentCount = data.scopeCounts?.recent ?? data.rows.filter((r) => r.recent !== false).length;
+  const archiveCount = data.scopeCounts?.archive ?? data.rows.filter((r) => r.recent === false).length;
   const snap = data.verdicts && data.verdicts.builtAt ? data.verdicts : undefined;
   const defs = cols.map((k) => DEF.get(k)!).filter(Boolean);
 
@@ -332,7 +337,9 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
     const isOpen = (r: TableRow, depth: number) => open[r.id] ?? (active ? true : depth === 0 ? r.status !== "paused" : depth === 1 ? snap?.groups[r.id]?.s === "success" : false);
     // «مقسوم بالبلد ثم المنتج»: a heading before each country-and-product group (a single group needs none)
     const groups = sectionsOf(shown, (m) => (MARKET_AR as Record<string, string>)[m] ?? m);
-    const ordered = groups.length > 1 ? groups.flatMap((g) => g.rows.map((r, i) => ({ r, head: i === 0 ? g.label : undefined }))) : shown.map((r) => ({ r, head: undefined as string | undefined }));
+    // a phone draws the first few groups; the rest comes with «اعرض الباقي» (a table of hundreds of rows is never mounted at once)
+    const drawn = groups.length > SECTIONS_AT_FIRST && !allSections ? groups.slice(0, SECTIONS_AT_FIRST) : groups;
+    const ordered = groups.length > 1 ? drawn.flatMap((g) => g.rows.map((r, i) => ({ r, head: i === 0 ? g.label : undefined }))) : shown.map((r) => ({ r, head: undefined as string | undefined }));
     for (const { r: c, head } of ordered) {
       const co = isOpen(c, 0);
       out.push({ row: c, depth: 0, hasKids: c.children.length > 0, open: co, ...(head ? { section: head } : {}) });
@@ -344,12 +351,19 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
       }
     }
     return out;
-  }, [shown, open, active, snap]);
+  }, [shown, open, active, snap, allSections]);
+  const hiddenSections = useMemo(() => (allSections ? 0 : Math.max(0, sectionsOf(shown, (m) => m).length - SECTIONS_AT_FIRST)), [shown, allSections, active]);
 
   const setF = (patch: Partial<Filters>) => {
-    const next = { ...filters, ...patch };
+    const next = { ...own, ...patch };
     setFilters(next);
-    writeFilters(next);
+    writeFilters({ ...next, archive: filters.archive });
+  };
+  const goScope = (archive: boolean) => {
+    const q = new URLSearchParams(window.location.search);
+    if (archive) q.set("scope", "archive");
+    else q.delete("scope");
+    router.replace(`${window.location.pathname}${q.size ? `?${q}` : ""}`, { scroll: false });
   };
 
   async function saveColumns(next: ColumnKey[]) {
@@ -365,10 +379,10 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
       <Gauge share={data.share} />
 
       <div data-tour="scope" className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant={filters.archive ? "ghost" : "secondary"} onClick={() => setF({ archive: false })}>
+        <Button size="sm" variant={filters.archive ? "ghost" : "secondary"} onClick={() => goScope(false)}>
           الشغّال هلق ({recentCount})
         </Button>
-        <Button size="sm" variant={filters.archive ? "secondary" : "ghost"} onClick={() => setF({ archive: true })}>
+        <Button size="sm" variant={filters.archive ? "secondary" : "ghost"} onClick={() => goScope(true)}>
           الأرشيف ({archiveCount})
         </Button>
         <p className="min-w-0 flex-1 text-base text-fg-muted">
@@ -410,6 +424,7 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
           </Button>
         ) : null}
       </div>
+      {filters.status === "paused" && !filters.archive ? <p className="text-base text-fg-muted">هون الموقوفة آخر 7 أيام بس؛ الأقدم بزر «الأرشيف».</p> : null}
       <div className="flex items-center gap-3">
         <Checkbox label="قارن" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
         <Button variant="secondary" size="sm" onClick={() => setPicker(true)} className="ms-auto">
@@ -470,6 +485,12 @@ export function AdsTable({ data, initialColumns, initialFilters, onOpen }: { dat
       ) : (
         <EmptyState title={active ? "ما في شي بهالفلاتر" : "ما في حملات لسا"} hint={active ? "غيّر الفلاتر أو شيلها." : "أول ما يبعت Claude أرقامك (أو ينربط ميتا) بتطلع هون."} art="empty-ads" />
       )}
+
+      {hiddenSections > 0 ? (
+        <Button variant="secondary" onClick={() => setAllSections(true)}>
+          اعرض الباقي ({hiddenSections} مجموعة بلد ومنتج)
+        </Button>
+      ) : null}
 
       {data.rulesMissing && !data.demo ? (
         <p className="rounded-lg border border-border bg-surface-1 p-3 text-sm leading-5 text-fg-muted">
