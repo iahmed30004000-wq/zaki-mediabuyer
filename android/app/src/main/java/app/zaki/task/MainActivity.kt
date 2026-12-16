@@ -139,8 +139,10 @@ class MainActivity : Activity() {
     private fun checkUpdate() {
         if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) < 6 * 3_600_000L) return
         Thread {
-            val found = runCatching { Updater.latest() }.getOrNull()
-            Prefs.setLastUpdateCheck(applicationContext, System.currentTimeMillis())
+            val r = runCatching { Updater.latest() }
+            // a look that failed (no network) is tried again at the next open, not after 6 hours
+            if (r.isSuccess) Prefs.setLastUpdateCheck(applicationContext, System.currentTimeMillis())
+            val found = r.getOrNull()
             if (found != null) runOnUiThread { offer(found) }
         }.start()
     }
@@ -149,7 +151,7 @@ class MainActivity : Activity() {
         if (isFinishing) return
         AlertDialog.Builder(this)
             .setTitle("في نسخة أحدث")
-            .setMessage("النسخة ${found.code}${if (found.test) " (تجريبية)" else ""} جاهزة. بدك تحدّث هلق؟")
+            .setMessage("النسخة ${found.name} جاهزة${if (found.notes.isNotBlank()) ": ${found.notes.take(200)}" else ""}. بدك تحدّث هلق؟ الجوال رح يطلب تأكيدك عالتركيب.")
             .setPositiveButton("حدّث") { _, _ -> updateNow(found) }
             .setNegativeButton("لاحقاً", null)
             .show()

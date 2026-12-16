@@ -7,6 +7,9 @@ plugins {
 val code = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
 val site = (project.findProperty("siteUrl") as String?) ?: "https://mediabuyer.zakiai.io"
 val repo = (project.findProperty("updateRepo") as String?) ?: "iahmed30004000-wq/zaki-mediabuyer"
+// The names of the ONE fixed release the updater reads (android/update.json: the same file the release workflow reads, so the two cannot drift apart).
+@Suppress("UNCHECKED_CAST")
+val update = groovy.json.JsonSlurper().parse(file("../update.json")) as Map<String, String>
 
 android {
     namespace = "app.zaki.task"
@@ -20,6 +23,9 @@ android {
         versionName = "0.1.$code"
         buildConfigField("String", "SITE_URL", "\"$site\"")
         buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
+        buildConfigField("String", "UPDATE_TAG", "\"${update["tag"]}\"")
+        buildConfigField("String", "UPDATE_APK", "\"${update["apk"]}\"")
+        buildConfigField("String", "UPDATE_INFO", "\"${update["info"]}\"")
     }
 
     // The signing key comes from the build's environment (GitHub secrets). Without it the build is signed with the debug key: fine to try, but an update over it needs the same key.

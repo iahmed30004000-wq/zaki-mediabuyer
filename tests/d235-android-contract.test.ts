@@ -1,6 +1,6 @@
 /**
  * D235 · the Android app (android/) is not compiled by this repo's CI, so the places where it must agree with the site are held here: the link of a decision notice, the device kind, the
- * data fields of the ring message, the Origin the site demands of a change, and the release / APK names the updater looks for (the same ones the Android workflow writes).
+ * data fields of the ring message, the Origin the site demands of a change, and the fixed release the updater reads (android/update.json, shared with the release workflow).
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -40,17 +40,33 @@ describe("the app and the site agree", () => {
       expect(kt("Ring") + kt("ZakiMessagingService"), field).toContain(`"${field}"`);
     }
   });
-  it("the updater looks for the release and APK names the Android workflow writes", () => {
-    const wf = read(".github/workflows/android.yml");
-    expect(wf).toContain('"android-v$N"');
-    expect(wf).toContain('"zaki-task-$N.apk"');
-    expect(kt("Updater")).toContain('startsWith("android-v")');
-    expect(kt("Updater")).toContain("^zaki-task-(\\\\d+)\\\\.apk$");
+  it("the updater reads ONE fixed release whose names come from android/update.json (the file the release workflow reads too)", () => {
+    const c = JSON.parse(read("android/update.json")) as Record<string, string>;
+    expect(Object.keys(c).sort()).toEqual(["apk", "info", "tag"]);
+    expect(c.tag).toBe("android");
+    expect(c.apk).toBe("zaki-mediabuyer.apk");
+    expect(c.info).toBe("version.json");
+    const g = read("android/app/build.gradle.kts");
+    for (const f of ["UPDATE_TAG", "UPDATE_APK", "UPDATE_INFO"]) {
+      expect(g).toContain(`buildConfigField("String", "${f}"`);
+      expect(kt("Updater")).toContain(`BuildConfig.${f}`);
+    }
+    expect(kt("Updater")).toContain("/releases/download/${BuildConfig.UPDATE_TAG}");
+    // the old per-build tags are gone from the app: only the fixed release is looked at
+    expect(kt("Updater")).not.toContain("android-v");
   });
-  it("a build is a test build (pre-release) until the owner turns ANDROID_OFFICIAL on, and no key is in the repo", () => {
-    const wf = read(".github/workflows/android.yml");
-    expect(wf).toContain("flags=(--prerelease)");
-    expect(wf).toContain('[ "$OFFICIAL" = "true" ] && flags=()');
+  it("the update is checked before it is offered: a note must carry a newer number and a SHA-256, and the download must match it", () => {
+    const u = kt("Updater");
+    expect(u).toContain("code <= BuildConfig.VERSION_CODE");
+    expect(u).toContain("^[0-9a-f]{64}$");
+    expect(u).toContain('MessageDigest.getInstance("SHA-256")');
+    expect(u).toContain("out.delete()");
+    expect(u).toContain("https://github.com/");
+    // the app never installs by itself: the phone's installer asks, after the owner's tap
+    expect(u).toContain("ACTION_VIEW");
+    expect(kt("MainActivity")).toContain("updateNow(found)");
+  });
+  it("no key is in the repo", () => {
     expect(read(".gitignore")).toContain("*.jks");
   });
 });
