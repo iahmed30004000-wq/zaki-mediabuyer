@@ -12,10 +12,16 @@ export const ACTION_AR: Record<string, string> = {
   alarm: "نبّه (حساب يدوي)",
   shown: "عرض بس",
   scale: "كبّر",
+  raise: "كبّر الميزانية",
+  replace: "عمل مجموعة بديلة",
+  replace_trial: "جرّب مجموعة بديلة (بلا إرسال)",
+  alert: "نبّه",
   create: "بنى",
 };
 /** how heavy an action is, for the order of the table: what changed something first, what only said something last */
-const WEIGHT: Record<string, number> = { pause: 0, reduce: 1, scale: 2, create: 3, request: 4, alarm: 5, shown: 6 };
+const WEIGHT: Record<string, number> = { pause: 0, reduce: 1, scale: 2, raise: 2, replace: 3, replace_trial: 3, create: 3, request: 4, alarm: 5, alert: 5, shown: 6 };
+/** the colour of each (a stop red, a raise or a build green, a thing that waits or only says something quiet): the screen reads this */
+export const ACTION_TONE: Record<string, "danger" | "warn" | "ok" | "info" | "neutral"> = { pause: "danger", reduce: "warn", scale: "ok", raise: "ok", replace: "ok", replace_trial: "info", create: "ok", request: "info", alarm: "warn", alert: "warn", shown: "neutral" };
 
 export const LEVEL_AR: Record<string, string> = { campaign: "حملة", adset: "مجموعة", ad: "إعلان" };
 

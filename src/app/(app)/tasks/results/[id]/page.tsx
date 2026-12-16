@@ -9,7 +9,7 @@ import { runHref } from "@/core/tasks-view";
 import { getReport } from "@/server/reports";
 import { RunDecisions } from "@/components/tasks/run-decisions";
 import { loadRunDecisions } from "@/server/run-decisions";
-import { canOpenPath } from "@/core/roles";
+import { can, canOpenPath } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,8 @@ export default async function TasksResultPage({ params: paramsP }: { params: Pro
   if (!r) notFound();
   const runId = id.startsWith("run:") ? id.slice(4) : null;
   // D341: what the rules decided while this run was going, as a table (a run only: a periodic report has no window)
-  const decisions = runId ? await loadRunDecisions(new Date(r.at), r.finishedAt ? new Date(r.finishedAt) : null).catch(() => null) : null;
+  // only for a run of the ads area and a role that reads the ads (the decisions name campaigns, ad sets, ads and their products)
+  const decisions = runId && r.domain === "ads" && (!me || can(me.role, "ads.view")) ? await loadRunDecisions(new Date(r.at), r.finishedAt ? new Date(r.finishedAt) : null, me?.role ?? null).catch(() => null) : null;
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <BackLink href="/tasks/results">النتائج</BackLink>

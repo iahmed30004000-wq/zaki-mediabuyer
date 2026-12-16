@@ -60,7 +60,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const cardsRead = v === "cards" ? loadResultList(filters, period, me?.role ?? "VIEWER") : null;
   const [country, unplaced, cards] = await Promise.all([selectedCountry(sp), mayPlace ? countUnplaced() : Promise.resolve(0), cardsRead]);
   // D341: when the newest run is newer than the newest card, the page says so (the answer to «ليش آخر نتيجة 14/12؟»)
-  const ahead = v === "cards" ? runAheadWords(await loadRunVsCard().catch(() => null), (d) => when(d.toISOString())) : null;
+  const ahead = v === "cards" ? runAheadWords(await loadRunVsCard(me?.role ?? null).catch(() => null), (d) => when(d.toISOString())) : null;
   const board = v === "list" || v === "cards" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now, withTimeline: v === "timeline" });
   const view = v === "list" ? await loadResults({ limit: 60, country, ...(domain ? { domain } : {}), ...(day ? { day } : {}), ...(job ? { jobKey: job } : {}) }) : null;
   const q = (extra: Record<string, string | undefined>) => {

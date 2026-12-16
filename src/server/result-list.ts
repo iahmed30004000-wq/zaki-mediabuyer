@@ -223,9 +223,12 @@ function toCardInput(r: { kind: string; title: string; state: string; facts: unk
 /**
  * D341 · «ليش آخر نتيجة قديمة؟»: when the newest RUN the site knows is newer than the newest CARD, the page says so (a run that sent no cards is a run, not a result). Two small reads; the owner sees the real answer: «اشتغلت ولا بعتت بطاقات» or «ما اشتغلت».
  */
-export async function loadRunVsCard(): Promise<{ runAt: Date; runName: string; cardAt: Date | null } | null> {
+export async function loadRunVsCard(role: RoleKey | null): Promise<{ runAt: Date; runName: string; cardAt: Date | null } | null> {
+  // only the runs of the areas this role reads (an ops role does not learn the name of an ads job)
+  const domains = (["ads", "ops"] as const).filter((d) => canReadRunResult(role, d));
+  if (domains.length === 0) return null;
   const [run, card] = await Promise.all([
-    db.workflowRun.findFirst({ where: { status: { in: ["ok", "failed", "running", "waiting"] } }, orderBy: { startedAt: "desc" }, select: { startedAt: true, workflow: { select: { name: true } } } }),
+    db.workflowRun.findFirst({ where: { status: { in: ["ok", "failed", "running", "waiting"] }, workflow: { domain: { in: [...domains] } } }, orderBy: { startedAt: "desc" }, select: { startedAt: true, workflow: { select: { name: true } } } }),
     db.resultCard.findFirst({ orderBy: { cardDate: "desc" }, select: { cardDate: true } }),
   ]);
   return run ? { runAt: run.startedAt, runName: run.workflow.name, cardAt: card?.cardDate ?? null } : null;

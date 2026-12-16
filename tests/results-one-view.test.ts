@@ -96,3 +96,42 @@ describe("«ليش آخر نتيجة قديمة؟»", async () => {
     expect(runAheadWords({ runAt: new Date("2026-12-16T00:30:00Z"), runName: "جولة الليل", cardAt: null }, w)).toContain("ما في ولا بطاقة");
   });
 });
+
+describe("what the rules did: who may read it", async () => {
+  const { ACTION_AR, ACTION_TONE } = await import("@/core/run-decisions");
+  it("every action a job writes into the rules' log has a word and a colour (none shows in English)", () => {
+    const written = new Set<string>();
+    for (const f of ["src/jobs/night-round.ts", "src/jobs/scale-run.ts", "src/jobs/group-run.ts", "src/jobs/rules-run.ts", "src/jobs/video-stops.ts"]) {
+      const src = readFileSync(f, "utf8");
+      for (const m of src.matchAll(/ruleRun\.create\(\{ data: \{[^}]*action: (?:rep\.trial \? "(\w+)" : "(\w+)"|"(\w+)"|done \?\? "(\w+)")/g)) for (const g of m.slice(1)) if (g) written.add(g);
+    }
+    for (const a of ["pause", "reduce", "request", "alarm", "shown", "raise", "replace", "replace_trial", "alert"]) written.add(a);
+    for (const a of written) {
+      expect(ACTION_AR[a], `${a} has no word`).toBeTruthy();
+      expect(ACTION_TONE[a], `${a} has no colour`).toBeTruthy();
+    }
+  });
+  it("a role with no money view reads the rules' sentences with the figures blanked, like every other text of a run", async () => {
+    vi.resetModules();
+    vi.doMock("@/server/db", () => ({
+      db: {
+        ruleRun: { findMany: async () => [{ id: "a", rule: "adset_above_breakeven", level: "adset", targetId: "S1", action: "pause", alertOnly: false, sentence: "تكلفة الطلب 6.5$ فوق نقطة التعادل 4.5$، صرف 120$", createdAt: new Date("2026-12-16T00:30:00Z") }] },
+        campaign: { findMany: async () => [] },
+        adSet: { findMany: async () => [{ metaId: "S1", name: "BROAD_ADV_SP_CPT0011_v1", campaign: { productCode: "TRF01" } }] },
+        ad: { findMany: async () => [] },
+      },
+    }));
+    const { loadRunDecisions } = await import("@/server/run-decisions");
+    const s = new Date("2026-12-16T00:20:00Z");
+    const owner = await loadRunDecisions(s, null, "OWNER");
+    const viewer = await loadRunDecisions(s, null, "VIEWER");
+    expect(owner.rows[0]!.why).toContain("6.5$");
+    expect(viewer.rows[0]!.why).not.toMatch(/6\.5|4\.5|120/);
+  });
+  it("the table is drawn only for a run of the ads area and a role that reads the ads", () => {
+    const p = readFileSync("src/app/(app)/tasks/results/[id]/page.tsx", "utf8");
+    expect(p).toContain('r.domain === "ads"');
+    expect(p).toContain('can(me.role, "ads.view")');
+    expect(readFileSync("src/server/result-list.ts", "utf8")).toContain("canReadRunResult(role, d)");
+  });
+});
