@@ -54,10 +54,11 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
 
       <AutoStates canRun={canRun} livesAt={data.livesAt} nowMs={data.nowMs} />
 
-      <BankFilters f={filters} o={{ countries: data.countries, products: data.products, pages: data.pages, adsets: data.adsets, presetCounts: counts.preset, today: ammanDay(data.nowMs) }} />
+      <BankFilters f={filters} o={{ countries: data.countries, products: data.products, pages: data.pages, adsets: data.adsets, presetCounts: counts.preset, today: ammanDay(data.nowMs) }}>
+        <ChipLinks items={sectionItems} param="section" label="مين عمل الفيديو" unit="فيديو" />
+      </BankFilters>
 
       <section data-tour="bank-bars" aria-label="امتلاء البنك" className="space-y-2">
-        <ChipLinks items={sectionItems} param="section" label="مين عمل الفيديو" unit="فيديو" />
         {fill.slots > 0 ? (
           <div className="space-y-1">
             <p className="text-sm text-fg-muted">امتلاء البنك: <span className="font-bold tabular-nums text-fg">{fill.filled}</span> من <span className="tabular-nums">{fill.slots}</span> خانة</p>

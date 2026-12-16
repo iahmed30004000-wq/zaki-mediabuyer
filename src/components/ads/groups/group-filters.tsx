@@ -37,7 +37,7 @@ export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilt
           {o.products.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
         </Select>
       </div>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         <Select aria-label="الحالة" value={f.state} onChange={on("st")}>
           <option value="all">كل الحالات</option>
           <option value="running">شغّالة</option>
@@ -51,15 +51,17 @@ export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilt
           <option value="fail">فاشلة</option>
           <option value="none">بلا حكم</option>
         </Select>
-        <Select aria-label="الحملة" value={f.campaign} onChange={on("camp")}>
+        <Select aria-label="الحملة" value={f.campaign} onChange={on("camp")} className="col-span-2 md:col-span-1">
           <option value="all">كل الحملات</option>
           {o.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
-        <Button variant="secondary" disabled={active === 0} onClick={() => nav.set({ acct: null, cn: null, product: null, st: null, vd: null, camp: null })}>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-fg-muted">{count} مجموعة</p>
+        <Button variant="ghost" size="sm" disabled={active === 0} onClick={() => nav.set({ acct: null, cn: null, product: null, st: null, vd: null, camp: null })}>
           مسح الفلاتر{active ? <span className="tabular-nums"> ({active})</span> : null}
         </Button>
       </div>
-      <p className="text-sm text-fg-muted">{count} مجموعة</p>
     </div>
   );
 }

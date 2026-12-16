@@ -17,9 +17,13 @@ describe("the wheel", () => {
     expect(out).toContain("بطاقة 2، 2 من 3");
     expect(out).toContain("محتوى 3");
   });
-  it("up to 24 cards get dots to jump to; more get «n من m»; nothing for no card; arrows only when there is more than one", () => {
-    expect(html(5)).toContain("اذهب إلى بطاقة 4");
+  it("three dots only (the dark one says first · middle · last), never a dot per card; the place is said in words for a screen reader; nothing for no card; arrows only when there is more than one", () => {
+    const dots = (out: string) => (out.match(/size-2\.5 rounded-full/g) ?? []).length;
+    expect(dots(html(5))).toBe(3);
+    expect(dots(html(30))).toBe(3);
+    expect(html(1)).not.toContain("size-2.5");
     expect(html(30)).toContain("1 من 30");
+    expect(html(5)).toMatch(/rounded-full bg-fg"/);
     expect(html(0)).toBe("");
     expect(html(1)).not.toContain("التالي");
     expect(html(2)).toContain("التالي");
@@ -35,5 +39,21 @@ describe("the wheel", () => {
   it("the bank and the ads page have the wheel as one of their ways to look", () => {
     expect(readFileSync("src/components/bank/bank-views.tsx", "utf8")).toContain("<Coverflow");
     expect(readFileSync("src/components/ads/groups/groups-view.tsx", "utf8")).toContain("<Coverflow");
+  });
+});
+
+import { Fold } from "@/components/ui/fold";
+describe("the fold (D358)", () => {
+  it("a part of a page the person can hide and bring back with one button; it starts open and stays on the page when hidden", () => {
+    const out = render(h(Fold, { id: "t", title: "الفلاتر", extra: "(2 شغّالة)", children: h("p", null, "جوّا") }));
+    expect(out).toContain("خبّي");
+    expect(out).toContain("(2 شغّالة)");
+    expect(out).toContain("جوّا");
+    expect(out).toContain('aria-expanded="true"');
+    expect(readFileSync("src/components/ui/fold.tsx", "utf8")).toContain("hidden={!open}");
+  });
+  it("the ads page and the bank page fold their numbers and filters", () => {
+    expect(readFileSync("src/components/ads/groups/ad-groups-screen.tsx", "utf8")).toMatch(/<Fold id="ads\.cards"[\s\S]*<Fold id="ads\.filters"/);
+    expect(readFileSync("src/components/bank/bank-filters.tsx", "utf8")).toContain('<Fold id="bank.filters"');
   });
 });

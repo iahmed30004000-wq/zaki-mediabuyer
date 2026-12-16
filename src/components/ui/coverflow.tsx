@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
-import { Tap } from "@/components/ui/tap";
 import { cn } from "@/lib/utils";
 
 /** how the ring leans (the idea of the owner's pages screen: the centre card faces you, its neighbours tilt and recede) */
@@ -224,18 +223,14 @@ export function Coverflow({ items, label, onOpen, cardWidth = "clamp(190px, 62vw
         ) : null}
       </div>
       {count > 1 ? (
-        count <= 24 ? (
-          <div className="flex flex-wrap justify-center gap-1">
-            {items.map((it, i) => (
-              <Tap key={it.key} type="button" aria-label={`اذهب إلى ${it.title}`} aria-current={i === sel} onClick={() => goTo(i)} className="inline-flex size-6 items-center justify-center">
-                <span className={cn("block size-2 rounded-full bg-fg-muted/40", i === sel && "bg-accent")} />
-              </Tap>
-            ))}
-          </div>
-        ) : (
-          <p className="text-center text-base font-bold tabular-nums text-fg-muted">{sel + 1} من {count}</p>
-        )
+        // three dots only (the owner's order 17/12: a dot per card was not beautiful): the dark one says where the wheel stands — at the first card, in the middle, or at the last; the words are for a screen reader
+        <div aria-hidden className="flex justify-center gap-2">
+          {[0, 1, 2].map((d) => (
+            <span key={d} className={cn("block size-2.5 rounded-full", d === (sel === 0 ? 0 : sel === count - 1 ? 2 : 1) ? "bg-fg" : "bg-fg-muted/30")} />
+          ))}
+        </div>
       ) : null}
+      <p className="sr-only">{sel + 1} من {count}</p>
     </div>
   );
 }
