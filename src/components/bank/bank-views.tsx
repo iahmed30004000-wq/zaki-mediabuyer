@@ -7,6 +7,7 @@ import { BankVideoCard, CardBadges } from "@/components/bank/bank-video-card";
 import { LedFrame } from "@/components/bank/led";
 import { VideoPlayer } from "@/components/bank/video-player";
 import { VideoDetailsDialog } from "@/components/bank/video-details-dialog";
+import { VideoHistoryDialog } from "@/components/bank/video-history-dialog";
 import { Num } from "@/components/mb/num";
 import { IconButton } from "@/components/ui/icon-button";
 import { Pill, type PillTone } from "@/components/ui/pill";
@@ -152,9 +153,10 @@ function Grid({ cards, sort, play }: { cards: BankCard[]; sort: Sort; play: (c: 
 interface Handlers {
   onPlay: (c: BankCard) => void;
   onDetails: (c: BankCard) => void;
+  onHistory: (c: BankCard) => void;
 }
 
-function Board({ cards, canAsk, onPlay, onDetails }: { cards: BankCard[]; canAsk: boolean } & Handlers) {
+function Board({ cards, canAsk, onPlay, onDetails, onHistory }: { cards: BankCard[]; canAsk: boolean } & Handlers) {
   const old = cards.filter((c) => c.status === null);
   return (
     <div className="space-y-4">
@@ -168,7 +170,7 @@ function Board({ cards, canAsk, onPlay, onDetails }: { cards: BankCard[]; canAsk
               </h3>
               <ul className="space-y-3">
                 {mine.map((c) => (
-                  <BankVideoCard key={c.id} c={c} size="small" canAsk={canAsk} onPlay={onPlay} onDetails={onDetails} />
+                  <BankVideoCard key={c.id} c={c} size="small" canAsk={canAsk} onPlay={onPlay} onDetails={onDetails} onHistory={onHistory} />
                 ))}
               </ul>
             </section>
@@ -180,7 +182,7 @@ function Board({ cards, canAsk, onPlay, onDetails }: { cards: BankCard[]; canAsk
           <h3 className="rounded-lg bg-surface-2 px-3 py-2 text-base font-extrabold text-fg">فيديوهات قديمة بلا حالة <span className="tabular-nums text-fg-muted">{old.length}</span></h3>
           <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             {old.map((c) => (
-              <BankVideoCard key={c.id} c={c} size="small" canAsk={canAsk} onPlay={onPlay} onDetails={onDetails} />
+              <BankVideoCard key={c.id} c={c} size="small" canAsk={canAsk} onPlay={onPlay} onDetails={onDetails} onHistory={onHistory} />
             ))}
           </ul>
         </section>
@@ -195,7 +197,8 @@ export function BankViews({ cards, sort, canAsk }: { cards: BankCard[]; sort: So
   const view = viewOf(saved);
   const [playing, setPlaying] = useState<BankCard | null>(null);
   const [detailsOf, setDetailsOf] = useState<BankCard | null>(null);
-  const h: Handlers = { onPlay: setPlaying, onDetails: setDetailsOf };
+  const [recordOf, setRecordOf] = useState<BankCard | null>(null);
+  const h: Handlers = { onPlay: setPlaying, onDetails: setDetailsOf, onHistory: setRecordOf };
   const body =
     view === "gallery" ? (
       <Gallery cards={cards} play={setPlaying} />
@@ -217,6 +220,7 @@ export function BankViews({ cards, sort, canAsk }: { cards: BankCard[]; sort: So
       {body}
       <VideoPlayer open={playing !== null} onClose={() => setPlaying(null)} title={playing ? `فيديو ${playing.number ?? playing.name}` : "فيديو"} previewUrl={playing?.previewUrl ?? null} openUrl={playing?.openUrl ?? null} />
       {detailsOf ? <VideoDetailsDialog open onClose={() => setDetailsOf(null)} c={detailsOf} /> : null}
+      {recordOf ? <VideoHistoryDialog open onClose={() => setRecordOf(null)} c={recordOf} /> : null}
     </>
   );
 }

@@ -25,7 +25,7 @@ const cards: BankCard[] = [
   card({ id: "d", number: "V13", status: "failed", statusWord: "فاشل", tone: "danger", maker: "shabab", country: "JO", product: "BBB", productName: "قلم" }),
   card({ id: "e", number: null, status: null, statusWord: "رابح", country: null, maker: null, day: null }),
 ];
-const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: false, products: [{ code: "AAA", name: "حرير" }, { code: "BBB", name: "قلم" }], countries: ["JO", "SY"], pages: [], adsets: [], sheets: [], view: { rows: [], noCountry: 0, cut: false }, livesAt: null, nowMs: Date.parse("2026-12-16T12:00:00Z"), ...over });
+const data = (over: Partial<BankPageData> = {}): BankPageData => ({ cards, cut: false, products: [{ code: "AAA", name: "حرير" }, { code: "BBB", name: "قلم" }], countries: ["JO", "SY"], pages: [], adsets: [], sheets: [], drive: null, view: { rows: [], noCountry: 0, cut: false }, livesAt: null, nowMs: Date.parse("2026-12-16T12:00:00Z"), ...over });
 
 describe("the filters", () => {
   it("read from the address, and anything that is not a known shape is «all»", () => {
@@ -134,6 +134,16 @@ describe("the page as drawn", () => {
     const out = html(NO_FILTERS, data({ sheets: [{ country: "SY", url: "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit" }] }));
     expect(out).toContain("افتح شيت سوريا");
     expect(html()).not.toContain("افتح شيت");
+  });
+  it("«الدرايف مقابل الموقع» counts only the bank rows that come from the Drive's final videos, says a partial reading and a cut bank", () => {
+    const drive = { at: "2026-12-17T00:00:00.000Z", byProduct: { YUVA: 3 }, more: false };
+    const mine = [card({ id: "d1", name: "YUVA-261208-M13", product: "YUVA" }), card({ id: "d2", name: "YUVA-261209-L14", product: "YUVA" }), card({ id: "p1", name: "YUVA_V12_2026-12-08_MZ", product: "YUVA" })];
+    const out = text(html(NO_FILTERS, data({ cards: mine, drive })));
+    expect(out).toContain("الدرايف 3 · الموقع 2");
+    expect(out).toContain("1 فيديو بالدرايف لسا ما نزلوا");
+    expect(text(html(NO_FILTERS, data({ cards: mine, drive: { ...drive, more: true } })))).toContain("القراءة ناقصة");
+    expect(text(html(NO_FILTERS, data({ cards: mine, drive, cut: true })))).toContain("الفرق مش دقيق");
+    expect(text(html(NO_FILTERS, data({ cards: mine, drive: null })))).toContain("قراءة الدرايف: ما قرات لسا");
   });
   it("keeps every older view one line below (nothing is removed), the refresh and the success analysis, and no row of four tabs", () => {
     const out = html();

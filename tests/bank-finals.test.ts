@@ -99,3 +99,29 @@ describe("the folders the owner types", () => {
     expect(parseIntakeConfig(null).finalsFolders).toEqual([]);
   });
 });
+
+import { driveVsBank } from "@/core/bank-finals";
+describe("D353 · the Drive's count against the bank's, per product", () => {
+  it("is the Drive's count minus the bank's, a product only one side knows is a line, and the biggest gap is first", () => {
+    const l = driveVsBank({ YUVA: 40, CLIARDEN: 12, JUTHOOR: 5 }, { YUVA: 38, CLIARDEN: 12, OLD: 3 });
+    expect(l.map((x) => x.product)).toEqual(["JUTHOOR", "OLD", "YUVA", "CLIARDEN"]);
+    expect(l[0]).toMatchObject({ product: "JUTHOOR", diff: 5 });
+    expect(l.find((x) => x.product === "OLD")).toMatchObject({ drive: 0, site: 3, diff: -3 });
+    expect(l.find((x) => x.product === "CLIARDEN")?.diff).toBe(0);
+  });
+  it("matches a product word whatever its case", () => {
+    expect(driveVsBank({ yuva: 4 }, { YUVA: 4 })).toEqual([{ product: "YUVA", drive: 4, site: 4, diff: 0 }]);
+  });
+  it("the walk counts every final video it saw per product (new or known), once per name", async () => {
+    const tree: Record<string, { id: string; name: string; folder: boolean }[]> = {
+      ROOT_FOLDER_1: [
+        { id: "FILE_ID_000001", name: "YUVA-261208-M13.mp4", folder: false },
+        { id: "FILE_ID_000002", name: "YUVA-261208-M13 (1).mp4", folder: false },
+        { id: "FILE_ID_000003", name: "YUVA-261209-L14.mp4", folder: false },
+        { id: "FILE_ID_000004", name: "CLIARDEN-261210-M16.mp4", folder: false },
+      ],
+    };
+    const r = await runFinalsRead({ list: async (f) => tree[f] ?? [] }, { known: async () => new Set(["YUVA-261209-L14"]), add: async () => true }, ["ROOT_FOLDER_1"], null, new Date());
+    expect(r.byProduct).toEqual({ YUVA: 2, CLIARDEN: 1 });
+  });
+});
