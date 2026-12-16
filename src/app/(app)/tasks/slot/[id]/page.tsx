@@ -30,7 +30,7 @@ export default async function SlotPage({ params: paramsP }: { params: Promise<{ 
         <CardBody className="space-y-2">
           <p className="text-base font-bold text-fg">{SLOT_STATE_AR[view.state]}</p>
           <p className="text-base text-fg-muted">{view.state === "unknown" ? "ما قدرنا نقرا المهام هلق، فما بنعرف إذا في مهمة بهالخانة. جرّب بعد شوي." : null}{view.state === "unknown" ? null : <>هاي خانة محجوزة لمهمة «{slot.name}»{family ? ` من عيلة «${family.name}»` : ""}. ما في مهمة شغّالة فيها: ما إلها جدول ولا نتايج لسا، وما بتشتغل لحالها.</>}</p>
-          <p className="text-sm text-fg-muted">لما تنعمل مهمة بنفس الرقم{slot.number === null ? "" : ` (${slot.number})`} بتظهر هون وبتفتح صفحتها (شو هي · مين وإيمتى · آخر نتيجة · السجل · زر التشغيل والإطفاء).</p>
+          <p className="text-sm text-fg-muted">لما تنعمل مهمة {slot.key ? `مفتاحها ${slot.key}` : `بنفس الرقم${slot.number === null ? "" : ` (${slot.number})`}`} بتظهر هون وبتفتح صفحتها (شو هي · مين وإيمتى · آخر نتيجة · السجل · زر التشغيل والإطفاء).</p>
         </CardBody>
       </Card>
     </div>

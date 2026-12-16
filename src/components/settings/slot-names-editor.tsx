@@ -37,7 +37,9 @@ export function SlotNamesEditor({ initial, canEdit }: { initial: SlotRow[]; canE
       {!canEdit ? <p className="text-sm text-warn">التعديل للمالك بس.</p> : null}
       <ul className="space-y-3">
         {rows.map((r) => (
-          <li key={r.id} className="grid gap-3 rounded-card border border-border p-3 md:grid-cols-4">
+          <li key={r.id}>
+          <fieldset className="grid gap-3 rounded-card border border-border p-3 md:grid-cols-4">
+            <legend className="sr-only">{r.defaultName}</legend>
             <Field label="الاسم" hint={`الأصل: ${r.defaultName}`} className="md:col-span-2">
               <Input value={r.name} maxLength={60} disabled={off} onChange={(e) => set(r.id, { name: e.target.value })} />
             </Field>
@@ -60,6 +62,7 @@ export function SlotNamesEditor({ initial, canEdit }: { initial: SlotRow[]; canE
             <Field label="مفتاح المهمة (اختياري)" hint="بيربطها بمهمة بعينها وبيتقدّم على الرقم" className="md:col-span-2">
               <Input dir="ltr" value={r.key} disabled={off} onChange={(e) => set(r.id, { key: e.target.value })} />
             </Field>
+          </fieldset>
           </li>
         ))}
       </ul>

@@ -18,6 +18,8 @@ export async function loadSlotTasks(slots?: readonly Slot[]): Promise<SlotTask[]
 
 /** What the pages read: the slots as the owner has them, and the tasks that sit in them (`null` = the tasks could not be read: every slot says «—»). */
 export async function loadSlotView(readTasks = true): Promise<{ slots: { tasks: Slot[]; ads: Slot[]; all: Slot[] }; tasks: SlotTask[] | null }> {
-  const slots = await loadSlots();
-  return { slots, tasks: readTasks ? await loadSlotTasks(slots.all).catch(() => null) : [] };
+  // the demo reads nothing of the owner's (his names are not part of what it shows), and a setting that cannot be read leaves the catalogue
+  if (!readTasks) return { slots: slotsOf(null), tasks: [] };
+  const slots = await loadSlots().catch(() => slotsOf(null));
+  return { slots, tasks: await loadSlotTasks(slots.all).catch(() => null) };
 }

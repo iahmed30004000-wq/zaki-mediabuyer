@@ -3,6 +3,7 @@ import { SlotCard } from "@/components/tasks/slots-strip";
 import { BackLink } from "@/components/ui/back-link";
 import { Card, CardBody } from "@/components/ui/card";
 import { isDemo } from "@/core/readiness";
+import { canOpenPath } from "@/core/roles";
 import { SLOT_STATE_AR, hrefOfSlot, slotById, viewOf } from "@/core/task-slots";
 import { currentCaller, requirePage } from "@/server/auth";
 import { loadSlotView } from "@/server/task-slots";
@@ -19,7 +20,8 @@ export default async function AdsSlotPage({ params: paramsP }: { params: Promise
   const slot = slotById(id, slots.all);
   if (!slot || slot.family !== "ads") notFound();
   const view = viewOf(slot, tasks);
-  if (view.task) redirect(hrefOfSlot(view));
+  // the task's page only when this role may open it (an ads-only role would meet a closed door): otherwise the slot says what it is
+  if (view.task && (!caller || canOpenPath(caller.role, hrefOfSlot(view)))) redirect(hrefOfSlot(view));
   return (
     <div className="space-y-4">
       <BackLink href="/ads/tasks">مهام الإعلانات</BackLink>

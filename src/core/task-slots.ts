@@ -160,6 +160,19 @@ export const viewsOf = (slots: readonly Slot[], tasks: readonly SlotTask[] | nul
 /** Where a slot opens: the task's own page when one sits in it, else the slot's own page (the ads' rounds keep theirs inside «الإعلانات», so a role that only has the ads place never meets a closed door). */
 export const hrefOfSlot = (v: SlotView): string => (v.task ? `/tasks/${encodeURIComponent(v.task.key)}` : v.slot.family === "ads" ? `/ads/tasks/${v.slot.id}` : `/tasks/slot/${v.slot.id}`);
 
+/** Two slots linked to the same task: a key or a number (of a slot with no key) that two slots share. null = none. */
+export function duplicateLink(slots: readonly Slot[]): string | null {
+  const seen = new Map<string, string>();
+  for (const s of slots) {
+    const k = s.key ? `key:${s.key}` : s.number !== null ? `number:${s.number}` : null;
+    if (!k) continue;
+    const other = seen.get(k);
+    if (other) return `«${s.name}» و«${other}» مربوطين بنفس المهمة (${s.key ? `المفتاح ${s.key}` : `الرقم ${s.number}`})`;
+    seen.set(k, s.name);
+  }
+  return null;
+}
+
 /** `tasks.slots` as the door takes it: only slots the catalogue has, only the four things the owner may change, nothing else (null = back to the catalogue). */
 export const slotOverridesSchema = z
   .record(
@@ -173,4 +186,5 @@ export const slotOverridesSchema = z
   )
   .refine((o) => Object.keys(o).every((id) => ALL_SLOTS.some((s) => s.id === id)), "خانة مش موجودة")
   .refine((o) => Object.entries(o).every(([id, v]) => v.family === undefined || ALL_SLOTS.find((s) => s.id === id)?.family !== "ads"), "جولات الإعلانات ما بتتبدّل عيلتها")
+  .refine((o) => duplicateLink(slotsOf(o).all) === null, "خانتين مربوطتين بنفس المهمة")
   .nullable();

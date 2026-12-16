@@ -1,7 +1,7 @@
 /**
  * D323 · the task slots as the owner edits them (pure): the slots as fields, and back to ONLY what he changed over the catalogue (so a later change of the catalogue's default still reaches a slot he never touched).
  */
-import { ADS_SLOTS, FAMILY_KEYS, SLOT_NAME_MAX, TASK_SLOTS, slotOverridesSchema, type FamilyKey, type Slot, type SlotOverrides } from "./task-slots";
+import { ADS_SLOTS, FAMILY_KEYS, SLOT_NAME_MAX, TASK_SLOTS, duplicateLink, slotOverridesSchema, slotsOf, type FamilyKey, type Slot, type SlotOverrides } from "./task-slots";
 
 export interface SlotRow {
   id: string;
@@ -57,6 +57,8 @@ export function docOfRows(rows: readonly SlotRow[]): SlotDoc {
     if (Object.keys(v).length) out[r.id] = v;
   }
   if (Object.keys(out).length === 0) return { ok: true, doc: null };
+  const dup = duplicateLink(slotsOf(out).all);
+  if (dup) return { ok: false, reason: dup }
   const checked = slotOverridesSchema.safeParse(out);
   if (!checked.success) return { ok: false, reason: checked.error.issues[0]?.message ?? "فيه رقم مش صح" };
   return { ok: true, doc: out };

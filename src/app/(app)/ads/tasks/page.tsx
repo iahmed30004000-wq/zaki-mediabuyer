@@ -14,7 +14,7 @@ export default async function AdsTasksPage() {
   const { slots, tasks } = await loadSlotView(!(isDemo(process.env) || caller?.demo));
   return (
     <div className="space-y-3">
-      <p className="text-base text-fg-muted">جولات الإعلانات، كل وحدة بخانة لحالها. الخانة الفاضية بتضل فاضية لحد ما تنعمل مهمة بنفس رقمها.</p>
+      <p className="text-base text-fg-muted">جولات الإعلانات، كل وحدة بخانة لحالها. الخانة الفاضية بتضل فاضية لحد ما تنعمل مهمة بنفس رقمها أو مفتاحها.</p>
       <ul className="grid gap-2 md:grid-cols-2">
         {viewsOf(slots.ads, tasks).map((v) => (
           <li key={v.slot.id}>

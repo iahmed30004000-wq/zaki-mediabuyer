@@ -20,7 +20,7 @@ describe("the slots as the owner has them", () => {
     expect(s.tasks.map((x) => x.id)).toEqual(TASK_SLOTS.map((x) => x.id));
   });
   it("what does not hold is left out, never guessed: an unknown slot, a name too long or empty, an unknown family, an ads round's family, a bad key or number", () => {
-    const o = overridesOf({ nope: { name: "x" }, t36: { name: "x".repeat(61), family: "mystery", key: "Bad Key", number: 0 }, t92: { name: "   " }, "a-night": { family: "hunt", name: "جولة" }, __proto__: { name: "x" }, constructor: { name: "x" } });
+    const o = overridesOf({ nope: { name: "x" }, t36: { name: "x".repeat(61), family: "mystery", key: "Bad Key", number: 0 }, t92: { name: "   " }, "a-night": { family: "hunt", name: "جولة" }, ...JSON.parse('{"__proto__":{"name":"x"},"constructor":{"name":"x"}}') });
     expect(o).toEqual({ "a-night": { name: "جولة" } });
     expect(overridesOf(null)).toEqual({});
     expect(overridesOf([1, 2])).toEqual({});
@@ -79,6 +79,15 @@ describe("the form", () => {
       if (!out.ok) expect(out.reason).toMatch(why);
     }
   });
+  it("two slots linked to the same task are refused, by key or by number (the catalogue's own numbers count too)", () => {
+    const rows = rowsOfSlots(slotsOf(null).all);
+    const dupKey = rows.map((r) => (r.id === "t36" || r.id === "t92" ? { ...r, key: "same-task" } : r));
+    expect(docOfRows(dupKey)).toMatchObject({ ok: false, reason: expect.stringContaining("نفس المهمة") });
+    const dupNumber = rows.map((r) => (r.id === "t36" ? { ...r, number: "92" } : r));
+    expect(docOfRows(dupNumber)).toMatchObject({ ok: false, reason: expect.stringContaining("الرقم 92") });
+    // moving a number away and giving it to another is fine
+    expect(docOfRows(rows.map((r) => (r.id === "t36" ? { ...r, number: "" } : r.id === "t92" ? { ...r, number: "36" } : r))).ok).toBe(true);
+  });
   it("Arabic digits are read, and an ads round has no family to change", () => {
     const rows = rowsOfSlots(slotsOf(null).all).map((r) => (r.id === "t36" ? { ...r, number: "٣٦٠" } : r.id === "a71" ? { ...r, family: "hunt" as const } : r));
     expect(docOfRows(rows)).toEqual({ ok: true, doc: { t36: { number: 360 } } });
@@ -99,6 +108,8 @@ describe("the door", () => {
     expect(ok({ t36: { number: 0 } })).toBe(false);
     expect(ok({ t36: { number: 1.5 } })).toBe(false);
     expect(ok({ t36: { key: "Bad Key" } })).toBe(false);
+    expect(ok({ t36: { key: "same-task" }, t92: { key: "same-task" } })).toBe(false);
+    expect(ok({ t36: { number: 92 } })).toBe(false);
   });
 });
 
