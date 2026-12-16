@@ -10,15 +10,18 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { ROLE_START, can, canOpenPath, hasHome, type Capability, type RoleKey } from "@/core/roles";
 import { DUMMY_PASSWORD_HASH } from "@/core/auth-guards";
-import { SESSION_COOKIE, SESSION_DAYS, authRequired, readSession, signSession } from "@/lib/session-token";
+import { SESSION_COOKIE, SESSION_DAYS, APP_SESSION_DAYS, authRequired, readSession, signSession } from "@/lib/session-token";
 import { db } from "./db";
 import { primeDemo } from "./demo";
+import { appDeviceAlive } from "./app-sign-in";
 
 export interface Caller {
   id: string;
   role: RoleKey;
   /** The local demo without login: a stand-in owner that can only touch demo data. */
   demo: boolean;
+  /** D337: set when the cookie is a program's (signed in through the browser); a browser cookie has none */
+  deviceId?: string;
 }
 
 export class HttpError extends Error {
@@ -37,7 +40,9 @@ async function callerOfRequest(): Promise<Caller | null> {
   if (!s) return null;
   const user = await db.user.findUnique({ where: { id: s.sub } });
   if (!user || !user.active || user.sessionVer !== s.ver) return null;
-  return { id: user.id, role: user.role, demo: false };
+  // a program's cookie is also only as good as its line in «الأجهزة» (one device can be ended alone)
+  if (s.dev && !(await appDeviceAlive(s.dev, user.id))) return null;
+  return { id: user.id, role: user.role, demo: false, ...(s.dev ? { deviceId: s.dev } : {}) };
 }
 
 export async function requireCapability(capability: Capability): Promise<Caller> {
@@ -86,9 +91,9 @@ export async function verifyPassword(email: string, password: string) {
   return ok && user?.active && user.passwordHash ? user : null;
 }
 
-export async function startSession(user: { id: string; role: RoleKey; sessionVer: number }) {
-  const token = await signSession({ sub: user.id, role: user.role, ver: user.sessionVer });
-  (await cookies()).set(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: SESSION_DAYS * 86400 });
+export async function startSession(user: { id: string; role: RoleKey; sessionVer: number }, opts: { device?: string } = {}) {
+  const token = await signSession({ sub: user.id, role: user.role, ver: user.sessionVer, ...(opts.device ? { dev: opts.device } : {}) });
+  (await cookies()).set(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: (opts.device ? APP_SESSION_DAYS : SESSION_DAYS) * 86400 });
 }
 
 export async function endSession() {

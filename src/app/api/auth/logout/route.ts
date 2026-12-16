@@ -7,7 +7,9 @@ import { db } from "@/server/db";
  */
 export async function POST() {
   const me = await currentCaller().catch(() => null);
-  if (me && !me.demo) await db.user.update({ where: { id: me.id }, data: { sessionVer: { increment: 1 } } }).catch(() => undefined);
+  // a program's cookie ends only its own device (D337); a browser's moves the person's session version, as it always did
+  if (me && !me.demo && me.deviceId) await db.appDevice.updateMany({ where: { id: me.deviceId, userId: me.id, revokedAt: null }, data: { revokedAt: new Date() } }).catch(() => undefined);
+  else if (me && !me.demo) await db.user.update({ where: { id: me.id }, data: { sessionVer: { increment: 1 } } }).catch(() => undefined);
   await endSession();
   return NextResponse.json({ ok: true }, { headers: { "Clear-Site-Data": '"cache", "storage"' } });
 }
