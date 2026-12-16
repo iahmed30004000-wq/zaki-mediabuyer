@@ -15,6 +15,8 @@ import { loadCountryOverrides } from "@/server/country-rules";
 import { marketLabel } from "@/core/markets";
 import { VideoLimits } from "@/components/settings/video-limits";
 import { BankFlowEditor } from "@/components/settings/bank-flow-editor";
+import { BankViewPanel } from "@/components/settings/bank-view";
+import { loadBankView } from "@/server/bank-states";
 import { parseFlow } from "@/core/bank-flow";
 import { formOfFlow } from "@/core/bank-flow-form";
 import { parseIntakeConfig } from "@/core/bank-intake";
@@ -138,6 +140,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
   // B4: both bank settings are read together
   const [flowSaved, intakeSaved] = demo ? [null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake")]);
   const intakeCfg = parseIntakeConfig(intakeSaved);
+  const bankView = demo ? { rows: [], noCountry: 0, cut: false } : await loadBankView(new Date()).catch(() => ({ rows: [], noCountry: 0, cut: false }));
   const videoBank = demo ? { limits: null, approvedAt: null, snapshot: null } : await loadVideoBank();
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
@@ -228,6 +231,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
       </RuleCard>
 
       <RuleCard id="bank-flow" title="بنك الفيديوهات" summary="خانات كل منتج وبلد · الدفعة الأولى · المظلوم · المواسم">
+        <BankViewPanel view={bankView} canEdit={owner && !demo} />
         <BankFlowEditor
           initial={formOfFlow(parseFlow(flowSaved))}
           tags={intakeCfg.tags}

@@ -1,0 +1,108 @@
+/**
+ * B5 · the server half of the bank's states: «حدّث الحالات» (moves videos by the real ads, on demand only) and the view of the bank (bars, counts, who goes up next). Reads the ads and the owner's numbers; writes only
+ * `flowStatus` / `flowStatusAt` / `wrongedTimes` / `lastAdAt` of the bank's own rows, each move conditional on the status it was read with (a second press or another tab cannot move a video twice). Nothing goes to Meta.
+ */
+import { ammanKey } from "@/core/dates";
+import { firstWave, flowAt, isBankStatus, parseFlow, progressAll, pullNext, type BankItem, type BankStatus, type Progress } from "@/core/bank-flow";
+import { bankOf } from "@/core/bank-table";
+import { nextStates, numberOf, type StateItem } from "@/core/bank-states";
+import { db } from "./db";
+import { loadAdRuns } from "./bank-table";
+import { getSetting } from "./settings";
+
+/** a technical bound on one pass (a bigger bank says so instead of being half read) */
+const MAX_ITEMS = 5000;
+
+export class StatesError extends Error {}
+let running = false;
+
+export interface StatesReport {
+  checked: number;
+  changed: number;
+  moves: { id: string; name: string; from: BankStatus; to: BankStatus; why: string }[];
+  /** a move the database refused because the video had already moved */
+  skipped: number;
+}
+
+export async function refreshStates(now: Date): Promise<StatesReport> {
+  if (running) throw new StatesError("التحديث شغّال هلق، استنى شوي");
+  running = true;
+  try {
+    const rows = await db.videoBankItem.findMany({
+      where: { flowStatus: { in: ["new", "in_ad", "wronged"] }, videoNumber: { not: null } },
+      select: { id: true, vName: true, productCode: true, videoNumber: true, country: true, flowStatus: true, wrongedTimes: true },
+      orderBy: { id: "asc" },
+      take: MAX_ITEMS + 1,
+    });
+    if (rows.length > MAX_ITEMS) throw new StatesError("فيديوهات البنك أكتر من الحد، ما بنحدّث نص تحديث");
+    const items: StateItem[] = [];
+    for (const r of rows) {
+      const n = numberOf(r.videoNumber);
+      if (n !== null && isBankStatus(r.flowStatus)) items.push({ id: r.id, product: r.productCode, number: n, country: r.country, status: r.flowStatus, wrongedTimes: r.wrongedTimes });
+    }
+    const { runs, capped } = await loadAdRuns();
+    if (capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
+    const settings = bankOf(await getSetting("bank.table"));
+    const flow = parseFlow(await getSetting("bank.flow"));
+    const day = ammanKey(now);
+    const changes = nextStates(items, runs, settings, (country) => flowAt(flow, day, country ?? undefined).maxWrongedTimes);
+    const name = new Map(rows.map((r) => [r.id, r.vName]));
+    let changed = 0;
+    for (const c of changes) {
+      const done = await db.videoBankItem.updateMany({
+        where: { id: c.id, flowStatus: c.from },
+        data: { flowStatus: c.to, flowStatusAt: now, wrongedTimes: c.wrongedTimes, ...(c.to === "in_ad" ? { lastAdAt: now } : {}) },
+      });
+      changed += done.count;
+    }
+    return { checked: items.length, changed, skipped: changes.length - changed, moves: changes.slice(0, 100).map((c) => ({ id: c.id, name: name.get(c.id) ?? "", from: c.from, to: c.to, why: c.why })) };
+  } finally {
+    running = false;
+  }
+}
+
+export interface BankViewRow extends Progress {
+  /** «النص الأول»: how many should be up and how many more go up now; null = not typed */
+  wave: { target: number; toLaunch: number } | null;
+  /** who goes up next (names) and why or why not, in words */
+  next: { names: string[]; note: string };
+}
+
+export interface BankView {
+  rows: BankViewRow[];
+  /** videos read with no country: they are in no bar */
+  noCountry: number;
+  /** more videos than the screen reads: the bars are of the newest part */
+  cut: boolean;
+}
+
+/** The bars and the next pull, read only. A pair with slots but no video yet is a bar at zero. */
+export async function loadBankView(now: Date): Promise<BankView> {
+  const rows = await db.videoBankItem.findMany({
+    where: { flowStatus: { not: null } },
+    select: { id: true, vName: true, productCode: true, country: true, flowStatus: true, wrongedTimes: true, createdAt: true },
+    orderBy: { id: "asc" },
+    take: MAX_ITEMS + 1,
+  });
+  const cut = rows.length > MAX_ITEMS;
+  const items: BankItem[] = [];
+  const names = new Map<string, string>();
+  let noCountry = 0;
+  for (const r of rows.slice(0, MAX_ITEMS)) {
+    if (!r.country) noCountry++;
+    else if (isBankStatus(r.flowStatus)) {
+      items.push({ id: r.id, product: r.productCode, country: r.country, status: r.flowStatus, wrongedTimes: r.wrongedTimes, addedAt: r.createdAt.toISOString() });
+      names.set(r.id, r.vName);
+    }
+  }
+  const flow = parseFlow(await getSetting("bank.flow"));
+  const day = ammanKey(now);
+  const slots = flowAt(flow, day).slots;
+  const out = progressAll(items, { slots }).map((p): BankViewRow => {
+    const f = flowAt(flow, day, p.country);
+    const wave = firstWave(items, { slots: f.slots, firstWaveShare: f.firstWaveShare }, p.product, p.country);
+    const pull = pullNext(items, { wrongedSlots: f.wrongedSlots }, p.product, p.country, wave?.toLaunch ?? 0);
+    return { ...p, wave, next: { names: pull.ids.map((id) => names.get(id) ?? ""), note: pull.note } };
+  });
+  return { rows: out, noCountry, cut };
+}
