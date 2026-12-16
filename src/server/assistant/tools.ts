@@ -680,6 +680,8 @@ export function makeTools(over: Partial<ToolDeps> = {}): Tool[] {
             const mine = (await deps.lines()).filter((r) => !r.hidden && !r.mergedInto).map((r) => `${r.key} (${r.nameAr})`);
             return toolError(`${lineCheck.sentence}. خطوط المالك: ${mine.length ? mine.join("، ") : "ما في لسا"}، أو «${LINE_GENERAL}» (عام)`);
           }
+          // the lines as the check read them (trimmed, no repeats)
+          if (lineCheck && lineCheck.ok) d.lines = lineCheck.lines;
           const sentence = draftSentence(d, Object.fromEntries(directory.map((e) => [e.key, e.name])));
           const art: Artifact = { kind: "job_draft", draft: d, sentence };
           return toolData(
@@ -712,6 +714,7 @@ const PLAN_JOB_HELP = [
 
 const DRAFT_JOB_HELP = [
   "جهّز مسودة مهمة من جملة المالك (مثلاً «كل يوم الساعة 9:30 اقرا المخزون وبلّغني لو في شي ناقص»). ما بيتحفظ شي: بتظهر للمالك بطاقة «هيك فهمتها — صح؟» وهو بيعتمدها أو بيعدّلها. إذا ناقصك شي ما بتعرفه (مين بينفّذها، أو إيمتى) اسأله بدل ما تخمّن.",
+  "lines (اختياري): مفاتيح من خطوط شغل المالك (get_business_lines) أو all = عام. اتركه فاضي إلا إذا المالك سمّى خط بنفسو، وما تخمّن مفتاح ولا تخترع خط.",
   "الحقول: name اسم قصير · domain: ads (إعلانات) أو ops (فريق وتشغيل) · assigneeKey: مفتاح الوكيل أو الشخص من دليل الفريق، أو site إذا الموقع بينفّذها لحاله بوصفة.",
   "when: now (هلق) · once {date:YYYY-MM-DD,time:HH:MM} · daily {time} · hourly {from,to,everyHours:1|2|3|4|6} · weekly {days:[0..6] (0 الأحد),time} · window {everyHours,until:ISO}. الأوقات كلها بتوقيت عمّان بصيغة 24 ساعة. مرة وحدة بالماضي مرفوضة.",
   `steps (للوكلاء والأشخاص): كل خطوة {verb,text}: verb واحد من ${VERBS.join(" · ")} (قراءة · مقارنة · قرّر (إذا) · نفّذ · استنى موافقة المالك · بلّغ · اطلب من حدا). decide ممكن معها elseGoto: رقم خطوة بعد اللي بعدها (من 0)، أو "end". لحد 20 خطوة، والنص لحد 100 حرف. ما تحط أرقام هواتف ولا إيميلات ولا مفاتيح.`,
