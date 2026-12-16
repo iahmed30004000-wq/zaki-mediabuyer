@@ -40,11 +40,12 @@ export interface ColumnDef {
 
 export const COLUMNS: ColumnDef[] = [
   { key: "name", label: "الاسم", term: null, unit: "", good: "none", on: true },
+  // D339: the verdict sits next to the name (on a phone the rest scrolls sideways; the colour must be the first thing beside the name)
+  { key: "verdict", label: "الحكم", term: null, unit: "", good: "none", on: true },
   { key: "status", label: "الحالة", term: null, unit: "", good: "none", on: true },
   { key: "spend", label: "الصرف", term: "spend", unit: "$", good: "none", metric: "spend", on: true },
   { key: "orders", label: "طلبات جديدة", term: "realOrders", unit: "", good: "up", metric: "orders", on: true },
   { key: "costPerOrder", label: "تكلفة الطلب", term: "costPerOrder", unit: "$", good: "down", metric: "costPerOrder", on: true },
-  { key: "verdict", label: "الحكم", term: null, unit: "", good: "none", on: true },
   // not on by default: «أعمدة أكتر» adds them
   { key: "product", label: "المنتج", term: null, unit: "", good: "none", on: false },
   { key: "page", label: "الصفحة", term: "pageCode", unit: "", good: "none", on: false },
@@ -353,10 +354,12 @@ export interface Filters {
   product?: string | null;
   page?: string | null;
   kind?: "all" | "test" | "scale" | null;
-  /** a row status, or «naming» for the campaigns whose name the parser could not read */
+  /** a row status, or «naming» for the campaigns whose name the parser could not read, or «notsales» for the campaigns that are not for sales */
   status?: string | null;
   /** one of the markets (SY · JO · EG · SA · LY · MR) */
   market?: string | null;
+  /** D339: false/absent = the campaigns that run, or stopped in the last 7 days, in running accounts (the default); true = all the others («الأرشيف») */
+  archive?: boolean | null;
 }
 
 export interface Filterable<T> {
@@ -369,6 +372,10 @@ export interface Filterable<T> {
   isTest: boolean | null;
   status: string;
   needsNaming?: boolean;
+  /** D231: not a sales campaign (hiring, followers…) */
+  notSales?: boolean;
+  /** D339: a campaign that runs, or stopped in the last 7 days, in a running account (false = the archive; absent = not told: shown) */
+  recent?: boolean;
   children: T[];
 }
 
@@ -408,14 +415,16 @@ export function filterTree<T extends Filterable<T>>(rows: T[], f: Filters): T[] 
     (!f.market || r.market === f.market) &&
     (!f.page || r.pages.includes(f.page)) &&
     (kind === "all" || (kind === "test" ? r.isTest === true : r.isTest === false)) &&
-    (!f.status || (f.status === "naming" ? !!r.needsNaming : r.status === f.status));
+    (!f.status || (f.status === "naming" ? !!r.needsNaming : f.status === "notsales" ? !!r.notSales : r.status === f.status)) &&
+    // D339: the scope is a campaign's trait (its ad sets and ads follow it)
+    (r.level !== "campaign" || (f.archive ? r.recent === false : r.recent !== false));
   // «needs naming» is a campaign's trait: its ad sets and ads stay under it
-  const prune = !!(f.page || (f.status && f.status !== "naming"));
+  const prune = !!(f.page || (f.status && f.status !== "naming" && f.status !== "notsales"));
   const go = (r: T): T | null => {
     const kids = r.children.map(go).filter((x): x is T => x !== null);
     if (own(r)) return { ...r, children: prune ? kids : r.children };
     // product / market / kind are decided by the campaign: a child never rescues a campaign that fails them
-    if (r.level === "campaign" && ((f.product && r.product?.code !== f.product) || (f.market && r.market !== f.market) || (kind === "test" && r.isTest !== true) || (kind === "scale" && r.isTest !== false))) return null;
+    if (r.level === "campaign" && ((f.archive ? r.recent !== false : r.recent === false) || (f.product && r.product?.code !== f.product) || (f.market && r.market !== f.market) || (kind === "test" && r.isTest !== true) || (kind === "scale" && r.isTest !== false))) return null;
     return kids.length ? { ...r, children: kids } : null;
   };
   return rows.map(go).filter((x): x is T => x !== null);
@@ -449,4 +458,34 @@ export function scaleStep(budget: number | null | undefined, stepPct: number): {
   if (budget === null || budget === undefined || !(budget > 0) || !(stepPct > 0)) return null;
   const after = Math.max(r2(budget * (1 + stepPct)), r2(budget + 0.01));
   return { before: r2(budget), after, delta: r2(after - budget) };
+}
+
+
+// ───────────────────────────── the sections (D339) ─────────────────────────────
+
+export interface Section<T> {
+  key: string;
+  /** «سوريا · حرير» */
+  label: string;
+  country: string;
+  product: string;
+  rows: T[];
+}
+
+/** The campaigns under a heading per country and then per product (the owner's drawing: «مقسوم بالبلد ثم المنتج»). The biggest spend first; a campaign with no known product is under «بلا منتج» at the end of its country. Order inside a section is kept. */
+export function sectionsOf<T extends { market: string; product: { code: string; name: string } | null; m: { spend: number | null } }>(rows: readonly T[], countryName: (market: string) => string): Section<T>[] {
+  const by = new Map<string, Section<T>>();
+  for (const r of rows) {
+    const country = r.market || "";
+    const code = r.product?.code ?? "";
+    const key = `${country}|${code}`;
+    let s = by.get(key);
+    if (!s) {
+      s = { key, label: `${country ? countryName(country) : "بلا بلد"} · ${r.product?.name ?? "بلا منتج"}`, country, product: code, rows: [] };
+      by.set(key, s);
+    }
+    s.rows.push(r);
+  }
+  const spent = (s: Section<T>) => s.rows.reduce((n, r) => n + (r.m.spend ?? 0), 0);
+  return [...by.values()].sort((a, b) => (a.country === "" ? 1 : 0) - (b.country === "" ? 1 : 0) || a.country.localeCompare(b.country) || (a.product === "" ? 1 : 0) - (b.product === "" ? 1 : 0) || spent(b) - spent(a) || a.label.localeCompare(b.label));
 }

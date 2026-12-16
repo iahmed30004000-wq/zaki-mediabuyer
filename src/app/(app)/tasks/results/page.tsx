@@ -17,8 +17,8 @@ import { loadBoard, loadResults } from "@/lib/tasks-view";
 import { ResultsFilters } from "@/components/tasks/results-filters";
 import { ResultCardList } from "@/components/tasks/result-card-list";
 import { resultsPeriod, resultsPeriodQuery } from "@/core/compare";
-import { parseResultFilters, resultsAddress } from "@/core/results-filter";
-import { loadResultList } from "@/server/result-list";
+import { parseResultFilters, resultsAddress, runAheadWords } from "@/core/results-filter";
+import { loadResultList, loadRunVsCard } from "@/server/result-list";
 import { cn } from "@/lib/utils";
 import { canOpenPath } from "@/core/roles";
 import { currentCaller, requirePage } from "@/server/auth";
@@ -59,6 +59,8 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   // the list starts at once (it does not wait for the country and the count of tasks without one, which it does not use)
   const cardsRead = v === "cards" ? loadResultList(filters, period, me?.role ?? "VIEWER") : null;
   const [country, unplaced, cards] = await Promise.all([selectedCountry(sp), mayPlace ? countUnplaced() : Promise.resolve(0), cardsRead]);
+  // D341: when the newest run is newer than the newest card, the page says so (the answer to «ليش آخر نتيجة 14/12؟»)
+  const ahead = v === "cards" ? runAheadWords(await loadRunVsCard(me?.role ?? null).catch(() => null), (d) => when(d.toISOString())) : null;
   const board = v === "list" || v === "cards" ? null : await loadBoard({ country, ...(domain ? { domain } : {}), role: me?.role ?? null, now, withTimeline: v === "timeline" });
   const view = v === "list" ? await loadResults({ limit: 60, country, ...(domain ? { domain } : {}), ...(day ? { day } : {}), ...(job ? { jobKey: job } : {}) }) : null;
   const q = (extra: Record<string, string | undefined>) => {
@@ -75,20 +77,6 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   return (
     <div className="space-y-4">
       <CountryStrip count={unplaced} />
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="طريقة العرض">
-        {(
-          [
-            ["cards", "بطاقات"],
-            ["board", "سبورة"],
-            ["list", "قائمة"],
-            ["timeline", "خط زمني"],
-          ] as const
-        ).map(([k, label]) => (
-          <Link key={k} href={q({ v: k === "cards" ? undefined : k, day: k === "list" || k === "timeline" ? day : undefined, job: k === "list" ? job : undefined })} aria-current={k === v ? "true" : undefined}>
-            <Chip className={chip(k === v)}>{label}</Chip>
-          </Link>
-        ))}
-      </div>
       {cards && v === "cards" ? (
         <ResultsFilters
           base={cardsBase}
@@ -140,6 +128,17 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
           ) : null}
         </div>
       ) : null}
+      {ahead ? <p className="rounded-card border border-border bg-surface-1 p-3 text-base text-fg-muted">{ahead}</p> : null}
+      {v === "cards" ? (
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base text-fg-muted">
+          <span>بشكل تاني:</span>
+          <Link href="/tasks/results?v=board" className="font-semibold text-info hover:underline">سبورة</Link>
+          <Link href="/tasks/results?v=list" className="font-semibold text-info hover:underline">قائمة</Link>
+          <Link href="/tasks/results?v=timeline" className="font-semibold text-info hover:underline">خط زمني</Link>
+        </p>
+      ) : (
+        <Link href="/tasks/results" className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">← رجوع للبطاقات</Link>
+      )}
       {board?.truncated ? <p className="text-base text-fg-muted">في تشغيلات كتير هالأسبوع، فممكن تكون بعض النتايج القديمة ناقصة.</p> : null}
       {board && v === "board" ? <ResultsBoard {...buildBoard(board.tasks, now, { doneShown: 8 })} /> : null}
       {board && v === "timeline" ? (

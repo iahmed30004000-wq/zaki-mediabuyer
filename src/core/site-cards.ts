@@ -67,6 +67,8 @@ export interface HomeCardSet {
   day: string | null;
   /** the cards as stored (checked again when read: `readCards`) */
   cards: unknown[];
+  /** D342: the owner built it by hand («ابنيها هلق»): the scheduled build of the day replaces it (a hand build is the day so far, not the day) */
+  manual?: true;
 }
 export interface HomeCards {
   morning: HomeCardSet;
@@ -78,7 +80,7 @@ function setOf(raw: unknown): HomeCardSet {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptySet();
   const o = raw as Record<string, unknown>;
   const day = typeof o.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.day) ? o.day : null;
-  return { day, cards: day && Array.isArray(o.cards) ? o.cards.slice(0, 3) : [] };
+  return { day, cards: day && Array.isArray(o.cards) ? o.cards.slice(0, 3) : [], ...(day && o.manual === true ? { manual: true as const } : {}) };
 }
 export function homeCardsOf(raw: unknown): HomeCards {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { morning: emptySet(), evening: emptySet() };

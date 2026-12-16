@@ -212,13 +212,21 @@ export function RulesEditor({ initial, version, products, demo }: { initial: Cam
           <div className="mt-3 space-y-2">
             {be.map(([p, v]) => (
               <div key={p} className="flex items-center gap-2 text-sm">
-                <span dir="ltr" className="w-28 tabular-nums text-sm text-fg">{p}</span>
-                <NumberField f={{ path: `breakeven.${p}`, label: `تعادل ${p}`, kind: "money", hint: "$" }} value={v} onChange={(n) => n !== null && edit("breakeven", { ...rules.breakeven, [p]: n })} />
-                <IconButton aria-label={`شيل ${p}`} onClick={() => { const { [p]: _gone, ...rest } = rules.breakeven; edit("breakeven", rest); }}>
+                <span dir={p === "*" ? "rtl" : "ltr"} className="w-28 tabular-nums text-sm text-fg">{p === "*" ? "كل المنتجات" : p}</span>
+                <NumberField f={{ path: `breakeven.${p}`, label: `تعادل ${p === "*" ? "كل المنتجات" : p}`, kind: "money", hint: "$" }} value={v} onChange={(n) => n !== null && edit("breakeven", { ...rules.breakeven, [p]: n })} />
+                <IconButton aria-label={`شيل ${p === "*" ? "كل المنتجات" : p}`} onClick={() => { const { [p]: _gone, ...rest } = rules.breakeven; edit("breakeven", rest); }}>
                   <X className="size-4" />
                 </IconButton>
               </div>
             ))}
+            {!rules.breakeven["*"] ? (
+              <p className="text-sm text-fg-muted">
+                رقم واحد لكل المنتجات (جدول الحملات بيلوّن فيه أي منتج ما إلو سطر لحالو؛ جولة الليل بتضل على سطر كل منتج):{" "}
+                <Button size="sm" variant="ghost" onClick={() => { setCode("*"); }}>
+                  اكتب «كل المنتجات»
+                </Button>
+              </p>
+            ) : null}
             {!be.length ? <p className="text-sm text-fg-muted">ما في منتج لسا. اكتب رمز المنتج (مثل <span dir="ltr" className="tabular-nums">TRF01</span>) ورقم التعادل.</p> : null}
             <form
               className="flex flex-wrap items-center gap-2"
@@ -232,7 +240,7 @@ export function RulesEditor({ initial, version, products, demo }: { initial: Cam
                 setAmount("");
               }}
             >
-              <Input dir="ltr" list="rules-products" value={code} onChange={(e) => setCode(e.target.value)} placeholder="رمز المنتج" className="w-36 tabular-nums" aria-label="رمز المنتج" />
+              <Input dir="ltr" list="rules-products" value={code} onChange={(e) => setCode(e.target.value)} placeholder="رمز المنتج" className="w-36 tabular-nums" aria-label="رمز المنتج (أو * لكل المنتجات)" />
               <datalist id="rules-products">{products.map((p) => <option key={p} value={p} />)}</datalist>
               <Input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="$" className="w-24 text-end" aria-label="نقطة التعادل بالدولار" />
               <Button size="sm" variant="secondary" type="submit" disabled={!code.trim() || !Number(amount)}>
