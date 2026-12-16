@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const main = readFileSync("windows/main.js", "utf8");
 const pkg = JSON.parse(readFileSync("windows/package.json", "utf8")) as {
   zaki: { siteUrl: string; updateRepo: string };
-  build: { appId: string; publish: { provider: string; owner: string; repo: string; releaseType: string }[]; nsis: { oneClick: boolean }; win: { target: string[] } };
+  build: { appId: string; artifactName: string; files: string[]; publish: { provider: string; url: string }[]; nsis: { oneClick: boolean }; win: { target: string[] } };
   dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
 };
@@ -51,11 +51,13 @@ describe("the update tells, then asks, then asks again", () => {
     expect(main).toMatch(/response === 0\) autoUpdater\.quitAndInstall/);
     expect(main).not.toMatch(/checkForUpdatesAndNotify/);
     expect(main).toMatch(/allowPrerelease = false/);
+    expect(main).toMatch(/disableDifferentialDownload = true/);
     expect(main).toMatch(/quitAndInstall\(true, true\)/);
   });
-  it("it looks at the repository's releases, on open and every six hours, in the packaged app only", () => {
-    expect(pkg.build.publish).toEqual([{ provider: "github", owner: "iahmed30004000-wq", repo: "zaki-mediabuyer", releaseType: "release" }]);
-    expect(`${pkg.build.publish[0]!.owner}/${pkg.build.publish[0]!.repo}`).toBe(pkg.zaki.updateRepo);
+  it("it looks at ONE fixed address (the `windows-latest` release every build replaces), on open and every six hours, in the packaged app only", () => {
+    expect(pkg.build.publish).toEqual([{ provider: "generic", url: `https://github.com/${pkg.zaki.updateRepo}/releases/download/windows-latest` }]);
+    // the installer's name never carries a version: the link to it never changes
+    expect(pkg.build.artifactName).toBe("zaki-media-buyer-setup.${ext}");
     expect(main).toMatch(/CHECK_EVERY_MS = 6 \* 60 \* 60 \* 1000/);
     expect(main).toMatch(/if \(!app\.isPackaged\) return/);
   });
@@ -67,5 +69,33 @@ describe("the update tells, then asks, then asks again", () => {
   it("the packages are pinned (no range) and carry no secret", () => {
     for (const v of [...Object.values(pkg.dependencies), ...Object.values(pkg.devDependencies)]) expect(v).toMatch(/^\d+\.\d+\.\d+$/);
     expect(JSON.stringify(pkg) + main).not.toMatch(/CSC_|GH_TOKEN|GITHUB_TOKEN|password\s*[:=]|apiKey/i);
+  });
+});
+
+describe("what the site may ask of the program (D335): the version and a check, from its own pages only", () => {
+  const preload = readFileSync("windows/preload.js", "utf8");
+  it("the window loads the preload, which hands the site exactly two functions and only on the site's own origin", () => {
+    expect(pkg.build.files).toContain("preload.js");
+    expect(main).toMatch(/preload: path\.join\(__dirname, "preload\.js"\)/);
+    expect(main).toContain("--zaki-origin=");
+    expect(preload).toContain('contextBridge.exposeInMainWorld("zakiDesktop"');
+    expect(preload).toMatch(/window\.location\.origin === origin/);
+    expect(preload.match(/ipcRenderer\.invoke\(/g)).toHaveLength(2);
+    // nothing else of Node or the machine reaches the page
+    expect(preload).not.toMatch(/require\("(fs|child_process|path|os)"\)|process\.env|shell\./);
+  });
+  it("the program answers the two calls only to the main frame of the site", () => {
+    expect(main).toContain('ipcMain.handle("zaki:version"');
+    expect(main).toContain('ipcMain.handle("zaki:check"');
+    expect(main).toMatch(/e\.senderFrame === e\.sender\.mainFrame && new URL\(e\.senderFrame\.url\)\.origin === origin/);
+    expect((main.match(/ipcMain\.handle\(/g) ?? []).length).toBe(2);
+  });
+  it("the site draws the line «النسخة» and the button «شيّك على تحديث» in the settings, only inside the program", () => {
+    const card = readFileSync("src/components/settings/desktop-app.tsx", "utf8");
+    expect(card).toContain("شيّك على تحديث");
+    expect(card).toContain("النسخة");
+    expect(card).toContain("zakiDesktop");
+    expect(card).toContain("if (!version) return null");
+    expect(readFileSync("src/app/(app)/settings/page.tsx", "utf8")).toContain("<DesktopApp />");
   });
 });

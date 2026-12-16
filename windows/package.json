@@ -23,11 +23,11 @@
   "build": {
     "appId": "app.zaki.mediabuyer",
     "productName": "Zaki Media Buyer",
-    "artifactName": "zaki-media-buyer-setup-${version}.${ext}",
+    "artifactName": "zaki-media-buyer-setup.${ext}",
     "directories": { "output": "dist" },
-    "files": ["main.js", "package.json"],
+    "files": ["main.js", "preload.js", "package.json"],
     "win": { "target": ["nsis"] },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false, "deleteAppDataOnUninstall": false },
-    "publish": [{ "provider": "github", "owner": "iahmed30004000-wq", "repo": "zaki-mediabuyer", "releaseType": "release" }]
+    "publish": [{ "provider": "generic", "url": "https://github.com/iahmed30004000-wq/zaki-mediabuyer/releases/download/windows-latest" }]
   }
 }

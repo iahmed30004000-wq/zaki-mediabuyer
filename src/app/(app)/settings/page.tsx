@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { GeneralTag } from "@/components/settings/general-strip";
 import { HashRedirect } from "@/components/settings/hash-redirect";
+import { DesktopApp } from "@/components/settings/desktop-app";
 import { GENERAL_WORDS } from "@/core/country-scope";
 import { settingsGroups, type SettingsPage } from "@/lib/settings-nav";
 import { canOpenPath } from "@/core/roles";
@@ -39,6 +40,7 @@ export default async function SettingsPage() {
   return (
     <div data-tour="groups" className="space-y-5">
       <HashRedirect />
+      <DesktopApp />
       {general.length ? (
         <section className="space-y-2" aria-label={GENERAL_WORDS}>
           <div data-tour="general" className="flex flex-wrap items-center gap-2">
