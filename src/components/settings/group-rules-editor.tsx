@@ -25,6 +25,7 @@ interface TryAnswer {
   held: { targetId: string; why: string }[];
   heldMore: number;
   total: number;
+  counts: Record<string, number>;
   rows: TryRow[];
 }
 const ACTION_AR: Record<GroupDecision["action"], string> = { raise: "زيادة", hold: "ثبات", revert: "رجوع", stop_replace: "وقف ومجموعة جديدة", wait: "انتظار" };
@@ -112,13 +113,13 @@ export function GroupRulesEditor({ initial, canEdit }: { initial: GroupForm; can
       const r = await safeFetch("/api/groups/try", { method: "POST" });
       const d = (await r.json().catch(() => ({}))) as Partial<TryAnswer> & { error?: string };
       if (!r.ok) return toast(d.error ?? "ما قدرنا نجرّب", "error");
-      setAnswer({ gate: d.gate ?? null, off: d.off ?? 0, held: d.held ?? [], heldMore: d.heldMore ?? 0, total: d.total ?? 0, rows: d.rows ?? [] });
+      setAnswer({ gate: d.gate ?? null, off: d.off ?? 0, held: d.held ?? [], heldMore: d.heldMore ?? 0, total: d.total ?? 0, counts: d.counts ?? {}, rows: d.rows ?? [] });
     } finally {
       setTrying(false);
     }
   }
 
-  const counts = answer ? answer.rows.reduce<Record<string, number>>((m, r) => ({ ...m, [r.decision.action]: (m[r.decision.action] ?? 0) + 1 }), {}) : {};
+  const counts = answer?.counts ?? {};
 
   return (
     <div className="space-y-5">

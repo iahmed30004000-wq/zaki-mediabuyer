@@ -181,7 +181,7 @@ export const costParams = (f: { attributionKnown: boolean }, rules: CampaignRule
       return { basis: f.attributionKnown ? "oms" : "pixel", fee, factor: rules.realCostFactor };
   }
 };
-const omsOnlyHold = "الرقم لهالبلد من الـOMS بس، وهو ما سمّى أي إعلان بالحساب — ما بنحكم";
+export const omsOnlyHold = "الرقم لهالبلد من الـOMS بس، وهو ما سمّى أي إعلان بالحساب — ما بنحكم";
 /** step 14: every decision a country's exception produces says so in its own sentence. */
 const tagged = <T extends { decision: NightDecision | null }>(res: T, rules: CampaignRules): T => (res.decision && exceptionNote(rules) ? { ...res, decision: { ...res.decision, sentence: res.decision.sentence + exceptionNote(rules) } } : res);
 const usd = (n: number) => fmt(n, "$");
