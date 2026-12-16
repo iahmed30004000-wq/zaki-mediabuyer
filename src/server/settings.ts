@@ -207,6 +207,8 @@ export const DEFAULT_SETTINGS = {
   /** D338 · each bank video's whole life (how many ads used it, its real orders, its spend) as the last «حدّث الحالات» counted it: the bank page reads this stored copy, never the ads. Written by that pass only. */
   /** D354 · the ad accounts the owner does not want on the ads page (Meta ids): hidden from the page and its filters, never removed or stopped. Written by the owner from the accounts card in the settings. */
   "ads.hidden_accounts": [] as string[],
+  /** D355 · the limits that give a video or a group its result on the ads page (src/core/ad-results.ts): success under · fail over · «مظلوم» under a share · the last days. The owner's numbers (starting values are in the code's defaults). */
+  "ads.results": null as Record<string, unknown> | null,
   "bank.lives": null as Record<string, unknown> | null,
   "ops.rules": { stuckMax: null, noAnswerMargin: null, newDays: null, teamStaleMin: DEFAULT_TEAM_STALE_MIN, teamFillTask: "" } as { stuckMax: number | null; noAnswerMargin: number | null; newDays: number | null; teamStaleMin: number | null; teamFillTask: string },
 } as const;
