@@ -15,6 +15,7 @@ import { MarketSuggestList } from "@/components/ads/market-suggest-list";
 import { suggestForProducts } from "@/server/market-confirm";
 import { BankTableCard } from "@/components/bank/bank-table-card";
 import { readBankView } from "@/server/bank-table";
+import { VerdictPanel } from "@/components/videos/verdict-panel";
 
 export const metadata = { title: "الفيديوهات" };
 export const dynamic = "force-dynamic";
@@ -28,19 +29,32 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
   const searchParams = await searchParamsP;
   const flow = searchParams.view === "flow";
   const table = searchParams.view === "table";
+  const verdict = searchParams.view === "verdict";
   const switcher = (
-    <div className="flex gap-2" data-tour="tabs">
-      <ButtonLink href="/ads/videos" size="sm" variant={flow || table ? "ghost" : "secondary"}>
+    <div className="flex flex-wrap gap-2" data-tour="tabs">
+      <ButtonLink href="/ads/videos" size="sm" variant={flow || table || verdict ? "ghost" : "secondary"}>
         البنك
       </ButtonLink>
       <ButtonLink href="/ads/videos?view=table" size="sm" variant={table ? "secondary" : "ghost"}>
         جدول البنك
+      </ButtonLink>
+      <ButtonLink href="/ads/videos?view=verdict" size="sm" variant={verdict ? "secondary" : "ghost"}>
+        الحكم بالألوان
       </ButtonLink>
       <ButtonLink href="/ads/videos?view=flow" size="sm" variant={flow ? "secondary" : "ghost"}>
         المسار
       </ButtonLink>
     </div>
   );
+  if (verdict) {
+    const me = await currentCaller();
+    return (
+      <div className="space-y-4">
+        {switcher}
+        <VerdictPanel canRun={!!me && !me.demo && can(me.role, "owner_only")} />
+      </div>
+    );
+  }
   if (table) {
     const [me, view] = await Promise.all([currentCaller(), readBankView()]);
     return (

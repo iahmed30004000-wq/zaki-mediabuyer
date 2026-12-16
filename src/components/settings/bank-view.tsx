@@ -15,6 +15,8 @@ interface Report {
   moves: { id: string; name: string; from: BankStatus; to: BankStatus; why: string }[];
 }
 
+/** the bank layer's colours (the owner: success green · wronged orange · failed red); the other states stay plain. The word is always beside the dot. */
+const BANK_DOT: Partial<Record<BankStatus, string>> = { success: "bg-ok", wronged: "bg-warn", failed: "bg-danger" };
 const nf = new Intl.NumberFormat("en-US");
 
 /** The bank as the owner reads it: for each product and country a bar (how full the slots are), the count of each state, and who goes up next. «حدّث الحالات» moves videos by the real ads, only when pressed. */
@@ -103,7 +105,10 @@ export function BankViewPanel({ view, canEdit }: { view: BankView; canEdit: bool
               </div>
               <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">
                 {BANK_STATUSES.map((st) => (
-                  <span key={st}>{BANK_STATUS_AR[st]} <span className="font-bold text-fg">{nf.format(r.counts[st])}</span></span>
+                  <span key={st} className="inline-flex items-center gap-1.5">
+                    {BANK_DOT[st] ? <span aria-hidden className={`inline-block size-2.5 rounded-full ${BANK_DOT[st]}`} /> : null}
+                    {BANK_STATUS_AR[st]} <span className="font-bold text-fg">{nf.format(r.counts[st])}</span>
+                  </span>
                 ))}
               </p>
               <p className="text-sm text-fg-muted">

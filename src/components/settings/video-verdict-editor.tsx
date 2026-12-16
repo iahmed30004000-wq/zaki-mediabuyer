@@ -8,21 +8,10 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { VerdictLayers } from "@/components/videos/verdict-layers";
+import { VerdictAnswerView, askVerdicts, type VerdictAnswer } from "@/components/videos/verdict-panel";
 import { FIELDS, GROUP_STATES, GROUP_STATE_AR, MAX_CONDITIONS, MAX_RULES, OPS, OP_AR, VERDICTS, VERDICT_AR, fieldOf, ruleGaps, ruleSentence, videoDocSchema, type Condition, type FieldKey, type GroupState, type VideoRule, type VideoVerdictDoc } from "@/core/video-verdict";
 import { safeFetch } from "@/lib/call";
-import type { GroupVerdictRow } from "@/server/video-verdict-plan";
 
-interface TryAnswer {
-  gate: string | null;
-  stale: boolean;
-  capped: boolean;
-  total: number;
-  counts: { success: number; wronged: number; failed: number; none: number; stop: number; stopHeld: number };
-  groups: GroupVerdictRow[];
-}
-
-const nf = new Intl.NumberFormat("en-US");
 /** a value box keeps the text as typed; it becomes a number (or «not typed») when the rule is saved */
 type Draft = Omit<Condition, "value"> & { text: string };
 interface DraftRule extends Omit<VideoRule, "when"> {
@@ -57,7 +46,7 @@ export function VideoVerdictEditor({ initial, canEdit }: { initial: VideoVerdict
   const [run, setRun] = useState(initial.run);
   const [busy, setBusy] = useState(false);
   const [trying, setTrying] = useState(false);
-  const [answer, setAnswer] = useState<TryAnswer | null>(null);
+  const [answer, setAnswer] = useState<VerdictAnswer | null>(null);
   const off = !canEdit || busy;
   const patch = (i: number, p: Partial<DraftRule>) => setRules((r) => r.map((x, k) => (k === i ? { ...x, ...p } : x)));
   const patchCond = (i: number, j: number, p: Partial<Draft>) => patch(i, { when: rules[i]!.when.map((c, k) => (k === j ? { ...c, ...p } : c)) });
@@ -103,10 +92,7 @@ export function VideoVerdictEditor({ initial, canEdit }: { initial: VideoVerdict
     setTrying(true);
     setAnswer(null);
     try {
-      const r = await safeFetch("/api/videos/verdict/try", { method: "POST" });
-      const d = (await r.json().catch(() => ({}))) as Partial<TryAnswer> & { error?: string };
-      if (!r.ok) return toast(d.error ?? "ما قدرنا نجرّب", "error");
-      setAnswer({ gate: d.gate ?? null, stale: !!d.stale, capped: !!d.capped, total: d.total ?? 0, counts: d.counts ?? { success: 0, wronged: 0, failed: 0, none: 0, stop: 0, stopHeld: 0 }, groups: d.groups ?? [] });
+      setAnswer(await askVerdicts(toast));
     } finally {
       setTrying(false);
     }
@@ -208,21 +194,7 @@ export function VideoVerdictEditor({ initial, canEdit }: { initial: VideoVerdict
       </div>
       <p className="text-sm text-fg-muted">«جرّب» بيقرا الأرقام الحقيقية وبيعرض الحكم بالقواعد المحفوظة، وما بيوقّف ولا بيغيّر شي.</p>
 
-      {answer ? (
-        <div className="space-y-3" aria-live="polite">
-          {answer.gate ? <p className="text-base text-warn">{answer.gate}</p> : null}
-          {answer.stale ? <p className="text-sm text-warn">أرقام ميتا قديمة: الحكم تقريبي، وجولة الليل ما بتنفّذ عليها.</p> : null}
-          {!answer.gate ? (
-            <p className="text-base text-fg">
-              {nf.format(answer.total)} مجموعة · ناجح {nf.format(answer.counts.success)} · مظلوم {nf.format(answer.counts.wronged)} · فاشل {nf.format(answer.counts.failed)} · بلا حكم {nf.format(answer.counts.none)}
-              {answer.counts.stop ? ` · رح ينوقّف ${nf.format(answer.counts.stop)}` : ""}
-              {answer.counts.stopHeld ? ` · ${nf.format(answer.counts.stopHeld)} ضلّوا لأنو المجموعة بدها تبقى فيها فيديوهات` : ""}
-            </p>
-          ) : null}
-          {answer.capped ? <p className="text-sm text-fg-muted">فيه مجموعات أكتر من اللي انعرض: أول {nf.format(answer.groups.length)}.</p> : null}
-          <VerdictLayers groups={answer.groups} />
-        </div>
-      ) : null}
+      {answer ? <VerdictAnswerView answer={answer} /> : null}
     </div>
   );
 }
