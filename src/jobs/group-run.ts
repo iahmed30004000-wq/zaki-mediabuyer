@@ -1,5 +1,5 @@
 /**
- * B7c · THE GROUP RULES' PROPOSALS: what `planGroups` says about each live ad group becomes a change set through the change service, the way the night round and the scale ladder do it. On the owner's press only (a button, never by the clock):
+ * B7c · THE GROUP RULES' PROPOSALS: what `planGroups` says about each live ad group becomes a change set through the change service, the way the night round and the scale ladder do it. On the owner's press («اقترح التغييرات»), or in the night round when the owner has switched `group.round` on (off by default; B7e):
  *   - raise  → a `raise_step` change (the budget up by the owner's percent). It goes by the owner's autonomy level for raises: a suggestion or an approval at the lower levels, never past his cap and guards.
  *   - revert → the budget back to what it was before the raise, as a safety cut (`group_revert`; the night round's `adset_revert` rule in everything else).
  *   - stop   → a request to the owner (or an alarm on a manual account) through the pause gate, exactly like a whole ad group stopped at night: the site never stops a whole ad group by itself. «And a new group in its place» is said in the sentence:

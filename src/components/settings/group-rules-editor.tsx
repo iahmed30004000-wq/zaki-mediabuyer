@@ -96,7 +96,7 @@ export function GroupRulesEditor({ initial, canEdit, inRound = false }: { initia
     if (!r.ok) return toast(r.error ?? "ما انحفظ", "error");
     if ((r.data as { demo?: boolean } | null)?.demo) return toast("بالوضع التجريبي ما تغيّر شي", "info");
     setRound(next);
-    toast(next ? "القواعد صارت بجولة الليل كمان" : "القواعد رجعت بضغطتك بس", "success");
+    toast(next ? "القواعد صارت بجولة الليل كمان" : "القواعد صارت بزرّ «اقترح التغييرات» بس", "success");
   }
   const [f, setF] = useState<GroupForm>(initial);
   const [busy, setBusy] = useState(false);

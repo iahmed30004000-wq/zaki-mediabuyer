@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const s = vi.hoisted(() => ({ on: null as unknown, ran: 0, fail: false }));
-vi.mock("@/server/db", () => ({ db: {} }));
+vi.mock("@/server/db", () => ({ db: { alert: { create: async () => ({}) } } }));
+vi.mock("@/server/audit", () => ({ audit: async () => undefined }));
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "group.round" ? s.on : null) }));
 vi.mock("@/server/rules", () => ({ getRules: async () => ({ rules: {} }) }));
 vi.mock("@/server/changes", () => ({ propose: async () => ({}) }));
@@ -37,6 +38,6 @@ describe("runGroupsInRound", () => {
   it("a failure is a word in the answer, never a throw", async () => {
     s.on = true;
     s.fail = true;
-    expect(await runGroupsInRound(NOW)).toEqual({ failed: true });
+    expect(await runGroupsInRound(NOW)).toMatchObject({ failed: true, why: "boom" });
   });
 });
