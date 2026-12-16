@@ -14,6 +14,10 @@ import { CountryRules, type CountryRow } from "@/components/settings/country-rul
 import { loadCountryOverrides } from "@/server/country-rules";
 import { marketLabel } from "@/core/markets";
 import { VideoLimits } from "@/components/settings/video-limits";
+import { BankFlowEditor } from "@/components/settings/bank-flow-editor";
+import { parseFlow } from "@/core/bank-flow";
+import { formOfFlow } from "@/core/bank-flow-form";
+import { parseIntakeConfig } from "@/core/bank-intake";
 import { loadVideoBank } from "@/server/video-bank";
 import { RulesEditorGate } from "@/components/settings/rules-editor-gate";
 import { OrdersSection } from "@/components/work/orders-section";
@@ -131,6 +135,8 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
     const basis = (["mixed", "oms", "meta", "meta_ratio"] as const).find((b) => b === o.numberBasis) ?? rulesView.rules.numberBasis;
     return { code, name: marketLabel(code), basis, ratio: typeof o.realCostFactor === "number" ? o.realCostFactor : null, stored: o };
   });
+  // B4: both bank settings are read together
+  const [flowSaved, intakeSaved] = demo ? [null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake")]);
   const videoBank = demo ? { limits: null, approvedAt: null, snapshot: null } : await loadVideoBank();
   const ended = archive.filter((o) => o.status === "ended" || o.status === "rejected");
   return (
@@ -218,6 +224,15 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
 
       <RuleCard id="video-limits" title="تصنيف الفيديو" summary={videoBank.limits ? "حدود سارية" : "حدود مقترحة، مستنية موافقتك"}>
         <VideoLimits approved={videoBank.limits} snapshot={videoBank.snapshot as never} canEdit={owner && !demo} />
+      </RuleCard>
+
+      <RuleCard id="bank-flow" title="بنك الفيديوهات" summary="خانات كل منتج وبلد · الدفعة الأولى · المظلوم · المواسم">
+        <BankFlowEditor
+          initial={formOfFlow(parseFlow(flowSaved))}
+          tags={parseIntakeConfig(intakeSaved).tags}
+          intakeSaved={intakeSaved}
+          canEdit={owner && !demo}
+        />
       </RuleCard>
 
       <RuleCard id="rejection" title="أسباب الرفض" summary="كل سبب رفض بيروح لمصدره: الإعلان · العرض والتأكيد · الشحن · غير محدد">

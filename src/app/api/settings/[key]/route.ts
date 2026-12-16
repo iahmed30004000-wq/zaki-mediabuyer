@@ -10,6 +10,7 @@ import { isDemo } from "@/core/readiness";
 import { rememberDemoSwitch } from "@/server/demo";
 import { loadBook } from "@/server/topics";
 import { topicRows } from "@/core/telegram-topics";
+import { flowDocSchema, intakeDocSchema } from "@/core/bank-flow-form";
 
 const money = z.number().finite().min(0).max(100_000);
 const code = z.string().regex(/^[A-Z]{3}\d{2}$/);
@@ -55,6 +56,9 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
   "results.ownerTopic": z.string().trim().max(60),
   /** v7 · 9-A (D269): the topics (keys of the register) that hold customers' names and phones: never a source, never read */
   "results.customerTopics": z.array(z.string().trim().min(1).max(60)).max(50).transform((v) => [...new Set(v)]),
+  /** B4 (D310): the bank's numbers per country and season, and the intake's tags and limits. null = back to the owner's starting values. Strict: a key the readers do not know is refused, not dropped */
+  "bank.flow": flowDocSchema,
+  "bank.intake": intakeDocSchema,
   /** «وضع التجربة» — one switch, default off (src/server/demo.ts) */
   "demo.enabled": z.boolean(),
 };
@@ -64,9 +68,10 @@ export async function POST(req: Request, { params: paramsP }: { params: Promise<
   const params = await paramsP;
   try {
     const key = decodeURIComponent(params.key) as SettingKey;
-    const schema = EDITABLE[key];
-    if (!schema) throw new HttpError(404, "هالإعداد ما بيتعدّل من الموقع");
+    // the owner first: a stranger learns nothing about which settings exist
     const caller = await requireCapability("owner_only");
+    const schema = Object.hasOwn(EDITABLE, key) ? EDITABLE[key] : undefined;
+    if (!schema) throw new HttpError(404, "هالإعداد ما بيتعدّل من الموقع");
     const body = (await req.json().catch(() => null)) as { value?: unknown } | null;
     const parsed = schema.safeParse(body?.value);
     if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "القيمة مش صحيحة");
