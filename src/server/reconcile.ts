@@ -27,15 +27,15 @@ export interface CompareData {
 }
 
 export async function loadReconcile(q: NumbersQuery, now = new Date()): Promise<CompareData> {
-  const [data, feeRaw, base, overrides] = await Promise.all([loadNumbers(q, now), getSetting("economics.fx_fee"), getSetting("campaign.rules"), loadCountryOverrides()]);
+  const [data, feeRaw, base, overrides] = await Promise.all([loadNumbers({ ...q, noPrev: true }, now), getSetting("economics.fx_fee"), getSetting("campaign.rules"), loadCountryOverrides()]);
   const fee = Number.isFinite(Number(feeRaw)) ? Number(feeRaw) : 0;
   const rules = readRules(base);
   const gaps = data.spendGapDays ?? [];
   const lines = data.products.map((p) => {
     const r = rulesForMarket(rules, overrides, p.market ?? null);
-    return compareLine({ key: p.key ?? p.code, name: p.name, market: p.market ?? null, set: p.current, fee, factor: r.realCostFactor, basis: r.numberBasis, spendGapDays: gaps, missingRates: data.missingRates });
+    return compareLine({ key: p.key ?? p.code, name: p.name, market: p.market ?? null, set: p.current, fee, factor: r.realCostFactor, basis: r.numberBasis, missingRates: data.missingRates });
   });
   const r = rulesForMarket(rules, overrides, data.market);
-  const total = data.products.length ? compareLine({ key: "total", name: "المجموع", market: data.market, set: data.totals.current, fee, factor: r.realCostFactor, basis: r.numberBasis, spendGapDays: gaps, missingRates: data.missingRates }) : null;
+  const total = data.products.length ? compareLine({ key: "total", name: "المجموع", market: data.market, set: data.totals.current, fee, factor: r.realCostFactor, basis: r.numberBasis, missingRates: data.missingRates }) : null;
   return { demo: data.demo, label: rangeLabel(data.range), from: data.range.from, to: data.range.to, market: data.market, fee, lines, total, missingRates: data.missingRates, spendGapDays: gaps, nowMs: now.getTime() };
 }

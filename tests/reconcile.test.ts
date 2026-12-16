@@ -31,8 +31,10 @@ describe("a line of the comparison", () => {
     const fx = compareLine({ ...base, missingRates: ["SYP"], set: set({ spend: null, ordersIn: 4 }) });
     expect(fx.meta.spend).toBeNull();
     expect(fx.why[0]).toContain("عملة بلا سعر (SYP)");
-    const gap = compareLine({ ...base, spendGapDays: ["2026-12-10", "2026-12-11"], set: set({ spend: 40, ordersIn: 10 }) });
-    expect(gap.why.join(" ")).toContain("2 يوم");
+    // a missing rate is said only on the line whose spend it blanks: a product with a known spend keeps its Meta number
+    const known = compareLine({ ...base, missingRates: ["SYP"], set: set({ spend: 40, ordersIn: 10 }) });
+    expect(known.meta.spend).toBe(39.6);
+    expect(known.why.join(" ")).not.toContain("عملة بلا سعر");
   });
   it("one side missing is said, not hidden behind the other", () => {
     expect(compareLine({ ...base, set: set({ spend: 10, pixelPurchases: 5, costPerPixel: 2.02 }) }).why.join(" ")).toContain("نظام الطلبات ما إلو طلبات");

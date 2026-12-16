@@ -1,4 +1,5 @@
 import { ComparePage } from "@/components/numbers/compare-page";
+import { isDay } from "@/core/date-range";
 import { requirePage } from "@/server/auth";
 import { selectedMarket } from "@/server/country";
 import { loadReconcile } from "@/server/reconcile";
@@ -21,8 +22,10 @@ export default async function CompareRoute({ searchParams: searchParamsP }: { se
   await requirePage("ads.view");
   const s = await searchParamsP;
   const market = await selectedMarket(s);
-  const custom = typeof s.from === "string" || typeof s.to === "string";
-  const q = custom ? { d: "custom", from: s.from ?? null, to: s.to ?? null, market } : { d: s.d ?? null, market };
+  // a ready period in the address (today · yesterday · 7d) wins; otherwise a custom range needs BOTH its days to be real days
+  const preset = s.d === "today" || s.d === "yesterday" || s.d === "7d";
+  const custom = !preset && isDay(s.from) && isDay(s.to);
+  const q = custom ? { d: "custom", from: s.from as string, to: s.to as string, market } : { d: s.d ?? null, market };
   const data = await loadReconcile(q);
   const chosen = custom ? "custom" : s.d === "yesterday" || s.d === "7d" ? s.d : "today";
   return <ComparePage data={data} chosen={chosen} />;

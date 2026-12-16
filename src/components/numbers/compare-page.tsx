@@ -7,7 +7,7 @@ import { ammanKey } from "@/core/dates";
 import type { CompareData } from "@/server/reconcile";
 
 const PERIODS: ChipLinkItem[] = [
-  { value: null, label: "اليوم" },
+  { value: "today", label: "اليوم" },
   { value: "yesterday", label: "أمس" },
   { value: "7d", label: "آخر 7 أيام" },
 ];
@@ -29,6 +29,9 @@ export function ComparePage({ data, chosen }: { data: CompareData; chosen: "toda
         <DateRangeFilter range={chosen === "custom" ? { from: data.from, to: data.to } : { from: null, to: null }} today={ammanKey(new Date(data.nowMs))} />
       </div>
       <p className="text-base font-bold text-fg">الفترة: <span dir="ltr" className="tabular-nums">{data.label}</span>{data.market ? ` · ${data.market}` : " · كل البلدان"}</p>
+      {data.spendGapDays.length ? (
+        <p className="text-base text-warn">في {data.spendGapDays.length} يوم من الفترة فيه طلبات من نظام الطلبات وما انسحب إلو صرف من ميتا: تكلفة الطلب لأي منتج إلو طلبات بهالأيام «—» (ناقصة) مش رقم صغير.</p>
+      ) : null}
       {data.lines.length === 0 ? (
         <EmptyState title="ما في أرقام للفترة" hint="اختار فترة تانية أو بلد تاني." art="empty-creatives" />
       ) : (
@@ -39,7 +42,7 @@ export function ComparePage({ data, chosen }: { data: CompareData; chosen: "toda
             <FactsTable
               showEmpty
               facts={[
-                { label: "ميتا · الصرف", value: "صرف مدير الإعلانات للفترة بالدولار حسب أسعارك، من غير رسوم." },
+                { label: "ميتا · الصرف", value: "صرف الموقع ÷ (1 + رسوم البطاقة)، أي صرف مدير الإعلانات بالدولار حسب أسعارك (ممكن يفرق سنت واحد بسبب التقريب)." },
                 { label: "ميتا · تكلفة الطلب", value: "صرف ميتا ÷ شراء البكسل (رقم ميتا الخام)." },
                 { label: "الموقع · الصرف", value: `صرف ميتا + رسوم البطاقة (${feeWords}).` },
                 { label: "الموقع · تكلفة الطلب", value: data.lines[0]?.site.costBasis ?? null },

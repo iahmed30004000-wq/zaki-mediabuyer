@@ -21,9 +21,7 @@ export interface CompareInput {
   /** the owner's «real cost = pixel cost × this» of the market */
   factor: number;
   basis: NumberBasis;
-  /** days of the window with orders and no Meta spend pulled (the costs over orders are «ناقص» then) */
-  spendGapDays?: readonly string[];
-  /** currencies with no rate (the spend is not known) */
+  /** currencies of the window with no rate (said only when THIS line's spend is not known) */
   missingRates?: readonly string[];
 }
 
@@ -48,19 +46,18 @@ const pctWords = (n: number) => `${Math.abs(Math.round(n))}%`;
 export function compareLine(i: CompareInput): CompareLine {
   const s = i.set;
   const why: string[] = [];
-  const metaSpend = s.spend === null || i.missingRates?.length ? null : r2(s.spend / (1 + i.fee));
+  const metaSpend = s.spend === null ? null : r2(s.spend / (1 + i.fee));
   const unknownSpend = s.spend === null;
 
-  if (i.missingRates?.length) why.push(`صرف بعملة بلا سعر (${i.missingRates.join("، ")}): الصرف وكل تكلفة عليه «—» لحد ما تكتب السعر.`);
+  if (unknownSpend && i.missingRates?.length) why.push(`صرف بعملة بلا سعر (${i.missingRates.join("، ")}): الصرف وكل تكلفة عليه «—» لحد ما تكتب السعر.`);
   else if (unknownSpend) why.push("ما في صرف ميتا للفترة (أو لسا ما انسحب)، فكل تكلفة «—».");
   if (i.fee > 0 && metaSpend !== null) why.push(`الصرف بالموقع = صرف ميتا + رسوم البطاقة (${r2(i.fee * 100)}%)، فهو أعلى من رقم مدير الإعلانات بنفس النسبة.`);
-  if (i.spendGapDays?.length) why.push(`في ${i.spendGapDays.length} يوم فيه طلبات من نظام الطلبات وما انسحب إلو صرف من ميتا: تكلفة الطلب عليهم «ناقصة» مش صغيرة.`);
 
   if (s.gapPct !== null && s.pixelPurchases !== null && s.ordersIn !== null && Math.abs(s.gapPct) >= 5) {
     why.push(
       s.gapPct > 0
-        ? `البكسل عدّ ${pctWords(s.gapPct)} أكتر من طلبات نظام الطلبات (${s.pixelPurchases} مقابل ${s.ordersIn}): البكسل بيعدّ كل شراء حتى المكرر وما بيعرف اللي انلغى.`
-        : `البكسل عدّ ${pctWords(s.gapPct)} أقل من طلبات نظام الطلبات (${s.pixelPurchases} مقابل ${s.ordersIn}): في طلبات دخلت من غير ما يلتقطها البكسل (واتساب أو مباشرة أو متصفح منع التتبّع).`,
+        ? `البكسل عدّ ${pctWords(s.gapPct)} أكتر من طلبات نظام الطلبات (${s.pixelPurchases} مقابل ${s.ordersIn}): ممكن لأنو البكسل بيعدّ كل شراء حتى المكرر وما بيعرف اللي انلغى.`
+        : `البكسل عدّ ${pctWords(s.gapPct)} أقل من طلبات نظام الطلبات (${s.pixelPurchases} مقابل ${s.ordersIn}): ممكن في طلبات دخلت من غير ما يلتقطها البكسل (واتساب أو مباشرة أو متصفح بيمنع التتبّع).`,
     );
   }
   if (s.duplicates !== null && s.duplicates > 0) why.push(`${s.duplicates} من طلبات النظام زبون مكرر (نفس الزبون أكتر من طلب).`);

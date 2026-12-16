@@ -211,7 +211,10 @@ function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: 
       ]
     : null;
 
-  const [typed, setTyped] = useState("");
+  // the typed budget belongs to the row it was typed on: another row starts empty
+  const [typedRaw, setTypedRaw] = useState<{ id: string; value: string }>({ id: "", value: "" });
+  const typed = row && typedRaw.id === row.id ? typedRaw.value : "";
+  const setTyped = (value: string) => setTypedRaw({ id: row?.id ?? "", value });
   const [sending, setSending] = useState(false);
   async function proposeBudget(r: TreeRow) {
     const dailyBudget = Number(typed);
@@ -337,7 +340,7 @@ function ItemSheet({ row, accounts, onClose }: { row: TreeRow | null; accounts: 
               {row.level !== "ad" && row.canScale ? (
                 <div className="flex w-full flex-wrap items-center gap-2">
                   <Input type="number" inputMode="decimal" min={1} dir="ltr" value={typed} disabled={readOnly} placeholder={`ميزانية باليوم بالدولار (هلق ${row.budget ?? "—"}$)`} aria-label="ميزانية يومية بالدولار" onChange={(e) => setTyped(e.target.value)} className="min-w-48 flex-1" />
-                  <Button variant="secondary" disabled={readOnly || !typed.trim() || sending} confirm={`غيّر الميزانية لـ ${typed}$ باليوم؟`} onClick={() => void proposeBudget(row)}>
+                  <Button variant="secondary" disabled={readOnly || !typed.trim() || sending} confirm={`غيّر ميزانية ${row.name} لـ ${typed}$ باليوم؟`} onClick={() => void proposeBudget(row)}>
                     غيّر الميزانية
                   </Button>
                 </div>

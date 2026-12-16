@@ -79,9 +79,9 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
           </SectionTitle>
           <ProductsCompareTable rows={c.products} query={query} />
           <div data-tour="compare">
-          <ButtonLink href={`/numbers/compare?from=${c.range.from}&to=${c.range.to}${market ? `&market=${market}` : ""}`} variant="secondary" size="sm">
-            طابق الأرقام مع ميتا ونظام الطلبات
-          </ButtonLink>
+            <ButtonLink href={`/numbers/compare?from=${c.range.from}&to=${c.range.to}${market ? `&market=${market}` : ""}`} variant="secondary" size="sm">
+              طابق الأرقام مع ميتا ونظام الطلبات
+            </ButtonLink>
           </div>
         </section>
       ) : null}

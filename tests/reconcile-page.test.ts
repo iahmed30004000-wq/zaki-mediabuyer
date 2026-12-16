@@ -16,7 +16,7 @@ const line = (name: string, s: Partial<NumbersSet>) => compareLine({ key: name, 
 const data = (over: Partial<CompareData> = {}): CompareData => ({
   demo: false, label: "آخر 7 أيام (2026-12-10 ← 2026-12-16)", from: "2026-12-10", to: "2026-12-16", market: null, fee: 0.01,
   lines: [line("حرير", { spend: 101, pixelPurchases: 40, costPerPixel: 2.53, ordersIn: 35, costPerOrder: 2.89, gapPct: 14.3, confirmedDay: 30, costPerConfirmedDay: 3.37 }), line("قلم", {})],
-  total: line("المجموع", { spend: 101, pixelPurchases: 40, ordersIn: 35 }), missingRates: [], spendGapDays: [], nowMs: Date.parse("2026-12-16T10:00:00Z"), ...over,
+  total: line("المجموع", { spend: 101, pixelPurchases: 40, ordersIn: 35 }), missingRates: [], spendGapDays: ["2026-12-10"], nowMs: Date.parse("2026-12-16T10:00:00Z"), ...over,
 });
 const text = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -24,7 +24,7 @@ describe("the page", () => {
   it("writes the period above the table, the three sides, the legend and the reasons", () => {
     const out = text(render(h(ComparePage, { data: data(), chosen: "7d" })));
     expect(out).toContain("الفترة: آخر 7 أيام (2026-12-10 ← 2026-12-16)");
-    for (const w of ["ميتا", "الموقع", "نظام الطلبات", "الصرف", "تكلفة الطلب", "كيف انحسب كل رقم", "رسوم البطاقة (1%)", "البكسل عدّ 14% أكتر", "المجموع", "بنحكم فيه"]) expect(out).toContain(w);
+    for (const w of ["ميتا", "الموقع", "نظام الطلبات", "الصرف", "تكلفة الطلب", "كيف انحسب كل رقم", "رسوم البطاقة (1%)", "البكسل عدّ 14% أكتر", "المجموع", "بنحكم فيه", "في 1 يوم من الفترة"]) expect(out).toContain(w);
   });
   it("a product a side has no number for shows «—» and says why, never a zero", () => {
     const out = text(render(h(ComparePage, { data: data({ lines: [line("قلم", {})], total: null }), chosen: "today" })));
