@@ -137,10 +137,10 @@ function Rows({ cards, canAsk, onPlay, onDetails, onHistory }: { cards: BankCard
                       {who ? <span className="text-sm text-fg-muted">{who}</span> : null}
                     </span>
                     {c.costPerOrder !== null || c.orders !== null || c.spendUsd !== null ? (
-                      <span className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-base">
-                        {c.costPerOrder !== null ? <span className="inline-flex items-baseline gap-1"><span className="text-sm text-fg-muted">تكلفة المبيعة</span><span className="text-lg font-extrabold"><Num value={c.costPerOrder} unit="$" term="bankCost" /></span></span> : null}
-                        {c.orders !== null ? <span className="inline-flex items-baseline gap-1"><span className="text-sm text-fg-muted">مبيعات</span><span className="text-lg font-extrabold"><Num value={Math.round(c.orders)} term="bankOrders" /></span></span> : null}
-                        {c.spendUsd !== null ? <span className="inline-flex items-baseline gap-1"><span className="text-sm text-fg-muted">صرف</span><span><Num value={c.spendUsd} unit="$" term="bankSpend" /></span></span> : null}
+                      <span className="grid grid-cols-3 gap-2 pt-0.5">
+                        {c.costPerOrder !== null ? <span className="min-w-0"><span className="block text-sm text-fg-muted">تكلفة المبيعة</span><span className="text-lg font-extrabold"><Num value={c.costPerOrder} unit="$" term="bankCost" /></span></span> : <span />}
+                        {c.orders !== null ? <span className="min-w-0"><span className="block text-sm text-fg-muted">مبيعات</span><span className="text-lg font-extrabold"><Num value={Math.round(c.orders)} term="bankOrders" /></span></span> : <span />}
+                        {c.spendUsd !== null ? <span className="min-w-0"><span className="block text-sm text-fg-muted">صرف</span><span className="text-base"><Num value={c.spendUsd} unit="$" term="bankSpend" /></span></span> : <span />}
                       </span>
                     ) : null}
                   </span>
