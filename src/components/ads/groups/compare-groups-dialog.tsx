@@ -35,7 +35,7 @@ export function CompareBody({ groups, chart = false }: { groups: readonly GroupV
           </li>
         ))}
       </ul>
-      {chart ? <CompareChart ids={groups.map((g) => g.id)} names={groups.map(shortName)} /> : null}
+      {chart ? <CompareChart key={groups.map((g) => g.id).join(",")} ids={groups.map((g) => g.id)} names={groups.map(shortName)} /> : null}
       <div className="space-y-3">
         {rows.map((r) => (
           <div key={r.key} className="space-y-1 rounded-lg bg-surface-2 p-3">

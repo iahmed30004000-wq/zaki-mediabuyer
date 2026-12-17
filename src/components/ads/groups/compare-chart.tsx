@@ -11,9 +11,9 @@ import { cn } from "@/lib/utils";
 
 /** each line has its own colour AND its own stroke (solid · dashed · dotted), so two lines are told apart without the colour */
 const LOOK = [
-  { stroke: "stroke-info", text: "text-info", dash: undefined },
-  { stroke: "stroke-warn", text: "text-warn", dash: "6 4" },
-  { stroke: "stroke-ok", text: "text-ok", dash: "2 4" },
+  { stroke: "stroke-info", dash: undefined },
+  { stroke: "stroke-warn", dash: "6 4" },
+  { stroke: "stroke-ok", dash: "2 4" },
 ] as const;
 const W = 300;
 const H = 120;
@@ -54,6 +54,7 @@ export function CompareChart({ ids, names }: { ids: readonly string[]; names: re
     };
   }, [key]);
   const loading = series.some((s) => s === undefined);
+  // the lines that have arrived are drawn at once; the ones still on their way are empty (and the note says so)
   const chart = chartOf(series.map((s) => s ?? null), metric);
   const unit = CHART_METRICS.find((m) => m.key === metric)!.unit;
   const drawn = chart.domain
@@ -69,7 +70,7 @@ export function CompareChart({ ids, names }: { ids: readonly string[]; names: re
           </Tap>
         ))}
       </div>
-      {loading ? <p className="text-base text-fg-muted">عم نقرا الأيام…</p> : null}
+      {loading ? <p role="status" className="text-base text-fg-muted">عم نقرا الأيام…</p> : null}
       <ul className="space-y-1">
         {ids.map((id, i) => (
           <li key={id} className="flex flex-wrap items-center justify-between gap-2 text-base">
@@ -78,31 +79,48 @@ export function CompareChart({ ids, names }: { ids: readonly string[]; names: re
               <span className="min-w-0 break-words text-fg">{names[i]}</span>
             </span>
             <span className="inline-flex items-center gap-2">
-              {series[i] === null ? <span className="text-sm text-warn">ما انقرت أيامها</span> : null}
+              {series[i] === null ? <span className="text-sm text-fg-muted">ما انقرت أيامها — جرّب كمان مرة بتفتح «قارن» من جديد</span> : null}
               <Num value={chart.totals[i] ?? null} unit={unit} mid term={metric === "spend" ? "metaSpendRaw" : "pixelOrders"} />
             </span>
           </li>
         ))}
       </ul>
-      {chart.domain && !loading ? (
+      {chart.domain ? (
         <div>
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${CHART_METRICS.find((m) => m.key === metric)!.label}: ${names.join("، ")}`} className="block h-40 w-full rounded-lg bg-surface-2" focusable="false">
             <line x1="0" x2={W} y1={H - 6} y2={H - 6} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
             {drawn.map((d, i) =>
-              d.runs
-                .filter((run) => run.length >= 2)
-                .map((run, k) => <path key={`${i}-${k}`} d={pathOf(run)} fill="none" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={LOOK[i % 3]!.dash} vectorEffect="non-scaling-stroke" className={LOOK[i % 3]!.stroke} />),
+              d.runs.map((run, k) =>
+                run.length >= 2 ? (
+                  <path key={`${i}-${k}`} d={pathOf(run)} fill="none" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={LOOK[i % 3]!.dash} vectorEffect="non-scaling-stroke" className={LOOK[i % 3]!.stroke} />
+                ) : (
+                  // a lone day between gaps is a dot, not nothing
+                  <circle key={`${i}-${k}`} cx={run[0]!.x} cy={run[0]!.y} r={3} className={cn("fill-surface-2", LOOK[i % 3]!.stroke)} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                ),
+              ),
             )}
           </svg>
-          <p className="mt-1 flex items-center justify-between gap-2 text-sm text-fg-muted">
-            <span dir="ltr" className="tabular-nums">{chart.days.length ? dm(chart.days[chart.days.length - 1]!) : ""}</span>
-            <span className="tabular-nums">الأعلى: <span dir="ltr">{unit === "$" ? `${chart.domain[1]}$` : chart.domain[1]}</span></span>
-            <span dir="ltr" className="tabular-nums">{chart.days.length ? dm(chart.days[0]!) : ""}</span>
-          </p>
+          <AxisRow days={chart.days} top={chart.allZero ? null : chart.domain[1]} unit={unit} metric={metric} />
         </div>
       ) : null}
       {!loading && !chart.domain ? <p className="text-base text-fg-muted">ما في أرقام للرسم بهالأيام.</p> : null}
       <p className="text-sm text-fg-muted">كل الخطوط على مقياس واحد من الصفر. اليوم الفاضي (بلا رقم) فجوة بالخط، مش صفر. الأقدم عاليمين.</p>
     </section>
+  );
+}
+
+/**
+ * The line under the chart, in the order the chart is drawn (the oldest day is at the RIGHT on an Arabic page, so it is the FIRST in this row): the oldest day, the biggest number of the scale (with its source badge and «ليش؟»), the newest day.
+ * When every number is zero the scale is only drawn, so it says «كلها صفر» instead of a figure nobody had.
+ */
+export function AxisRow({ days, top, unit, metric }: { days: readonly string[]; top: number | null; unit: "$" | ""; metric: ChartMetric }) {
+  return (
+    <p className="mt-1 flex items-center justify-between gap-2 text-sm text-fg-muted">
+      <span dir="ltr" className="tabular-nums">{days.length ? dm(days[0]!) : ""}</span>
+      <span className="inline-flex items-center gap-1">
+        {top === null ? "كلها صفر" : <>الأعلى: <Num value={top} unit={unit} term={metric === "spend" ? "metaSpendRaw" : "pixelOrders"} /></>}
+      </span>
+      <span dir="ltr" className="tabular-nums">{days.length ? dm(days[days.length - 1]!) : ""}</span>
+    </p>
   );
 }

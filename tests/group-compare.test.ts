@@ -82,7 +82,7 @@ describe("what is shown", () => {
 // ───────────── «ارسمهم»: the groups' days on one chart ─────────────
 
 import { chartOf } from "@/core/group-compare";
-import { CompareChart } from "@/components/ads/groups/compare-chart";
+import { AxisRow, CompareChart } from "@/components/ads/groups/compare-chart";
 import type { SeriesDay } from "@/core/ads-series";
 
 const day = (d: string, spend: number | null, purchases: number | null): SeriesDay => ({ day: d, spend, purchases });
@@ -97,6 +97,18 @@ describe("the chart", () => {
     expect(c.domain).toEqual([0, 40]);
     expect(c.totals).toEqual([40, 60]);
     expect(chartOf([a, b], "purchases").totals).toEqual([3, 11]);
+  });
+  it("every number zero: the scale is only drawn, and it says so", () => {
+    expect(chartOf([[day("2026-12-16", 0, 0), day("2026-12-17", 0, 0)]], "spend")).toMatchObject({ allZero: true, domain: [0, 1] });
+    expect(chartOf([[day("2026-12-16", 0, 3)]], "purchases").allZero).toBe(false);
+    const html = render(h(AxisRow, { days: ["2026-12-04", "2026-12-17"], top: null, unit: "$", metric: "spend" }));
+    expect(html).toContain("كلها صفر");
+  });
+  it("the oldest day is FIRST in the row under the chart (the right edge on an Arabic page, where the chart starts), the newest last", () => {
+    const html = render(h(AxisRow, { days: ["2026-12-04", "2026-12-10", "2026-12-17"], top: 40, unit: "$", metric: "spend" }));
+    const t = html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+    expect(t.indexOf("4/12")).toBeLessThan(t.indexOf("17/12"));
+    expect(t).toContain("الأعلى");
   });
   it("a group whose days did not come is a line with no numbers and no total; nobody having a number means no scale", () => {
     const c = chartOf([[day("2026-12-16", 5, 1)], null], "spend");
