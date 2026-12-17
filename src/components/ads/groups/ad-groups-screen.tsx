@@ -20,6 +20,7 @@ import { loadHiddenAccounts } from "@/server/hidden-accounts";
 import { loadHiddenCampaigns } from "@/server/not-ours";
 import { getSetting } from "@/server/settings";
 import { defaultView, pageOfQuery, paged } from "@/core/ad-groups-page";
+import { selectedMarket } from "@/server/country";
 
 export interface AdGroupsSearch extends AdsSearch {
   acct?: string;
@@ -60,8 +61,10 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
   const notOurs = new Set(hiddenCampaigns);
   const rows = table.rows.filter((r) => visibleAccount(hiddenAccounts, r.account) && !notOurs.has(r.id) && (archive ? r.recent === false : r.recent !== false));
   const accounts = launch.accounts.filter((a) => visibleAccount(hiddenAccounts, a.metaId)).map((a) => ({ metaId: a.metaId, name: a.name, permission: a.permission }));
-  const all = groupsOf(rows, { target: table.target });
-  const filters = groupFiltersOf(searchParams);
+  // the header's country is the ONE country filter of the site (D178): the cards, the numbers on top and the counts follow it («عام» = every country); the page has no country dropdown of its own
+  const market = await selectedMarket(searchParams);
+  const all = groupsOf(rows, { target: table.target }).filter((g) => !market || g.market === market);
+  const filters = { ...groupFiltersOf(searchParams), country: "all" as const };
   const hidden = new Set(prefs.hidden);
   const filtered = filterGroups(all, filters, hidden);
   // D366: the list shows what RUNS and spent; the stopped ones and the ones that spent nothing are one button away; the numbers on top still stand on everything the filters pass
@@ -96,7 +99,6 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
     canScale: g.canScale && launchCurrency.get(g.account ?? "") === "USD",
     pinned: prefs.pinned.includes(g.id),
   }));
-  const countries = [...new Set(all.map((g) => g.market).filter(Boolean))].sort();
   const products = [...new Map(all.filter((g) => g.productCode).map((g) => [g.productCode as string, { code: g.productCode as string, name: names.get(g.productCode as string) ?? (g.productCode as string) }])).values()].sort((a, b) => a.name.localeCompare(b.name));
   const campaigns = [...new Map(all.map((g) => [g.campaignId, { id: g.campaignId, name: g.campaignName }])).values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 300);
   return (
@@ -108,8 +110,8 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
       <p className="text-base font-bold text-fg">الفترة: <span dir="ltr" className="tabular-nums">{table.label}</span> — كل الأرقام تحتها على هالأيام</p>
       <FxNotice codes={table.missingRates ?? []} />
       <Fold id="ads.cards" title="الأرقام"><CardsPanel cards={prefs.cards} totals={totals} perPage={prefs.perPage} /></Fold>
-      <Fold id="ads.filters" tour="ads-filters" title="الفلاتر" extra={activeFilters ? `(${activeFilters} شغّالة)` : undefined}><GroupFiltersBar f={filters} o={{ accounts, countries, products, campaigns }} count={page.total} /></Fold>
-      <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays} wheel={searchParams.vw === "wheel"} page={page.page} pages={page.pages} total={page.total} readOnlyNames={[...new Set(view.shown.flatMap((g) => { const n = readOnlyAccountOf(accounts, g.account)?.name; return n ? [n] : []; }))]} stoppedKept={view.kept} showAll={searchParams.sh === "all"} />
+      <Fold id="ads.filters" tour="ads-filters" title="الفلاتر" extra={activeFilters ? `(${activeFilters} شغّالة)` : undefined}><GroupFiltersBar f={filters} o={{ accounts, products, campaigns }} count={page.total} /></Fold>
+      <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays} wheel={searchParams.vw === "wheel"} page={page.page} pages={page.pages} total={page.total} readOnlyNames={[...new Set(view.shown.flatMap((g) => { const n = readOnlyAccountOf(accounts, g.account)?.name; return n ? [n] : []; }))]} stoppedKept={view.kept} showAll={searchParams.sh === "all"} productOptions={table.products.map((p) => ({ code: p.code, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))} />
       <p className="text-base text-fg-muted">
         الجدول القديم (فيه «إطلاق حملة» والأعمدة):{" "}
         <Link href="/ads?view=table" className="font-semibold text-info hover:underline">افتحو</Link>

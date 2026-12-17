@@ -20,7 +20,7 @@ const g = (o: Partial<GroupView> = {}): GroupView => ({
   videos: [{ id: "111111", label: "V10", running: true, spend: 60, since: { cost: 4.5, result: "fail" }, recent: { cost: 2.5, result: "success" }, trend: "down", unfair: null, canResume: true }],
   accountName: "كيوان 3", readOnly: null, lastRaiseBefore: 15, canResume: true, dollars: true, metaUrl: "https://adsmanager.facebook.com/adsmanager/manage/adsets?act=12345&selected_adset_ids=9988776655", pinned: false, ...o,
 });
-const a: GroupActions = { toggle: () => undefined, budget: () => undefined, hide: () => undefined, pin: () => undefined, log: () => undefined, chart: () => undefined, copy: () => undefined, build: () => undefined, compare: () => undefined, rename: () => undefined };
+const a: GroupActions = { toggle: () => undefined, budget: () => undefined, hide: () => undefined, pin: () => undefined, log: () => undefined, chart: () => undefined, copy: () => undefined, build: () => undefined, compare: () => undefined, rename: () => undefined, setProduct: () => undefined };
 const card = (gv: GroupView, open = false, extra: Partial<Parameters<typeof GroupCard>[0]> = {}) => render(h(GroupCard, { g: gv, days: 3, open, onOpen: () => undefined, a, hidden: false, busy: false, ...extra }));
 const text = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -71,8 +71,8 @@ describe("the group card", () => {
 
 describe("the filters and the small cards", () => {
   it("dropdowns in two rows: the account (everyone + each by name), the country, the product, the state, the verdict, the campaign, and one button to clear", () => {
-    const out = text(render(h(GroupFiltersBar, { f: NO_GROUP_FILTERS, o: { accounts: [{ metaId: "act_12345", name: "كيوان 3" }], countries: ["SY"], products: [{ code: "AAA", name: "حرير" }], campaigns: [{ id: "c1", name: "Camp" }] }, count: 3 })));
-    for (const w of ["كل الحسابات", "كيوان 3", "كل البلدان", "سوريا", "كل المنتجات", "حرير", "شغّالة", "موقوفة", "مخفية", "ناجحة", "فاشلة", "كل الحملات", "مسح الفلاتر", "3 مجموعة"]) expect(out).toContain(w);
+    const out = text(render(h(GroupFiltersBar, { f: NO_GROUP_FILTERS, o: { accounts: [{ metaId: "act_12345", name: "كيوان 3" }], products: [{ code: "AAA", name: "حرير" }], campaigns: [{ id: "c1", name: "Camp" }] }, count: 3 })));
+    for (const w of ["كل الحسابات", "كيوان 3", "كل المنتجات", "حرير", "شغّالة", "موقوفة", "مخفية", "ناجحة", "فاشلة", "كل الحملات", "مسح الفلاتر", "3 مجموعة"]) expect(out).toContain(w);
   });
   it("the five small cards of the design, with «عدّل البطاقات»", () => {
     const out = text(render(h(CardsPanel, { cards: [...DEFAULT_CARDS], totals: { spend: 150, orders: 50, costPerOrder: 3, profit: -20, budget: 40, clicks: 400, perProduct: [{ code: "AAA", name: "حرير", spend: 150, orders: 50, cost: 3 }] }, perPage: 10 })));

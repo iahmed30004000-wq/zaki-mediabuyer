@@ -32,13 +32,15 @@ export interface GroupActions {
   compare: (id: string) => void;
   /** D365: rename this group (the name it has now) */
   rename: (id: string, current: string) => void;
+  /** D368: say which product this group's campaign is (a group with no product) */
+  setProduct: (campaignId: string, campaignName: string) => void;
 }
 
 const EDGE = { success: "border-s-ok", fail: "border-s-danger", none: "border-s-border" } as const;
 
 /** the name the owner reads: product · page · AS number · start day, on two lines */
 function Title({ g }: { g: GroupView }) {
-  const l1 = [g.name.product ?? "منتج مجهول", g.name.page ? `صفحة ${g.name.page}` : null].filter(Boolean).join(" · ");
+  const l1 = [g.name.product ?? "بلا منتج", g.name.page ? `صفحة ${g.name.page}` : null].filter(Boolean).join(" · ");
   const l2 = [g.name.asNumber ? `AS${g.name.asNumber}` : g.rawName, g.name.startDay ? `بدأت ${dayWords(g.name.startDay)}` : null].filter(Boolean).join(" · ");
   return (
     <span className="min-w-0 space-y-0.5">
@@ -155,6 +157,7 @@ export function GroupCard({ g, days, open, onOpen, a, hidden, busy, compared = f
             <Button size="sm" variant="secondary" onClick={() => a.chart(g.id, title)}><LineChart className="size-4" aria-hidden /> رسم</Button>
             <Button size="sm" variant="secondary" onClick={() => a.copy(g.rawName)}><Copy className="size-4" aria-hidden /> نسخ الاسم</Button>
             <Button size="sm" variant="secondary" disabled={off} onClick={() => a.rename(g.id, g.rawName)}>غيّر الاسم</Button>
+            {g.productCode ? null : <Button size="sm" variant="secondary" onClick={() => a.setProduct(g.campaignId, g.campaignName)}>حدّد المنتج</Button>}
             {g.running ? null : <Button size="sm" variant="secondary" disabled={off} onClick={() => a.build(g.id, title)}>ابنِ مجموعة بديلة</Button>}
             <Button size="sm" variant="secondary" onClick={() => a.hide(g.id, !hidden)}>{hidden ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />} {hidden ? "أظهر" : "خبّي"}</Button>
             <DropdownMenu>

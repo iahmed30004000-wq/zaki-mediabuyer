@@ -190,7 +190,7 @@ export async function structureOf(row: MetricRowT, defaultAccount: string | unde
     const legacy = named && !parsed ? productFromLegacyName(name, aliases) : null;
     const data = {
       ...(account ? { accountId: account.id } : {}),
-      ...(named ? { name, parsedMarket: parsed?.market ?? null, parsedObjective: parsed?.objective ?? null, stage: parsed?.stage ?? null, namingOk: !!parsed, productVia: parsed ? "name" : legacy ? "alias" : "none" } : {}),
+      ...(named ? { name, parsedMarket: parsed?.market ?? null, parsedObjective: parsed?.objective ?? null, stage: parsed?.stage ?? null, namingOk: !!parsed, productVia: parsed ? "name" : legacy ? "alias" : existing?.productVia === "owner" ? "owner" : "none" } : {}),
       ...(status !== undefined ? { status } : {}),
       ...(budget !== undefined ? { dailyBudget: budget, budgetType: budget > 0 ? "CBO" : null } : {}),
       ...(start ? { startTime: start } : {}),

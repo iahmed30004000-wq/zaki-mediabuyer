@@ -3,12 +3,10 @@
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { activeGroupFilters, type GroupFilters } from "@/core/ad-groups";
-import { COUNTRY_AR } from "@/core/bank-table";
 import { useQueryNav } from "@/lib/use-query-nav";
 
 export interface GroupFilterOptions {
   accounts: { metaId: string; name: string }[];
-  countries: string[];
   products: { code: string; name: string }[];
   campaigns: { id: string; name: string }[];
 }
@@ -23,14 +21,10 @@ export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilt
   const active = activeGroupFilters(f);
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
-        <Select aria-label="الحساب الإعلاني" value={f.account} onChange={on("acct")} className="col-span-2 md:col-span-1">
+      <div className="grid grid-cols-2 gap-2">
+        <Select aria-label="الحساب الإعلاني" value={f.account} onChange={on("acct")}>
           <option value="all">كل الحسابات</option>
           {o.accounts.map((a) => <option key={a.metaId} value={a.metaId}>{a.name}</option>)}
-        </Select>
-        <Select aria-label="البلد" value={f.country} onChange={on("cn")}>
-          <option value="all">كل البلدان</option>
-          {o.countries.map((c) => <option key={c} value={c}>{(COUNTRY_AR as Record<string, string>)[c] ?? c}</option>)}
         </Select>
         <Select aria-label="المنتج" value={f.product} onChange={on("product")}>
           <option value="all">كل المنتجات</option>

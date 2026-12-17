@@ -75,6 +75,8 @@ export function groupsOf(rows: readonly TableRow[], rules: { target: number | nu
   const out: GroupCard[] = [];
   for (const c of rows) {
     for (const s of c.children) {
+      // a group with no product the table knows: the product a family word says, from its campaign's name, its own name or its videos' names (YuvaHoodie…); none = it stays «بلا منتج»
+      const family = s.product || c.product ? null : (familyLineOf(c.name) ?? familyLineOf(s.name) ?? s.children.map((a) => familyLineOf(a.name)).find((f) => f) ?? null);
       const videos: GroupVideo[] = s.children.map((a) => ({ id: a.id, name: a.name, status: a.status, video: videoOf(a.name), spend: a.m.spend, orders: a.m.orders, costPerOrder: a.m.costPerOrder }));
       out.push({
         id: s.id,
@@ -82,9 +84,9 @@ export function groupsOf(rows: readonly TableRow[], rules: { target: number | nu
         market: s.market || c.market,
         campaignId: c.id,
         campaignName: c.name,
-        name: { product: s.product?.name ?? c.product?.name ?? null, page: s.pages[0] ?? null, asNumber: asNumberOf(s.name), startDay: s.startTime ? s.startTime.slice(0, 10) : null },
+        name: { product: s.product?.name ?? c.product?.name ?? family?.label ?? null, page: s.pages[0] ?? null, asNumber: asNumberOf(s.name), startDay: s.startTime ? s.startTime.slice(0, 10) : null },
         rawName: s.name,
-        productCode: s.product?.code ?? c.product?.code ?? null,
+        productCode: s.product?.code ?? c.product?.code ?? family?.code ?? null,
         status: s.status,
         running: s.status === "active" || s.status === "learning",
         spend: s.m.spend,
@@ -202,6 +204,8 @@ export function totalsOf(groups: readonly GroupCard[], names: ReadonlyMap<string
     const family = g.productCode ? null : familyLineOf(g.campaignName);
     const code = g.productCode ?? family?.code ?? "";
     if (family) familyNames.set(family.code, family.label);
+    // a group that got its family from its ad set or its videos (not its campaign) carries the label in its name
+    else if (g.productCode && g.name.product && !names.has(g.productCode)) familyNames.set(g.productCode, g.name.product);
     const p = per.get(code) ?? { spend: null, orders: null, cs: 0, co: 0 };
     p.spend = add(p.spend, g.spend);
     p.orders = add(p.orders, g.orders);
