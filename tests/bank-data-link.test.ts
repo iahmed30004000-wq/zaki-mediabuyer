@@ -7,6 +7,7 @@ const s = vi.hoisted(() => ({
   bank: [] as unknown[],
   insight: [] as unknown[],
   nameRuns: [] as unknown[],
+  orders: [] as unknown[],
   states: null as unknown,
   statesError: null as Error | null,
   lives: null as unknown,
@@ -17,10 +18,12 @@ vi.mock("@/server/db", () => ({
     creativeAsset: { findMany: async () => s.assets },
     ad: { findMany: async () => s.ads },
     insightDaily: { groupBy: async () => s.insight },
+    attributedOrder: { groupBy: async () => s.orders },
   },
 }));
+vi.mock("@/server/counted-orders", () => ({ countedFilter: async () => ({}) }));
 vi.mock("@/server/money", () => ({ spendConverter: async () => ({ usd: (r: { spend: number | null }) => ({ usd: r.spend === null ? null : { toNumber: () => r.spend } }) }) }));
-vi.mock("@/server/bank-table", () => ({ loadAdRuns: async () => ({ runs: s.nameRuns, capped: false }) }));
+vi.mock("@/server/bank-table", () => ({ loadAdRuns: async () => ({ runs: s.nameRuns, capped: false }), realOrdersOf: async (ids: string[]) => new Map(ids.map((i) => [i, (s.orders as { adId: string; n: number }[]).find((o) => o.adId === i)?.n ?? 0])) }));
 vi.mock("@/server/settings", () => ({ getSetting: async () => s.lives }));
 vi.mock("@/server/bank-states", async () => {
   class StatesError extends Error {}
@@ -33,7 +36,7 @@ import { statesSlot, syncBankStates } from "@/jobs/bank-states";
 import { StatesError } from "@/server/bank-states";
 import { WORKER_JOB_KEYS } from "@/core/worker-jobs";
 
-beforeEach(() => Object.assign(s, { assets: [], ads: [], bank: [], insight: [], nameRuns: [], states: { checked: 3, changed: 1, skipped: 0, countries: 2, moves: [] }, statesError: null, lives: null }));
+beforeEach(() => Object.assign(s, { assets: [], ads: [], bank: [], insight: [], nameRuns: [], orders: [], states: { checked: 3, changed: 1, skipped: 0, countries: 2, moves: [] }, statesError: null, lives: null }));
 
 const ad = (o: Record<string, unknown> = {}) => ({ metaId: "ad1", name: "CR00112_H01", status: "ACTIVE", creativeCode: "CR00112", startTime: new Date("2026-12-10"), createdAt: new Date("2026-12-09"), adSet: { name: "AS12", pageCode: "SP", campaign: { name: "x", parsedMarket: "JO", account: { market: "SY" } } }, ...o });
 
@@ -45,7 +48,7 @@ describe("a final video's ads, through its creative", () => {
     s.insight = [{ objectId: "ad1", currency: "USD", source: "api", _sum: { spend: 20, purchases: 6 }, _min: { date: new Date("2026-12-10") }, _max: { date: new Date("2026-12-12") } }];
     const { runs, linked } = await loadCreativeRuns();
     expect(linked).toBe(1);
-    expect(runs).toEqual([expect.objectContaining({ bankId: "b1", country: "JO", product: "YUVA", active: true, spendUsd: 20, purchases: 6, livedHours: 72, adset: "AS12", page: "SP" })]);
+    expect(runs).toEqual([expect.objectContaining({ bankId: "b1", country: "JO", product: "YUVA", active: true, spendUsd: 20, purchases: 6, livedHours: 72, adset: "AS12", page: "SP", realOrders: 0 })]);
   });
   it("an ad in a campaign that says no market falls back to the name rule; a video no creative is registered for is not joined", async () => {
     s.bank = [{ id: "b1", vName: "YUVA-261208-M13", productCode: "YUVA", driveFileId: "FILE1" }, { id: "b2", vName: "YUVA-261208-M14", productCode: "YUVA", driveFileId: "FILE2" }];
@@ -100,5 +103,16 @@ describe("bank.states — the states move by themselves", () => {
     expect(statesSlot(t, 30)).toBe(statesSlot(new Date(t.getTime() + 1_000), 30));
     expect(statesSlot(t, 30)).not.toBe(statesSlot(new Date(t.getTime() + 30 * 60_000), 30));
     expect(WORKER_JOB_KEYS).toContain("bank.states");
+  });
+});
+
+describe("a row that came another way gets its maker from the folder its Drive file (or its name) sits in", () => {
+  it("by the file id first, then by the name; only rows that still have none; only for a folder with a typed maker", async () => {
+    const tree: Record<string, { id: string; name: string; folder: boolean }[]> = { ROOT_MUSE_01: [{ id: "FILE_A", name: "Cliarden_V115.mp4", folder: false }, { id: "FILE_B", name: "Cliarden_V116.mp4", folder: false }, { id: "FILE_C", name: "Cliarden_V117.mp4", folder: false }], ROOT_OTHER_1: [{ id: "FILE_D", name: "Other_V1.mp4", folder: false }] };
+    const drive: FinalsDrive = { list: async (f) => tree[f] ?? [] };
+    const filled: { maker: string; by: string; values: string[] }[] = [];
+    const store: FinalsStore = { known: async () => new Set(), add: async () => true, openMakers: async () => ({ files: new Set(["FILE_A", "FILE_D"]), names: new Set(["Cliarden_V116"]) }), fillMakersBy: async (maker, by, values) => void filled.push({ maker, by, values }) };
+    await runFinalsRead(drive, store, ["ROOT_MUSE_01", "ROOT_OTHER_1"], null, new Date(), 45_000, { ROOT_MUSE_01: "muse" });
+    expect(filled).toEqual([{ maker: "muse", by: "file", values: ["FILE_A"] }, { maker: "muse", by: "name", values: ["Cliarden_V116"] }]);
   });
 });

@@ -24,14 +24,17 @@ export interface SuccessRow {
 export function lifetimeOf(runs: readonly AdRun[], pixelFactor: number | null): { orders: number | null; spendUsd: number | null; hours: number | null } {
   if (runs.length === 0) return { orders: null, spendUsd: null, hours: null };
   let purchases: number | null = 0;
+  let real: number | null = 0;
   let spend: number | null = 0;
   let hours: number | null = 0;
   for (const r of runs) {
     purchases = purchases === null || r.purchases === null ? null : purchases + r.purchases;
+    real = real === null || r.realOrders === null || r.realOrders === undefined ? null : real + r.realOrders;
     spend = spend === null || r.spendUsd === null ? null : spend + r.spendUsd;
     hours = hours === null || r.livedHours === null || r.livedHours === undefined ? null : hours + r.livedHours;
   }
-  return { orders: purchases === null || pixelFactor === null || !(pixelFactor > 0) ? null : purchases / pixelFactor, spendUsd: spend, hours };
+  // the OMS's own count of the video's orders wins; without it the pixel's purchases ÷ the owner's factor (never zero, never a guess)
+  return { orders: real !== null ? real : purchases === null || pixelFactor === null || !(pixelFactor > 0) ? null : purchases / pixelFactor, spendUsd: spend, hours };
 }
 
 /** The video made enough real orders: with no minimum typed there is no such condition; an unknown figure is NOT enough (nothing is called a success on a guess). */

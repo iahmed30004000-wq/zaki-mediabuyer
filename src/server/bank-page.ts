@@ -7,7 +7,8 @@ import { getSetting } from "./settings";
 import { loadBankView, type BankView } from "./bank-states";
 import { drivePreviewUrl, driveViewUrl } from "@/core/video-board";
 import { isBankStatus } from "@/core/bank-flow";
-import { LEGACY_AR, STATUS_TONE, STATUS_WORD, costOf, idKey, isMaker, lifeKey, newestFirst, parseLives, runOf, tiredOf, type BankCard } from "@/core/bank-page";
+import { parseResultRules, resultOf, isUnfair } from "@/core/ad-results";
+import { LEGACY_AR, STATUS_TONE, STATUS_WORD, costOf, idKey, isMaker, lifeKey, liveVerdictOf, newestFirst, parseLives, runOf, tiredOf, type BankCard } from "@/core/bank-page";
 import { bankOf } from "@/core/bank-table";
 import { hooksAskedForBank, loadAdFacts, loadCreativeFacts, type AdFacts } from "./bank-ads";
 import { numberOf } from "@/core/bank-states";
@@ -49,7 +50,7 @@ const driveOnly = (u: string | null): string | null => (u && /^https:\/\/drive\.
 export async function loadBankPage(now = new Date()): Promise<BankPageData> {
   const tableP = getSetting("bank.table").then((v) => bankOf(v));
   const factorP = tableP.then((t) => t.pixelFactor);
-  const [rows, econ, aliases, livesRaw, view, facts, asked, table, driveRaw, viaCreative] = await Promise.all([
+  const [rows, econ, aliases, livesRaw, view, facts, asked, table, driveRaw, viaCreative, resultsRaw] = await Promise.all([
     db.videoBankItem.findMany({
       select: { id: true, vName: true, productCode: true, country: true, flowStatus: true, status: true, maker: true, videoNumber: true, dayTag: true, videoUrl: true, driveFileId: true, metaVideoId: true },
       orderBy: { createdAt: "desc" },
@@ -65,7 +66,10 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
     tableP,
     getSetting("bank.finals.last").catch(() => null),
     loadCreativeFacts(now).catch(() => new Map<string, AdFacts>()),
+    getSetting("ads.results").catch(() => null),
   ]);
+  // the owner's limits (ناجح · فاشل · مظلوم) are the ads page's own: one place, one set of numbers
+  const rules = parseResultRules(resultsRaw);
   const labels = productLabels(econ, aliases);
   const stored = parseLives(livesRaw);
   const cards: BankCard[] = rows.slice(0, MAX_CARDS).map((r) => {
@@ -111,6 +115,7 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
       firstRunDay: ad?.firstRunDay ?? null,
       trend,
       tired: tiredOf(trend),
+      live: life ? liveVerdictOf(resultOf(costOf(life), rules), life.share === null || life.share === undefined || !life.spendUsd ? null : isUnfair(life.share, 100, rules)) : null,
     };
   });
   cards.sort(newestFirst);

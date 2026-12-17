@@ -72,6 +72,8 @@ export interface BankCard {
   trend: (number | null)[];
   /** the cost rose three days in a row */
   tired: boolean;
+  /** D371: the live verdict from its ads (the cost against the owner's limits, or «مظلوم» by its share of the ad set) · null = nothing to judge by */
+  live?: Verdict | null;
 }
 
 /** where a video stands in the ads, in the owner's words (D347) */
@@ -119,12 +121,19 @@ export const PRESET_AR: Record<Preset, string> = { success: "الناجحين", 
 const isPreset = (v: unknown): v is Preset => typeof v === "string" && (PRESETS as readonly string[]).includes(v);
 
 /** the verdict row of the bar (D370): the bank's three verdicts and «لسا ما انحكم» (not judged yet: new or in an ad) */
-export const VERDICTS = ["success", "wronged", "failed", "pending"] as const;
+export const VERDICTS = ["success", "even", "failed", "wronged", "pending"] as const;
 export type Verdict = (typeof VERDICTS)[number];
-export const VERDICT_AR: Record<Verdict, string> = { success: "ناجح", wronged: "مظلوم", failed: "فاشل", pending: "لسا ما انحكم" };
-export const VERDICT_TONE: Record<Verdict, Tone> = { success: "ok", wronged: "warn", failed: "danger", pending: "plain" };
+export const VERDICT_AR: Record<Verdict, string> = { success: "ناجح", even: "متعادل", wronged: "مظلوم", failed: "فاشل", pending: "لسا ما انحكم" };
+export const VERDICT_TONE: Record<Verdict, Tone> = { success: "ok", even: "plain", wronged: "warn", failed: "danger", pending: "plain" };
 const isVerdict = (v: unknown): v is Verdict => typeof v === "string" && (VERDICTS as readonly string[]).includes(v);
-export const verdictOf = (c: Pick<BankCard, "status">): Verdict => (c.status === "success" || c.status === "wronged" || c.status === "failed" ? c.status : "pending");
+/**
+ * What the video is judged as. The bank flow's own verdict (a finished run, judged on the owner's numbers) is final; for a video not judged yet it is the LIVE one from its ads (D371): the cost of a real order against the owner's limits (`ads.results`:
+ * ناجح under the first, فاشل over the second, متعادل between) and «مظلوم» when it took too small a share of its ad set's spend to be judged. No cost and no share = «لسا ما انحكم».
+ */
+export const verdictOf = (c: Pick<BankCard, "status"> & { live?: Verdict | null }): Verdict => (c.status === "success" || c.status === "wronged" || c.status === "failed" ? c.status : (c.live ?? "pending"));
+
+/** the live verdict from a video's cost result and its share-of-group answer (pure): «مظلوم» first (it never got the spend to be judged), then the cost's result */
+export const liveVerdictOf = (result: "success" | "even" | "fail" | null, unfair: boolean | null): Verdict | null => (unfair === true ? "wronged" : result === "success" ? "success" : result === "even" ? "even" : result === "fail" ? "failed" : null);
 /** the state row of the bar: the one badge's key (src/core/bank-link.ts) */
 export const BADGE_KEYS = ["running", "stopped", "uploaded_unused", "not_uploaded"] as const;
 const isBadgeKey = (v: unknown): v is (typeof BADGE_KEYS)[number] => typeof v === "string" && (BADGE_KEYS as readonly string[]).includes(v);
@@ -294,7 +303,7 @@ export function sortCards(cards: readonly BankCard[], sort: Sort): BankCard[] {
 
 /** what each button of the bar would show if pressed, under every OTHER filter (a count of 0 fades its button) */
 export function barCountsOf(cards: readonly BankCard[], f: Filters) {
-  const verdict: Record<Verdict, number> = { success: 0, wronged: 0, failed: 0, pending: 0 };
+  const verdict: Record<Verdict, number> = { success: 0, even: 0, wronged: 0, failed: 0, pending: 0 };
   for (const c of cardsFor(cards, f, "verdict", false)) verdict[verdictOf(c)]++;
   const badge: Record<(typeof BADGE_KEYS)[number], number> = { running: 0, stopped: 0, uploaded_unused: 0, not_uploaded: 0 };
   for (const c of cardsFor(cards, f, "badge", false)) {
@@ -332,6 +341,8 @@ export interface Life {
   uses: number;
   orders: number | null;
   spendUsd: number | null;
+  /** the share (%) of its ad set's spend the video took, in its latest ad set · null = not known */
+  share?: number | null;
 }
 export interface StoredLives {
   /** ISO time of the pass that wrote it; null = never */
@@ -350,11 +361,26 @@ export function livesOf(runs: readonly AdRun[], pixelFactor: number | null): Rec
     const k = r.bankId ? idKey(r.bankId) : lifeKey(r.product, r.number, r.country);
     (by.get(k) ?? by.set(k, []).get(k)!).push(r);
   }
+  // what each ad set spent in all (over the runs that delivered): the base of a video's share
+  const setSpend = new Map<string, number | null>();
+  for (const r of runs) {
+    if (!r.adSetId || r.nameCopy || r.livedHours === null || r.livedHours === undefined) continue;
+    const cur = setSpend.get(r.adSetId);
+    setSpend.set(r.adSetId, cur === null || r.spendUsd === null ? null : (cur ?? 0) + r.spendUsd);
+  }
   const out: Record<string, Life> = {};
   for (const [k, rs] of by) {
     const mine = rs.filter((x) => x.livedHours !== null && x.livedHours !== undefined);
     const l = lifetimeOf(mine, pixelFactor);
-    out[k] = { uses: mine.length, orders: l.orders, spendUsd: l.spendUsd };
+    // the share in its LATEST ad set: the video's spend there over the whole ad set's (never over a total that has a missing number)
+    const latest = [...mine].filter((x) => x.adSetId).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0];
+    let share: number | null = null;
+    if (latest?.adSetId) {
+      const total = setSpend.get(latest.adSetId) ?? null;
+      const spent = mine.filter((x) => x.adSetId === latest.adSetId).reduce<number | null>((t, x) => (t === null || x.spendUsd === null ? null : t + x.spendUsd), 0);
+      share = total !== null && total > 0 && spent !== null ? Math.round((spent / total) * 1000) / 10 : null;
+    }
+    out[k] = { uses: mine.length, orders: l.orders, spendUsd: l.spendUsd, share };
   }
   return out;
 }
@@ -367,10 +393,11 @@ export function parseLives(raw: unknown): StoredLives {
   const lives: Record<string, Life> = {};
   const src = o.lives && typeof o.lives === "object" ? (o.lives as Record<string, unknown>) : {};
   for (const [k, v] of Object.entries(src)) {
-    if (!/^[A-Z0-9_]{1,40}\|\d{1,6}\|[A-Z]{2,3}$/.test(k) || !v || typeof v !== "object") continue;
+    // a number-joined video keeps its life under PRODUCT|number|COUNTRY, one joined through its creative or its name under `id:<its row id>`
+    if (!(/^[A-Z0-9_]{1,40}\|\d{1,6}\|[A-Z]{2,3}$/.test(k) || /^id:[A-Za-z0-9_-]{8,40}$/.test(k)) || !v || typeof v !== "object") continue;
     const l = v as Record<string, unknown>;
     const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null);
-    lives[k] = { uses: n(l.uses) ?? 0, orders: n(l.orders), spendUsd: n(l.spendUsd) };
+    lives[k] = { uses: n(l.uses) ?? 0, orders: n(l.orders), spendUsd: n(l.spendUsd), ...(n(l.share) !== null && (l.share as number) <= 100 ? { share: n(l.share) } : {}) };
   }
   return { builtAt, lives };
 }

@@ -73,7 +73,7 @@ describe("the lifetime numbers", () => {
   const run = (o: Partial<AdRun>): AdRun => ({ country: "SY", product: "AAA", number: 11, active: false, spendUsd: 100, purchases: 58, livedHours: 48, ...o });
   it("counts each video's ads, its real orders (pixel ÷ factor) and its spend; an ad that never delivered is no part of its life", () => {
     const l = livesOf([run({}), run({ spendUsd: 300, purchases: 116 }), run({ livedHours: null, spendUsd: 999, purchases: 999 })], 1.16);
-    expect(l[lifeKey("AAA", 11, "SY")]).toEqual({ uses: 2, orders: 150, spendUsd: 400 });
+    expect(l[lifeKey("AAA", 11, "SY")]).toEqual({ uses: 2, orders: 150, spendUsd: 400, share: null });
   });
   it("with no factor typed the orders are unknown (never zero), and the cost is «—»", () => {
     const l = livesOf([run({})], null);
