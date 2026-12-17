@@ -65,6 +65,8 @@ export async function applyItem(item: ChangeItemDraft, mode: WriteMode, client: 
   // a live write with no client is never a quiet dry-run: it stops, saying what is missing
   if (mode === "live" && !client) throw new Error("الكتابة على ميتا ما بتمشي — ناقص توكن ميتا (الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)»)");
   const payload = payloadOf(item);
+  // a rename with no name, or one that does not know the name it replaces (so it cannot be undone), is never sent
+  if (item.op === "rename" && (!item.after.name?.trim() || !item.before.name?.trim())) throw new Error("تغيير الاسم ناقص: الاسم الجديد أو القديم مش موجود — ما انكتب شي");
   if (item.op === "create") {
     const ref = item.after.ref ?? "object";
     assertV27Payload(item.objectType, payload); // Meta v27.0 (D160): the last gate for a creative or ad set that came from any path

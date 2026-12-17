@@ -63,14 +63,30 @@ describe("the write", () => {
   });
 });
 
+describe("a rename that cannot be undone or is empty is never sent", () => {
+  it("no new name, or no old name to go back to: it throws before any post", async () => {
+    const m = fakeMeta({});
+    await expect(applyItem(item({ after: { name: "" } }), "live", m.client)).rejects.toThrow("ناقص");
+    await expect(applyItem(item({ before: {} }), "live", m.client)).rejects.toThrow("ناقص");
+    expect(m.posts).toEqual([]);
+  });
+});
+
 describe("who executes", () => {
   it("a rename waits for a person on an account that runs at level 1 or 2 (like a new ad), and only runs by itself at level 3; at level 0 it is a suggestion", () => {
     expect([0, 1, 2, 3].map((l) => modeFor("rename", l as 0 | 1 | 2 | 3))).toEqual(["suggest", "approval", "approval", "auto"]);
   });
+  it("a rename is no direction of spend: the loop guard skips it on both sides, and the site's copy takes the page, concept and audience of the new name", () => {
+    const src = readFileSync("src/server/changes.ts", "utf8");
+    expect(src).toContain('if (i.op === "rename") continue;');
+    expect(src).toContain('h.op !== "rename"');
+    expect(src).toContain("renamedParts(i.after.name");
+    expect(src).toContain('before.name ? [{ op: "rename"');
+  });
   it("the engine mirrors the new name onto the site's copy and undoes a rename by writing the old one back", () => {
     const src = readFileSync("src/server/changes.ts", "utf8");
     expect(src).toContain('i.op === "rename" ? { name: i.after.name ?? "" }');
-    expect(src).toContain('if (i.op === "rename") return [{ op: "rename", objectType, objectId: i.objectId, before: { name: after.name }, after: { name: before.name } }]');
+    expect(src).toContain('{ op: "rename", objectType, objectId: i.objectId, before: { name: after.name }, after: { name: before.name } }');
   });
 });
 
@@ -81,7 +97,13 @@ const s = vi.hoisted(() => ({
   siblings: [] as { name: string }[],
   open: null as null | { id: string },
   proposed: [] as Record<string, unknown>[],
+  permission: "write" as "write" | "read",
+  hiddenCampaigns: [] as string[],
+  hiddenAccounts: [] as string[],
 }));
+vi.mock("@/server/account-permission", () => ({ loadAccountStates: async (ids: string[]) => new Map(ids.map((i) => [i, { permission: s.permission, cleanAt: null }])) }));
+vi.mock("@/server/hidden-accounts", () => ({ loadHiddenAccounts: async () => s.hiddenAccounts }));
+vi.mock("@/server/not-ours", () => ({ loadHiddenCampaigns: async () => s.hiddenCampaigns }));
 vi.mock("@/server/db", () => ({ db: { adSet: { findUnique: async () => s.set, findMany: async () => s.siblings }, changeSet: { findFirst: async () => s.open } } }));
 vi.mock("@/server/changes", () => ({ propose: async (p: Record<string, unknown>) => (s.proposed.push(p), { id: "cs1", state: "pending_approval" }) }));
 
@@ -89,13 +111,36 @@ import { proposeRename } from "@/server/group-rename";
 
 const owner = { id: "u1", role: "OWNER", demo: false } as never;
 const reset = () => {
-  s.set = { metaId: "111111", name: OLD, campaignId: "c1", campaign: { account: { metaId: "act_100" } } };
+  s.set = { metaId: "111111", name: OLD, campaignId: "c1", campaign: { metaId: "222222", account: { metaId: "act_100" } } };
+  s.permission = "write";
+  s.hiddenCampaigns = [];
+  s.hiddenAccounts = [];
   s.siblings = [{ name: "BROAD_ADV_SP_CPT0012_v1" }];
   s.open = null;
   s.proposed = [];
 };
 
 describe("the press (proposeRename)", () => {
+  it("is refused in words on an account on «قراءة» and on a campaign or account the owner took off — before anybody approves", async () => {
+    reset();
+    s.permission = "read";
+    await expect(proposeRename({ adSetId: "111111", name: NEW }, owner)).rejects.toMatchObject({ status: 422, message: expect.stringContaining("قراءة") });
+    reset();
+    s.hiddenCampaigns = ["222222"];
+    await expect(proposeRename({ adSetId: "111111", name: NEW }, owner)).rejects.toMatchObject({ status: 422, message: expect.stringContaining("مش إلنا") });
+    reset();
+    s.hiddenAccounts = ["act_100"];
+    await expect(proposeRename({ adSetId: "111111", name: NEW }, owner)).rejects.toMatchObject({ status: 422 });
+    expect(s.proposed.length).toBe(0);
+  });
+  it("the sentence says when the new name moves the group to another page or concept", async () => {
+    reset();
+    await proposeRename({ adSetId: "111111", name: "BROAD_ADV_VP_CPT0022_v1" }, owner);
+    expect((s.proposed[0] as { sentence: string }).sentence).toContain("الصفحة والمفهوم");
+    reset();
+    await proposeRename({ adSetId: "111111", name: NEW }, owner);
+    expect((s.proposed[0] as { sentence: string }).sentence).not.toContain("⚠️");
+  });
   it("sends ONE change of kind rename, on the group's account, with the old name kept to go back to", async () => {
     reset();
     const out = await proposeRename({ adSetId: "111111", name: NEW }, owner);
