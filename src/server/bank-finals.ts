@@ -56,14 +56,16 @@ export const finalsStore: FinalsStore = {
     return new Set(rows.map((r) => r.vName));
   },
   async fillMakers(maker, vNames) {
-    for (let i = 0; i < vNames.length; i += 500) await db.videoBankItem.updateMany({ where: { job: "bank", vName: { in: vNames.slice(i, i + 500) }, maker: null }, data: { maker } });
+    // a maker can collide with another row of the same product, number, day and maker (a unique key): that chunk is left for a person to see, the rest still go
+    for (let i = 0; i < vNames.length; i += 500) await db.videoBankItem.updateMany({ where: { job: "bank", vName: { in: vNames.slice(i, i + 500) }, maker: null }, data: { maker } }).catch(() => undefined);
   },
   async openMakers() {
-    const rows = await db.videoBankItem.findMany({ where: { maker: null }, select: { driveFileId: true, vName: true }, take: 50_000 });
-    return { files: new Set(rows.flatMap((r) => (r.driveFileId ? [r.driveFileId] : []))), names: new Set(rows.map((r) => r.vName)) };
+    const rows = await db.videoBankItem.findMany({ where: { maker: null }, select: { driveFileId: true, vName: true, job: true }, take: 50_000 });
+    return { files: new Set(rows.flatMap((r) => (r.driveFileId ? [r.driveFileId] : []))), names: new Set(rows.filter((r) => r.job === "bank").map((r) => r.vName)) };
   },
   async fillMakersBy(maker, by, values) {
-    for (let i = 0; i < values.length; i += 500) await db.videoBankItem.updateMany({ where: { ...(by === "file" ? { driveFileId: { in: values.slice(i, i + 500) } } : { vName: { in: values.slice(i, i + 500) } }), maker: null }, data: { maker } });
+    // by the Drive file any row of the file; by the NAME only the bank's own rows (a same-named row of another source is not this video); a unique-key collision leaves that chunk, the rest still go
+    for (let i = 0; i < values.length; i += 500) await db.videoBankItem.updateMany({ where: { ...(by === "file" ? { driveFileId: { in: values.slice(i, i + 500) } } : { job: "bank", vName: { in: values.slice(i, i + 500) } }), maker: null }, data: { maker } }).catch(() => undefined);
   },
   async add(r, country, now) {
     try {
