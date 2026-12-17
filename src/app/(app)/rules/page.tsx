@@ -1,3 +1,4 @@
+import { STARTING_AD_RESULTS, STARTING_VIDEO_VERDICT } from "@/core/starting-values";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
@@ -253,12 +254,12 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
       <RuleCard id="video-judgement" title="حكم الفيديو" summary="الحدود (ناجح · متعادل · فاشل · مظلوم · أقل صرف · أيام) · اقتراح من تاريخك · قواعد الحكم بالمجموعة · البنك وصفحة الإعلانات بيقروا من هون">
         <section id="ad-results" className="scroll-mt-24 space-y-3">
           <h3 className="text-base font-extrabold text-fg">الحدود</h3>
-          <AdResultsEditor initial={parseResultRules(resultsSaved)} canEdit={owner && !demo} />
+          <AdResultsEditor initial={parseResultRules(demo ? STARTING_AD_RESULTS : resultsSaved)} canEdit={owner && !demo} />
         </section>
         <section id="video-verdict" className="scroll-mt-24 space-y-3 border-t border-border pt-4">
           <h3 className="text-base font-extrabold text-fg">قواعد الحكم بالمجموعة</h3>
           <p className="text-sm text-fg-muted">أرقام هالقواعد (صرف · تكلفة · أيام · حصة) مستقلة عن «الحدود» فوق: لو غيّرت حد فوق، غيّر الرقم اللي بقاعدة بدك ياها تتبعو.</p>
-          <VideoVerdictEditor initial={parseVideoDoc(verdictSaved)} canEdit={owner && !demo} />
+          <VideoVerdictEditor initial={parseVideoDoc(demo ? STARTING_VIDEO_VERDICT : verdictSaved)} canEdit={owner && !demo} />
         </section>
         <section id="video-limits" className="scroll-mt-24 space-y-3 border-t border-border pt-4">
           <h3 className="text-base font-extrabold text-fg">اقتراح من تاريخك <span className="text-sm font-normal text-fg-muted">{videoBank.limits ? "حدود سارية" : "حدود مقترحة، مستنية موافقتك"}</span></h3>

@@ -54,7 +54,7 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
     loadHiddenAccounts(),
     loadHiddenCampaigns(),
     loadPagePrefs(caller && !caller.demo ? caller.id : null),
-    getSetting("ads.results").catch(() => null),
+    getSetting("ads.results"),
   ]);
   const rules: ResultRules = parseResultRules(resultsRaw);
   // the default is what runs or stopped in the last days; the old campaigns are one choice of the state dropdown away («أرشيف»)

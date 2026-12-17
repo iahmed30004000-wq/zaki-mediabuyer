@@ -68,7 +68,8 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
     tableP,
     getSetting("bank.finals.last").catch(() => null),
     loadCreativeFacts(now).catch(() => new Map<string, AdFacts>()),
-    getSetting("ads.results").catch(() => null),
+    // a failed read is the page's failure (never a quiet «—» on every video with no word why)
+    getSetting("ads.results"),
   ]);
   // the owner's limits (ناجح · فاشل · مظلوم) are the ads page's own: one place, one set of numbers
   const rules = parseResultRules(resultsRaw);

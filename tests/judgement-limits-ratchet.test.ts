@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { countSource, countRepo, STARTING_VALUES_FILE } from "../scripts/ui-rules";
+import { STARTING_AD_RESULTS, STARTING_BANK_FLOW, STARTING_VIDEO_VERDICT } from "@/core/starting-values";
+import { DEFAULT_SETTINGS } from "@/server/settings";
 
 describe("the ratchet counts a limit written in code", () => {
   const n = (src: string, file = "src/core/some-judge.ts") => countSource(src, file).judgementLimits;
@@ -27,6 +29,18 @@ describe("the ratchet counts a limit written in code", () => {
   it("the repo has none, and the settings' defaults take their starting values from that file", () => {
     expect(countRepo(".").total.judgementLimits).toBe(0);
     expect(readFileSync("src/server/settings.ts", "utf8")).toContain("@/core/starting-values");
+  });
+});
+
+describe("the starting values are the settings' own", () => {
+  it("the three settings start at the starting-values file's objects, which no caller can change", () => {
+    expect(DEFAULT_SETTINGS["ads.results"]).toBe(STARTING_AD_RESULTS);
+    expect(DEFAULT_SETTINGS["bank.flow"]).toBe(STARTING_BANK_FLOW);
+    expect(DEFAULT_SETTINGS["video.verdict"]).toBe(STARTING_VIDEO_VERDICT);
+    expect(Object.isFrozen(STARTING_AD_RESULTS)).toBe(true);
+    const rules = (STARTING_VIDEO_VERDICT as { rules: { when: { value: unknown }[] }[] }).rules;
+    expect(Object.isFrozen(rules)).toBe(true);
+    expect(Object.isFrozen(rules[0]!.when[0]!)).toBe(true);
   });
 });
 
