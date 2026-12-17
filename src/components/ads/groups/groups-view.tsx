@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { AdsChartDialog } from "@/components/ads/groups/ads-chart-dialog";
 import { AdsLogDialog } from "@/components/ads/groups/ads-log-dialog";
 import { BuildGroupDialog } from "@/components/ads/groups/build-group-dialog";
+import { CompareGroupsDialog } from "@/components/ads/groups/compare-groups-dialog";
+import { Button } from "@/components/ui/button";
+import { MIN_COMPARE, toggleCompare } from "@/core/group-compare";
 import { GroupCard, type GroupActions } from "@/components/ads/groups/group-card";
 import { Coverflow } from "@/components/ui/coverflow";
 import { Modal } from "@/components/ui/modal";
@@ -19,7 +22,7 @@ import { useToast } from "@/components/ui/toast";
 import type { GroupView } from "@/core/ad-groups";
 import { callJson } from "@/lib/call";
 
-type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } | { kind: "chart"; id: string; title: string } | { kind: "build"; id: string; title: string } | null;
+type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } | { kind: "chart"; id: string; title: string } | { kind: "build"; id: string; title: string } | { kind: "compare" } | null;
 
 /**
  * The ad-set cards (D356). Closed by default, one open at a time is not forced (the owner may open several). «خبّي» and «ثبّت فوق» are saved for the person (the page remembers them); a stop, a start and a budget go through the change service like every change to Meta —
@@ -35,6 +38,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
   const [pinned, setPinned] = useState<Set<string>>(new Set(pinnedAll));
   const [busy, setBusy] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [compared, setCompared] = useState<string[]>([]);
 
   async function guarded<T>(id: string, run: () => Promise<{ ok: boolean; error: string | null; data: T | null }>, done: (d: T | null) => string) {
     setBusy(id);
@@ -80,6 +84,11 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
     log: (level, id, title) => setDialog({ kind: "log", level, id, title }),
     chart: (id, title) => setDialog({ kind: "chart", id, title }),
     build: (id, title) => setDialog({ kind: "build", id, title }),
+    compare: (id) => {
+      const r = toggleCompare(compared, id);
+      setCompared(r.picked);
+      if (r.full) toast("بتقدر تقارن 3 مجموعات بالكتير", "info");
+    },
     copy: (text) => {
       const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
       if (!clip) return toast("المتصفح ما بيسمح بالنسخ هون", "error");
@@ -97,6 +106,16 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
       ))}
     </div>
   );
+  const picked = groups.filter((g) => compared.includes(g.id));
+  const compareBar = compared.length ? (
+    <div className="sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-1 p-3 shadow-card md:bottom-4" role="status">
+      <span className="text-base font-semibold text-fg">قارن: {picked.length} {picked.length === 1 ? "مجموعة" : "مجموعات"}{picked.length < MIN_COMPARE ? " — اختار كمان وحدة" : ""}</span>
+      <span className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={() => setCompared([])}>امسح</Button>
+        <Button size="sm" disabled={picked.length < MIN_COMPARE} onClick={() => setDialog({ kind: "compare" })}>قارن</Button>
+      </span>
+    </div>
+  ) : null;
   const one = focused ? groups.find((g) => g.id === focused) : null;
   if (wheel) {
     return (
@@ -132,13 +151,15 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
         {one ? (
           <Modal open title="المجموعة" onClose={() => setFocused(null)}>
             <ul>
-              <GroupCard g={{ ...one, pinned: pinned.has(one.id) }} days={days} open onOpen={() => undefined} a={actions} hidden={hidden.has(one.id)} busy={busy === one.id} />
+              <GroupCard g={{ ...one, pinned: pinned.has(one.id) }} days={days} open onOpen={() => undefined} a={actions} hidden={hidden.has(one.id)} busy={busy === one.id} compared={compared.includes(one.id)} />
             </ul>
           </Modal>
         ) : null}
         {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
         {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
         {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+        {compareBar}
+        {dialog?.kind === "compare" ? <CompareGroupsDialog groups={groups.filter((g) => compared.includes(g.id))} onClose={() => setDialog(null)} /> : null}
       </>
     );
   }
@@ -147,12 +168,14 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
       {switcher}
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {groups.map((g) => (
-          <GroupCard key={g.id} g={{ ...g, pinned: pinned.has(g.id) }} days={days} open={open.has(g.id)} onOpen={() => setOpen((s) => { const n = new Set(s); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })} a={actions} hidden={hidden.has(g.id)} busy={busy === g.id} />
+          <GroupCard key={g.id} g={{ ...g, pinned: pinned.has(g.id) }} days={days} open={open.has(g.id)} onOpen={() => setOpen((s) => { const n = new Set(s); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })} a={actions} hidden={hidden.has(g.id)} busy={busy === g.id} compared={compared.includes(g.id)} />
         ))}
       </ul>
       {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+      {compareBar}
+      {dialog?.kind === "compare" ? <CompareGroupsDialog groups={groups.filter((g) => compared.includes(g.id))} onClose={() => setDialog(null)} /> : null}
     </>
   );
 }

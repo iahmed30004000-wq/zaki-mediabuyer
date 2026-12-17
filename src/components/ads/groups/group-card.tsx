@@ -7,6 +7,7 @@ import { VideoRow } from "@/components/ads/groups/video-row";
 import { Num } from "@/components/mb/num";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Checkbox } from "@/components/ui/checkbox";
 import { FactsTable } from "@/components/ui/facts-table";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,8 @@ export interface GroupActions {
   copy: (text: string) => void;
   /** D363: build a replacement group for this stopped one */
   build: (id: string, title: string) => void;
+  /** D364: put this group in (or take it out of) the comparison */
+  compare: (id: string) => void;
 }
 
 const EDGE = { success: "border-s-ok", fail: "border-s-danger", none: "border-s-border" } as const;
@@ -57,7 +60,7 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
  * An arrow opens the rest (closed by default): raise by % or by a fixed $ with the new budget SHOWN before the confirmation, go back to the budget before the last raise, the log, copy, the chart, hide, pin, more, the detail numbers and the videos. A stopped group is one short line.
  * Every button that writes is off for an account that is «قراءة» and says where the owner opens it; every one that changes Meta asks «متأكد؟» first.
  */
-export function GroupCard({ g, days, open, onOpen, a, hidden, busy }: { g: GroupView; days: number; open: boolean; onOpen: () => void; a: GroupActions; hidden: boolean; busy: boolean }) {
+export function GroupCard({ g, days, open, onOpen, a, hidden, busy, compared = false }: { g: GroupView; days: number; open: boolean; onOpen: () => void; a: GroupActions; hidden: boolean; busy: boolean; /** this group is in the comparison */ compared?: boolean }) {
   const [mode, setMode] = useState<"pct" | "usd">("pct");
   const [step, setStep] = useState("");
   const next = stepBudget(g.budget, mode, Number(step));
@@ -78,6 +81,7 @@ export function GroupCard({ g, days, open, onOpen, a, hidden, busy }: { g: Group
           {g.verdict ? <Pill tone={g.verdict === "success" ? "ok" : "danger"}>{GROUP_VERDICT_AR[g.verdict]}</Pill> : null}
           <Pill tone={g.running ? "ok" : "neutral"}>{g.running ? "شغّالة" : "موقوفة"}</Pill>
           {hidden ? <Pill>مخفية</Pill> : null}
+          <Checkbox label="قارن" checked={compared} onChange={() => a.compare(g.id)} />
         </p>
         {compact ? (
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base text-fg-muted">
