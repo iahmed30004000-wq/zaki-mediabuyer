@@ -8,6 +8,7 @@ import { db } from "@/server/db";
 import { ask, AgentUnavailable, PrivacyRefusal } from "@/gateway";
 import { benchmarks, diagnose, type Diagnosis, type Funnel } from "@/core/diagnosis";
 import { isEmptyReport } from "@/core/report-empty";
+import { countedFilter } from "@/server/counted-orders";
 
 const CONFIRMED = new Set(["confirmed", "shipped", "delivered", "returned"]);
 const SHIPPED = new Set(["shipped", "delivered", "returned"]);
@@ -27,7 +28,7 @@ export async function funnels(now = new Date()): Promise<Funnel[]> {
     const ads = await db.ad.findMany({ where: { adSet: { campaign: { productCode: p.productCode } } }, select: { metaId: true } });
     const ids = ads.map((a) => a.metaId);
     const ins = ids.length ? await db.insightDaily.findMany({ where: { level: "ad", objectId: { in: ids }, date: { gte: from, lt: today } } }) : [];
-    const orders = await db.attributedOrder.findMany({ where: { productCode: p.productCode, isFake: false, createdAtOms: { gte: from, lt: today } }, select: { status: true, matureAt: true } });
+    const orders = await db.attributedOrder.findMany({ where: { productCode: p.productCode, isFake: false, ...(await countedFilter()), createdAtOms: { gte: from, lt: today } }, select: { status: true, matureAt: true } });
     const mature = orders.filter((o) => o.matureAt <= now);
     const shipped = orders.filter((o) => SHIPPED.has(o.status));
     out.push({

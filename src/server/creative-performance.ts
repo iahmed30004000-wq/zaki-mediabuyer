@@ -12,6 +12,7 @@ import { toProduct } from "@/lib/source";
 import { db } from "./db";
 import { spendConverter } from "./money";
 import { getSetting } from "./settings";
+import { countedFilter } from "./counted-orders";
 
 /** `from`/`to` are YYYY-MM-DD, both included. */
 export async function loadCreativePerformance(from: string, to: string, now = new Date()): Promise<CreativePerformance> {
@@ -22,7 +23,7 @@ export async function loadCreativePerformance(from: string, to: string, now = ne
       select: { level: true, objectId: true, date: true, spend: true, currency: true, source: true, impressions: true, linkClicks: true, purchases: true, video3s: true, thruplays: true, conversations: true, frequency: true },
     }),
     db.attributedOrder.findMany({
-      where: { createdAtOms: { gte: new Date(w.gte), lt: new Date(w.lt) }, isFake: false, adId: { not: null } },
+      where: { createdAtOms: { gte: new Date(w.gte), lt: new Date(w.lt) }, isFake: false, ...(await countedFilter()), adId: { not: null } },
       select: { adId: true, adSetId: true, campaignId: true, createdAtOms: true, status: true, matureAt: true, channel: true, rejectionReason: true, returnReason: true, collected: true },
     }),
     db.productEconomics.findMany(),

@@ -31,6 +31,7 @@ import { listTasks, type TaskView } from "@/server/tasks";
 import { forViewer } from "@/server/redact";
 import { loadProductMarkets, spendConverter } from "@/server/money";
 import { isDemo } from "@/core/readiness";
+import { countedFilter } from "@/server/counted-orders";
 
 const DAY = 86_400_000;
 /** The Amman day of an instant, as the UTC midnight of its date (the same number a spend row's date has). */
@@ -104,13 +105,15 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
   // the orders of the eight Amman days up to the end of today (Amman midnight is not UTC midnight)
   const ordersFrom = dayBounds(ammanKey(new Date(start))).from;
   const ordersTo = dayBounds(ammanKey(now)).to;
+  // read here, used inside the memo below: a saved setting drops the «numbers:» memo (setSetting → forget), so the two never disagree
+  const counted = await countedFilter();
 
   // D207: the big reads (a week of spend, its orders, the whole ad tree) are kept 30 s between pages (src/server/memo.ts: «numbers:» is dropped by any local save); this function only reads them
   const [[spendRows, orderRows, campaigns, adsets, ads], econRows, aliasRows, money, markets] = await Promise.all([
     memo(`numbers:today:${d0}:${ordersFrom.getTime()}`, 30_000, () =>
       Promise.all([
         db.insightDaily.groupBy({ by: ["level", "date", "objectId", "currency", "source"], where: { date: { gte: new Date(start), lte: new Date(d0) } }, _sum: { spend: true } }),
-        db.attributedOrder.findMany({ where: { createdAtOms: { gte: ordersFrom, lt: ordersTo }, isFake: false }, select: { createdAtOms: true, productCode: true, campaignId: true, market: true } }),
+        db.attributedOrder.findMany({ where: { createdAtOms: { gte: ordersFrom, lt: ordersTo }, isFake: false, ...counted }, select: { createdAtOms: true, productCode: true, campaignId: true, market: true } }),
         db.campaign.findMany({ select: { metaId: true, name: true, stage: true, productCode: true, parsedMarket: true, parsedObjective: true, objective: true, account: { select: { market: true } } } }),
         db.adSet.findMany({ select: { metaId: true, campaign: { select: { metaId: true } } } }),
         db.ad.findMany({ select: { metaId: true, adSet: { select: { campaign: { select: { metaId: true } } } } } }),

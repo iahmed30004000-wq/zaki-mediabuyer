@@ -24,6 +24,7 @@ import { loadProductMarkets, spendConverter, type SpendConverter } from "@/serve
 import { isDemo } from "@/core/readiness";
 import { refusalOf, rulesFrom } from "@/core/rejection";
 import type { VerdictSnap } from "@/core/verdict-snapshot";
+import { countedFilter } from "@/server/counted-orders";
 
 // ───────────────────────────── what a screen row is ─────────────────────────────
 
@@ -242,7 +243,7 @@ export async function realSource(range: Range, today: string): Promise<Source> {
       select: { level: true, objectId: true, date: true, spend: true, currency: true, source: true, impressions: true, linkClicks: true, purchases: true, video3s: true, thruplays: true, conversations: true, frequency: true },
     }),
     db.attributedOrder.findMany({
-      where: { createdAtOms: { gte: new Date(keyMs(span) - 3 * 3_600_000), lt: new Date(keyMs(last) + 21 * 3_600_000) }, isFake: false },
+      where: { createdAtOms: { gte: new Date(keyMs(span) - 3 * 3_600_000), lt: new Date(keyMs(last) + 21 * 3_600_000) }, isFake: false, ...(await countedFilter()) },
       select: { adId: true, adSetId: true, campaignId: true, createdAtOms: true, status: true, matureAt: true, channel: true, rejectionReason: true, returnReason: true },
     }),
     db.creativeAsset.findMany({ where: { driveFileId: { not: null } }, select: { crCode: true, driveFileId: true } }),
