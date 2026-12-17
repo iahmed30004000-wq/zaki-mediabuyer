@@ -5,7 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input, Textarea } from "@/components/ui/input";
+import { Input, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { docOfForm, type CountryRow, type FlowForm, type NumbersRow, type SeasonForm, type SlotRow } from "@/core/bank-flow-form";
 import { DEFAULT_FLOW } from "@/core/bank-flow";
@@ -101,6 +101,8 @@ export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder
   const [country, setCountry] = useState(savedCountry);
   const [finals, setFinals] = useState(Array.isArray(intakeSaved?.finalsFolders) ? (intakeSaved.finalsFolders as string[]).join("\n") : "");
   const [every, setEvery] = useState(String(typeof intakeSaved?.finalsEveryMin === "number" ? intakeSaved.finalsEveryMin : 10));
+  const [makers, setMakers] = useState<Record<string, string>>(() => (intakeSaved?.finalsMakers && typeof intakeSaved.finalsMakers === "object" ? { ...(intakeSaved.finalsMakers as Record<string, string>) } : {}));
+  const [statesEvery, setStatesEvery] = useState(String(typeof intakeSaved?.statesEveryMin === "number" ? intakeSaved.statesEveryMin : 30));
   const [finalsReport, setFinalsReport] = useState<{ added: number; alreadyIn: number; files: number; more: boolean; left: { name: string; reason: string }[] } | null>(null);
   const [report, setReport] = useState<IntakeAnswer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -140,7 +142,9 @@ export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder
     setBusy(true);
     try {
       const list = finals.split(/[\s,،]+/).map((x) => x.trim()).filter(Boolean);
-      const next = { ...(intakeDoc ?? {}), finalsFolders: list, finalsEveryMin: Number(every) };
+      // each typed folder's maker (a folder left on «حسب الاسم» has none: the letter in the file name decides)
+      const finalsMakers = Object.fromEntries(list.flatMap((id) => (makers[id] ? [[id, makers[id]]] : [])));
+      const next = { ...(intakeDoc ?? {}), finalsFolders: list, finalsEveryMin: Number(every), finalsMakers, statesEveryMin: Number(statesEvery) };
       if (await post("bank.intake", next, toast, () => undefined)) setIntakeDoc(next);
     } finally {
       setBusy(false);
@@ -253,6 +257,15 @@ export function BankFlowEditor({ initial, tags: savedTags, folderId: savedFolder
         <p className="text-sm text-fg-muted">مجلد «الفيديوهات النهائية» (فيه مجلد لكل منتج) ومجلد ميوز: الموقع بيمشي عليهم لحالو (القراءة بس) وبيضيف كل فيديو جديد للبنك باسمو ومنتجو وتاريخو ومين عملو (M ميوز · L الشباب) ورابطو. ما بيغيّر ولا بيمسح شي.</p>
         <Field label="أرقام المجلدات" hint="كل رقم بسطر (الجزء الأخير من رابط المجلد)، والمجلدات مشاركة مع حساب الموقع"><Textarea dir="ltr" rows={3} value={finals} disabled={off} onChange={(e) => setFinals(e.target.value)} /></Field>
         <Field label="كل كم دقيقة بيقرا لحالو" hint="من 5 لـ180. الموقع بيمشي على المجلدات هالمدة وبينزّل أي فيديو جديد بلا ما تضغط شي (بيقرا بس، وما بيشيل فيديو أبداً)." className="max-w-xs"><Input type="number" inputMode="numeric" min={5} max={180} dir="ltr" value={every} disabled={off} onChange={(e) => setEvery(e.target.value)} /></Field>
+        {finals.split(/[\s,،]+/).map((x) => x.trim()).filter(Boolean).map((id) => (
+          <Field key={id} label={`مين بيعمل فيديوهات المجلد ${id.slice(0, 6)}…`} hint="مصدر الفيديو بيجي من مجلدو. الحرف باسم الملف (M ميوز · L الشباب) بيغلب لو موجود." className="max-w-xs">
+            <Select value={makers[id] ?? ""} disabled={off} onChange={(e) => setMakers({ ...makers, [id]: e.target.value })}>
+              <option value="">حسب الاسم بس</option>
+              {MAKERS.map((m) => <option key={m} value={m}>{MAKER_AR[m]}</option>)}
+            </Select>
+          </Field>
+        ))}
+        <Field label="كل كم دقيقة بيحدّث حالات البنك لحالو" hint="من 10 لـ1440. الموقع بيقارن الفيديوهات بإعلاناتها وبيحرّك حالتها (جديد ← بالإعلان ← ناجح/مظلوم/فاشل) وبيعرف بلد الفيديو من حملتو، بلا ما تضغط شي." className="max-w-xs"><Input type="number" inputMode="numeric" min={10} max={1440} dir="ltr" value={statesEvery} disabled={off} onChange={(e) => setStatesEvery(e.target.value)} /></Field>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" loading={busy} disabled={!canEdit} onClick={() => void saveFinals()}>احفظ المجلدات</Button>
           <Button loading={busy} disabled={!canEdit || !intakeDoc || !Array.isArray(intakeDoc.finalsFolders) || intakeDoc.finalsFolders.length === 0} onClick={() => void readFinals()}>اقرا الفيديوهات النهائية</Button>

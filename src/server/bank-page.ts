@@ -7,9 +7,9 @@ import { getSetting } from "./settings";
 import { loadBankView, type BankView } from "./bank-states";
 import { drivePreviewUrl, driveViewUrl } from "@/core/video-board";
 import { isBankStatus } from "@/core/bank-flow";
-import { LEGACY_AR, STATUS_TONE, STATUS_WORD, costOf, isMaker, lifeKey, newestFirst, parseLives, runOf, tiredOf, type BankCard } from "@/core/bank-page";
+import { LEGACY_AR, STATUS_TONE, STATUS_WORD, costOf, idKey, isMaker, lifeKey, newestFirst, parseLives, runOf, tiredOf, type BankCard } from "@/core/bank-page";
 import { bankOf } from "@/core/bank-table";
-import { hooksAskedForBank, loadAdFacts, type AdFacts } from "./bank-ads";
+import { hooksAskedForBank, loadAdFacts, loadCreativeFacts, type AdFacts } from "./bank-ads";
 import { numberOf } from "@/core/bank-states";
 import { nameOf, productLabels } from "@/core/product-name";
 
@@ -49,7 +49,7 @@ const driveOnly = (u: string | null): string | null => (u && /^https:\/\/drive\.
 export async function loadBankPage(now = new Date()): Promise<BankPageData> {
   const tableP = getSetting("bank.table").then((v) => bankOf(v));
   const factorP = tableP.then((t) => t.pixelFactor);
-  const [rows, econ, aliases, livesRaw, view, facts, asked, table, driveRaw] = await Promise.all([
+  const [rows, econ, aliases, livesRaw, view, facts, asked, table, driveRaw, viaCreative] = await Promise.all([
     db.videoBankItem.findMany({
       select: { id: true, vName: true, productCode: true, country: true, flowStatus: true, status: true, maker: true, videoNumber: true, dayTag: true, videoUrl: true, driveFileId: true, metaVideoId: true },
       orderBy: { createdAt: "desc" },
@@ -64,16 +64,20 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
     hooksAskedForBank().catch(() => new Set<string>()),
     tableP,
     getSetting("bank.finals.last").catch(() => null),
+    loadCreativeFacts(now).catch(() => new Map<string, AdFacts>()),
   ]);
   const labels = productLabels(econ, aliases);
   const stored = parseLives(livesRaw);
   const cards: BankCard[] = rows.slice(0, MAX_CARDS).map((r) => {
     const status = isBankStatus(r.flowStatus) ? r.flowStatus : null;
     const n = numberOf(r.videoNumber);
-    const k = n !== null && r.country ? lifeKey(r.productCode, n, r.country) : null;
+    // D369: a final video of the Drive has no number: its life and its ads are joined through its creative, under its own id
+    const numberless = r.videoNumber === null;
+    const k = n !== null && r.country ? lifeKey(r.productCode, n, r.country) : numberless ? idKey(r.id) : null;
     const life = k ? stored.lives[k] : undefined;
-    const ad = k ? facts.get(k) : undefined;
-    const uses = life ? life.uses : stored.builtAt && n !== null && r.country ? 0 : null;
+    const ad = numberless ? viaCreative.get(r.id) : k ? facts.get(k) : undefined;
+    const country = r.country ?? ad?.country ?? null;
+    const uses = life ? life.uses : stored.builtAt && ((n !== null && r.country) || numberless) ? 0 : null;
     // «uploaded» is known only when something says so; a video no ad can be joined to (no number) is not guessed «not uploaded»
     const uploaded = r.metaVideoId || status === "in_ad" || status === "success" || status === "wronged" || status === "failed" ? true : uses === null ? null : uses > 0;
     const trend = ad?.trend ?? [];
@@ -83,7 +87,7 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
       name: r.vName,
       product: r.productCode,
       productName: nameOf(labels, r.productCode),
-      country: r.country,
+      country,
       day: r.dayTag,
       maker: isMaker(r.maker) ? r.maker : null,
       status,

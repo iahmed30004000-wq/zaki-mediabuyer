@@ -19,6 +19,7 @@ const s = vi.hoisted(() => ({
   demo: false,
   audits: [] as unknown[],
   lives: [] as unknown[],
+  creative: [] as unknown[],
 }));
 vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string, _t: unknown, c: { after: unknown }) => void s.audits.push({ action, after: c.after }) }));
 vi.mock("@/server/db", () => ({
@@ -32,12 +33,13 @@ vi.mock("@/server/db", () => ({
       updateMany: async (a: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
         if (s.fail || (s.failAfter && s.updates.length >= s.failAfter)) throw new Error("db");
         s.updates.push(a);
-        return { count: s.count ?? (a.where.id as { in: string[] }).in.length };
+        return { count: s.count ?? (typeof a.where.id === "string" ? 1 : (a.where.id as { in: string[] }).in.length) };
       },
     },
     setting: { upsert: async (a: { create: { key: string; value: unknown } }) => void s.lives.push(a.create) },
   },
 }));
+vi.mock("@/server/bank-links", () => ({ loadCreativeRuns: async () => ({ runs: s.creative, linked: 0 }) }));
 vi.mock("@/server/bank-table", () => ({ loadAdRuns: async () => ({ runs: s.runs, capped: s.capped }) }));
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "bank.flow" ? s.flow : s.table) }));
 vi.mock("@/server/auth", async (orig) => ({
@@ -56,7 +58,7 @@ const run = (o: Partial<AdRun> = {}): AdRun => ({ country: "SY", product: "KAMAA
 const NOW = new Date("2026-12-16T10:00:00Z");
 
 beforeEach(() => {
-  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: { successMinSales: null }, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, failAfter: 0, hold: false, owner: true, demo: false, audits: [], lives: [] });
+  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: { successMinSales: null }, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, failAfter: 0, hold: false, owner: true, demo: false, audits: [], lives: [], creative: [] });
 });
 
 describe("refreshStates", () => {
@@ -123,9 +125,9 @@ describe("refreshStates", () => {
     await refreshStates(NOW);
     expect(s.updates[0]?.data).toMatchObject({ flowStatus: "in_ad", lastAdAt: NOW });
   });
-  it("nothing moves with no change; a video with no number is not read", async () => {
-    s.rows = [row({ videoNumber: null })];
-    expect(await refreshStates(NOW)).toMatchObject({ checked: 0, changed: 0 });
+  it("a video with no number and no ad joined to it is read and stays where it is", async () => {
+    s.rows = [row({ videoNumber: null, vName: "YUVA-261208-M13", productCode: "YUVA" })];
+    expect(await refreshStates(NOW)).toMatchObject({ checked: 1, changed: 0 });
     expect(s.updates).toEqual([]);
   });
   it("a capped ad read is refused whole", async () => {
@@ -146,6 +148,44 @@ describe("refreshStates", () => {
     await first;
     s.hold = false;
     await expect(refreshStates(NOW)).resolves.toBeTruthy();
+  });
+});
+
+describe("D369 · a video with no number of its own", () => {
+  const final = (o: Partial<Row> = {}) => row({ id: "f", videoNumber: null, vName: "YUVA-261208-M13", productCode: "YUVA", country: null, flowStatus: "new", ...o });
+  const viaAd = (o: Partial<AdRun> = {}): AdRun => ({ bankId: "f", country: "JO", product: "YUVA", number: 0, active: true, spendUsd: 5, purchases: 2, livedHours: 48, at: 1, ...o });
+  it("its ads are joined through its creative: it starts, and its country is the ads' (written only while it has none)", async () => {
+    s.rows = [final()];
+    s.runs = [];
+    s.creative = [viaAd()];
+    const r = await refreshStates(NOW);
+    expect(r).toMatchObject({ checked: 1, changed: 1, countries: 1 });
+    expect(s.updates).toContainEqual({ where: { id: "f", country: null }, data: { country: "JO" } });
+    expect(r.moves[0]).toMatchObject({ from: "new", to: "in_ad" });
+  });
+  it("ads in two countries give it no country and no move (never a guess)", async () => {
+    s.rows = [final()];
+    s.runs = [];
+    s.creative = [viaAd(), viaAd({ country: "SY" })];
+    const r = await refreshStates(NOW);
+    expect(r).toMatchObject({ checked: 1, changed: 0, countries: 0 });
+    expect(s.updates).toEqual([]);
+  });
+  it("a video that already has a country keeps it and is moved only by the ads of THAT country", async () => {
+    s.rows = [final({ country: "SY" })];
+    s.runs = [];
+    s.creative = [viaAd({ country: "JO" })];
+    // the creative run carries the row's id, so it counts: the country on the row is the owner's, never overwritten
+    const r = await refreshStates(NOW);
+    expect(r.countries).toBe(0);
+    expect(s.updates.some((u) => (u.data as { country?: string }).country)).toBe(false);
+  });
+  it("an old row nobody gave a state starts as «new» (only while it has none)", async () => {
+    s.rows = [final({ flowStatus: null })];
+    s.runs = [];
+    s.creative = [];
+    await refreshStates(NOW);
+    expect(s.updates[0]).toEqual({ where: { id: { in: ["f"] }, flowStatus: null }, data: { flowStatus: "new", flowStatusAt: NOW } });
   });
 });
 

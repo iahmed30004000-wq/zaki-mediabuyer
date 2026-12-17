@@ -5,6 +5,8 @@
  * The folders are read by the worker by itself (every few minutes) and by the owner's button; both only ADD. The name carries NO `V` number, so a row made here has none and no ad is joined to it until the naming gives it one (the bank flow's own rows are untouched).
  */
 
+import { makerFor } from "./bank-link";
+import { isMaker } from "./bank-page";
 import { isDay } from "./date-range";
 
 /** the letter in the name → who made it (the owner's own letters; a letter not here leaves the maker unknown, never a guess) */
@@ -51,11 +53,13 @@ export function parseFinalName(fileName: string): FinalName | null {
 export interface ListedFinal {
   id: string;
   name: string;
+  /** the typed folder the walk found it under (D369: its maker comes from there when the name's letter says none) */
+  root?: string;
 }
 export interface NewFinal {
   vName: string;
   productCode: string;
-  maker: "muse" | "shabab" | null;
+  maker: "muse" | "shabab" | "test" | null;
   dayTag: string;
   driveFileId: string;
   videoUrl: string;
@@ -65,7 +69,7 @@ const ID = /^[A-Za-z0-9_-]{5,128}$/;
 const url = (id: string) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
 
 /** What this listing adds: the final videos whose name is new (`known` = the names the bank already holds), each once (the same key twice in a listing is taken once — the first by file id), and what could not be read, in words. */
-export function planFinals(files: readonly ListedFinal[], known: ReadonlySet<string>, fallbackMaker: "muse" | "shabab" | null = null): { add: NewFinal[]; left: { name: string; reason: string }[]; alreadyIn: number } {
+export function planFinals(files: readonly ListedFinal[], known: ReadonlySet<string>, fallbackMaker: "muse" | "shabab" | null = null, folderMakers: Readonly<Record<string, "muse" | "shabab" | "test">> = {}): { add: NewFinal[]; left: { name: string; reason: string }[]; alreadyIn: number } {
   const add: NewFinal[] = [];
   const left: { name: string; reason: string }[] = [];
   const seen = new Set<string>();
@@ -82,7 +86,7 @@ export function planFinals(files: readonly ListedFinal[], known: ReadonlySet<str
       continue;
     }
     seen.add(p.key);
-    add.push({ vName: p.key, productCode: p.product, maker: p.maker ?? fallbackMaker, dayTag: p.day, driveFileId: f.id, videoUrl: url(f.id) });
+    add.push({ vName: p.key, productCode: p.product, maker: makerFor(p.maker, f.root ?? "", folderMakers) ?? fallbackMaker, dayTag: p.day, driveFileId: f.id, videoUrl: url(f.id) });
   }
   return { add, left, alreadyIn };
 }

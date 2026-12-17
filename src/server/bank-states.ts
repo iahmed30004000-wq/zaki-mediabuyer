@@ -9,8 +9,10 @@ import { bankOf, type AdRun } from "@/core/bank-table";
 import { analyseSuccesses, lifetimeOf, type SuccessGroup, type SuccessRow } from "@/core/bank-success";
 import { nextStates, numberOf, type StateItem } from "@/core/bank-states";
 import { livesOf } from "@/core/bank-page";
+import { derivedCountry } from "@/core/bank-link";
 import { db } from "./db";
 import { loadAdRuns } from "./bank-table";
+import { loadCreativeRuns } from "./bank-links";
 import { getSetting } from "./settings";
 
 /** a technical bound on one pass (a bigger bank says so instead of being half read) */
@@ -28,6 +30,8 @@ export interface StatesReport {
   moves: { id: string; name: string; from: BankStatus; to: BankStatus; why: string }[];
   /** a move the database refused because the video had already moved */
   skipped: number;
+  /** D369: videos that got their country from their ads (a video with no country is nobody's) */
+  countries?: number;
 }
 
 export async function refreshStates(now: Date): Promise<StatesReport> {
@@ -35,21 +39,39 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
   running = true;
   try {
     const rows = await db.videoBankItem.findMany({
-      where: { flowStatus: { in: ["new", "in_ad", "wronged"] }, videoNumber: { not: null } },
+      // D369: a video with no number is read too (its ads are joined through its creative, or the `V` number in its name), and an old row nobody gave a state (`flowStatus` empty, still «in the bank» or «uploaded») starts as «new» and is moved like the rest
+      where: { OR: [{ flowStatus: { in: ["new", "in_ad", "wronged"] } }, { flowStatus: null, status: { in: ["bank", "ready", "uploaded", "testing"] } }] },
       select: { id: true, vName: true, productCode: true, videoNumber: true, country: true, flowStatus: true, wrongedTimes: true },
       orderBy: { id: "asc" },
       take: MAX_ITEMS + 1,
     });
     if (rows.length > MAX_ITEMS) throw new StatesError("فيديوهات البنك أكتر من الحد، ما بنحدّث نص تحديث");
+    if (rows.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
+    const named = await loadAdRuns();
+    if (named.capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
+    // D369: the ads of a final video, joined through its creative; a failed read leaves them out (the numbered videos are still moved)
+    const viaCreative = await loadCreativeRuns(named.runs).catch(() => ({ runs: [], linked: 0 }));
+    const runs = [...named.runs, ...viaCreative.runs];
     const items: StateItem[] = [];
+    const countryFor = new Map<string, string>();
+    const adopt: string[] = [];
     for (const r of rows) {
+      if (r.flowStatus === null) adopt.push(r.id);
+      const status = r.flowStatus === null ? "new" : r.flowStatus;
+      if (!isBankStatus(status)) continue;
       const n = numberOf(r.videoNumber);
-      if (n !== null && isBankStatus(r.flowStatus)) items.push({ id: r.id, product: r.productCode, number: n, country: r.country, status: r.flowStatus, wrongedTimes: r.wrongedTimes });
+      if (r.videoNumber !== null && n === null) continue;
+      let country = r.country;
+      if (!country) {
+        // a video no country was typed for: the country of its ads' campaigns, when they all agree
+        const c = derivedCountry(n === null ? runs.filter((x) => x.bankId === r.id) : named.runs.filter((x) => x.product === r.productCode.toUpperCase() && x.number === n));
+        if (c) {
+          country = c;
+          countryFor.set(r.id, c);
+        }
+      }
+      items.push({ id: r.id, product: r.productCode, number: n, country, status, wrongedTimes: r.wrongedTimes });
     }
-    const hasBank = items.length > 0 || (await db.videoBankItem.count({ where: { videoNumber: { not: null } } })) > 0;
-    if (!hasBank) return { checked: 0, changed: 0, skipped: 0, moves: [] };
-    const { runs, capped } = await loadAdRuns();
-    if (capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
     const settings = bankOf(await getSetting("bank.table"));
     // D338: the same pass leaves each video's whole life (its ads, real orders and spend) for the bank page to read; a write that fails never stops the moves below
     // (one row, no version history, like `bank.snapshot`: it is rebuilt every press)
@@ -60,6 +82,11 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
       /* the numbers on the cards stay as they were; the moves below are not held back */
     }
     if (items.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
+    // an old row with no state starts as «new» (only while it still has none: a state already there is never overwritten)
+    if (adopt.length > 0) await db.videoBankItem.updateMany({ where: { id: { in: adopt }, flowStatus: null }, data: { flowStatus: "new", flowStatusAt: now } }).catch(() => undefined);
+    // the derived country is written only where the row still has none (a typed country is never overwritten)
+    let countries = 0;
+    for (const [id, c] of countryFor) countries += (await db.videoBankItem.updateMany({ where: { id, country: null }, data: { country: c } }).catch(() => ({ count: 0 }))).count;
     const flow = parseFlow(await getSetting("bank.flow"));
     const day = ammanKey(now);
     const changes = nextStates(items, runs, settings, (country) => flowAt(flow, day, country ?? undefined).maxWrongedTimes, (country) => flowAt(flow, day, country ?? undefined).successMinSales);
@@ -86,7 +113,7 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
     } catch {
       throw Object.assign(new StatesError(`وقف التحديث بنصو${changed ? ` (اتحرّك ${changed})` : ""}. اضغط تاني: اللي اتحرّك ما بيتحرّك مرتين`), { changed });
     }
-    return { checked: items.length, changed, skipped: changes.length - changed, moves: changes.slice(0, 100).map((c) => ({ id: c.id, name: name.get(c.id) ?? "", from: c.from, to: c.to, why: c.why })) };
+    return { checked: items.length, changed, skipped: changes.length - changed, countries, moves: changes.slice(0, 100).map((c) => ({ id: c.id, name: name.get(c.id) ?? "", from: c.from, to: c.to, why: c.why })) };
   } finally {
     running = false;
   }

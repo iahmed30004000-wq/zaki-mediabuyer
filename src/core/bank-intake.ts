@@ -6,6 +6,7 @@
  * A name is never twice. The tags, the test marker and the limits are the owner's settings (`bank.intake`), with his starting values below; no rule is written in the reader.
  * The text is script and detailed scenario ONLY: no pictures, and nothing that looks like a customer (a phone, an email, a key) is ever kept.
  */
+import { parseFolderMakers } from "./bank-link";
 import { refuseIfPrivate } from "./refuse-private";
 
 export const MAKERS = ["muse", "shabab", "test"] as const;
@@ -35,6 +36,10 @@ export interface IntakeConfig {
   finalsFolders: string[];
   /** how often the worker walks those folders by itself, in minutes (the owner's number, in the settings) */
   finalsEveryMin: number;
+  /** D369: who made the videos of each typed final-videos folder (folder id → maker): the letter in a file's name still wins; a folder not here leaves the maker unknown */
+  finalsMakers: Record<string, Maker>;
+  /** D369: how often the worker moves the videos' states by the real ads by itself, in minutes (the owner's number; the button stays) */
+  statesEveryMin: number;
 }
 
 /** The owner's starting values (his word 16/12: all editable; these are the defaults). */
@@ -51,10 +56,12 @@ export const DEFAULT_INTAKE: Readonly<IntakeConfig> = Object.freeze({
   maxPerRun: 20,
   finalsFolders: Object.freeze([]) as unknown as string[],
   finalsEveryMin: 10,
+  finalsMakers: Object.freeze({}) as unknown as Record<string, Maker>,
+  statesEveryMin: 30,
 });
 
 /** a fresh copy every time, so nobody can change the defaults for the whole process */
-const fresh = (): IntakeConfig => ({ ...DEFAULT_INTAKE, tags: { ...DEFAULT_INTAKE.tags }, textExtensions: [...DEFAULT_INTAKE.textExtensions], videoExtensions: [...DEFAULT_INTAKE.videoExtensions], finalsFolders: [] });
+const fresh = (): IntakeConfig => ({ ...DEFAULT_INTAKE, tags: { ...DEFAULT_INTAKE.tags }, textExtensions: [...DEFAULT_INTAKE.textExtensions], videoExtensions: [...DEFAULT_INTAKE.videoExtensions], finalsFolders: [], finalsMakers: {} });
 
 const TAG = /^[A-Z0-9]{2,12}$/;
 const EXT = /^\.[a-z0-9]{1,8}$/;
@@ -93,6 +100,8 @@ export function parseIntakeConfig(input: unknown): IntakeConfig {
   if (typeof raw.country === "string" && /^[A-Za-z]{2}$/.test(raw.country.trim())) out.country = raw.country.trim().toUpperCase();
   if (Array.isArray(raw.finalsFolders)) out.finalsFolders = [...new Set(raw.finalsFolders.filter((v): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{10,100}$/.test(v.trim())).map((v) => v.trim()))].slice(0, 6);
   if (int(raw.finalsEveryMin, 5, 180)) out.finalsEveryMin = raw.finalsEveryMin;
+  if (int(raw.statesEveryMin, 10, 1440)) out.statesEveryMin = raw.statesEveryMin;
+  out.finalsMakers = parseFolderMakers(raw.finalsMakers);
   if (int(raw.maxEntries, 1, 2000)) out.maxEntries = raw.maxEntries;
   if (int(raw.maxTextBytes, 1_000, 5_000_000)) out.maxTextBytes = raw.maxTextBytes;
   if (int(raw.maxTotalTextBytes, 1_000, 20_000_000)) out.maxTotalTextBytes = raw.maxTotalTextBytes;

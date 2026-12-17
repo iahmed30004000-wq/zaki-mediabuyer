@@ -283,13 +283,15 @@ export interface StoredLives {
   lives: Record<string, Life>;
 }
 export const EMPTY_LIVES: StoredLives = { builtAt: null, lives: {} };
+/** a video joined through its creative (no `V` number) keeps its life under its own row id */
+export const idKey = (bankId: string) => `id:${bankId}`;
 export const lifeKey = (product: string, number: number, country: string) => `${product.toUpperCase()}|${number}|${country.toUpperCase()}`;
 
 /** every video's life from the ads' runs, in ONE pass. An ad that never delivered is no part of its video's life (the same rule the judgement counts by). */
 export function livesOf(runs: readonly AdRun[], pixelFactor: number | null): Record<string, Life> {
   const by = new Map<string, AdRun[]>();
   for (const r of runs) {
-    const k = lifeKey(r.product, r.number, r.country);
+    const k = r.bankId ? idKey(r.bankId) : lifeKey(r.product, r.number, r.country);
     (by.get(k) ?? by.set(k, []).get(k)!).push(r);
   }
   const out: Record<string, Life> = {};

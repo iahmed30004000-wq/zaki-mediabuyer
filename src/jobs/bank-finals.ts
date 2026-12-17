@@ -19,7 +19,7 @@ export async function syncBankFinals(now = new Date()) {
   const drive = driveFromEnv();
   if (!drive) return { skipped: "Google not linked" };
   // one country on the folders is only said when ONE folder is typed (several folders may be of several countries: then the country is left empty, never guessed)
-  const r = await runFinalsRead(finalsDrive(drive), finalsStore, cfg.finalsFolders, cfg.finalsFolders.length === 1 ? cfg.country || null : null, now);
+  const r = await runFinalsRead(finalsDrive(drive), finalsStore, cfg.finalsFolders, cfg.finalsFolders.length === 1 ? cfg.country || null : null, now, undefined, cfg.finalsMakers);
   // the count the Drive holds per product, kept for the page (one row, no history: it moves with every run). A walk that stopped half-way is kept too, marked «more»: the page says the reading is partial.
   const value = { at: now.toISOString(), byProduct: r.byProduct, folders: r.folders, files: r.files, more: r.more } as unknown as Prisma.InputJsonValue;
   await db.setting.upsert({ where: { key: "bank.finals.last" }, create: { key: "bank.finals.last", value, version: 1, updatedBy: null }, update: { value } });
