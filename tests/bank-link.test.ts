@@ -20,6 +20,16 @@ describe("ONE badge per video", () => {
     expect(badgeOf(card({ status: "new", uploaded: false, run: "unused", uses: 0 })).word).toBe("مش مرفوع");
     expect(badgeOf(card()).word).toBe("بالبنك");
   });
+  it("an old row keeps its own word (رابح · مرفوض…), never replaced by a guess; «بالبنك» and «مرفوع» of an old row are the ordinary ones", () => {
+    expect(badgeOf(card({ statusWord: "رابح" }))).toMatchObject({ key: "legacy", word: "رابح" });
+    expect(badgeOf(card({ statusWord: "مرفوض", uploaded: true })).word).toBe("مرفوض");
+    expect(badgeOf(card({ statusWord: "بالبنك" })).word).toBe("بالبنك");
+    expect(badgeOf(card({ statusWord: "رابح", status: "success", uses: 2 })).word).toBe("ناجح");
+  });
+  it("a guessed country is no country", () => {
+    expect(derivedCountry([{ country: "SY", inferred: true }, { country: "SY" }])).toBeNull();
+    expect(derivedCountry([{ country: "SY" }, { country: "SY" }])).toBe("SY");
+  });
   it("never says two contradicting things: the three old words «مرفوع · متوقف · بالبنك» are one word now", () => {
     const words = new Set(["شغّال", "ناجح", "مظلوم", "فاشل", "موقوف", "مرفوع وما انحط بإعلان", "مش مرفوع", "بالبنك"]);
     for (const status of [null, "new", "in_ad", "success", "wronged", "failed"]) for (const run of [null, "running", "stopped", "unused"]) for (const uploaded of [null, true, false]) for (const uses of [null, 0, 2]) expect(words.has(badgeOf(card({ status, run, uploaded, uses })).word)).toBe(true);

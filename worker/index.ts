@@ -231,7 +231,7 @@ export async function tick(now = new Date()) {
   // no folder typed = no run row at all (a site that never uses it leaves no trace every ten minutes)
   const finalsCfg = parseIntakeConfig(await getSetting("bank.intake").catch(() => null));
   if (finalsCfg.finalsFolders.length > 0) await runOnce("bank.finals", finalsSlot(now, finalsCfg.finalsEveryMin), () => syncBankFinals(now));
-  // D369: the bank's states move by themselves (the interval is the owner's: القواعد ← بنك الفيديوهات); a site with no bank rows does nothing
+  // D369: the bank's states move by themselves (the interval is the owner's: القواعد ← بنك الفيديوهات); a site with no bank rows only looks and writes nothing
   await runOnce("bank.states", statesSlot(now, finalsCfg.statesEveryMin), () => syncBankStates(now));
   await runOnce("drive.library", `${t.date}T${String(t.hour).padStart(2, "0")}:${t.minute >= 30 ? "30" : "00"}`, async () => {
     const drive = driveFromEnv();

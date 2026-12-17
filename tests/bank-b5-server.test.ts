@@ -181,6 +181,25 @@ describe("D369 · a video with no number of its own", () => {
     expect(r.countries).toBe(0);
     expect(s.updates.some((u) => (u.data as { country?: string }).country)).toBe(false);
   });
+  it("a country that is only the name rule's guess (the campaign says no market) is never written", async () => {
+    s.rows = [final()];
+    s.runs = [];
+    s.creative = [viaAd({ inferred: true })];
+    const r = await refreshStates(NOW);
+    expect(r.countries).toBe(0);
+    expect(s.updates.some((u) => (u.data as { country?: string }).country)).toBe(false);
+  });
+  it("an old row that says «uploaded» is taken as «new» only once an ad is joined to it", async () => {
+    s.rows = [final({ flowStatus: null, status: "uploaded" } as never)];
+    s.runs = [];
+    s.creative = [];
+    await refreshStates(NOW);
+    expect(s.updates.some((u) => (u.data as { flowStatus?: string }).flowStatus === "new")).toBe(false);
+    s.updates = [];
+    s.creative = [viaAd()];
+    await refreshStates(NOW);
+    expect(s.updates.some((u) => (u.data as { flowStatus?: string }).flowStatus === "new")).toBe(true);
+  });
   it("a failed read of the creatives stops the pass before it writes anything (no lives that show those videos as never used)", async () => {
     s.rows = [final()];
     s.creativeFails = true;

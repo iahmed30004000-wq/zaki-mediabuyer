@@ -2,6 +2,7 @@
  * THE BANK TABLE «البنك» (D270) — the worker's run and the readers of its stored copy. Reads: each country's sheet tab (read only, paged, capped, with a timeout), the ads' lifetime numbers (two queries, never per video).
  * Writes: ONE setting row, `bank.snapshot`. Nothing to the sheet, to Meta or to the bank's rows. A screen reads the stored copy; only this module reads Google.
  */
+import { campaignMarket } from "@/core/markets";
 import { db } from "./db";
 import { getSetting } from "./settings";
 import { spendConverter } from "./money";
@@ -26,6 +27,8 @@ import {
 } from "@/core/bank-table";
 import { packVideos, unpackVideos, videoVerdicts, type StoredVideos } from "@/core/hub-results";
 
+const isMarket = (m: string | null): boolean => m === "SY" || m === "JO";
+
 /** at most this many ads are looked at in one run (a technical bound: a bigger account says so instead of reading it all) */
 const MAX_ADS = 20_000;
 const CHUNK = 2000;
@@ -47,7 +50,7 @@ export async function readBankSnapshot(): Promise<BankSnapshot> {
 export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> {
   const ads = await db.ad.findMany({
     where: { name: { contains: "_V", mode: "insensitive" } },
-    select: { metaId: true, name: true, status: true, startTime: true, createdAt: true, adSet: { select: { campaign: { select: { name: true } } } } },
+    select: { metaId: true, name: true, status: true, startTime: true, createdAt: true, adSet: { select: { campaign: { select: { name: true, parsedMarket: true, account: { select: { market: true } } } } } } },
     orderBy: { id: "asc" },
     take: MAX_ADS + 1,
   });
@@ -74,7 +77,7 @@ export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> 
   for (const a of mine) {
     const v = adVideo(a.name)!;
     const s = sums.get(a.metaId);
-    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), product: v.product, number: v.number, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime() });
+    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), inferred: !isMarket(campaignMarket(a.adSet.campaign.parsedMarket, a.adSet.campaign.account?.market ?? null)), product: v.product, number: v.number, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime() });
   }
   return { runs, capped };
 }

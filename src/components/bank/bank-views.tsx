@@ -14,6 +14,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { Table } from "@/components/ui/table";
 import { Tap } from "@/components/ui/tap";
+import { badgeOf } from "@/core/bank-link";
 import { BANK_VIEWS, BANK_VIEW_AR, BANK_VIEW_KEY, viewOf, type BankView } from "@/core/bank-views";
 import { STATUS_WORD, dayWords, type BankCard, type Sort, type Tone } from "@/core/bank-page";
 import { BANK_STATUSES } from "@/core/bank-flow";
@@ -62,7 +63,7 @@ function Wheel({ cards, open }: { cards: BankCard[]; open: (c: BankCard) => void
               <span dir="ltr" className="text-3xl font-extrabold tabular-nums text-fg">{c.number ?? "—"}</span>
             </span>
             <span className="flex flex-col items-center gap-1">
-              <Pill tone={PILL[c.tone]}>{c.statusWord}</Pill>
+              <Pill tone={PILL[badgeOf(c).tone]}>{badgeOf(c).word}</Pill>
               <span className="text-base text-fg-muted"><Num value={c.costPerOrder} unit="$" term="bankCost" /></span>
             </span>
           </div>
@@ -85,7 +86,7 @@ function Gallery({ cards, play }: { cards: BankCard[]; play: (c: BankCard) => vo
                   <Play className="size-8 text-accent" aria-hidden />
                   <span dir="ltr" className="text-xl font-extrabold tabular-nums text-fg">{c.number ?? "—"}</span>
                 </span>
-                <span className="text-sm text-fg-muted">{c.statusWord}</span>
+                <span className="text-sm text-fg-muted">{badgeOf(c).word}</span>
               </Tap>
             </LedFrame>
           </li>
@@ -165,7 +166,7 @@ function Grid({ cards, sort, play }: { cards: BankCard[]; sort: Sort; play: (c: 
                 <td className="px-3 text-base">{c.productName}</td>
                 <td className="px-3 text-base">{c.country ?? "—"}</td>
                 <td dir="ltr" className="px-3 text-start text-base tabular-nums">{dayWords(c.day) ?? "—"}</td>
-                <td className="px-3"><Pill tone={PILL[c.tone]}>{c.statusWord}</Pill></td>
+                <td className="px-3"><Pill tone={PILL[badgeOf(c).tone]}>{badgeOf(c).word}</Pill></td>
                 <td className="px-3 text-end tabular-nums [direction:ltr]"><Num value={c.costPerOrder} unit="$" term="bankCost" /></td>
                 <td className="px-3 text-end tabular-nums [direction:ltr]"><Num value={c.orders === null ? null : Math.round(c.orders)} term="bankOrders" /></td>
                 <td className="px-3 text-end tabular-nums [direction:ltr]"><Num value={c.spendUsd} unit="$" term="bankSpend" /></td>

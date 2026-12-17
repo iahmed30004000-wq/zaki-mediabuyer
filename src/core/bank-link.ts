@@ -11,7 +11,9 @@ import type { BankCard, Maker, Tone } from "./bank-page";
 import { isMaker } from "./bank-page";
 
 /** the country every run agrees on; null when there is no run or two countries (never a guess) */
-export function derivedCountry(runs: readonly Pick<AdRun, "country">[]): string | null {
+export function derivedCountry(runs: readonly Pick<AdRun, "country" | "inferred">[]): string | null {
+  // one guessed run makes the whole answer a guess: nothing is said
+  if (runs.some((r) => r.inferred)) return null;
   const set = new Set(runs.map((r) => r.country));
   return set.size === 1 ? [...set][0]! : null;
 }
@@ -27,7 +29,7 @@ export function parseFolderMakers(raw: unknown): Record<string, Maker> {
 /** the maker for a file: the letter of its name when the owner's letters know it, else the maker of the typed folder the walk found it under, else nobody (never a guess) */
 export const makerFor = (letterMaker: Maker | null, rootFolderId: string, folderMakers: Readonly<Record<string, Maker>>): Maker | null => letterMaker ?? folderMakers[rootFolderId] ?? null;
 
-export type BadgeKey = "running" | "success" | "wronged" | "failed" | "stopped" | "uploaded_unused" | "not_uploaded" | "in_bank";
+export type BadgeKey = "legacy" | "running" | "success" | "wronged" | "failed" | "stopped" | "uploaded_unused" | "not_uploaded" | "in_bank";
 export interface Badge {
   key: BadgeKey;
   word: string;
@@ -42,6 +44,7 @@ export const BADGE_WORD: Record<BadgeKey, string> = {
   uploaded_unused: "مرفوع وما انحط بإعلان",
   not_uploaded: "مش مرفوع",
   in_bank: "بالبنك",
+  legacy: "",
 };
 
 /**
@@ -49,8 +52,10 @@ export const BADGE_WORD: Record<BadgeKey, string> = {
  * an ad of it delivering now → شغّال · else the bank's verdict (ناجح · مظلوم · فاشل) · else it ran and stopped → موقوف · else it is on Meta but in no ad → مرفوع وما انحط بإعلان ·
  * else known not to be on Meta → مش مرفوع · else (an old row nobody can tell about) → بالبنك.
  */
-export function badgeOf(c: Pick<BankCard, "status" | "run" | "uploaded" | "uses">): Badge {
+export function badgeOf(c: Pick<BankCard, "status" | "run" | "uploaded" | "uses"> & { statusWord?: string }): Badge {
   const mk = (key: BadgeKey, tone: Tone): Badge => ({ key, word: BADGE_WORD[key], tone });
+  // an old row (pushed by Claude, no flow state) that carries its own verdict word keeps it: رابح · تعبان · مرفوض · مطلوب · جاهز · بالتجربة — never replaced by a guess
+  if (c.status === null && c.statusWord && c.statusWord !== "بالبنك" && c.statusWord !== "مرفوع" && c.run !== "running") return { key: "legacy", word: c.statusWord, tone: "plain" };
   if (c.run === "running" || c.status === "in_ad") return mk("running", "plain");
   if (c.status === "success") return mk("success", "ok");
   if (c.status === "wronged") return mk("wronged", "warn");

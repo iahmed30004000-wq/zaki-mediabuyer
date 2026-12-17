@@ -77,7 +77,8 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
     const life = k ? stored.lives[k] : undefined;
     const ad = numberless ? viaCreative.get(r.id) : k ? facts.get(k) : undefined;
     const country = r.country ?? ad?.country ?? null;
-    const uses = life ? life.uses : stored.builtAt && ((n !== null && r.country) || numberless) ? 0 : null;
+    // a video no ad can be joined to (no number, no creative) is not guessed «never used»: its uses stay unknown
+    const uses = life ? life.uses : stored.builtAt && ((n !== null && r.country) || (numberless && ad !== undefined)) ? 0 : null;
     // «uploaded» is known only when something says so; a video no ad can be joined to (no number) is not guessed «not uploaded»
     const uploaded = r.metaVideoId || status === "in_ad" || status === "success" || status === "wronged" || status === "failed" ? true : uses === null ? null : uses > 0;
     const trend = ad?.trend ?? [];

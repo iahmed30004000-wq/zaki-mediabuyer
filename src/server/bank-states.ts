@@ -41,12 +41,13 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
     const rows = await db.videoBankItem.findMany({
       // D369: a video with no number is read too (its ads are joined through its creative, or the `V` number in its name), and an old row nobody gave a state (`flowStatus` empty, still «in the bank» or «uploaded») starts as «new» and is moved like the rest
       where: { OR: [{ flowStatus: { in: ["new", "in_ad", "wronged"] } }, { flowStatus: null, status: { in: ["bank", "ready", "uploaded", "testing"] } }] },
-      select: { id: true, vName: true, productCode: true, videoNumber: true, country: true, flowStatus: true, wrongedTimes: true },
+      select: { id: true, vName: true, productCode: true, videoNumber: true, country: true, flowStatus: true, status: true, wrongedTimes: true },
       orderBy: { id: "asc" },
       take: MAX_ITEMS + 1,
     });
     if (rows.length > MAX_ITEMS) throw new StatesError("فيديوهات البنك أكتر من الحد، ما بنحدّث نص تحديث");
-    if (rows.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
+    // nothing open AND no video that can be joined in the bank: nothing to do (a bank of finished videos still rebuilds the lives below)
+    if (rows.length === 0 && (await db.videoBankItem.count({ where: { OR: [{ videoNumber: { not: null } }, { driveFileId: { not: null } }] } })) === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
     const named = await loadAdRuns();
     if (named.capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
     // D369: the ads of a final video, joined through its creative. A failed read stops the pass BEFORE anything is written (a half read would write the lives without those videos and show them «never used»)
@@ -61,12 +62,19 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
     const countryFor = new Map<string, string>();
     const adopt: string[] = [];
     for (const r of rows) {
-      if (r.flowStatus === null) adopt.push(r.id);
       const status = r.flowStatus === null ? "new" : r.flowStatus;
+      // an old row nobody gave a state: «in the bank» / «ready» starts as «new»; one that says «uploaded» / «testing» is already on Meta, so it is taken only once an ad is joined to it (it never comes back as «who goes up next»)
+      if (r.flowStatus === null) {
+        const joined = r.videoNumber === null ? byBank.has(r.id) : (byName.get(`${r.productCode.toUpperCase()}|${numberOf(r.videoNumber)}`) ?? []).length > 0;
+        if (r.status === "uploaded" || r.status === "testing") {
+          if (!joined) continue;
+        }
+        adopt.push(r.id);
+      }
       if (!isBankStatus(status)) continue;
       const n = numberOf(r.videoNumber);
       if (r.videoNumber !== null && n === null) continue;
-      let country = r.country;
+      let country = r.country || null;
       if (!country) {
         // a video no country was typed for: the country of its ads' campaigns, when they all agree
         const c = derivedCountry(n === null ? (byBank.get(r.id) ?? []) : (byName.get(`${r.productCode.toUpperCase()}|${n}`) ?? []));

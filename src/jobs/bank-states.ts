@@ -1,6 +1,6 @@
 /**
  * bank.states — the bank's states move BY THEMSELVES (D369, the owner 17/12: «تحديث الحالات يصير لحالو مش بزر»): the same pass the «حدّث الحالات» button runs (src/server/bank-states.ts › refreshStates), every few minutes the owner typed
- * (القواعد ← بنك الفيديوهات). It reads the ads and writes only the bank's own rows (state, wronged count, last ad day, the stored lifetimes, a country read from the ads); nothing goes to Meta or Drive. A pass that is already running (the button) is waited for, not doubled.
+ * (القواعد ← بنك الفيديوهات). It reads the ads and writes only the bank's own rows (state, wronged count, last ad day, the stored lifetimes, a country read from the ads); nothing goes to Meta or Drive. A pass of this process is never doubled; between the worker and the button (two processes) the conditional writes keep it safe, and a pass that finished minutes ago is not repeated.
  */
 import { refreshStates, StatesError } from "@/server/bank-states";
 import { getSetting } from "@/server/settings";
