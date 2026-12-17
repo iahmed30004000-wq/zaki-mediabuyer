@@ -15,7 +15,8 @@ export function AdsFilterBar({ accounts, account, shown, noun, tests }: { accoun
     : [];
   return (
     <>
-    <RememberFilters page="tests" />
+    {/* only the tests tab keeps its last filter (the older table shares this bar but has no tab of its own) */}
+    {tests ? <RememberFilters page="tests" /> : null}
     <FilterBar
       selects={accounts.length > 0 ? [{ key: "account", label: "الحساب الإعلاني", value: account ?? "all", options: [{ value: "all", label: "كل الحسابات" }, ...accounts], onChange: (v) => nav.set({ account: v === "all" ? null : v }) }] : []}
       rows={rows}

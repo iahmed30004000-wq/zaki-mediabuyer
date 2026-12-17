@@ -2,6 +2,7 @@
  * What a person chose on the ads page (D356): which small cards sit on top and in which order, which ad-set cards they hid, and which they pinned on top. Saved per person under `ads.page:<user id>` (the phone and the desktop show the same), read back through
  * the sanitizers so an old or hand-edited value can never break the page. Only that person's own screen changes — nothing here touches Meta or another person.
  */
+import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { DEFAULT_CARDS, sanitizeCards, type CardKey } from "@/core/ad-groups";
 import { DEFAULT_PER_PAGE, sanitizePerPage } from "@/core/ad-groups-page";
@@ -26,7 +27,8 @@ export function sanitizePrefs(raw: unknown): AdsPagePrefs {
   return { cards: sanitizeCards(r.cards), hidden: ids(r.hidden), pinned: ids(r.pinned).slice(0, 50), perPage: sanitizePerPage(r.perPage), last: sanitizeLast(r.last) };
 }
 
-export async function loadPagePrefs(userId: string | null): Promise<AdsPagePrefs> {
+export const loadPagePrefs = cache(readPagePrefs);
+async function readPagePrefs(userId: string | null): Promise<AdsPagePrefs> {
   if (!userId) return { cards: [...DEFAULT_CARDS], hidden: [], pinned: [], perPage: DEFAULT_PER_PAGE, last: {} };
   return sanitizePrefs((await db.setting.findUnique({ where: { key: keyOf(userId) } }))?.value);
 }
