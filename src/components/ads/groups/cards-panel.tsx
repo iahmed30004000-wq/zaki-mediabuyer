@@ -77,6 +77,7 @@ export function CardsPanel({ cards, totals, perPage }: { cards: CardKey[]; total
           </div>
         ))}
       </div>
+      <p className="text-sm text-fg-muted">الأرقام فوق على كل المجموعات حسب الفلاتر، حتى الموقوفة واللي ما صرفت.</p>
       <Button variant="ghost" size="sm" onClick={() => setOpen(true)}><SlidersHorizontal className="size-4" aria-hidden /> عدّل البطاقات</Button>
       <Modal open={open} title="عدّل البطاقات" onClose={() => setOpen(false)}>
         <div className="space-y-3">

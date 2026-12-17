@@ -9,8 +9,8 @@ import { useQueryNav } from "@/lib/use-query-nav";
 /**
  * The two lines every card used to repeat (D366, «معجوقة»), said ONCE above the list: the accounts on «قراءة» (their buttons are off) and the groups stopped from outside the site (the site cannot start those). The card keeps only a small icon.
  */
-export function NoticeBars({ groups }: { groups: readonly GroupView[] }) {
-  const readOnly = [...new Set(groups.flatMap((g) => (g.readOnly ? [g.readOnly] : [])))];
+export function NoticeBars({ groups, readOnlyNames = [] }: { groups: readonly GroupView[]; /** the read-only accounts of the whole list (the page may show only some) */ readOnlyNames?: readonly string[] }) {
+  const readOnly = [...new Set([...readOnlyNames, ...groups.flatMap((g) => (g.readOnly ? [g.readOnly] : []))])];
   const outside = groups.some((g) => !g.running && !g.canResume);
   if (!readOnly.length && !outside) return null;
   return (
@@ -18,7 +18,7 @@ export function NoticeBars({ groups }: { groups: readonly GroupView[] }) {
       {readOnly.length ? (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-card border border-warn/45 bg-warn/[0.06] p-3 text-base text-fg">
           <Lock className="size-4 shrink-0 text-warn" aria-hidden />
-          <span>الأزرار مطفية على {readOnly.map((n) => `«${n}»`).join("، ")}: صلاحيتو «قراءة» بس.</span>
+          <span>الأزرار مطفية على {readOnly.map((n) => `«${n}»`).join("، ")}: {readOnly.length > 1 ? "صلاحيتها" : "صلاحيتو"} «قراءة» بس.</span>
           <Link href="/settings/connections#account-permissions" className="inline-flex min-h-11 items-center font-semibold text-info hover:underline">افتحها من الإعدادات</Link>
         </p>
       ) : null}

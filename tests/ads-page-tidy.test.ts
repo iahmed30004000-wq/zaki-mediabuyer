@@ -4,11 +4,13 @@ import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 
+vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }), ToastProvider: ({ children }: { children: unknown }) => children }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, replace: () => undefined }), usePathname: () => "/ads", useSearchParams: () => new URLSearchParams("") }));
 
 import { DEFAULT_PER_PAGE, defaultView, pageOfQuery, paged, sanitizePerPage } from "@/core/ad-groups-page";
 import { totalsOf, type GroupCard, type GroupView } from "@/core/ad-groups";
 import { NoticeBars, Pager, StoppedToggle } from "@/components/ads/groups/group-list-bars";
+import { GroupsView } from "@/components/ads/groups/groups-view";
 
 const card = (id: string, o: Partial<GroupCard> = {}): GroupCard => ({
   id, account: "act_1", market: "SY", campaignId: "c", campaignName: "حملة", name: { product: "حرير", page: "SP", asNumber: null, startDay: null }, rawName: id, productCode: "KAM01", status: "ACTIVE" as never, running: true,
@@ -74,6 +76,21 @@ describe("the lines said once", () => {
     expect(t).toContain("الأزرار مطفية");
     expect(t).toContain("موقوفة من برّا الموقع");
     expect(render(h(NoticeBars, { groups: [view()] }))).toBe("");
+  });
+});
+
+describe("nothing running", () => {
+  it("when every group is stopped (or spent nothing) the page says so AND still offers «اعرض الموقوفة (n)» — never a dead end", () => {
+    const out = render(h(GroupsView, { groups: [], hidden: [], pinnedAll: [], days: 3, page: 1, pages: 1, total: 0, stoppedKept: 3, showAll: false }));
+    const t = out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(t).toContain("ما في مجموعات");
+    expect(t).toContain("اعرض الموقوفة (3)");
+  });
+  it("the read-only accounts of the whole list are named on every page; several accounts read in the plural", () => {
+    const one = render(h(NoticeBars, { groups: [view()], readOnlyNames: ["كيوان 3"] }));
+    expect(one).toContain("كيوان 3");
+    const two = render(h(NoticeBars, { groups: [view()], readOnlyNames: ["كيوان 3", "كيوان 7"] })).replace(/<[^>]+>/g, " ");
+    expect(two).toContain("صلاحيتها");
   });
 });
 

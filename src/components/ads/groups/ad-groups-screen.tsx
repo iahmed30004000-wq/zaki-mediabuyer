@@ -109,7 +109,7 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
       <FxNotice codes={table.missingRates ?? []} />
       <Fold id="ads.cards" title="الأرقام"><CardsPanel cards={prefs.cards} totals={totals} perPage={prefs.perPage} /></Fold>
       <Fold id="ads.filters" tour="ads-filters" title="الفلاتر" extra={activeFilters ? `(${activeFilters} شغّالة)` : undefined}><GroupFiltersBar f={filters} o={{ accounts, countries, products, campaigns }} count={page.total} /></Fold>
-      <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays} wheel={searchParams.vw === "wheel"} page={page.page} pages={page.pages} total={page.total} stoppedKept={view.kept} showAll={searchParams.sh === "all"} />
+      <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays} wheel={searchParams.vw === "wheel"} page={page.page} pages={page.pages} total={page.total} readOnlyNames={[...new Set(view.shown.flatMap((g) => { const n = readOnlyAccountOf(accounts, g.account)?.name; return n ? [n] : []; }))]} stoppedKept={view.kept} showAll={searchParams.sh === "all"} />
       <p className="text-base text-fg-muted">
         الجدول القديم (فيه «إطلاق حملة» والأعمدة):{" "}
         <Link href="/ads?view=table" className="font-semibold text-info hover:underline">افتحو</Link>

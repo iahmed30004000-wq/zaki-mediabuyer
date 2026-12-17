@@ -197,7 +197,7 @@ export function filtersOf(raw: FilterQuery): Filters {
   };
 }
 
-/** how many of the «more filters» are on (the counter on the button): everything except the always-visible ones (search, country, product, calendar, sort) and the ready filters */
+/** how many of the «more filters» are on (the counter on the button): everything except the always-visible ones (search, product, calendar, sort — the country is the header's) and the ready filters */
 export function moreCount(f: Filters): number {
   return [f.section !== "all", f.status !== "all", f.run !== "all", f.up !== "all", f.page !== "all", f.adset !== "all", f.cost !== "all", f.salesFrom !== null || f.salesTo !== null, f.usesFrom !== null || f.usesTo !== null, f.hooks !== "all"].filter(Boolean).length;
 }

@@ -14,7 +14,6 @@ import { Modal } from "@/components/ui/modal";
 import { Tap } from "@/components/ui/tap";
 import { BANK_STATUSES } from "@/core/bank-flow";
 import { COST_BANDS, COST_BAND_AR, PRESETS, PRESET_AR, RUN_AR, RUN_STATES, SECTIONS, SECTION_AR, SORTS, SORT_AR, STATUS_WORD, moreCount, type Filters, type Preset } from "@/core/bank-page";
-import { COUNTRY_AR } from "@/core/bank-table";
 import { useQueryNav } from "@/lib/use-query-nav";
 import { useSaved } from "@/lib/use-saved";
 import { cn } from "@/lib/utils";
