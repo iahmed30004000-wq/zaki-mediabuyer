@@ -29,7 +29,7 @@ describe("the wheel", () => {
     expect(html(2)).toContain("التالي");
   });
   it("the frame clips the ring and leaves only the vertical swipe to the page; the motion jumps under «reduce motion»", () => {
-    const src = readFileSync("src/components/ui/coverflow.tsx", "utf8");
+    const src = readFileSync("src/lib/coverflow-core.tsx", "utf8");
     expect(src).toContain("overflow-hidden");
     expect(src).toContain("touch-pan-y");
     expect(src).toContain("prefers-reduced-motion: reduce");
@@ -57,3 +57,21 @@ describe("the fold (D358)", () => {
     expect(readFileSync("src/components/bank/bank-filters.tsx", "utf8")).toContain('<Fold id="bank.filters"');
   });
 });
+
+describe("the wheel on the results and the tasks (D361)", () => {
+  it("one engine for the site's kit and the mockup's screen: the tasks' wheel never imports the kit", () => {
+    const tasks = readFileSync("src/lego/tasks/views/wheel-view.tsx", "utf8");
+    expect(tasks).toContain("@/lib/coverflow-core");
+    expect(tasks).not.toMatch(/from\s+["']@\/components\//);
+    expect(readFileSync("src/components/ui/coverflow.tsx", "utf8")).toContain("@/lib/coverflow-core");
+  });
+  it("the tasks' switch lists «عجل دوّار» and the screen draws it; the results page has `?v=wheel` on the same cards and filters", () => {
+    expect(readFileSync("src/lego/tasks/views/model.ts", "utf8")).toContain('"wheel"');
+    expect(readFileSync("src/lego/tasks/tasks-screen.tsx", "utf8")).toContain("<WheelView");
+    const page = readFileSync("src/app/(app)/tasks/results/page.tsx", "utf8");
+    expect(page).toContain('sp.v === "wheel"');
+    expect(page).toContain("wheel={wheel}");
+    expect(readFileSync("src/components/tasks/result-card-list.tsx", "utf8")).toContain("ResultCardWheel");
+  });
+});
+

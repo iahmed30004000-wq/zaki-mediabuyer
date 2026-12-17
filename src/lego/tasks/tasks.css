@@ -199,3 +199,9 @@
 .lego .tk-fold>summary::-webkit-details-marker{display:none}
 .lego .tk-fold>summary small{color:var(--ink2);font-size:14.5px;font-weight:600}
 .lego .tk-fold[open]>summary{margin-bottom:8px}
+
+/* D361 · the wheel of the tasks: the card fills the ring's slot, the page never moves sideways (the ring is clipped in its frame) */
+.lego .tkv-wheel{min-width:0;overflow:hidden}
+.lego .tkv-wc{height:100%;justify-content:space-between;border-radius:0;box-shadow:none;padding:16px;cursor:inherit}
+.lego .tkv-wc .tc-t h3{font-size:18px}
+.lego .tkv-wheel .ib{background:var(--paper)}

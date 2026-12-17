@@ -49,13 +49,15 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
   const mayPlace = !me || canOpenPath(me.role, "/tasks/all");
   // D239 (09 §2): three ways to see the same results behind one switch — the board (first), today's list, and the timeline
   // v7 · 9-B: the cards are the results (chips, filters, source label); the three ways of looking that were here stay beside them
-  const v: "cards" | "board" | "list" | "timeline" = sp.v === "board" || sp.v === "list" || sp.v === "timeline" ? sp.v : domain || job ? "list" : "cards";
+  // D361: «عجل دوّار» is the cards on a wheel (the same read, the same filters): it is `v=cards` with the wheel on
+  const wheel = sp.v === "wheel";
+  const v: "cards" | "board" | "list" | "timeline" = wheel ? "cards" : sp.v === "board" || sp.v === "list" || sp.v === "timeline" ? sp.v : domain || job ? "list" : "cards";
   const now = new Date();
   const today = ammanKey(now);
   const filters = parseResultFilters(sp);
   const period = resultsPeriod({ p: sp.p, from: sp.from, to: sp.to, day: sp.day }, now);
   // the address of the cards view without its cursor: every filter and the period (a change of one keeps the rest)
-  const cardsBase: Record<string, string | undefined> = { q: filters.q ?? undefined, type: filters.type ?? undefined, state: filters.state ?? undefined, source: filters.source ?? undefined, line: filters.line ?? undefined, mine: filters.mine ? "1" : undefined, ...Object.fromEntries(new URLSearchParams(resultsPeriodQuery(period)).entries()) };
+  const cardsBase: Record<string, string | undefined> = { v: wheel ? "wheel" : undefined, q: filters.q ?? undefined, type: filters.type ?? undefined, state: filters.state ?? undefined, source: filters.source ?? undefined, line: filters.line ?? undefined, mine: filters.mine ? "1" : undefined, ...Object.fromEntries(new URLSearchParams(resultsPeriodQuery(period)).entries()) };
   // the list starts at once (it does not wait for the country and the count of tasks without one, which it does not use)
   const cardsRead = v === "cards" ? loadResultList(filters, period, me?.role ?? "VIEWER") : null;
   const [country, unplaced, cards] = await Promise.all([selectedCountry(sp), mayPlace ? countUnplaced() : Promise.resolve(0), cardsRead]);
@@ -120,7 +122,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
       ) : null}
       {cards && v === "cards" ? (
         <div className="space-y-3">
-          {cards.cards.length ? <ResultCardList cards={cards.cards} /> : <EmptyState title="ما في نتائج" hint="ما في نتيجة بهالفترة والفلاتر. غيّر الفترة أو شيل فلتر." />}
+          {cards.cards.length ? <ResultCardList cards={cards.cards} wheel={wheel} /> : <EmptyState title="ما في نتائج" hint="ما في نتيجة بهالفترة والفلاتر. غيّر الفترة أو شيل فلتر." />}
           {cards.nextCursor ? (
             <Link href={resultsAddress(cardsBase, { cursor: cards.nextCursor })} className="inline-flex min-h-11 items-center text-base font-semibold text-info hover:underline">
               كمان نتايج
@@ -132,6 +134,7 @@ export default async function TasksResultsPage({ searchParams: searchParamsP }: 
       {v === "cards" ? (
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base text-fg-muted">
           <span>بشكل تاني:</span>
+          {wheel ? <Link href="/tasks/results" className="font-semibold text-info hover:underline">بطاقات</Link> : <Link href="/tasks/results?v=wheel" className="font-semibold text-info hover:underline">عجل دوّار</Link>}
           <Link href="/tasks/results?v=board" className="font-semibold text-info hover:underline">سبورة</Link>
           <Link href="/tasks/results?v=list" className="font-semibold text-info hover:underline">قائمة</Link>
           <Link href="/tasks/results?v=timeline" className="font-semibold text-info hover:underline">خط زمني</Link>
