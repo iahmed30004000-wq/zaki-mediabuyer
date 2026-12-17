@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }), ToastProvider: ({ children }: { children: unknown }) => children }));
 
 import { BankPageView } from "@/components/bank/bank-page-view";
+import { BankVideoCard } from "@/components/bank/bank-video-card";
 import { NO_FILTERS, MAX_SHOWN, PAGE_SIZE, limitOf, costOf, countsOf, dayWords, filtersOf, cardsFor, livesOf, parseLives, newestFirst, lifeKey, type BankCard } from "@/core/bank-page";
 import type { AdRun } from "@/core/bank-table";
 import type { BankPageData } from "@/server/bank-page";
@@ -43,7 +44,7 @@ describe("the filters", () => {
   it("a chip's count is what pressing it shows: the other filters hold, its own does not", () => {
     const f = { ...NO_FILTERS, country: "SY" };
     const c = countsOf(cards, f);
-    expect(c.section).toEqual({ all: 2, muse: 1, shabab: 1 });
+    expect(c.section).toEqual({ all: 2, muse: 1, shabab: 1, other: 0 });
     expect(c.status).toEqual({ new: 1, success: 1 });
   });
   it("newest day first, then the higher number", () => {
@@ -92,32 +93,35 @@ describe("the lifetime numbers", () => {
 describe("the page as drawn", () => {
   const html = (f = NO_FILTERS, d = data()) => render(h(BankPageView, { data: d, filters: f, canRun: true }));
   const text = (out: string) => out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  it("has the search and the seven views, the filters in one block, the ready filters with counts, the section line and a card with what the owner asked for", () => {
+  it("has the search and the seven views, the ONE bar (dropdowns, the verdict, the state, the source, the count and the clear button) and a row with what the owner asked for", () => {
     const out = html();
     expect(out).not.toContain("كل البلدان");
     expect(out).not.toContain("كل فيديوهاتك وين وصلت");
-    for (const w of ["البنك", "كل المنتجات", "حرير", "قلم", "فلاتر أكتر", "الأرخص", "الناجحين", "مظلوم إله رجعة", "جديد ما انرفع", "بده هوكات", "تعبان", "المعروض", "ميوز", "الشباب", "تكلفة المبيعة من أول يوم", "المبيعات المؤكدة", "تفاصيل الأرقام"]) expect(out).toContain(w);
+    for (const w of ["البنك", "كل المنتجات", "حرير", "قلم", "فلاتر أكتر", "الأرخص", "الحكم", "ناجح", "مظلوم", "فاشل", "لسا ما انحكم", "الحالة", "شغّال", "موقوف", "مرفوع وما انحط بإعلان", "مش مرفوع", "المصدر", "ميوز", "الشباب", "غيرهم", "مسح الفلاتر", "تكلفة المبيعة", "مبيعات", "أدوات البنك"]) expect(out).toContain(w);
+    // the old ready buttons that repeated the verdict and the state are gone from the bar («بده هوكات» and «بده تجديد» live in «فلاتر أكتر»)
+    for (const w of ["الناجحين", "جديد ما انرفع", "مظلوم إله رجعة"]) expect(out).not.toContain(w);
     for (const v of ["بطاقات كبيرة", "بطاقات صغيرة", "معرض", "قائمة", "جدول", "لوحة حسب الحكم", "عجل دوّار"]) expect(out).toContain(`aria-label="${v}"`);
-    expect(text(out)).toMatch(/المعروض 5 فيديو ميوز 2 فيديو الشباب 2 فيديو/);
+    expect(text(out)).toMatch(/5 فيديو/);
     expect(out).toContain('data-tour="bank-filters"');
     expect(out).toContain('data-tour="bank-cards"');
   });
-  it("a ready filter's count is what pressing it shows", () => {
-    expect(text(html())).toMatch(/الناجحين 1/);
-    expect(text(html())).toMatch(/جديد ما انرفع 5/);
+  it("a button's count is what pressing it shows", () => {
+    expect(text(html())).toMatch(/ناجح 1/);
+    expect(text(html())).toMatch(/مش مرفوع 1/);
   });
   it("says «—» for what is not counted yet, never zero", () => {
     const one = render(h(BankPageView, { data: data({ cards: [card({ uses: null, orders: null, costPerOrder: null })] }), filters: NO_FILTERS, canRun: false }));
-    expect(one).toContain("—");
-    expect(text(one)).toContain("تكلفة آخر 7 أيام: —");
+    // a number nobody counted is not drawn at all (the owner 17/12): no «0», no «—» filling the row
+    expect(text(one)).not.toMatch(/تكلفة المبيعة|مبيعات 0|صرف 0/);
   });
   it("says what the section shows when a filter leaves nothing, and what to do when the bank is empty", () => {
     expect(html({ ...NO_FILTERS, status: "failed", product: "AAA" })).toContain("ما في فيديو بهالاختيار");
     expect(html(NO_FILTERS, data({ cards: [] }))).toContain("لسا ما في فيديوهات بالبنك");
   });
   it("a card shows «السيناريو» only when its script was read for it (the page reads scripts for the cards on screen only)", () => {
-    expect(html(NO_FILTERS, data({ cards: cards.map((c) => ({ ...c, script: null })) }))).not.toContain("السيناريو");
-    expect(render(h(BankPageView, { data: data({ cards: [card({ script: "نص" })] }), filters: NO_FILTERS, canRun: false }))).toContain("السيناريو");
+    const one = (c: BankCard) => render(h(BankVideoCard, { c, canAsk: false, onPlay: () => undefined, onDetails: () => undefined, onHistory: () => undefined }));
+    expect(one(card({ script: null }))).not.toContain("السيناريو");
+    expect(one(card({ script: "نص" }))).toContain("السيناريو");
   });
   it("draws forty cards at a time and offers the rest, never more than two hundred; the address's own filters are kept", () => {
     const many = Array.from({ length: 95 }, (_, i) => card({ id: `m${i}`, number: `V${i + 1}` }));

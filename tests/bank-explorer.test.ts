@@ -34,7 +34,7 @@ describe("the address says the filters, and junk is «all»", () => {
   });
   it("counts the «more filters» that are on, and never the always-visible ones", () => {
     expect(moreCount(NO_FILTERS)).toBe(0);
-    expect(moreCount({ ...NO_FILTERS, run: "running", cost: "lt3", salesFrom: 1, q: "v", country: "SY", sort: "sales" })).toBe(3);
+    expect(moreCount({ ...NO_FILTERS, run: "running", cost: "lt3", salesFrom: 1, q: "v", country: "SY", sort: "sales", verdict: "success", badge: "running", section: "muse" })).toBe(2);
   });
 });
 
@@ -122,12 +122,12 @@ describe("«تفاصيل الأرقام»", () => {
 });
 
 describe("the seven views", () => {
-  it("are seven, the remembered choice is read safely, and the default is the big cards", () => {
+  it("are seven, the remembered choice is read safely, and the default is the compact rows", () => {
     expect(BANK_VIEWS).toHaveLength(7);
     expect(BANK_VIEWS).toContain("wheel");
     expect(viewOf("table")).toBe("table");
-    expect(viewOf("zzz")).toBe("big");
-    expect(viewOf(null)).toBe("big");
+    expect(viewOf("zzz")).toBe("list");
+    expect(viewOf(null)).toBe("list");
   });
   it("the LED frame stands still under «reduce motion», has no light for a video never used, and is a picture only", () => {
     const led = readFileSync("src/components/bank/led.tsx", "utf8");

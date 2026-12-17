@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SlidersHorizontal, Trash2 } from "lucide-react";
 import { ViewSwitch } from "@/components/bank/bank-views";
 import { FilterBar, type BarRow } from "@/components/ui/filter-bar";
+import { RememberFilters } from "@/components/ads/remember-filters";
 import { Button } from "@/components/ui/button";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { Field } from "@/components/ui/field";
@@ -152,6 +153,7 @@ export function BankFilters({ f, o, bar, shown }: { f: Filters; o: FilterOptions
   ];
   return (
     <div data-tour="bank-filters" className="space-y-3">
+      <RememberFilters page="bank" />
       <div className="flex flex-wrap items-center gap-2">
         {/* keyed by the address's own search: «شيل الفلاتر», Back and a saved filter show what the address says */}
         <form

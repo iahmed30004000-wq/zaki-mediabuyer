@@ -62,8 +62,8 @@ describe("PUT /api/ads/page-prefs", () => {
 import { sanitizePrefs } from "@/server/ads-page-prefs";
 describe("the page choices are read safely", () => {
   it("known cards only, ids that look like ids, each once; nothing usable = the five of the design", () => {
-    expect(sanitizePrefs(null)).toEqual({ cards: ["spend", "orders", "costPerOrder", "profit", "perProduct"], hidden: [], pinned: [], perPage: 10 });
-    expect(sanitizePrefs({ cards: ["clicks", "x"], hidden: ["abc123", "abc123", "<b>", 5], pinned: ["p12345"] })).toEqual({ cards: ["clicks"], hidden: ["abc123"], pinned: ["p12345"], perPage: 10 });
+    expect(sanitizePrefs(null)).toEqual({ cards: ["spend", "orders", "costPerOrder", "profit", "perProduct"], hidden: [], pinned: [], perPage: 10, last: {} });
+    expect(sanitizePrefs({ cards: ["clicks", "x"], hidden: ["abc123", "abc123", "<b>", 5], pinned: ["p12345"] })).toEqual({ cards: ["clicks"], hidden: ["abc123"], pinned: ["p12345"], perPage: 10, last: {} });
     // the page size: a whole number from 3 to 50, else 10
     expect(sanitizePrefs({ perPage: 20 }).perPage).toBe(20);
     for (const bad of [0, 2, 51, 7.5, "10", null]) expect(sanitizePrefs({ perPage: bad }).perPage).toBe(10);

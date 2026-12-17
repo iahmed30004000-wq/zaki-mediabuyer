@@ -1,5 +1,6 @@
 import { AdsScreen, type AdsSearch } from "@/components/ads/ads-screen";
 import { requirePage } from "@/server/auth";
+import { restoreLastFilters } from "@/server/ads-page-prefs";
 
 export const metadata = { title: "الاختبارات" };
 export const dynamic = "force-dynamic";
@@ -8,5 +9,6 @@ export const dynamic = "force-dynamic";
 export default async function TestsPage({ searchParams: searchParamsP }: { searchParams: Promise<AdsSearch> }) {
   await requirePage("ads.view");
   const searchParams = await searchParamsP;
+  await restoreLastFilters("tests", "/ads/tests", searchParams as Record<string, unknown>);
   return <AdsScreen tab="tests" searchParams={searchParams} />;
 }

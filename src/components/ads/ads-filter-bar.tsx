@@ -1,6 +1,7 @@
 "use client";
 
 import { FilterBar, type BarRow } from "@/components/ui/filter-bar";
+import { RememberFilters } from "@/components/ads/remember-filters";
 import { useQueryNav } from "@/lib/use-query-nav";
 
 /**
@@ -13,6 +14,8 @@ export function AdsFilterBar({ accounts, account, shown, noun, tests }: { accoun
     ? [{ key: "tests", label: "الحالة", value: tests.value, onPick: (v) => nav.set({ es: v }), choices: [{ value: "running", label: "شغّال", count: tests.counts.running }, { value: "done", label: "خلص", count: tests.counts.done }, { value: "stopped", label: "موقوف", count: tests.counts.stopped }, { value: "planned", label: "مخطّط", count: tests.counts.planned }] }]
     : [];
   return (
+    <>
+    <RememberFilters page="tests" />
     <FilterBar
       selects={accounts.length > 0 ? [{ key: "account", label: "الحساب الإعلاني", value: account ?? "all", options: [{ value: "all", label: "كل الحسابات" }, ...accounts], onChange: (v) => nav.set({ account: v === "all" ? null : v }) }] : []}
       rows={rows}
@@ -21,5 +24,6 @@ export function AdsFilterBar({ accounts, account, shown, noun, tests }: { accoun
       active={(account ? 1 : 0) + (tests && tests.value !== "all" ? 1 : 0)}
       onClear={() => nav.set({ account: null, es: null, cl: "1" })}
     />
+    </>
   );
 }

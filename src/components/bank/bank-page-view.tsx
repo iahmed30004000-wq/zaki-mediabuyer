@@ -7,6 +7,7 @@ import { BankFilters } from "@/components/bank/bank-filters";
 import { BankViews } from "@/components/bank/bank-views";
 import { ButtonLink } from "@/components/ui/button-link";
 import { EmptyState } from "@/components/ui/card";
+import { Fold } from "@/components/ui/fold";
 import { MAX_SHOWN, PAGE_SIZE, barCountsOf, cardsFor, type FilterQuery, type Filters } from "@/core/bank-page";
 import { driveVsBank, finalBaseOf } from "@/core/bank-finals";
 import { MAX_CARDS, type BankPageData } from "@/server/bank-page";
@@ -52,17 +53,6 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
 
       <BankFilters f={filters} bar={bar} shown={shown.length} o={{ countries: data.countries, products: data.products, pages: data.pages, adsets: data.adsets, today: ammanDay(data.nowMs) }} />
 
-      <section data-tour="bank-bars" aria-label="امتلاء البنك" className="space-y-2">
-        {fill.slots > 0 ? (
-          <div className="space-y-1">
-            <p className="text-sm text-fg-muted">امتلاء البنك: <span className="font-bold tabular-nums text-fg">{fill.filled}</span> من <span className="tabular-nums">{fill.slots}</span> خانة</p>
-            <div className="h-3 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="امتلاء البنك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((fill.filled / fill.slots) * 100)}>
-              <div className="h-full origin-right bg-accent" style={{ transform: `scaleX(${Math.min(1, fill.filled / fill.slots)})`, width: "100%" }} />
-            </div>
-          </div>
-        ) : null}
-      </section>
-
       <section data-tour="bank-cards" aria-label="الفيديوهات" className="space-y-3">
         {shown.length === 0 ? (
           all.length === 0 ? (
@@ -82,6 +72,19 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
         )}
         {data.cut ? <p className="text-base text-warn">فيديوهات البنك أكتر من {MAX_CARDS}: الصفحة بتعرض الأجدد.</p> : null}
         {shown.length > limit && limit >= MAX_SHOWN ? <p className="text-base text-fg-muted">بنعرض أول {MAX_SHOWN}: ضيّق الاختيار لتشوف الباقي.</p> : null}
+      </section>
+
+      {/* D370: everything that is a TOOL (how full the bank is, the Drive against the site, recount and analyse, the other screens) is one folded part: the page is the videos */}
+      <Fold id="bank.tools" title="أدوات البنك" defaultClosed>
+      <section data-tour="bank-bars" aria-label="امتلاء البنك" className="space-y-2">
+        {fill.slots > 0 ? (
+          <div className="space-y-1">
+            <p className="text-sm text-fg-muted">امتلاء البنك: <span className="font-bold tabular-nums text-fg">{fill.filled}</span> من <span className="tabular-nums">{fill.slots}</span> خانة</p>
+            <div className="h-3 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="امتلاء البنك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((fill.filled / fill.slots) * 100)}>
+              <div className="h-full origin-right bg-accent" style={{ transform: `scaleX(${Math.min(1, fill.filled / fill.slots)})`, width: "100%" }} />
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <section aria-label="تعبئة البنك" className="space-y-2">
@@ -116,6 +119,7 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
           </a>
         ))}
       </p>
+      </Fold>
     </div>
   );
 }

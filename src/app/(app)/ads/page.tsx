@@ -1,6 +1,7 @@
 import { AdsTab } from "@/components/dashboard/ads-tab";
 import type { AdGroupsSearch } from "@/components/ads/groups/ad-groups-screen";
 import { requirePage } from "@/server/auth";
+import { restoreLastFilters } from "@/server/ads-page-prefs";
 
 export const metadata = { title: "الإعلانات" };
 export const dynamic = "force-dynamic";
@@ -11,5 +12,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdsPage({ searchParams: searchParamsP }: { searchParams: Promise<AdGroupsSearch> }) {
   await requirePage("ads.view");
-  return <AdsTab searchParams={await searchParamsP} />;
+  const searchParams = await searchParamsP;
+  await restoreLastFilters("campaigns", "/ads", searchParams as Record<string, unknown>);
+  return <AdsTab searchParams={searchParams} />;
 }

@@ -72,7 +72,7 @@ describe("the group card", () => {
 describe("the filters and the small cards", () => {
   it("dropdowns in two rows: the account (everyone + each by name), the country, the product, the state, the verdict, the campaign, and one button to clear", () => {
     const out = text(render(h(GroupFiltersBar, { f: NO_GROUP_FILTERS, o: { accounts: [{ metaId: "act_12345", name: "كيوان 3" }], products: [{ code: "AAA", name: "حرير" }], campaigns: [{ id: "c1", name: "Camp" }] }, count: 3 })));
-    for (const w of ["كل الحسابات", "كيوان 3", "كل المنتجات", "حرير", "شغّالة", "موقوفة", "مخفية", "ناجحة", "فاشلة", "كل الحملات", "مسح الفلاتر", "3 مجموعة"]) expect(out).toContain(w);
+    for (const w of ["كل الحسابات", "كيوان 3", "كل المنتجات", "حرير", "شغّالة", "موقوفة", "مخفية", "ناجحة", "فاشلة", "فلاتر أكتر", "مسح الفلاتر", "3 مجموعة"]) expect(out).toContain(w);
   });
   it("the five small cards of the design, with «عدّل البطاقات»", () => {
     const out = text(render(h(CardsPanel, { cards: [...DEFAULT_CARDS], totals: { spend: 150, orders: 50, costPerOrder: 3, profit: -20, budget: 40, clicks: 400, perProduct: [{ code: "AAA", name: "حرير", spend: 150, orders: 50, cost: 3 }] }, perPage: 10 })));
@@ -103,7 +103,8 @@ describe("the page's wiring", () => {
     expect(readFileSync("src/components/dashboard/ads-tab.tsx", "utf8")).toContain('searchParams.view === "table" ? <AdsScreen');
     const screen = readFileSync("src/components/ads/groups/ad-groups-screen.tsx", "utf8");
     expect(screen).toContain("/ads?view=table");
-    expect(screen).toContain("DateRangeFilter");
+    // the days sit in the ONE bar (D370), not in a header of their own
+    expect(readFileSync("src/components/ads/groups/group-filters.tsx", "utf8")).toContain("DateRangeFilter");
     expect(screen).toContain("getSetting(\"ads.results\")");
   });
 });

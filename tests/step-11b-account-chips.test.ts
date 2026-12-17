@@ -27,9 +27,10 @@ describe("the account chips", () => {
   });
   it("the page shows «all accounts» first, then each account with its permission under its name, and filters the rows by the one in the address", () => {
     const page = src("src/components/ads/ads-screen.tsx");
-    expect(page).toContain('param="account"');
-    expect(page).toContain("كل الحسابات");
-    expect(page).toContain("sub: PERMISSION_AR[a.permission]");
+    // D370: the accounts are a DROPDOWN of the one bar (they were a row of buttons that scrolled sideways); each shows its permission and its count
+    expect(page).toContain("<AdsFilterBar");
+    expect(page).toContain("PERMISSION_AR[a.permission]");
+    expect(src("src/components/ads/ads-filter-bar.tsx")).toContain("كل الحسابات");
     expect(page).toContain("rows: inScope"); // the rows that reach the table are the account's (and of the scope in the address: D339), not only the counts
     expect(page).toContain("const inScope = ofAccount.filter(")
     expect(page).toContain("shareOfAccount(table.rows, account, table.share");

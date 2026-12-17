@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/field";
 import { FilterBar, type BarRow } from "@/components/ui/filter-bar";
 import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { RememberFilters } from "@/components/ads/remember-filters";
 import { GROUP_SORTS, GROUP_SORT_AR, activeGroupFilters, type GroupFilters, type GroupSort, type groupBarCounts } from "@/core/ad-groups";
 import type { DateRange } from "@/core/date-range";
 import { useQueryNav } from "@/lib/use-query-nav";
@@ -37,6 +38,7 @@ export function GroupFiltersBar({ f, o, count, bar, sort = "spend", range, today
   ];
   return (
     <>
+      <RememberFilters page="campaigns" />
       <FilterBar
         selects={[
           { key: "product", label: "المنتج", value: f.product, options: [{ value: "all", label: "كل المنتجات" }, ...o.products.map((p) => ({ value: p.code, label: p.name }))], onChange: sel("product") },

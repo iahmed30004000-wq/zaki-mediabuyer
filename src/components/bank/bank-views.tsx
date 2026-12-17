@@ -16,7 +16,6 @@ import { Table } from "@/components/ui/table";
 import { Tap } from "@/components/ui/tap";
 import { badgeOf } from "@/core/bank-link";
 import { BANK_VIEWS, BANK_VIEW_AR, BANK_VIEW_KEY, viewOf, type BankView } from "@/core/bank-views";
-import { badgeOf } from "@/core/bank-link";
 import { MAKER_AR, STATUS_WORD, dayWords, verdictOf, type BankCard, type Sort, type Tone } from "@/core/bank-page";
 import { BANK_STATUSES } from "@/core/bank-flow";
 import { useQueryNav } from "@/lib/use-query-nav";
@@ -127,7 +126,7 @@ function Rows({ cards, canAsk, onPlay, onDetails, onHistory }: { cards: BankCard
               const badge = badgeOf(c);
               const who = c.maker ? MAKER_AR[c.maker] : null;
               return (
-                <li key={c.id} className={cn("flex min-h-14 items-center gap-2 border-s-4 px-2 py-2", VERDICT_EDGE[verdictOf(c)])}>
+                <li key={c.id} className={cn("flex min-h-12 items-center gap-2 border-s-4 px-2 py-2", VERDICT_EDGE[verdictOf(c)])}>
                   <Tap type="button" onClick={() => onPlay(c)} disabled={!c.previewUrl} aria-label={`شغّل الفيديو ${c.number ?? c.name}`} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-accent disabled:text-fg-muted">
                     <Play className="size-5" aria-hidden />
                   </Tap>
