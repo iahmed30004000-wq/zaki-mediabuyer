@@ -30,6 +30,22 @@ export interface GroupParams {
 export const DEFAULT_GROUP: GroupParams = { enabled: false, windowDays: 3, raiseBelow: 3, raiseBy: 0.25, stopAbove: 4, revertAbove: 3 };
 
 export type GroupScalars = Partial<GroupParams>;
+
+/**
+ * The owner's starting numbers PER COUNTRY (his word 16/12, relayed 17/12): Syria = the base ladder written out (every 3 days · under 3$ +25% · 3–4$ hold · over 4$ stop and replace · a raised group over 3$ goes back); Jordan = no raising, stop what is over 3$ on its last 2 days.
+ * They are only where the editor begins: a saved country row lays over them value by value (an explicit null switches that part off), and nothing here switches a country on — `enabled` stays the base's (off).
+ */
+export const DEFAULT_COUNTRY_GROUP: Readonly<Record<string, GroupScalars>> = {
+  SY: { windowDays: 3, raiseBelow: 3, raiseBy: 0.25, stopAbove: 4, revertAbove: 3 },
+  JO: { windowDays: 2, raiseBelow: null, raiseBy: null, stopAbove: 3, revertAbove: null },
+};
+
+/** the saved country rows over the starting ones: a country the owner never wrote has the starting row; one he wrote keeps his values and takes the starting ones for what he left out */
+function withCountryDefaults(saved: Record<string, GroupScalars>): Record<string, GroupScalars> {
+  const out: Record<string, GroupScalars> = Object.fromEntries(Object.entries(DEFAULT_COUNTRY_GROUP).map(([c, v]) => [c, { ...v }]));
+  for (const [c, v] of Object.entries(saved)) out[c] = { ...out[c], ...v };
+  return out;
+}
 export interface GroupSeason extends GroupScalars {
   name: string;
   from: string;
@@ -77,7 +93,7 @@ function countriesOf(raw: unknown): Record<string, GroupScalars> {
 
 /** The saved rules, read safely: whatever does not hold is left out and the owner's starting number stands. */
 export function parseGroupRules(raw: unknown): GroupRules {
-  if (!isPlain(raw)) return { base: DEFAULT_GROUP, countries: {}, seasons: [] };
+  if (!isPlain(raw)) return { base: DEFAULT_GROUP, countries: withCountryDefaults({}), seasons: [] };
   const base: GroupParams = { ...DEFAULT_GROUP, ...scalarsOf(raw) };
   const seasons: GroupSeason[] = [];
   if (Array.isArray(raw.seasons)) {
@@ -86,7 +102,7 @@ export function parseGroupRules(raw: unknown): GroupRules {
       seasons.push({ name: s.name.trim(), from: s.from, to: s.to, ...scalarsOf(s), ...(s.countries !== undefined ? { countries: countriesOf(s.countries) } : {}) });
     }
   }
-  return { base, countries: countriesOf(raw.countries), seasons };
+  return { base, countries: withCountryDefaults(countriesOf(raw.countries)), seasons };
 }
 
 /** The numbers in force on a day (YYYY-MM-DD) for a country: the base, the base's own for that country, then each active season (the one that started latest last), each with its own for that country over it. */

@@ -11,7 +11,7 @@ vi.mock("@/server/auth", async (orig) => ({
 }));
 vi.mock("@/server/settings", () => ({ setSetting: async (key: string, value: unknown) => (door.saved.push([key, value]), 2), getSetting: async () => null }));
 import { POST } from "@/app/api/settings/[key]/route";
-import { DEFAULT_GROUP, decideGroup, groupAt, groupDocSchema, parseGroupRules, type GroupFacts, type GroupParams } from "@/core/group-rules";
+import { DEFAULT_COUNTRY_GROUP, DEFAULT_GROUP, decideGroup, groupAt, groupDocSchema, parseGroupRules, type GroupFacts, type GroupParams } from "@/core/group-rules";
 
 /** the numbers are INJECTED here (the owner's own starting values, switched on): the code has none of its own */
 const P: GroupParams = { enabled: true, windowDays: 3, raiseBelow: 3, raiseBy: 0.25, stopAbove: 4, revertAbove: 3 };
@@ -113,8 +113,24 @@ describe("facts that do not hold are not facts", () => {
 
 describe("the layers", () => {
   it("no saved rules: the owner's starting numbers, off", () => {
-    expect(parseGroupRules(null)).toEqual({ base: DEFAULT_GROUP, countries: {}, seasons: [] });
+    expect(parseGroupRules(null)).toEqual({ base: DEFAULT_GROUP, countries: DEFAULT_COUNTRY_GROUP, seasons: [] });
     expect(groupAt(parseGroupRules(null), "2026-12-16", "SY")).toEqual(DEFAULT_GROUP);
+  });
+  it("the owner's per-country starting numbers (17/12): Syria is the written ladder; Jordan never raises and stops what is over 3$ on its last 2 days — both still off until he switches a country on", () => {
+    const sy = groupAt(parseGroupRules(null), "2026-12-17", "SY");
+    expect(sy).toEqual({ enabled: false, windowDays: 3, raiseBelow: 3, raiseBy: 0.25, stopAbove: 4, revertAbove: 3 });
+    const jo = groupAt(parseGroupRules(null), "2026-12-17", "JO");
+    expect(jo).toEqual({ enabled: false, windowDays: 2, raiseBelow: null, raiseBy: null, stopAbove: 3, revertAbove: null });
+    const on = { ...jo, enabled: true };
+    const facts = (c: number) => ({ costPerOrder: c, orders: 5, spendUsd: c * 5, budget: 20, preRaiseBudget: null, daysSinceChange: 2 });
+    expect(decideGroup(facts(3.5), on).action).toBe("stop_replace");
+    expect(decideGroup(facts(2), on).action).toBe("hold");
+    expect(decideGroup({ ...facts(3.5), daysSinceChange: 1 }, on).action).toBe("wait");
+  });
+  it("a country row the owner saved lays over the starting one value by value", () => {
+    const r = parseGroupRules({ countries: { JO: { stopAbove: 5 } } });
+    expect(r.countries.JO).toEqual({ ...DEFAULT_COUNTRY_GROUP.JO, stopAbove: 5 });
+    expect(r.countries.SY).toEqual(DEFAULT_COUNTRY_GROUP.SY);
   });
   it("a country is switched on by itself, with its own numbers; the others stay off", () => {
     const r = parseGroupRules({ countries: { sy: { enabled: true, raiseBy: 0.3 } } });
@@ -132,7 +148,10 @@ describe("the layers", () => {
   it("garbage is left out, an explicit null means «not typed»", () => {
     const r = parseGroupRules({ windowDays: 0, raiseBelow: -1, raiseBy: "x", stopAbove: null, countries: { SYR: { enabled: true }, jo: { windowDays: 9 } }, seasons: [{ name: "", from: "01-01", to: "02-01" }] });
     expect(r.base).toEqual({ ...DEFAULT_GROUP, stopAbove: null });
-    expect(Object.keys(r.countries)).toEqual(["JO"]);
+    expect(Object.keys(r.countries).sort()).toEqual(["JO", "SY"]);
+    // «SYR» is no country code: left out, so Syria keeps only the starting row
+    expect(r.countries.SY).toEqual(DEFAULT_COUNTRY_GROUP.SY);
+    expect(r.countries.JO).toEqual({ ...DEFAULT_COUNTRY_GROUP.JO, windowDays: 9 });
     expect(r.seasons).toEqual([]);
     expect(parseGroupRules(Object.create({ enabled: true })).base).toEqual(DEFAULT_GROUP);
   });
@@ -167,7 +186,8 @@ describe("the screen's model", () => {
   it("the starting numbers show as fields, switched off", () => {
     const f = formOfGroups(parseGroupRules(null));
     expect(f.base).toEqual({ enabled: "off", days: "3", below: "3", raise: "25", stop: "4", revert: "3" });
-    expect(f.countries).toEqual([]);
+    expect(f.countries.map((c) => c.country)).toEqual(["SY", "JO"]);
+    expect(f.countries[1]).toMatchObject({ country: "JO", days: "2", stop: "3", enabled: "" });
   });
   it("saved and shown again give the same rules", () => {
     const saved = { enabled: false, windowDays: 3, raiseBelow: 3, raiseBy: 0.25, stopAbove: 4, revertAbove: 3, countries: { SY: { enabled: true, raiseBy: 0.3, stopAbove: null } }, seasons: [{ name: "رمضان", from: "03-01", to: "03-30", stopAbove: 6, countries: { JO: { enabled: false } } }] };
