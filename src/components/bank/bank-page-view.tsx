@@ -75,8 +75,8 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
       </section>
 
       {/* D370: everything that is a TOOL (how full the bank is, the Drive against the site, recount and analyse, the other screens) is one folded part: the page is the videos */}
-      <Fold id="bank.tools" title="أدوات البنك" defaultClosed>
-      <section data-tour="bank-bars" aria-label="امتلاء البنك" className="space-y-2">
+      <Fold id="bank.tools" title="أدوات البنك" defaultClosed tour="bank-bars">
+      <section aria-label="امتلاء البنك" className="space-y-2">
         {fill.slots > 0 ? (
           <div className="space-y-1">
             <p className="text-sm text-fg-muted">امتلاء البنك: <span className="font-bold tabular-nums text-fg">{fill.filled}</span> من <span className="tabular-nums">{fill.slots}</span> خانة</p>
