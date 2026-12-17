@@ -27,6 +27,8 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
     .object({ successBelow: z.number().finite().min(0).max(1000), failAbove: z.number().finite().min(0).max(1000), unfairShareBelowPct: z.number().finite().min(0).max(100), recentDays: z.number().int().min(1).max(30) })
     .strict()
     .refine((v) => v.successBelow <= v.failAbove, "حد النجاح لازم يكون أقل من أو يساوي حد الفشل"),
+  /** D359 · the refusal codes whose cancelled orders do not count as new orders (an empty list counts everything) */
+  "numbers.not_counted": z.array(z.string().regex(REASON_CODE_RE, "رمز السبب غلط")).max(30),
   "budget.split": z
     .object({ scale: z.number().min(0).max(1), test: z.number().min(0).max(1), new: z.number().min(0).max(1) })
     .refine((v) => Math.abs(v.scale + v.test + v.new - 1) < 0.001, "المجموع لازم يكون 100%"),

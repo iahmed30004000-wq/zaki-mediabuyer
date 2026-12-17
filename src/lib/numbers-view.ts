@@ -30,6 +30,10 @@ import { breakevenShownOf, readRules, type CampaignRules } from "@/core/rules-v2
 import { db } from "@/server/db";
 import { memo } from "@/server/memo";
 import { readSpendRows } from "@/server/spend-rows";
+import { loadHiddenAccounts } from "@/server/hidden-accounts";
+import { loadHiddenCampaigns } from "@/server/not-ours";
+import { isOursSpend } from "@/core/not-ours";
+import { leavesTheCount, notCountedFrom } from "@/core/order-count";
 import { accountsWithSpend } from "@/server/account-activity";
 import { accountActive } from "@/core/account-safety";
 import { readCoverage, uncoveredDays } from "@/core/coverage";
@@ -77,6 +81,8 @@ export interface NumbersData {
 }
 
 export interface NoProductSpend {
+  /** the campaign's Meta id when the line is one campaign (so the owner can say «مش إلنا»); absent for the part of an account no ad explains */
+  id?: string;
   name: string;
   /** USD */
   spend: number;
@@ -185,7 +191,9 @@ async function coverageGapOf(today: string, now: Date): Promise<((w: { from: str
   const [raw, accounts, spent] = await Promise.all([getSetting("meta.coverage"), db.adAccount.findMany({ select: { id: true, metaId: true, status: true } }), accountsWithSpend(now)]);
   const book = readCoverage(raw);
   if (!Object.keys(book).length) return null;
-  const required = accounts.filter((a) => accountActive(Number(a.status)) || spent.has(a.id)).map((a) => a.metaId);
+  // D359: an account the owner took off is not waited for (its days would stay «ناقص» for ever)
+  const hidden = new Set(await loadHiddenAccounts());
+  const required = accounts.filter((a) => (accountActive(Number(a.status)) || spent.has(a.id)) && !hidden.has(a.metaId)).map((a) => a.metaId);
   return (w) => uncoveredDays(book, required, w.from, w.to < today ? w.to : today);
 }
 
@@ -216,9 +224,13 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
   const inDays = (d: Date) => d >= gte && d <= lte;
   const inSpan = (d: Date | null) => d !== null && d >= span.gte && d < span.lt;
   const pdRows = wide.pdRows.filter((r) => inDays(r.date));
-  const spendRows = wide.spendRows.filter((r) => inDays(r.date));
-  const orderRows = wide.orderRows.filter((o) => inSpan(o.createdAtOms) || inSpan(o.shippedAt) || o.status === "shipped");
+  // D359: a cancelled copy of another order is not a new customer (the owner's list of reasons), and a campaign or an ad account the owner took off is not his spend
+  const [notCounted, hiddenAccounts, hiddenCampaigns] = await Promise.all([getSetting("numbers.not_counted").then(notCountedFrom), loadHiddenAccounts(), loadHiddenCampaigns()]);
+  const orderRows = wide.orderRows.filter((o) => (inSpan(o.createdAtOms) || inSpan(o.shippedAt) || o.status === "shipped") && !leavesTheCount(o, notCounted));
   const { econRows, campaigns, adsets, ads, snaps, aliasRows, everyMarket, accountMarkets, familyLabels } = fixed;
+  const notOurs = { campaigns: new Set(hiddenCampaigns), accounts: new Set(hiddenAccounts) };
+  const accountOfCampaign = new Map(campaigns.flatMap((c) => (c.account ? [[c.metaId, c.account.metaId] as const] : [])));
+  const spendRows = wide.spendRows.filter((r) => inDays(r.date) && isOursSpend(r, notOurs, accountOfCampaign));
   // v6 · P11: the markets each product was seen in — all its campaigns and all its orders, the same answer the truth and the ads get
   const markets = productMarkets(
     [...campaigns.map((c) => ({ code: c.productCode ?? NO_PRODUCT, market: campaignMarket(c.parsedMarket, c.account?.market) })), ...everyMarket.map((o) => ({ code: o.productCode, market: o.market }))],
@@ -237,6 +249,8 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
   const archive = new Map<string, Ads>();
   /** D198: `day` → the spend (USD) no product could be found for, by the name of its campaign — said by name on the screen, never only inside a total */
   const unlinked = new Map<string, Map<string, number>>();
+  /** D359: a line of `unlinked` that is one campaign → its Meta id (so the owner can say «مش إلنا») */
+  const unlinkedIds = new Map<string, string>();
   /** `line|day` → currencies of that day's spend with no rate */
   const spendFx = new Map<string, string[]>();
   const byDay = new Map<string, typeof spendRows>();
@@ -265,6 +279,8 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
         const label = info?.name ?? (r.objectId.startsWith("residual:") ? "صرف على الحساب ما تفصّل بإعلان" : `إعلان ما انقرا اسمه (${r.objectId})`);
         names.set(label, (names.get(label) ?? 0) + dollars.usd.toNumber());
         unlinked.set(day, names);
+        const campaignId = campaignOf.get(r.objectId);
+        if (info?.name && campaignId) unlinkedIds.set(label, campaignId);
       }
       if (dollars && dollars.usd === null) spendFx.set(k, mergeMissing(spendFx.get(k), [dollars.missing!]));
       archive.set(k, { spend: add(cur.spend, dollars?.usd?.toNumber() ?? null), impressions: add(cur.impressions, r._sum.impressions), clicks: add(cur.clicks, r._sum.linkClicks), purchases: add(cur.purchases, r._sum.purchases) });
@@ -489,7 +505,7 @@ async function gatherRaw(spanFrom: string, to: string, now: Date) {
   const noProductIn = (w: { from: string; to: string }): NoProductSpend[] => {
     const sum = new Map<string, number>();
     for (const d of eachDay(w.from, w.to)) for (const [name, usd] of unlinked.get(d) ?? []) sum.set(name, (sum.get(name) ?? 0) + usd);
-    return [...sum].map(([name, spend]) => ({ name, spend: Math.round(spend * 100) / 100 })).filter((x) => x.spend > 0).sort((a, b) => b.spend - a.spend);
+    return [...sum].map(([name, spend]) => ({ ...(unlinkedIds.has(name) ? { id: unlinkedIds.get(name)! } : {}), name, spend: Math.round(spend * 100) / 100 })).filter((x) => x.spend > 0).sort((a, b) => b.spend - a.spend);
   };
 
   /** D218: the spend and the orders of the lines no country of the site holds (the market is unknown, or a code the book does not have) — said on its own line, never dropped */

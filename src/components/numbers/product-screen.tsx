@@ -61,7 +61,7 @@ export async function ProductScreen({ code, search }: { code: string; search: { 
         <PeriodSwitcher period={w.period} from={w.from} to={w.to} yesterday={addDays(ammanKey(now), -1)} />
         <RangeLine line={freshness(facts).line} range={w} prev={w.period === "0" ? null : previousRange(w)} />
       </div>
-      <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} noProduct={data.noProduct ?? []} spendGap={data.spendGapDays ?? []} />
+      <FxNotice codes={data.missingRates} unplaced={data.unplacedPushed} noProduct={data.noProduct ?? []} spendGap={data.spendGapDays ?? []} canHide={!!me && !me.demo && can(me.role, "owner_only")} />
       {p.split && !market ? <p className="rounded-card border border-warn/45 bg-warn/[0.06] p-3 text-base text-fg">هالمنتج ظاهر بأكتر من سوق. الأرقام تحت لـ {marketLabel(p.market)} بس — اختار السوق من فوق لتشوف غيره.</p> : null}
 
       {p.hasData ? null : <EmptyState title="ما في أرقام لهالمنتج بهالفترة" hint="الأرقام بتيجي من ميتا ونظام الطلبات، أو لما Claude يبعتها. جرّب فترة تانية." />}

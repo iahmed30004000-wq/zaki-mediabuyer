@@ -6,6 +6,8 @@ import { FunnelSection, LeakSection, ShippingPage } from "@/components/ops/ops-s
 import Link from "next/link";
 import { FxNotice } from "@/components/numbers/fx-notice";
 import { selectedMarket } from "@/server/country";
+import { OrderCountCard } from "@/components/numbers/order-count-card";
+import { loadOrderBreakdown } from "@/server/order-breakdown";
 import { ButtonLink } from "@/components/ui/button-link";
 import { SectionTitle } from "@/components/ui/section-title";
 import { isMarket, withMarket } from "@/core/markets";
@@ -14,6 +16,7 @@ import { dayWindow, periodQuery } from "@/core/compare";
 import { addDays, ammanKey } from "@/core/dates";
 import { compareForRole, seesAdsNumbers } from "@/core/numbers-scope";
 import { can, canOpenPath } from "@/core/roles";
+import { isDemo } from "@/core/readiness";
 import { loadCompare } from "@/lib/compare-view";
 import { chartRange, loadEvents } from "@/lib/events-view";
 import { loadNumbers } from "@/lib/numbers-view";
@@ -45,6 +48,8 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
     ads && dayWindow(search, now).period !== "0" ? loadNumbers({ d: "today", market }, now).catch(() => null) : Promise.resolve(null),
   ]);
   const c = me ? compareForRole(loaded, me.role) : compareForRole(loaded, "MEMBER");
+  // D359: what «طلبات جديدة» is made of, for the same days and country (one read of the orders; never blocks the page)
+  const counts = ads && !me?.demo && !isDemo(process.env) ? await loadOrderBreakdown(c.range, market).catch(() => null) : null;
   const canOpen = (href: string) => !!me && canOpenPath(me.role, href);
   const win = { period: c.period, from: c.range.from, to: c.range.to, days: c.range.days };
   const query = withMarket(periodQuery({ period: c.period, from: c.range.from, to: c.range.to }), market);
@@ -55,7 +60,7 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
         <PeriodSwitcher period={c.period} from={c.range.from} to={c.range.to} yesterday={addDays(ammanKey(now), -1)} />
         <RangeLine line={c.freshness.line} range={c.range} prev={c.prev} />
       </div>
-      <FxNotice codes={c.missingRates ?? []} unplaced={c.unplacedPushed ?? []} noProduct={c.noProduct ?? []} spendGap={c.spendGapDays ?? []} />
+      <FxNotice codes={c.missingRates ?? []} unplaced={c.unplacedPushed ?? []} noProduct={c.noProduct ?? []} spendGap={c.spendGapDays ?? []} canHide={!!me && !me.demo && can(me.role, "owner_only")} />
 
       <section className="space-y-3" data-tour="kpis" aria-label="وين كنا وكيف صرنا">
         {c.allMissing ? (
@@ -85,6 +90,8 @@ export async function NumbersTab({ search }: { search: NumbersSearch }) {
           </div>
         </section>
       ) : null}
+
+      {counts ? <OrderCountCard b={counts} /> : null}
 
       <FunnelView steps={c.funnel} />
 

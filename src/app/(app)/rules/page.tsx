@@ -10,6 +10,9 @@ import { parseChoices } from "@/core/who-executes";
 import { pauseModeOf } from "@/core/pause-gate";
 import { loadPauseModes } from "@/server/pause-request";
 import { RejectionRulesEditor } from "@/components/settings/rejection-rules-editor";
+import { NumbersCountEditor } from "@/components/settings/numbers-count-editor";
+import { hiddenCampaignRows } from "@/server/not-ours";
+import { notCountedFrom } from "@/core/order-count";
 import { CountryRules, type CountryRow } from "@/components/settings/country-rules";
 import { loadCountryOverrides } from "@/server/country-rules";
 import { marketLabel } from "@/core/markets";
@@ -152,6 +155,8 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
     return { code, name: marketLabel(code), basis, ratio: typeof o.realCostFactor === "number" ? o.realCostFactor : null, stored: o };
   });
   // B4: both bank settings are read together
+  // read once: two editors on this page show the reasons the order system really sent
+  const seenCodes = demo ? [] : await seenReasonCodes().catch(() => [] as string[]);
   const [flowSaved, intakeSaved, groupSaved, copySaved, slotsSaved, roundSaved, verdictSaved, modesSaved, resultsSaved] = demo ? [null, null, null, null, null, null, null, null, null] : await Promise.all([getSetting("bank.flow"), getSetting("bank.intake"), getSetting("group.rules"), getSetting("group.copy"), getSetting("tasks.slots"), getSetting("group.round"), getSetting("video.verdict"), getSetting("rules.modes"), getSetting("ads.results")]);
   const groupRound = roundSaved === true;
   const intakeCfg = parseIntakeConfig(intakeSaved);
@@ -279,7 +284,16 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
       </RuleCard>
 
       <RuleCard id="rejection" title="أسباب الرفض" summary="كل سبب رفض بيروح لمصدره: الإعلان · العرض والتأكيد · الشحن · غير محدد">
-        <RejectionRulesEditor rules={demo ? rulesFrom(null) : rulesFrom(await getSetting("rejection.rules"))} readOnly={demo || !owner} seen={demo ? [] : await seenReasonCodes().catch(() => [])} />
+        <RejectionRulesEditor rules={demo ? rulesFrom(null) : rulesFrom(await getSetting("rejection.rules"))} readOnly={demo || !owner} seen={seenCodes} />
+      </RuleCard>
+
+      <RuleCard id="counting" title="شو بنعدّ طلب جديد؟" summary="الطلب المكرر ما بيتعدّ · الحملات اللي مش إلنا بتطلع من الأرقام">
+        <NumbersCountEditor
+          notCounted={demo ? [...notCountedFrom(undefined)] : [...notCountedFrom(await getSetting("numbers.not_counted"))]}
+          seen={seenCodes}
+          hiddenCampaigns={demo ? [] : await hiddenCampaignRows()}
+          readOnly={demo || !owner}
+        />
       </RuleCard>
 
       <RuleCard id="orders" title="الأوامر السارية" summary={`${active.filter((o) => o.status === "active").length} فعّال · ${ended.length} بالأرشيف`}>

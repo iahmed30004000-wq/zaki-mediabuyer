@@ -11,6 +11,8 @@ import { isDemo } from "@/core/readiness";
 import { db } from "./db";
 import { loadPlaces } from "./places";
 import { getSetting } from "./settings";
+import { currentCaller } from "./auth";
+import { loadLastCountry } from "./country-last";
 
 /** The choices of the switcher: the active countries (the defaults while the table says nothing), then «عام». */
 export const countryChoices = cache(choicesOfRequest);
@@ -32,7 +34,9 @@ export async function countryCookie(): Promise<string | null> {
 /** D201: once per request and per (country, market) asked (the header and the page both asked) — the key is the two strings, not the object. */
 const chosenOnce = cache(async (country: string | undefined, market: string | undefined): Promise<string> => {
   const [options, cookie] = await Promise.all([countryChoices(), countryCookie()]);
-  return chooseCountry({ country, market, cookie }, options);
+  // D359: the last country this person chose (on any device) comes before the cookie of this one; with an address that already says it, nothing is read
+  const saved = country || market ? null : await currentCaller().then((me) => (me && !me.demo ? loadLastCountry(me.id) : null)).catch(() => null);
+  return chooseCountry({ country, market, saved, cookie }, options);
 });
 
 export async function selectedCountry(search: { country?: string; market?: string } = {}): Promise<string> {

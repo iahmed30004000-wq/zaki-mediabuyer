@@ -178,12 +178,12 @@ export function countryOptions(countries: readonly { key: string; nameAr: string
 }
 
 /**
- * The country the site shows now: the address (`?country=`, or the old `?market=` of the numbers) beats the last choice (the cookie), which beats Syria. Only a choice the site offers counts (an active country, or «عام»);
+ * The country the site shows now: the address (`?country=`, or the old `?market=` of the numbers) beats the person's last choice kept on the server (D359), which beats the cookie of this device, which beats Syria. Only a choice the site offers counts (an active country, or «عام»);
  * a choice it does not offer is passed over to the next one — a stale cookie never leaves the screen on a country that is off.
  */
-export function chooseCountry(input: { country?: string | null; market?: string | null; cookie?: string | null }, options: readonly CountryOption[]): string {
+export function chooseCountry(input: { country?: string | null; market?: string | null; /** D359: the person's own last choice, kept on the server (it follows them to the phone and the app) */ saved?: string | null; cookie?: string | null }, options: readonly CountryOption[]): string {
   const offered = new Set(options.map((o) => o.key));
-  for (const v of [input.country, input.market, input.cookie]) {
+  for (const v of [input.country, input.market, input.saved, input.cookie]) {
     const c = normalizeChoice(v);
     if (c && offered.has(c)) return c;
   }
