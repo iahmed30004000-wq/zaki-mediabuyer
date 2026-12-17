@@ -27,10 +27,13 @@ const dm = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
 export function CompareChart({ ids, names }: { ids: readonly string[]; names: readonly string[] }) {
   const [metric, setMetric] = useState<ChartMetric>("spend");
   const [series, setSeries] = useState<(SeriesDay[] | null | undefined)[]>(() => ids.map(() => undefined));
+  // the ids as one text: the groups compared changed only when this changed
+  const key = ids.join(",");
   useEffect(() => {
     let alive = true;
-    setSeries(ids.map(() => undefined));
-    ids.forEach((id, i) => {
+    const list = key.split(",");
+    setSeries(list.map(() => undefined));
+    list.forEach((id, i) => {
       void callJson<{ days?: SeriesDay[] }>(`/api/ads/series?id=${encodeURIComponent(id)}`).then((r) => {
         if (!alive) return;
         setSeries((s) => s.map((x, k) => (k === i ? (r.ok && r.data?.days ? r.data.days : null) : x)));
@@ -39,7 +42,7 @@ export function CompareChart({ ids, names }: { ids: readonly string[]; names: re
     return () => {
       alive = false;
     };
-  }, [ids.join(",")]);
+  }, [key]);
   const loading = series.some((s) => s === undefined);
   const chart = chartOf(series.map((s) => s ?? null), metric);
   const unit = CHART_METRICS.find((m) => m.key === metric)!.unit;
