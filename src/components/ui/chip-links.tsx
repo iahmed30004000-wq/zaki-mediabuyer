@@ -22,7 +22,7 @@ export interface ChipLinkItem {
  * so Back, a refresh and a shared link keep the choice. It scrolls sideways inside its own row on a phone; every chip is at least 44px tall.
  */
 /** `unit`: what the number on a chip counts, said to a screen reader (default: campaigns). */
-export function ChipLinks(props: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string; unit?: string }) {
+export function ChipLinks(props: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string; unit?: string; /** on a desktop the chips share the whole row equally instead of sitting at its start (D366) */ spread?: boolean }) {
   // useSearchParams needs a Suspense boundary (the static pass of the build); the fallback is an empty row of the same height
   return (
     <Suspense fallback={<div aria-hidden className="min-h-11" />}>
@@ -31,7 +31,7 @@ export function ChipLinks(props: { items: readonly ChipLinkItem[]; param: string
   );
 }
 
-function Row({ items, param, label, className, unit = "حملة" }: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string; unit?: string }) {
+function Row({ items, param, label, className, unit = "حملة", spread = false }: { items: readonly ChipLinkItem[]; param: string; label: string; className?: string; unit?: string; spread?: boolean }) {
   const pathname = usePathname();
   const query = useSearchParams();
   const asked = query.get(param);
@@ -46,7 +46,7 @@ function Row({ items, param, label, className, unit = "حملة" }: { items: rea
     return `${pathname}${q.size ? `?${q}` : ""}`;
   };
   return (
-    <nav aria-label={label} className={cn("-mx-1 flex gap-2 overflow-x-auto px-1 pb-1", className)}>
+    <nav aria-label={label} className={cn("-mx-1 flex gap-2 overflow-x-auto px-1 pb-1", spread && "md:mx-0 md:grid md:grid-flow-col md:auto-cols-fr md:overflow-visible md:px-0", className)}>
       {items.map((i) => {
         const active = (current ?? null) === i.value;
         return (
@@ -56,7 +56,7 @@ function Row({ items, param, label, className, unit = "حملة" }: { items: rea
             scroll={false}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex min-h-11 shrink-0 flex-col justify-center rounded-xl border px-3 py-1 text-start transition-colors focus-visible:ring-[3px] focus-visible:ring-info",
+              "relative flex min-h-11 shrink-0 flex-col justify-center rounded-xl border px-3 py-1 text-start transition-colors focus-visible:ring-[3px] focus-visible:ring-info", spread && "md:items-center md:text-center",
               active ? "border-accent bg-accent/10 text-fg" : "border-border bg-surface-1 text-fg-muted hover:text-fg",
             )}
           >

@@ -49,14 +49,17 @@ describe("the group card", () => {
     expect(card(g(), true)).toContain("التكلفة عم تنزل");
   });
   it("a stopped group the site cannot undo says to start it in Meta, with no «شغّل» that would fail; one it can undo has the button", () => {
-    const t = text(card(g({ running: false, status: "paused", canResume: false })));
-    expect(t).toContain("موقوفة من برّا الموقع: شغّلها من ميتا");
-    expect(t).not.toContain("شغّل هالمجموعة");
+    const out = card(g({ running: false, status: "paused", canResume: false }));
+    // the sentence is said ONCE above the list (NoticeBars); the card keeps a small icon that opens the group in Meta
+    expect(text(out)).not.toContain("موقوفة من برّا الموقع: شغّلها من ميتا");
+    expect(out).toContain('aria-label="موقوفة من برّا الموقع: افتحها بميتا"');
+    expect(text(out)).not.toContain("شغّل هالمجموعة");
     expect(card(g({ running: false, status: "paused", canResume: true }))).toContain("شغّل");
   });
   it("a «قراءة» account: every button that writes is off and the line says where the owner opens it", () => {
     const out = card(g({ readOnly: "كيوان 3" }), true);
-    expect(text(out)).toContain("صلاحيتو «قراءة»");
+    // the card keeps a lock icon (its reason is its label); the line itself is said once above the list
+    expect(out).toContain("صلاحيتو «قراءة»");
     expect(out).toContain("/settings/connections#account-permissions");
     expect((out.match(/disabled=""/g) ?? []).length).toBeGreaterThanOrEqual(3);
   });
@@ -72,7 +75,7 @@ describe("the filters and the small cards", () => {
     for (const w of ["كل الحسابات", "كيوان 3", "كل البلدان", "سوريا", "كل المنتجات", "حرير", "شغّالة", "موقوفة", "مخفية", "ناجحة", "فاشلة", "كل الحملات", "مسح الفلاتر", "3 مجموعة"]) expect(out).toContain(w);
   });
   it("the five small cards of the design, with «عدّل البطاقات»", () => {
-    const out = text(render(h(CardsPanel, { cards: [...DEFAULT_CARDS], totals: { spend: 150, orders: 50, costPerOrder: 3, profit: -20, budget: 40, clicks: 400, perProduct: [{ code: "AAA", name: "حرير", spend: 150, orders: 50, cost: 3 }] } })));
+    const out = text(render(h(CardsPanel, { cards: [...DEFAULT_CARDS], totals: { spend: 150, orders: 50, costPerOrder: 3, profit: -20, budget: 40, clicks: 400, perProduct: [{ code: "AAA", name: "حرير", spend: 150, orders: 50, cost: 3 }] }, perPage: 10 })));
     for (const w of ["الصرف", "الطلبات المؤكدة", "تكلفة الطلب", "الربح / الخسارة", "التكلفة لكل منتج", "حرير", "عدّل البطاقات"]) expect(out).toContain(w);
   });
 });

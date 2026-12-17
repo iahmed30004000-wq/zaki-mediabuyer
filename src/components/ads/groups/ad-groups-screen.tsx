@@ -19,6 +19,7 @@ import { currentCaller } from "@/server/auth";
 import { loadHiddenAccounts } from "@/server/hidden-accounts";
 import { loadHiddenCampaigns } from "@/server/not-ours";
 import { getSetting } from "@/server/settings";
+import { defaultView, pageOfQuery, paged } from "@/core/ad-groups-page";
 
 export interface AdGroupsSearch extends AdsSearch {
   acct?: string;
@@ -26,6 +27,10 @@ export interface AdGroupsSearch extends AdsSearch {
   st?: string;
   vd?: string;
   camp?: string;
+  /** the page of the list (D366) */
+  pg?: string;
+  /** «all»: the stopped groups and the ones that spent nothing are shown too */
+  sh?: string;
   view?: string;
   /** the way to look at the cards: `wheel` = the turning wheel */
   vw?: string;
@@ -58,9 +63,13 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
   const all = groupsOf(rows, { target: table.target });
   const filters = groupFiltersOf(searchParams);
   const hidden = new Set(prefs.hidden);
-  const shown = orderGroups(filterGroups(all, filters, hidden), prefs.pinned);
+  const filtered = filterGroups(all, filters, hidden);
+  // D366: the list shows what RUNS and spent; the stopped ones and the ones that spent nothing are one button away; the numbers on top still stand on everything the filters pass
+  const view = defaultView(filtered, { state: filters.state, showAll: searchParams.sh === "all", pinned: prefs.pinned });
+  const page = paged(orderGroups(view.shown, prefs.pinned), pageOfQuery(searchParams.pg), prefs.perPage);
+  const shown = page.rows;
   const names = new Map(table.products.map((p) => [p.code, p.name]));
-  const totals = totalsOf(shown, names);
+  const totals = totalsOf(filtered, names);
   // the extra reads are for the cards that run (a stopped card is one short line): the video costs, the budget before the last raise and the stops the site can undo
   const live = shown.filter((g) => g.running);
   const [costs, raised, resumable] = await Promise.all([
@@ -98,9 +107,9 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
       </header>
       <p className="text-base font-bold text-fg">الفترة: <span dir="ltr" className="tabular-nums">{table.label}</span> — كل الأرقام تحتها على هالأيام</p>
       <FxNotice codes={table.missingRates ?? []} />
-      <Fold id="ads.cards" title="الأرقام"><CardsPanel cards={prefs.cards} totals={totals} /></Fold>
-      <Fold id="ads.filters" tour="ads-filters" title="الفلاتر" extra={activeFilters ? `(${activeFilters} شغّالة)` : undefined}><GroupFiltersBar f={filters} o={{ accounts, countries, products, campaigns }} count={shown.length} /></Fold>
-      <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays} wheel={searchParams.vw === "wheel"} />
+      <Fold id="ads.cards" title="الأرقام"><CardsPanel cards={prefs.cards} totals={totals} perPage={prefs.perPage} /></Fold>
+      <Fold id="ads.filters" tour="ads-filters" title="الفلاتر" extra={activeFilters ? `(${activeFilters} شغّالة)` : undefined}><GroupFiltersBar f={filters} o={{ accounts, countries, products, campaigns }} count={page.total} /></Fold>
+      <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays} wheel={searchParams.vw === "wheel"} page={page.page} pages={page.pages} total={page.total} readOnlyNames={[...new Set(view.shown.flatMap((g) => { const n = readOnlyAccountOf(accounts, g.account)?.name; return n ? [n] : []; }))]} stoppedKept={view.kept} showAll={searchParams.sh === "all"} />
       <p className="text-base text-fg-muted">
         الجدول القديم (فيه «إطلاق حملة» والأعمدة):{" "}
         <Link href="/ads?view=table" className="font-semibold text-info hover:underline">افتحو</Link>

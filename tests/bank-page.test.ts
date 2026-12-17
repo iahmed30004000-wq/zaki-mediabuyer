@@ -94,7 +94,9 @@ describe("the page as drawn", () => {
   const text = (out: string) => out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   it("has the search and the seven views, the filters in one block, the ready filters with counts, the section line and a card with what the owner asked for", () => {
     const out = html();
-    for (const w of ["البنك", "كل البلدان", "كل المنتجات", "حرير", "قلم", "فلاتر أكتر", "الأرخص", "الناجحين", "مظلوم إله رجعة", "جديد ما انرفع", "بده هوكات", "تعبان", "المعروض", "ميوز", "الشباب", "تكلفة المبيعة من أول يوم", "المبيعات المؤكدة", "تفاصيل الأرقام"]) expect(out).toContain(w);
+    expect(out).not.toContain("كل البلدان");
+    expect(out).not.toContain("كل فيديوهاتك وين وصلت");
+    for (const w of ["البنك", "كل المنتجات", "حرير", "قلم", "فلاتر أكتر", "الأرخص", "الناجحين", "مظلوم إله رجعة", "جديد ما انرفع", "بده هوكات", "تعبان", "المعروض", "ميوز", "الشباب", "تكلفة المبيعة من أول يوم", "المبيعات المؤكدة", "تفاصيل الأرقام"]) expect(out).toContain(w);
     for (const v of ["بطاقات كبيرة", "بطاقات صغيرة", "معرض", "قائمة", "جدول", "لوحة حسب الحكم", "عجل دوّار"]) expect(out).toContain(`aria-label="${v}"`);
     expect(text(out)).toMatch(/المعروض 5 فيديو ميوز 2 فيديو الشباب 2 فيديو/);
     expect(out).toContain('data-tour="bank-filters"');

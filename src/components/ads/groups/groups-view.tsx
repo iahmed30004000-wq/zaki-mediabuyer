@@ -6,6 +6,7 @@ import { AdsChartDialog } from "@/components/ads/groups/ads-chart-dialog";
 import { AdsLogDialog } from "@/components/ads/groups/ads-log-dialog";
 import { BuildGroupDialog } from "@/components/ads/groups/build-group-dialog";
 import { RenameGroupDialog } from "@/components/ads/groups/rename-group-dialog";
+import { NoticeBars, Pager, StoppedToggle } from "@/components/ads/groups/group-list-bars";
 import { CompareGroupsDialog } from "@/components/ads/groups/compare-groups-dialog";
 import { Button } from "@/components/ui/button";
 import { MIN_COMPARE, toggleCompare } from "@/core/group-compare";
@@ -29,7 +30,7 @@ type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } 
  * The ad-set cards (D356). Closed by default, one open at a time is not forced (the owner may open several). «خبّي» and «ثبّت فوق» are saved for the person (the page remembers them); a stop, a start and a budget go through the change service like every change to Meta —
  * a raise waits for a yes on the site, a stop or a cut goes through after the button's own «متأكد؟». Nothing here is decided on the screen: the answer of the server is said in plain words.
  */
-export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel = false }: { groups: GroupView[]; hidden: string[]; /** every card this person pinned (also the ones a filter hides) */ pinnedAll: string[]; days: number; wheel?: boolean }) {
+export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel = false, page = 1, pages = 1, total = groups.length, stoppedKept = 0, showAll = false, readOnlyNames = [] }: { /** the read-only accounts of the WHOLE list (not only this page), so the bar does not come and go while paging */ readOnlyNames?: string[]; /** the page of the list (D366) */ page?: number; pages?: number; total?: number; /** how many groups the default view keeps behind «اعرض الموقوفة» */ stoppedKept?: number; showAll?: boolean; groups: GroupView[]; hidden: string[]; /** every card this person pinned (also the ones a filter hides) */ pinnedAll: string[]; days: number; wheel?: boolean }) {
   const nav = useQueryNav();
   const [focused, setFocused] = useState<string | null>(null);
   const { toast } = useToast();
@@ -99,7 +100,13 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
     },
   };
 
-  if (groups.length === 0) return <EmptyState title="ما في مجموعات بهالفلاتر" hint="مسّح الفلاتر أو غيّر الفترة. الحملة بس فلتر: الصفحة بتعرض المجموعات." art="empty-creatives" />;
+  if (groups.length === 0) return (
+    <div className="space-y-3">
+      <NoticeBars groups={groups} readOnlyNames={readOnlyNames} />
+      <EmptyState title="ما في مجموعات بهالفلاتر" hint="مسّح الفلاتر أو غيّر الفترة. الحملة بس فلتر: الصفحة بتعرض المجموعات." art="empty-creatives" />
+      <StoppedToggle kept={stoppedKept} showAll={showAll} />
+    </div>
+  );
   const switcher = (
     <div role="group" aria-label="طريقة العرض" className="inline-flex gap-1 rounded-lg border border-border bg-surface-1 p-1">
       {([["cards", "بطاقات"], ["wheel", "عجل دوّار"]] as const).map(([k, label]) => (
@@ -113,18 +120,25 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
   // the bar follows the groups that are really on the page: a selected group a refresh or a filter took away is not counted (and never leaves a bar reading «0»)
   const compareBar = picked.length ? (
     <div className="sticky bottom-[calc(92px+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-1 p-3 shadow-card md:bottom-4" role="status">
-      <span className="text-base font-semibold text-fg">قارن: {picked.length} {picked.length === 1 ? "مجموعة" : "مجموعات"}{picked.length < MIN_COMPARE ? " — اختار كمان وحدة" : ""}</span>
+      <span className="text-base font-semibold text-fg">قارن: {picked.length} {picked.length === 1 ? "مجموعة" : "مجموعات"}{picked.length < MIN_COMPARE ? " — اختار كمان وحدة" : ""} <span className="text-sm font-normal text-fg-muted">(المقارنة بين مجموعات نفس الصفحة)</span></span>
       <span className="flex items-center gap-2">
         <Button variant="ghost" size="sm" onClick={() => setCompared([])}>امسح</Button>
         <Button size="sm" disabled={picked.length < MIN_COMPARE} onClick={() => setDialog({ kind: "compare" })}>قارن</Button>
       </span>
     </div>
   ) : null;
+  const tail = (
+    <>
+      <Pager page={page} pages={pages} total={total} />
+      <StoppedToggle kept={stoppedKept} showAll={showAll} />
+    </>
+  );
   const one = focused ? groups.find((g) => g.id === focused) : null;
   if (wheel) {
     return (
       <>
         {switcher}
+        <NoticeBars groups={groups} readOnlyNames={readOnlyNames} />
         <Coverflow
           label="مجموعات الإعلانات"
           onOpen={(i) => setFocused(groups[i]?.id ?? null)}
@@ -152,6 +166,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
           }))}
         />
         <p className="text-center text-sm text-fg-muted">ضغطة على البطاقة اللي بالنص بتفتحها بكل أزرارها.</p>
+        {tail}
         {one ? (
           <Modal open title="المجموعة" onClose={() => setFocused(null)}>
             <ul>
@@ -172,11 +187,13 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
   return (
     <>
       {switcher}
+      <NoticeBars groups={groups} readOnlyNames={readOnlyNames} />
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {groups.map((g) => (
           <GroupCard key={g.id} g={{ ...g, pinned: pinned.has(g.id) }} days={days} open={open.has(g.id)} onOpen={() => setOpen((s) => { const n = new Set(s); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })} a={actions} hidden={hidden.has(g.id)} busy={busy === g.id} compared={compared.includes(g.id)} />
         ))}
       </ul>
+      {tail}
       {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}

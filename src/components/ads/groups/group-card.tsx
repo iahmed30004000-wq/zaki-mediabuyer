@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Copy, ExternalLink, EyeOff, Eye, LineChart, MoreHorizontal, Pin, PinOff, ScrollText } from "lucide-react";
+import { ChevronDown, Copy, ExternalLink, EyeOff, Eye, LineChart, Lock, MoreHorizontal, Pin, PinOff, ScrollText } from "lucide-react";
 import { VideoRow } from "@/components/ads/groups/video-row";
 import { Num } from "@/components/mb/num";
 import { Button } from "@/components/ui/button";
@@ -109,17 +109,15 @@ export function GroupCard({ g, days, open, onOpen, a, hidden, busy, compared = f
             <Button size="sm" variant="secondary" disabled={off} confirm="شغّل هالمجموعة؟" onClick={() => a.toggle("adset", g.id, false, title)}>شغّل</Button>
           )
         ) : (
-          // stopped somewhere else (in Meta, or by a stop of several things): the site can only undo ITS OWN one-item stop, so it says where to start it instead of a button that would fail
-          <p className="text-base text-fg-muted">
-            موقوفة من برّا الموقع: شغّلها من ميتا.{" "}
-            {g.metaUrl ? <a href={g.metaUrl} target="_blank" rel="noreferrer" className="font-semibold text-info hover:underline">افتحها بميتا</a> : null}
-          </p>
+          // stopped somewhere else (in Meta, or by a stop of several things): the site can only undo ITS OWN one-item stop. The sentence is said once above the list (D366); the card keeps a small icon that opens the group in Meta
+          g.metaUrl ? (
+            <a href={g.metaUrl} target="_blank" rel="noreferrer" aria-label="موقوفة من برّا الموقع: افتحها بميتا" title="موقوفة من برّا الموقع: افتحها بميتا" className="inline-flex size-11 items-center justify-center rounded-lg text-info hover:bg-surface-2"><ExternalLink className="size-5" aria-hidden /></a>
+          ) : (
+            <span aria-label="موقوفة من برّا الموقع" title="موقوفة من برّا الموقع" className="inline-flex size-11 items-center justify-center text-fg-muted"><ExternalLink className="size-5" aria-hidden /></span>
+          )
         )}
         {g.readOnly ? (
-          <p className="text-base text-fg-muted">
-            {readOnlyReason(g.readOnly)}{" "}
-            <Link href="/settings/connections#account-permissions" className="font-semibold text-info hover:underline">افتحها من الإعدادات</Link>
-          </p>
+          <Link href="/settings/connections#account-permissions" aria-label={readOnlyReason(g.readOnly)} title={readOnlyReason(g.readOnly)} className="inline-flex size-11 items-center justify-center rounded-lg text-warn hover:bg-surface-2"><Lock className="size-5" aria-hidden /></Link>
         ) : null}
       </div>
 

@@ -4,12 +4,15 @@
  */
 import type { Prisma } from "@prisma/client";
 import { DEFAULT_CARDS, sanitizeCards, type CardKey } from "@/core/ad-groups";
+import { DEFAULT_PER_PAGE, sanitizePerPage } from "@/core/ad-groups-page";
 import { db } from "./db";
 
 export interface AdsPagePrefs {
   cards: CardKey[];
   hidden: string[];
   pinned: string[];
+  /** how many group cards on a page (D366) */
+  perPage: number;
 }
 const keyOf = (userId: string) => `ads.page:${userId}`;
 const ID = /^[A-Za-z0-9_-]{3,40}$/;
@@ -17,11 +20,11 @@ const ids = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((
 
 export function sanitizePrefs(raw: unknown): AdsPagePrefs {
   const r = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  return { cards: sanitizeCards(r.cards), hidden: ids(r.hidden), pinned: ids(r.pinned).slice(0, 50) };
+  return { cards: sanitizeCards(r.cards), hidden: ids(r.hidden), pinned: ids(r.pinned).slice(0, 50), perPage: sanitizePerPage(r.perPage) };
 }
 
 export async function loadPagePrefs(userId: string | null): Promise<AdsPagePrefs> {
-  if (!userId) return { cards: [...DEFAULT_CARDS], hidden: [], pinned: [] };
+  if (!userId) return { cards: [...DEFAULT_CARDS], hidden: [], pinned: [], perPage: DEFAULT_PER_PAGE };
   return sanitizePrefs((await db.setting.findUnique({ where: { key: keyOf(userId) } }))?.value);
 }
 
