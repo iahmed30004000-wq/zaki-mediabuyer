@@ -43,7 +43,7 @@ export function VideoRow({ v, days, readOnly, busy, onToggle, onLog }: { v: Vide
       </div>
       <div className="grid grid-cols-2 gap-3">
         <One label="من أول ما نزل" cost={v.since.cost} result={v.since.result} />
-        <One label={`آخر ${days} أيام (تقدير من البكسل)`} cost={v.recent.cost} result={v.recent.result} arrow={v.trend} />
+        {days > 0 ? <One label={`آخر ${days} أيام (تقدير من البكسل)`} cost={v.recent.cost} result={v.recent.result} arrow={v.trend} /> : null}
       </div>
     </li>
   );

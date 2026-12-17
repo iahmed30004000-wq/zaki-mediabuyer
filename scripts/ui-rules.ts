@@ -14,7 +14,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 /** Bumped when a metric is added or redefined: the baseline is then written fresh, once, instead of being refused for «going up». */
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 4;
 
 export const METRICS = [
   "rawButtons",
@@ -31,6 +31,7 @@ export const METRICS = [
   "decorImports",
   "mockChecks",
   "fontMono",
+  "judgementLimits",
 ] as const;
 export type Metric = (typeof METRICS)[number];
 export type Counts = Record<Metric, number>;
@@ -51,7 +52,18 @@ export const METRIC_NOTE: Record<Metric, string> = {
   decorImports: "imports of the theme decoration (art-slot, theme-decor, door-shell, decor-visibility) — no decoration · stays 0",
   mockChecks: "MOCK_MODE checks in screens — one line in the shell says «demo» · stays 0",
   fontMono: "font-mono — two faces only (Changa and IBM Plex Sans Arabic) · stays 0",
+  judgementLimits: "a limit of a verdict (success · even · fail · «مظلوم» · least spend · days · the bank's own limits) written as a number in code — the owner's rule: every limit is read from the rules page, its starting value is the setting's own (src/core/starting-values.ts) · stays 0",
 };
+
+/**
+ * THE OWNER'S RULE (D372): «ولا رقم حكم بالكود أبداً». The names of the limits that judge a video or a group; one of them given a number in code is a count. The only file where a starting value may be written is `src/core/starting-values.ts`
+ * (the starting VALUE of the settings); the editors that hold a field as text (`successBelow: "3"`) and the readers (`x.successBelow`) are not counted — only a name followed by `:` or `=` and a number.
+ */
+const LIMIT_NAMES = ["successBelow", "failAbove", "unfairShareBelowPct", "failNoOrderSpend", "successMaxCost", "failMinCost", "failDays", "wrongedSharePct", "successMinSales", "wrongedLimit", "successLimit", "wrongedHours"];
+const LIMIT_LITERAL = new RegExp(`(?<![\\w.])["\']?(?:${LIMIT_NAMES.join("|")})["\']?\\]?\\s*[:=]\\s*[-+]?\\d`, "g");
+/** the names of the old constants that carried such numbers: bringing one back is a count too */
+const OLD_LIMIT_CONSTANTS = /\b(?:DEFAULT_RESULT_RULES|DEFAULT_VIDEO_RULES|DEFAULT_VIDEO_DOC|BAND_EDGES)\b/g;
+export const STARTING_VALUES_FILE = "src/core/starting-values.ts";
 
 export const emptyCounts = (): Counts => Object.fromEntries(METRICS.map((m) => [m, 0])) as Counts;
 
@@ -202,6 +214,11 @@ export function countSource(source: string, file: string): Counts {
   } else if (words) {
     if (!JARGON_ALLOWED.some((p) => file.includes(p))) c.jargon = countJargon(source, { jsx: false });
   }
+  // the judges and the readers on the server count too: a limit written there is the same break
+  if ((screen || words || /^src\/(?:server|jobs)\//.test(file)) && file !== STARTING_VALUES_FILE) {
+    const code = withoutComments(source);
+    c.judgementLimits = (code.match(LIMIT_LITERAL) ?? []).length + (code.match(OLD_LIMIT_CONSTANTS) ?? []).length;
+  }
   if (screen || words) c.oldRoutes = (withoutComments(source).match(OLD_ROUTE) ?? []).length;
   return c;
 }
@@ -222,7 +239,7 @@ export function countRepo(root: string): { total: Counts; byFile: Record<string,
   const byFile: Record<string, Counts> = {};
   let total = emptyCounts();
   const files: string[] = [];
-  for (const base of ["src/app", "src/components"]) files.push(...walk(path.join(root, base)));
+  for (const base of ["src/app", "src/components", "src/server", "src/jobs"]) files.push(...walk(path.join(root, base)));
   for (const base of ["src/lib", "src/core"]) {
     for (const name of readdirSync(path.join(root, base)).sort()) if (/\.ts$/.test(name)) files.push(path.join(root, base, name));
   }

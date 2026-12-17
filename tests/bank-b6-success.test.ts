@@ -1,4 +1,5 @@
 /** B6 · the successes of the bank: the sales condition, the lifetime numbers, the analysis, the screen's door. */
+import { STARTING_BANK_FLOW } from "@/core/starting-values";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BANK, type AdRun, type BankSettings } from "@/core/bank-table";
 import { analyseSuccesses, enoughSales, lifetimeOf, type SuccessRow } from "@/core/bank-success";
@@ -12,7 +13,9 @@ const item = (o: Partial<StateItem> = {}): StateItem => ({ id: "a", product: "KA
 
 describe("the owner's sales limit is a setting, 200 to start", () => {
   it("starts at 200, is editable per country and per season, and null means no condition", () => {
-    expect(parseFlow(null).base.successMinSales).toBe(200);
+    // the 200 is the setting's own starting value (src/core/starting-values.ts), not a number in the reader: nothing stored = no condition
+    expect(parseFlow(null).base.successMinSales).toBeNull();
+    expect(parseFlow(STARTING_BANK_FLOW).base.successMinSales).toBe(200);
     const f = parseFlow({ successMinSales: 100, countries: { jo: { successMinSales: 50 } }, seasons: [{ name: "x", from: "01-01", to: "12-31", successMinSales: null }] });
     expect(flowAt(f, "2026-12-16").successMinSales).toBeNull();
     expect(flowAt(parseFlow({ successMinSales: 100, countries: { jo: { successMinSales: 50 } } }), "2026-12-16", "JO").successMinSales).toBe(50);

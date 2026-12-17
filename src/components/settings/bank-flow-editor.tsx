@@ -67,7 +67,7 @@ function Numbers({ row, onChange, disabled, layer }: { row: NumbersRow; onChange
       <Field label="كم مرة بينظلم الفيديو" hint={layer ? hint : `الديفولت ${DEFAULT_FLOW.maxWrongedTimes}: بعد هالعدد بيصير فاشل للأبد`}>
         <Input dir="ltr" inputMode="numeric" value={row.times} disabled={disabled} onChange={(e) => onChange({ ...row, times: e.target.value })} />
       </Field>
-      <Field label="مبيعات الناجح (طلبات حقيقية)" hint={layer ? hint : `الديفولت ${DEFAULT_FLOW.successMinSales}: الفيديو بيصير ناجح لما يبيع هالعدد أو أكتر (200 يعني 200 وفوق). فاضي = بلا هالشرط`}>
+      <Field label="مبيعات الناجح (طلبات حقيقية)" hint={layer ? hint : "الفيديو بيصير ناجح لما يبيع هالعدد أو أكتر (الرقم بتكتبو إنت). فاضي = بلا هالشرط"}>
         <Input dir="ltr" inputMode="numeric" value={row.sales ?? ""} disabled={disabled} onChange={(e) => onChange({ ...row, sales: e.target.value })} />
       </Field>
     </div>

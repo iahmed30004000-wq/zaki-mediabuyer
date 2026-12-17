@@ -73,7 +73,7 @@ describe("the saved numbers", () => {
   it("garbage is left out, never guessed", () => {
     expect(parseFlow(null)).toEqual({ base: DEFAULT_FLOW, countries: {}, seasons: [] });
     const f = parseFlow({ slots: { SY: { kamaa: 100, BAD: -1, X: 1.5, "bad key": 3 }, XXX: { A: 1 } }, firstWaveShare: 2, wrongedSlots: "5", maxWrongedTimes: -1, seasons: [{ name: "", from: "01-01", to: "02-01" }, { name: "x", from: "13-01", to: "02-01" }] });
-    expect(f.base).toEqual({ slots: { SY: { KAMAA: 100 } }, firstWaveShare: 0.5, wrongedSlots: null, maxWrongedTimes: 1, successMinSales: 200 });
+    expect(f.base).toEqual({ slots: { SY: { KAMAA: 100 } }, firstWaveShare: 0.5, wrongedSlots: null, maxWrongedTimes: 1, successMinSales: null });
     expect(f.seasons).toEqual([]);
     expect(parseFlow(Object.create({ slots: { SY: { A: 1 } } })).base).toEqual(DEFAULT_FLOW);
   });

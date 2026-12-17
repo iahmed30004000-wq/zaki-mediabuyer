@@ -7,7 +7,7 @@ import { getSetting } from "./settings";
 import { loadBankView, type BankView } from "./bank-states";
 import { drivePreviewUrl, driveViewUrl } from "@/core/video-board";
 import { isBankStatus } from "@/core/bank-flow";
-import { parseResultRules, resultOf, isUnfair } from "@/core/ad-results";
+import { parseResultRules, resultOf, noSaleResultOf, isUnfair } from "@/core/ad-results";
 import { LEGACY_AR, STATUS_TONE, STATUS_WORD, costOf, idKey, isMaker, lifeKey, liveVerdictOf, newestFirst, parseLives, runOf, tiredOf, type BankCard } from "@/core/bank-page";
 import { bankOf } from "@/core/bank-table";
 import { hooksAskedForBank, loadAdFacts, loadCreativeFacts, type AdFacts } from "./bank-ads";
@@ -33,6 +33,8 @@ export interface BankPageData {
   /** the pages and ad sets the cards' latest ads sit in (for the filters) */
   pages: string[];
   adsets: string[];
+  /** the owner's two cost limits (from `ads.results`) for the cost filter's bands */
+  edges: { low: number | null; high: number | null };
   /** the clock of this read, for «قبل ساعتين» (read here, never while a component draws) */
   nowMs: number;
 }
@@ -66,7 +68,8 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
     tableP,
     getSetting("bank.finals.last").catch(() => null),
     loadCreativeFacts(now).catch(() => new Map<string, AdFacts>()),
-    getSetting("ads.results").catch(() => null),
+    // a failed read is the page's failure (never a quiet «—» on every video with no word why)
+    getSetting("ads.results"),
   ]);
   // the owner's limits (ناجح · فاشل · مظلوم) are the ads page's own: one place, one set of numbers
   const rules = parseResultRules(resultsRaw);
@@ -115,7 +118,7 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
       firstRunDay: ad?.firstRunDay ?? null,
       trend,
       tired: tiredOf(trend),
-      live: life ? liveVerdictOf(resultOf(costOf(life), rules), life.share === null || life.share === undefined || !life.spendUsd ? null : isUnfair(life.share, 100, rules)) : null,
+      live: life ? liveVerdictOf(resultOf(costOf(life), rules) ?? noSaleResultOf(life.spendUsd, life.orders, rules), life.share === null || life.share === undefined || !life.spendUsd ? null : isUnfair(life.share, 100, rules)) : null,
     };
   });
   cards.sort(newestFirst);
@@ -125,7 +128,7 @@ export async function loadBankPage(now = new Date()): Promise<BankPageData> {
   const adsets = [...new Set(cards.map((c) => c.adset).filter((x): x is string => !!x))].sort().slice(0, 300);
   const d = driveRaw as { at?: unknown; byProduct?: unknown } | null;
   const drive = d && typeof d.at === "string" && d.byProduct && typeof d.byProduct === "object" ? { at: d.at, byProduct: Object.fromEntries(Object.entries(d.byProduct as Record<string, unknown>).filter(([, v]) => typeof v === "number" && Number.isFinite(v))) as Record<string, number>, more: (d as { more?: unknown }).more === true } : null;
-  return { cards, drive, sheets: sheetLinks(table.sheets), cut: rows.length > MAX_CARDS, products, countries, pages, adsets, view, livesAt: stored.builtAt, nowMs: now.getTime() };
+  return { cards, drive, sheets: sheetLinks(table.sheets), edges: { low: rules.successBelow, high: rules.failAbove }, cut: rows.length > MAX_CARDS, products, countries, pages, adsets, view, livesAt: stored.builtAt, nowMs: now.getTime() };
 }
 
 /** The scripts of the cards on screen only (a script can be long: the page never reads the whole bank's). Customer data cannot be in one (the intake refuses it before it is stored). */

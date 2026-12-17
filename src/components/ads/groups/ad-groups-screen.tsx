@@ -54,7 +54,7 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
     loadHiddenAccounts(),
     loadHiddenCampaigns(),
     loadPagePrefs(caller && !caller.demo ? caller.id : null),
-    getSetting("ads.results").catch(() => null),
+    getSetting("ads.results"),
   ]);
   const rules: ResultRules = parseResultRules(resultsRaw);
   // the default is what runs or stopped in the last days; the old campaigns are one choice of the state dropdown away («أرشيف»)
@@ -79,7 +79,7 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
   // the extra reads are for the cards that run (a stopped card is one short line): the video costs, the budget before the last raise and the stops the site can undo
   const live = shown.filter((g) => g.running);
   const [costs, raised, resumable] = await Promise.all([
-    loadVideoCosts(live.flatMap((g) => g.videos.map((v) => ({ id: v.id, video: v.video, market: g.market }))), rules.recentDays).catch(() => new Map()),
+    loadVideoCosts(live.flatMap((g) => g.videos.map((v) => ({ id: v.id, video: v.video, market: g.market }))), rules.recentDays ?? 0).catch(() => new Map()),
     lastRaiseBefore(new Map(live.map((g) => [g.id, g.budget]))).catch(() => new Map<string, number>()),
     resumableIds(shown.flatMap((g) => [g.id, ...g.videos.map((v) => v.id)])).catch(() => new Set<string>()),
   ]);
@@ -113,7 +113,7 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
       <FxNotice codes={table.missingRates ?? []} />
       <Fold id="ads.cards" title="الأرقام"><CardsPanel cards={prefs.cards} totals={totals} perPage={prefs.perPage} /></Fold>
       <Fold id="ads.filters" tour="ads-filters" title="الفلاتر" extra={activeFilters ? `(${activeFilters} شغّالة)` : undefined}><GroupFiltersBar f={filters} o={{ accounts, products, campaigns }} count={page.total} bar={bar} sort={sort} range={{ from: table.range.from, to: table.range.to }} today={table.today} /></Fold>
-      <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays} wheel={searchParams.vw === "wheel"} page={page.page} pages={page.pages} total={page.total} readOnlyNames={[...new Set(view.shown.flatMap((g) => { const n = readOnlyAccountOf(accounts, g.account)?.name; return n ? [n] : []; }))]} stoppedKept={view.kept} showAll={searchParams.sh === "all"} productOptions={table.products.map((p) => ({ code: p.code, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))} />
+      <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays ?? 0} wheel={searchParams.vw === "wheel"} page={page.page} pages={page.pages} total={page.total} readOnlyNames={[...new Set(view.shown.flatMap((g) => { const n = readOnlyAccountOf(accounts, g.account)?.name; return n ? [n] : []; }))]} stoppedKept={view.kept} showAll={searchParams.sh === "all"} productOptions={table.products.map((p) => ({ code: p.code, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))} />
       <p className="text-base text-fg-muted">
         الجدول القديم (فيه «إطلاق حملة» والأعمدة):{" "}
         <Link href="/ads?view=table" className="font-semibold text-info hover:underline">افتحو</Link>

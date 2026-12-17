@@ -25,7 +25,7 @@ const code = z.string().regex(/^[A-Z]{3}\d{2}$/);
 const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
   /** D355 · the result limits of the ads page: success under · fail over (never under the first) · «مظلوم» under a share % · the last days */
   "ads.results": z
-    .object({ successBelow: z.number().finite().min(0).max(1000), failAbove: z.number().finite().min(0).max(1000), unfairShareBelowPct: z.number().finite().min(0).max(100), recentDays: z.number().int().min(1).max(30) })
+    .object({ successBelow: z.number().finite().min(0).max(1000), failAbove: z.number().finite().min(0).max(1000), unfairShareBelowPct: z.number().finite().min(0).max(100), recentDays: z.number().int().min(1).max(30), failNoOrderSpend: z.number().finite().min(0).max(100_000).nullable().optional() })
     .strict()
     .refine((v) => v.successBelow <= v.failAbove, "حد النجاح لازم يكون أقل من أو يساوي حد الفشل"),
   /** D359 · the refusal codes whose cancelled orders do not count as new orders (an empty list counts everything) */

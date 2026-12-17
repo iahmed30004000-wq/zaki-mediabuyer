@@ -9,8 +9,10 @@ import { BankVideoCard } from "@/components/bank/bank-video-card";
 import { BANK_VIEW_KEY, viewOf } from "@/core/bank-views";
 import { lifetimeOf } from "@/core/bank-success";
 import { costOf, idKey, livesOf, parseLives, verdictOf, liveVerdictOf, VERDICTS, VERDICT_AR, barCountsOf, cardsFor, NO_FILTERS, type BankCard } from "@/core/bank-page";
-import { DEFAULT_RESULT_RULES, isUnfair, resultOf } from "@/core/ad-results";
+import { isUnfair, resultOf } from "@/core/ad-results";
 import type { AdRun } from "@/core/bank-table";
+import { startingResultRules } from "./support/starting-values";
+
 
 const run = (o: Partial<AdRun> = {}): AdRun => ({ country: "SY", product: "CLIARDEN", number: 115, active: true, spendUsd: 40, purchases: 10, livedHours: 72, at: 1, ...o });
 const card = (o: Partial<BankCard> = {}): BankCard => ({ id: "c", number: null, name: "n", product: "AAA", productName: "حرير", country: "SY", day: null, maker: "muse", status: "in_ad", statusWord: "شغّال", tone: "plain", previewUrl: null, openUrl: null, script: null, uses: 1, orders: null, spendUsd: null, costPerOrder: null, run: "running", uploaded: true, hook: null, hooksAsked: false, adset: null, page: null, firstRunDay: null, trend: [], tired: false, ...o });
@@ -66,7 +68,7 @@ describe("an ad is one spend in its ad set", () => {
 });
 
 describe("the live verdict", () => {
-  const rules = DEFAULT_RESULT_RULES;
+  const rules = startingResultRules();
   it("ناجح under the first limit · متعادل between · فاشل over the second · مظلوم under the share, which comes first", () => {
     expect(liveVerdictOf(resultOf(2.5, rules), false)).toBe("success");
     expect(liveVerdictOf(resultOf(3.5, rules), false)).toBe("even");

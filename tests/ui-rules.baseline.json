@@ -1,5 +1,5 @@
 {
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "rawButtons": 0,
   "rawControls": 0,
   "jargon": 0,
@@ -13,5 +13,6 @@
   "hexColors": 0,
   "decorImports": 0,
   "mockChecks": 0,
-  "fontMono": 0
+  "fontMono": 0,
+  "judgementLimits": 0
 }

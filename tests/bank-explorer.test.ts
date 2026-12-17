@@ -23,7 +23,7 @@ describe("the address says the filters, and junk is «all»", () => {
   it("reads every filter and ignores what is not a known shape", () => {
     const f = filtersOf({ q: " v1 ", run: "running", up: "yes", pg: "SP", grp: "G1", cost: "3to4", sfrom: "5", sto: "x", hk: "asked", from: "2026-12-01", to: "2026-12-31", sort: "sales", preset: "success" });
     // the old `run=running`, `preset=success` read as the bar's buttons (what is on is what the bar shows)
-    expect(f).toMatchObject({ q: "v1", run: "all", badge: "running", verdict: "success", preset: "all", up: "yes", page: "SP", adset: "G1", cost: "3to4", salesFrom: 5, salesTo: null, hooks: "asked", sort: "sales", range: { from: "2026-12-01", to: "2026-12-31" } });
+    expect(f).toMatchObject({ q: "v1", run: "all", badge: "running", verdict: "success", preset: "all", up: "yes", page: "SP", adset: "G1", cost: "mid", salesFrom: 5, salesTo: null, hooks: "asked", sort: "sales", range: { from: "2026-12-01", to: "2026-12-31" } });
     expect(filtersOf({ run: "x", up: "maybe", cost: "9", sort: "zzz", preset: "nope", pg: "<b>", from: "2026-13-40" })).toEqual(NO_FILTERS);
   });
   it("an address that repeats a name, or carries odd text, never breaks the page", () => {
@@ -35,7 +35,7 @@ describe("the address says the filters, and junk is «all»", () => {
   });
   it("counts the «more filters» that are on, and never the always-visible ones", () => {
     expect(moreCount(NO_FILTERS)).toBe(0);
-    expect(moreCount({ ...NO_FILTERS, run: "running", cost: "lt3", salesFrom: 1, q: "v", country: "SY", sort: "sales", verdict: "success", badge: "running", section: "muse" })).toBe(2);
+    expect(moreCount({ ...NO_FILTERS, run: "running", cost: "low", salesFrom: 1, q: "v", country: "SY", sort: "sales", verdict: "success", badge: "running", section: "muse" })).toBe(2);
   });
 });
 
@@ -56,10 +56,16 @@ describe("the filters cut the cards", () => {
     expect(got({ up: "no" })).toEqual(["d"]);
     expect(got({ up: "yes" })).not.toContain("u");
   });
-  it("by cost band (under 3$ · 3 to 4$ · over 4$; no cost is in none), sales and uses ranges, and the calendar", () => {
-    expect(ids({ cost: "lt3" })).toEqual(["a"]);
-    expect(ids({ cost: "3to4" })).toEqual(["b"]);
-    expect(ids({ cost: "gt4" })).toEqual(["c"]);
+  it("by cost band (under the owner's success limit · between · over his fail limit — his numbers, here 3 and 4; no cost or no limit is in none), sales and uses ranges, and the calendar", () => {
+    const edges = { low: 3, high: 4 };
+    expect(ids({ cost: "low", edges })).toEqual(["a"]);
+    expect(ids({ cost: "mid", edges })).toEqual(["b"]);
+    expect(ids({ cost: "high", edges })).toEqual(["c"]);
+    // with no limit set a band judges nothing
+    expect(ids({ cost: "low" })).toEqual([]);
+    // an address from before (the bands were named by their numbers) says the same band
+    expect(filtersOf({ cost: "lt3" }).cost).toBe("low");
+    expect(filtersOf({ cost: "gt4" }).cost).toBe("high");
     expect(ids({ salesFrom: 30, salesTo: 100 })).toEqual(["a"]);
     expect(ids({ usesFrom: 2 }).sort()).toEqual(["b", "c"]);
     expect(ids({ range: { from: "2026-12-05", to: "2026-12-09" } }).sort()).toEqual(["b", "c"]);
