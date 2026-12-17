@@ -13,11 +13,13 @@ const h = vi.hoisted(() => ({
   atRead: undefined as unknown,
   reads: 0,
   truncated: false,
+  orders: [] as { adId: string; _count: { _all: number } }[],
 }));
 
 vi.mock("@/server/db", () => ({
   db: {
     ad: { findMany: async () => h.ads },
+    attributedOrder: { groupBy: async () => h.orders, findFirst: async () => (h.orders.length ? { adId: "x" } : null) },
     productEconomics: { findMany: async () => h.products.map((p) => ({ productCode: p })) },
     insightDaily: { groupBy: async (a: { where: { objectId: { in: string[] } } }) => h.insights.filter((i) => a.where.objectId.in.includes(i.objectId)) },
     setting: {
@@ -29,6 +31,7 @@ vi.mock("@/server/db", () => ({
     },
   },
 }));
+vi.mock("@/server/counted-orders", () => ({ countedFilter: async () => ({}) }));
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k in h.settings ? h.settings[k] : k === "bank.table" ? DEFAULT_BANK : EMPTY_SNAPSHOT) }));
 vi.mock("@/server/money", () => ({ spendConverter: async () => ({ usd: (r: { spend: unknown; currency?: string | null }) => (r.currency === "XXX" ? { usd: null, missing: "XXX" } : { usd: { toNumber: () => Number(r.spend) } }) }) }));
 vi.mock("@/adapters/drive", () => ({ driveFromEnv: () => (h.drive ? { account: {} } : null) }));
@@ -63,6 +66,7 @@ describe("the bank table's worker run", () => {
     h.products = ["AA"];
     h.reads = 0;
     h.truncated = false;
+    h.orders = [];
   });
 
   it("one ad is one run: its whole life's spend and purchases, the country from the name, active from Meta's status", async () => {
@@ -74,9 +78,16 @@ describe("the bank table's worker run", () => {
     ];
     const { runs } = await loadAdRuns();
     expect(runs).toEqual([
-      { country: "SY", product: "AA", number: 3, active: true, ended: false, inferred: true, spendUsd: 12, purchases: 3, livedHours: null, at: expect.any(Number) },
-      { country: "JO", product: "AA", number: 4, active: false, ended: true, inferred: true, spendUsd: 1, purchases: 0, livedHours: null, at: expect.any(Number) },
+      { country: "SY", product: "AA", number: 3, active: true, ended: false, inferred: true, realOrders: null, adId: expect.any(String), spendUsd: 12, purchases: 3, livedHours: null, at: expect.any(Number) },
+      { country: "JO", product: "AA", number: 4, active: false, ended: true, inferred: true, realOrders: null, adId: expect.any(String), spendUsd: 1, purchases: 0, livedHours: null, at: expect.any(Number) },
     ]);
+  });
+
+  it("the OMS's real orders per ad: none named anywhere = unknown for every ad (never a zero that looks like a result); once it names ANY ad, an ad with none is 0", async () => {
+    h.ads = [ad("1", "AA_V003", "ACTIVE"), ad("2", "AA_V004", "ACTIVE")];
+    expect((await loadAdRuns()).runs.map((r) => r.realOrders)).toEqual([null, null]);
+    h.orders = [{ adId: "1", _count: { _all: 7 } }];
+    expect((await loadAdRuns()).runs.map((r) => r.realOrders)).toEqual([7, 0]);
   });
 
   it("the hours an ad ran are its first to last day of daily numbers, both counted, × 24 (one ad over several rows takes the widest span); no daily dates = unknown", async () => {

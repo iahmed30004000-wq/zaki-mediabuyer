@@ -40,7 +40,7 @@ describe("the bank's counts say what pressing a button would show", () => {
     const f = { ...NO_FILTERS, verdict: "success" as const };
     const bar = barCountsOf(cards, f);
     // the verdict row ignores its own filter; the others hold it
-    expect(bar.verdict).toEqual({ success: 1, wronged: 0, failed: 1, pending: 2 });
+    expect(bar.verdict).toEqual({ success: 1, even: 0, wronged: 0, failed: 1, pending: 2 });
     expect(bar.section).toEqual({ all: 1, muse: 1, shabab: 0, other: 0 });
     expect(barCountsOf(cards, NO_FILTERS).section).toEqual({ all: 4, muse: 1, shabab: 1, other: 2 });
   });

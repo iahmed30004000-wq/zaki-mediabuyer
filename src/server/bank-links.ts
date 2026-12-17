@@ -4,7 +4,7 @@
  * The runs it returns are the same `AdRun` the name-joined ones are, plus the row's id (`bankId`), the ad set and the page.
  */
 import { db } from "./db";
-import { loadAdRuns } from "./bank-table";
+import { loadAdRuns, realOrdersOf } from "./bank-table";
 import { indexByName, runsOfBankRow } from "@/core/bank-link";
 import { spendConverter } from "./money";
 import { adCountry } from "@/core/bank-table";
@@ -52,9 +52,9 @@ async function creativeJoined(rows: { id: string; productCode: string; driveFile
   const codes = [...byCode.keys()];
   if (codes.length === 0) return [];
   // a technical bound: a creative reused across a huge number of ads is cut here, never held whole (the page and the states pass just see fewer ads)
-  const ads: { metaId: string; name: string; status: string | null; creativeCode: string | null; startTime: Date | null; createdAt: Date; adSet: { name: string; pageCode: string | null; campaign: { name: string; parsedMarket: string | null; account: { market: string | null } } } }[] = [];
+  const ads: { metaId: string; name: string; status: string | null; creativeCode: string | null; adSetId: string; startTime: Date | null; createdAt: Date; adSet: { name: string; pageCode: string | null; campaign: { name: string; parsedMarket: string | null; account: { market: string | null } } } }[] = [];
   for (let i = 0; i < codes.length && ads.length < MAX_ADS; i += CHUNK) {
-    ads.push(...(await db.ad.findMany({ where: { creativeCode: { in: codes.slice(i, i + CHUNK) } }, select: { metaId: true, name: true, status: true, creativeCode: true, startTime: true, createdAt: true, adSet: { select: { name: true, pageCode: true, campaign: { select: { name: true, parsedMarket: true, account: { select: { market: true } } } } } } } })));
+    ads.push(...(await db.ad.findMany({ where: { creativeCode: { in: codes.slice(i, i + CHUNK) } }, select: { metaId: true, name: true, status: true, creativeCode: true, adSetId: true, startTime: true, createdAt: true, adSet: { select: { name: true, pageCode: true, campaign: { select: { name: true, parsedMarket: true, account: { select: { market: true } } } } } } } })));
   }
   const money = await spendConverter();
   const sums = new Map<string, { spend: number | null; purchases: number; first: number | null; last: number | null }>();
@@ -73,6 +73,7 @@ async function creativeJoined(rows: { id: string; productCode: string; driveFile
       sums.set(r.objectId, cur);
     }
   }
+  const real = withSpend ? await realOrdersOf(ads.map((a) => a.metaId)) : new Map<string, number>();
   const runs: AdRun[] = [];
   for (const a of ads) {
     const s = sums.get(a.metaId);
@@ -81,7 +82,7 @@ async function creativeJoined(rows: { id: string; productCode: string; driveFile
     const known = market === "SY" || market === "JO";
     const country = known ? market : adCountry(a.name, a.adSet.campaign.name);
     for (const b of byCode.get(a.creativeCode ?? "") ?? []) {
-      runs.push({ bankId: b.id, country, inferred: !known, product: b.product.toUpperCase(), number: 0, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime(), adset: a.adSet.name || null, page: a.adSet.pageCode ?? null });
+      runs.push({ bankId: b.id, country, inferred: !known, realOrders: real.get(a.metaId) ?? null, adSetId: a.adSetId, adId: a.metaId, product: b.product.toUpperCase(), number: 0, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime(), adset: a.adSet.name || null, page: a.adSet.pageCode ?? null });
     }
   }
   return runs;

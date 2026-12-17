@@ -175,6 +175,14 @@ export interface AdRun {
   bankId?: string;
   /** the country was GUESSED by the owner's name rule («JO» in the name, else Syria) because the campaign and its account say no market: good enough to judge a run by, never to be written onto a video as its country */
   inferred?: boolean;
+  /** the real orders the OMS attributed to this ad (confirmed or not, not fake, named by the ad id or the naming) · null = the OMS names no ad here, so nothing is known (never zero) */
+  realOrders?: number | null;
+  /** this run is a COPY of a name-joined run handed to a video with no number (it is counted once in the ad set's spend) */
+  nameCopy?: boolean;
+  /** the ad itself (its Meta id): one ad is one spend in its ad set whatever number of ways it was joined */
+  adId?: string;
+  /** the ad set the ad sits in (its Meta id): a video's share of its group's spend */
+  adSetId?: string;
   /** the ad set and page this run sat in (only the runs joined through the creative carry them) */
   adset?: string | null;
   page?: string | null;

@@ -3,6 +3,7 @@
  * Writes: ONE setting row, `bank.snapshot`. Nothing to the sheet, to Meta or to the bank's rows. A screen reads the stored copy; only this module reads Google.
  */
 import { campaignMarket } from "@/core/markets";
+import { countedFilter } from "./counted-orders";
 import { db } from "./db";
 import { getSetting } from "./settings";
 import { spendConverter } from "./money";
@@ -46,16 +47,37 @@ export async function readBankSnapshot(): Promise<BankSnapshot> {
   return snapshotOf(await getSetting("bank.snapshot"));
 }
 
+/**
+ * The real orders the OMS attributed to each ad (named by the ad id or by the naming; not fake; the owner's «not counted» refusals left out), one grouped read per chunk. An ad with none is 0 only when the OMS names SOME ad among the ones asked about —
+ * with no attributed order at all among them nothing is known, so every ad is «unknown» (never a zero that looks like a result).
+ */
+export async function realOrdersOf(adIds: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  // «unknown» is decided ONCE for the whole site (does the OMS name any ad at all?), not per batch: two batches of one account must not disagree
+  const methods = ["ad_id", "naming"];
+  if (adIds.length === 0 || !(await db.attributedOrder.findFirst({ where: { adId: { not: null }, isFake: false, method: { in: methods } }, select: { adId: true } }))) return out;
+  // the owner's «not counted» list is read once, before the loop
+  const counted = await countedFilter();
+  for (let i = 0; i < adIds.length; i += CHUNK) {
+    const rows = await db.attributedOrder.groupBy({ by: ["adId"], where: { adId: { in: adIds.slice(i, i + CHUNK) }, isFake: false, ...counted, method: { in: methods } }, _count: { _all: true } });
+    for (const r of rows) if (r.adId) out.set(r.adId, r._count._all);
+  }
+  for (const id of adIds) if (!out.has(id)) out.set(id, 0);
+  return out;
+}
+
 /** Every ad whose name carries `{PRODUCT}_V{nnn}`, as one run each: its whole life's spend (Meta's own, in dollars) and pixel purchases. A currency with no rate leaves that run's spend `null`, never zero. */
 export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> {
   const ads = await db.ad.findMany({
     where: { name: { contains: "_V", mode: "insensitive" } },
-    select: { metaId: true, name: true, status: true, startTime: true, createdAt: true, adSet: { select: { campaign: { select: { name: true, parsedMarket: true, account: { select: { market: true } } } } } } },
+    select: { metaId: true, name: true, status: true, startTime: true, createdAt: true, adSetId: true, adSet: { select: { campaign: { select: { name: true, parsedMarket: true, account: { select: { market: true } } } } } } },
     orderBy: { id: "asc" },
     take: MAX_ADS + 1,
   });
   const capped = ads.length > MAX_ADS;
   const mine = ads.slice(0, MAX_ADS).filter((a) => adVideo(a.name));
+  // a result nobody can use (every caller drops it): no spend and no order reads
+  if (capped) return { runs: [], capped };
   const money = await spendConverter();
   const sums = new Map<string, { spend: number | null; purchases: number; first: number | null; last: number | null }>();
   for (let i = 0; i < mine.length; i += CHUNK) {
@@ -73,11 +95,12 @@ export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> 
       sums.set(r.objectId, cur);
     }
   }
+  const real = await realOrdersOf(mine.map((a) => a.metaId));
   const runs: AdRun[] = [];
   for (const a of mine) {
     const v = adVideo(a.name)!;
     const s = sums.get(a.metaId);
-    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), inferred: !isMarket(campaignMarket(a.adSet.campaign.parsedMarket, a.adSet.campaign.account?.market ?? null)), product: v.product, number: v.number, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime() });
+    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), inferred: !isMarket(campaignMarket(a.adSet.campaign.parsedMarket, a.adSet.campaign.account?.market ?? null)), product: v.product, number: v.number, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, realOrders: real.get(a.metaId) ?? null, adSetId: a.adSetId, adId: a.metaId, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime() });
   }
   return { runs, capped };
 }

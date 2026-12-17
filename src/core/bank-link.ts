@@ -83,7 +83,7 @@ export function runsOfBankRow(row: { id: string; productCode: string; vName: str
   if (mine.length > 0) return mine;
   const n = numberInName(row.vName);
   if (n === null) return [];
-  return (byName.get(`${row.productCode.toUpperCase()}|${n}`) ?? []).map((r) => ({ ...r, bankId: row.id }));
+  return (byName.get(`${row.productCode.toUpperCase()}|${n}`) ?? []).map((r) => ({ ...r, bankId: row.id, nameCopy: true }));
 }
 
 /** the ads' runs by `PRODUCT|number` (built once, so a thousand videos do not each scan every run); a run already joined to a video is left out */

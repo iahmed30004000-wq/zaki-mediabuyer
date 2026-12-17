@@ -21,7 +21,7 @@ const PILL: Record<Tone, PillTone> = { ok: "ok", warn: "warn", danger: "danger",
 
 export type CardSize = "big" | "small";
 /** the verdict as a coloured line on the side of a card or a row (the word is always beside it) */
-export const VERDICT_EDGE: Record<Verdict, string> = { success: "border-s-ok", wronged: "border-s-warn", failed: "border-s-danger", pending: "border-s-border" };
+export const VERDICT_EDGE: Record<Verdict, string> = { success: "border-s-ok", even: "border-s-border", wronged: "border-s-warn", failed: "border-s-danger", pending: "border-s-border" };
 
 /** «⋮» of a card: ask for hooks (a request to Hermes through the board's own door), open it in Drive, copy its link. Turning an ad on or off is done from the campaigns page, behind its own confirmation. */
 export function CardMenu({ c, canAsk, onDetails, onHistory }: { c: BankCard; canAsk: boolean; onDetails?: (c: BankCard) => void; onHistory?: (c: BankCard) => void }) {
@@ -134,16 +134,23 @@ export function BankVideoCard({ c, size = "big", canAsk = false, onPlay, onDetai
               {c.page ? <span>صفحة: {c.page}</span> : null}
             </p>
           ) : null}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <p className="text-sm text-fg-muted">تكلفة المبيعة من أول يوم</p>
-              <Num value={c.costPerOrder} unit="$" term="bankCost" big />
+          {/* a number nobody counted is not drawn (the owner 17/12): no «—» block */}
+          {c.costPerOrder !== null || c.orders !== null ? (
+            <div className="grid grid-cols-2 gap-3">
+              {c.costPerOrder !== null ? (
+                <div>
+                  <p className="text-sm text-fg-muted">تكلفة المبيعة من أول يوم</p>
+                  <Num value={c.costPerOrder} unit="$" term="bankCost" big />
+                </div>
+              ) : <div />}
+              {c.orders !== null ? (
+                <div>
+                  <p className="text-sm text-fg-muted">المبيعات المؤكدة</p>
+                  <Num value={Math.round(c.orders)} term="bankOrders" big />
+                </div>
+              ) : <div />}
             </div>
-            <div>
-              <p className="text-sm text-fg-muted">المبيعات المؤكدة</p>
-              <Num value={c.orders === null ? null : Math.round(c.orders)} term="bankOrders" big />
-            </div>
-          </div>
+          ) : null}
           {big ? <Trend c={c} /> : null}
           {big && c.hook ? <p className="rounded-lg bg-surface-2 p-2 text-base text-fg">«{c.hook}»</p> : null}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
