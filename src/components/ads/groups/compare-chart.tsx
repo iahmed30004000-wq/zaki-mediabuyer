@@ -1,0 +1,95 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Num } from "@/components/mb/num";
+import { Tap } from "@/components/ui/tap";
+import { CHART_METRICS, chartOf, type ChartMetric } from "@/core/group-compare";
+import type { SeriesDay } from "@/core/ads-series";
+import { linePoints, pathOf } from "@/core/chart";
+import { callJson } from "@/lib/call";
+import { cn } from "@/lib/utils";
+
+/** each line has its own colour AND its own stroke (solid · dashed · dotted), so two lines are told apart without the colour */
+const LOOK = [
+  { stroke: "stroke-info", text: "text-info", dash: undefined },
+  { stroke: "stroke-warn", text: "text-warn", dash: "6 4" },
+  { stroke: "stroke-ok", text: "text-ok", dash: "2 4" },
+] as const;
+const W = 300;
+const H = 120;
+
+const dm = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
+
+/**
+ * «ارسمهم» (the owner's order 17/12: «ارسم الـ2 اقارن»): the compared groups' last days drawn on ONE chart, one line each on one scale from zero, with the metric to draw chosen above (spend or the pixel's purchases). Each group's days are read when it opens
+ * (the same read as the single «رسم»); a day with no row is a gap in its line, never a zero, and a group whose days did not come says so instead of drawing nothing. The number beside each name is the fact; the lines are for the eye.
+ */
+export function CompareChart({ ids, names }: { ids: readonly string[]; names: readonly string[] }) {
+  const [metric, setMetric] = useState<ChartMetric>("spend");
+  const [series, setSeries] = useState<(SeriesDay[] | null | undefined)[]>(() => ids.map(() => undefined));
+  useEffect(() => {
+    let alive = true;
+    setSeries(ids.map(() => undefined));
+    ids.forEach((id, i) => {
+      void callJson<{ days?: SeriesDay[] }>(`/api/ads/series?id=${encodeURIComponent(id)}`).then((r) => {
+        if (!alive) return;
+        setSeries((s) => s.map((x, k) => (k === i ? (r.ok && r.data?.days ? r.data.days : null) : x)));
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [ids.join(",")]);
+  const loading = series.some((s) => s === undefined);
+  const chart = chartOf(series.map((s) => s ?? null), metric);
+  const unit = CHART_METRICS.find((m) => m.key === metric)!.unit;
+  const drawn = chart.domain
+    ? chart.lines.map((l) => linePoints(l, { width: W, height: H, padX: 4, padY: 6, rtl: true, domain: chart.domain! }))
+    : [];
+  return (
+    <section aria-label="رسم المقارنة" className="space-y-3">
+      <p className="text-base font-bold text-fg">ارسمهم</p>
+      <div role="group" aria-label="شو نرسم" className="inline-flex gap-1 rounded-lg border border-border bg-surface-1 p-1">
+        {CHART_METRICS.map((m) => (
+          <Tap key={m.key} type="button" aria-pressed={metric === m.key} onClick={() => setMetric(m.key)} className={cn("min-h-10 rounded-md px-3 text-base font-bold", metric === m.key ? "bg-accent text-accent-fg" : "text-fg-muted")}>
+            {m.label}
+          </Tap>
+        ))}
+      </div>
+      {loading ? <p className="text-base text-fg-muted">عم نقرا الأيام…</p> : null}
+      <ul className="space-y-1">
+        {ids.map((id, i) => (
+          <li key={id} className="flex flex-wrap items-center justify-between gap-2 text-base">
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <svg width="28" height="8" aria-hidden className="shrink-0"><line x1="0" y1="4" x2="28" y2="4" strokeWidth="3" strokeDasharray={LOOK[i % 3]!.dash} className={LOOK[i % 3]!.stroke} /></svg>
+              <span className="min-w-0 break-words text-fg">{names[i]}</span>
+            </span>
+            <span className="inline-flex items-center gap-2">
+              {series[i] === null ? <span className="text-sm text-warn">ما انقرت أيامها</span> : null}
+              <Num value={chart.totals[i] ?? null} unit={unit} mid term={metric === "spend" ? "metaSpendRaw" : "pixelOrders"} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {chart.domain && !loading ? (
+        <div>
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${CHART_METRICS.find((m) => m.key === metric)!.label}: ${names.join("، ")}`} className="block h-40 w-full rounded-lg bg-surface-2" focusable="false">
+            <line x1="0" x2={W} y1={H - 6} y2={H - 6} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            {drawn.map((d, i) =>
+              d.runs
+                .filter((run) => run.length >= 2)
+                .map((run, k) => <path key={`${i}-${k}`} d={pathOf(run)} fill="none" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={LOOK[i % 3]!.dash} vectorEffect="non-scaling-stroke" className={LOOK[i % 3]!.stroke} />),
+            )}
+          </svg>
+          <p className="mt-1 flex items-center justify-between gap-2 text-sm text-fg-muted">
+            <span dir="ltr" className="tabular-nums">{chart.days.length ? dm(chart.days[chart.days.length - 1]!) : ""}</span>
+            <span className="tabular-nums">الأعلى: <span dir="ltr">{unit === "$" ? `${chart.domain[1]}$` : chart.domain[1]}</span></span>
+            <span dir="ltr" className="tabular-nums">{chart.days.length ? dm(chart.days[0]!) : ""}</span>
+          </p>
+        </div>
+      ) : null}
+      {!loading && !chart.domain ? <p className="text-base text-fg-muted">ما في أرقام للرسم بهالأيام.</p> : null}
+      <p className="text-sm text-fg-muted">كل الخطوط على مقياس واحد من الصفر. اليوم الفاضي (بلا رقم) فجوة بالخط، مش صفر. الأقدم عاليمين.</p>
+    </section>
+  );
+}

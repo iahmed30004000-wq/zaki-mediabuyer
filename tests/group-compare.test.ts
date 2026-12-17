@@ -1,4 +1,5 @@
 /** D364 · «قارن»: the pure comparison (best per number, ties and missing numbers never win), the toggle, and what the card and the dialog show. */
+import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -75,5 +76,48 @@ describe("what is shown", () => {
     // the best value is green and every value has its group's name beside it
     expect(html).toContain("text-ok");
     expect((html.match(/AS02/g) ?? []).length).toBeGreaterThan(1);
+  });
+});
+
+// ───────────── «ارسمهم»: the groups' days on one chart ─────────────
+
+import { chartOf } from "@/core/group-compare";
+import { CompareChart } from "@/components/ads/groups/compare-chart";
+import type { SeriesDay } from "@/core/ads-series";
+
+const day = (d: string, spend: number | null, purchases: number | null): SeriesDay => ({ day: d, spend, purchases });
+
+describe("the chart", () => {
+  it("lines the groups up by DATE (not by position), on one scale from zero, a missing day a gap, and adds up each line", () => {
+    const a = [day("2026-12-15", 10, 1), day("2026-12-16", 30, 2), day("2026-12-17", null, null)];
+    const b = [day("2026-12-16", 20, 5), day("2026-12-17", 40, 6)];
+    const c = chartOf([a, b], "spend");
+    expect(c.days).toEqual(["2026-12-15", "2026-12-16", "2026-12-17"]);
+    expect(c.lines).toEqual([[10, 30, null], [null, 20, 40]]);
+    expect(c.domain).toEqual([0, 40]);
+    expect(c.totals).toEqual([40, 60]);
+    expect(chartOf([a, b], "purchases").totals).toEqual([3, 11]);
+  });
+  it("a group whose days did not come is a line with no numbers and no total; nobody having a number means no scale", () => {
+    const c = chartOf([[day("2026-12-16", 5, 1)], null], "spend");
+    expect(c.lines[1]).toEqual([null]);
+    expect(c.totals).toEqual([5, null]);
+    expect(chartOf([null, null], "spend")).toMatchObject({ domain: null, days: [], totals: [null, null] });
+    expect(chartOf([[day("2026-12-16", null, null)]], "spend").domain).toBeNull();
+  });
+  it("the component names every group, offers the two things to draw, says it is reading the days, and reads them through the series door (never a raw fetch)", () => {
+    const html = render(h(CompareChart, { ids: ["111111", "222222"], names: ["حرير AS01", "حرير AS02"] }));
+    expect(html).toContain("ارسمهم");
+    expect(html).toContain("حرير AS01");
+    expect(html).toContain("حرير AS02");
+    expect(html).toContain("الصرف باليوم");
+    expect(html).toContain("شراء البكسل باليوم");
+    expect(html).toContain("عم نقرا الأيام");
+    const src = readFileSync("src/components/ads/groups/compare-chart.tsx", "utf8");
+    expect(src).toContain("/api/ads/series?id=");
+    expect(src).not.toMatch(/[^a-zA-Z]fetch\(/);
+    // told apart without the colour: solid · dashed · dotted
+    expect(src).toContain("strokeDasharray");
+    expect(readFileSync("src/components/ads/groups/compare-groups-dialog.tsx", "utf8")).toContain("<CompareChart");
   });
 });

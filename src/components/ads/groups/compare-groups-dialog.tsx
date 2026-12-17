@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/modal";
 import { Pill } from "@/components/ui/pill";
 import { GROUP_VERDICT_AR, type GroupView } from "@/core/ad-groups";
 import { compareGroups } from "@/core/group-compare";
+import { CompareChart } from "@/components/ads/groups/compare-chart";
 
 const shortName = (g: GroupView) => `${g.name.product ?? ""} ${g.name.asNumber ? `AS${g.name.asNumber}` : g.rawName}`.trim();
 
@@ -15,13 +16,13 @@ const shortName = (g: GroupView) => `${g.name.product ?? ""} ${g.name.asNumber ?
 export function CompareGroupsDialog({ groups, onClose }: { groups: readonly GroupView[]; onClose: () => void }) {
   return (
     <Modal open title="مقارنة المجموعات" onClose={onClose}>
-      <CompareBody groups={groups} />
+      <CompareBody groups={groups} chart />
     </Modal>
   );
 }
 
 /** the comparison itself (the dialog's inside) */
-export function CompareBody({ groups }: { groups: readonly GroupView[] }) {
+export function CompareBody({ groups, chart = false }: { groups: readonly GroupView[]; /** draw the groups' days too (the dialog does; the pure body is also tested without it) */ chart?: boolean }) {
   const rows = compareGroups(groups);
   return (
     <div className="space-y-4">
@@ -34,6 +35,7 @@ export function CompareBody({ groups }: { groups: readonly GroupView[] }) {
           </li>
         ))}
       </ul>
+      {chart ? <CompareChart ids={groups.map((g) => g.id)} names={groups.map(shortName)} /> : null}
       <div className="space-y-3">
         {rows.map((r) => (
           <div key={r.key} className="space-y-1 rounded-lg bg-surface-2 p-3">

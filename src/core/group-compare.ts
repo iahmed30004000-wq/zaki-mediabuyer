@@ -69,3 +69,36 @@ export function toggleCompare(picked: readonly string[], id: string): { picked: 
   if (picked.length >= MAX_COMPARE) return { picked: [...picked], full: true };
   return { picked: [...picked, id], full: false };
 }
+
+// ───────────── «ارسمهم»: the groups' days on one chart ─────────────
+
+import type { SeriesDay } from "./ads-series";
+
+export type ChartMetric = "spend" | "purchases";
+export const CHART_METRICS: readonly { key: ChartMetric; label: string; unit: "$" | "" }[] = [
+  { key: "spend", label: "الصرف باليوم", unit: "$" },
+  { key: "purchases", label: "شراء البكسل باليوم", unit: "" },
+];
+
+export interface CompareChart {
+  /** the days, oldest first (the groups' series are cut to the days they share) */
+  days: string[];
+  /** one line per group, a day with no number is null (a gap, never a zero) */
+  lines: (number | null)[][];
+  /** one scale for every line: from zero to the biggest number of any of them; null when nobody has a number */
+  domain: [number, number] | null;
+  /** what each line adds up to over the days (null when it has no number at all) */
+  totals: (number | null)[];
+}
+
+/** The groups' series on one scale. A group whose series did not come (null) is a line with no numbers; the lines are aligned on the days (the dates, not the positions). */
+export function chartOf(series: readonly (readonly SeriesDay[] | null)[], metric: ChartMetric): CompareChart {
+  const days = [...new Set(series.flatMap((s) => (s ?? []).map((d) => d.day)))].sort();
+  const lines = series.map((s) => {
+    const by = new Map((s ?? []).map((d) => [d.day, d[metric]] as const));
+    return days.map((day) => by.get(day) ?? null);
+  });
+  const all = lines.flat().filter((v): v is number => v !== null && Number.isFinite(v));
+  const totals = lines.map((l) => (l.every((v) => v === null) ? null : Math.round(l.reduce<number>((t, v) => t + (v ?? 0), 0) * 100) / 100));
+  return { days, lines, domain: all.length ? [0, Math.max(...all, 0) || 1] : null, totals };
+}
