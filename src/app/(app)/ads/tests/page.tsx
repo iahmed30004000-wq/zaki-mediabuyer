@@ -1,6 +1,6 @@
 import { AdsScreen, type AdsSearch } from "@/components/ads/ads-screen";
 import { requirePage } from "@/server/auth";
-import { restoreLastFilters } from "@/server/ads-page-prefs";
+import { restoreLastFilters } from "@/server/restore-filters";
 
 export const metadata = { title: "الاختبارات" };
 export const dynamic = "force-dynamic";

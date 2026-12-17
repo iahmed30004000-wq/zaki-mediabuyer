@@ -1,7 +1,7 @@
 import { AdsTab } from "@/components/dashboard/ads-tab";
 import type { AdGroupsSearch } from "@/components/ads/groups/ad-groups-screen";
 import { requirePage } from "@/server/auth";
-import { restoreLastFilters } from "@/server/ads-page-prefs";
+import { restoreLastFilters } from "@/server/restore-filters";
 
 export const metadata = { title: "الإعلانات" };
 export const dynamic = "force-dynamic";

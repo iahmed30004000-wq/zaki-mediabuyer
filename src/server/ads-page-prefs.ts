@@ -5,10 +5,8 @@
 import type { Prisma } from "@prisma/client";
 import { DEFAULT_CARDS, sanitizeCards, type CardKey } from "@/core/ad-groups";
 import { DEFAULT_PER_PAGE, sanitizePerPage } from "@/core/ad-groups-page";
-import { lastQueryOf, sanitizeLast, shouldRestore, type LastPage } from "@/core/last-filters";
+import { sanitizeLast, type LastPage } from "@/core/last-filters";
 import { db } from "./db";
-import { redirect } from "next/navigation";
-import { currentCaller } from "./auth";
 
 export interface AdsPagePrefs {
   cards: CardKey[];
@@ -47,19 +45,3 @@ export async function savePagePrefs(userId: string, patch: Partial<Record<keyof 
   return next;
 }
 
-/**
- * D370 · a tab opened bare (no filter in the address, no «مسح الفلاتر») gets the person's last filter on that tab put back, once, by a redirect that keeps the neutral parts (the country). Demo and signed-out callers are never redirected.
- */
-export async function restoreLastFilters(page: LastPage, path: string, search: Record<string, unknown>): Promise<void> {
-  if (!shouldRestore(page, search)) return;
-  const caller = await currentCaller();
-  if (!caller || caller.demo) return;
-  const last = (await loadPagePrefs(caller.id)).last[page];
-  if (!last) return;
-  const keep = new URLSearchParams();
-  for (const [k, v] of Object.entries(search)) if (typeof v === "string") keep.set(k, v);
-  for (const [k, v] of new URLSearchParams(last)) keep.set(k, v);
-  redirect(`${path}?${keep.toString()}`);
-}
-
-export { lastQueryOf };

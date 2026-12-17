@@ -7,7 +7,7 @@ import { STAGE_FLOW } from "@/core/ads-model";
 import { loadDataset } from "@/lib/source";
 import { boardOf, loadBoard } from "@/lib/videos-board";
 import { currentCaller, requirePage } from "@/server/auth";
-import { restoreLastFilters } from "@/server/ads-page-prefs";
+import { restoreLastFilters } from "@/server/restore-filters";
 import Link from "next/link";
 import { CountryStrip, noProductMarketWords } from "@/components/tasks/country-strip";
 import { marketShows, GENERAL } from "@/core/country-scope";

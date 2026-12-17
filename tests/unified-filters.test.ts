@@ -78,7 +78,9 @@ describe("the campaigns' counts and sort", () => {
 
 describe("the last filter is remembered, per tab, per person", () => {
   it("keeps only the tab's own parts and plain short values", () => {
-    expect(lastQueryOf("bank", { product: "AAA", vd: "success", view: "table", limit: "40", junk: "x", q: "<b>" })).toBe("product=AAA&vd=success");
+    expect(lastQueryOf("bank", { product: "AAA", vd: "success", view: "table", limit: "40", junk: "x", q: "0791234567" })).toBe("product=AAA&vd=success");
+    // a search word is never remembered (it may be anything the person typed)
+    expect(FILTER_KEYS.bank).not.toContain("q");
     expect(lastQueryOf("tests", { account: "act_1", es: "running", product: "AAA" })).toBe("account=act_1&es=running");
     expect(lastQueryOf("campaigns", new URLSearchParams("acct=act_1&st=running&view=table"))).toBe("acct=act_1&st=running");
   });
@@ -86,11 +88,11 @@ describe("the last filter is remembered, per tab, per person", () => {
     expect(sanitizeLast({ bank: "vd=success&evil=1", tests: "", campaigns: 5, zzz: "a=b" })).toEqual({ bank: "vd=success" });
   });
   it("restores only a tab opened bare: any filter, another screen or «مسح الفلاتر» (`cl`) is never overridden; the country does not count", () => {
-    expect(shouldRestore("bank", {})).toBe(true);
-    expect(shouldRestore("bank", { country: "JO" })).toBe(true);
-    expect(shouldRestore("bank", { vd: "success" })).toBe(false);
-    expect(shouldRestore("bank", { view: "flow" })).toBe(false);
-    expect(shouldRestore("bank", { cl: "1" })).toBe(false);
+    expect(shouldRestore({})).toBe(true);
+    expect(shouldRestore({ country: "JO" })).toBe(true);
+    expect(shouldRestore({ vd: "success" })).toBe(false);
+    expect(shouldRestore({ view: "flow" })).toBe(false);
+    expect(shouldRestore({ cl: "1" })).toBe(false);
     for (const p of ["campaigns", "bank", "tests"] as const) expect(FILTER_KEYS[p]).not.toContain("view");
   });
   it("the three pages ask for it and the three bars keep it (source)", () => {

@@ -8,7 +8,7 @@ export type LastPage = (typeof LAST_PAGES)[number];
 /** the parts of the address that are the person's filters, per tab (a navigation part such as `view`, `open` or `unplaced` is never one of them) */
 export const FILTER_KEYS: Record<LastPage, readonly string[]> = {
   campaigns: ["acct", "product", "st", "vd", "camp", "srt", "d", "from", "to", "sh", "vw"],
-  bank: ["product", "vd", "bd", "section", "sort", "cost", "grp", "pg", "sfrom", "sto", "ufrom", "uto", "hk", "preset", "q", "d", "from", "to"],
+  bank: ["product", "vd", "bd", "section", "sort", "cost", "grp", "pg", "sfrom", "sto", "ufrom", "uto", "hk", "preset", "d", "from", "to"],
   tests: ["account", "es", "d", "from", "to"],
 };
 /** parts that do not decide whether the tab was «opened bare» (the country is the header's) */
@@ -47,8 +47,7 @@ export function sanitizeLast(raw: unknown): Partial<Record<LastPage, string>> {
 }
 
 /** true when the address names no filter at all and did not ask to clear them: the page may put the last ones back */
-export function shouldRestore(page: LastPage, search: Record<string, unknown>): boolean {
-  void page;
+export function shouldRestore(search: Record<string, unknown>): boolean {
   if (search.cl !== undefined) return false;
   // only neutral parts (the country, a limit) may be there: any other part is either a filter or a different screen (`view`, `open`…)
   return Object.keys(search).every((k) => NEUTRAL.has(k));

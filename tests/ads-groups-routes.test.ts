@@ -51,6 +51,11 @@ describe("PUT /api/ads/page-prefs", () => {
     const put = (b: unknown) => PUT(new Request("http://x/api/ads/page-prefs", { method: "PUT", body: JSON.stringify(b) }));
     expect((await put({ cards: ["spend"] })).status).toBe(200);
     expect(s.saved).toEqual([{ cards: ["spend"] }]);
+    // the last filter of ONE tab is sent alone (the bar saves the tab it is on), and an unknown tab is refused
+    expect((await put({ last: { bank: "product=AAA" } })).status).toBe(200);
+    expect((await put({ last: { bank: "" } })).status).toBe(200);
+    expect((await put({ last: { zzz: "a=1" } })).status).toBe(400);
+    s.saved = [{ cards: ["spend"] }];
     expect((await put({ other: 1 })).status).toBe(400);
     s.demo = true;
     const d = await json(await put({ hidden: ["abc123"] }));
