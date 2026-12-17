@@ -117,3 +117,13 @@ describe("the one date control", () => {
     expect(render(h(ResultCardList, { cards: [listed()] }))).not.toContain("<button");
   });
 });
+
+describe("the results on the wheel (D361)", () => {
+  it("the same cards on a carousel: one slide per card, each with its own card inside, and the decision buttons reachable only on the centre card", () => {
+    const html = render(h(ResultCardList, { cards: [listed(), listed({ id: "c2" })], wheel: true }));
+    expect(html).toContain('aria-roledescription="carousel"');
+    expect((html.match(/aria-roledescription="slide"/g) ?? []).length).toBe(2);
+    expect(html).toContain("pointer-events-none");
+  });
+});
+

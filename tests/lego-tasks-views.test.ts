@@ -27,7 +27,7 @@ describe("the choice of the view and the search", () => {
     expect(parseView(undefined)).toBe("cards");
     expect(viewParam("cards")).toBeNull();
     expect(viewParam("doer")).toBe("doer");
-    expect(VIEWS.map((v) => v.label)).toEqual(["بطاقات", "خط زمني", "حسب المسؤول", "لوحة الحالات", "قائمة"]);
+    expect(VIEWS.map((v) => v.label)).toEqual(["بطاقات", "خط زمني", "حسب المسؤول", "لوحة الحالات", "قائمة", "عجل دوّار"]);
   });
   it("finds a name however the letters are written", () => {
     expect(fold("مَهمّة")).toBe(fold("مهمه"));
