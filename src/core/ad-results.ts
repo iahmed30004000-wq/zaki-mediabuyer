@@ -49,7 +49,7 @@ export function resultOf(cost: number | null | undefined, rules: ResultRules): R
 /** the cost of a video that SOLD NOTHING: once it spent the owner's «least spend before fail» (his own number, or the fail limit when he set none) the cost of an order is already over the limit = fail; before that nothing is judged */
 export function noSaleResultOf(spend: number | null | undefined, orders: number | null | undefined, rules: ResultRules): Result | null {
   const least = rules.failNoOrderSpend ?? rules.failAbove;
-  if (orders !== 0 || spend === null || spend === undefined || !Number.isFinite(spend) || least === null) return null;
+  if (orders !== 0 || spend === null || spend === undefined || !Number.isFinite(spend) || !(spend > 0) || least === null) return null;
   return spend >= least ? "fail" : null;
 }
 

@@ -257,6 +257,7 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
         </section>
         <section id="video-verdict" className="scroll-mt-24 space-y-3 border-t border-border pt-4">
           <h3 className="text-base font-extrabold text-fg">قواعد الحكم بالمجموعة</h3>
+          <p className="text-sm text-fg-muted">أرقام هالقواعد (صرف · تكلفة · أيام · حصة) مستقلة عن «الحدود» فوق: لو غيّرت حد فوق، غيّر الرقم اللي بقاعدة بدك ياها تتبعو.</p>
           <VideoVerdictEditor initial={parseVideoDoc(verdictSaved)} canEdit={owner && !demo} />
         </section>
         <section id="video-limits" className="scroll-mt-24 space-y-3 border-t border-border pt-4">

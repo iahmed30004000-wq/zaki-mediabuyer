@@ -60,7 +60,7 @@ export const METRIC_NOTE: Record<Metric, string> = {
  * (the starting VALUE of the settings); the editors that hold a field as text (`successBelow: "3"`) and the readers (`x.successBelow`) are not counted — only a name followed by `:` or `=` and a number.
  */
 const LIMIT_NAMES = ["successBelow", "failAbove", "unfairShareBelowPct", "failNoOrderSpend", "successMaxCost", "failMinCost", "failDays", "wrongedSharePct", "successMinSales", "wrongedLimit", "successLimit", "wrongedHours"];
-const LIMIT_LITERAL = new RegExp(`(?<![\\w.])(?:${LIMIT_NAMES.join("|")})\\s*[:=]\\s*-?\\d`, "g");
+const LIMIT_LITERAL = new RegExp(`(?<![\\w.])["\']?(?:${LIMIT_NAMES.join("|")})["\']?\\]?\\s*[:=]\\s*[-+]?\\d`, "g");
 /** the names of the old constants that carried such numbers: bringing one back is a count too */
 const OLD_LIMIT_CONSTANTS = /\b(?:DEFAULT_RESULT_RULES|DEFAULT_VIDEO_RULES|DEFAULT_VIDEO_DOC|BAND_EDGES)\b/g;
 export const STARTING_VALUES_FILE = "src/core/starting-values.ts";

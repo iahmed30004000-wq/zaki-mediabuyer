@@ -64,3 +64,11 @@ describe("the result of a cost", () => {
     expect(videoResultOf({ cost: 3, spend: 10 }, { cost: 3.5 }, 400, r).unfair).toBe(true);
   });
 });
+
+describe("a video that never spent is not a fail", () => {
+  it("«فاشل بلا طلبات» needs a real spend: zero spend and zero orders judges nothing, whatever the limits are", () => {
+    const r = { successBelow: 3, failAbove: 0, unfairShareBelowPct: 10, recentDays: 3, failNoOrderSpend: 0 };
+    expect(noSaleResultOf(0, 0, r)).toBeNull();
+    expect(noSaleResultOf(0.01, 0, r)).toBe("fail");
+  });
+});

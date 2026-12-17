@@ -21,7 +21,7 @@ export function AdResultsEditor({ initial, canEdit }: { initial: ResultRules; ca
     // «least spend» may stay empty (= the fail limit itself); the four limits are numbers
     const value = { successBelow: Number(v.successBelow), failAbove: Number(v.failAbove), unfairShareBelowPct: Number(v.unfairShareBelowPct), recentDays: Number(v.recentDays), failNoOrderSpend: v.failNoOrderSpend.trim() === "" ? null : Number(v.failNoOrderSpend) };
     const four = [v.successBelow, v.failAbove, v.unfairShareBelowPct, v.recentDays];
-    if (four.some((x) => x.trim() === "") || [value.successBelow, value.failAbove, value.unfairShareBelowPct, value.recentDays].some((n) => !Number.isFinite(n)) || (value.failNoOrderSpend !== null && !Number.isFinite(value.failNoOrderSpend))) return toast("عبّي الحقول الأربعة بأرقام", "error");
+    if (four.some((x) => x.trim() === "") || [value.successBelow, value.failAbove, value.unfairShareBelowPct, value.recentDays].some((n) => !Number.isFinite(n)) || (value.failNoOrderSpend !== null && !Number.isFinite(value.failNoOrderSpend))) return toast("عبّي الحقول الأربعة الأولى بأرقام (أقل صرف ممكن يضل فاضي)", "error");
     setBusy(true);
     try {
       const r = await safeFetch("/api/settings/ads.results", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value }) });
