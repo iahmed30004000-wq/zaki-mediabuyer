@@ -96,7 +96,8 @@ export async function hooksAskedForBank(): Promise<Set<string>> {
  */
 export const loadCreativeFacts = (now: Date): Promise<Map<string, AdFacts>> =>
   memo(`bank:creative-facts:${now.toISOString().slice(0, 10)}`, FACTS_TTL_MS, async () => {
-    const { runs } = await loadCreativeRuns();
+    // the page needs only the ad set, the page and the country: no spend read, no whole-account read (the lives are the states pass's)
+    const { runs } = await loadCreativeRuns(undefined, { spend: false, names: false });
     const by = new Map<string, typeof runs>();
     for (const r of runs) (by.get(r.bankId!) ?? by.set(r.bankId!, []).get(r.bankId!)!).push(r);
     const out = new Map<string, AdFacts>();

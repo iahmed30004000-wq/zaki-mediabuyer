@@ -47,8 +47,13 @@ const WHY = {
 /** The moves to make now. `maxTimes(country)` is the number of times a video may be wronged where it is judged (the bank's own setting, per country). */
 export function nextStates(items: readonly StateItem[], runs: readonly AdRun[], s: BankSettings, maxTimes: (country: string | null) => number, minSales: (country: string | null) => number | null = () => null): Change[] {
   const by = new Map<string, AdRun[]>();
+  // the runs joined to a video that has no number of its own, by the video's id (one pass, never a scan per video)
+  const byBank = new Map<string, AdRun[]>();
   for (const r of runs) {
-    if (r.bankId) continue;
+    if (r.bankId) {
+      (byBank.get(r.bankId) ?? byBank.set(r.bankId, []).get(r.bankId)!).push(r);
+      continue;
+    }
     const k = `${r.product}|${r.number}`;
     (by.get(k) ?? by.set(k, []).get(k)!).push(r);
   }
@@ -57,7 +62,7 @@ export function nextStates(items: readonly StateItem[], runs: readonly AdRun[], 
     if (it.status === "success" || it.status === "failed") continue;
     // a video with no country is nobody's: another country's ad must not move it
     if (it.country === null) continue;
-    const mine = it.number === null ? runs.filter((r) => r.bankId === it.id) : (by.get(`${it.product.toUpperCase()}|${it.number}`) ?? []).filter((r) => r.country === it.country!.toUpperCase());
+    const mine = it.number === null ? (byBank.get(it.id) ?? []).filter((r) => r.country === it.country!.toUpperCase()) : (by.get(`${it.product.toUpperCase()}|${it.number}`) ?? []).filter((r) => r.country === it.country!.toUpperCase());
     if (mine.length === 0) continue;
     // «live»: delivering, or only waiting (campaign paused, in review): not over, so not judged yet
     const active = mine.some((r) => r.active || r.ended === false);

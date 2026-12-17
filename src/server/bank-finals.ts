@@ -19,8 +19,8 @@ export interface FinalsStore {
   add(row: NewFinal, country: string | null, now: Date): Promise<boolean>;
   /** D369: the names of the bank's final videos whose maker is still unknown (one read) */
   noMaker?(): Promise<Set<string>>;
-  /** D369: gives a video its maker only while it has none (a maker already there is never changed) */
-  fillMaker?(vName: string, maker: string): Promise<void>;
+  /** D369: gives these videos their maker only while they have none (a maker already there is never changed); one call per maker */
+  fillMakers?(maker: string, vNames: string[]): Promise<void>;
 }
 
 export interface FinalsReport {
@@ -51,8 +51,8 @@ export const finalsStore: FinalsStore = {
     const rows = await db.videoBankItem.findMany({ where: { job: "bank", maker: null }, select: { vName: true }, take: 50_000 });
     return new Set(rows.map((r) => r.vName));
   },
-  async fillMaker(vName, maker) {
-    await db.videoBankItem.updateMany({ where: { job: "bank", vName, maker: null }, data: { maker } });
+  async fillMakers(maker, vNames) {
+    for (let i = 0; i < vNames.length; i += 500) await db.videoBankItem.updateMany({ where: { job: "bank", vName: { in: vNames.slice(i, i + 500) }, maker: null }, data: { maker } });
   },
   async add(r, country, now) {
     try {
@@ -116,14 +116,16 @@ export async function runFinalsRead(drive: FinalsDrive, store: FinalsStore, fold
     else alreadyIn++;
   }
   // the maker of a video the bank already holds with none: from its name's letter or its folder (never over a maker that is there)
-  if (store.noMaker && store.fillMaker && knownRoot.size > 0) {
+  if (store.noMaker && store.fillMakers && knownRoot.size > 0) {
     const empty = await store.noMaker();
+    const byMaker = new Map<string, string[]>();
     for (const [key, root] of knownRoot) {
       if (!empty.has(key)) continue;
       const p = parseFinalName(`${key}.mp4`);
       const maker = p ? makerFor(p.maker, root, folderMakers) : null;
-      if (maker) await store.fillMaker(key, maker);
+      if (maker) (byMaker.get(maker) ?? byMaker.set(maker, []).get(maker)!).push(key);
     }
+    for (const [maker, names] of byMaker) await store.fillMakers(maker, names);
   }
   return { folders, files: seen, added, alreadyIn, left: plan.left.slice(0, 50), more, byProduct: Object.fromEntries([...driveKeys].map(([k, v]) => [k, v.size])) };
 }

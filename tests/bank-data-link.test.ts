@@ -9,6 +9,7 @@ const s = vi.hoisted(() => ({
   nameRuns: [] as unknown[],
   states: null as unknown,
   statesError: null as Error | null,
+  lives: null as unknown,
 }));
 vi.mock("@/server/db", () => ({
   db: {
@@ -20,6 +21,7 @@ vi.mock("@/server/db", () => ({
 }));
 vi.mock("@/server/money", () => ({ spendConverter: async () => ({ usd: (r: { spend: number | null }) => ({ usd: r.spend === null ? null : { toNumber: () => r.spend } }) }) }));
 vi.mock("@/server/bank-table", () => ({ loadAdRuns: async () => ({ runs: s.nameRuns, capped: false }) }));
+vi.mock("@/server/settings", () => ({ getSetting: async () => s.lives }));
 vi.mock("@/server/bank-states", async () => {
   class StatesError extends Error {}
   return { StatesError, refreshStates: async () => { if (s.statesError) throw s.statesError; return s.states; } };
@@ -31,7 +33,7 @@ import { statesSlot, syncBankStates } from "@/jobs/bank-states";
 import { StatesError } from "@/server/bank-states";
 import { WORKER_JOB_KEYS } from "@/core/worker-jobs";
 
-beforeEach(() => Object.assign(s, { assets: [], ads: [], bank: [], insight: [], nameRuns: [], states: { checked: 3, changed: 1, skipped: 0, countries: 2, moves: [] }, statesError: null }));
+beforeEach(() => Object.assign(s, { assets: [], ads: [], bank: [], insight: [], nameRuns: [], states: { checked: 3, changed: 1, skipped: 0, countries: 2, moves: [] }, statesError: null, lives: null }));
 
 const ad = (o: Record<string, unknown> = {}) => ({ metaId: "ad1", name: "CR00112_H01", status: "ACTIVE", creativeCode: "CR00112", startTime: new Date("2026-12-10"), createdAt: new Date("2026-12-09"), adSet: { name: "AS12", pageCode: "SP", campaign: { name: "x", parsedMarket: "JO", account: { market: "SY" } } }, ...o });
 
@@ -66,16 +68,16 @@ describe("the folder gives the maker, also to a video the bank already holds wit
   it("new videos take the folder's maker; a known one with no maker is filled; a known one with a maker is left alone", async () => {
     const added: { vName: string; maker: unknown }[] = [];
     const filled: string[] = [];
-    const store: FinalsStore = { known: async () => new Set(["YUVA-261208-X14"]), noMaker: async () => new Set(["YUVA-261208-X14"]), fillMaker: async (n) => void filled.push(n), add: async (r) => (added.push({ vName: r.vName, maker: r.maker }), true) };
+    const store: FinalsStore = { known: async () => new Set(["YUVA-261208-X14"]), noMaker: async () => new Set(["YUVA-261208-X14"]), fillMakers: async (_m, n) => void filled.push(...n), add: async (r) => (added.push({ vName: r.vName, maker: r.maker }), true) };
     await runFinalsRead(drive, store, ["ROOT_MUSE_01"], null, new Date(), 45_000, { ROOT_MUSE_01: "muse" });
     expect(added).toEqual([{ vName: "YUVA-261208-X13", maker: "muse" }]);
     expect(filled).toEqual(["YUVA-261208-X14"]);
     const filled2: string[] = [];
-    await runFinalsRead(drive, { ...store, noMaker: async () => new Set<string>(), fillMaker: async (n) => void filled2.push(n) }, ["ROOT_MUSE_01"], null, new Date(), 45_000, { ROOT_MUSE_01: "muse" });
+    await runFinalsRead(drive, { ...store, noMaker: async () => new Set<string>(), fillMakers: async (_m, n) => void filled2.push(...n) }, ["ROOT_MUSE_01"], null, new Date(), 45_000, { ROOT_MUSE_01: "muse" });
     expect(filled2).toEqual([]);
     // no folder maker typed: nothing is guessed
     const filled3: string[] = [];
-    await runFinalsRead(drive, { ...store, fillMaker: async (n) => void filled3.push(n) }, ["ROOT_MUSE_01"], null, new Date(), 45_000, {});
+    await runFinalsRead(drive, { ...store, fillMakers: async (_m, n) => void filled3.push(...n) }, ["ROOT_MUSE_01"], null, new Date(), 45_000, {});
     expect(filled3).toEqual([]);
   });
 });
@@ -85,6 +87,11 @@ describe("bank.states — the states move by themselves", () => {
     expect(await syncBankStates(new Date())).toEqual({ checked: 3, changed: 1, skipped: 0, countries: 2 });
     s.statesError = new StatesError("التحديث شغّال هلق، استنى شوي");
     expect(await syncBankStates(new Date())).toEqual({ skipped: "another pass is running" });
+    // a pass that finished a moment ago (the button's, from the other process) is not repeated
+    s.statesError = null;
+    s.lives = { builtAt: new Date(Date.now() - 60_000).toISOString() };
+    expect(await syncBankStates(new Date())).toEqual({ skipped: "a pass finished a moment ago" });
+    s.lives = null;
     s.statesError = new Error("db down");
     await expect(syncBankStates(new Date())).rejects.toThrow("db down");
   });

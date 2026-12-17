@@ -2,7 +2,7 @@
  * D369 · A bank video joined to its ads, its country, its maker and ONE state word (pure; nothing here reads a database).
  *  - A final video of the Drive has no `V` number in its name, so its ads are found through its CREATIVE: the Drive file of the video is the registered creative's file (`CreativeAsset.driveFileId`) and the ad carries that creative's code (`Ad.creativeCode`).
  *    The server joins them (src/server/bank-links.ts) and hands the runs here as `AdRun`s that carry the row's id (`bankId`).
- *  - Its country is the country of its ads' campaigns, said only when every ad agrees (two countries = no country: never a guess).
+ *  - Its country is the country of its ads: the campaign's market, and for an ad whose campaign says none the owner's own name rule («JO» in the name, else Syria). Said only when every ad agrees (two countries = no country).
  *  - Its maker is the maker of the Drive folder it sits under (the owner types folder → maker in the settings; the letter in the name still wins).
  *  - One state word («شارة حالة وحدة»): what the video is doing now, in the owner's words.
  */
@@ -20,7 +20,7 @@ export function derivedCountry(runs: readonly Pick<AdRun, "country">[]): string 
 export function parseFolderMakers(raw: unknown): Record<string, Maker> {
   const out: Record<string, Maker> = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
-  for (const [id, maker] of Object.entries(raw as Record<string, unknown>).slice(0, 12)) if (/^[A-Za-z0-9_-]{10,100}$/.test(id) && isMaker(maker)) out[id] = maker;
+  for (const [id, maker] of Object.entries(raw as Record<string, unknown>).slice(0, 6)) if (/^[A-Za-z0-9_-]{10,100}$/.test(id) && isMaker(maker)) out[id] = maker;
   return out;
 }
 
@@ -72,11 +72,22 @@ export function numberInName(vName: string): number | null {
  * The runs of a video that has no number of its own: the ones joined through its creative (when there are any), else the ads whose NAME carries its product and the `V` number in the video's name — in any country, so the country is then read from the ads (never typed over).
  * Each run is handed back tagged with the row's id, so the states and the lives treat it like any other joined run. Pure: the caller passes the runs it read.
  */
-export function runsOfBankRow(row: { id: string; productCode: string; vName: string }, viaCreative: readonly AdRun[], byName: readonly AdRun[]): AdRun[] {
+export function runsOfBankRow(row: { id: string; productCode: string; vName: string }, viaCreative: readonly AdRun[], byName: NameIndex): AdRun[] {
   const mine = viaCreative.filter((r) => r.bankId === row.id);
   if (mine.length > 0) return mine;
   const n = numberInName(row.vName);
   if (n === null) return [];
-  const product = row.productCode.toUpperCase();
-  return byName.filter((r) => !r.bankId && r.product === product && r.number === n).map((r) => ({ ...r, bankId: row.id }));
+  return (byName.get(`${row.productCode.toUpperCase()}|${n}`) ?? []).map((r) => ({ ...r, bankId: row.id }));
+}
+
+/** the ads' runs by `PRODUCT|number` (built once, so a thousand videos do not each scan every run); a run already joined to a video is left out */
+export type NameIndex = ReadonlyMap<string, readonly AdRun[]>;
+export function indexByName(runs: readonly AdRun[]): NameIndex {
+  const by = new Map<string, AdRun[]>();
+  for (const r of runs) {
+    if (r.bankId) continue;
+    const k = `${r.product}|${r.number}`;
+    (by.get(k) ?? by.set(k, []).get(k)!).push(r);
+  }
+  return by;
 }

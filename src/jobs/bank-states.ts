@@ -3,11 +3,17 @@
  * (القواعد ← بنك الفيديوهات). It reads the ads and writes only the bank's own rows (state, wronged count, last ad day, the stored lifetimes, a country read from the ads); nothing goes to Meta or Drive. A pass that is already running (the button) is waited for, not doubled.
  */
 import { refreshStates, StatesError } from "@/server/bank-states";
+import { getSetting } from "@/server/settings";
 
 /** the slot of a run: the interval's own count since the epoch (a changed interval takes effect at once, and two workers never both run one slot) */
-export const statesSlot = (now: Date, everyMin: number): string => `s${Math.floor(now.getTime() / 60_000 / everyMin)}`;
+export const statesSlot = (now: Date, everyMin: number): string => `s${everyMin}_${Math.floor(now.getTime() / 60_000 / everyMin)}`;
+
+/** a pass that finished this recently (the button's, or the worker's own) is not repeated: they are different processes and cannot see each other's flag, but they both leave `bank.lives.builtAt` */
+const RECENT_MS = 5 * 60_000;
 
 export async function syncBankStates(now = new Date()) {
+  const last = ((await getSetting("bank.lives").catch(() => null)) as { builtAt?: unknown } | null)?.builtAt;
+  if (typeof last === "string" && now.getTime() - Date.parse(last) < RECENT_MS) return { skipped: "a pass finished a moment ago" };
   try {
     const r = await refreshStates(now);
     return { checked: r.checked, changed: r.changed, skipped: r.skipped, countries: r.countries ?? 0 };

@@ -1,6 +1,6 @@
 /** D369 · the pure side of the bank's data: one badge, the country the ads agree on, the maker of a folder, and the `V` number a name carries. */
 import { describe, expect, it } from "vitest";
-import { badgeOf, derivedCountry, makerFor, numberInName, parseFolderMakers, runsOfBankRow } from "@/core/bank-link";
+import { badgeOf, derivedCountry, indexByName, makerFor, numberInName, parseFolderMakers, runsOfBankRow } from "@/core/bank-link";
 import { planFinals } from "@/core/bank-finals";
 import { parseIntakeConfig } from "@/core/bank-intake";
 import { livesOf } from "@/core/bank-page";
@@ -62,10 +62,10 @@ describe("runs of a video with no number", () => {
   const run = (o: Partial<AdRun> = {}): AdRun => ({ country: "JO", product: "YUVA", number: 12, active: false, ended: true, spendUsd: 30, purchases: 14, livedHours: 120, at: 1, ...o });
   it("through its creative when it has any; else through the V number in its name, in any country", () => {
     const row = { id: "r1", productCode: "YUVA", vName: "YUVA_V12" };
-    expect(runsOfBankRow(row, [run({ bankId: "r1" })], [run()]).map((r) => r.bankId)).toEqual(["r1"]);
-    const byName = runsOfBankRow(row, [], [run(), run({ country: "SY" }), run({ number: 13 }), run({ product: "OTHER" })]);
+    expect(runsOfBankRow(row, [run({ bankId: "r1" })], indexByName([run()])).map((r) => r.bankId)).toEqual(["r1"]);
+    const byName = runsOfBankRow(row, [], indexByName([run(), run({ country: "SY" }), run({ number: 13 }), run({ product: "OTHER" })]));
     expect(byName.map((r) => [r.bankId, r.country])).toEqual([["r1", "JO"], ["r1", "SY"]]);
-    expect(runsOfBankRow({ id: "r2", productCode: "YUVA", vName: "YUVA-261208-M13" }, [], [run()])).toEqual([]);
+    expect(runsOfBankRow({ id: "r2", productCode: "YUVA", vName: "YUVA-261208-M13" }, [], indexByName([run()]))).toEqual([]);
   });
   it("such a video's life and its verdict follow its joined runs, never another video's", () => {
     const joined = [run({ bankId: "r1" }), run({ bankId: "other", spendUsd: 999 })];

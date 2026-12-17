@@ -9,7 +9,7 @@ import { bankOf, type AdRun } from "@/core/bank-table";
 import { analyseSuccesses, lifetimeOf, type SuccessGroup, type SuccessRow } from "@/core/bank-success";
 import { nextStates, numberOf, type StateItem } from "@/core/bank-states";
 import { livesOf } from "@/core/bank-page";
-import { derivedCountry } from "@/core/bank-link";
+import { derivedCountry, indexByName } from "@/core/bank-link";
 import { db } from "./db";
 import { loadAdRuns } from "./bank-table";
 import { loadCreativeRuns } from "./bank-links";
@@ -49,9 +49,14 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
     if (rows.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
     const named = await loadAdRuns();
     if (named.capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
-    // D369: the ads of a final video, joined through its creative; a failed read leaves them out (the numbered videos are still moved)
-    const viaCreative = await loadCreativeRuns(named.runs).catch(() => ({ runs: [], linked: 0 }));
+    // D369: the ads of a final video, joined through its creative. A failed read stops the pass BEFORE anything is written (a half read would write the lives without those videos and show them «never used»)
+    const viaCreative = await loadCreativeRuns(named.runs).catch(() => null);
+    if (!viaCreative) throw new StatesError("ما قدرنا نقرا إعلانات الفيديوهات، جرّب كمان شوي");
     const runs = [...named.runs, ...viaCreative.runs];
+    // the runs by video (one pass each): never a scan of every run per video
+    const byBank = new Map<string, typeof runs>();
+    for (const r of viaCreative.runs) (byBank.get(r.bankId!) ?? byBank.set(r.bankId!, []).get(r.bankId!)!).push(r);
+    const byName = indexByName(named.runs);
     const items: StateItem[] = [];
     const countryFor = new Map<string, string>();
     const adopt: string[] = [];
@@ -64,7 +69,7 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
       let country = r.country;
       if (!country) {
         // a video no country was typed for: the country of its ads' campaigns, when they all agree
-        const c = derivedCountry(n === null ? runs.filter((x) => x.bankId === r.id) : named.runs.filter((x) => x.product === r.productCode.toUpperCase() && x.number === n));
+        const c = derivedCountry(n === null ? (byBank.get(r.id) ?? []) : (byName.get(`${r.productCode.toUpperCase()}|${n}`) ?? []));
         if (c) {
           country = c;
           countryFor.set(r.id, c);
@@ -83,10 +88,19 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
     }
     if (items.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
     // an old row with no state starts as «new» (only while it still has none: a state already there is never overwritten)
-    if (adopt.length > 0) await db.videoBankItem.updateMany({ where: { id: { in: adopt }, flowStatus: null }, data: { flowStatus: "new", flowStatusAt: now } }).catch(() => undefined);
-    // the derived country is written only where the row still has none (a typed country is never overwritten)
+    // a failed write leaves those videos out of this pass (a move from «new» would match no row): they are tried again next time
+    if (adopt.length > 0) {
+      const ok = await db.videoBankItem.updateMany({ where: { id: { in: adopt }, flowStatus: null }, data: { flowStatus: "new", flowStatusAt: now } }).then(() => true, () => false);
+      if (!ok) {
+        const out = new Set(adopt);
+        for (let i = items.length - 1; i >= 0; i--) if (out.has(items[i]!.id)) items.splice(i, 1);
+      }
+    }
+    // the derived country is written only where the row still has none (a typed country is never overwritten); one write per country, not per video
     let countries = 0;
-    for (const [id, c] of countryFor) countries += (await db.videoBankItem.updateMany({ where: { id, country: null }, data: { country: c } }).catch(() => ({ count: 0 }))).count;
+    const perCountry = new Map<string, string[]>();
+    for (const [id, c] of countryFor) (perCountry.get(c) ?? perCountry.set(c, []).get(c)!).push(id);
+    for (const [c, ids] of perCountry) countries += (await db.videoBankItem.updateMany({ where: { id: { in: ids }, country: null }, data: { country: c } }).catch(() => ({ count: 0 }))).count;
     const flow = parseFlow(await getSetting("bank.flow"));
     const day = ammanKey(now);
     const changes = nextStates(items, runs, settings, (country) => flowAt(flow, day, country ?? undefined).maxWrongedTimes, (country) => flowAt(flow, day, country ?? undefined).successMinSales);

@@ -20,6 +20,7 @@ const s = vi.hoisted(() => ({
   audits: [] as unknown[],
   lives: [] as unknown[],
   creative: [] as unknown[],
+  creativeFails: false,
 }));
 vi.mock("@/server/audit", () => ({ audit: async (_a: unknown, action: string, _t: unknown, c: { after: unknown }) => void s.audits.push({ action, after: c.after }) }));
 vi.mock("@/server/db", () => ({
@@ -39,7 +40,7 @@ vi.mock("@/server/db", () => ({
     setting: { upsert: async (a: { create: { key: string; value: unknown } }) => void s.lives.push(a.create) },
   },
 }));
-vi.mock("@/server/bank-links", () => ({ loadCreativeRuns: async () => ({ runs: s.creative, linked: 0 }) }));
+vi.mock("@/server/bank-links", () => ({ loadCreativeRuns: async () => { if (s.creativeFails) throw new Error("db"); return { runs: s.creative, linked: 0 }; } }));
 vi.mock("@/server/bank-table", () => ({ loadAdRuns: async () => ({ runs: s.runs, capped: s.capped }) }));
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => (k === "bank.flow" ? s.flow : s.table) }));
 vi.mock("@/server/auth", async (orig) => ({
@@ -58,7 +59,7 @@ const run = (o: Partial<AdRun> = {}): AdRun => ({ country: "SY", product: "KAMAA
 const NOW = new Date("2026-12-16T10:00:00Z");
 
 beforeEach(() => {
-  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: { successMinSales: null }, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, failAfter: 0, hold: false, owner: true, demo: false, audits: [], lives: [], creative: [] });
+  Object.assign(s, { rows: [row()], runs: [run()], capped: false, flow: { successMinSales: null }, table: { ...DEFAULT_BANK, wrongedHours: 72, wrongedLimit: 5, successLimit: 3, pixelFactor: 1.16 }, updates: [], count: null, fail: false, failAfter: 0, hold: false, owner: true, demo: false, audits: [], lives: [], creative: [], creativeFails: false });
 });
 
 describe("refreshStates", () => {
@@ -160,7 +161,7 @@ describe("D369 · a video with no number of its own", () => {
     s.creative = [viaAd()];
     const r = await refreshStates(NOW);
     expect(r).toMatchObject({ checked: 1, changed: 1, countries: 1 });
-    expect(s.updates).toContainEqual({ where: { id: "f", country: null }, data: { country: "JO" } });
+    expect(s.updates).toContainEqual({ where: { id: { in: ["f"] }, country: null }, data: { country: "JO" } });
     expect(r.moves[0]).toMatchObject({ from: "new", to: "in_ad" });
   });
   it("ads in two countries give it no country and no move (never a guess)", async () => {
@@ -179,6 +180,13 @@ describe("D369 · a video with no number of its own", () => {
     const r = await refreshStates(NOW);
     expect(r.countries).toBe(0);
     expect(s.updates.some((u) => (u.data as { country?: string }).country)).toBe(false);
+  });
+  it("a failed read of the creatives stops the pass before it writes anything (no lives that show those videos as never used)", async () => {
+    s.rows = [final()];
+    s.creativeFails = true;
+    await expect(refreshStates(NOW)).rejects.toBeInstanceOf(StatesError);
+    expect(s.updates).toEqual([]);
+    expect(s.lives).toEqual([]);
   });
   it("an old row nobody gave a state starts as «new» (only while it has none)", async () => {
     s.rows = [final({ flowStatus: null })];

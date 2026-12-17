@@ -6,7 +6,6 @@
  */
 
 import { makerFor } from "./bank-link";
-import { isMaker } from "./bank-page";
 import { isDay } from "./date-range";
 
 /** the letter in the name → who made it (the owner's own letters; a letter not here leaves the maker unknown, never a guess) */
