@@ -74,7 +74,7 @@ export function CoverflowCore({ items, label, onOpen, renderArrow, cardWidth = "
       const tilt = Math.min(ROTATE * ramp, 82) * Math.sign(off) * DIR;
       el.style.transform = `translateX(calc(-50% + ${off * pitch * DIR}px)) translateZ(${-DEPTH * w * ramp}px) rotateY(${-tilt}deg)`;
       const edge = loop ? Math.min(1, Math.max(0, count / 2 - dist)) : 1;
-      el.style.opacity = String(Math.max(0, 1 - FADE * dist) * edge);
+      el.style.opacity = String(Math.max(0, 1 - FADE * dist) * edge * Math.min(1, FAR - dist));
       el.style.zIndex = String(100 - Math.round(dist));
       el.style.pointerEvents = dist > 3.5 ? "none" : "";
       const on = dist < 0.5 ? "1" : "0";
@@ -227,7 +227,7 @@ export function CoverflowCore({ items, label, onOpen, renderArrow, cardWidth = "
                 role="group"
                 aria-roledescription="slide"
                 aria-label={`${it.title}، ${i + 1} من ${count}`}
-                className={cn("absolute left-1/2 top-0 overflow-hidden rounded-[1.5rem] border border-border bg-surface-1 shadow-card data-[on='1']:border-accent")}
+                className={cn("absolute left-1/2 top-0 overflow-hidden rounded-[1.5rem] border border-border bg-surface-1 shadow-card data-[on='1']:border-accent data-[on='0']:[&_a]:pointer-events-none data-[on='0']:[&_button]:pointer-events-none")}
                 style={{ width: cardWidth, height: `calc(${cardWidth} * ${cardRatio})` }}
               >
                 {it.node}
