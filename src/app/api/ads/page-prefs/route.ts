@@ -3,7 +3,7 @@ import { z } from "zod";
 import { errorResponse, HttpError, requireCapability } from "@/server/auth";
 import { sanitizePrefs, savePagePrefs } from "@/server/ads-page-prefs";
 
-const Body = z.object({ cards: z.array(z.string().max(30)).max(20).optional(), hidden: z.array(z.string().max(40)).max(500).optional(), pinned: z.array(z.string().max(40)).max(50).optional() }).strict();
+const Body = z.object({ cards: z.array(z.string().max(30)).max(20).optional(), hidden: z.array(z.string().max(40)).max(500).optional(), pinned: z.array(z.string().max(40)).max(50).optional(), perPage: z.number().int("اكتب عدد صحيح").min(3, "3 على الأقل").max(50, "50 بالكتير").optional() }).strict();
 
 /** PUT /api/ads/page-prefs — the small cards, the hidden and the pinned ad-set cards this person wants on the ads page, saved for them (not for the team). */
 export async function PUT(req: Request) {
