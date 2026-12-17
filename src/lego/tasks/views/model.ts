@@ -6,7 +6,7 @@ import { STATE_WORDS, wordOf, type WordState } from "@/core/state-word";
 import type { DayMoment, CardExtra, TasksMapped } from "../types";
 import type { Task } from "../../types";
 
-export const VIEW_IDS = ["cards", "timeline", "doer", "board", "list"] as const;
+export const VIEW_IDS = ["cards", "timeline", "doer", "board", "list", "wheel"] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 export const DEFAULT_VIEW: ViewId = "cards";
 /** what each view is called (Jordanian / Syrian, simple) and its icon in the sprite */
@@ -16,9 +16,10 @@ export const VIEWS: readonly { id: ViewId; label: string; icon: string; q: strin
   { id: "doer", label: "حسب المسؤول", icon: "users-three", q: "doer" },
   { id: "board", label: "لوحة الحالات", icon: "kanban", q: "board" },
   { id: "list", label: "قائمة", icon: "rows", q: "list" },
+  { id: "wheel", label: "عجل دوّار", icon: "globe", q: "wheel" },
 ];
 
-/** `?v=timeline|doer|board|list` → the view; anything else (or nothing) is the cards. */
+/** `?v=timeline|doer|board|list|wheel` → the view; anything else (or nothing) is the cards. */
 export function parseView(v: unknown): ViewId {
   const x = Array.isArray(v) ? v[0] : v;
   return VIEW_IDS.includes(x as ViewId) ? (x as ViewId) : DEFAULT_VIEW;

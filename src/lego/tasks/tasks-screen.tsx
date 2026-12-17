@@ -14,7 +14,7 @@ import { Mini } from "./mini";
 import { pillOf, tks } from "./pill";
 import type { CardExtra, TasksMapped } from "./types";
 import { Avs } from "./views/parts";
-import { BoardView, DEFAULT_VIEW, LanesView, ListView, TimelineView, VIEW_STORE_KEY, ViewBar, matches, parseSort, parseView, useClock, viewParam, type SortId, type ViewId } from "./views";
+import { BoardView, DEFAULT_VIEW, LanesView, ListView, TimelineView, VIEW_STORE_KEY, ViewBar, WheelView, matches, parseSort, parseView, useClock, viewParam, type SortId, type ViewId } from "./views";
 
 /**
  * THE TASKS LIST (mockup app.js:166 `vTasks` · `liveH` · `miniOf` · `avsH`): the header «المهام» with the count, the big «مهمة جديدة» button and one card per task — its icon and name, when it starts, the switch, the mini chain of its pieces,
@@ -203,6 +203,8 @@ export function TasksScreen({ data, canControl, owner, canCreate, newTask, initi
         <LanesView data={data} q={q} />
       ) : view === "board" ? (
         <BoardView data={data} q={q} now={now} />
+      ) : view === "wheel" ? (
+        <WheelView data={data} q={q} />
       ) : view === "list" ? (
         <ListView data={data} q={q} sort={sort} onSort={setSort} now={now} />
       ) : (
