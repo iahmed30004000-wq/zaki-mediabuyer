@@ -65,6 +65,12 @@ describe("the wheel on the results and the tasks (D361)", () => {
     expect(tasks).not.toMatch(/from\s+["']@\/components\//);
     expect(readFileSync("src/components/ui/coverflow.tsx", "utf8")).toContain("@/lib/coverflow-core");
   });
+  it("a far card is hidden and out of the keyboard's reach once (the frame's work follows the near cards); a key on a control inside a card is not the wheel's", () => {
+    const src = readFileSync("src/lib/coverflow-core.tsx", "utf8");
+    expect(src).toContain("dist > FAR");
+    expect(src).toContain('setAttribute("inert"');
+    expect(src).toContain("if (e.target !== e.currentTarget) return;");
+  });
   it("the tasks' switch lists «عجل دوّار» and the screen draws it; the results page has `?v=wheel` on the same cards and filters", () => {
     expect(readFileSync("src/lego/tasks/views/model.ts", "utf8")).toContain('"wheel"');
     expect(readFileSync("src/lego/tasks/tasks-screen.tsx", "utf8")).toContain("<WheelView");

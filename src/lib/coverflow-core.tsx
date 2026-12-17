@@ -9,6 +9,8 @@ const DEPTH = 0.6;
 const FALLOFF = 0.56;
 const FADE = 0.12;
 const GAP = 0.06;
+/** beyond this many steps from the centre a card is hidden (its opacity is already about a half) */
+const FAR = 4.5;
 /** the next card sits to the LEFT (reading runs right to left) */
 const DIR = -1;
 
@@ -54,6 +56,20 @@ export function CoverflowCore({ items, label, onOpen, renderArrow, cardWidth = "
         if (off > count / 2) off -= count;
       }
       const dist = Math.abs(off);
+      // a card far from the centre is already invisible (and out of the keyboard's reach): written once as hidden, then left alone until the ring comes back to it — the work of a frame follows the few cards near the centre, not their number
+      if (dist > FAR) {
+        if (el.dataset.far !== "1") {
+          el.dataset.far = "1";
+          el.style.visibility = "hidden";
+          el.setAttribute("inert", "");
+        }
+        return;
+      }
+      if (el.dataset.far === "1") {
+        el.dataset.far = "0";
+        el.style.visibility = "";
+        el.removeAttribute("inert");
+      }
       const ramp = Math.pow(dist, FALLOFF);
       const tilt = Math.min(ROTATE * ramp, 82) * Math.sign(off) * DIR;
       el.style.transform = `translateX(calc(-50% + ${off * pitch * DIR}px)) translateZ(${-DEPTH * w * ramp}px) rotateY(${-tilt}deg)`;
@@ -61,7 +77,8 @@ export function CoverflowCore({ items, label, onOpen, renderArrow, cardWidth = "
       el.style.opacity = String(Math.max(0, 1 - FADE * dist) * edge);
       el.style.zIndex = String(100 - Math.round(dist));
       el.style.pointerEvents = dist > 3.5 ? "none" : "";
-      el.dataset.on = dist < 0.5 ? "1" : "0";
+      const on = dist < 0.5 ? "1" : "0";
+      if (el.dataset.on !== on) el.dataset.on = on;
     });
   }, [count, loop]);
 
@@ -134,7 +151,7 @@ export function CoverflowCore({ items, label, onOpen, renderArrow, cardWidth = "
           className="cursor-grab touch-pan-y overflow-hidden rounded-card py-8 outline-none focus-visible:ring-[3px] focus-visible:ring-info active:cursor-grabbing"
           style={{ perspective: `calc(${cardWidth} * 3)`, ["--cf-card" as string]: cardWidth }}
           onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest("button,a,input,select")) return;
+            if ((e.target as HTMLElement).closest("button,a,input,select,textarea,summary,label,[role=button]")) return;
             if (raf.current !== null) {
               cancelAnimationFrame(raf.current);
               raf.current = null;
@@ -188,6 +205,8 @@ export function CoverflowCore({ items, label, onOpen, renderArrow, cardWidth = "
             settle(clamp(Math.round(pos.current)));
           }}
           onKeyDown={(e) => {
+            // only when the frame itself has the focus: a key pressed on a button or a link inside a card is that control's own
+            if (e.target !== e.currentTarget) return;
             if (e.key === "ArrowLeft") {
               e.preventDefault();
               nudge(1);
