@@ -19,6 +19,8 @@ import { marketLabel } from "@/core/markets";
 import { VideoLimits } from "@/components/settings/video-limits";
 import { BankFlowEditor } from "@/components/settings/bank-flow-editor";
 import { AdResultsEditor } from "@/components/settings/ad-results-editor";
+import { GroupBuildEditor } from "@/components/settings/group-build-editor";
+import { buildRulesOf } from "@/core/group-build";
 import { parseResultRules } from "@/core/ad-results";
 import { GroupCopyEditor } from "@/components/settings/group-copy-editor";
 import { RuleModesEditor } from "@/components/settings/rule-modes-editor";
@@ -248,6 +250,10 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
 
       <RuleCard id="video-limits" title="تصنيف الفيديو" summary={videoBank.limits ? "حدود سارية" : "حدود مقترحة، مستنية موافقتك"}>
         <VideoLimits approved={videoBank.limits} snapshot={videoBank.snapshot as never} canEdit={owner && !demo} />
+      </RuleCard>
+
+      <RuleCard id="group-build" title="المجموعة البديلة" summary="كم فيديو من البنك بتروح بالمجموعة اللي بتنبني مكان الموقوفة">
+        <GroupBuildEditor initial={buildRulesOf(demo ? null : await getSetting("group.build"))} canEdit={owner && !demo} />
       </RuleCard>
 
       <RuleCard id="ad-results" title="نتيجة الفيديو والمجموعة" summary="ناجح تحت · فاشل فوق · مظلوم · آخر كم يوم">
