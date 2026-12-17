@@ -7,6 +7,7 @@ import { STAGE_FLOW } from "@/core/ads-model";
 import { loadDataset } from "@/lib/source";
 import { boardOf, loadBoard } from "@/lib/videos-board";
 import { currentCaller, requirePage } from "@/server/auth";
+import { restoreLastFilters } from "@/server/restore-filters";
 import Link from "next/link";
 import { CountryStrip, noProductMarketWords } from "@/components/tasks/country-strip";
 import { marketShows, GENERAL } from "@/core/country-scope";
@@ -42,6 +43,7 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
   );
   const switcher = <div data-tour="tabs">{back}</div>;
   if (!flow && !table && !verdict && !board) {
+    await restoreLastFilters("bank", "/ads/videos", searchParams as Record<string, unknown>);
     const [me, data] = await Promise.all([currentCaller(), loadBankPage()]);
     // the bank has no country filter of its own any more (the header's country is the one): an old saved `bcountry` is ignored, never a filter nobody can see
     const filters = filtersOf({ ...searchParams, bcountry: undefined });

@@ -82,6 +82,8 @@ export interface ExperimentView {
   winner: string | null;
   /** the market the test runs in */
   market?: string | null;
+  /** the ad account (its Meta id) of the test's campaign, null when it is not known */
+  account?: string | null;
   arms: { key: string; spend: number | null; orders: number; confirmed: number; cost: number | null }[];
 }
 
@@ -90,6 +92,9 @@ export async function loadExperiments(): Promise<ExperimentView[]> {
   if (isDemo(process.env)) return [];
   const rows = await db.experiment.findMany({ orderBy: { createdAt: "desc" }, take: 30 });
   const now = new Date();
+  // the account of each test's campaign: one read for all of them
+  const campaigns = await db.campaign.findMany({ where: { metaId: { in: rows.flatMap((r) => (r.campaignMetaId ? [r.campaignMetaId] : [])) } }, select: { metaId: true, account: { select: { metaId: true } } } });
+  const accountOf = new Map(campaigns.map((c) => [c.metaId, c.account?.metaId ?? null]));
   return Promise.all(
     rows.map(async (e) => {
       const setup = e.setup as { campaign?: string };
@@ -126,6 +131,7 @@ export async function loadExperiments(): Promise<ExperimentView[]> {
         hypothesis: e.hypothesis,
         status: (v?.status === "done" ? "done" : e.status) as ExperimentView["status"],
         market: e.market,
+        account: e.campaignMetaId ? (accountOf.get(e.campaignMetaId) ?? null) : null,
         campaign: setup.campaign ?? "",
         day,
         days: rules.maxDays,

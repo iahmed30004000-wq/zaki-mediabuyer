@@ -6,9 +6,9 @@ import { AutoStates } from "@/components/bank/auto-states";
 import { BankFilters } from "@/components/bank/bank-filters";
 import { BankViews } from "@/components/bank/bank-views";
 import { ButtonLink } from "@/components/ui/button-link";
-import { ChipLinks, type ChipLinkItem } from "@/components/ui/chip-links";
 import { EmptyState } from "@/components/ui/card";
-import { MAX_SHOWN, PAGE_SIZE, SECTIONS, SECTION_AR, cardsFor, countsOf, type FilterQuery, type Filters } from "@/core/bank-page";
+import { Fold } from "@/components/ui/fold";
+import { MAX_SHOWN, PAGE_SIZE, barCountsOf, cardsFor, type FilterQuery, type Filters } from "@/core/bank-page";
 import { driveVsBank, finalBaseOf } from "@/core/bank-finals";
 import { MAX_CARDS, type BankPageData } from "@/server/bank-page";
 
@@ -39,8 +39,14 @@ export function keepQuery(query: FilterQuery, limit: number): string {
 export function BankPageView({ data, filters, query = {}, canRun, canAsk = false, limit = PAGE_SIZE }: { data: BankPageData; filters: Filters; query?: FilterQuery; canRun: boolean; canAsk?: boolean; limit?: number }) {
   const all = data.cards;
   const shown = cardsFor(all, filters);
-  const counts = countsOf(all, filters);
-  const sectionItems: ChipLinkItem[] = SECTIONS.map((s) => ({ value: s === "all" ? null : s, label: s === "all" ? "المعروض" : SECTION_AR[s], count: counts.section[s] }));
+  const bar = barCountsOf(all, filters);
+  // each product's real count on the whole list (the rows drawn are the first part of it)
+  const productTotals: Record<string, { n: number; success: number }> = {};
+  for (const c of shown) {
+    const t = (productTotals[c.product] ??= { n: 0, success: 0 });
+    t.n++;
+    if (c.status === "success") t.success++;
+  }
   // the bars follow the country and the product chosen above
   const view = { ...data.view, rows: data.view.rows.filter((r) => (filters.country === "all" || r.country === filters.country) && (filters.product === "all" || r.product === filters.product)) };
   const fill = view.rows.reduce((t, r) => (r.slots === null ? t : { slots: t.slots + r.slots, filled: t.filled + r.filled }), { slots: 0, filled: 0 });
@@ -52,20 +58,7 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
 
       <AutoStates canRun={canRun} livesAt={data.livesAt} nowMs={data.nowMs} />
 
-      <BankFilters f={filters} o={{ countries: data.countries, products: data.products, pages: data.pages, adsets: data.adsets, presetCounts: counts.preset, today: ammanDay(data.nowMs) }}>
-        <ChipLinks items={sectionItems} param="section" label="مين عمل الفيديو" unit="فيديو" spread />
-      </BankFilters>
-
-      <section data-tour="bank-bars" aria-label="امتلاء البنك" className="space-y-2">
-        {fill.slots > 0 ? (
-          <div className="space-y-1">
-            <p className="text-sm text-fg-muted">امتلاء البنك: <span className="font-bold tabular-nums text-fg">{fill.filled}</span> من <span className="tabular-nums">{fill.slots}</span> خانة</p>
-            <div className="h-3 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="امتلاء البنك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((fill.filled / fill.slots) * 100)}>
-              <div className="h-full origin-right bg-accent" style={{ transform: `scaleX(${Math.min(1, fill.filled / fill.slots)})`, width: "100%" }} />
-            </div>
-          </div>
-        ) : null}
-      </section>
+      <BankFilters f={filters} bar={bar} shown={shown.length} o={{ countries: data.countries, products: data.products, pages: data.pages, adsets: data.adsets, today: ammanDay(data.nowMs) }} />
 
       <section data-tour="bank-cards" aria-label="الفيديوهات" className="space-y-3">
         {shown.length === 0 ? (
@@ -76,8 +69,7 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
           )
         ) : (
           <>
-            <p className="text-base text-fg-muted">{shown.length === all.length ? `${all.length} فيديو` : `${shown.length} من ${all.length} فيديو`}</p>
-            <BankViews cards={shown.slice(0, limit)} sort={filters.sort} canAsk={canAsk} />
+            <BankViews cards={shown.slice(0, limit)} sort={filters.sort} canAsk={canAsk} totals={productTotals} />
             {shown.length > limit && limit < MAX_SHOWN ? (
               <ButtonLink href={`/ads/videos?${keepQuery(query, more)}`} variant="secondary" scroll={false}>
                 اعرض {Math.min(PAGE_SIZE, shown.length - limit)} كمان ({shown.length - limit} باقيين)
@@ -87,6 +79,19 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
         )}
         {data.cut ? <p className="text-base text-warn">فيديوهات البنك أكتر من {MAX_CARDS}: الصفحة بتعرض الأجدد.</p> : null}
         {shown.length > limit && limit >= MAX_SHOWN ? <p className="text-base text-fg-muted">بنعرض أول {MAX_SHOWN}: ضيّق الاختيار لتشوف الباقي.</p> : null}
+      </section>
+
+      {/* D370: everything that is a TOOL (how full the bank is, the Drive against the site, recount and analyse, the other screens) is one folded part: the page is the videos */}
+      <Fold id="bank.tools" title="أدوات البنك" defaultClosed tour="bank-bars">
+      <section aria-label="امتلاء البنك" className="space-y-2">
+        {fill.slots > 0 ? (
+          <div className="space-y-1">
+            <p className="text-sm text-fg-muted">امتلاء البنك: <span className="font-bold tabular-nums text-fg">{fill.filled}</span> من <span className="tabular-nums">{fill.slots}</span> خانة</p>
+            <div className="h-3 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="امتلاء البنك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((fill.filled / fill.slots) * 100)}>
+              <div className="h-full origin-right bg-accent" style={{ transform: `scaleX(${Math.min(1, fill.filled / fill.slots)})`, width: "100%" }} />
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <section aria-label="تعبئة البنك" className="space-y-2">
@@ -121,6 +126,7 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
           </a>
         ))}
       </p>
+      </Fold>
     </div>
   );
 }

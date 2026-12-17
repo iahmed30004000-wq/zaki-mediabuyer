@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Columns3, GalleryHorizontal, Grid2x2, Image as ImageIcon, LayoutGrid, List, Play, Table2 } from "lucide-react";
 import { Coverflow } from "@/components/ui/coverflow";
-import { BankVideoCard, CardBadges } from "@/components/bank/bank-video-card";
+import { BankVideoCard, CardMenu, VERDICT_EDGE } from "@/components/bank/bank-video-card";
 import { LedFrame } from "@/components/bank/led";
 import { VideoPlayer } from "@/components/bank/video-player";
 import { VideoDetailsDialog } from "@/components/bank/video-details-dialog";
@@ -16,7 +16,7 @@ import { Table } from "@/components/ui/table";
 import { Tap } from "@/components/ui/tap";
 import { badgeOf } from "@/core/bank-link";
 import { BANK_VIEWS, BANK_VIEW_AR, BANK_VIEW_KEY, viewOf, type BankView } from "@/core/bank-views";
-import { STATUS_WORD, dayWords, type BankCard, type Sort, type Tone } from "@/core/bank-page";
+import { MAKER_AR, STATUS_WORD, VERDICT_AR, dayWords, verdictOf, type BankCard, type Sort, type Tone } from "@/core/bank-page";
 import { BANK_STATUSES } from "@/core/bank-flow";
 import { useQueryNav } from "@/lib/use-query-nav";
 import { useSaved } from "@/lib/use-saved";
@@ -96,24 +96,63 @@ function Gallery({ cards, play }: { cards: BankCard[]; play: (c: BankCard) => vo
   );
 }
 
-function Rows({ cards, play }: { cards: BankCard[]; play: (c: BankCard) => void }) {
+/** the products of the cards, in the order they first appear, each with its videos and how many of them succeeded (D370: the head of a product) */
+export function groupByProduct(cards: readonly BankCard[]): { code: string; name: string; cards: BankCard[]; success: number }[] {
+  const by = new Map<string, { code: string; name: string; cards: BankCard[]; success: number }>();
+  for (const c of cards) {
+    const g = by.get(c.product) ?? { code: c.product, name: c.productName, cards: [], success: 0 };
+    g.cards.push(c);
+    if (c.status === "success") g.success++;
+    by.set(c.product, g);
+  }
+  return [...by.values()];
+}
+
+/**
+ * THE DEFAULT VIEW (D370, the owner 17/12): compact rows grouped by product — a head per product with how many videos it has and how many succeeded — and in each row the little play button, the V number, a coloured line for the verdict, the cost of a sale,
+ * the sales and the spend in big type, the ONE state word and who made it. A part with nothing in it is not drawn; the rest (numbers window, record, Drive, hooks) is in the «⋮» of the row.
+ */
+function Rows({ cards, canAsk, totals, onPlay, onDetails, onHistory }: { cards: BankCard[]; canAsk: boolean; totals?: Record<string, { n: number; success: number }> } & Handlers) {
   return (
-    <>
-      <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface-1">
-        {cards.map((c) => (
-          <li key={c.id} className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
-            <Tap type="button" onClick={() => play(c)} disabled={!c.previewUrl} aria-label={`شغّل الفيديو ${c.number ?? c.name}`} className="inline-flex size-11 items-center justify-center rounded-lg bg-surface-2 text-accent disabled:text-fg-muted">
-              <Play className="size-5" aria-hidden />
-            </Tap>
-            <span dir="ltr" className="w-16 text-lg font-extrabold tabular-nums text-fg">{c.number ?? "—"}</span>
-            <span className="min-w-0 flex-1 truncate text-base text-fg">{c.productName} <span dir="ltr" className="text-sm text-fg-muted">{c.name}</span></span>
-            <CardBadges c={c} />
-            <span className="w-24 text-end"><Num value={c.costPerOrder} unit="$" term="bankCost" /></span>
-            <span className="w-16 text-end"><Num value={c.orders === null ? null : Math.round(c.orders)} term="bankOrders" /></span>
-          </li>
-        ))}
-      </ul>
-    </>
+    <div className="space-y-4">
+      {groupByProduct(cards).map((g) => (
+        <section key={g.code} aria-label={g.name} className="space-y-1">
+          <h3 className="flex items-center justify-between gap-2 px-1 text-base font-extrabold text-fg">
+            <span className="min-w-0 truncate">{g.name}</span>
+            <span className="shrink-0 text-sm font-semibold text-fg-muted"><span className="tabular-nums">{totals?.[g.code]?.n ?? g.cards.length}</span> فيديو · <span className="tabular-nums text-ok">{totals?.[g.code]?.success ?? g.success}</span> ناجح</span>
+          </h3>
+          <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface-1">
+            {g.cards.map((c) => {
+              const badge = badgeOf(c);
+              const who = c.maker ? MAKER_AR[c.maker] : null;
+              return (
+                <li key={c.id} className={cn("flex min-h-12 items-center gap-2 border-s-4 px-2 py-2", VERDICT_EDGE[verdictOf(c)])}>
+                  <Tap type="button" onClick={() => onPlay(c)} disabled={!c.previewUrl} aria-label={`شغّل الفيديو ${c.number ?? c.name}`} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-accent disabled:text-fg-muted">
+                    <Play className="size-5" aria-hidden />
+                  </Tap>
+                  <span className="min-w-0 flex-1 space-y-0.5">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span dir="ltr" className="max-w-full truncate text-base font-extrabold tabular-nums text-fg">{c.number ?? c.name}</span>
+                      <Pill tone={PILL[badge.tone]}>{badge.word}</Pill>
+                      {badge.key === "running" ? <span className="sr-only">{VERDICT_AR[verdictOf(c)]}</span> : null}
+                      {who ? <span className="text-sm text-fg-muted">{who}</span> : null}
+                    </span>
+                    {c.costPerOrder !== null || c.orders !== null || c.spendUsd !== null ? (
+                      <span className="grid grid-cols-3 gap-2 pt-0.5">
+                        {c.costPerOrder !== null ? <span className="min-w-0"><span className="block text-sm text-fg-muted">تكلفة المبيعة</span><span className="text-lg font-extrabold"><Num value={c.costPerOrder} unit="$" term="bankCost" /></span></span> : <span />}
+                        {c.orders !== null ? <span className="min-w-0"><span className="block text-sm text-fg-muted">مبيعات</span><span className="text-lg font-extrabold"><Num value={Math.round(c.orders)} term="bankOrders" /></span></span> : <span />}
+                        {c.spendUsd !== null ? <span className="min-w-0"><span className="block text-sm text-fg-muted">صرف</span><span className="text-base"><Num value={c.spendUsd} unit="$" term="bankSpend" /></span></span> : <span />}
+                      </span>
+                    ) : null}
+                  </span>
+                  <CardMenu c={c} canAsk={canAsk} onDetails={onDetails} onHistory={onHistory} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -221,7 +260,7 @@ function Board({ cards, canAsk, onPlay, onDetails, onHistory }: { cards: BankCar
 }
 
 /** the cards in the view the person chose (kept on his device); ONE player and ONE numbers window serve every card */
-export function BankViews({ cards, sort, canAsk }: { cards: BankCard[]; sort: Sort; canAsk: boolean }) {
+export function BankViews({ cards, sort, canAsk, totals }: { cards: BankCard[]; sort: Sort; canAsk: boolean; /** the real number of videos and successes of each product on the whole list (the rows drawn are only the first part of it) */ totals?: Record<string, { n: number; success: number }> }) {
   const [saved] = useBankView();
   const view = viewOf(saved);
   const [playing, setPlaying] = useState<BankCard | null>(null);
@@ -234,7 +273,7 @@ export function BankViews({ cards, sort, canAsk }: { cards: BankCard[]; sort: So
     ) : view === "gallery" ? (
       <Gallery cards={cards} play={setPlaying} />
     ) : view === "list" ? (
-      <Rows cards={cards} play={setPlaying} />
+      <Rows cards={cards} canAsk={canAsk} totals={totals} {...h} />
     ) : view === "table" ? (
       <Grid cards={cards} sort={sort} play={setPlaying} />
     ) : view === "board" ? (

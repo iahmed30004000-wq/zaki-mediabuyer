@@ -17,7 +17,7 @@ import { loadColumns } from "@/server/ads-prefs";
 import { currentCaller } from "@/server/auth";
 import { readVerdictSnapshot } from "@/server/verdict-snapshot";
 import { snapFor } from "@/core/verdict-snapshot";
-import { ChipLinks } from "@/components/ui/chip-links";
+import { AdsFilterBar } from "@/components/ads/ads-filter-bar";
 import { PERMISSION_AR } from "@/core/account-permission";
 import { visibleAccount } from "@/core/hidden-accounts";
 import { loadHiddenAccounts } from "@/server/hidden-accounts";
@@ -35,6 +35,8 @@ export interface AdsSearch {
   scope?: string;
   /** an ad account (its Meta id): only its campaigns */
   account?: string;
+  /** D370: the tests tab's state filter */
+  es?: string;
   /** T11 · D182: `1` lists the campaigns that have no market */
   unplaced?: string;
   d?: string;
@@ -97,6 +99,12 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
   };
 
   const here = tab === "tests" ? "/ads/tests" : "/ads";
+  // the tests of this market, and the state the bar asked for (its counts are under the market only)
+  const ofMarket = experiments.filter((e) => (!market || e.market === market) && (!account || e.account === account));
+  const expState = searchParams.es === "running" || searchParams.es === "done" || searchParams.es === "stopped" || searchParams.es === "planned" ? searchParams.es : "all";
+  const expCounts = { running: 0, done: 0, stopped: 0, planned: 0 };
+  for (const e of ofMarket) expCounts[e.status]++;
+  const testsShown = ofMarket.filter((e) => expState === "all" || e.status === expState);
   if (searchParams.unplaced === "1") {
     // T11 · D188: each campaign with what the site suggests for it; the owner confirms (nothing is written before)
     const [items, options] = await Promise.all([suggestForCampaigns(noMarket.map((r) => r.id)), countryChoices()]);
@@ -105,19 +113,16 @@ export async function AdsScreen({ tab, searchParams }: { tab: "products" | "camp
   return (
     <div className="space-y-4">
       {market ? <CountryStrip count={noMarket.length} text={noMarketWords} href={`${here}${here.includes("?") ? "&" : "?"}unplaced=1`} /> : null}
-      {accounts.length > 1 || (accounts.length === 1 && accounts[0]!.permission === "read") ? (
-        <ChipLinks
-          label="الحسابات الإعلانية"
-          param="account"
-          items={[
-            { value: null, label: "كل الحسابات", count: inMarket.length },
-            ...accounts.map((a) => ({ value: a.metaId, label: a.name, sub: PERMISSION_AR[a.permission], count: inMarket.filter((r) => r.account === a.metaId).length })),
-          ]}
-        />
-      ) : null}
+      <AdsFilterBar
+        accounts={accounts.length > 1 || (accounts.length === 1 && accounts[0]!.permission === "read") ? accounts.map((a) => ({ value: a.metaId, label: `${a.name} · ${PERMISSION_AR[a.permission]} (${tab === "tests" ? experiments.filter((e) => (!market || e.market === market) && e.account === a.metaId).length : inMarket.filter((r) => r.account === a.metaId).length})` })) : []}
+        account={account}
+        shown={tab === "tests" ? testsShown.length : rowsHere.length}
+        noun={tab === "tests" ? "اختبار" : "حملة"}
+        {...(tab === "tests" ? { tests: { value: expState, counts: expCounts } } : {})}
+      />
       {spendNote ? <SpendSourceLine note={spendNote} /> : null}
       <FxNotice codes={table.missingRates ?? []} />
-      <AdsView key={`${market ?? "all"}-${account ?? "all"}`} table={scoped} accounts={accounts} columns={columns} filters={filters} products={products} initialTab={tab} openId={searchParams.open} launchOptions={launchOptions} experiments={experiments.filter((e) => !market || e.market === market)} />
+      <AdsView key={`${market ?? "all"}-${account ?? "all"}`} table={scoped} accounts={accounts} columns={columns} filters={filters} products={products} initialTab={tab} openId={searchParams.open} launchOptions={launchOptions} experiments={testsShown} />
     </div>
   );
 }

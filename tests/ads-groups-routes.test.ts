@@ -51,6 +51,11 @@ describe("PUT /api/ads/page-prefs", () => {
     const put = (b: unknown) => PUT(new Request("http://x/api/ads/page-prefs", { method: "PUT", body: JSON.stringify(b) }));
     expect((await put({ cards: ["spend"] })).status).toBe(200);
     expect(s.saved).toEqual([{ cards: ["spend"] }]);
+    // the last filter of ONE tab is sent alone (the bar saves the tab it is on), and an unknown tab is refused
+    expect((await put({ last: { bank: "product=AAA" } })).status).toBe(200);
+    expect((await put({ last: { bank: "" } })).status).toBe(200);
+    expect((await put({ last: { zzz: "a=1" } })).status).toBe(400);
+    s.saved = [{ cards: ["spend"] }];
     expect((await put({ other: 1 })).status).toBe(400);
     s.demo = true;
     const d = await json(await put({ hidden: ["abc123"] }));
@@ -62,8 +67,8 @@ describe("PUT /api/ads/page-prefs", () => {
 import { sanitizePrefs } from "@/server/ads-page-prefs";
 describe("the page choices are read safely", () => {
   it("known cards only, ids that look like ids, each once; nothing usable = the five of the design", () => {
-    expect(sanitizePrefs(null)).toEqual({ cards: ["spend", "orders", "costPerOrder", "profit", "perProduct"], hidden: [], pinned: [], perPage: 10 });
-    expect(sanitizePrefs({ cards: ["clicks", "x"], hidden: ["abc123", "abc123", "<b>", 5], pinned: ["p12345"] })).toEqual({ cards: ["clicks"], hidden: ["abc123"], pinned: ["p12345"], perPage: 10 });
+    expect(sanitizePrefs(null)).toEqual({ cards: ["spend", "orders", "costPerOrder", "profit", "perProduct"], hidden: [], pinned: [], perPage: 10, last: {} });
+    expect(sanitizePrefs({ cards: ["clicks", "x"], hidden: ["abc123", "abc123", "<b>", 5], pinned: ["p12345"] })).toEqual({ cards: ["clicks"], hidden: ["abc123"], pinned: ["p12345"], perPage: 10, last: {} });
     // the page size: a whole number from 3 to 50, else 10
     expect(sanitizePrefs({ perPage: 20 }).perPage).toBe(20);
     for (const bad of [0, 2, 51, 7.5, "10", null]) expect(sanitizePrefs({ perPage: bad }).perPage).toBe(10);

@@ -22,7 +22,8 @@ const ids = (f: Partial<typeof NO_FILTERS>) => cardsFor(cards, { ...NO_FILTERS, 
 describe("the address says the filters, and junk is «all»", () => {
   it("reads every filter and ignores what is not a known shape", () => {
     const f = filtersOf({ q: " v1 ", run: "running", up: "yes", pg: "SP", grp: "G1", cost: "3to4", sfrom: "5", sto: "x", hk: "asked", from: "2026-12-01", to: "2026-12-31", sort: "sales", preset: "success" });
-    expect(f).toMatchObject({ q: "v1", run: "running", up: "yes", page: "SP", adset: "G1", cost: "3to4", salesFrom: 5, salesTo: null, hooks: "asked", sort: "sales", preset: "success", range: { from: "2026-12-01", to: "2026-12-31" } });
+    // the old `run=running`, `preset=success` read as the bar's buttons (what is on is what the bar shows)
+    expect(f).toMatchObject({ q: "v1", run: "all", badge: "running", verdict: "success", preset: "all", up: "yes", page: "SP", adset: "G1", cost: "3to4", salesFrom: 5, salesTo: null, hooks: "asked", sort: "sales", range: { from: "2026-12-01", to: "2026-12-31" } });
     expect(filtersOf({ run: "x", up: "maybe", cost: "9", sort: "zzz", preset: "nope", pg: "<b>", from: "2026-13-40" })).toEqual(NO_FILTERS);
   });
   it("an address that repeats a name, or carries odd text, never breaks the page", () => {
@@ -34,7 +35,7 @@ describe("the address says the filters, and junk is «all»", () => {
   });
   it("counts the «more filters» that are on, and never the always-visible ones", () => {
     expect(moreCount(NO_FILTERS)).toBe(0);
-    expect(moreCount({ ...NO_FILTERS, run: "running", cost: "lt3", salesFrom: 1, q: "v", country: "SY", sort: "sales" })).toBe(3);
+    expect(moreCount({ ...NO_FILTERS, run: "running", cost: "lt3", salesFrom: 1, q: "v", country: "SY", sort: "sales", verdict: "success", badge: "running", section: "muse" })).toBe(2);
   });
 });
 
@@ -122,12 +123,12 @@ describe("«تفاصيل الأرقام»", () => {
 });
 
 describe("the seven views", () => {
-  it("are seven, the remembered choice is read safely, and the default is the big cards", () => {
+  it("are seven, the remembered choice is read safely, and the default is the compact rows", () => {
     expect(BANK_VIEWS).toHaveLength(7);
     expect(BANK_VIEWS).toContain("wheel");
     expect(viewOf("table")).toBe("table");
-    expect(viewOf("zzz")).toBe("big");
-    expect(viewOf(null)).toBe("big");
+    expect(viewOf("zzz")).toBe("list");
+    expect(viewOf(null)).toBe("list");
   });
   it("the LED frame stands still under «reduce motion», has no light for a video never used, and is a picture only", () => {
     const led = readFileSync("src/components/bank/led.tsx", "utf8");
