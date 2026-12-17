@@ -30,6 +30,8 @@ export interface GroupActions {
   build: (id: string, title: string) => void;
   /** D364: put this group in (or take it out of) the comparison */
   compare: (id: string) => void;
+  /** D365: rename this group (the name it has now) */
+  rename: (id: string, current: string) => void;
 }
 
 const EDGE = { success: "border-s-ok", fail: "border-s-danger", none: "border-s-border" } as const;
@@ -154,6 +156,7 @@ export function GroupCard({ g, days, open, onOpen, a, hidden, busy, compared = f
             <Button size="sm" variant="secondary" onClick={() => a.log("adset", g.id, title)}><ScrollText className="size-4" aria-hidden /> السجل</Button>
             <Button size="sm" variant="secondary" onClick={() => a.chart(g.id, title)}><LineChart className="size-4" aria-hidden /> رسم</Button>
             <Button size="sm" variant="secondary" onClick={() => a.copy(g.rawName)}><Copy className="size-4" aria-hidden /> نسخ الاسم</Button>
+            <Button size="sm" variant="secondary" disabled={off} onClick={() => a.rename(g.id, g.rawName)}>غيّر الاسم</Button>
             {g.running ? null : <Button size="sm" variant="secondary" disabled={off} onClick={() => a.build(g.id, title)}>ابنِ مجموعة بديلة</Button>}
             <Button size="sm" variant="secondary" onClick={() => a.hide(g.id, !hidden)}>{hidden ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />} {hidden ? "أظهر" : "خبّي"}</Button>
             <DropdownMenu>

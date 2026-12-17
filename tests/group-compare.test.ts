@@ -48,7 +48,7 @@ describe("the comparison", () => {
   });
 });
 
-const a: GroupActions = { toggle: () => undefined, budget: () => undefined, hide: () => undefined, pin: () => undefined, log: () => undefined, chart: () => undefined, copy: () => undefined, build: () => undefined, compare: () => undefined };
+const a: GroupActions = { toggle: () => undefined, budget: () => undefined, hide: () => undefined, pin: () => undefined, log: () => undefined, chart: () => undefined, copy: () => undefined, build: () => undefined, compare: () => undefined, rename: () => undefined };
 
 describe("the numbers explain themselves", () => {
   it("the budget and the delivered count carry their own «ليش؟», and no two rows read as one thing", () => {

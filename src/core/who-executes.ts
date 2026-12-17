@@ -33,6 +33,7 @@ export const EDITABLE: { kind: ActionKind; group: GroupKey; title: string; what:
   { kind: "resume", group: "ads", title: "إرجاع إعلان انوقف", what: "الموقع بيشغّل من جديد إعلان كان موقوف" },
   { kind: "raise_step", group: "ads", title: "زيادة ميزانية بخطوة", what: "الموقع بيرفع ميزانية إعلان ناجح خطوة وحدة" },
   { kind: "new_ad", group: "ads", title: "إعلان جديد", what: "الموقع بينشئ إعلان جديد" },
+  { kind: "rename", group: "ads", title: "تغيير اسم مجموعة", what: "الموقع بيغيّر اسم مجموعة" },
   { kind: "test_campaign", group: "ads", title: "بدء اختبار", what: "الموقع بيبدأ حملة اختبار جديدة" },
 ];
 

@@ -47,6 +47,7 @@ describe("autonomy (spec 10.1), cell by cell", () => {
     resume: ["suggest", "approval", "approval", "auto"],
     raise_step: ["suggest", "approval", "auto", "auto"],
     new_ad: ["suggest", "approval", "approval", "auto"],
+    rename: ["suggest", "approval", "approval", "auto"],
     test_campaign: ["suggest", "approval", "approval", "auto"],
     customer_audience: ["suggest", "approval", "approval", "approval"],
     above_cap: ["suggest", "owner", "owner", "owner"],

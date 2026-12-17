@@ -286,7 +286,7 @@ async function metaClientIfLive() {
 /** The site's copy of an object, brought to what a verified live write left on Meta (never for a trial). */
 async function mirrorWrite(i: ChangeItemDraft): Promise<void> {
   if (i.op === "create" || i.op === "set_account_cap" || i.objectType === "rule" || i.objectType === "account" || i.objectType === "creative") return;
-  const data = i.op === "set_budget" ? { dailyBudget: i.after.dailyBudget } : { status: i.op === "pause" ? "PAUSED" : "ACTIVE" };
+  const data = i.op === "rename" ? { name: i.after.name ?? "" } : i.op === "set_budget" ? { dailyBudget: i.after.dailyBudget } : { status: i.op === "pause" ? "PAUSED" : "ACTIVE" };
   if (i.objectType === "campaign") await db.campaign.updateMany({ where: { metaId: i.objectId }, data });
   else if (i.objectType === "adset") await db.adSet.updateMany({ where: { metaId: i.objectId }, data: { ...data, ...(isSignificant(i) ? { lastSignificantEditAt: new Date() } : {}) } });
   else if (i.objectType === "ad" && i.op !== "set_budget") await db.ad.updateMany({ where: { metaId: i.objectId }, data });
@@ -559,6 +559,8 @@ export async function rollback(id: string, caller: Caller) {
     if (i.op === "create") return objectType === "creative" ? [] : [{ op: "pause", objectType, objectId: i.objectId, before: { status: "ACTIVE", dailyBudget: after.dailyBudget }, after: { status: "PAUSED" } }];
     // the account cap goes back to what it was (never with a second reset of what was spent)
     if (i.op === "set_account_cap") return [{ op: "set_account_cap", objectType, objectId: i.objectId, before: { spendCap: after.spendCap }, after: { spendCap: before.spendCap ?? 0, reset: false } }];
+    // a rename goes back to the name it had (the item kept it in `before.name`)
+    if (i.op === "rename") return [{ op: "rename", objectType, objectId: i.objectId, before: { name: after.name }, after: { name: before.name } }];
     return [{ op: i.op === "pause" ? "resume" : i.op === "resume" ? "pause" : "set_budget", objectType, objectId: i.objectId, before: after, after: before }];
   }).filter((x, n, all) => all.findIndex((y) => y.objectId === x.objectId) === n);
   const inverse = await Promise.all(undone.map(withBudgetBack));
