@@ -11,7 +11,7 @@ import { Pill, type PillTone } from "@/components/ui/pill";
 import { Sparkline } from "@/components/ui/sparkline";
 import { Tap } from "@/components/ui/tap";
 import { useToast } from "@/components/ui/toast";
-import { MAKER_AR, dayWords, type BankCard, type Tone } from "@/core/bank-page";
+import { MAKER_AR, dayWords, verdictOf, type BankCard, type Tone, type Verdict } from "@/core/bank-page";
 import { badgeOf } from "@/core/bank-link";
 import { COUNTRY_AR } from "@/core/bank-table";
 import { callJson } from "@/lib/call";
@@ -20,9 +20,11 @@ import { cn } from "@/lib/utils";
 const PILL: Record<Tone, PillTone> = { ok: "ok", warn: "warn", danger: "danger", plain: "neutral" };
 
 export type CardSize = "big" | "small";
+/** the verdict as a coloured line on the side of a card or a row (the word is always beside it) */
+export const VERDICT_EDGE: Record<Verdict, string> = { success: "border-s-ok", wronged: "border-s-warn", failed: "border-s-danger", pending: "border-s-border" };
 
 /** «⋮» of a card: ask for hooks (a request to Hermes through the board's own door), open it in Drive, copy its link. Turning an ad on or off is done from the campaigns page, behind its own confirmation. */
-function CardMenu({ c, canAsk }: { c: BankCard; canAsk: boolean }) {
+export function CardMenu({ c, canAsk, onDetails, onHistory }: { c: BankCard; canAsk: boolean; onDetails?: (c: BankCard) => void; onHistory?: (c: BankCard) => void }) {
   const { toast } = useToast();
   async function askHooks() {
     const r = await callJson<{ created?: boolean }>("/api/videos/request", { method: "POST", body: { key: `bank|${c.name}`, kind: "new_hooks" } });
@@ -44,6 +46,8 @@ function CardMenu({ c, canAsk }: { c: BankCard; canAsk: boolean }) {
         </IconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {onDetails ? <DropdownMenuItem onSelect={() => onDetails(c)}>تفاصيل الأرقام</DropdownMenuItem> : null}
+        {onHistory ? <DropdownMenuItem onSelect={() => onHistory(c)}>السجل</DropdownMenuItem> : null}
         {canAsk ? <DropdownMenuItem onSelect={() => void askHooks()}>اطلب هوكات (لليث)</DropdownMenuItem> : null}
         {c.openUrl ? (
           <DropdownMenuItem asChild>
@@ -65,7 +69,7 @@ function CardMenu({ c, canAsk }: { c: BankCard; canAsk: boolean }) {
 
 /** the small line of the last seven days' cost per order, with an arrow and the «تعبان» word when it rose three days in a row */
 function Trend({ c }: { c: BankCard }) {
-  if (c.trend.every((v) => v === null)) return <p className="text-sm text-fg-muted">تكلفة آخر 7 أيام: —</p>;
+  if (c.trend.every((v) => v === null)) return null;
   const first = c.trend.find((v) => v !== null) ?? null;
   const last = [...c.trend].reverse().find((v) => v !== null) ?? null;
   const up = first !== null && last !== null && last > first;
@@ -104,7 +108,7 @@ export function BankVideoCard({ c, size = "big", canAsk = false, onPlay, onDetai
   return (
     <li className="min-w-0 list-none">
       <LedFrame run={c.run}>
-        <div className="min-w-0 space-y-3 rounded-[1.5rem] border border-border bg-surface-1 p-4">
+        <div className={cn("min-w-0 space-y-3 rounded-[1.5rem] border border-s-4 border-border bg-surface-1 p-4", VERDICT_EDGE[verdictOf(c)])}>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-1">
               <p className="flex flex-wrap items-center gap-2">
@@ -113,19 +117,22 @@ export function BankVideoCard({ c, size = "big", canAsk = false, onPlay, onDetai
               </p>
               <p dir="ltr" className="truncate text-start text-sm text-fg-muted">{c.name}</p>
             </div>
-            <CardMenu c={c} canAsk={canAsk} />
+            <CardMenu c={c} canAsk={canAsk} onDetails={onDetails} onHistory={onHistory} />
           </div>
           <CardBadges c={c} />
           <Tap type="button" onClick={() => onPlay(c)} disabled={!c.previewUrl} aria-label={`شغّل الفيديو ${c.number ?? c.name}`} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-surface-2 py-3 text-base font-semibold text-accent disabled:text-fg-muted">
             <Play className="size-5" aria-hidden /> {c.previewUrl ? "شغّل الفيديو" : "ما في فيديو مربوط"}
           </Tap>
-          <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-fg-muted">
-            {country ? <span>{country}</span> : <span>بلا بلد</span>}
-            {day ? <span dir="ltr" className="tabular-nums">{day}</span> : null}
-            <span>{c.maker ? `عمله ${MAKER_AR[c.maker]}` : "ما انعرف مين عمله"}</span>
-            {c.adset ? <span>مجموعة: {c.adset}</span> : null}
-            {c.page ? <span>صفحة: {c.page}</span> : null}
-          </p>
+          {/* a blank part is not drawn (the owner 17/12): no «بلا بلد», no «ما انعرف مين عمله» */}
+          {country || day || c.maker || c.adset || c.page ? (
+            <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-fg-muted">
+              {country ? <span>{country}</span> : null}
+              {day ? <span dir="ltr" className="tabular-nums">{day}</span> : null}
+              {c.maker ? <span>عمله {MAKER_AR[c.maker]}</span> : null}
+              {c.adset ? <span>مجموعة: {c.adset}</span> : null}
+              {c.page ? <span>صفحة: {c.page}</span> : null}
+            </p>
+          ) : null}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className="text-sm text-fg-muted">تكلفة المبيعة من أول يوم</p>
@@ -143,17 +150,6 @@ export function BankVideoCard({ c, size = "big", canAsk = false, onPlay, onDetai
               <Tap type="button" onClick={() => setScript((o) => !o)} aria-expanded={script} className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline">
                 <FileText className="size-4" aria-hidden /> {script ? "سكّر السيناريو" : "السيناريو"}
               </Tap>
-            ) : null}
-            <Tap type="button" onClick={() => onDetails(c)} className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline">
-              تفاصيل الأرقام
-            </Tap>
-            <Tap type="button" onClick={() => onHistory(c)} className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline">
-              السجل
-            </Tap>
-            {c.openUrl ? (
-              <a href={c.openUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline">
-                الدرايف <ExternalLink className="size-3.5" aria-hidden />
-              </a>
             ) : null}
           </div>
           {script && c.script ? <p className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-base leading-7 text-fg">{c.script}</p> : null}

@@ -123,6 +123,12 @@ export interface GroupFilters {
 export const activeGroupFilters = (f: GroupFilters): number => [f.account, f.country, f.product, f.state, f.verdict, f.campaign].filter((v) => v !== "all").length;
 export const NO_GROUP_FILTERS: GroupFilters = { account: "all", country: "all", product: "all", state: "all", verdict: "all", campaign: "all" };
 
+/** D370: the sort of the bar (the same dropdown the bank has): the biggest spend first is what the page always did */
+export const GROUP_SORTS = ["spend", "newest", "orders", "cost"] as const;
+export type GroupSort = (typeof GROUP_SORTS)[number];
+export const GROUP_SORT_AR: Record<GroupSort, string> = { spend: "الأكثر صرف", newest: "الأجدد", orders: "الأكثر طلبات", cost: "الأرخص تكلفة" };
+export const groupSortOf = (v: string | undefined): GroupSort => ((GROUP_SORTS as readonly string[]).includes(v ?? "") ? (v as GroupSort) : "spend");
+
 export function groupFiltersOf(q: { acct?: string; cn?: string; product?: string; st?: string; vd?: string; camp?: string }): GroupFilters {
   return {
     account: q.acct && /^act_\d{5,25}$/.test(q.acct) ? q.acct : "all",
@@ -149,9 +155,26 @@ export function filterGroups(groups: readonly GroupCard[], f: GroupFilters, hidd
 }
 
 /** pinned cards first (in the order the person pinned them), then running before stopped, then the biggest spend; a missing spend is last */
-export function orderGroups(groups: readonly GroupCard[], pinned: readonly string[]): GroupCard[] {
+export function orderGroups(groups: readonly GroupCard[], pinned: readonly string[], sort: GroupSort = "spend"): GroupCard[] {
   const rank = (g: GroupCard) => (pinned.includes(g.id) ? pinned.indexOf(g.id) : pinned.length + (g.running ? 0 : 1));
-  return [...groups].sort((a, b) => rank(a) - rank(b) || (b.spend ?? -1) - (a.spend ?? -1) || a.rawName.localeCompare(b.rawName));
+  // a missing number is last, never a zero; the cost is the cheapest first
+  const by: Record<GroupSort, (a: GroupCard, b: GroupCard) => number> = {
+    spend: (a, b) => (b.spend ?? -1) - (a.spend ?? -1),
+    newest: (a, b) => (b.name.startDay ?? "").localeCompare(a.name.startDay ?? ""),
+    orders: (a, b) => (b.orders ?? -1) - (a.orders ?? -1),
+    cost: (a, b) => (a.costPerOrder ?? Infinity) - (b.costPerOrder ?? Infinity),
+  };
+  return [...groups].sort((a, b) => rank(a) - rank(b) || by[sort](a, b) || (b.spend ?? -1) - (a.spend ?? -1) || a.rawName.localeCompare(b.rawName));
+}
+
+/** what each button of the bar would show if pressed, under every OTHER filter (a count of 0 fades its button) */
+export function groupBarCounts(groups: readonly GroupCard[], f: GroupFilters, hidden: ReadonlySet<string>): { verdict: Record<"success" | "fail" | "none", number>; state: Record<"running" | "stopped" | "hidden", number> } {
+  const verdict = { success: 0, fail: 0, none: 0 };
+  for (const g of filterGroups(groups, { ...f, verdict: "all" }, hidden)) verdict[g.verdict === "success" ? "success" : g.verdict === "fail" ? "fail" : "none"]++;
+  const state = { running: 0, stopped: 0, hidden: 0 };
+  for (const g of filterGroups(groups, { ...f, state: "all" }, hidden)) state[g.running ? "running" : "stopped"]++;
+  state.hidden = filterGroups(groups, { ...f, state: "hidden" }, hidden).length;
+  return { verdict, state };
 }
 
 // ───────────────────────────── the small cards on top ─────────────────────────────

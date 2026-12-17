@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, Trash2 } from "lucide-react";
 import { ViewSwitch } from "@/components/bank/bank-views";
+import { FilterBar, type BarRow } from "@/components/ui/filter-bar";
 import { Button } from "@/components/ui/button";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { Field } from "@/components/ui/field";
@@ -12,8 +13,8 @@ import { Input, Select } from "@/components/ui/input";
 import { Fold } from "@/components/ui/fold";
 import { Modal } from "@/components/ui/modal";
 import { Tap } from "@/components/ui/tap";
-import { BANK_STATUSES } from "@/core/bank-flow";
-import { COST_BANDS, COST_BAND_AR, PRESETS, PRESET_AR, RUN_AR, RUN_STATES, SECTIONS, SECTION_AR, SORTS, SORT_AR, STATUS_WORD, moreCount, type Filters, type Preset } from "@/core/bank-page";
+import { BADGE_WORD } from "@/core/bank-link";
+import { BADGE_KEYS, COST_BANDS, COST_BAND_AR, PRESET_AR, SECTIONS, SECTION_AR, SORTS, SORT_AR, VERDICTS, VERDICT_AR, VERDICT_TONE, activeCount, moreCount, type Filters, type Preset, type barCountsOf } from "@/core/bank-page";
 import { useQueryNav } from "@/lib/use-query-nav";
 import { useSaved } from "@/lib/use-saved";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,6 @@ export interface FilterOptions {
   products: { code: string; name: string }[];
   pages: string[];
   adsets: string[];
-  presetCounts: Record<Preset, number>;
   today: string;
 }
 
@@ -65,7 +65,7 @@ function MoreFilters({ f, o, onClose }: { f: Filters; o: FilterOptions; onClose:
   const list = parseSaved(saved);
   const pick = (key: string) => (e: React.ChangeEvent<HTMLSelectElement>) => nav.set({ [key]: e.target.value === "all" ? null : e.target.value });
   const clearAll = () => {
-    nav.set({ section: null, status: null, run: null, up: null, pg: null, grp: null, cost: null, sfrom: null, sto: null, ufrom: null, uto: null, hk: null, preset: null });
+    nav.set({ pg: null, grp: null, cost: null, sfrom: null, sto: null, ufrom: null, uto: null, hk: null, preset: null });
     setV({ sfrom: "", sto: "", ufrom: "", uto: "" });
   };
   const save = () => {
@@ -78,28 +78,10 @@ function MoreFilters({ f, o, onClose }: { f: Filters; o: FilterOptions; onClose:
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="مين عمل الفيديو">
-          <Select value={f.section} onChange={pick("section")}>
-            {SECTIONS.map((s) => <option key={s} value={s}>{SECTION_AR[s]}</option>)}
-          </Select>
-        </Field>
-        <Field label="الحكم">
-          <Select value={f.status} onChange={pick("status")}>
-            <option value="all">كل الأحكام</option>
-            {BANK_STATUSES.map((s) => <option key={s} value={s}>{STATUS_WORD[s]}</option>)}
-          </Select>
-        </Field>
-        <Field label="الحالة هلق">
-          <Select value={f.run} onChange={pick("run")}>
-            <option value="all">كل الحالات</option>
-            {RUN_STATES.map((s) => <option key={s} value={s}>{RUN_AR[s]}</option>)}
-          </Select>
-        </Field>
-        <Field label="مرفوع">
-          <Select value={f.up} onChange={pick("up")}>
-            <option value="all">الكل</option>
-            <option value="yes">مرفوع</option>
-            <option value="no">مش مرفوع</option>
+        <Field label="فلاتر خاصة">
+          <Select value={f.preset} onChange={pick("preset")}>
+            <option value="all">بلا</option>
+            {(["needHooks", "tired"] as const).map((p) => <option key={p} value={p}>{PRESET_AR[p]}</option>)}
           </Select>
         </Field>
         <Field label="الصفحة">
@@ -155,13 +137,19 @@ function MoreFilters({ f, o, onClose }: { f: Filters; o: FilterOptions; onClose:
 }
 
 /**
- * The filters of the bank in ONE tidy block (D347, the owner's order): a search and the view switch, then country · product · calendar · «فلاتر أكتر» (with how many are on) · sort — one line — and the ready filters with their counts.
- * Everything lives in the address (a shared link keeps it); the saved filters live on this device.
+ * The filters of the bank (D370, the owner 17/12): a search and the view switch, then the ONE bar of the three ads tabs (src/components/ui/filter-bar.tsx) — dropdowns (product · days · sort; the country is the header's), then «الحكم» · «الحالة» · «المصدر» as buttons with their counts
+ * and colours, «110 فيديو» as a small line and «مسح الفلاتر» always there; «فلاتر أكتر» keeps only what the bar does not show. Everything lives in the address (a shared link keeps it); the saved filters live on this device.
  */
-export function BankFilters({ f, o, children }: { f: Filters; o: FilterOptions; /** the section chips under the ready filters (they fold with them) */ children?: React.ReactNode }) {
+export function BankFilters({ f, o, bar, shown }: { f: Filters; o: FilterOptions; bar: ReturnType<typeof barCountsOf>; shown: number }) {
   const nav = useQueryNav();
   const [more, setMore] = useState(false);
   const n = moreCount(f);
+  const pick = (key: string) => (v: string | null) => nav.set({ [key]: v });
+  const rows: BarRow[] = [
+    { key: "verdict", label: "الحكم", value: f.verdict, onPick: pick("vd"), choices: VERDICTS.map((v) => ({ value: v, label: VERDICT_AR[v], count: bar.verdict[v], tone: VERDICT_TONE[v] === "plain" ? "neutral" : VERDICT_TONE[v] })) },
+    { key: "badge", label: "الحالة", value: f.badge, onPick: pick("bd"), choices: BADGE_KEYS.map((k) => ({ value: k, label: BADGE_WORD[k], count: bar.badge[k] })) },
+    { key: "source", label: "المصدر", value: f.section, onPick: pick("section"), choices: SECTIONS.filter((s) => s !== "all").map((s) => ({ value: s, label: SECTION_AR[s], count: bar.section[s] })) },
+  ];
   return (
     <div data-tour="bank-filters" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -178,29 +166,24 @@ export function BankFilters({ f, o, children }: { f: Filters; o: FilterOptions; 
         </form>
         <ViewSwitch />
       </div>
-      <Fold id="bank.filters" title="الفلاتر" extra={n ? `(${n} شغّالة)` : undefined}>
-      {/* the country is the header's (one filter for the whole site): this row spreads the rest over the whole width */}
-      <div className="grid grid-cols-2 items-center gap-2 md:grid-cols-4">
-        <Select aria-label="المنتج" value={f.product} onChange={(e) => nav.set({ product: e.target.value === "all" ? null : e.target.value })} className="w-full min-w-0">
-          <option value="all">كل المنتجات</option>
-          {o.products.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
-        </Select>
-        <div className="min-w-0 [&_button]:w-full"><DateRangeFilter range={f.range} today={o.today} /></div>
-        <Button variant="secondary" className="w-full" onClick={() => setMore(true)} aria-label={`فلاتر أكتر${n ? `، ${n} شغّالة` : ""}`}>
-          <SlidersHorizontal className="size-4" aria-hidden /> فلاتر أكتر{n ? <span className="tabular-nums"> ({n})</span> : null}
-        </Button>
-        <Select aria-label="الترتيب" value={f.sort} onChange={(e) => nav.set({ sort: e.target.value === "newest" ? null : e.target.value })} className="w-full min-w-0">
-          {SORTS.map((s) => <option key={s} value={s}>{SORT_AR[s]}</option>)}
-        </Select>
-      </div>
-      <nav aria-label="فلاتر جاهزة" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-flow-col lg:auto-cols-fr">
-        {PRESETS.map((p) => (
-          <Tap key={p} type="button" aria-pressed={f.preset === p} onClick={() => nav.set({ preset: f.preset === p ? null : p })} className={cn("flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-xl border px-3 text-base font-semibold", f.preset === p ? "border-accent bg-accent/10 text-fg" : "border-border bg-surface-1 text-fg-muted hover:text-fg")}>
-            {PRESET_AR[p]} <span className="tabular-nums text-sm">{o.presetCounts[p]}</span>
-          </Tap>
-        ))}
-      </nav>
-      {children}
+      <Fold id="bank.filters" title="الفلاتر" extra={activeCount(f) ? `(${activeCount(f)} شغّالة)` : undefined}>
+        <FilterBar
+          selects={[
+            { key: "product", label: "المنتج", value: f.product, options: [{ value: "all", label: "كل المنتجات" }, ...o.products.map((p) => ({ value: p.code, label: p.name }))], onChange: (v) => nav.set({ product: v === "all" ? null : v }) },
+            { key: "sort", label: "الترتيب", value: f.sort, options: SORTS.map((s) => ({ value: s, label: SORT_AR[s] })), onChange: (v) => nav.set({ sort: v === "newest" ? null : v }) },
+          ]}
+          slot={<DateRangeFilter range={f.range} today={o.today} />}
+          rows={rows}
+          shown={shown}
+          noun="فيديو"
+          active={activeCount(f)}
+          onClear={() => nav.set({ product: null, vd: null, bd: null, section: null, status: null, run: null, up: null, pg: null, grp: null, cost: null, sfrom: null, sto: null, ufrom: null, uto: null, hk: null, preset: null, q: null, from: null, to: null, sort: null, cl: "1" })}
+          extra={
+            <Button variant="secondary" size="sm" onClick={() => setMore(true)} aria-label={`فلاتر أكتر${n ? `، ${n} شغّالة` : ""}`}>
+              <SlidersHorizontal className="size-4" aria-hidden /> فلاتر أكتر{n ? <span className="tabular-nums"> ({n})</span> : null}
+            </Button>
+          }
+        />
       </Fold>
       <Modal open={more} title="فلاتر أكتر" onClose={() => setMore(false)}>
         <MoreFilters f={f} o={o} onClose={() => setMore(false)} />

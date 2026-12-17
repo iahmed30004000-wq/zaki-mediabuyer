@@ -4,4 +4,4 @@ export type BankView = (typeof BANK_VIEWS)[number];
 export const BANK_VIEW_AR: Record<BankView, string> = { big: "بطاقات كبيرة", small: "بطاقات صغيرة", gallery: "معرض", list: "قائمة", table: "جدول", board: "لوحة حسب الحكم", wheel: "عجل دوّار" };
 export const BANK_VIEW_KEY = "bank.view";
 export const isBankView = (v: unknown): v is BankView => typeof v === "string" && (BANK_VIEWS as readonly string[]).includes(v);
-export const viewOf = (saved: string | null): BankView => (isBankView(saved) ? saved : "big");
+export const viewOf = (saved: string | null): BankView => (isBankView(saved) ? saved : "list");

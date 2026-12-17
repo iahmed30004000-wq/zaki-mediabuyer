@@ -4,9 +4,8 @@ import { CardsPanel } from "@/components/ads/groups/cards-panel";
 import { GroupFiltersBar } from "@/components/ads/groups/group-filters";
 import { GroupsView } from "@/components/ads/groups/groups-view";
 import { FxNotice } from "@/components/numbers/fx-notice";
-import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { parseResultRules, resultOf, isUnfair, type ResultRules } from "@/core/ad-results";
-import { activeGroupFilters, filterGroups, groupFiltersOf, groupsOf, metaUrlOf, orderGroups, totalsOf, type GroupView, type VideoView } from "@/core/ad-groups";
+import { activeGroupFilters, filterGroups, groupBarCounts, groupFiltersOf, groupSortOf, groupsOf, metaUrlOf, orderGroups, totalsOf, type GroupView, type VideoView } from "@/core/ad-groups";
 import { readOnlyAccountOf } from "@/core/ads-table";
 import { visibleAccount } from "@/core/hidden-accounts";
 import { loadAdsTable } from "@/lib/ads-table";
@@ -30,6 +29,8 @@ export interface AdGroupsSearch extends AdsSearch {
   camp?: string;
   /** the page of the list (D366) */
   pg?: string;
+  /** D370: the sort of the bar */
+  srt?: string;
   /** «all»: the stopped groups and the ones that spent nothing are shown too */
   sh?: string;
   view?: string;
@@ -67,9 +68,11 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
   const filters = { ...groupFiltersOf(searchParams), country: "all" as const };
   const hidden = new Set(prefs.hidden);
   const filtered = filterGroups(all, filters, hidden);
+  const sort = groupSortOf(searchParams.srt);
+  const bar = groupBarCounts(all, filters, hidden);
   // D366: the list shows what RUNS and spent; the stopped ones and the ones that spent nothing are one button away; the numbers on top still stand on everything the filters pass
   const view = defaultView(filtered, { state: filters.state, showAll: searchParams.sh === "all", pinned: prefs.pinned });
-  const page = paged(orderGroups(view.shown, prefs.pinned), pageOfQuery(searchParams.pg), prefs.perPage);
+  const page = paged(orderGroups(view.shown, prefs.pinned, sort), pageOfQuery(searchParams.pg), prefs.perPage);
   const shown = page.rows;
   const names = new Map(table.products.map((p) => [p.code, p.name]));
   const totals = totalsOf(filtered, names);
@@ -80,7 +83,7 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
     lastRaiseBefore(new Map(live.map((g) => [g.id, g.budget]))).catch(() => new Map<string, number>()),
     resumableIds(shown.flatMap((g) => [g.id, ...g.videos.map((v) => v.id)])).catch(() => new Set<string>()),
   ]);
-  const activeFilters = activeGroupFilters(filters);
+  const activeFilters = activeGroupFilters(filters) + (sort !== "spend" ? 1 : 0);
   const accountName = new Map(accounts.map((a) => [a.metaId, a.name]));
   const launchCurrency = new Map(launch.accounts.map((a) => [a.metaId, a.currency]));
   const views: GroupView[] = shown.map((g) => ({
@@ -105,12 +108,11 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-extrabold text-fg">الإعلانات</h1>
-        <DateRangeFilter range={{ from: table.range.from, to: table.range.to }} today={table.today} label="الفترة" />
       </header>
       <p className="text-base font-bold text-fg">الفترة: <span dir="ltr" className="tabular-nums">{table.label}</span> — كل الأرقام تحتها على هالأيام</p>
       <FxNotice codes={table.missingRates ?? []} />
       <Fold id="ads.cards" title="الأرقام"><CardsPanel cards={prefs.cards} totals={totals} perPage={prefs.perPage} /></Fold>
-      <Fold id="ads.filters" tour="ads-filters" title="الفلاتر" extra={activeFilters ? `(${activeFilters} شغّالة)` : undefined}><GroupFiltersBar f={filters} o={{ accounts, products, campaigns }} count={page.total} /></Fold>
+      <Fold id="ads.filters" tour="ads-filters" title="الفلاتر" extra={activeFilters ? `(${activeFilters} شغّالة)` : undefined}><GroupFiltersBar f={filters} o={{ accounts, products, campaigns }} count={page.total} bar={bar} sort={sort} range={{ from: table.range.from, to: table.range.to }} today={table.today} /></Fold>
       <GroupsView key={`${prefs.hidden.join(",")}|${prefs.pinned.join(",")}`} groups={views} hidden={prefs.hidden} pinnedAll={prefs.pinned} days={rules.recentDays} wheel={searchParams.vw === "wheel"} page={page.page} pages={page.pages} total={page.total} readOnlyNames={[...new Set(view.shown.flatMap((g) => { const n = readOnlyAccountOf(accounts, g.account)?.name; return n ? [n] : []; }))]} stoppedKept={view.kept} showAll={searchParams.sh === "all"} productOptions={table.products.map((p) => ({ code: p.code, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))} />
       <p className="text-base text-fg-muted">
         الجدول القديم (فيه «إطلاق حملة» والأعمدة):{" "}

@@ -8,7 +8,8 @@
  */
 import type { AdRun } from "./bank-table";
 import type { BankCard, Maker, Tone } from "./bank-page";
-import { isMaker } from "./bank-page";
+
+const isMaker = (v: unknown): v is Maker => v === "muse" || v === "shabab" || v === "test";
 
 /** the country every run agrees on; null when there is no run or two countries (never a guess) */
 export function derivedCountry(runs: readonly Pick<AdRun, "country" | "inferred">[]): string | null {

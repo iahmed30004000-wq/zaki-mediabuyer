@@ -5,6 +5,7 @@
 import type { AdRun } from "./bank-table";
 import { lifetimeOf } from "./bank-success";
 import { BANK_STATUS_AR, isBankStatus, type BankStatus } from "./bank-flow";
+import { badgeOf } from "./bank-link";
 import { numberOf } from "./bank-states";
 import { inRange, parseRange, type DateRange } from "./date-range";
 
@@ -14,9 +15,9 @@ export type Maker = keyof typeof MAKER_AR;
 export const isMaker = (v: unknown): v is Maker => typeof v === "string" && v in MAKER_AR;
 
 /** the three sections of the drawing: Muse · the lads · all of them */
-export const SECTIONS = ["all", "muse", "shabab"] as const;
+export const SECTIONS = ["all", "muse", "shabab", "other"] as const;
 export type Section = (typeof SECTIONS)[number];
-export const SECTION_AR: Record<Section, string> = { all: "كل الفيديوهات", muse: "ميوز", shabab: "الشباب" };
+export const SECTION_AR: Record<Section, string> = { all: "كل الفيديوهات", muse: "ميوز", shabab: "الشباب", other: "غيرهم" };
 export const isSection = (v: unknown): v is Section => typeof v === "string" && (SECTIONS as readonly string[]).includes(v);
 
 /** the colours of the owner: success green · wronged orange · failed red; «new» and «running» are plain (the word is always beside the colour) */
@@ -114,13 +115,28 @@ export const SORT_AR: Record<Sort, string> = { cheapest: "الأرخص", sales: 
 /** the ready filters of the owner's words: one press sets a few of the filters below (a preset is a name for them, not a second filter) */
 export const PRESETS = ["success", "wronged", "unuploaded", "needHooks", "tired"] as const;
 export type Preset = (typeof PRESETS)[number];
-export const PRESET_AR: Record<Preset, string> = { success: "الناجحين", wronged: "مظلوم إله رجعة", unuploaded: "جديد ما انرفع", needHooks: "بده هوكات", tired: "تعبان" };
+export const PRESET_AR: Record<Preset, string> = { success: "الناجحين", wronged: "مظلوم إله رجعة", unuploaded: "جديد ما انرفع", needHooks: "بده هوكات", tired: "بده تجديد" };
 const isPreset = (v: unknown): v is Preset => typeof v === "string" && (PRESETS as readonly string[]).includes(v);
+
+/** the verdict row of the bar (D370): the bank's three verdicts and «لسا ما انحكم» (not judged yet: new or in an ad) */
+export const VERDICTS = ["success", "wronged", "failed", "pending"] as const;
+export type Verdict = (typeof VERDICTS)[number];
+export const VERDICT_AR: Record<Verdict, string> = { success: "ناجح", wronged: "مظلوم", failed: "فاشل", pending: "لسا ما انحكم" };
+export const VERDICT_TONE: Record<Verdict, Tone> = { success: "ok", wronged: "warn", failed: "danger", pending: "plain" };
+const isVerdict = (v: unknown): v is Verdict => typeof v === "string" && (VERDICTS as readonly string[]).includes(v);
+export const verdictOf = (c: Pick<BankCard, "status">): Verdict => (c.status === "success" || c.status === "wronged" || c.status === "failed" ? c.status : "pending");
+/** the state row of the bar: the one badge's key (src/core/bank-link.ts) */
+export const BADGE_KEYS = ["running", "stopped", "uploaded_unused", "not_uploaded"] as const;
+const isBadgeKey = (v: unknown): v is (typeof BADGE_KEYS)[number] => typeof v === "string" && (BADGE_KEYS as readonly string[]).includes(v);
 
 export interface Filters {
   country: string | "all";
   product: string | "all";
   status: BankStatus | "all";
+  /** D370: the verdict row of the bar (`vd`); `status` above stays for the old addresses */
+  verdict: Verdict | "all";
+  /** D370: the state row of the bar (`bd`): شغّال · موقوف · مرفوع وما انحط بإعلان · مش مرفوع */
+  badge: (typeof BADGE_KEYS)[number] | "all";
   section: Section;
   /** search by the V number or the name */
   q: string;
@@ -139,7 +155,7 @@ export interface Filters {
   sort: Sort;
   preset: Preset | "all";
 }
-export const NO_FILTERS: Filters = { country: "all", product: "all", status: "all", section: "all", q: "", run: "all", up: "all", page: "all", adset: "all", cost: "all", salesFrom: null, salesTo: null, usesFrom: null, usesTo: null, hooks: "all", range: { from: null, to: null }, sort: "newest", preset: "all" };
+export const NO_FILTERS: Filters = { country: "all", product: "all", status: "all", verdict: "all", badge: "all", section: "all", q: "", run: "all", up: "all", page: "all", adset: "all", cost: "all", salesFrom: null, salesTo: null, usesFrom: null, usesTo: null, hooks: "all", range: { from: null, to: null }, sort: "newest", preset: "all" };
 
 const whole = (v: string | undefined): number | null => {
   if (v === undefined || v === "" || !/^\d{1,6}$/.test(v)) return null;
@@ -152,6 +168,8 @@ export interface FilterQuery {
   bcountry?: string;
   product?: string;
   status?: string;
+  vd?: string;
+  bd?: string;
   section?: string;
   q?: string;
   run?: string;
@@ -179,6 +197,8 @@ export function filtersOf(raw: FilterQuery): Filters {
     country: q.bcountry && /^[A-Za-z]{2}$/.test(q.bcountry) ? q.bcountry.toUpperCase() : "all",
     product: q.product && /^[A-Za-z0-9_]{1,40}$/.test(q.product) ? q.product : "all",
     status: isBankStatus(q.status) ? q.status : "all",
+    verdict: isVerdict(q.vd) ? q.vd : "all",
+    badge: isBadgeKey(q.bd) ? q.bd : "all",
     section: isSection(q.section) ? q.section : "all",
     q: (q.q ?? "").trim().slice(0, 60),
     run: isRunState(q.run) ? q.run : "all",
@@ -197,12 +217,17 @@ export function filtersOf(raw: FilterQuery): Filters {
   };
 }
 
-/** how many of the «more filters» are on (the counter on the button): everything except the always-visible ones (search, product, calendar, sort — the country is the header's) and the ready filters */
+/** how many of the «more filters» are on (the counter on the button): only what the bar does NOT show (the verdict, the state and the source are rows of the bar; the product, the days and the sort are its dropdowns — the country is the header's) */
 export function moreCount(f: Filters): number {
-  return [f.section !== "all", f.status !== "all", f.run !== "all", f.up !== "all", f.page !== "all", f.adset !== "all", f.cost !== "all", f.salesFrom !== null || f.salesTo !== null, f.usesFrom !== null || f.usesTo !== null, f.hooks !== "all"].filter(Boolean).length;
+  return [f.page !== "all", f.adset !== "all", f.cost !== "all", f.salesFrom !== null || f.salesTo !== null, f.usesFrom !== null || f.usesTo !== null, f.hooks !== "all"].filter(Boolean).length;
 }
 
-const inSection = (c: BankCard, s: Section) => s === "all" || c.maker === s;
+/** how many filters are on in all (the bar's «مسح الفلاتر (n)») */
+export function activeCount(f: Filters): number {
+  return moreCount(f) + [f.product !== "all", f.verdict !== "all", f.badge !== "all", f.section !== "all", f.status !== "all", f.run !== "all", f.up !== "all", f.preset !== "all", f.q !== "", f.range.from !== null || f.range.to !== null].filter(Boolean).length;
+}
+
+const inSection = (c: BankCard, s: Section) => s === "all" || (s === "other" ? c.maker !== "muse" && c.maker !== "shabab" : c.maker === s);
 const bandOf = (v: number | null): CostBand | null => (v === null ? null : v < BAND_EDGES.low ? "lt3" : v <= BAND_EDGES.high ? "3to4" : "gt4");
 const between = (v: number | null, lo: number | null, hi: number | null) => (lo === null && hi === null ? true : v !== null && (lo === null || v >= lo) && (hi === null || v <= hi));
 
@@ -216,6 +241,7 @@ const PRESET_TEST: Record<Preset, (c: BankCard) => boolean> = {
 };
 
 type Key = keyof Filters;
+const hasState = (c: BankCard, k: (typeof BADGE_KEYS)[number]) => badgeOf(c).key === k;
 /** the cards that pass every filter EXCEPT the one named (so each chip's count says what pressing it would show) */
 export function cardsFor(cards: readonly BankCard[], f: Filters, except?: Key, sorted = true): BankCard[] {
   const on = (k: Key) => except !== k;
@@ -225,6 +251,8 @@ export function cardsFor(cards: readonly BankCard[], f: Filters, except?: Key, s
       (!on("country") || f.country === "all" || c.country === f.country) &&
       (!on("product") || f.product === "all" || c.product === f.product) &&
       (!on("status") || f.status === "all" || c.status === f.status) &&
+      (!on("verdict") || f.verdict === "all" || verdictOf(c) === f.verdict) &&
+      (!on("badge") || f.badge === "all" || hasState(c, f.badge)) &&
       (!on("section") || inSection(c, f.section)) &&
       (!on("q") || q === "" || (c.number ?? "").toLowerCase().includes(q) || c.name.toLowerCase().includes(q)) &&
       (!on("run") || f.run === "all" || c.run === f.run) &&
@@ -253,13 +281,30 @@ export function sortCards(cards: readonly BankCard[], sort: Sort): BankCard[] {
   return [...cards].sort(by[sort]);
 }
 
+/** what each button of the bar would show if pressed, under every OTHER filter (a count of 0 fades its button) */
+export function barCountsOf(cards: readonly BankCard[], f: Filters) {
+  const verdict: Record<Verdict, number> = { success: 0, wronged: 0, failed: 0, pending: 0 };
+  for (const c of cardsFor(cards, f, "verdict", false)) verdict[verdictOf(c)]++;
+  const badge: Record<(typeof BADGE_KEYS)[number], number> = { running: 0, stopped: 0, uploaded_unused: 0, not_uploaded: 0 };
+  for (const c of cardsFor(cards, f, "badge", false)) {
+    const k = badgeOf(c).key;
+    if (isBadgeKey(k)) badge[k]++;
+  }
+  const section: Record<Section, number> = { all: 0, muse: 0, shabab: 0, other: 0 };
+  for (const c of cardsFor(cards, f, "section", false)) {
+    section.all++;
+    section[c.maker === "muse" || c.maker === "shabab" ? c.maker : "other"]++;
+  }
+  return { verdict, badge, section };
+}
+
 export function countsOf(cards: readonly BankCard[], f: Filters) {
   const status: Record<string, number> = {};
   for (const c of cardsFor(cards, f, "status", false)) if (c.status) status[c.status] = (status[c.status] ?? 0) + 1;
-  const section: Record<Section, number> = { all: 0, muse: 0, shabab: 0 };
+  const section: Record<Section, number> = { all: 0, muse: 0, shabab: 0, other: 0 };
   for (const c of cardsFor(cards, f, "section", false)) {
     section.all++;
-    if (c.maker === "muse" || c.maker === "shabab") section[c.maker]++;
+    section[c.maker === "muse" || c.maker === "shabab" ? c.maker : "other"]++;
   }
   // the ready filters count what pressing them would show under the rest of the filters
   const preset = Object.fromEntries(PRESETS.map((p) => [p, cardsFor(cards, { ...f, preset: p }, undefined, false).length])) as Record<Preset, number>;

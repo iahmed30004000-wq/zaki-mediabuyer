@@ -6,9 +6,8 @@ import { AutoStates } from "@/components/bank/auto-states";
 import { BankFilters } from "@/components/bank/bank-filters";
 import { BankViews } from "@/components/bank/bank-views";
 import { ButtonLink } from "@/components/ui/button-link";
-import { ChipLinks, type ChipLinkItem } from "@/components/ui/chip-links";
 import { EmptyState } from "@/components/ui/card";
-import { MAX_SHOWN, PAGE_SIZE, SECTIONS, SECTION_AR, cardsFor, countsOf, type FilterQuery, type Filters } from "@/core/bank-page";
+import { MAX_SHOWN, PAGE_SIZE, barCountsOf, cardsFor, type FilterQuery, type Filters } from "@/core/bank-page";
 import { driveVsBank, finalBaseOf } from "@/core/bank-finals";
 import { MAX_CARDS, type BankPageData } from "@/server/bank-page";
 
@@ -39,8 +38,7 @@ export function keepQuery(query: FilterQuery, limit: number): string {
 export function BankPageView({ data, filters, query = {}, canRun, canAsk = false, limit = PAGE_SIZE }: { data: BankPageData; filters: Filters; query?: FilterQuery; canRun: boolean; canAsk?: boolean; limit?: number }) {
   const all = data.cards;
   const shown = cardsFor(all, filters);
-  const counts = countsOf(all, filters);
-  const sectionItems: ChipLinkItem[] = SECTIONS.map((s) => ({ value: s === "all" ? null : s, label: s === "all" ? "المعروض" : SECTION_AR[s], count: counts.section[s] }));
+  const bar = barCountsOf(all, filters);
   // the bars follow the country and the product chosen above
   const view = { ...data.view, rows: data.view.rows.filter((r) => (filters.country === "all" || r.country === filters.country) && (filters.product === "all" || r.product === filters.product)) };
   const fill = view.rows.reduce((t, r) => (r.slots === null ? t : { slots: t.slots + r.slots, filled: t.filled + r.filled }), { slots: 0, filled: 0 });
@@ -52,9 +50,7 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
 
       <AutoStates canRun={canRun} livesAt={data.livesAt} nowMs={data.nowMs} />
 
-      <BankFilters f={filters} o={{ countries: data.countries, products: data.products, pages: data.pages, adsets: data.adsets, presetCounts: counts.preset, today: ammanDay(data.nowMs) }}>
-        <ChipLinks items={sectionItems} param="section" label="مين عمل الفيديو" unit="فيديو" spread />
-      </BankFilters>
+      <BankFilters f={filters} bar={bar} shown={shown.length} o={{ countries: data.countries, products: data.products, pages: data.pages, adsets: data.adsets, today: ammanDay(data.nowMs) }} />
 
       <section data-tour="bank-bars" aria-label="امتلاء البنك" className="space-y-2">
         {fill.slots > 0 ? (
@@ -76,7 +72,6 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
           )
         ) : (
           <>
-            <p className="text-base text-fg-muted">{shown.length === all.length ? `${all.length} فيديو` : `${shown.length} من ${all.length} فيديو`}</p>
             <BankViews cards={shown.slice(0, limit)} sort={filters.sort} canAsk={canAsk} />
             {shown.length > limit && limit < MAX_SHOWN ? (
               <ButtonLink href={`/ads/videos?${keepQuery(query, more)}`} variant="secondary" scroll={false}>
