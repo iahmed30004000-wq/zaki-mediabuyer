@@ -46,7 +46,7 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
     await restoreLastFilters("bank", "/ads/videos", searchParams as Record<string, unknown>);
     const [me, data] = await Promise.all([currentCaller(), loadBankPage()]);
     // the bank has no country filter of its own any more (the header's country is the one): an old saved `bcountry` is ignored, never a filter nobody can see
-    const filters = filtersOf({ ...searchParams, bcountry: undefined });
+    const filters = { ...filtersOf({ ...searchParams, bcountry: undefined }), edges: data.edges };
     const limit = limitOf(searchParams.limit);
     // only the cards on screen read their script
     const onScreen = cardsFor(data.cards, filters).slice(0, limit);

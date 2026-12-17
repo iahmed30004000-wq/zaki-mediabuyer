@@ -1,7 +1,8 @@
 /** The video verdicts' stops: only behind the owner's switch, only in running groups and on fresh numbers, one batch through the night round's own gate, with the pause gate's scope. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NightDecision } from "@/core/rulebook";
-import { DEFAULT_VIDEO_DOC, type VideoVerdictDoc } from "@/core/video-verdict";
+import { type VideoVerdictDoc } from "@/core/video-verdict";
+import { startingVideoDoc } from "./support/starting-values";
 import type { GroupVerdictRow, VideoRow, VideoVerdictPlan } from "@/server/video-verdict-plan";
 
 const s = vi.hoisted(() => ({ plan: null as unknown, acted: [] as NightDecision[], act: { changes: 1, skipped: 0, requests: 2, alarms: 0 }, cap: null as number | null, capSeen: undefined as unknown, before: [] as { rule: string; target: string }[] }));
@@ -14,20 +15,20 @@ import { MAX_STOPS_PER_ROUND, runVideoStops, stopsByMode } from "@/jobs/video-st
 const NOW = new Date("2026-12-16T22:00:00Z");
 const video = (o: Partial<VideoRow>): VideoRow => ({ adId: "a1", adName: "n", video: "KAMA_V001", live: true, spendUsd: 5, sharePct: 4, days: 9, orders: 1, cpo: 5, wrongedTimes: 0, verdict: "wronged", tone: "wronged", mode: "auto", stop: true, stopHeld: false, ruleName: "حصته قليلة", why: "حصته 4% من صرف المجموعة", ...o });
 const group = (o: Partial<GroupVerdictRow>): GroupVerdictRow => ({ adSetId: "S1", accountMetaId: "act_1", name: "g", country: "SY", productCode: "KAMA", state: "success", tone: "ok", spendUsd: 100, liveVideos: 4, liveAdsInSet: 4, liveSetsInCampaign: 2, heldWhy: null, videos: [video({})], ...o });
-const plan = (o: Partial<VideoVerdictPlan> = {}, doc: Partial<VideoVerdictDoc> = {}): VideoVerdictPlan => ({ gate: null, stale: false, capped: false, groups: [group({})], doc: { ...DEFAULT_VIDEO_DOC, rules: DEFAULT_VIDEO_DOC.rules.map((r) => (r.stop ? { ...r, mode: "auto" as const } : r)), ...doc }, ...o });
+const plan = (o: Partial<VideoVerdictPlan> = {}, doc: Partial<VideoVerdictDoc> = {}): VideoVerdictPlan => ({ gate: null, stale: false, capped: false, groups: [group({})], doc: { ...startingVideoDoc(), rules: startingVideoDoc().rules.map((r) => (r.stop ? { ...r, mode: "auto" as const } : r)), ...doc }, ...o });
 
 beforeEach(() => Object.assign(s, { plan: plan(), acted: [], act: { changes: 1, skipped: 0, requests: 2, alarms: 0 }, cap: null, capSeen: undefined, before: [] }));
 
 describe("runVideoStops", () => {
   it("every rule in «عارض» (the default): nothing is asked and no heavy read is needed; one rule in «تنفيذي بزر تأكيد» or «تنفيذي» wakes it", async () => {
-    const show = DEFAULT_VIDEO_DOC.rules.map((r) => ({ ...r, mode: "show" as const }));
+    const show = startingVideoDoc().rules.map((r) => ({ ...r, mode: "show" as const }));
     s.plan = plan({}, { rules: show });
     expect(await runVideoStops(NOW)).toMatchObject({ asked: 0, note: expect.stringContaining("عارض") });
     expect(s.acted).toEqual([]);
-    expect(stopsByMode({ ...DEFAULT_VIDEO_DOC, rules: show })).toBe(false);
-    expect(stopsByMode({ ...DEFAULT_VIDEO_DOC, rules: show.map((r) => (r.stop ? { ...r, mode: "confirm" as const } : r)) })).toBe(true);
+    expect(stopsByMode({ ...startingVideoDoc(), rules: show })).toBe(false);
+    expect(stopsByMode({ ...startingVideoDoc(), rules: show.map((r) => (r.stop ? { ...r, mode: "confirm" as const } : r)) })).toBe(true);
     // an off rule or a rule that does not stop an ad never wakes it
-    expect(stopsByMode({ ...DEFAULT_VIDEO_DOC, rules: show.map((r) => ({ ...r, mode: "auto" as const, enabled: false })) })).toBe(false);
+    expect(stopsByMode({ ...startingVideoDoc(), rules: show.map((r) => ({ ...r, mode: "auto" as const, enabled: false })) })).toBe(false);
   });
   it("the rule's own mode travels with each decision to the gate", async () => {
     s.plan = plan({ groups: [group({ videos: [video({ adId: "a1", mode: "confirm" }), video({ adId: "a2", video: "KAMA_V002", mode: "show" })] })] });

@@ -1,15 +1,32 @@
 /** D355 · the result limits of the ads page: the owner's starting numbers, read safely, and every result a pure function of them. */
-import { describe, expect, it } from "vitest";
-import { DEFAULT_RESULT_RULES, isUnfair, parseResultRules, resultOf, videoResultOf } from "@/core/ad-results";
+import { describe, expect, it, vi } from "vitest";
+import { isUnfair, noSaleResultOf, parseResultRules, resultOf, videoResultOf } from "@/core/ad-results";
 import { readFileSync } from "node:fs";
+import { startingResultRules } from "./support/starting-values";
+
 
 describe("the limits", () => {
-  it("start at the owner's numbers and are read safely (a part that does not hold goes back to its starting number)", () => {
-    expect(parseResultRules(null)).toEqual(DEFAULT_RESULT_RULES);
-    expect(parseResultRules({ successBelow: 2.5, failAbove: 5, unfairShareBelowPct: 8, recentDays: 5 })).toEqual({ successBelow: 2.5, failAbove: 5, unfairShareBelowPct: 8, recentDays: 5 });
-    expect(parseResultRules({ successBelow: "x", unfairShareBelowPct: 500, recentDays: 0 })).toEqual(DEFAULT_RESULT_RULES);
-    // the success limit over the fail limit is not a rule: both go back
-    expect(parseResultRules({ successBelow: 6, failAbove: 4 })).toMatchObject({ successBelow: 3, failAbove: 4 });
+  it("no number is written in the code: nothing readable = every limit «not set» and nothing is judged; the starting numbers are the setting's own value", () => {
+    const none = { successBelow: null, failAbove: null, unfairShareBelowPct: null, recentDays: null, failNoOrderSpend: null };
+    expect(parseResultRules(null)).toEqual(none);
+    expect(parseResultRules({ successBelow: "x", unfairShareBelowPct: 500, recentDays: 0 })).toEqual(none);
+    expect(resultOf(1, none)).toBeNull();
+    expect(isUnfair(1, 100, none)).toBeNull();
+    expect(startingResultRules()).toEqual({ successBelow: 3, failAbove: 4, unfairShareBelowPct: 10, recentDays: 3, failNoOrderSpend: null });
+  });
+  it("is read safely: a part that does not hold is «not set»; the success limit over the fail limit is a contradiction and judges nothing", () => {
+    expect(parseResultRules({ successBelow: 2.5, failAbove: 5, unfairShareBelowPct: 8, recentDays: 5, failNoOrderSpend: 6 })).toEqual({ successBelow: 2.5, failAbove: 5, unfairShareBelowPct: 8, recentDays: 5, failNoOrderSpend: 6 });
+    expect(parseResultRules({ successBelow: 6, failAbove: 4 })).toMatchObject({ successBelow: null, failAbove: null });
+  });
+  it("the least spend before a video with no sale fails is the owner's own number, or the fail limit itself when he set none; before that nothing is judged", () => {
+    const r = startingResultRules();
+    expect(noSaleResultOf(4, 0, r)).toBe("fail");
+    expect(noSaleResultOf(3.99, 0, r)).toBeNull();
+    expect(noSaleResultOf(10, 2, r)).toBeNull();
+    expect(noSaleResultOf(10, null, r)).toBeNull();
+    expect(noSaleResultOf(5, 0, { ...r, failNoOrderSpend: 6 })).toBeNull();
+    expect(noSaleResultOf(6, 0, { ...r, failNoOrderSpend: 6 })).toBe("fail");
+    expect(noSaleResultOf(50, 0, { ...r, failAbove: null })).toBeNull();
   });
   it("they are the owner's to change in the settings (a card in the rules page and a checked door), not fixed in a screen", () => {
     expect(readFileSync("src/app/api/settings/[key]/route.ts", "utf8")).toContain('"ads.results"');
@@ -19,7 +36,7 @@ describe("the limits", () => {
 });
 
 describe("the result of a cost", () => {
-  const r = DEFAULT_RESULT_RULES;
+  const r = startingResultRules();
   it("under 3$ success · 3$ to 4$ even · over 4$ fail · unknown is no result", () => {
     expect(resultOf(2.99, r)).toBe("success");
     expect(resultOf(3, r)).toBe("even");

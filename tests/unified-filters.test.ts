@@ -54,7 +54,7 @@ describe("the bank's counts say what pressing a button would show", () => {
     expect(filtersOf({ vd: "pending", bd: "stopped", section: "other" })).toMatchObject({ verdict: "pending", badge: "stopped", section: "other" });
     expect(filtersOf({ vd: "x", bd: "y" })).toMatchObject({ verdict: "all", badge: "all" });
     expect(activeCount(NO_FILTERS)).toBe(0);
-    expect(activeCount({ ...NO_FILTERS, product: "AAA", verdict: "success", badge: "running", section: "muse", cost: "lt3" })).toBe(5);
+    expect(activeCount({ ...NO_FILTERS, product: "AAA", verdict: "success", badge: "running", section: "muse", cost: "low" })).toBe(5);
   });
 });
 

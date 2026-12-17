@@ -248,17 +248,27 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
         <CountryRules rows={countryRows} baseRatio={rulesView.rules.realCostFactor} canEdit={owner && !demo} />
       </RuleCard>
 
-      <RuleCard id="video-limits" title="تصنيف الفيديو" summary={videoBank.limits ? "حدود سارية" : "حدود مقترحة، مستنية موافقتك"}>
-        <VideoLimits approved={videoBank.limits} snapshot={videoBank.snapshot as never} canEdit={owner && !demo} />
+
+      {/* D372 · ONE card for how a video is judged (it was three: «تصنيف الفيديو» · «نتيجة الفيديو والمجموعة» · «حكم الفيديوهات»). The bank and the ads page read the limits from the first part; the second proposes limits from his history; the third is his written rules per group. */}
+      <RuleCard id="video-judgement" title="حكم الفيديو" summary="الحدود (ناجح · متعادل · فاشل · مظلوم · أقل صرف · أيام) · اقتراح من تاريخك · قواعد الحكم بالمجموعة · البنك وصفحة الإعلانات بيقروا من هون">
+        <section id="ad-results" className="scroll-mt-24 space-y-3">
+          <h3 className="text-base font-extrabold text-fg">الحدود</h3>
+          <AdResultsEditor initial={parseResultRules(resultsSaved)} canEdit={owner && !demo} />
+        </section>
+        <section id="video-verdict" className="scroll-mt-24 space-y-3 border-t border-border pt-4">
+          <h3 className="text-base font-extrabold text-fg">قواعد الحكم بالمجموعة</h3>
+          <VideoVerdictEditor initial={parseVideoDoc(verdictSaved)} canEdit={owner && !demo} />
+        </section>
+        <section id="video-limits" className="scroll-mt-24 space-y-3 border-t border-border pt-4">
+          <h3 className="text-base font-extrabold text-fg">اقتراح من تاريخك <span className="text-sm font-normal text-fg-muted">{videoBank.limits ? "حدود سارية" : "حدود مقترحة، مستنية موافقتك"}</span></h3>
+          <VideoLimits approved={videoBank.limits} snapshot={videoBank.snapshot as never} canEdit={owner && !demo} />
+        </section>
       </RuleCard>
 
       <RuleCard id="group-build" title="المجموعة البديلة" summary="كم فيديو من البنك بتروح بالمجموعة اللي بتنبني مكان الموقوفة">
         <GroupBuildEditor initial={buildRulesOf(demo ? null : await getSetting("group.build"))} canEdit={owner && !demo} />
       </RuleCard>
 
-      <RuleCard id="ad-results" title="نتيجة الفيديو والمجموعة" summary="ناجح تحت · فاشل فوق · مظلوم · آخر كم يوم">
-        <AdResultsEditor initial={parseResultRules(resultsSaved)} canEdit={owner && !demo} />
-      </RuleCard>
 
       <RuleCard id="bank-flow" title="بنك الفيديوهات" summary="خانات كل منتج وبلد · الدفعة الأولى · المظلوم · المواسم">
         <BankViewPanel view={bankView} canEdit={owner && !demo} />
@@ -281,9 +291,6 @@ export default async function RulesPage({ searchParams: searchParamsP }: { searc
         <RuleModesEditor initial={parseRuleModes(modesSaved)} canEdit={owner && !demo} />
       </RuleCard>
 
-      <RuleCard id="video-verdict" title="حكم الفيديوهات" summary="ناجح · مظلوم · فاشل لكل فيديو بالمجموعة · قواعدك وأرقامك · كل قاعدة إلها وضعها وبتبدا عارض">
-        <VideoVerdictEditor initial={parseVideoDoc(verdictSaved)} canEdit={owner && !demo} />
-      </RuleCard>
 
       <RuleCard id="slot-names" title="أسماء خانات المهام" summary="اسم كل خانة وعيلتها وربطها بمهمة · ما بيعمل مهمة">
         <SlotNamesEditor initial={rowsOfSlots(slotsOf(slotsSaved).all)} canEdit={owner && !demo} />

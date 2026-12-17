@@ -4,6 +4,7 @@
  * 6.5) and are used until the owner changes a value.
  */
 import { DEFAULT_TEAM_STALE_MIN } from "@/core/ops";
+import { STARTING_AD_RESULTS, STARTING_BANK_FLOW, STARTING_VIDEO_VERDICT } from "@/core/starting-values";
 import { DEFAULT_START_WATCH, type StartWatchSettings } from "@/core/start-watch";
 import { DEFAULT_PULL, type PullSettings } from "@/core/video-pull";
 import type { WorkLogEntry } from "@/core/work-log";
@@ -183,15 +184,15 @@ export const DEFAULT_SETTINGS = {
   /** step 17 · the most a job the assistant plans may cost the model in a day before it asks the owner first (src/core/job-card.ts). null = the safe start. Written only by PUT /api/assistant/self-run-cap (owner only, logged). */
   "assistant.selfRunCap": null as number | null,
   /** B1 · the bank's flow numbers per country and season (src/core/bank-flow.ts): slots per product, the share that goes up first, the room for wronged videos, how many times a video may be wronged. null = nothing typed, nothing planned. Written by the settings door of the bank (B4). */
-  "bank.flow": null as Record<string, unknown> | null,
+  "bank.flow": STARTING_BANK_FLOW as Record<string, unknown> | null,
   /** B7d · the template of the replacement group (src/core/group-replace.ts): Meta's copy endpoint and fields as the documentation names them, typed by the owner. Off, unverified, empty. */
   "group.copy": null as Record<string, unknown> | null,
   /** D323 · the owner's names, families and links of the task slots (src/core/task-slots.ts): only what he changed, over the catalogue. */
   "tasks.slots": null as Record<string, unknown> | null,
   /** The owner's mode for each built-in rule (src/core/rule-mode.ts): عارض · تنفيذي بزر تأكيد · تنفيذي, by the rule's name. null / a rule not in it = what it does today. */
   "rules.modes": null as Record<string, unknown> | null,
-  /** The video verdict rules (src/core/video-verdict.ts): the owner's written rules (pieces: the group's state, the video's share of its spend, days, cost of a real order, times wronged → success / wronged / failed, stop or keep), the number of live videos a running group keeps, and the switch that lets the night round carry out the stops. null = his default rules, the stops off. */
-  "video.verdict": null as Record<string, unknown> | null,
+  /** The video verdict rules (src/core/video-verdict.ts): the owner's written rules (pieces: the group's state, the video's share of its spend, days, cost of a real order, times wronged → success / wronged / failed, stop or keep), the number of live videos a running group keeps, and the switch that lets the night round carry out the stops. the starting rules ARE the setting's own value (D372: the owner's dictated rules, every number editable on the rules page; never numbers in code), the stops off. */
+  "video.verdict": STARTING_VIDEO_VERDICT as Record<string, unknown> | null,
   /** B7e · true = the night round also runs the group rules (propose raises/reverts/stops/replacements), the same proposals the owner's «اقترح التغييرات» press makes, through the same doors and autonomy level. Off by default: nothing changes until he turns it on. */
   "group.round": false as boolean,
   /** B9 · true = no sheet is read or written by the site (src/server/sheets-switch.ts). Off by default. */
@@ -215,8 +216,8 @@ export const DEFAULT_SETTINGS = {
   "group.build": null as Record<string, unknown> | null,
   /** D359 · the refusal codes whose CANCELLED orders are not a new customer (a copy of another order): they leave «طلبات جديدة» and the confirmation rate. Starting value: the duplicate (src/core/order-count.ts). An empty list counts everything. */
   "numbers.not_counted": ["DUPLICATE_ORDER"] as string[],
-  /** D355 · the limits that give a video or a group its result on the ads page (src/core/ad-results.ts): success under · fail over · «مظلوم» under a share · the last days. The owner's numbers (starting values are in the code's defaults). */
-  "ads.results": null as Record<string, unknown> | null,
+  /** D355 · D372 · the limits that give a video or a group its result (src/core/ad-results.ts): success under · fail over · «مظلوم» under a share · the last days · the least spend before a video with no sale fails (null = the fail limit). The starting numbers live HERE, in the rule itself, never in code; the owner changes them on the rules page. */
+  "ads.results": STARTING_AD_RESULTS as Record<string, unknown> | null,
   "bank.lives": null as Record<string, unknown> | null,
   /** D353 · what the last whole walk of the owner's Drive folders saw, per product (one row written by the worker; never editable) */
   "bank.finals.last": null as Record<string, unknown> | null,

@@ -104,11 +104,23 @@ export function hookOf(script: string | null | undefined): string | null {
   return line ? (line.length > 140 ? `${line.slice(0, 140)}…` : line) : null;
 }
 
-/** the cost bands of the owner's words (16/12): under 3$ · 3 to 4$ · over 4$ */
-export const COST_BANDS = ["lt3", "3to4", "gt4"] as const;
+/** the cost bands are cut by the owner's two limits (`ads.results`: success under · fail over — his, on the rules page, never a number here): under the first · between · over the second */
+export const COST_BANDS = ["low", "mid", "high"] as const;
 export type CostBand = (typeof COST_BANDS)[number];
-export const COST_BAND_AR: Record<CostBand, string> = { lt3: "تحت 3$", "3to4": "من 3$ لـ4$", gt4: "فوق 4$" };
-const BAND_EDGES = { low: 3, high: 4 } as const;
+/** an address from before (the bands were named by their numbers) still says the same band */
+const OLD_BAND: Record<string, CostBand> = { lt3: "low", "3to4": "mid", gt4: "high" };
+/** the two limits as the page read them from the rules (null = not set: the bands judge nothing) */
+export interface CostEdges {
+  low: number | null;
+  high: number | null;
+}
+const nf = (n: number) => String(Math.round(n * 100) / 100);
+/** the words of the three bands with the owner's own numbers in them */
+export const costBandWords = (e: CostEdges): Record<CostBand, string> => ({
+  low: e.low === null ? "تحت حد الناجح" : `تحت ${nf(e.low)}$`,
+  mid: e.low === null || e.high === null ? "بين الحدّين" : `من ${nf(e.low)}$ لـ${nf(e.high)}$`,
+  high: e.high === null ? "فوق حد الفاشل" : `فوق ${nf(e.high)}$`,
+});
 
 export const SORTS = ["cheapest", "sales", "newest", "spend"] as const;
 export type Sort = (typeof SORTS)[number];
@@ -155,6 +167,8 @@ export interface Filters {
   page: string | "all";
   adset: string | "all";
   cost: CostBand | "all";
+  /** the owner's two cost limits, set by the page after it read the rules (not from the address) */
+  edges: CostEdges;
   salesFrom: number | null;
   salesTo: number | null;
   usesFrom: number | null;
@@ -164,7 +178,7 @@ export interface Filters {
   sort: Sort;
   preset: Preset | "all";
 }
-export const NO_FILTERS: Filters = { country: "all", product: "all", status: "all", verdict: "all", badge: "all", section: "all", q: "", run: "all", up: "all", page: "all", adset: "all", cost: "all", salesFrom: null, salesTo: null, usesFrom: null, usesTo: null, hooks: "all", range: { from: null, to: null }, sort: "newest", preset: "all" };
+export const NO_FILTERS: Filters = { country: "all", product: "all", status: "all", verdict: "all", badge: "all", section: "all", q: "", run: "all", up: "all", page: "all", adset: "all", cost: "all", edges: { low: null, high: null }, salesFrom: null, salesTo: null, usesFrom: null, usesTo: null, hooks: "all", range: { from: null, to: null }, sort: "newest", preset: "all" };
 
 const whole = (v: string | undefined): number | null => {
   if (v === undefined || v === "" || !/^\d{1,6}$/.test(v)) return null;
@@ -217,7 +231,8 @@ export function filtersOf(raw: FilterQuery): Filters {
     up: q.up === "yes" ? q.up : "all",
     page: word(q.pg),
     adset: word(q.grp),
-    cost: (COST_BANDS as readonly string[]).includes(q.cost ?? "") ? (q.cost as CostBand) : "all",
+    cost: (COST_BANDS as readonly string[]).includes(q.cost ?? "") ? (q.cost as CostBand) : (OLD_BAND[q.cost ?? ""] ?? "all"),
+    edges: { low: null, high: null },
     salesFrom: whole(q.sfrom),
     salesTo: whole(q.sto),
     usesFrom: whole(q.ufrom),
@@ -240,7 +255,7 @@ export function activeCount(f: Filters): number {
 }
 
 const inSection = (c: BankCard, s: Section) => s === "all" || (s === "other" ? c.maker !== "muse" && c.maker !== "shabab" : c.maker === s);
-const bandOf = (v: number | null): CostBand | null => (v === null ? null : v < BAND_EDGES.low ? "lt3" : v <= BAND_EDGES.high ? "3to4" : "gt4");
+const bandOf = (v: number | null, e: CostEdges): CostBand | null => (v === null || e.low === null || e.high === null ? null : v < e.low ? "low" : v <= e.high ? "mid" : "high");
 const between = (v: number | null, lo: number | null, hi: number | null) => (lo === null && hi === null ? true : v !== null && (lo === null || v >= lo) && (hi === null || v <= hi));
 
 /** what each ready filter means, on a card */
@@ -279,7 +294,7 @@ export function cardsFor(cards: readonly BankCard[], f: Filters, except?: Key, s
       (!on("up") || f.up === "all" || c.uploaded === (f.up === "yes")) &&
       (!on("page") || f.page === "all" || c.page === f.page) &&
       (!on("adset") || f.adset === "all" || c.adset === f.adset) &&
-      (!on("cost") || f.cost === "all" || bandOf(c.costPerOrder) === f.cost) &&
+      (!on("cost") || f.cost === "all" || bandOf(c.costPerOrder, f.edges) === f.cost) &&
       (!on("salesFrom") || between(c.orders === null ? null : Math.round(c.orders), f.salesFrom, f.salesTo)) &&
       (!on("usesFrom") || between(c.uses, f.usesFrom, f.usesTo)) &&
       (!on("hooks") || f.hooks === "all" || (f.hooks === "asked") === c.hooksAsked) &&

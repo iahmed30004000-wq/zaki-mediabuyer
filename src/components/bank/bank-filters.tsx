@@ -15,7 +15,7 @@ import { Fold } from "@/components/ui/fold";
 import { Modal } from "@/components/ui/modal";
 import { Tap } from "@/components/ui/tap";
 import { BADGE_WORD } from "@/core/bank-link";
-import { BADGE_KEYS, COST_BANDS, COST_BAND_AR, PRESET_AR, SECTIONS, SECTION_AR, SORTS, SORT_AR, VERDICTS, VERDICT_AR, VERDICT_TONE, activeCount, moreCount, type Filters, type Preset, type barCountsOf } from "@/core/bank-page";
+import { BADGE_KEYS, COST_BANDS, costBandWords, PRESET_AR, SECTIONS, SECTION_AR, SORTS, SORT_AR, VERDICTS, VERDICT_AR, VERDICT_TONE, activeCount, moreCount, type Filters, type Preset, type barCountsOf } from "@/core/bank-page";
 import { useQueryNav } from "@/lib/use-query-nav";
 import { useSaved } from "@/lib/use-saved";
 import { cn } from "@/lib/utils";
@@ -100,7 +100,7 @@ function MoreFilters({ f, o, onClose }: { f: Filters; o: FilterOptions; onClose:
         <Field label="التكلفة">
           <Select value={f.cost} onChange={pick("cost")}>
             <option value="all">أي تكلفة</option>
-            {COST_BANDS.map((b) => <option key={b} value={b}>{COST_BAND_AR[b]}</option>)}
+            {COST_BANDS.map((b) => <option key={b} value={b}>{costBandWords(f.edges)[b]}</option>)}
           </Select>
         </Field>
         <Field label="أخد هوكات">

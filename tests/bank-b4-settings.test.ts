@@ -1,4 +1,5 @@
 /** B4 · the bank's settings: the door takes only what the readers understand, and the screen's model goes to the saved document and back without changing a number. */
+import { STARTING_BANK_FLOW } from "@/core/starting-values";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const s = vi.hoisted(() => ({ saved: [] as [string, unknown][] }));
@@ -81,11 +82,11 @@ describe("the screen's model", () => {
     if (out.ok) expect(parseFlow(out.doc)).toEqual(flow);
   });
   it("the owner's starting numbers show as fields: half goes up first, one wronged chance, no slots, room for wronged not typed", () => {
-    const f = formOfFlow(parseFlow(null));
+    const f = formOfFlow(parseFlow(STARTING_BANK_FLOW));
     expect(f.base).toEqual({ share: "50", wronged: "", times: "1", sales: "200", slots: [] });
     const out = docOfForm(f);
     expect(out.ok).toBe(true);
-    if (out.ok) expect(parseFlow(out.doc).base).toEqual(DEFAULT_FLOW);
+    if (out.ok) expect(parseFlow(out.doc).base).toEqual(parseFlow(STARTING_BANK_FLOW).base);
   });
   it("on a layer an empty field is «unchanged» (left out); on the base it is «not typed» (null)", () => {
     const f: FlowForm = { base: { share: "", wronged: "", times: "1", slots: [] }, countries: [{ country: "sy", share: "", wronged: "7", times: "" }], seasons: [] };

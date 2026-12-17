@@ -3,7 +3,7 @@
  *   the condition (pieces):  the group's state · the video's share of the group's spend (%) · the days it ran · the cost of its real order · its real orders · its spend · how many times it was wronged
  *   the result:              ناجح · مظلوم · فاشل, and «وقّف إعلانو» or «خلّيه»
  * Nothing here is a fixed behaviour: the owner's two rules (a stopped group: a small share = wronged, spent and sold nothing = failed · a running group: a small share after the days of grace = wronged and stopped,
- * sells at the limit = success) are only the DEFAULT rules (`DEFAULT_VIDEO_RULES`), each number editable; he adds his own from the same pieces. The first rule that holds decides (the order is his).
+ * sells at the limit = success) are only the DEFAULT rules (the setting `video.verdict`'s own starting value), each number editable; he adds his own from the same pieces. The first rule that holds decides (the order is his).
  * A fact that is not known (no real order to divide by, no cost) makes a condition on it «not holding»: never a guess, never zero. A rule with an empty number is incomplete and holds for nobody until he types it.
  * What the verdict does NOT do: it does not replace `judgeRun` (the bank's own verdict of a finished run, with its dollar and hour limits, which stay as they are) and it does not itself stop an ad:
  * the stop is carried out by the night round only for a rule whose MODE the owner set to «تنفيذي بزر تأكيد» or «تنفيذي» (src/core/rule-mode.ts: a rule he writes starts as «عارض»), through the same gates as every other pause.
@@ -77,81 +77,10 @@ export const MAX_CONDITIONS = 8;
 export const DEFAULT_KEEP_MIN = 2;
 
 /**
- * The two rules the owner dictated, as ordinary rules (every number editable), and the one he suggested, switched OFF. A number he did not give is empty (`null`): the rule holds for nobody until he types it
- * (the cost limit is his: the same «success» limit he keeps for the bank).
+ * The owner's starting rules (the two he dictated and the one he suggested, switched off) are NOT written here: they are the starting value of the setting `video.verdict` (src/server/settings.ts), i.e. the rule itself, and every number is his to change on the rules page (D372).
+ * With nothing readable stored there are no rules (nothing is judged by a rule), never a rule from the code.
  */
-export const DEFAULT_VIDEO_RULES: readonly VideoRule[] = [
-  {
-    id: "failed-group-small-share",
-    name: "مجموعة فاشلة: حصته قليلة = مظلوم",
-    enabled: true,
-    when: [
-      { field: "groupState", op: "eq", value: "failed" },
-      { field: "sharePct", op: "lt", value: 10 },
-    ],
-    result: "wronged",
-    stop: false,
-    mode: "show",
-  },
-  {
-    id: "failed-group-spent-no-sale",
-    name: "مجموعة فاشلة: أخد صرف وما باع = فاشل",
-    enabled: true,
-    when: [
-      { field: "groupState", op: "eq", value: "failed" },
-      { field: "spend", op: "gt", value: 0 },
-      { field: "orders", op: "eq", value: 0 },
-    ],
-    result: "failed",
-    stop: true,
-    mode: "show",
-  },
-  {
-    id: "success-group-small-share",
-    name: "مجموعة ناجحة: حصته قليلة بعد أيام الفرصة = مظلوم وبيوقف",
-    enabled: true,
-    when: [
-      { field: "groupState", op: "eq", value: "success" },
-      { field: "sharePct", op: "lt", value: 10 },
-      { field: "days", op: "gte", value: 7 },
-    ],
-    result: "wronged",
-    stop: true,
-    mode: "show",
-  },
-  {
-    id: "success-group-sells-at-limit",
-    name: "مجموعة ناجحة: بيبيع بالحد = ناجح وبيضل",
-    enabled: true,
-    when: [
-      { field: "groupState", op: "eq", value: "success" },
-      { field: "orders", op: "gte", value: 1 },
-      { field: "cpo", op: "lte", value: null },
-    ],
-    result: "success",
-    stop: false,
-    mode: "show",
-  },
-  {
-    id: "success-group-cost-over-limit",
-    name: "مقترح: مجموعة ناجحة وتكلفة طلبه فوق الحد بعد 3 أيام = فاشل وبيوقف",
-    enabled: false,
-    when: [
-      { field: "groupState", op: "eq", value: "success" },
-      { field: "days", op: "gte", value: 3 },
-      { field: "cpo", op: "gt", value: null },
-    ],
-    result: "failed",
-    stop: true,
-    mode: "show",
-  },
-];
-
-export const DEFAULT_VIDEO_DOC: VideoVerdictDoc = { rules: DEFAULT_VIDEO_RULES.map(cloneRule), keepMin: DEFAULT_KEEP_MIN };
-
-function cloneRule(r: VideoRule): VideoRule {
-  return { ...r, when: r.when.map((c) => ({ ...c })) };
-}
+export const EMPTY_VIDEO_DOC: VideoVerdictDoc = { rules: [], keepMin: DEFAULT_KEEP_MIN };
 
 // ───────────────────────────── reading what is stored ─────────────────────────────
 
@@ -187,7 +116,7 @@ function ruleOf(raw: unknown, i: number): VideoRule | null {
 
 /** The setting as stored. Nothing stored (or unreadable) = the owner's default rules, off to run; a stored list is what he wrote, even an empty one. Whatever is wrong in one rule drops that rule only. */
 export function parseVideoDoc(raw: unknown): VideoVerdictDoc {
-  if (!isObj(raw) || !Array.isArray(raw.rules)) return { rules: DEFAULT_VIDEO_DOC.rules.map(cloneRule), keepMin: isObj(raw) ? keepOf(raw.keepMin) : DEFAULT_KEEP_MIN };
+  if (!isObj(raw) || !Array.isArray(raw.rules)) return { rules: [], keepMin: isObj(raw) ? keepOf(raw.keepMin) : DEFAULT_KEEP_MIN };
   const seen = new Set<string>();
   const rules: VideoRule[] = [];
   raw.rules.slice(0, MAX_RULES).forEach((r, i) => {

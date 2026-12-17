@@ -1,6 +1,7 @@
 /** The video verdicts from real numbers: the share of the group's spend, days, real orders and their cost, the bank's wronged count, the keep-min, and the read-only door. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { STARTING_VIDEO_VERDICT } from "@/core/starting-values";
 const NOW = new Date("2026-12-16T12:00:00Z");
 const s = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
@@ -11,7 +12,8 @@ const s = vi.hoisted(() => ({
   writes: 0,
   caller: { id: "u", role: "OWNER", demo: false },
 }));
-vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => s.settings[k] ?? null }));
+// the setting starts at the owner's rules (src/core/starting-values.ts) until a test stores its own
+vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => s.settings[k] ?? (k === "video.verdict" ? STARTING_VIDEO_VERDICT : null) }));
 vi.mock("@/jobs/runner", () => ({ lastSuccess: async () => new Date(NOW.getTime() - 3_600_000) }));
 vi.mock("@/server/money", () => ({ spendConverter: async () => ({ usd: (r: { spend: unknown }) => ({ usd: { toNumber: () => Number(r.spend) }, missing: null }) }) }));
 vi.mock("@/server/db", () => ({
@@ -26,8 +28,8 @@ vi.mock("@/server/auth", async (orig) => ({ ...(await orig<typeof import("@/serv
 import { planVideoVerdicts, whyOf } from "@/server/video-verdict-plan";
 import { POST } from "@/app/api/videos/verdict/try/route";
 
-import { DEFAULT_VIDEO_RULES } from "@/core/video-verdict";
-const acting = (keepMin = 2) => ({ rules: DEFAULT_VIDEO_RULES.map((r) => ({ ...r, mode: "auto" as const })), keepMin });
+import { startingVideoDoc } from "./support/starting-values";
+const acting = (keepMin = 2) => ({ rules: startingVideoDoc().rules.map((r) => ({ ...r, mode: "auto" as const })), keepMin });
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
 const ad = (id: string, n: number, status = "ACTIVE") => ({ metaId: id, name: `KAMA_V${String(n).padStart(3, "0")}_x`, status });
 const set = (status: string, ads: ReturnType<typeof ad>[], market = "SY") => ({ metaId: `S-${status}`, name: "مجموعة", status, updatedAt: NOW, campaign: { status: "ACTIVE", parsedMarket: market, metaId: "c1", name: "KAMA SY", objective: "OUTCOME_SALES", parsedObjective: null, productCode: "KAMA", adsets: [{ status }, { status: "ACTIVE" }], account: { metaId: "act_1", market, currency: "USD" } }, ads });

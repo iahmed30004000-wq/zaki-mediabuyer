@@ -1,6 +1,7 @@
 /** B5 · «حدّث الحالات» and the bank view on the server: conditional moves, one at a time, capped reads refused, the door owner-only. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BANK, type AdRun } from "@/core/bank-table";
+import { STARTING_BANK_FLOW } from "@/core/starting-values";
 
 type Row = { id: string; vName: string; productCode: string; videoNumber: string | null; country: string | null; flowStatus: string | null; wrongedTimes: number; createdAt: Date };
 const s = vi.hoisted(() => ({
@@ -111,7 +112,7 @@ describe("refreshStates", () => {
     expect(await refreshStates(NOW)).toMatchObject({ checked: 0, changed: 0 });
   });
   it("with no saved flow the owner's 200 sales applies: a cheap video with 12 real orders stays in the ad", async () => {
-    s.flow = null;
+    s.flow = STARTING_BANK_FLOW;
     expect(await refreshStates(NOW)).toMatchObject({ changed: 0 });
     expect(s.updates).toEqual([]);
   });

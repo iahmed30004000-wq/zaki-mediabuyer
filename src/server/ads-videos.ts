@@ -33,7 +33,8 @@ export async function loadVideoCosts(asks: readonly VideoAsk[], days: number, no
   const lives = parseLives(livesRaw).lives;
   const factor = bankOf(table).pixelFactor;
   for (const a of mine) out.set(a.id, { since: costOf(lives[lifeKey(a.video!.product, a.video!.number, a.market)]), recent: null });
-  if (!factor || factor <= 0) return out;
+  // no «last days» window set = no second result
+  if (!factor || factor <= 0 || !(days > 0)) return out;
   const since = new Date(`${addDays(ammanKey(now), -(days - 1))}T00:00:00Z`);
   const money = await spendConverter();
   const rows = await db.insightDaily.groupBy({ by: ["objectId", "currency", "source"], where: { level: "ad", objectId: { in: mine.map((a) => a.id) }, date: { gte: since } }, _sum: { spend: true, purchases: true } });

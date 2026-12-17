@@ -46,7 +46,7 @@ export interface FlowSettings {
 
 export const MAX_SLOTS = 100_000;
 /** The owner's own starting numbers (his word 16/12: «كلو قابل للتعديل لكن هذا الديفولت»): half of the bank goes up first and a wronged video gets one more chance. The slots and the room for wronged videos he has not given a single number for, so they start empty. */
-export const DEFAULT_FLOW: FlowSettings = { slots: {}, firstWaveShare: 0.5, wrongedSlots: null, maxWrongedTimes: 1, successMinSales: 200 };
+export const DEFAULT_FLOW: FlowSettings = { slots: {}, firstWaveShare: 0.5, wrongedSlots: null, maxWrongedTimes: 1, successMinSales: null };
 
 /** A season changes some numbers between two days of the year (MM-DD, both ends included, may wrap over the new year). The later start wins. */
 export interface Season {
