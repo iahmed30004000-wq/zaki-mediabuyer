@@ -205,3 +205,6 @@
 .lego .tkv-wc{height:100%;justify-content:space-between;border-radius:0;box-shadow:none;padding:16px;cursor:inherit}
 .lego .tkv-wc .tc-t h3{font-size:18px}
 .lego .tkv-wheel .ib{background:var(--paper)}
+/* the arrows are for a desktop (a finger turns the ring on a phone) */
+.lego .tkv-wheel .ib{display:none}
+@media (min-width:768px){.lego .tkv-wheel .ib{display:inline-grid;place-items:center}}
