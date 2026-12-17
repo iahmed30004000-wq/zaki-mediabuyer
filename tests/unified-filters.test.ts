@@ -11,7 +11,7 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { AdsFilterBar } from "@/components/ads/ads-filter-bar";
 import { FILTER_KEYS, lastQueryOf, sanitizeLast, shouldRestore } from "@/core/last-filters";
 import { NO_GROUP_FILTERS, groupBarCounts, groupSortOf, orderGroups, type GroupCard } from "@/core/ad-groups";
-import { NO_FILTERS, activeCount, barCountsOf, cardsFor, filtersOf, verdictOf, type BankCard } from "@/core/bank-page";
+import { NO_FILTERS, activeCount, barCountsOf, cardsFor, filtersOf, stateOf, verdictOf, type BankCard } from "@/core/bank-page";
 
 const text = (out: string) => out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const card = (o: Partial<BankCard>): BankCard => ({ id: "c", number: "V1", name: "n", product: "AAA", productName: "حرير", country: "SY", day: "2026-12-10", maker: "muse", status: "new", statusWord: "جديد", tone: "plain", previewUrl: null, openUrl: null, script: null, uses: null, orders: null, spendUsd: null, costPerOrder: null, run: null, uploaded: false, hook: null, hooksAsked: false, adset: null, page: null, firstRunDay: null, trend: [], tired: false, ...o });
@@ -25,7 +25,7 @@ describe("the bar", () => {
   it("a pressed button is marked, a button with a count of 0 is faded, and the count of filters on is said", () => {
     const html = render(h(FilterBar, { selects: [], rows: [{ key: "v", label: "الحكم", value: "success", onPick: noop, choices: [{ value: "success", label: "ناجح", count: 4 }, { value: "failed", label: "فاشل", count: 0 }] }], shown: 4, noun: "فيديو", active: 2, onClear: noop }));
     expect(html).toMatch(/aria-pressed="true"[^>]*>ناجح/);
-    expect(html).toMatch(/opacity-50[^>]*>فاشل/);
+    expect(html).toMatch(/border-dashed[^>]*>فاشل/);
     expect(text(html)).toContain("مسح الفلاتر (2)");
   });
   it("the tests tab and the older table have the account as a DROPDOWN (not a row of buttons) and «مسح الفلاتر»", () => {
@@ -55,6 +55,29 @@ describe("the bank's counts say what pressing a button would show", () => {
     expect(filtersOf({ vd: "x", bd: "y" })).toMatchObject({ verdict: "all", badge: "all" });
     expect(activeCount(NO_FILTERS)).toBe(0);
     expect(activeCount({ ...NO_FILTERS, product: "AAA", verdict: "success", badge: "running", section: "muse", cost: "lt3" })).toBe(5);
+  });
+});
+
+describe("the state row does not depend on the verdict, and old addresses read as the bar's buttons", () => {
+  it("a running success is «running» in the state row (and «ناجح» in the verdict row); a failed stopped video is «stopped»", () => {
+    expect(stateOf(card({ status: "success", run: "running", uses: 2 }))).toBe("running");
+    expect(stateOf(card({ status: "failed", uses: 1 }))).toBe("stopped");
+    expect(stateOf(card({ status: "success", uploaded: true, uses: 0 }))).toBe("uploaded_unused");
+    expect(stateOf(card({ uploaded: false }))).toBe("not_uploaded");
+    expect(stateOf(card({ uploaded: null }))).toBeNull();
+    const cards = [card({ id: "a", status: "failed", uses: 1 }), card({ id: "b", status: "success", run: "running", uses: 2 }), card({ id: "c", status: "new", uploaded: false })];
+    expect(barCountsOf(cards, NO_FILTERS).badge).toEqual({ running: 1, stopped: 1, uploaded_unused: 0, not_uploaded: 1 });
+    expect(cardsFor(cards, { ...NO_FILTERS, badge: "stopped" }).map((c) => c.id)).toEqual(["a"]);
+  });
+  it("`status=`, `run=`, `up=no` and the old ready filters of a saved link become the buttons that say the same, so nothing is on that the bar does not show", () => {
+    expect(filtersOf({ status: "failed" })).toMatchObject({ verdict: "failed", status: "all" });
+    expect(filtersOf({ status: "new" })).toMatchObject({ verdict: "pending" });
+    expect(filtersOf({ preset: "wronged" })).toMatchObject({ verdict: "wronged", preset: "all" });
+    expect(filtersOf({ preset: "unuploaded" })).toMatchObject({ badge: "not_uploaded", preset: "all" });
+    expect(filtersOf({ run: "stopped", up: "no" })).toMatchObject({ badge: "stopped", run: "all" });
+    expect(filtersOf({ preset: "needHooks" })).toMatchObject({ preset: "needHooks" });
+    // an explicit button wins over an old part
+    expect(filtersOf({ vd: "success", status: "failed" })).toMatchObject({ verdict: "success" });
   });
 });
 
@@ -102,5 +125,40 @@ describe("the last filter is remembered, per tab, per person", () => {
     expect(readFileSync("src/components/ads/groups/group-filters.tsx", "utf8")).toContain('<RememberFilters page="campaigns"');
     expect(readFileSync("src/components/bank/bank-filters.tsx", "utf8")).toContain('<RememberFilters page="bank"');
     expect(readFileSync("src/components/ads/ads-filter-bar.tsx", "utf8")).toContain('<RememberFilters page="tests"');
+  });
+});
+
+// ── the page puts the last filter back (behaviour, not source) ──
+describe("restoreLastFilters", async () => {
+  const hoisted = vi.hoisted(() => ({ caller: null as { id: string; demo: boolean } | null, last: {} as Record<string, string>, redirected: [] as string[] }));
+  vi.doMock("next/navigation", () => ({ redirect: (to: string) => { hoisted.redirected.push(to); throw new Error("NEXT_REDIRECT"); }, usePathname: () => "/ads", useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ refresh: () => undefined, replace: () => undefined, push: () => undefined }) }));
+  vi.doMock("@/server/auth", () => ({ currentCaller: async () => hoisted.caller }));
+  vi.doMock("@/server/ads-page-prefs", () => ({ loadPagePrefs: async () => ({ last: hoisted.last }) }));
+  const { restoreLastFilters } = await import("@/server/restore-filters");
+  const run = async (page: "bank" | "tests" | "campaigns", path: string, search: Record<string, unknown>) => {
+    hoisted.redirected = [];
+    await restoreLastFilters(page, path, search).catch(() => undefined);
+    return hoisted.redirected;
+  };
+  it("a bare tab gets the saved filter back, keeping the country; a filter, another screen, «cl», demo, signed-out or nothing saved: no redirect", async () => {
+    hoisted.caller = { id: "u1", demo: false };
+    hoisted.last = { bank: "product=AAA&vd=success" };
+    expect(await run("bank", "/ads/videos", { country: "JO" })).toEqual(["/ads/videos?country=JO&product=AAA&vd=success"]);
+    expect(await run("bank", "/ads/videos", {})).toEqual(["/ads/videos?product=AAA&vd=success"]);
+    expect(await run("bank", "/ads/videos", { vd: "failed" })).toEqual([]);
+    expect(await run("bank", "/ads/videos", { view: "flow" })).toEqual([]);
+    expect(await run("bank", "/ads/videos", { cl: "1" })).toEqual([]);
+    expect(await run("tests", "/ads/tests", {})).toEqual([]);
+    hoisted.caller = { id: "d", demo: true };
+    expect(await run("bank", "/ads/videos", {})).toEqual([]);
+    hoisted.caller = null;
+    expect(await run("bank", "/ads/videos", {})).toEqual([]);
+  });
+  it("the address it sends to is never restored again (no loop)", async () => {
+    hoisted.caller = { id: "u1", demo: false };
+    hoisted.last = { campaigns: "acct=act_1" };
+    const [to] = await run("campaigns", "/ads", {});
+    const q = Object.fromEntries(new URLSearchParams(to!.split("?")[1]));
+    expect(await run("campaigns", "/ads", q)).toEqual([]);
   });
 });

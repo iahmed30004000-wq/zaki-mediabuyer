@@ -16,7 +16,7 @@ import { Table } from "@/components/ui/table";
 import { Tap } from "@/components/ui/tap";
 import { badgeOf } from "@/core/bank-link";
 import { BANK_VIEWS, BANK_VIEW_AR, BANK_VIEW_KEY, viewOf, type BankView } from "@/core/bank-views";
-import { MAKER_AR, STATUS_WORD, dayWords, verdictOf, type BankCard, type Sort, type Tone } from "@/core/bank-page";
+import { MAKER_AR, STATUS_WORD, VERDICT_AR, dayWords, verdictOf, type BankCard, type Sort, type Tone } from "@/core/bank-page";
 import { BANK_STATUSES } from "@/core/bank-flow";
 import { useQueryNav } from "@/lib/use-query-nav";
 import { useSaved } from "@/lib/use-saved";
@@ -112,14 +112,14 @@ export function groupByProduct(cards: readonly BankCard[]): { code: string; name
  * THE DEFAULT VIEW (D370, the owner 17/12): compact rows grouped by product — a head per product with how many videos it has and how many succeeded — and in each row the little play button, the V number, a coloured line for the verdict, the cost of a sale,
  * the sales and the spend in big type, the ONE state word and who made it. A part with nothing in it is not drawn; the rest (numbers window, record, Drive, hooks) is in the «⋮» of the row.
  */
-function Rows({ cards, canAsk, onPlay, onDetails, onHistory }: { cards: BankCard[]; canAsk: boolean } & Handlers) {
+function Rows({ cards, canAsk, totals, onPlay, onDetails, onHistory }: { cards: BankCard[]; canAsk: boolean; totals?: Record<string, { n: number; success: number }> } & Handlers) {
   return (
     <div className="space-y-4">
       {groupByProduct(cards).map((g) => (
         <section key={g.code} aria-label={g.name} className="space-y-1">
           <h3 className="flex items-center justify-between gap-2 px-1 text-base font-extrabold text-fg">
             <span className="min-w-0 truncate">{g.name}</span>
-            <span className="shrink-0 text-sm font-semibold text-fg-muted"><span className="tabular-nums">{g.cards.length}</span> فيديو · <span className="tabular-nums text-ok">{g.success}</span> ناجح</span>
+            <span className="shrink-0 text-sm font-semibold text-fg-muted"><span className="tabular-nums">{totals?.[g.code]?.n ?? g.cards.length}</span> فيديو · <span className="tabular-nums text-ok">{totals?.[g.code]?.success ?? g.success}</span> ناجح</span>
           </h3>
           <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface-1">
             {g.cards.map((c) => {
@@ -134,6 +134,7 @@ function Rows({ cards, canAsk, onPlay, onDetails, onHistory }: { cards: BankCard
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span dir="ltr" className="max-w-full truncate text-base font-extrabold tabular-nums text-fg">{c.number ?? c.name}</span>
                       <Pill tone={PILL[badge.tone]}>{badge.word}</Pill>
+                      {badge.key === "running" ? <span className="sr-only">{VERDICT_AR[verdictOf(c)]}</span> : null}
                       {who ? <span className="text-sm text-fg-muted">{who}</span> : null}
                     </span>
                     {c.costPerOrder !== null || c.orders !== null || c.spendUsd !== null ? (
@@ -259,7 +260,7 @@ function Board({ cards, canAsk, onPlay, onDetails, onHistory }: { cards: BankCar
 }
 
 /** the cards in the view the person chose (kept on his device); ONE player and ONE numbers window serve every card */
-export function BankViews({ cards, sort, canAsk }: { cards: BankCard[]; sort: Sort; canAsk: boolean }) {
+export function BankViews({ cards, sort, canAsk, totals }: { cards: BankCard[]; sort: Sort; canAsk: boolean; /** the real number of videos and successes of each product on the whole list (the rows drawn are only the first part of it) */ totals?: Record<string, { n: number; success: number }> }) {
   const [saved] = useBankView();
   const view = viewOf(saved);
   const [playing, setPlaying] = useState<BankCard | null>(null);
@@ -272,7 +273,7 @@ export function BankViews({ cards, sort, canAsk }: { cards: BankCard[]; sort: So
     ) : view === "gallery" ? (
       <Gallery cards={cards} play={setPlaying} />
     ) : view === "list" ? (
-      <Rows cards={cards} canAsk={canAsk} {...h} />
+      <Rows cards={cards} canAsk={canAsk} totals={totals} {...h} />
     ) : view === "table" ? (
       <Grid cards={cards} sort={sort} play={setPlaying} />
     ) : view === "board" ? (

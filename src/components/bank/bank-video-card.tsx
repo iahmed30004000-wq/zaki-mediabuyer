@@ -11,7 +11,7 @@ import { Pill, type PillTone } from "@/components/ui/pill";
 import { Sparkline } from "@/components/ui/sparkline";
 import { Tap } from "@/components/ui/tap";
 import { useToast } from "@/components/ui/toast";
-import { MAKER_AR, dayWords, verdictOf, type BankCard, type Tone, type Verdict } from "@/core/bank-page";
+import { MAKER_AR, VERDICT_AR, dayWords, verdictOf, type BankCard, type Tone, type Verdict } from "@/core/bank-page";
 import { badgeOf } from "@/core/bank-link";
 import { COUNTRY_AR } from "@/core/bank-table";
 import { callJson } from "@/lib/call";
@@ -91,6 +91,7 @@ export function CardBadges({ c }: { c: BankCard }) {
   return (
     <p className="flex flex-wrap items-center gap-1.5">
       <Pill tone={PILL[b.tone]}>{b.word}</Pill>
+      {b.key === "running" ? <span className="sr-only">{VERDICT_AR[verdictOf(c)]}</span> : null}
       {c.hooksAsked ? <Pill tone="info">أخد هوكات</Pill> : null}
     </p>
   );

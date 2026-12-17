@@ -20,7 +20,10 @@ export function RememberFilters({ page }: { page: LastPage }) {
     void callJson("/api/ads/page-prefs", { method: "PUT", body: { last: { [page]: value } } });
   };
   useEffect(() => {
-    if (now === sent.current) return;
+    if (now === sent.current) {
+      pending.current = null;
+      return;
+    }
     pending.current = now;
     const t = setTimeout(() => save(now), 700);
     return () => clearTimeout(t);

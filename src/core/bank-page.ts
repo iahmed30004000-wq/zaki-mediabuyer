@@ -193,16 +193,19 @@ const one = (v: unknown): string | undefined => (typeof v === "string" ? v : und
 
 export function filtersOf(raw: FilterQuery): Filters {
   const q: FilterQuery = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, one(v)]));
+  // an OLD address (`status=`, `run=`, `up=`, the ready filters) says the same thing as a button of the bar: it is read as that button, so what is on is always what the bar shows
+  const oldVerdict: Verdict | "all" = q.status === "success" || q.status === "wronged" || q.status === "failed" ? q.status : q.status === "new" || q.status === "in_ad" ? "pending" : q.preset === "success" || q.preset === "wronged" ? q.preset : "all";
+  const oldState: (typeof BADGE_KEYS)[number] | "all" = q.run === "running" ? "running" : q.run === "stopped" ? "stopped" : q.run === "unused" || q.up === "no" || q.preset === "unuploaded" ? "not_uploaded" : "all";
   return {
     country: q.bcountry && /^[A-Za-z]{2}$/.test(q.bcountry) ? q.bcountry.toUpperCase() : "all",
     product: q.product && /^[A-Za-z0-9_]{1,40}$/.test(q.product) ? q.product : "all",
-    status: isBankStatus(q.status) ? q.status : "all",
-    verdict: isVerdict(q.vd) ? q.vd : "all",
-    badge: isBadgeKey(q.bd) ? q.bd : "all",
+    status: "all",
+    verdict: isVerdict(q.vd) ? q.vd : oldVerdict,
+    badge: isBadgeKey(q.bd) ? q.bd : oldState,
     section: isSection(q.section) ? q.section : "all",
     q: (q.q ?? "").trim().slice(0, 60),
-    run: isRunState(q.run) ? q.run : "all",
-    up: q.up === "yes" || q.up === "no" ? q.up : "all",
+    run: "all",
+    up: q.up === "yes" ? q.up : "all",
     page: word(q.pg),
     adset: word(q.grp),
     cost: (COST_BANDS as readonly string[]).includes(q.cost ?? "") ? (q.cost as CostBand) : "all",
@@ -213,7 +216,7 @@ export function filtersOf(raw: FilterQuery): Filters {
     hooks: q.hk === "asked" || q.hk === "none" ? q.hk : "all",
     range: parseRange(q),
     sort: (SORTS as readonly string[]).includes(q.sort ?? "") ? (q.sort as Sort) : "newest",
-    preset: isPreset(q.preset) ? q.preset : "all",
+    preset: isPreset(q.preset) && q.preset !== "success" && q.preset !== "wronged" && q.preset !== "unuploaded" ? q.preset : "all",
   };
 }
 
@@ -241,7 +244,15 @@ const PRESET_TEST: Record<Preset, (c: BankCard) => boolean> = {
 };
 
 type Key = keyof Filters;
-const hasState = (c: BankCard, k: (typeof BADGE_KEYS)[number]) => badgeOf(c).key === k;
+/** where the video stands in the ads, whatever its verdict (a running success is «running» here and a success in the verdict row): the state row of the bar */
+export function stateOf(c: Pick<BankCard, "status" | "run" | "uploaded" | "uses">): (typeof BADGE_KEYS)[number] | null {
+  if (c.run === "running" || c.status === "in_ad") return "running";
+  if ((c.uses ?? 0) > 0 || c.run === "stopped") return "stopped";
+  if (c.uploaded === true) return "uploaded_unused";
+  if (c.uploaded === false || c.run === "unused") return "not_uploaded";
+  return null;
+}
+const hasState = (c: BankCard, k: (typeof BADGE_KEYS)[number]) => stateOf(c) === k;
 /** the cards that pass every filter EXCEPT the one named (so each chip's count says what pressing it would show) */
 export function cardsFor(cards: readonly BankCard[], f: Filters, except?: Key, sorted = true): BankCard[] {
   const on = (k: Key) => except !== k;
@@ -287,8 +298,8 @@ export function barCountsOf(cards: readonly BankCard[], f: Filters) {
   for (const c of cardsFor(cards, f, "verdict", false)) verdict[verdictOf(c)]++;
   const badge: Record<(typeof BADGE_KEYS)[number], number> = { running: 0, stopped: 0, uploaded_unused: 0, not_uploaded: 0 };
   for (const c of cardsFor(cards, f, "badge", false)) {
-    const k = badgeOf(c).key;
-    if (isBadgeKey(k)) badge[k]++;
+    const k = stateOf(c);
+    if (k) badge[k]++;
   }
   const section: Record<Section, number> = { all: 0, muse: 0, shabab: 0, other: 0 };
   for (const c of cardsFor(cards, f, "section", false)) {

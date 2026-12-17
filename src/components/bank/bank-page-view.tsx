@@ -40,6 +40,13 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
   const all = data.cards;
   const shown = cardsFor(all, filters);
   const bar = barCountsOf(all, filters);
+  // each product's real count on the whole list (the rows drawn are the first part of it)
+  const productTotals: Record<string, { n: number; success: number }> = {};
+  for (const c of shown) {
+    const t = (productTotals[c.product] ??= { n: 0, success: 0 });
+    t.n++;
+    if (c.status === "success") t.success++;
+  }
   // the bars follow the country and the product chosen above
   const view = { ...data.view, rows: data.view.rows.filter((r) => (filters.country === "all" || r.country === filters.country) && (filters.product === "all" || r.product === filters.product)) };
   const fill = view.rows.reduce((t, r) => (r.slots === null ? t : { slots: t.slots + r.slots, filled: t.filled + r.filled }), { slots: 0, filled: 0 });
@@ -62,7 +69,7 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
           )
         ) : (
           <>
-            <BankViews cards={shown.slice(0, limit)} sort={filters.sort} canAsk={canAsk} />
+            <BankViews cards={shown.slice(0, limit)} sort={filters.sort} canAsk={canAsk} totals={productTotals} />
             {shown.length > limit && limit < MAX_SHOWN ? (
               <ButtonLink href={`/ads/videos?${keepQuery(query, more)}`} variant="secondary" scroll={false}>
                 اعرض {Math.min(PAGE_SIZE, shown.length - limit)} كمان ({shown.length - limit} باقيين)

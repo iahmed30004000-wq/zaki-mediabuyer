@@ -62,7 +62,7 @@ export function FilterBar({ selects, slot, rows, shown, noun, active, onClear, e
             const on = r.value === c.value;
             const tone = TONE[c.tone ?? "neutral"];
             return (
-              <Tap key={c.value} type="button" aria-pressed={on} onClick={() => r.onPick(on ? null : c.value)} className={cn("inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-base font-semibold", on ? tone.on : tone.off, c.count === 0 && !on && "opacity-50")}>
+              <Tap key={c.value} type="button" aria-pressed={on} onClick={() => r.onPick(on ? null : c.value)} className={cn("inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-base font-semibold", on ? tone.on : tone.off, c.count === 0 && !on && "border-dashed text-fg-muted")}>
                 {c.label} <span className="tabular-nums text-sm">{c.count}</span>
               </Tap>
             );
