@@ -46,7 +46,7 @@ export function BuildGroupDialog({ adSetId, title, onClose }: { adSetId: string;
         setAnswer({ ok: false, problems: [r.error ?? "صار خطأ، جرّب كمان مرة"] });
         return;
       }
-      if (!confirm) return setAnswer(r.data);
+      if (!confirm) return setAnswer(r.data?.demo ? { ok: false, problems: ["بالوضع التجريبي ما في معاينة حقيقية"] } : r.data);
       setSavedMessage(text);
       setSavedTitle(headline);
       toast(r.data?.demo ? "بالوضع التجريبي ما انبنى شي" : "انبعتت لموافقة المالك: بتنبني موقّفة وبتتفعّل بعد ما تنقرا", "success");
@@ -91,7 +91,7 @@ export function BuildGroupDialog({ adSetId, title, onClose }: { adSetId: string;
             <p className="text-fg-muted">{s.market} · {s.product} · صفحة {s.pageCode} · {s.budgetUsd === null ? "ميزانية الحملة" : `${s.budgetUsd}$ باليوم`}</p>
             <p className="text-fg-muted">الفيديوهات ({s.videos.length} من {s.requested}): {s.videos.map((v) => v.label).join("، ")}</p>
             {s.videos.length < s.requested ? <p className="text-warn">ما لقينا غير {s.videos.length} فيديو جاهز بالبنك.</p> : null}
-            {s.passed.length ? <p className="text-fg-muted">انتخطينا: {s.passed.map((p) => `${p.label} (${p.why})`).join("، ")}</p> : null}
+            {s.passedTotal ? <p className="text-fg-muted">انتخطينا: {s.passed.map((p) => `${p.label} (${p.why})`).join("، ")}{s.passedTotal > s.passed.length ? ` وغيرها ${s.passedTotal - s.passed.length}` : ""}</p> : null}
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">

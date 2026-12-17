@@ -7,7 +7,7 @@
 import { z } from "zod";
 import type { ChangeItemDraft } from "./changeset";
 import { adObject, adsetObject, creativeObject, type LaunchCreative, type PlannedObject } from "./templates";
-import type { Market } from "./naming";
+import { parseAdSetName, type Market } from "./naming";
 import { assertV27Payload } from "./meta-v27-guards";
 import { videoProblem } from "./launch-guard";
 
@@ -55,9 +55,10 @@ export interface Picked {
 export function pickVideos(cands: readonly BankCandidate[], o: { accountMetaId: string; accountCount: number; count: number }): Picked {
   const passed: Picked["passed"] = [];
   const ok: BankCandidate[] = [];
+  let acct: string | null;
   for (const c of [...cands].sort((a, b) => a.createdAt - b.createdAt || a.label.localeCompare(b.label))) {
     if (!c.metaVideoId) passed.push({ label: c.label, why: "لسا ما انرفع لميتا" });
-    else if (videoProblem(c.metaAccountId, o.accountMetaId, o.accountCount)) passed.push({ label: c.label, why: videoProblem(c.metaAccountId, o.accountMetaId, o.accountCount)! });
+    else if ((acct = videoProblem(c.metaAccountId, o.accountMetaId, o.accountCount))) passed.push({ label: c.label, why: acct });
     else if (c.policyFlag === "red" || c.status === "excluded" || c.status === "dead") passed.push({ label: c.label, why: "مستبعد" });
     else ok.push(c);
   }
@@ -78,14 +79,28 @@ export interface GroupBuildIn {
   /** the source's daily budget in dollars; null = the campaign holds the budget (the new group carries none either) */
   budgetUsd: number | null;
   minAge?: number;
-  /** the day written in the name (YYMMDD) */
-  day: string;
+  /** the new group's name (`replacementName`): it parses like every other ad set name, so the site keeps reading its page and concept */
+  name: string;
   message: string;
   title: string;
   videos: readonly BankCandidate[];
 }
 
 const code = (v: string | null, re: RegExp, fallback: string) => (v && re.test(v.trim().toUpperCase()) ? v.trim().toUpperCase() : fallback);
+
+/**
+ * The new group's name, in the site's own format (`AUDIENCE_PLACEMENT_PAGE_CPTnnnn_vN`, src/core/naming.ts) — a name that does not parse leaves the group without its page and concept after the next sync. It keeps the stopped group's audience, placement, page and
+ * concept (a name that does not parse falls back to the launch's: BROAD_ADV, the group's page, the first video's concept) and takes the next free version among the campaign's ad sets.
+ */
+export function replacementName(src: { name: string; pageCode: string }, videoConcept: string | null, siblingNames: readonly string[]): string | null {
+  const p = parseAdSetName(src.name);
+  const page = p?.pageCode ?? src.pageCode;
+  if (!/^[A-Z]{2}$/.test(page)) return null;
+  const concept = p?.conceptId ?? code(videoConcept, /^CPT\d{4}$/, "CPT0000");
+  const prefix = `${p?.audience ?? "BROAD"}_${p?.placement ?? "ADV"}_${page}_${concept}_v`;
+  const taken = siblingNames.flatMap((n) => (n.startsWith(prefix) && /^\d+$/.test(n.slice(prefix.length)) ? [Number(n.slice(prefix.length))] : []));
+  return `${prefix}${Math.max(p?.version ?? 0, ...taken) + 1}`;
+}
 
 export interface GroupBuild {
   name: string;
@@ -97,7 +112,7 @@ export interface GroupBuild {
 
 /** The new group as change items: create the ad set (inside the EXISTING campaign), its creatives and ads PAUSED, then switch ad → ad set on after the read-back. Throws (never returns) a payload the v27 guard refuses. */
 export function buildGroup(i: GroupBuildIn): GroupBuild {
-  const name = `${i.source.name} — بديلة ${i.day}`.slice(0, 200);
+  const name = i.name;
   const creatives: LaunchCreative[] = i.videos.map((v) => ({
     crCode: v.crCode,
     videoId: v.metaVideoId!,
@@ -132,4 +147,13 @@ export function buildGroup(i: GroupBuildIn): GroupBuild {
   const order: PlannedObject["type"][] = ["ad", "adset"];
   const switches: ChangeItemDraft[] = order.flatMap((type) => plan.filter((p) => p.type === type).map((p) => ({ op: "resume" as const, objectType: p.type, objectId: `{{ref:${p.ref}}}`, before: { status: "PAUSED" }, after: { status: "ACTIVE" } })));
   return { name, plan, items: [...creates, ...switches], perDayUsd: i.budgetUsd ?? 0 };
+}
+
+/** The ad's words may not carry a destination or a phone number of their own: the link of the ad is the owner's registered landing page, and a number in a text is a customer's or somebody else's. Returns the sentence, or null. */
+export function adTextProblem(texts: readonly string[]): string | null {
+  for (const t of texts) {
+    if (/https?:\/\/|www\.|wa\.me|t\.me\/|\b[a-z0-9-]+\.(com|net|org|io|me|co)\b/i.test(t)) return "النص فيه رابط: الرابط بيجي من صفحة الهبوط المسجّلة بس";
+    if (/(?:\d[\s\-.]?){7,}/.test(t.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))))) return "النص فيه رقم هاتف أو رقم طويل: شيلو";
+  }
+  return null;
 }

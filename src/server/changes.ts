@@ -68,7 +68,8 @@ async function move(id: string, from: ChangeState, to: ChangeState, data: Prisma
 
 /** The kinds only the owner decides (and rolls back), and a change the loop guard froze. */
 const OWNER_ONLY_KINDS = ["above_cap", "test_campaign", "connect_asset", "customer_audience", "safety_net"];
-const isOwnerOnly = (cs: { kind: string; error: string | null }) => OWNER_ONLY_KINDS.includes(cs.kind) || cs.error === "loop_guard";
+// a replacement group built by the button (D363) is the owner's to approve, like a launch: it creates a group that spends
+const isOwnerOnly = (cs: { kind: string; error: string | null; sourceRef?: string | null }) => OWNER_ONLY_KINDS.includes(cs.kind) || cs.error === "loop_guard" || !!cs.sourceRef?.startsWith("group_build:");
 
 async function tokenExpired(): Promise<boolean> {
   const c = await db.metaConnection.findFirst({ where: { status: { not: "revoked" } }, orderBy: { createdAt: "desc" } });

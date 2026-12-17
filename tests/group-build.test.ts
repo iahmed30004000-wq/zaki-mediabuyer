@@ -1,6 +1,8 @@
 /** D363 · «ابنِ مجموعة بديلة»: the pure builder, the choice of videos, the owner's number, and the server's preparation with a fake database. */
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_GROUP_BUILD, buildGroup, buildRulesOf, groupBuildSchema, pickVideos, type BankCandidate } from "@/core/group-build";
+import { spendDeltaDaily } from "@/core/changeset";
+import { parseAdSetName } from "@/core/naming";
+import { DEFAULT_GROUP_BUILD, adTextProblem, buildGroup, replacementName, buildRulesOf, groupBuildSchema, pickVideos, type BankCandidate } from "@/core/group-build";
 
 const cand = (n: number, over: Partial<BankCandidate> = {}): BankCandidate => ({ crCode: `CR${String(n).padStart(4, "0")}`, label: `V${n}`, metaVideoId: `90${n}`, metaAccountId: "act_100", thumbnailHash: null, hookType: "H01", angle: "PRB", conceptId: "CPT0001", policyFlag: "green", status: "ready", createdAt: n, ...over });
 
@@ -42,11 +44,34 @@ const input = (over = {}) => ({
   landingUrl: "https://shop.example.test/p",
   lpCode: "LP1",
   budgetUsd: 40,
-  day: "261217",
+  name: "BROAD_ADV_SP_CPT0011_v2",
   message: "نص",
   title: "اطلب هلأ",
   videos: [cand(1), cand(2)],
   ...over,
+});
+
+describe("the new group's name", () => {
+  it("parses like every ad set name and keeps the audience, placement, page and concept; the version is the next free one in the campaign", () => {
+    const n = replacementName({ name: "BROAD_ADV_SP_CPT0011_v1", pageCode: "SP" }, null, ["BROAD_ADV_SP_CPT0011_v1", "BROAD_ADV_SP_CPT0011_v3", "OTHER"]);
+    expect(n).toBe("BROAD_ADV_SP_CPT0011_v4");
+    expect(parseAdSetName(n!)).toMatchObject({ audience: "BROAD", placement: "ADV", pageCode: "SP", conceptId: "CPT0011", version: 4 });
+    // a replacement of a replacement just takes the next version
+    expect(replacementName({ name: n!, pageCode: "SP" }, null, [n!])).toBe("BROAD_ADV_SP_CPT0011_v5");
+  });
+  it("a name that does not parse falls back to the launch's format (the group's page, the first video's concept) — and still parses", () => {
+    const n = replacementName({ name: "طقم فرش حرير — سوريا", pageCode: "SP" }, "CPT0042", []);
+    expect(n).toBe("BROAD_ADV_SP_CPT0042_v1");
+    expect(parseAdSetName(n!)).not.toBeNull();
+    expect(replacementName({ name: "x", pageCode: "SPX" }, null, [])).toBeNull();
+  });
+});
+
+describe("the words of the ad", () => {
+  it("no link and no long number (Arabic digits too); ordinary words pass", () => {
+    expect(adTextProblem(["اطلب هلأ — الدفع عند الاستلام", "كمّامة بـ 15 دينار"])).toBeNull();
+    for (const bad of ["زورونا على www.x.com", "wa.me/963", "https://x.test", "shop.example.com", "كلمنا 07991234", "٠٧٩٩١٢٣٤٥٦"]) expect(adTextProblem([bad]), bad).not.toBeNull();
+  });
 });
 
 describe("the new group", () => {
@@ -66,7 +91,7 @@ describe("the new group", () => {
     expect(cr.object_story_spec.video_data.video_id).toBe("901");
     expect(cr.object_story_spec.video_data.call_to_action.value.link).toBe("https://shop.example.test/p");
     expect(b.plan.every((p) => p.type === "creative" || (p.payload as { status?: string }).status === "PAUSED")).toBe(true);
-    expect(b.name).toContain("بديلة 261217");
+    expect(b.name).toBe("BROAD_ADV_SP_CPT0011_v2");
     expect(b.perDayUsd).toBe(40);
   });
   it("the items create first (the ad set carries its read-back expectation), then switch the ads and the ad set on — never the campaign", () => {
@@ -100,23 +125,32 @@ const s = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   accountCount: 2,
   frozen: null as null | { reason: string },
+  permission: "write" as "write" | "read",
+  siblings: [] as { name: string }[],
+  items: [] as { after: unknown }[],
+  open: null as null | { id: string },
+  proposed: [] as Record<string, unknown>[],
+  bankPages: 0,
 }));
 vi.mock("@/server/db", () => ({
   db: {
-    adSet: { findUnique: async () => s.set },
+    adSet: { findUnique: async () => s.set, findMany: async () => s.siblings },
+    changeItem: { findMany: async () => s.items },
+    changeSet: { findFirst: async () => s.open },
     page: { findFirst: async () => s.page },
     dataset: { findMany: async () => s.datasets },
     freeze: { findFirst: async () => s.frozen },
-    videoBankItem: { findMany: async () => s.bank },
+    videoBankItem: { findMany: async ({ skip = 0, take = 100 }: { skip?: number; take?: number }) => { s.bankPages++; return s.bank.slice(skip, skip + take); } },
     creativeAsset: { findMany: async () => s.assets },
     adAccount: { count: async () => s.accountCount },
   },
 }));
 vi.mock("@/server/settings", () => ({ getSetting: async (k: string) => s.settings[k] ?? null }));
-vi.mock("@/server/changes", () => ({ propose: async () => ({ id: "cs1", state: "pending_approval" }) }));
+vi.mock("@/server/account-permission", () => ({ loadAccountStates: async (ids: string[]) => new Map(ids.map((i) => [i, { permission: s.permission, cleanAt: null }])) }));
+vi.mock("@/server/changes", () => ({ propose: async (p: Record<string, unknown>) => (s.proposed.push(p), { id: "cs1", state: "pending_approval" }) }));
 vi.mock("@/agents/guard", () => ({ guardText: async () => ({ verdict: "pass", issues: [] }) }));
 
-import { prepareGroupBuild } from "@/server/group-build";
+import { prepareGroupBuild, proposeGroupBuild } from "@/server/group-build";
 
 const baseSet = () => ({
   metaId: "111111", name: "BROAD_ADV_SP_CPT0011_v1", status: "PAUSED", pageCode: "SP", dailyBudget: 40,
@@ -133,6 +167,12 @@ function reset() {
   s.settings = { "landing.pages": [{ productCode: "KAM01", lpCode: "LP1", url: "https://shop.example.test/p" }], "group.build": { videos: 2 } };
   s.accountCount = 2;
   s.frozen = null;
+  s.permission = "write";
+  s.siblings = [];
+  s.items = [];
+  s.open = null;
+  s.proposed = [];
+  s.bankPages = 0;
 }
 const ask = (over = {}) => prepareGroupBuild({ adSetId: "111111", message: "نص الإعلان", title: "اطلب هلأ", ...over });
 
@@ -176,6 +216,66 @@ describe("prepareGroupBuild", () => {
     r = await ask({ message: "" });
     expect(!r.ok && r.problems.join(" ")).toContain("اكتب نص");
   });
+  it("an account on «قراءة», a campaign or an account the owner took off (not his), and a text with a link or a phone number are all refused in words", async () => {
+    reset();
+    s.permission = "read";
+    let r = await ask();
+    expect(!r.ok && r.problems.join(" ")).toContain("قراءة");
+    reset();
+    s.settings["ads.hidden_campaigns"] = ["222222"];
+    r = await ask();
+    expect(!r.ok && r.problems.join(" ")).toContain("مش إلنا");
+    reset();
+    s.set = { ...baseSet(), campaign: { ...baseSet().campaign, account: { metaId: "act_100100", market: "SY", currency: "USD" } } };
+    s.settings["ads.hidden_accounts"] = ["act_100100"];
+    r = await ask();
+    expect(!r.ok && r.problems.join(" ")).toContain("مش إلنا");
+    reset();
+    r = await ask({ message: "اطلب من https://other.example.test هلأ" });
+    expect(!r.ok && r.problems.join(" ")).toContain("رابط");
+    r = await ask({ message: "كلمنا على 0799123456" });
+    expect(!r.ok && r.problems.join(" ")).toContain("رقم");
+  });
+  it("a video registered for another product is not this group's", async () => {
+    reset();
+    s.assets = s.assets.map((a, i) => (i === 0 ? { ...a, productCode: "OTHER" } : { ...a, productCode: "KAM01" }));
+    const r = await ask();
+    expect(r.ok && r.summary.videos.map((v) => v.label)).toEqual(["V2", "V3"]);
+  });
+  it("the new group's name parses and takes the next free version among the campaign's ad sets", async () => {
+    reset();
+    s.siblings = [{ name: "BROAD_ADV_SP_CPT0011_v1" }, { name: "BROAD_ADV_SP_CPT0011_v2" }];
+    const r = await ask();
+    expect(r.ok && r.build.name).toBe("BROAD_ADV_SP_CPT0011_v3");
+  });
+  it("a stopped campaign, a budget of nothing, and a group with no budget of its own in a campaign that has none are refused in words", async () => {
+    reset();
+    s.set = { ...baseSet(), campaign: { ...baseSet().campaign, status: "PAUSED" } };
+    let r = await ask();
+    expect(!r.ok && r.problems.join(" ")).toContain("الحملة موقوفة");
+    reset();
+    s.set = { ...baseSet(), dailyBudget: 0 };
+    r = await ask();
+    expect(!r.ok && r.problems.join(" ")).toContain("ميزانية");
+    reset();
+    s.set = { ...baseSet(), dailyBudget: null, campaign: { ...baseSet().campaign, budgetType: "ABO", dailyBudget: null } };
+    r = await ask();
+    expect(!r.ok && r.problems.join(" ")).toContain("ميزانية المجموعة مش معروفة");
+    reset();
+    s.set = { ...baseSet(), dailyBudget: null, campaign: { ...baseSet().campaign, budgetType: "CBO", dailyBudget: 100 } };
+    r = await ask();
+    expect(r.ok && r.build.perDayUsd).toBe(0);
+  });
+  it("the bank is read in pages until enough videos pass (the oldest rows may be ones nobody uploaded to Meta yet); videos a waiting replacement already holds are not given twice", async () => {
+    reset();
+    s.settings["group.build"] = { videos: 2 };
+    s.bank = Array.from({ length: 130 }, (_, i) => ({ vName: `V${i + 1}`, driveFileId: `d${i + 1}`, createdAt: new Date(2026, 0, 1, 0, 0, i) }));
+    s.assets = s.bank.map((b, i) => ({ crCode: `CR${String(i + 1).padStart(4, "0")}`, driveFileId: b.driveFileId, metaVideoId: i < 105 ? null : `90${i + 1}`, metaAccountId: "act_100", thumbnailHash: null, hookType: "H01", angle: "PRB", conceptId: "CPT0001", policyFlag: "green", status: "ready" }));
+    s.items = [{ after: { payload: { object_story_spec: { video_data: { video_id: "90106" } } } } }];
+    const r = await ask();
+    expect(r.ok && r.summary.videos.map((v) => v.label)).toEqual(["V107", "V108"]);
+    expect(s.bankPages).toBe(2);
+  });
   it("two datasets and none picked: it asks the person to pick (and lists them); a dataset the site does not know is refused", async () => {
     reset();
     s.datasets = [{ metaId: "444444", name: "أ" }, { metaId: "555555", name: "ب" }];
@@ -191,5 +291,43 @@ describe("prepareGroupBuild", () => {
     s.set = { ...baseSet(), campaign: { ...baseSet().campaign, account: { metaId: "act_100", market: "SY", currency: "SYP" } } };
     const r = await ask();
     expect(r.ok).toBe(false);
+  });
+});
+
+import { readFileSync } from "node:fs";
+describe("the press (proposeGroupBuild)", () => {
+  const caller = { id: "u1", role: "OWNER", demo: false } as never;
+  const press = () => proposeGroupBuild({ adSetId: "111111", message: "نص الإعلان", title: "اطلب هلأ" }, caller);
+  it("sends ONE change of kind new_ad that always waits (forceApproval), by the group's own source ref, on the group's account, creates first then the ads and the ad set switched on; its spend is the source's budget", async () => {
+    reset();
+    await press();
+    expect(s.proposed.length).toBe(1);
+    const p = s.proposed[0] as { kind: string; forceApproval: boolean; source: string; sourceRef: string; accountMetaId: string; items: { op: string; objectType: string }[] };
+    expect(p).toMatchObject({ kind: "new_ad", forceApproval: true, source: "user", sourceRef: "group_build:111111", accountMetaId: "act_100" });
+    const ops = p.items.map((i) => `${i.op}:${i.objectType}`);
+    expect(ops[0]).toBe("create:adset");
+    expect(ops.slice(-3)).toEqual(["resume:ad", "resume:ad", "resume:adset"].slice(-3));
+    expect(ops.findIndex((o) => o.startsWith("resume"))).toBeGreaterThan(ops.lastIndexOf("create:ad"));
+    expect(spendDeltaDaily(p.items as never)).toBe(40);
+  });
+  it("is refused (409) when a build of this group is open, or ran or failed in the last day — before any model call — and a second press while one is being handled is refused", async () => {
+    reset();
+    s.open = { id: "x" };
+    await expect(press()).rejects.toMatchObject({ status: 409 });
+    expect(s.proposed.length).toBe(0);
+    reset();
+    const both = await Promise.allSettled([press(), press()]);
+    expect(both.filter((b) => b.status === "fulfilled").length).toBe(1);
+    expect(s.proposed.length).toBe(1);
+  });
+  it("a member without the right to propose is refused (403)", async () => {
+    reset();
+    await expect(proposeGroupBuild({ adSetId: "111111", message: "x", title: "y" }, { id: "u2", role: "VIEWER", demo: false } as never)).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("who approves", () => {
+  it("a replacement group is the owner's to approve, like a launch (the change engine asks the owner for any change whose source is `group_build:…`)", () => {
+    expect(readFileSync("src/server/changes.ts", "utf8")).toMatch(/isOwnerOnly = [^\n]*sourceRef\?\.startsWith\("group_build:"\)/);
   });
 });
