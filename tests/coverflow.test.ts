@@ -17,16 +17,16 @@ describe("the wheel", () => {
     expect(out).toContain("بطاقة 2، 2 من 3");
     expect(out).toContain("محتوى 3");
   });
-  it("three dots only (the dark one says first · middle · last), never a dot per card; the place is said in words for a screen reader; nothing for no card; arrows only when there is more than one", () => {
-    const dots = (out: string) => (out.match(/size-2\.5 rounded-full/g) ?? []).length;
-    expect(dots(html(5))).toBe(3);
-    expect(dots(html(30))).toBe(3);
-    expect(html(1)).not.toContain("size-2.5");
+  it("NO dots under the wheel, ever (the owner's order 17/12: «شيل النقاط نهائياً»); the place is said in words for a screen reader; nothing for no card; arrows only when there is more than one", () => {
+    for (const n of [1, 2, 5, 30]) {
+      expect(html(n)).not.toContain("rounded-full");
+      expect(html(n)).not.toContain("size-2.5");
+    }
     expect(html(30)).toContain("1 من 30");
-    expect(html(5)).toMatch(/rounded-full bg-fg"/);
     expect(html(0)).toBe("");
     expect(html(1)).not.toContain("التالي");
     expect(html(2)).toContain("التالي");
+    expect(readFileSync("src/lib/coverflow-core.tsx", "utf8")).not.toMatch(/dotOf|size-2\.5/);
   });
   it("the frame clips the ring and leaves only the vertical swipe to the page; the motion jumps under «reduce motion»", () => {
     const src = readFileSync("src/lib/coverflow-core.tsx", "utf8");

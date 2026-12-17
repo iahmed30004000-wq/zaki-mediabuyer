@@ -19,7 +19,7 @@ export interface GroupFilterOptions {
  */
 export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilterOptions; count: number }) {
   const nav = useQueryNav();
-  const on = (key: string) => (e: React.ChangeEvent<HTMLSelectElement>) => nav.set({ [key]: e.target.value === "all" ? null : e.target.value });
+  const on = (key: string) => (e: React.ChangeEvent<HTMLSelectElement>) => nav.set({ [key]: e.target.value === "all" ? null : e.target.value, pg: null });
   const active = activeGroupFilters(f);
   return (
     <div className="space-y-2">
@@ -58,7 +58,7 @@ export function GroupFiltersBar({ f, o, count }: { f: GroupFilters; o: GroupFilt
       </div>
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-fg-muted">{count} مجموعة</p>
-        <Button variant="ghost" size="sm" disabled={active === 0} onClick={() => nav.set({ acct: null, cn: null, product: null, st: null, vd: null, camp: null })}>
+        <Button variant="ghost" size="sm" disabled={active === 0} onClick={() => nav.set({ acct: null, cn: null, product: null, st: null, vd: null, camp: null, pg: null })}>
           مسح الفلاتر{active ? <span className="tabular-nums"> ({active})</span> : null}
         </Button>
       </div>

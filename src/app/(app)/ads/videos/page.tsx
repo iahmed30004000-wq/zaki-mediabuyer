@@ -43,7 +43,8 @@ export default async function VideosPage({ searchParams: searchParamsP }: { sear
   const switcher = <div data-tour="tabs">{back}</div>;
   if (!flow && !table && !verdict && !board) {
     const [me, data] = await Promise.all([currentCaller(), loadBankPage()]);
-    const filters = filtersOf(searchParams);
+    // the bank has no country filter of its own any more (the header's country is the one): an old saved `bcountry` is ignored, never a filter nobody can see
+    const filters = filtersOf({ ...searchParams, bcountry: undefined });
     const limit = limitOf(searchParams.limit);
     // only the cards on screen read their script
     const onScreen = cardsFor(data.cards, filters).slice(0, limit);

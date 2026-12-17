@@ -46,16 +46,14 @@ export function BankPageView({ data, filters, query = {}, canRun, canAsk = false
   const fill = view.rows.reduce((t, r) => (r.slots === null ? t : { slots: t.slots + r.slots, filled: t.filled + r.filled }), { slots: 0, filled: 0 });
   const more = Math.min(limit + PAGE_SIZE, MAX_SHOWN);
   return (
-    <div className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-extrabold text-fg">البنك</h1>
-        <p className="text-base text-fg-muted">كل فيديوهاتك وين وصلت وكم جابت. الأرقام انحسبت {agoWords(data.livesAt, data.nowMs)}.</p>
-      </header>
+    <div className="space-y-3">
+      {/* the title and its line were taken off (the owner, 17/12): the tab above already says «البنك»; the heading stays for a screen reader */}
+      <h1 className="sr-only">البنك</h1>
 
       <AutoStates canRun={canRun} livesAt={data.livesAt} nowMs={data.nowMs} />
 
       <BankFilters f={filters} o={{ countries: data.countries, products: data.products, pages: data.pages, adsets: data.adsets, presetCounts: counts.preset, today: ammanDay(data.nowMs) }}>
-        <ChipLinks items={sectionItems} param="section" label="مين عمل الفيديو" unit="فيديو" />
+        <ChipLinks items={sectionItems} param="section" label="مين عمل الفيديو" unit="فيديو" spread />
       </BankFilters>
 
       <section data-tour="bank-bars" aria-label="امتلاء البنك" className="space-y-2">

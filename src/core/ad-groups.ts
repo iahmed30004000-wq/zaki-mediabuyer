@@ -6,6 +6,7 @@
 import type { TableRow } from "@/lib/ads-table";
 import type { RowStatus } from "./ads-model";
 import { budgetStepAllowed } from "./budget-bounds";
+import { familyLineOf } from "./product-family";
 
 export type GroupVerdict = "success" | "fail" | null;
 export const GROUP_VERDICT_AR: Record<"success" | "fail", string> = { success: "ناجحة", fail: "فاشلة" };
@@ -186,6 +187,7 @@ export function totalsOf(groups: readonly GroupCard[], names: ReadonlyMap<string
   let costSpend = 0;
   let costOrders = 0;
   const per = new Map<string, { spend: number | null; orders: number | null; cs: number; co: number }>();
+  const familyNames = new Map<string, string>();
   for (const g of groups) {
     spend = add(spend, g.spend);
     orders = add(orders, g.orders);
@@ -196,7 +198,10 @@ export function totalsOf(groups: readonly GroupCard[], names: ReadonlyMap<string
       costSpend += g.spend;
       costOrders += g.orders;
     }
-    const code = g.productCode ?? "—";
+    // a group with no product code: its product from its campaign's name (a family word), else «بلا منتج» — never a row named «—»
+    const family = g.productCode ? null : familyLineOf(g.campaignName);
+    const code = g.productCode ?? family?.code ?? "";
+    if (family) familyNames.set(family.code, family.label);
     const p = per.get(code) ?? { spend: null, orders: null, cs: 0, co: 0 };
     p.spend = add(p.spend, g.spend);
     p.orders = add(p.orders, g.orders);
@@ -213,7 +218,7 @@ export function totalsOf(groups: readonly GroupCard[], names: ReadonlyMap<string
     profit: profit === null ? null : r2(profit),
     budget: budget === null ? null : r2(budget),
     clicks,
-    perProduct: [...per].map(([code, p]) => ({ code, name: names.get(code) ?? code, spend: p.spend === null ? null : r2(p.spend), orders: p.orders, cost: p.co > 0 ? r2(p.cs / p.co) : null })).sort((a, b) => (b.spend ?? -1) - (a.spend ?? -1)),
+    perProduct: [...per].map(([code, p]) => ({ code, name: code === "" ? "بلا منتج" : (names.get(code) ?? familyNames.get(code) ?? code), spend: p.spend === null ? null : r2(p.spend), orders: p.orders, cost: p.co > 0 ? r2(p.cs / p.co) : null })).sort((a, b) => (b.spend ?? -1) - (a.spend ?? -1)),
   };
 }
 

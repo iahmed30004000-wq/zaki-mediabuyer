@@ -26,9 +26,6 @@ export interface CoverflowItem {
  * card opens it (`onOpen`), a tap on a side card brings it to the centre. The positions are painted straight to the DOM each frame (React only hears which card is centred), so a long ring stays light. With «reduce motion» it jumps instead of gliding.
  * The page never moves sideways: the ring is clipped inside its own frame, and only a vertical swipe is left to the page (`touch-action: pan-y`).
  */
-/** which of the three dots is dark: the first card, the last card, or anything between */
-export const dotOf = (sel: number, count: number): 0 | 1 | 2 => (sel <= 0 ? 0 : sel >= count - 1 ? 2 : 1);
-
 export function CoverflowCore({ items, label, onOpen, renderArrow, cardWidth = "clamp(190px, 62vw, 280px)", cardRatio = 1.45 }: { items: readonly CoverflowItem[]; label: string; onOpen: (index: number) => void; /** the two arrows are the caller's buttons (the site's kit, or the mockup's): `dir` -1 is «السابق» (shown at the start side), 1 is «التالي» */ renderArrow: (a: { dir: -1 | 1; label: string; className: string; onClick: () => void }) => ReactNode; cardWidth?: string; cardRatio?: number }) {
   const count = items.length;
   const loop = count > 2;
@@ -242,14 +239,6 @@ export function CoverflowCore({ items, label, onOpen, renderArrow, cardWidth = "
           </>
         ) : null}
       </div>
-      {count > 1 ? (
-        // three dots only (the owner's order 17/12: a dot per card was not beautiful): the dark one says where the wheel stands — at the first card, in the middle, or at the last; the words are for a screen reader
-        <div aria-hidden className="flex justify-center gap-2">
-          {[0, 1, 2].map((d) => (
-            <span key={d} className={cn("block size-2.5 rounded-full", d === dotOf(sel, count) ? "bg-fg" : "bg-fg-muted/30")} />
-          ))}
-        </div>
-      ) : null}
       {count > 1 ? <p className="sr-only" aria-live="polite">{sel + 1} من {count}</p> : null}
     </div>
   );

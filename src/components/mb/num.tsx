@@ -22,7 +22,7 @@ const SOURCE_STYLE: Record<Source, string> = {
 
 /** The badge beside a number: ميتا · حقيقي · تقدير (spec 3.9). */
 export function SourceBadge({ source, className }: { source: Source; className?: string }) {
-  return <span className={cn("inline-flex items-center rounded-md border px-1 text-sm font-semibold", SOURCE_STYLE[source], className)}>{SOURCE_AR[source]}</span>;
+  return <span className={cn("inline-flex shrink-0 items-center whitespace-nowrap rounded-md border px-1 text-sm font-semibold", SOURCE_STYLE[source], className)}>{SOURCE_AR[source]}</span>;
 }
 
 /**
@@ -98,7 +98,7 @@ export function Num({
         {body}
       </Tap>
       {open ? (
-        <span id={id} role="dialog" className="absolute start-0 top-full z-40 mt-2 w-64 animate-fade-in rounded-xl border border-border bg-surface-1 p-3 text-start shadow-card">
+        <span id={id} role="dialog" className="absolute start-0 top-full z-40 mt-2 w-64 animate-fade-in rounded-xl border border-border bg-surface-1 p-3 text-start shadow-card max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(92px+env(safe-area-inset-bottom))] max-md:top-auto max-md:mt-0 max-md:w-auto">
           <span className="block text-sm font-semibold text-fg">{t.name}</span>
           <span className="mt-1 block rounded-md bg-surface-2 px-2 py-1 text-sm text-fg-muted">{t.formula}</span>
           <span className="mt-2 block text-sm text-fg">{t.meaning}</span>

@@ -6,6 +6,7 @@ import { AdsChartDialog } from "@/components/ads/groups/ads-chart-dialog";
 import { AdsLogDialog } from "@/components/ads/groups/ads-log-dialog";
 import { BuildGroupDialog } from "@/components/ads/groups/build-group-dialog";
 import { RenameGroupDialog } from "@/components/ads/groups/rename-group-dialog";
+import { NoticeBars, Pager, StoppedToggle } from "@/components/ads/groups/group-list-bars";
 import { CompareGroupsDialog } from "@/components/ads/groups/compare-groups-dialog";
 import { Button } from "@/components/ui/button";
 import { MIN_COMPARE, toggleCompare } from "@/core/group-compare";
@@ -29,7 +30,7 @@ type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } 
  * The ad-set cards (D356). Closed by default, one open at a time is not forced (the owner may open several). «خبّي» and «ثبّت فوق» are saved for the person (the page remembers them); a stop, a start and a budget go through the change service like every change to Meta —
  * a raise waits for a yes on the site, a stop or a cut goes through after the button's own «متأكد؟». Nothing here is decided on the screen: the answer of the server is said in plain words.
  */
-export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel = false }: { groups: GroupView[]; hidden: string[]; /** every card this person pinned (also the ones a filter hides) */ pinnedAll: string[]; days: number; wheel?: boolean }) {
+export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel = false, page = 1, pages = 1, total = groups.length, stoppedKept = 0, showAll = false }: { /** the page of the list (D366) */ page?: number; pages?: number; total?: number; /** how many groups the default view keeps behind «اعرض الموقوفة» */ stoppedKept?: number; showAll?: boolean; groups: GroupView[]; hidden: string[]; /** every card this person pinned (also the ones a filter hides) */ pinnedAll: string[]; days: number; wheel?: boolean }) {
   const nav = useQueryNav();
   const [focused, setFocused] = useState<string | null>(null);
   const { toast } = useToast();
@@ -120,11 +121,18 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
       </span>
     </div>
   ) : null;
+  const tail = (
+    <>
+      <Pager page={page} pages={pages} total={total} />
+      <StoppedToggle kept={stoppedKept} showAll={showAll} />
+    </>
+  );
   const one = focused ? groups.find((g) => g.id === focused) : null;
   if (wheel) {
     return (
       <>
         {switcher}
+        <NoticeBars groups={groups} />
         <Coverflow
           label="مجموعات الإعلانات"
           onOpen={(i) => setFocused(groups[i]?.id ?? null)}
@@ -152,6 +160,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
           }))}
         />
         <p className="text-center text-sm text-fg-muted">ضغطة على البطاقة اللي بالنص بتفتحها بكل أزرارها.</p>
+        {tail}
         {one ? (
           <Modal open title="المجموعة" onClose={() => setFocused(null)}>
             <ul>
@@ -172,11 +181,13 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
   return (
     <>
       {switcher}
+      <NoticeBars groups={groups} />
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {groups.map((g) => (
           <GroupCard key={g.id} g={{ ...g, pinned: pinned.has(g.id) }} days={days} open={open.has(g.id)} onOpen={() => setOpen((s) => { const n = new Set(s); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })} a={actions} hidden={hidden.has(g.id)} busy={busy === g.id} compared={compared.includes(g.id)} />
         ))}
       </ul>
+      {tail}
       {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}

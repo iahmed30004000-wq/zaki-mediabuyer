@@ -2,10 +2,9 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
-import { CoverflowCore, dotOf, type CoverflowItem } from "@/lib/coverflow-core";
+import { CoverflowCore, type CoverflowItem } from "@/lib/coverflow-core";
 import { cn } from "@/lib/utils";
 
-export { dotOf };
 export type { CoverflowItem };
 
 /** THE WHEEL «العجل الدوّار» (D357) with the site's own arrows. The engine (the ring, the drag, the three dots) is `src/lib/coverflow-core.tsx`, shared with the tasks screen (the mockup's markup cannot import this kit). */

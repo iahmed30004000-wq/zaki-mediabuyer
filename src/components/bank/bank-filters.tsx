@@ -180,26 +180,23 @@ export function BankFilters({ f, o, children }: { f: Filters; o: FilterOptions; 
         <ViewSwitch />
       </div>
       <Fold id="bank.filters" title="الفلاتر" extra={n ? `(${n} شغّالة)` : undefined}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select aria-label="البلد" value={f.country} onChange={(e) => nav.set({ bcountry: e.target.value === "all" ? null : e.target.value })} className="w-auto min-w-32">
-          <option value="all">كل البلدان</option>
-          {[...new Set([...Object.keys(COUNTRY_AR), ...o.countries])].map((c) => <option key={c} value={c}>{(COUNTRY_AR as Record<string, string>)[c] ?? c}</option>)}
-        </Select>
-        <Select aria-label="المنتج" value={f.product} onChange={(e) => nav.set({ product: e.target.value === "all" ? null : e.target.value })} className="w-auto min-w-32">
+      {/* the country is the header's (one filter for the whole site): this row spreads the rest over the whole width */}
+      <div className="grid grid-cols-2 items-center gap-2 md:grid-cols-4">
+        <Select aria-label="المنتج" value={f.product} onChange={(e) => nav.set({ product: e.target.value === "all" ? null : e.target.value })} className="w-full min-w-0">
           <option value="all">كل المنتجات</option>
           {o.products.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
         </Select>
-        <DateRangeFilter range={f.range} today={o.today} />
-        <Button variant="secondary" onClick={() => setMore(true)} aria-label={`فلاتر أكتر${n ? `، ${n} شغّالة` : ""}`}>
+        <div className="min-w-0 [&_button]:w-full"><DateRangeFilter range={f.range} today={o.today} /></div>
+        <Button variant="secondary" className="w-full" onClick={() => setMore(true)} aria-label={`فلاتر أكتر${n ? `، ${n} شغّالة` : ""}`}>
           <SlidersHorizontal className="size-4" aria-hidden /> فلاتر أكتر{n ? <span className="tabular-nums"> ({n})</span> : null}
         </Button>
-        <Select aria-label="الترتيب" value={f.sort} onChange={(e) => nav.set({ sort: e.target.value === "newest" ? null : e.target.value })} className="w-auto min-w-32">
+        <Select aria-label="الترتيب" value={f.sort} onChange={(e) => nav.set({ sort: e.target.value === "newest" ? null : e.target.value })} className="w-full min-w-0">
           {SORTS.map((s) => <option key={s} value={s}>{SORT_AR[s]}</option>)}
         </Select>
       </div>
-      <nav aria-label="فلاتر جاهزة" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      <nav aria-label="فلاتر جاهزة" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-flow-col lg:auto-cols-fr">
         {PRESETS.map((p) => (
-          <Tap key={p} type="button" aria-pressed={f.preset === p} onClick={() => nav.set({ preset: f.preset === p ? null : p })} className={cn("flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-3 text-base font-semibold", f.preset === p ? "border-accent bg-accent/10 text-fg" : "border-border bg-surface-1 text-fg-muted hover:text-fg")}>
+          <Tap key={p} type="button" aria-pressed={f.preset === p} onClick={() => nav.set({ preset: f.preset === p ? null : p })} className={cn("flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-xl border px-3 text-base font-semibold", f.preset === p ? "border-accent bg-accent/10 text-fg" : "border-border bg-surface-1 text-fg-muted hover:text-fg")}>
             {PRESET_AR[p]} <span className="tabular-nums text-sm">{o.presetCounts[p]}</span>
           </Tap>
         ))}

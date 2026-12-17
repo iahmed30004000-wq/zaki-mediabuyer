@@ -1,11 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, SlidersHorizontal } from "lucide-react";
 import { Num } from "@/components/mb/num";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { MAX_PER_PAGE, MIN_PER_PAGE } from "@/core/ad-groups-page";
 import { useToast } from "@/components/ui/toast";
 import { CARD_AR, CARD_KEYS, type CardKey, type Totals } from "@/core/ad-groups";
 import { callJson } from "@/lib/call";
@@ -24,9 +28,9 @@ function Value({ k, t }: { k: CardKey; t: Totals }) {
       ) : (
         <ul className="space-y-1">
           {t.perProduct.slice(0, 5).map((p) => (
-            <li key={p.code} className="flex items-baseline justify-between gap-2 text-base">
-              <span className="truncate text-fg">{p.name}</span>
-              <Num value={p.cost} unit="$" term="costPerOrder" />
+            <li key={p.code} className="flex items-center justify-between gap-2 text-base">
+              <span className="min-w-0 flex-1 truncate text-fg" title={p.name}>{p.name}</span>
+              <span className="shrink-0"><Num value={p.cost} unit="$" term="costPerOrder" /></span>
             </li>
           ))}
         </ul>
@@ -38,11 +42,13 @@ function Value({ k, t }: { k: CardKey; t: Totals }) {
  * The small cards on top of the ads page (D356): spent · confirmed orders · cost of an order · profit or loss · the cost of each product — and, with «عدّل البطاقات», each person adds, removes and orders them (saved for them). All are the numbers of the days chosen and of the
  * filtered groups; a number nobody knows is «—».
  */
-export function CardsPanel({ cards, totals }: { cards: CardKey[]; totals: Totals }) {
+export function CardsPanel({ cards, totals, perPage }: { cards: CardKey[]; totals: Totals; /** how many group cards on a page */ perPage: number }) {
   const { toast } = useToast();
+  const router = useRouter();
   const [list, setList] = useState<CardKey[]>(cards);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [per, setPer] = useState(String(perPage));
   const move = (i: number, d: -1 | 1) => setList((l) => {
     const n = [...l];
     const j = i + d;
@@ -51,12 +57,15 @@ export function CardsPanel({ cards, totals }: { cards: CardKey[]; totals: Totals
     return n;
   });
   async function save() {
+    const n = Number(per);
+    if (!Number.isInteger(n) || n < MIN_PER_PAGE || n > MAX_PER_PAGE) return toast(`عدد المجموعات بالصفحة من ${MIN_PER_PAGE} لـ ${MAX_PER_PAGE}`, "error");
     setBusy(true);
-    const r = await callJson("/api/ads/page-prefs", { method: "PUT", body: { cards: list } });
+    const r = await callJson("/api/ads/page-prefs", { method: "PUT", body: { cards: list, perPage: n } });
     setBusy(false);
     if (!r.ok) return toast(r.error ?? "ما انحفظ", "error");
     setOpen(false);
     toast("انحفظت البطاقات", "success");
+    router.refresh();
   }
   return (
     <section data-tour="ads-cards" aria-label="بطاقات الأرقام" className="space-y-2">
@@ -90,6 +99,9 @@ export function CardsPanel({ cards, totals }: { cards: CardKey[]; totals: Totals
               </li>
             ))}
           </ul>
+          <Field label="كم مجموعة بالصفحة" hint={`من ${MIN_PER_PAGE} لـ ${MAX_PER_PAGE}`}>
+            <Input dir="ltr" inputMode="numeric" value={per} onChange={(e) => setPer(e.target.value)} className="w-28" />
+          </Field>
           <Button loading={busy} onClick={() => void save()}>احفظ</Button>
         </div>
       </Modal>

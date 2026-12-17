@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/use-saved", () => ({ useSaved: (key: string) => [key === "fold.closed-one" ? "closed" : null, () => undefined] }));
 
 import { Fold } from "@/components/ui/fold";
-import { dotOf } from "@/components/ui/coverflow";
 
 describe("the fold, folded", () => {
   it("a folded part shows «أظهر», says it is not expanded, and keeps its content on the page, hidden", () => {
@@ -21,15 +20,5 @@ describe("the fold, folded", () => {
     expect(out).toContain("خبّي");
     expect(out).toContain('aria-expanded="true"');
     expect(out).not.toContain("<div hidden");
-  });
-});
-
-describe("the wheel's dark dot", () => {
-  it("first card → dot 0, last → dot 2, anything between → dot 1", () => {
-    expect(dotOf(0, 5)).toBe(0);
-    expect(dotOf(2, 5)).toBe(1);
-    expect(dotOf(4, 5)).toBe(2);
-    expect(dotOf(1, 3)).toBe(1);
-    expect(dotOf(1, 2)).toBe(2);
   });
 });
