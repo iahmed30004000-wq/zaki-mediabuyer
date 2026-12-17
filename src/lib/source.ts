@@ -12,6 +12,7 @@ import { lastOmsSync, omsStale } from "@/jobs/oms-health";
 import { DEMO, type Account, type CampaignRow, type Counts, type Dataset, type Product, type RowStatus } from "@/lib/mock/data";
 import { forViewer } from "@/server/redact";
 import { isDemo } from "@/core/readiness";
+import { countedFilter } from "@/server/counted-orders";
 
 const CONFIRMED = new Set(["confirmed", "shipped", "delivered", "returned"]);
 const SHIPPED = new Set(["shipped", "delivered", "returned"]);
@@ -47,7 +48,7 @@ async function loadDatasetRaw(days = 7, now = new Date()): Promise<Dataset> {
     db.adAccount.findMany(),
     db.campaign.findMany({ include: { adsets: { include: { ads: true } }, account: true } }),
     db.insightDaily.groupBy({ by: ["objectId", "currency", "source"], where: { level: "ad", date: { gte: since } }, _sum: { spend: true, impressions: true, linkClicks: true, video3s: true, thruplays: true, purchases: true, conversations: true } }),
-    db.attributedOrder.findMany({ where: { createdAtOms: { gte: since }, isFake: false, adId: { not: null } }, select: { adId: true, status: true, matureAt: true, channel: true } }),
+    db.attributedOrder.findMany({ where: { createdAtOms: { gte: since }, isFake: false, ...(await countedFilter()), adId: { not: null } }, select: { adId: true, status: true, matureAt: true, channel: true } }),
     db.productAlias.findMany({ select: { productCode: true, alias: true } }),
     spendConverter(),
     db.attributedOrder.groupBy({ by: ["productCode", "market"], where: { isFake: false }, _count: { _all: true } }),

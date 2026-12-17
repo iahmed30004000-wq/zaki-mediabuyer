@@ -21,6 +21,7 @@ import { currencyGate } from "@/core/rulebook";
 import { isMessageCampaign } from "@/core/today";
 import { isSalesCampaign, normalizeKinds } from "@/core/campaign-kind";
 import { GROUP_TONE, VERDICT_TONE, groupStateOf, judgeVideo, parseVideoDoc, settleVerdict, stopsAllowed, type GroupState, type Tone, type Verdict, type VideoVerdictDoc } from "@/core/video-verdict";
+import { countedFilter } from "./counted-orders";
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -139,7 +140,7 @@ export async function planVideoVerdicts(now = new Date()): Promise<VideoVerdictP
     }
   }
   // real orders per ad (the OMS named the ad); an account the OMS names no ad of has no real-order number at all
-  const orderRows = await db.attributedOrder.groupBy({ by: ["adId"], where: { adId: { in: adIds }, isFake: false, method: { in: AD_METHODS } }, _count: { _all: true } });
+  const orderRows = await db.attributedOrder.groupBy({ by: ["adId"], where: { adId: { in: adIds }, isFake: false, ...(await countedFilter()), method: { in: AD_METHODS } }, _count: { _all: true } });
   const ordersOf = new Map(orderRows.filter((o) => o.adId).map((o) => [o.adId!, o._count._all]));
   const accountHasOrders = new Map<string, boolean>();
   for (const s of mine) {

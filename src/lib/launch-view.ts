@@ -16,6 +16,7 @@ import { capiHealth } from "@/core/capi";
 import { ACCOUNT_STATUS_AR, type AttributionHealth } from "@/core/account-safety";
 import { isDemo } from "@/core/readiness";
 import { parsePermission } from "@/core/account-permission";
+import { countedFilter } from "@/server/counted-orders";
 
 export interface LaunchOptions {
   /** false = the demo: the wizard shows everything but nothing is proposed */
@@ -100,7 +101,7 @@ export async function loadExperiments(): Promise<ExperimentView[]> {
       if (ads.length) {
         const money = await spendConverter();
         const spend = await db.insightDaily.groupBy({ by: ["objectId", "currency", "source"], where: { level: "ad", objectId: { in: ads.map((a) => a.metaId) } }, _sum: { spend: true } });
-        const orders = await db.attributedOrder.findMany({ where: { adId: { in: ads.map((a) => a.metaId) }, isFake: false }, select: { adId: true, confirmedAt: true, matureAt: true } });
+        const orders = await db.attributedOrder.findMany({ where: { adId: { in: ads.map((a) => a.metaId) }, isFake: false, ...(await countedFilter()) }, select: { adId: true, confirmedAt: true, matureAt: true } });
         for (const a of ads) {
           const key = a.adSet.conceptId ? `CPT${a.adSet.conceptId.replace(/^CPT/, "")}` : a.adSet.name;
           const arm = arms.get(key) ?? { key, spend: 0, orders: 0, confirmed: 0 };

@@ -6,11 +6,12 @@ import { campaignMarket } from "@/core/markets";
 import { buildAdsDaily, buildRounds, buildSnapshot, buildVideoBank, dayKey, type InsightFact, type OrderFact, type ProductDayFact, type Snapshot } from "@/core/command-snapshot";
 import { db } from "./db";
 import { spendConverter } from "./money";
+import { countedFilter } from "./counted-orders";
 
 export async function loadSnapshot(range: { from: string; to: string; start: Date; end: Date }, now = new Date()): Promise<Snapshot> {
   const [insights, orders, productDays, runs, videos, pending, structure, econ, money] = await Promise.all([
     db.insightDaily.findMany({ where: { level: "ad", date: { gte: range.start, lt: range.end } }, select: { objectId: true, date: true, spend: true, currency: true, source: true, purchases: true } }),
-    db.attributedOrder.findMany({ where: { createdAtOms: { gte: range.start, lt: range.end }, isFake: false }, select: { createdAtOms: true, market: true, productCode: true, channel: true, adId: true, adSetId: true, status: true } }),
+    db.attributedOrder.findMany({ where: { createdAtOms: { gte: range.start, lt: range.end }, isFake: false, ...(await countedFilter()) }, select: { createdAtOms: true, market: true, productCode: true, channel: true, adId: true, adSetId: true, status: true } }),
     db.productDay.findMany({ where: { date: { gte: range.start, lt: range.end } }, select: { productCode: true, date: true, spend: true, pixelPurchases: true, ordersIn: true, delivered: true } }),
     db.workflowRun.findMany({ where: { startedAt: { gte: range.start, lt: range.end }, workflow: { domain: "ads" }, status: { in: ["ok", "failed", "missed", "lost"] } }, select: { startedAt: true, summary: true } }),
     db.videoBankItem.findMany({ select: { productCode: true, status: true } }),
