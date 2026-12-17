@@ -102,7 +102,7 @@ async function simulationContext(p: Proposal, excludeId?: string) {
     // only a change Meta counts as significant restarts the learning clock: a +20% step does not (R-18)
     if (h.op === "resume" || (h.op === "set_budget" && isSignificant({ op: "set_budget", objectType: "adset", objectId: h.objectId, before: h.before as ChangeItemDraft["before"], after: h.after as ChangeItemDraft["after"] }))) hoursSinceSignificant[h.objectId] = (Date.now() - (h.changeSet.executedAt ?? h.createdAt).getTime()) / 3_600_000;
   }
-  const busy = await db.changeItem.findMany({ where: { objectId: { in: ids }, changeSet: { state: { in: ["pending_approval", "approved", "executing"] }, ...(excludeId ? { id: { not: excludeId } } : {}) } }, select: { objectId: true } });
+  const busy = await db.changeItem.findMany({ where: { objectId: { in: ids }, op: { not: "rename" }, changeSet: { state: { in: ["pending_approval", "approved", "executing"] }, ...(excludeId ? { id: { not: excludeId } } : {}) } }, select: { objectId: true } });
   let hoursSinceRuleActed: number | undefined;
   if (p.source === "rule" && p.sourceRef) {
     const last = await db.ruleRun.findFirst({ where: { rule: p.sourceRef, targetId: { in: ids }, changeSetId: { not: null } }, orderBy: { createdAt: "desc" } });

@@ -27,9 +27,9 @@ export function RenameGroupDialog({ adSetId, current, onClose }: { adSetId: stri
     setBusy(true);
     setError(null);
     try {
-      const r = await callJson<{ demo?: boolean }>("/api/ads/groups/rename", { method: "POST", body: { adSetId, name } });
+      const r = await callJson<{ demo?: boolean; state?: string }>("/api/ads/groups/rename", { method: "POST", body: { adSetId, name } });
       if (!r.ok) return setError(r.error ?? "صار خطأ، جرّب كمان مرة");
-      toast(r.data?.demo ? "بالوضع التجريبي ما انغيّر شي" : "انبعت لموافقة: الاسم بيتغيّر بميتا بعد الموافقة", "success");
+      toast(r.data?.demo ? "بالوضع التجريبي ما انغيّر شي" : r.data?.state === "pending_approval" ? "انبعت لموافقة: الاسم بيتغيّر بميتا بعد الموافقة" : "انسجّل كاقتراح: حسابك بمستوى مستشار، ما بيتنفّذ", "success");
       onClose();
       router.refresh();
     } finally {

@@ -2,6 +2,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { renameProblem } from "@/core/group-rename";
+import { isSignificant, spendDeltaDaily } from "@/core/changeset";
+import { lowersSpendOnly } from "@/core/account-permission";
+import { itemVerdict } from "@/core/account-permission";
 import { modeFor } from "@/core/autonomy";
 import { payloadOf, applyItem } from "@/meta/write";
 import type { ChangeItemDraft } from "@/core/changeset";
@@ -72,6 +75,16 @@ describe("a rename that cannot be undone or is empty is never sent", () => {
   });
 });
 
+describe("what a rename is NOT (the engine's pure rules)", () => {
+  it("it moves no money, restarts no learning, lowers nothing, and on a «قراءة» account it is not sent", () => {
+    expect(spendDeltaDaily([item()])).toBe(0);
+    expect(isSignificant(item())).toBe(false);
+    expect(lowersSpendOnly([item()])).toBe(false);
+    expect(itemVerdict(item(), { permission: "read", cleanAt: null }, true).send).toBe(false);
+    expect(itemVerdict(item(), { permission: "write", cleanAt: new Date() }, true).send).toBe(true);
+  });
+});
+
 describe("who executes", () => {
   it("a rename waits for a person on an account that runs at level 1 or 2 (like a new ad), and only runs by itself at level 3; at level 0 it is a suggestion", () => {
     expect([0, 1, 2, 3].map((l) => modeFor("rename", l as 0 | 1 | 2 | 3))).toEqual(["suggest", "approval", "approval", "auto"]);
@@ -82,6 +95,10 @@ describe("who executes", () => {
     expect(src).toContain('h.op !== "rename"');
     expect(src).toContain("renamedParts(i.after.name");
     expect(src).toContain('before.name ? [{ op: "rename"');
+  });
+  it("a waiting rename does not make the group «busy» for the night round and the scale run, and it is a locked row on the «مين بينفّذ» screen", () => {
+    expect(readFileSync("src/server/changes.ts", "utf8")).toContain('op: { not: "rename" }');
+    expect(readFileSync("src/core/who-executes.ts", "utf8")).toMatch(/kind: "rename", title: "تغيير اسم مجموعة", fixed:/);
   });
   it("the engine mirrors the new name onto the site's copy and undoes a rename by writing the old one back", () => {
     const src = readFileSync("src/server/changes.ts", "utf8");
