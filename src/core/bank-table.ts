@@ -179,6 +179,8 @@ export interface AdRun {
   realOrders?: number | null;
   /** this run is a COPY of a name-joined run handed to a video with no number (it is counted once in the ad set's spend) */
   nameCopy?: boolean;
+  /** the ad itself (its Meta id): one ad is one spend in its ad set whatever number of ways it was joined */
+  adId?: string;
   /** the ad set the ad sits in (its Meta id): a video's share of its group's spend */
   adSetId?: string;
   /** the ad set and page this run sat in (only the runs joined through the creative carry them) */

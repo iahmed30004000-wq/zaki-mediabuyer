@@ -52,6 +52,19 @@ describe("the share of the group", () => {
   });
 });
 
+describe("an ad is one spend in its ad set", () => {
+  it("an ad joined by its name AND by its creative, or by two bank rows of one file, is counted once in the set's total (so the share is not made smaller)", () => {
+    const named = run({ adSetId: "S1", adId: "A1", spendUsd: 50, number: 1 });
+    const viaCreative = run({ bankId: "x", adSetId: "S1", adId: "A1", spendUsd: 50 });
+    const twin = run({ bankId: "y", adSetId: "S1", adId: "A1", spendUsd: 50 });
+    const other = run({ bankId: "z", adSetId: "S1", adId: "A2", spendUsd: 50 });
+    const l = livesOf([named, viaCreative, twin, other], null);
+    // the set spent 100 (two ads), not 200
+    expect(l[idKey("x")]!.share).toBe(50);
+    expect(l[idKey("z")]!.share).toBe(50);
+  });
+});
+
 describe("the live verdict", () => {
   const rules = DEFAULT_RESULT_RULES;
   it("ناجح under the first limit · متعادل between · فاشل over the second · مظلوم under the share, which comes first", () => {

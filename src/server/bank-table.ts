@@ -53,13 +53,15 @@ export async function readBankSnapshot(): Promise<BankSnapshot> {
  */
 export async function realOrdersOf(adIds: readonly string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
+  // «unknown» is decided ONCE for the whole site (does the OMS name any ad at all?), not per batch: two batches of one account must not disagree
+  const methods = ["ad_id", "naming"];
+  if (adIds.length === 0 || !(await db.attributedOrder.findFirst({ where: { adId: { not: null }, isFake: false, method: { in: methods } }, select: { adId: true } }))) return out;
   // the owner's «not counted» list is read once, before the loop
   const counted = await countedFilter();
   for (let i = 0; i < adIds.length; i += CHUNK) {
-    const rows = await db.attributedOrder.groupBy({ by: ["adId"], where: { adId: { in: adIds.slice(i, i + CHUNK) as string[] }, isFake: false, ...counted, method: { in: ["ad_id", "naming"] } }, _count: { _all: true } });
+    const rows = await db.attributedOrder.groupBy({ by: ["adId"], where: { adId: { in: adIds.slice(i, i + CHUNK) }, isFake: false, ...counted, method: { in: methods } }, _count: { _all: true } });
     for (const r of rows) if (r.adId) out.set(r.adId, r._count._all);
   }
-  if (out.size === 0) return out;
   for (const id of adIds) if (!out.has(id)) out.set(id, 0);
   return out;
 }
@@ -98,7 +100,7 @@ export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> 
   for (const a of mine) {
     const v = adVideo(a.name)!;
     const s = sums.get(a.metaId);
-    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), inferred: !isMarket(campaignMarket(a.adSet.campaign.parsedMarket, a.adSet.campaign.account?.market ?? null)), product: v.product, number: v.number, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, realOrders: real.get(a.metaId) ?? null, adSetId: a.adSetId, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime() });
+    runs.push({ country: adCountry(a.name, a.adSet.campaign.name), inferred: !isMarket(campaignMarket(a.adSet.campaign.parsedMarket, a.adSet.campaign.account?.market ?? null)), product: v.product, number: v.number, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, realOrders: real.get(a.metaId) ?? null, adSetId: a.adSetId, adId: a.metaId, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime() });
   }
   return { runs, capped };
 }

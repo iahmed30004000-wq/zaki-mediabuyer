@@ -46,6 +46,12 @@ export const finalsDrive = (o: DriveOptions): FinalsDrive => ({
   },
 });
 
+/** only the unique-key collision (a maker that another row of the same product, number and day already has) is skipped: any other failure is the pass's failure */
+const skipCollision = (e: unknown): undefined => {
+  if ((e as { code?: string }).code === "P2002") return undefined;
+  throw e;
+};
+
 export const finalsStore: FinalsStore = {
   async known() {
     const rows = await db.videoBankItem.findMany({ where: { job: "bank" }, select: { vName: true }, take: 50_000 });
@@ -57,7 +63,7 @@ export const finalsStore: FinalsStore = {
   },
   async fillMakers(maker, vNames) {
     // a maker can collide with another row of the same product, number, day and maker (a unique key): that chunk is left for a person to see, the rest still go
-    for (let i = 0; i < vNames.length; i += 500) await db.videoBankItem.updateMany({ where: { job: "bank", vName: { in: vNames.slice(i, i + 500) }, maker: null }, data: { maker } }).catch(() => undefined);
+    for (let i = 0; i < vNames.length; i += 500) await db.videoBankItem.updateMany({ where: { job: "bank", vName: { in: vNames.slice(i, i + 500) }, maker: null }, data: { maker } }).catch(skipCollision);
   },
   async openMakers() {
     const rows = await db.videoBankItem.findMany({ where: { maker: null }, select: { driveFileId: true, vName: true, job: true }, orderBy: { id: "asc" }, take: 10_000 });
@@ -65,7 +71,7 @@ export const finalsStore: FinalsStore = {
   },
   async fillMakersBy(maker, by, values) {
     // by the Drive file any row of the file; by the NAME only the bank's own rows (a same-named row of another source is not this video); a unique-key collision leaves that chunk, the rest still go
-    for (let i = 0; i < values.length; i += 500) await db.videoBankItem.updateMany({ where: { ...(by === "file" ? { driveFileId: { in: values.slice(i, i + 500) } } : { job: "bank", vName: { in: values.slice(i, i + 500) } }), maker: null }, data: { maker } }).catch(() => undefined);
+    for (let i = 0; i < values.length; i += 500) await db.videoBankItem.updateMany({ where: { ...(by === "file" ? { driveFileId: { in: values.slice(i, i + 500) } } : { job: "bank", vName: { in: values.slice(i, i + 500) } }), maker: null }, data: { maker } }).catch(skipCollision);
   },
   async add(r, country, now) {
     try {
@@ -94,6 +100,7 @@ export async function runFinalsRead(drive: FinalsDrive, store: FinalsStore, fold
   const knownRoot = new Map<string, string>();
   // every file the walk saw, with the typed folder it sits under: a row of any source (an old push, a package) is tied to its folder by the Drive file or the name
   const seenFiles: { id: string; stem: string; root: string }[] = [];
+  const seenIds = new Set<string>();
   const seenFolders = new Set<string>(folderIds);
   while (queue.length > 0) {
     if (Date.now() - started > budgetMs || folders >= FINAL_MAX_FOLDERS || files.length >= FINAL_MAX_FILES) {
@@ -112,7 +119,7 @@ export async function runFinalsRead(drive: FinalsDrive, store: FinalsStore, fold
         }
       } else {
         seen++;
-        if (seenFiles.length < FINAL_MAX_FILES) seenFiles.push({ id: k.id, stem: k.name.replace(/\.[A-Za-z0-9]{2,5}$/, ""), root: cur.root });
+        if (seenFiles.length < FINAL_MAX_FILES && !seenIds.has(k.id)) (seenIds.add(k.id), seenFiles).push({ id: k.id, stem: k.name.replace(/\.[A-Za-z0-9]{2,5}$/, ""), root: cur.root });
         const p = parseFinalName(k.name);
         if (p) (driveKeys.get(p.product) ?? driveKeys.set(p.product, new Set()).get(p.product)!).add(p.key);
         if (p && known.has(p.key)) {

@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
 vi.mock("@/server/db", () => ({
   db: {
     ad: { findMany: async () => h.ads },
-    attributedOrder: { groupBy: async () => h.orders },
+    attributedOrder: { groupBy: async () => h.orders, findFirst: async () => (h.orders.length ? { adId: "x" } : null) },
     productEconomics: { findMany: async () => h.products.map((p) => ({ productCode: p })) },
     insightDaily: { groupBy: async (a: { where: { objectId: { in: string[] } } }) => h.insights.filter((i) => a.where.objectId.in.includes(i.objectId)) },
     setting: {
@@ -78,9 +78,16 @@ describe("the bank table's worker run", () => {
     ];
     const { runs } = await loadAdRuns();
     expect(runs).toEqual([
-      { country: "SY", product: "AA", number: 3, active: true, ended: false, inferred: true, realOrders: null, spendUsd: 12, purchases: 3, livedHours: null, at: expect.any(Number) },
-      { country: "JO", product: "AA", number: 4, active: false, ended: true, inferred: true, realOrders: null, spendUsd: 1, purchases: 0, livedHours: null, at: expect.any(Number) },
+      { country: "SY", product: "AA", number: 3, active: true, ended: false, inferred: true, realOrders: null, adId: expect.any(String), spendUsd: 12, purchases: 3, livedHours: null, at: expect.any(Number) },
+      { country: "JO", product: "AA", number: 4, active: false, ended: true, inferred: true, realOrders: null, adId: expect.any(String), spendUsd: 1, purchases: 0, livedHours: null, at: expect.any(Number) },
     ]);
+  });
+
+  it("the OMS's real orders per ad: none named anywhere = unknown for every ad (never a zero that looks like a result); once it names ANY ad, an ad with none is 0", async () => {
+    h.ads = [ad("1", "AA_V003", "ACTIVE"), ad("2", "AA_V004", "ACTIVE")];
+    expect((await loadAdRuns()).runs.map((r) => r.realOrders)).toEqual([null, null]);
+    h.orders = [{ adId: "1", _count: { _all: 7 } }];
+    expect((await loadAdRuns()).runs.map((r) => r.realOrders)).toEqual([7, 0]);
   });
 
   it("the hours an ad ran are its first to last day of daily numbers, both counted, × 24 (one ad over several rows takes the widest span); no daily dates = unknown", async () => {

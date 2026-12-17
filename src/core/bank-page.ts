@@ -363,8 +363,15 @@ export function livesOf(runs: readonly AdRun[], pixelFactor: number | null): Rec
   }
   // what each ad set spent in all (over the runs that delivered): the base of a video's share
   const setSpend = new Map<string, number | null>();
+  const counted = new Set<string>();
   for (const r of runs) {
     if (!r.adSetId || r.nameCopy || r.livedHours === null || r.livedHours === undefined) continue;
+    // one ad is one spend in its set, even when it was joined by its name AND by its creative, or by two bank rows of one file
+    if (r.adId) {
+      const k = `${r.adSetId}|${r.adId}`;
+      if (counted.has(k)) continue;
+      counted.add(k);
+    }
     const cur = setSpend.get(r.adSetId);
     setSpend.set(r.adSetId, cur === null || r.spendUsd === null ? null : (cur ?? 0) + r.spendUsd);
   }

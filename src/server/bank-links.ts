@@ -82,7 +82,7 @@ async function creativeJoined(rows: { id: string; productCode: string; driveFile
     const known = market === "SY" || market === "JO";
     const country = known ? market : adCountry(a.name, a.adSet.campaign.name);
     for (const b of byCode.get(a.creativeCode ?? "") ?? []) {
-      runs.push({ bankId: b.id, country, inferred: !known, realOrders: real.get(a.metaId) ?? null, adSetId: a.adSetId, product: b.product.toUpperCase(), number: 0, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime(), adset: a.adSet.name || null, page: a.adSet.pageCode ?? null });
+      runs.push({ bankId: b.id, country, inferred: !known, realOrders: real.get(a.metaId) ?? null, adSetId: a.adSetId, adId: a.metaId, product: b.product.toUpperCase(), number: 0, active: a.status === "ACTIVE", ended: ENDED.has(a.status ?? ""), spendUsd: s ? s.spend : null, purchases: s ? s.purchases : null, livedHours: s && s.first !== null && s.last !== null ? (Math.round((s.last - s.first) / 86_400_000) + 1) * 24 : null, at: (a.startTime ?? a.createdAt).getTime(), adset: a.adSet.name || null, page: a.adSet.pageCode ?? null });
     }
   }
   return runs;
