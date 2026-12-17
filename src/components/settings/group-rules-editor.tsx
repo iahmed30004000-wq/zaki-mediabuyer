@@ -37,7 +37,7 @@ const MAX_COUNTRY_ROWS = 50;
 const MAX_SEASON_ROWS = 24;
 
 function Numbers({ row, onChange, disabled, layer }: { row: GroupRow; onChange: (r: GroupRow) => void; disabled: boolean; layer: boolean }) {
-  const hint = "فاضي = متل الأساس · — = ما انكتب هون (هالحركة مطفية)";
+  const hint = "فاضي = متل الأساس (وسوريا والأردن: رقم أحمد الافتراضي للبلد) · — = ما انكتب هون (هالحركة مطفية)";
   return (
     <div className="grid gap-3 md:grid-cols-3">
       <Field label="القواعد" hint={layer ? "فاضي = متل الأساس" : "مطفية لحد ما تشغّلها"}>
