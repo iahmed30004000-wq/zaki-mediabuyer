@@ -5,6 +5,7 @@
  *
  * The filter is a Prisma `where` fragment: `{ AND: [{ OR: [not cancelled · no reason · a reason not on the list] }] }` — written with the OR on purpose: `NOT (status = 'canceled' AND reason IN …)` would also drop a cancelled order with NO reason
  * (a null makes the whole test unknown), and that order is a real refusal that still counts. An empty list is no filter at all.
+ * Spread it BEFORE any `AND:` key of the same where (a later `AND:` would replace it); none of the readers has one. A reader that runs in a loop reads the list once, before the loop.
  */
 import type { Prisma } from "@prisma/client";
 import { notCountedFrom } from "@/core/order-count";

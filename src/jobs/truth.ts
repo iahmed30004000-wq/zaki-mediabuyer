@@ -300,12 +300,14 @@ export async function computeTruthDays(from: Date, to: Date, now = new Date()) {
   const money = await spendConverter();
   const markets = await loadProductMarkets();
   let written = 0;
+  // the owner's list is read once for the whole stretch, not once a day
+  const counted = await countedFilter();
 
   for (let t = from.getTime(); t <= to.getTime(); t += DAY) {
     const date = new Date(t);
     const next = new Date(t + DAY);
     const insights = await db.insightDaily.findMany({ where: { level: "ad", date } });
-    const orders = await db.attributedOrder.findMany({ where: { createdAtOms: { gte: date, lt: next }, isFake: false, ...(await countedFilter()) } });
+    const orders = await db.attributedOrder.findMany({ where: { createdAtOms: { gte: date, lt: next }, isFake: false, ...counted } });
 
     // group by ad, then by product (and by market for a product seen in two)
     const groups = new Map<string, { level: "ad" | "product"; id: string; product: string | null; spend: Decimal; spendFx: Set<string>; foreign: boolean; list: typeof orders }>();

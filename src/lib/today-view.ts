@@ -105,6 +105,7 @@ async function loadTodayRaw(now = new Date()): Promise<TodayView> {
   // the orders of the eight Amman days up to the end of today (Amman midnight is not UTC midnight)
   const ordersFrom = dayBounds(ammanKey(new Date(start))).from;
   const ordersTo = dayBounds(ammanKey(now)).to;
+  // read here, used inside the memo below: a saved setting drops the «numbers:» memo (setSetting → forget), so the two never disagree
   const counted = await countedFilter();
 
   // D207: the big reads (a week of spend, its orders, the whole ad tree) are kept 30 s between pages (src/server/memo.ts: «numbers:» is dropped by any local save); this function only reads them
