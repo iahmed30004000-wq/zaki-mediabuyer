@@ -18,6 +18,10 @@ const LOOK = [
 const W = 300;
 const H = 120;
 
+/** the days already read, for a minute: closing the dialog and opening it again (or ticking and unticking a card) does not read them twice */
+const KEPT = new Map<string, { at: number; days: SeriesDay[] }>();
+const KEEP_MS = 60_000;
+
 const dm = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
 
 /**
@@ -34,8 +38,14 @@ export function CompareChart({ ids, names }: { ids: readonly string[]; names: re
     const list = key.split(",");
     setSeries(list.map(() => undefined));
     list.forEach((id, i) => {
+      const kept = KEPT.get(id);
+      if (kept && Date.now() - kept.at < KEEP_MS) {
+        setSeries((s) => s.map((x, k) => (k === i ? kept.days : x)));
+        return;
+      }
       void callJson<{ days?: SeriesDay[] }>(`/api/ads/series?id=${encodeURIComponent(id)}`).then((r) => {
         if (!alive) return;
+        if (r.ok && r.data?.days) KEPT.set(id, { at: Date.now(), days: r.data.days });
         setSeries((s) => s.map((x, k) => (k === i ? (r.ok && r.data?.days ? r.data.days : null) : x)));
       });
     });
