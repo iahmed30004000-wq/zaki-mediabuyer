@@ -171,6 +171,13 @@ export interface AdRun {
   livedHours?: number | null;
   /** when the run began (ms): the order of the runs of one video, so «the last finished run decides» is the same on every build; null = unknown */
   at?: number | null;
+  /** D369: the bank row this run belongs to when the ad was joined through its CREATIVE (the Drive file of the video), not through a `V` number in its name */
+  bankId?: string;
+  /** the country was GUESSED by the owner's name rule («JO» in the name, else Syria) because the campaign and its account say no market: good enough to judge a run by, never to be written onto a video as its country */
+  inferred?: boolean;
+  /** the ad set and page this run sat in (only the runs joined through the creative carry them) */
+  adset?: string | null;
+  page?: string | null;
 }
 
 export type VideoState = "up" | "running" | "won" | "failed" | "wronged_twice" | "unknown";

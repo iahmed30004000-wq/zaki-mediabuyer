@@ -9,8 +9,10 @@ import { bankOf, type AdRun } from "@/core/bank-table";
 import { analyseSuccesses, lifetimeOf, type SuccessGroup, type SuccessRow } from "@/core/bank-success";
 import { nextStates, numberOf, type StateItem } from "@/core/bank-states";
 import { livesOf } from "@/core/bank-page";
+import { derivedCountry, indexByName } from "@/core/bank-link";
 import { db } from "./db";
 import { loadAdRuns } from "./bank-table";
+import { loadCreativeRuns } from "./bank-links";
 import { getSetting } from "./settings";
 
 /** a technical bound on one pass (a bigger bank says so instead of being half read) */
@@ -28,6 +30,8 @@ export interface StatesReport {
   moves: { id: string; name: string; from: BankStatus; to: BankStatus; why: string }[];
   /** a move the database refused because the video had already moved */
   skipped: number;
+  /** D369: videos that got their country from their ads (a video with no country is nobody's) */
+  countries?: number;
 }
 
 export async function refreshStates(now: Date): Promise<StatesReport> {
@@ -35,21 +39,52 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
   running = true;
   try {
     const rows = await db.videoBankItem.findMany({
-      where: { flowStatus: { in: ["new", "in_ad", "wronged"] }, videoNumber: { not: null } },
-      select: { id: true, vName: true, productCode: true, videoNumber: true, country: true, flowStatus: true, wrongedTimes: true },
+      // D369: a video with no number is read too (its ads are joined through its creative, or the `V` number in its name), and an old row nobody gave a state (`flowStatus` empty, still «in the bank» or «uploaded») starts as «new» and is moved like the rest
+      where: { OR: [{ flowStatus: { in: ["new", "in_ad", "wronged"] } }, { flowStatus: null, status: { in: ["bank", "ready", "uploaded", "testing"] } }] },
+      select: { id: true, vName: true, productCode: true, videoNumber: true, country: true, flowStatus: true, status: true, wrongedTimes: true },
       orderBy: { id: "asc" },
       take: MAX_ITEMS + 1,
     });
     if (rows.length > MAX_ITEMS) throw new StatesError("فيديوهات البنك أكتر من الحد، ما بنحدّث نص تحديث");
+    // nothing open AND no video that can be joined in the bank: nothing to do (a bank of finished videos still rebuilds the lives below)
+    if (rows.length === 0 && (await db.videoBankItem.count({ where: { OR: [{ videoNumber: { not: null } }, { driveFileId: { not: null } }] } })) === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
+    const named = await loadAdRuns();
+    if (named.capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
+    // D369: the ads of a final video, joined through its creative. A failed read stops the pass BEFORE anything is written (a half read would write the lives without those videos and show them «never used»)
+    const viaCreative = await loadCreativeRuns(named.runs).catch(() => null);
+    if (!viaCreative) throw new StatesError("ما قدرنا نقرا إعلانات الفيديوهات، جرّب كمان شوي");
+    const runs = [...named.runs, ...viaCreative.runs];
+    // the runs by video (one pass each): never a scan of every run per video
+    const byBank = new Map<string, typeof runs>();
+    for (const r of viaCreative.runs) (byBank.get(r.bankId!) ?? byBank.set(r.bankId!, []).get(r.bankId!)!).push(r);
+    const byName = indexByName(named.runs);
     const items: StateItem[] = [];
+    const countryFor = new Map<string, string>();
+    const adopt: string[] = [];
     for (const r of rows) {
+      const status = r.flowStatus === null ? "new" : r.flowStatus;
+      // an old row nobody gave a state: «in the bank» / «ready» starts as «new»; one that says «uploaded» / «testing» is already on Meta, so it is taken only once an ad is joined to it (it never comes back as «who goes up next»)
+      if (r.flowStatus === null) {
+        const joined = r.videoNumber === null ? byBank.has(r.id) : (byName.get(`${r.productCode.toUpperCase()}|${numberOf(r.videoNumber)}`) ?? []).length > 0;
+        if (r.status === "uploaded" || r.status === "testing") {
+          if (!joined) continue;
+        }
+        adopt.push(r.id);
+      }
+      if (!isBankStatus(status)) continue;
       const n = numberOf(r.videoNumber);
-      if (n !== null && isBankStatus(r.flowStatus)) items.push({ id: r.id, product: r.productCode, number: n, country: r.country, status: r.flowStatus, wrongedTimes: r.wrongedTimes });
+      if (r.videoNumber !== null && n === null) continue;
+      let country = r.country || null;
+      if (!country) {
+        // a video no country was typed for: the country of its ads' campaigns, when they all agree
+        const c = derivedCountry(n === null ? (byBank.get(r.id) ?? []) : (byName.get(`${r.productCode.toUpperCase()}|${n}`) ?? []));
+        if (c) {
+          country = c;
+          countryFor.set(r.id, c);
+        }
+      }
+      items.push({ id: r.id, product: r.productCode, number: n, country, status, wrongedTimes: r.wrongedTimes });
     }
-    const hasBank = items.length > 0 || (await db.videoBankItem.count({ where: { videoNumber: { not: null } } })) > 0;
-    if (!hasBank) return { checked: 0, changed: 0, skipped: 0, moves: [] };
-    const { runs, capped } = await loadAdRuns();
-    if (capped) throw new StatesError("إعلانات الحساب أكتر من الحد، ما بنحدّث نص تحديث");
     const settings = bankOf(await getSetting("bank.table"));
     // D338: the same pass leaves each video's whole life (its ads, real orders and spend) for the bank page to read; a write that fails never stops the moves below
     // (one row, no version history, like `bank.snapshot`: it is rebuilt every press)
@@ -60,6 +95,20 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
       /* the numbers on the cards stay as they were; the moves below are not held back */
     }
     if (items.length === 0) return { checked: 0, changed: 0, skipped: 0, moves: [] };
+    // an old row with no state starts as «new» (only while it still has none: a state already there is never overwritten)
+    // a failed write leaves those videos out of this pass (a move from «new» would match no row): they are tried again next time
+    if (adopt.length > 0) {
+      const ok = await db.videoBankItem.updateMany({ where: { id: { in: adopt }, flowStatus: null }, data: { flowStatus: "new", flowStatusAt: now } }).then(() => true, () => false);
+      if (!ok) {
+        const out = new Set(adopt);
+        for (let i = items.length - 1; i >= 0; i--) if (out.has(items[i]!.id)) items.splice(i, 1);
+      }
+    }
+    // the derived country is written only where the row still has none (a typed country is never overwritten); one write per country, not per video
+    let countries = 0;
+    const perCountry = new Map<string, string[]>();
+    for (const [id, c] of countryFor) (perCountry.get(c) ?? perCountry.set(c, []).get(c)!).push(id);
+    for (const [c, ids] of perCountry) countries += (await db.videoBankItem.updateMany({ where: { id: { in: ids }, country: null }, data: { country: c } }).catch(() => ({ count: 0 }))).count;
     const flow = parseFlow(await getSetting("bank.flow"));
     const day = ammanKey(now);
     const changes = nextStates(items, runs, settings, (country) => flowAt(flow, day, country ?? undefined).maxWrongedTimes, (country) => flowAt(flow, day, country ?? undefined).successMinSales);
@@ -86,7 +135,7 @@ export async function refreshStates(now: Date): Promise<StatesReport> {
     } catch {
       throw Object.assign(new StatesError(`وقف التحديث بنصو${changed ? ` (اتحرّك ${changed})` : ""}. اضغط تاني: اللي اتحرّك ما بيتحرّك مرتين`), { changed });
     }
-    return { checked: items.length, changed, skipped: changes.length - changed, moves: changes.slice(0, 100).map((c) => ({ id: c.id, name: name.get(c.id) ?? "", from: c.from, to: c.to, why: c.why })) };
+    return { checked: items.length, changed, skipped: changes.length - changed, countries, moves: changes.slice(0, 100).map((c) => ({ id: c.id, name: name.get(c.id) ?? "", from: c.from, to: c.to, why: c.why })) };
   } finally {
     running = false;
   }

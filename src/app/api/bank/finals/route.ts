@@ -24,7 +24,7 @@ export async function POST() {
     if (running) throw new HttpError(429, "القراءة شغّالة هلق، استنى شوي");
     running = true;
     try {
-      const report = await runFinalsRead(finalsDrive(drive), finalsStore, cfg.finalsFolders, cfg.country || null, new Date()).catch((e: unknown) => {
+      const report = await runFinalsRead(finalsDrive(drive), finalsStore, cfg.finalsFolders, cfg.country || null, new Date(), undefined, cfg.finalsMakers).catch((e: unknown) => {
         if (e instanceof HttpError) throw e;
         throw new HttpError(502, "ما قدرنا نقرا مجلدات الدرايف: تأكد إنها مشاركة مع حساب الموقع وإن أرقامها صح");
       });

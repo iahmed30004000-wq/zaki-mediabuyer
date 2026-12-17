@@ -7,6 +7,8 @@ import { memo } from "./memo";
 import { spendConverter } from "./money";
 import { adCountry, adVideo } from "@/core/bank-table";
 import { lifeKey } from "@/core/bank-page";
+import { derivedCountry } from "@/core/bank-link";
+import { loadCreativeRuns } from "./bank-links";
 
 export interface AdFacts {
   adset: string | null;
@@ -14,6 +16,8 @@ export interface AdFacts {
   firstRunDay: string | null;
   /** seven days, oldest first */
   trend: (number | null)[];
+  /** the country of its ads' campaigns when they all agree (only for a video joined through its creative) */
+  country?: string | null;
 }
 
 const MAX_ADS = 20_000;
@@ -85,3 +89,22 @@ export async function hooksAskedForBank(): Promise<Set<string>> {
   const rows = await db.videoRequest.findMany({ where: { kind: "new_hooks", status: { in: ["asked", "with_hermes", "ready", "uploaded"] }, videoKey: { startsWith: "bank|" } }, select: { videoKey: true }, take: 5000 });
   return new Set(rows.map((r) => r.videoKey.slice("bank|".length)));
 }
+
+/**
+ * D369 · the same facts for the final videos (no `V` number), joined through their creative: the ad set and page of the latest ad, the day the first one began and the country their campaigns agree on. Kept for a few minutes like the numbered ones;
+ * a failed read is an empty map (those parts stay «—»). The key is the bank row's id.
+ */
+export const loadCreativeFacts = (now: Date): Promise<Map<string, AdFacts>> =>
+  memo(`bank:creative-facts:${now.toISOString().slice(0, 10)}`, FACTS_TTL_MS, async () => {
+    // the page needs only the ad set, the page and the country: no spend read, no whole-account read (the lives are the states pass's)
+    const { runs } = await loadCreativeRuns(undefined, { spend: false, names: false });
+    const by = new Map<string, typeof runs>();
+    for (const r of runs) (by.get(r.bankId!) ?? by.set(r.bankId!, []).get(r.bankId!)!).push(r);
+    const out = new Map<string, AdFacts>();
+    for (const [id, rs] of by) {
+      const latest = [...rs].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]!;
+      const first = rs.map((r) => r.at).filter((x): x is number => typeof x === "number").sort((a, b) => a - b)[0];
+      out.set(id, { adset: latest.adset ?? null, page: latest.page ?? null, firstRunDay: first === undefined ? null : dayOf(new Date(first)), trend: Array(DAYS).fill(null) as (number | null)[], country: derivedCountry(rs) });
+    }
+    return out;
+  });

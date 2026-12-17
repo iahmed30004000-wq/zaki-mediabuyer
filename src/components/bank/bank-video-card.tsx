@@ -11,13 +11,13 @@ import { Pill, type PillTone } from "@/components/ui/pill";
 import { Sparkline } from "@/components/ui/sparkline";
 import { Tap } from "@/components/ui/tap";
 import { useToast } from "@/components/ui/toast";
-import { MAKER_AR, RUN_AR, dayWords, type BankCard, type Tone } from "@/core/bank-page";
+import { MAKER_AR, dayWords, type BankCard, type Tone } from "@/core/bank-page";
+import { badgeOf } from "@/core/bank-link";
 import { COUNTRY_AR } from "@/core/bank-table";
 import { callJson } from "@/lib/call";
 import { cn } from "@/lib/utils";
 
 const PILL: Record<Tone, PillTone> = { ok: "ok", warn: "warn", danger: "danger", plain: "neutral" };
-const RUN_PILL = { running: "ok", stopped: "danger", unused: "neutral" } as const;
 
 export type CardSize = "big" | "small";
 
@@ -81,13 +81,12 @@ function Trend({ c }: { c: BankCard }) {
   );
 }
 
-/** the badges of a card: uploaded + where it stands now, the verdict, who made it, hooks */
+/** the badge of a card (D369): ONE word for what the video is doing now (src/core/bank-link.ts › badgeOf), plus the hooks mark */
 export function CardBadges({ c }: { c: BankCard }) {
+  const b = badgeOf(c);
   return (
     <p className="flex flex-wrap items-center gap-1.5">
-      {c.uploaded === true ? <Pill tone="info">مرفوع</Pill> : c.uploaded === false ? <Pill>ما انرفع</Pill> : null}
-      {c.run ? <Pill tone={RUN_PILL[c.run]}>{RUN_AR[c.run]}</Pill> : null}
-      <Pill tone={PILL[c.tone]}>{c.statusWord}</Pill>
+      <Pill tone={PILL[b.tone]}>{b.word}</Pill>
       {c.hooksAsked ? <Pill tone="info">أخد هوكات</Pill> : null}
     </p>
   );

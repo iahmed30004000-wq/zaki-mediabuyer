@@ -54,6 +54,8 @@ export const intakeDocSchema = z
     folderId: z.union([z.literal(""), z.string().trim().regex(/^[A-Za-z0-9_-]{10,100}$/, "رقم المجلد غلط (الجزء الأخير من رابط المجلد)")]).optional(),
     country: z.union([z.literal(""), z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "رمز البلد حرفين مثل SY")]).optional(),
     finalsEveryMin: z.number().int().min(5).max(180).optional(),
+    statesEveryMin: z.number().int().min(10).max(1440).optional(),
+    finalsMakers: z.record(z.string().regex(/^[A-Za-z0-9_-]{10,100}$/, "رقم المجلد غلط"), z.enum(["muse", "shabab", "test"])).refine((o) => Object.keys(o).length <= 6, "كتير مجلدات").optional(),
     finalsFolders: z.array(z.string().trim().regex(/^[A-Za-z0-9_-]{10,100}$/, "رقم المجلد غلط (الجزء الأخير من رابط المجلد)")).max(6).optional(),
   })
   .nullable()
