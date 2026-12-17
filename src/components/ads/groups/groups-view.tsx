@@ -85,7 +85,8 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
     chart: (id, title) => setDialog({ kind: "chart", id, title }),
     build: (id, title) => setDialog({ kind: "build", id, title }),
     compare: (id) => {
-      const r = toggleCompare(compared, id);
+      // only groups really on the page count (a selected one a filter took away is not)
+      const r = toggleCompare(compared.filter((x) => groups.some((g) => g.id === x)), id);
       setCompared(r.picked);
       if (r.full) toast("بتقدر تقارن 3 مجموعات بالكتير", "info");
     },
@@ -109,7 +110,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
   const picked = groups.filter((g) => compared.includes(g.id));
   // the bar follows the groups that are really on the page: a selected group a refresh or a filter took away is not counted (and never leaves a bar reading «0»)
   const compareBar = picked.length ? (
-    <div className="sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-1 p-3 shadow-card md:bottom-4" role="status">
+    <div className="sticky bottom-[calc(92px+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-1 p-3 shadow-card md:bottom-4" role="status">
       <span className="text-base font-semibold text-fg">قارن: {picked.length} {picked.length === 1 ? "مجموعة" : "مجموعات"}{picked.length < MIN_COMPARE ? " — اختار كمان وحدة" : ""}</span>
       <span className="flex items-center gap-2">
         <Button variant="ghost" size="sm" onClick={() => setCompared([])}>امسح</Button>
@@ -154,13 +155,14 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
             <ul>
               <GroupCard g={{ ...one, pinned: pinned.has(one.id) }} days={days} open onOpen={() => undefined} a={actions} hidden={hidden.has(one.id)} busy={busy === one.id} compared={compared.includes(one.id)} />
             </ul>
+            {compareBar}
           </Modal>
         ) : null}
         {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
         {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
         {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
         {compareBar}
-        {dialog?.kind === "compare" ? <CompareGroupsDialog groups={picked} onClose={() => setDialog(null)} /> : null}
+        {dialog?.kind === "compare" && picked.length >= MIN_COMPARE ? <CompareGroupsDialog groups={picked} onClose={() => setDialog(null)} /> : null}
       </>
     );
   }
@@ -176,7 +178,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
       {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {compareBar}
-      {dialog?.kind === "compare" ? <CompareGroupsDialog groups={picked} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "compare" && picked.length >= MIN_COMPARE ? <CompareGroupsDialog groups={picked} onClose={() => setDialog(null)} /> : null}
     </>
   );
 }

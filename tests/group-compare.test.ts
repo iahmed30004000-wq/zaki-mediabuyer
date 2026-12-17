@@ -50,6 +50,15 @@ describe("the comparison", () => {
 
 const a: GroupActions = { toggle: () => undefined, budget: () => undefined, hide: () => undefined, pin: () => undefined, log: () => undefined, chart: () => undefined, copy: () => undefined, build: () => undefined, compare: () => undefined };
 
+describe("the numbers explain themselves", () => {
+  it("the budget and the delivered count carry their own «ليش؟», and no two rows read as one thing", () => {
+    const rows = compareGroups([g("111101"), g("111102")]);
+    expect(row(rows, "budget").term).toBe("budgetDaily");
+    expect(row(rows, "delivered").term).toBe("deliveredN");
+    expect(row(rows, "orders").label).not.toBe(row(rows, "confirmed").label);
+  });
+});
+
 describe("what is shown", () => {
   it("the card has a «قارن» box, ticked when the group is in the comparison", () => {
     const out = (compared: boolean) => render(h(GroupCard, { g: g("111101"), days: 3, open: false, onOpen: () => undefined, a, hidden: false, busy: false, compared }));
@@ -63,5 +72,8 @@ describe("what is shown", () => {
     expect(html).toContain("AS02");
     expect(html).toContain("تكلفة الطلب");
     expect(html).toContain("الأحسن");
+    // the best value is green and every value has its group's name beside it
+    expect(html).toContain("text-ok");
+    expect((html.match(/AS02/g) ?? []).length).toBeGreaterThan(1);
   });
 });

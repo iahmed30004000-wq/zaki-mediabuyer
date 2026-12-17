@@ -3,6 +3,7 @@
  * computed beyond picking the best: a number a group does not have stays «—» and never wins by default.
  */
 import type { GroupView } from "./ad-groups";
+import type { TermKey } from "@/lib/glossary";
 
 export const MAX_COMPARE = 3;
 export const MIN_COMPARE = 2;
@@ -12,7 +13,7 @@ export interface CompareRow {
   label: string;
   unit: "$" | "";
   /** the glossary term of the number (the «ليش؟») */
-  term: "spend" | "orders" | "costPerOrder" | "confirmedOrdersDay" | null;
+  term: TermKey | null;
   values: (number | null)[];
   /** the index of the better group in this row, or null (a tie, a row nobody can be judged on, or fewer than two numbers) */
   best: number | null;
@@ -23,7 +24,7 @@ interface Def {
   key: string;
   label: string;
   unit: "$" | "";
-  term: CompareRow["term"];
+  term: TermKey | null;
   pick: Pick;
   /** lower is better (a cost), higher is better (orders), or no judgement (a budget is a choice, not a result) */
   better: "low" | "high" | null;
@@ -31,12 +32,12 @@ interface Def {
 
 const DEFS: readonly Def[] = [
   { key: "costPerOrder", label: "تكلفة الطلب", unit: "$", term: "costPerOrder", pick: (g) => g.costPerOrder, better: "low" },
-  { key: "orders", label: "الطلبات المؤكدة", unit: "", term: "orders", pick: (g) => g.orders, better: "high" },
+  { key: "orders", label: "الطلبات", unit: "", term: "orders", pick: (g) => g.orders, better: "high" },
   { key: "profit", label: "الربح / الخسارة", unit: "$", term: null, pick: (g) => g.profit, better: "high" },
   { key: "spend", label: "الصرف", unit: "$", term: "spend", pick: (g) => g.spend, better: null },
-  { key: "budget", label: "الميزانية اليومية", unit: "$", term: "spend", pick: (g) => g.budget, better: null },
-  { key: "confirmed", label: "مؤكد (نظام الطلبات)", unit: "", term: "confirmedOrdersDay", pick: (g) => g.confirmed, better: "high" },
-  { key: "delivered", label: "مسلّم", unit: "", term: null, pick: (g) => g.delivered, better: "high" },
+  { key: "budget", label: "الميزانية اليومية", unit: "$", term: "budgetDaily", pick: (g) => g.budget, better: null },
+  { key: "confirmed", label: "مؤكد (نظام الطلبات)", unit: "", term: null, pick: (g) => g.confirmed, better: "high" },
+  { key: "delivered", label: "مسلّم", unit: "", term: "deliveredN", pick: (g) => g.delivered, better: "high" },
   { key: "clicks", label: "نقرات", unit: "", term: null, pick: (g) => g.clicks, better: null },
   { key: "impressions", label: "ظهور", unit: "", term: null, pick: (g) => g.impressions, better: null },
   { key: "videos", label: "عدد الفيديوهات", unit: "", term: null, pick: (g) => g.videos.length, better: null },
