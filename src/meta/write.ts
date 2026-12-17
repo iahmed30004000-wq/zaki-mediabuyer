@@ -31,6 +31,8 @@ export function writeMode(): WriteMode {
 export function payloadOf(item: ChangeItemDraft): Record<string, unknown> {
   if (item.op === "create") return item.after.payload ?? {};
   // the account cap is WRITTEN in dollars (a float) and read back in cents (Meta's docs, ad account spend_cap)
+  // a rename writes the name and nothing else
+  if (item.op === "rename") return { name: item.after.name ?? "" };
   if (item.op === "set_account_cap") return { spend_cap: item.after.spendCap ?? 0, ...(item.after.reset ? { spend_cap_action: "reset" } : {}) };
   // an automated rule is switched off, not paused
   if (item.objectType === "rule") return { status: item.op === "pause" ? "DISABLED" : "ENABLED" };
@@ -63,6 +65,8 @@ export async function applyItem(item: ChangeItemDraft, mode: WriteMode, client: 
   // a live write with no client is never a quiet dry-run: it stops, saying what is missing
   if (mode === "live" && !client) throw new Error("الكتابة على ميتا ما بتمشي — ناقص توكن ميتا (الصقه بالإعدادات ← الربط ← سطر «ميتا (System User)»)");
   const payload = payloadOf(item);
+  // a rename with no name, or one that does not know the name it replaces (so it cannot be undone), is never sent
+  if (item.op === "rename" && (!item.after.name?.trim() || !item.before.name?.trim())) throw new Error("تغيير الاسم ناقص: الاسم الجديد أو القديم مش موجود — ما انكتب شي");
   if (item.op === "create") {
     const ref = item.after.ref ?? "object";
     assertV27Payload(item.objectType, payload); // Meta v27.0 (D160): the last gate for a creative or ad set that came from any path
@@ -106,9 +110,10 @@ export async function applyItem(item: ChangeItemDraft, mode: WriteMode, client: 
     }
   }
   const response = await client.post(item.objectId, payload);
-  const readBack = await client.get<Record<string, unknown>>(item.objectId, { fields: item.op === "set_account_cap" ? "spend_cap,amount_spent" : item.objectType === "rule" ? "status" : "status,effective_status,daily_budget" });
+  const readBack = await client.get<Record<string, unknown>>(item.objectId, { fields: item.op === "rename" ? "name" : item.op === "set_account_cap" ? "spend_cap,amount_spent" : item.objectType === "rule" ? "status" : "status,effective_status,daily_budget" });
   const verified =
-    item.op === "set_account_cap" ? Number(readBack.spend_cap) === Math.round((item.after.spendCap ?? 0) * 100)
+    item.op === "rename" ? readBack.name === payload.name
+    : item.op === "set_account_cap" ? Number(readBack.spend_cap) === Math.round((item.after.spendCap ?? 0) * 100)
     : item.op === "set_budget" ? Number(readBack.daily_budget) === payload.daily_budget
     : readBack.status === payload.status;
   return { response, verified, readBack };

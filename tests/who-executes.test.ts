@@ -7,7 +7,7 @@ import { modeFor, type ActionKind, type AutonomyLevel } from "@/core/autonomy";
 import { CHOICE_AR, DEFAULT_MAX_ITEMS, EDITABLE, GROUPS, LOCKED, PER_ACCOUNT, isEditable, mayRunByItself, parseChoices, resolveMode, widensChoice, type Choice } from "@/core/who-executes";
 
 const LEVELS: AutonomyLevel[] = [0, 1, 2, 3];
-const ALL: ActionKind[] = ["safety_pause", "safety_reduce", "resume", "raise_step", "new_ad", "test_campaign", "customer_audience", "above_cap", "connect_asset", "safety_net"];
+const ALL: ActionKind[] = ["safety_pause", "safety_reduce", "resume", "raise_step", "new_ad", "rename", "test_campaign", "customer_audience", "above_cap", "connect_asset", "safety_net"];
 const src = (p: string) => readFileSync(p, "utf8");
 
 describe("the rows", () => {

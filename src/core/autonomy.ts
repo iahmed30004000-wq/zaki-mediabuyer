@@ -14,6 +14,7 @@ export type ActionKind =
   | "resume"
   | "raise_step"
   | "new_ad"
+  | "rename"
   | "test_campaign"
   | "customer_audience"
   | "above_cap"
@@ -30,6 +31,8 @@ const TABLE: Record<ActionKind, [Mode, Mode, Mode, Mode]> = {
   resume: ["suggest", "approval", "approval", "auto"],
   raise_step: ["suggest", "approval", "auto", "auto"],
   new_ad: ["suggest", "approval", "approval", "auto"],
+  // a name moves no money and creates nothing, but it is a write on Meta (and the site reads the page and the concept out of an ad group's name): it waits for a person like a new ad (D365)
+  rename: ["suggest", "approval", "approval", "auto"],
   test_campaign: ["suggest", "approval", "approval", "auto"],
   customer_audience: ["suggest", "approval", "approval", "approval"],
   above_cap: ["suggest", "owner", "owner", "owner"],

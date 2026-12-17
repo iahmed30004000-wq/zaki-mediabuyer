@@ -26,7 +26,7 @@ export function assertMove(from: ChangeState, to: ChangeState): void {
   if (!canMove(from, to)) throw new Error(`a change cannot go from ${from} to ${to}`);
 }
 
-export type Op = "pause" | "resume" | "set_budget" | "create" | "set_account_cap";
+export type Op = "pause" | "resume" | "set_budget" | "create" | "set_account_cap" | "rename";
 
 export interface ChangeItemDraft {
   op: Op;
@@ -34,7 +34,7 @@ export interface ChangeItemDraft {
   /** the Meta id — or `{{ref:x}}` for an object this change creates (filled when Meta answers) */
   objectId: string;
   /** daily budget in USD for set_budget */
-  before: { status?: string; dailyBudget?: number; spendCap?: number };
+  before: { status?: string; dailyBudget?: number; spendCap?: number; /** for rename: the name it has now (what «رجّع» puts back) */ name?: string };
   /** for create: the POST target, the exact payload and the ref the new id is kept under; dailyBudget counts as new spend */
   after: { status?: string; dailyBudget?: number; endpoint?: string; payload?: Record<string, unknown>; ref?: string; name?: string; spendCap?: number; reset?: boolean; /** the account the object belongs to, when the site's own copy does not list it (a campaign found only on Meta) — read by the write permission check */ accountMetaId?: string };
 }

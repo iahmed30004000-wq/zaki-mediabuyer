@@ -8,7 +8,7 @@ import type { Prisma } from "@prisma/client";
 import type { ActionKind } from "@/core/autonomy";
 
 /** On a failed read the kinds that raise spend or create something propose instead of running: the failure can only make the site ask more, never do more. */
-const FAIL_CLOSED: Choices = { resume: { mode: "suggest" }, raise_step: { mode: "suggest" }, new_ad: { mode: "suggest" }, test_campaign: { mode: "suggest" } };
+const FAIL_CLOSED: Choices = { resume: { mode: "suggest" }, raise_step: { mode: "suggest" }, new_ad: { mode: "suggest" }, rename: { mode: "suggest" }, test_campaign: { mode: "suggest" } };
 
 /**
  * The saved choices. An unreadable setting never widens anything: spending and creating kinds fall back to «بيقترح» for that moment; the cuts keep today's table.

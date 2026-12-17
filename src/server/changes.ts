@@ -18,6 +18,7 @@ import { HttpError, type Caller } from "./auth";
 import { can } from "@/core/roles";
 import { effectiveLevel, type ActionKind, type AutonomyLevel } from "@/core/autonomy";
 import { accountRestricted } from "@/jobs/account-safety";
+import { parseAdSetName } from "@/core/naming";
 import { assertMove, directionOf, flipFlopped, isSignificant, simulate, spendDeltaDaily, type ChangeItemDraft, type ChangeState } from "@/core/changeset";
 import { foreignMoneyBlock, MONEY_OPS, plannedDaily } from "@/core/rulebook";
 import { BASE_CURRENCY } from "@/core/currency";
@@ -101,7 +102,7 @@ async function simulationContext(p: Proposal, excludeId?: string) {
     // only a change Meta counts as significant restarts the learning clock: a +20% step does not (R-18)
     if (h.op === "resume" || (h.op === "set_budget" && isSignificant({ op: "set_budget", objectType: "adset", objectId: h.objectId, before: h.before as ChangeItemDraft["before"], after: h.after as ChangeItemDraft["after"] }))) hoursSinceSignificant[h.objectId] = (Date.now() - (h.changeSet.executedAt ?? h.createdAt).getTime()) / 3_600_000;
   }
-  const busy = await db.changeItem.findMany({ where: { objectId: { in: ids }, changeSet: { state: { in: ["pending_approval", "approved", "executing"] }, ...(excludeId ? { id: { not: excludeId } } : {}) } }, select: { objectId: true } });
+  const busy = await db.changeItem.findMany({ where: { objectId: { in: ids }, op: { not: "rename" }, changeSet: { state: { in: ["pending_approval", "approved", "executing"] }, ...(excludeId ? { id: { not: excludeId } } : {}) } }, select: { objectId: true } });
   let hoursSinceRuleActed: number | undefined;
   if (p.source === "rule" && p.sourceRef) {
     const last = await db.ruleRun.findFirst({ where: { rule: p.sourceRef, targetId: { in: ids }, changeSetId: { not: null } }, orderBy: { createdAt: "desc" } });
@@ -200,7 +201,9 @@ export async function propose(p: Proposal, actor: Actor) {
   // loop guard: the new direction on top of the last 48 h
   const now = new Date();
   for (const i of p.items) {
-    const past = history.filter((h) => h.objectId === i.objectId).map((h) => ({ at: h.changeSet.executedAt ?? h.createdAt, direction: directionOf(h.op as ChangeItemDraft["op"], (h.before as { dailyBudget?: number }).dailyBudget, (h.after as { dailyBudget?: number }).dailyBudget) }));
+    // a name is no direction of spend: it never counts as a flip, on either side
+    if (i.op === "rename") continue;
+    const past = history.filter((h) => h.objectId === i.objectId && h.op !== "rename").map((h) => ({ at: h.changeSet.executedAt ?? h.createdAt, direction: directionOf(h.op as ChangeItemDraft["op"], (h.before as { dailyBudget?: number }).dailyBudget, (h.after as { dailyBudget?: number }).dailyBudget) }));
     if (flipFlopped([...past, { at: now, direction: directionOf(i.op, i.before.dailyBudget, i.after.dailyBudget) }], now)) {
       await db.freeze.create({ data: { scope: i.objectType, targetId: i.objectId, kind: "all", reason: "انعكس القرار مرتين خلال 48 ساعة — بانتظار مراجعة المالك" } });
       return move(created.id, "simulated", "pending_approval", { error: "loop_guard" });
@@ -283,12 +286,18 @@ async function metaClientIfLive() {
   return token ? new MetaClient({ token }) : null;
 }
 
+/** the page, the concept and the audience a (new) ad group name says — the site's copy follows a rename at once, not at the next sync */
+function renamedParts(name: string): { audienceCode?: string; pageCode?: string; conceptId?: string } {
+  const n = parseAdSetName(name);
+  return n ? { audienceCode: n.audience, pageCode: n.pageCode, conceptId: n.conceptId } : {};
+}
+
 /** The site's copy of an object, brought to what a verified live write left on Meta (never for a trial). */
 async function mirrorWrite(i: ChangeItemDraft): Promise<void> {
   if (i.op === "create" || i.op === "set_account_cap" || i.objectType === "rule" || i.objectType === "account" || i.objectType === "creative") return;
-  const data = i.op === "set_budget" ? { dailyBudget: i.after.dailyBudget } : { status: i.op === "pause" ? "PAUSED" : "ACTIVE" };
+  const data = i.op === "rename" ? { name: i.after.name ?? "" } : i.op === "set_budget" ? { dailyBudget: i.after.dailyBudget } : { status: i.op === "pause" ? "PAUSED" : "ACTIVE" };
   if (i.objectType === "campaign") await db.campaign.updateMany({ where: { metaId: i.objectId }, data });
-  else if (i.objectType === "adset") await db.adSet.updateMany({ where: { metaId: i.objectId }, data: { ...data, ...(isSignificant(i) ? { lastSignificantEditAt: new Date() } : {}) } });
+  else if (i.objectType === "adset") await db.adSet.updateMany({ where: { metaId: i.objectId }, data: { ...data, ...(i.op === "rename" ? renamedParts(i.after.name ?? "") : {}), ...(isSignificant(i) ? { lastSignificantEditAt: new Date() } : {}) } });
   else if (i.objectType === "ad" && i.op !== "set_budget") await db.ad.updateMany({ where: { metaId: i.objectId }, data });
 }
 
@@ -559,6 +568,8 @@ export async function rollback(id: string, caller: Caller) {
     if (i.op === "create") return objectType === "creative" ? [] : [{ op: "pause", objectType, objectId: i.objectId, before: { status: "ACTIVE", dailyBudget: after.dailyBudget }, after: { status: "PAUSED" } }];
     // the account cap goes back to what it was (never with a second reset of what was spent)
     if (i.op === "set_account_cap") return [{ op: "set_account_cap", objectType, objectId: i.objectId, before: { spendCap: after.spendCap }, after: { spendCap: before.spendCap ?? 0, reset: false } }];
+    // a rename goes back to the name it had (the item kept it in `before.name`)
+    if (i.op === "rename") return before.name ? [{ op: "rename", objectType, objectId: i.objectId, before: { name: after.name }, after: { name: before.name } }] : [];
     return [{ op: i.op === "pause" ? "resume" : i.op === "resume" ? "pause" : "set_budget", objectType, objectId: i.objectId, before: after, after: before }];
   }).filter((x, n, all) => all.findIndex((y) => y.objectId === x.objectId) === n);
   const inverse = await Promise.all(undone.map(withBudgetBack));
