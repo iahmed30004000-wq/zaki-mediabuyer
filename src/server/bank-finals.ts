@@ -60,7 +60,7 @@ export const finalsStore: FinalsStore = {
     for (let i = 0; i < vNames.length; i += 500) await db.videoBankItem.updateMany({ where: { job: "bank", vName: { in: vNames.slice(i, i + 500) }, maker: null }, data: { maker } }).catch(() => undefined);
   },
   async openMakers() {
-    const rows = await db.videoBankItem.findMany({ where: { maker: null }, select: { driveFileId: true, vName: true, job: true }, take: 50_000 });
+    const rows = await db.videoBankItem.findMany({ where: { maker: null }, select: { driveFileId: true, vName: true, job: true }, orderBy: { id: "asc" }, take: 10_000 });
     return { files: new Set(rows.flatMap((r) => (r.driveFileId ? [r.driveFileId] : []))), names: new Set(rows.filter((r) => r.job === "bank").map((r) => r.vName)) };
   },
   async fillMakersBy(maker, by, values) {

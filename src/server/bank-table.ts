@@ -53,8 +53,10 @@ export async function readBankSnapshot(): Promise<BankSnapshot> {
  */
 export async function realOrdersOf(adIds: readonly string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
+  // the owner's «not counted» list is read once, before the loop
+  const counted = await countedFilter();
   for (let i = 0; i < adIds.length; i += CHUNK) {
-    const rows = await db.attributedOrder.groupBy({ by: ["adId"], where: { adId: { in: adIds.slice(i, i + CHUNK) as string[] }, isFake: false, ...(await countedFilter()), method: { in: ["ad_id", "naming"] } }, _count: { _all: true } });
+    const rows = await db.attributedOrder.groupBy({ by: ["adId"], where: { adId: { in: adIds.slice(i, i + CHUNK) as string[] }, isFake: false, ...counted, method: { in: ["ad_id", "naming"] } }, _count: { _all: true } });
     for (const r of rows) if (r.adId) out.set(r.adId, r._count._all);
   }
   if (out.size === 0) return out;
@@ -72,6 +74,8 @@ export async function loadAdRuns(): Promise<{ runs: AdRun[]; capped: boolean }> 
   });
   const capped = ads.length > MAX_ADS;
   const mine = ads.slice(0, MAX_ADS).filter((a) => adVideo(a.name));
+  // a result nobody can use (every caller drops it): no spend and no order reads
+  if (capped) return { runs: [], capped };
   const money = await spendConverter();
   const sums = new Map<string, { spend: number | null; purchases: number; first: number | null; last: number | null }>();
   for (let i = 0; i < mine.length; i += CHUNK) {
