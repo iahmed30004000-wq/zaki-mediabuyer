@@ -5,6 +5,7 @@
 import { db } from "@/server/db";
 import { spendConverter } from "@/server/money";
 import { performanceRows, studioAdName, vpIdFromAdName, type LinkedAd } from "@/core/studio-contract";
+import { countedFilter } from "@/server/counted-orders";
 
 const DAY = 86_400_000;
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
@@ -38,7 +39,7 @@ export async function studioPerformance(from: Date, to: Date) {
   // an order without the ad id but with the ad's exact name is the same ad (spec 5.7, method «naming»)
   const byName = new Map((await db.ad.findMany({ where: { metaId: { in: ids } }, select: { metaId: true, name: true } })).map((a) => [a.name, a.metaId]));
   const orders = await db.attributedOrder.findMany({
-    where: { createdAtOms: { gte: from, lt: end }, isFake: false, OR: [{ adId: { in: ids } }, { adId: null, adName: { in: [...byName.keys()] } }] },
+    where: { createdAtOms: { gte: from, lt: end }, isFake: false, ...(await countedFilter()), OR: [{ adId: { in: ids } }, { adId: null, adName: { in: [...byName.keys()] } }] },
     select: { adId: true, adName: true, createdAtOms: true, status: true, collected: true },
   });
   // v6 · P11: the studio compares spend in dollars; an (ad, day) whose spend has no rate is left out whole — never a row that reads «no spend»

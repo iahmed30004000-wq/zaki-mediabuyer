@@ -23,6 +23,7 @@ import { addDays, ammanInstant, ammanKey, keyMs } from "@/core/dates";
 import { groupAt, parseGroupRules } from "@/core/group-rules";
 import { effectiveOfKey, ruleDef } from "@/core/rule-mode";
 import { loadRuleModes, logShown, tellShown } from "@/server/rule-modes";
+import { countedFilter } from "@/server/counted-orders";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -89,7 +90,7 @@ export async function gatherScale(now = new Date()): Promise<ScaleRow[]> {
       if (c.usd === null) rowNoRate.push([c.missing!]);
       return { date: x.date, spend: c.usd?.toNumber() ?? 0 };
     });
-    const orders = await db.attributedOrder.findMany({ where: { adId: { in: adIds }, isFake: false, createdAtOms: { gte: weekAgoStart, lt: todayStart } }, select: { createdAtOms: true, status: true, matureAt: true } });
+    const orders = await db.attributedOrder.findMany({ where: { adId: { in: adIds }, isFake: false, ...(await countedFilter()), createdAtOms: { gte: weekAgoStart, lt: todayStart } }, select: { createdAtOms: true, status: true, matureAt: true } });
 
     const daily: (number | null)[] = [];
     let confirmedMature = 0;
@@ -105,7 +106,7 @@ export async function gatherScale(now = new Date()): Promise<ScaleRow[]> {
     const confirmRate = mature7.length ? mature7.filter((o) => CONFIRMED.has(o.status)).length / mature7.length : null;
     // a product seen in two markets is compared with its OWN market's confirm rate (v6 · P11)
     const market = campaignMarket(s.campaign.parsedMarket, s.campaign.account.market);
-    const everyMarket = await db.attributedOrder.findMany({ where: { productCode: product, isFake: false, createdAtOms: { gte: weekAgoStart, lt: todayStart }, matureAt: { lte: now } }, select: { status: true, market: true } });
+    const everyMarket = await db.attributedOrder.findMany({ where: { productCode: product, isFake: false, ...(await countedFilter()), createdAtOms: { gte: weekAgoStart, lt: todayStart }, matureAt: { lte: now } }, select: { status: true, market: true } });
     const split = productMarkets([...everyMarket.map((o) => ({ code: product, market: o.market })), ...campaigns.filter((c) => c.productCode === product).map((c) => ({ code: product, market: campaignMarket(c.parsedMarket, c.account?.market) }))], new Map()).isSplit(product);
     const productOrders = split ? everyMarket.filter((o) => o.market === market) : everyMarket;
     const cur = currencyGate(currency);

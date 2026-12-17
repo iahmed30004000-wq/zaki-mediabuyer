@@ -19,6 +19,7 @@ import { WATCH } from "@/core/rules";
 import { mergeMissing, missingRateText, rowCurrency, toUsd } from "@/core/currency";
 import { decideGroup, groupAt, parseGroupRules, type GroupDecision, type GroupFacts, type GroupParams } from "@/core/group-rules";
 import { groupFactsOf, type PastChange } from "@/core/group-facts";
+import { countedFilter } from "./counted-orders";
 
 const HOUR = 3_600_000;
 /** Only orders the OMS tied to an ad are proof about that ad (an allocation is a guess). */
@@ -127,7 +128,7 @@ export async function planGroups(now = new Date()): Promise<GroupPlan> {
   const rates = await loadRates();
   const currencyOfAd = new Map(items.flatMap((i) => i.s.ads.map((x) => [x.metaId, i.acc.currency] as const)));
   const noRate = new Map<string, string[]>();
-  const orders = await db.attributedOrder.findMany({ where: { adId: { in: adIds }, isFake: false, method: { in: AD_METHODS }, createdAtOms: { gte: ammanInstant(fromKey, "00:00") ?? new Date(keyMs(fromKey)), lt: ammanInstant(today, "00:00") ?? new Date(keyMs(today)) } }, select: { adId: true, createdAtOms: true } });
+  const orders = await db.attributedOrder.findMany({ where: { adId: { in: adIds }, isFake: false, ...(await countedFilter()), method: { in: AD_METHODS }, createdAtOms: { gte: ammanInstant(fromKey, "00:00") ?? new Date(keyMs(fromKey)), lt: ammanInstant(today, "00:00") ?? new Date(keyMs(today)) } }, select: { adId: true, createdAtOms: true } });
 
   const byAd = new Map<string, Map<string, DayFact>>();
   const dayFact = (adId: string, date: string) => {

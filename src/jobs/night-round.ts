@@ -35,6 +35,7 @@ import { runScale } from "./scale-run";
 import { routeOf, pauseModeOf, type PauseMode } from "@/core/pause-gate";
 import { loadPauseModes, noticeRound, openPauseRequest, raiseManualAlarm, raiseManualAlert } from "@/server/pause-request";
 import { lastSuccess } from "./runner";
+import { countedFilter } from "@/server/counted-orders";
 
 const HOUR = 3_600_000;
 const SHIPPED = new Set(["shipped", "delivered", "returned"]);
@@ -83,7 +84,7 @@ export async function planNight(now = new Date(), rulesIn?: CampaignRules): Prom
   const currencyOfAd = new Map(accounts.flatMap((a) => a.campaigns.flatMap((c) => c.adsets.flatMap((s) => s.ads.map((x) => [x.metaId, a.currency] as const)))));
   /** ad → currencies of its spend with no rate */
   const noRate = new Map<string, string[]>();
-  const orders = await db.attributedOrder.findMany({ where: { adId: { in: adIds }, isFake: false, method: { in: AD_METHODS }, createdAtOms: { gte: fromAt, lt: toAt } }, select: { adId: true, createdAtOms: true } });
+  const orders = await db.attributedOrder.findMany({ where: { adId: { in: adIds }, isFake: false, ...(await countedFilter()), method: { in: AD_METHODS }, createdAtOms: { gte: fromAt, lt: toAt } }, select: { adId: true, createdAtOms: true } });
 
   const days = new Map<string, Map<string, DayFact>>();
   const dayFact = (adId: string, date: string) => {
