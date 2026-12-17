@@ -65,7 +65,7 @@ export async function AdGroupsScreen({ searchParams }: { searchParams: AdGroupsS
   const hidden = new Set(prefs.hidden);
   const filtered = filterGroups(all, filters, hidden);
   // D366: the list shows what RUNS and spent; the stopped ones and the ones that spent nothing are one button away; the numbers on top still stand on everything the filters pass
-  const view = defaultView(filtered, { state: filters.state, showAll: searchParams.sh === "all" });
+  const view = defaultView(filtered, { state: filters.state, showAll: searchParams.sh === "all", pinned: prefs.pinned });
   const page = paged(orderGroups(view.shown, prefs.pinned), pageOfQuery(searchParams.pg), prefs.perPage);
   const shown = page.rows;
   const names = new Map(table.products.map((p) => [p.code, p.name]));

@@ -22,6 +22,10 @@ describe("what shows by default", () => {
     expect(v.shown.map((g) => g.id)).toEqual(["a", "e"]);
     expect(v.kept).toBe(3);
   });
+  it("a pinned group stays in front of the person whatever its state", () => {
+    const list = [card("a"), card("b", { running: false }), card("c", { running: false })];
+    expect(defaultView(list, { state: "all", showAll: false, pinned: ["b"] }).shown.map((g) => g.id)).toEqual(["a", "b"]);
+  });
   it("a state picked on purpose, or the button, shows everything the filters pass", () => {
     const list = [card("a"), card("b", { running: false })];
     expect(defaultView(list, { state: "stopped", showAll: false })).toMatchObject({ kept: 0 });

@@ -31,7 +31,11 @@ export function NoticeBars({ groups }: { groups: readonly GroupView[] }) {
 export function Pager({ page, pages, total }: { page: number; pages: number; total: number }) {
   const nav = useQueryNav();
   if (pages <= 1) return null;
-  const go = (p: number) => nav.set({ pg: p <= 1 ? null : String(p) });
+  // the new page starts at its top (the pager is at the bottom of the old one)
+  const go = (p: number) => {
+    nav.set({ pg: p <= 1 ? null : String(p) });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   return (
     <nav aria-label="صفحات المجموعات" className="flex flex-wrap items-center justify-between gap-2">
       <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => go(page - 1)}>السابق</Button>

@@ -23,9 +23,9 @@ export function pageOfQuery(v: unknown): number {
  * What the list shows by default: the groups that RUN and spent something in the period. The stopped ones and the ones that spent nothing wait behind «اعرض الموقوفة». A person who picked a state on purpose (stopped, hidden, archive…)
  * or pressed the button sees everything the filters pass.
  */
-export function defaultView(filtered: readonly GroupCard[], o: { state: RunFilter; showAll: boolean }): { shown: GroupCard[]; kept: number } {
+export function defaultView(filtered: readonly GroupCard[], o: { state: RunFilter; showAll: boolean; /** the ones this person pinned: pinned means «keep it in front of me», so they stay whatever their state */ pinned?: readonly string[] }): { shown: GroupCard[]; kept: number } {
   if (o.state !== "all" || o.showAll) return { shown: [...filtered], kept: 0 };
-  const shown = filtered.filter((g) => g.running && (g.spend ?? 0) > 0);
+  const shown = filtered.filter((g) => (g.running && (g.spend ?? 0) > 0) || (o.pinned ?? []).includes(g.id));
   return { shown, kept: filtered.length - shown.length };
 }
 
