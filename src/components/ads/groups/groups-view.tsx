@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdsChartDialog } from "@/components/ads/groups/ads-chart-dialog";
 import { AdsLogDialog } from "@/components/ads/groups/ads-log-dialog";
+import { BuildGroupDialog } from "@/components/ads/groups/build-group-dialog";
 import { GroupCard, type GroupActions } from "@/components/ads/groups/group-card";
 import { Coverflow } from "@/components/ui/coverflow";
 import { Modal } from "@/components/ui/modal";
@@ -18,7 +19,7 @@ import { useToast } from "@/components/ui/toast";
 import type { GroupView } from "@/core/ad-groups";
 import { callJson } from "@/lib/call";
 
-type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } | { kind: "chart"; id: string; title: string } | null;
+type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } | { kind: "chart"; id: string; title: string } | { kind: "build"; id: string; title: string } | null;
 
 /**
  * The ad-set cards (D356). Closed by default, one open at a time is not forced (the owner may open several). «خبّي» and «ثبّت فوق» are saved for the person (the page remembers them); a stop, a start and a budget go through the change service like every change to Meta —
@@ -78,6 +79,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
     },
     log: (level, id, title) => setDialog({ kind: "log", level, id, title }),
     chart: (id, title) => setDialog({ kind: "chart", id, title }),
+    build: (id, title) => setDialog({ kind: "build", id, title }),
     copy: (text) => {
       const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
       if (!clip) return toast("المتصفح ما بيسمح بالنسخ هون", "error");
@@ -136,6 +138,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
         ) : null}
         {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
         {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+        {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       </>
     );
   }
@@ -149,6 +152,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
       </ul>
       {dialog?.kind === "log" ? <AdsLogDialog level={dialog.level} id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
     </>
   );
 }

@@ -25,6 +25,8 @@ export interface GroupActions {
   log: (level: "adset" | "ad", id: string, title: string) => void;
   chart: (id: string, title: string) => void;
   copy: (text: string) => void;
+  /** D363: build a replacement group for this stopped one */
+  build: (id: string, title: string) => void;
 }
 
 const EDGE = { success: "border-s-ok", fail: "border-s-danger", none: "border-s-border" } as const;
@@ -148,6 +150,7 @@ export function GroupCard({ g, days, open, onOpen, a, hidden, busy }: { g: Group
             <Button size="sm" variant="secondary" onClick={() => a.log("adset", g.id, title)}><ScrollText className="size-4" aria-hidden /> السجل</Button>
             <Button size="sm" variant="secondary" onClick={() => a.chart(g.id, title)}><LineChart className="size-4" aria-hidden /> رسم</Button>
             <Button size="sm" variant="secondary" onClick={() => a.copy(g.rawName)}><Copy className="size-4" aria-hidden /> نسخ الاسم</Button>
+            {g.running ? null : <Button size="sm" variant="secondary" disabled={off} onClick={() => a.build(g.id, title)}>ابنِ مجموعة بديلة</Button>}
             <Button size="sm" variant="secondary" onClick={() => a.hide(g.id, !hidden)}>{hidden ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />} {hidden ? "أظهر" : "خبّي"}</Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

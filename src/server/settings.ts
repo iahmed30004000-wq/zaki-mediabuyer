@@ -209,6 +209,8 @@ export const DEFAULT_SETTINGS = {
   "ads.hidden_accounts": [] as string[],
   /** D359 · campaigns that are somebody else's (Meta ids): their spend leaves the numbers and they leave the ads page, never stopped or removed in Meta. The owner takes one off with a button on «صرف بلا منتج». */
   "ads.hidden_campaigns": [] as string[],
+  /** D363 · «ابنِ مجموعة بديلة»: how many bank videos go into the new group (src/core/group-build.ts). The owner's number; 5 to start. */
+  "group.build": null as Record<string, unknown> | null,
   /** D359 · the refusal codes whose CANCELLED orders are not a new customer (a copy of another order): they leave «طلبات جديدة» and the confirmation rate. Starting value: the duplicate (src/core/order-count.ts). An empty list counts everything. */
   "numbers.not_counted": ["DUPLICATE_ORDER"] as string[],
   /** D355 · the limits that give a video or a group its result on the ads page (src/core/ad-results.ts): success under · fail over · «مظلوم» under a share · the last days. The owner's numbers (starting values are in the code's defaults). */

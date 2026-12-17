@@ -85,6 +85,64 @@ export interface PlannedObject {
   payload: Record<string, unknown>;
 }
 
+
+/** The ad set object, written out by name (the template's and the replacement group's are the same payload). `campaign` is `{{ref:campaign}}` for a new campaign or the Meta id of an existing one; `budget` null = the budget is the campaign's. */
+export function adsetObject(o: { ref: string; name: string; campaign: string; accountId: string; pixelId: string; market: Market; minAge?: number | undefined; budget: number | null }): PlannedObject {
+  return {
+    ref: o.ref,
+    type: "adset",
+    endpoint: `${o.accountId}/adsets`,
+    name: o.name,
+    payload: {
+      name: o.name,
+      campaign_id: o.campaign,
+      status: "PAUSED",
+      billing_event: "IMPRESSIONS",
+      optimization_goal: "OFFSITE_CONVERSIONS",
+      destination_type: "WEBSITE",
+      promoted_object: { pixel_id: o.pixelId, custom_event_type: "PURCHASE" },
+      attribution_spec: [{ event_type: "CLICK_THROUGH", window_days: 7 }],
+      is_dynamic_creative: false,
+      ...(o.budget !== null ? { daily_budget: cents(o.budget), bid_strategy: "LOWEST_COST_WITHOUT_CAP" } : {}),
+      targeting: {
+        geo_locations: { countries: [o.market] },
+        age_min: o.minAge ?? 18,
+        targeting_automation: { advantage_audience: 0 },
+      },
+    },
+  };
+}
+
+/** The creative object: every enhancement opted out by name, «multi-advertiser ads» (`contextual_multi_ads`) opted out. */
+export function creativeObject(c: LaunchCreative, o: { accountId: string; pageId: string; landingUrl: string }, adName: string): PlannedObject {
+  return {
+    ref: `creative_${c.crCode}`,
+    type: "creative",
+    endpoint: `${o.accountId}/adcreatives`,
+    name: adName,
+    payload: {
+      name: adName,
+      object_story_spec: {
+        page_id: o.pageId,
+        video_data: {
+          video_id: c.videoId,
+          ...(c.thumbnailHash ? { image_hash: c.thumbnailHash } : {}),
+          title: c.title,
+          message: c.message,
+          call_to_action: { type: "ORDER_NOW", value: { link: o.landingUrl } },
+        },
+      },
+      url_tags: URL_TAGS,
+      degrees_of_freedom_spec: { creative_features_spec: Object.fromEntries(CREATIVE_FEATURES_OFF.map((f) => [f, { enroll_status: "OPT_OUT" }])) },
+      contextual_multi_ads: { enroll_status: "OPT_OUT" },
+    },
+  };
+}
+
+export function adObject(c: LaunchCreative, adName: string, adsetRef: string, accountId: string): PlannedObject {
+  return { ref: `ad_${c.crCode}`, type: "ad", endpoint: `${accountId}/ads`, name: adName, payload: { name: adName, adset_id: `{{ref:${adsetRef}}}`, creative: { creative_id: `{{ref:creative_${c.crCode}}}` }, status: "PAUSED" } };
+}
+
 /** The objects to create, in order; `{{ref:x}}` in a payload is replaced by the id Meta gave object x. */
 export function buildPlan(r: LaunchRequest): PlannedObject[] {
   const plan = buildPlanRaw(r);
@@ -118,60 +176,11 @@ function buildPlanRaw(r: LaunchRequest): PlannedObject[] {
   for (const [i, concept] of concepts.entries()) {
     const adsetRef = `adset${i + 1}`;
     const adsetName = `BROAD_ADV_${r.pageCode}_${concept}_v1`;
-    out.push({
-      ref: adsetRef,
-      type: "adset",
-      endpoint: `${r.accountId}/adsets`,
-      name: adsetName,
-      payload: {
-        name: adsetName,
-        campaign_id: "{{ref:campaign}}",
-        status: "PAUSED",
-        billing_event: "IMPRESSIONS",
-        optimization_goal: "OFFSITE_CONVERSIONS",
-        destination_type: "WEBSITE",
-        promoted_object: { pixel_id: r.pixelId, custom_event_type: "PURCHASE" },
-        attribution_spec: [{ event_type: "CLICK_THROUGH", window_days: 7 }],
-        is_dynamic_creative: false,
-        ...(t.budgetLevel === "adset" ? { daily_budget: cents(r.dailyBudgetUsd), bid_strategy: "LOWEST_COST_WITHOUT_CAP" } : {}),
-        targeting: {
-          geo_locations: { countries: [r.market] },
-          age_min: r.minAge ?? 18,
-          targeting_automation: { advantage_audience: 0 },
-        },
-      },
-    });
+    out.push(adsetObject({ ref: adsetRef, name: adsetName, campaign: "{{ref:campaign}}", accountId: r.accountId, pixelId: r.pixelId, market: r.market, minAge: r.minAge, budget: t.budgetLevel === "adset" ? r.dailyBudgetUsd : null }));
     for (const c of r.creatives.filter((x) => x.conceptId === concept)) {
       const adName = `${c.crCode}_${c.hookCode}_${c.angleCode}_${r.lpCode}`;
-      out.push({
-        ref: `creative_${c.crCode}`,
-        type: "creative",
-        endpoint: `${r.accountId}/adcreatives`,
-        name: adName,
-        payload: {
-          name: adName,
-          object_story_spec: {
-            page_id: r.pageId,
-            video_data: {
-              video_id: c.videoId,
-              ...(c.thumbnailHash ? { image_hash: c.thumbnailHash } : {}),
-              title: c.title,
-              message: c.message,
-              call_to_action: { type: "ORDER_NOW", value: { link: r.landingUrl } },
-            },
-          },
-          url_tags: URL_TAGS,
-          degrees_of_freedom_spec: { creative_features_spec: Object.fromEntries(CREATIVE_FEATURES_OFF.map((f) => [f, { enroll_status: "OPT_OUT" }])) },
-          contextual_multi_ads: { enroll_status: "OPT_OUT" },
-        },
-      });
-      out.push({
-        ref: `ad_${c.crCode}`,
-        type: "ad",
-        endpoint: `${r.accountId}/ads`,
-        name: adName,
-        payload: { name: adName, adset_id: `{{ref:${adsetRef}}}`, creative: { creative_id: `{{ref:creative_${c.crCode}}}` }, status: "PAUSED" },
-      });
+      out.push(creativeObject(c, { accountId: r.accountId, pageId: r.pageId, landingUrl: r.landingUrl }, adName));
+      out.push(adObject(c, adName, adsetRef, r.accountId));
     }
   }
   return out;

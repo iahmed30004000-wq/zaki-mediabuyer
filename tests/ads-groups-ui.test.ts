@@ -20,7 +20,7 @@ const g = (o: Partial<GroupView> = {}): GroupView => ({
   videos: [{ id: "111111", label: "V10", running: true, spend: 60, since: { cost: 4.5, result: "fail" }, recent: { cost: 2.5, result: "success" }, trend: "down", unfair: null, canResume: true }],
   accountName: "كيوان 3", readOnly: null, lastRaiseBefore: 15, canResume: true, dollars: true, metaUrl: "https://adsmanager.facebook.com/adsmanager/manage/adsets?act=12345&selected_adset_ids=9988776655", pinned: false, ...o,
 });
-const a: GroupActions = { toggle: () => undefined, budget: () => undefined, hide: () => undefined, pin: () => undefined, log: () => undefined, chart: () => undefined, copy: () => undefined };
+const a: GroupActions = { toggle: () => undefined, budget: () => undefined, hide: () => undefined, pin: () => undefined, log: () => undefined, chart: () => undefined, copy: () => undefined, build: () => undefined };
 const card = (gv: GroupView, open = false, extra: Partial<Parameters<typeof GroupCard>[0]> = {}) => render(h(GroupCard, { g: gv, days: 3, open, onOpen: () => undefined, a, hidden: false, busy: false, ...extra }));
 const text = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 

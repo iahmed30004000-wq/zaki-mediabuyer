@@ -16,6 +16,7 @@ import { groupCopySchema } from "@/core/group-replace";
 import { videoDocSchema } from "@/core/video-verdict";
 import { ruleModesSchema } from "@/core/rule-mode";
 import { slotOverridesSchema } from "@/core/task-slots";
+import { groupBuildSchema } from "@/core/group-build";
 
 const money = z.number().finite().min(0).max(100_000);
 const code = z.string().regex(/^[A-Z]{3}\d{2}$/);
@@ -29,6 +30,8 @@ const EDITABLE: Partial<Record<SettingKey, ZodType>> = {
     .refine((v) => v.successBelow <= v.failAbove, "حد النجاح لازم يكون أقل من أو يساوي حد الفشل"),
   /** D359 · the refusal codes whose cancelled orders do not count as new orders (an empty list counts everything) */
   "numbers.not_counted": z.array(z.string().regex(REASON_CODE_RE, "رمز السبب غلط")).max(30),
+  /** D363 · how many bank videos the «ابنِ مجموعة بديلة» button puts in the new group */
+  "group.build": groupBuildSchema,
   "budget.split": z
     .object({ scale: z.number().min(0).max(1), test: z.number().min(0).max(1), new: z.number().min(0).max(1) })
     .refine((v) => Math.abs(v.scale + v.test + v.new - 1) < 0.001, "المجموع لازم يكون 100%"),
