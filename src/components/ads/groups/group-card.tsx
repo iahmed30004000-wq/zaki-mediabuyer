@@ -81,7 +81,7 @@ export function GroupCard({ g, days, open, onOpen, a, hidden, busy, compared = f
           {g.verdict ? <Pill tone={g.verdict === "success" ? "ok" : "danger"}>{GROUP_VERDICT_AR[g.verdict]}</Pill> : null}
           <Pill tone={g.running ? "ok" : "neutral"}>{g.running ? "شغّالة" : "موقوفة"}</Pill>
           {hidden ? <Pill>مخفية</Pill> : null}
-          <Checkbox label="قارن" checked={compared} onChange={() => a.compare(g.id)} />
+          <Checkbox label="قارن" aria-label={`قارن ${title}`} checked={compared} onChange={() => a.compare(g.id)} />
         </p>
         {compact ? (
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base text-fg-muted">

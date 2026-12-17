@@ -107,7 +107,8 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
     </div>
   );
   const picked = groups.filter((g) => compared.includes(g.id));
-  const compareBar = compared.length ? (
+  // the bar follows the groups that are really on the page: a selected group a refresh or a filter took away is not counted (and never leaves a bar reading «0»)
+  const compareBar = picked.length ? (
     <div className="sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-1 p-3 shadow-card md:bottom-4" role="status">
       <span className="text-base font-semibold text-fg">قارن: {picked.length} {picked.length === 1 ? "مجموعة" : "مجموعات"}{picked.length < MIN_COMPARE ? " — اختار كمان وحدة" : ""}</span>
       <span className="flex items-center gap-2">
@@ -159,7 +160,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
         {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
         {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
         {compareBar}
-        {dialog?.kind === "compare" ? <CompareGroupsDialog groups={groups.filter((g) => compared.includes(g.id))} onClose={() => setDialog(null)} /> : null}
+        {dialog?.kind === "compare" ? <CompareGroupsDialog groups={picked} onClose={() => setDialog(null)} /> : null}
       </>
     );
   }
@@ -175,7 +176,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
       {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {compareBar}
-      {dialog?.kind === "compare" ? <CompareGroupsDialog groups={groups.filter((g) => compared.includes(g.id))} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "compare" ? <CompareGroupsDialog groups={picked} onClose={() => setDialog(null)} /> : null}
     </>
   );
 }
