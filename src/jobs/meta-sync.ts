@@ -16,6 +16,7 @@ import { addRange, gapsOf, readCoverage, type Range } from "@/core/coverage";
 import { addDays, eachDay } from "@/core/dates";
 import { computeTruthDays, TRUTH_REBUILD_DAYS } from "@/jobs/truth";
 import { relinkCampaigns } from "@/server/market-links";
+import { parseOwnerProducts } from "@/core/owner-product";
 import { countriesOfTargeting, marketOfAccount, targetedCountries } from "@/core/account-market";
 
 const money = (v: unknown) => (v === undefined || v === null || v === "" ? null : Number(v) / 100); // Meta budgets are in cents
@@ -84,6 +85,8 @@ async function syncAccountStructure(client: MetaClient, a: Awaited<ReturnType<ty
     const campaignMarkets: (string | null)[] = [];
     // T11 · D188: a market the owner confirmed stays while the name still says none (a name that says one wins)
     const confirmed = new Map((await db.campaign.findMany({ where: { accountId: account.id, marketConfirmed: { not: null } }, select: { metaId: true, marketConfirmed: true } })).map((r) => [r.metaId, r.marketConfirmed]));
+    // D368: a product the owner chose by hand («حدّد المنتج») stays while the name says none (a name that says one wins)
+    const ownerProducts = parseOwnerProducts(await getSetting("campaign.products").catch(() => null));
     for (const c of await readCampaigns(client, metaId)) {
       const name = String(c.name);
       const parsed = parseCampaignName(name);
@@ -95,11 +98,11 @@ async function syncAccountStructure(client: MetaClient, a: Awaited<ReturnType<ty
         objective: (c.objective as string) ?? null,
         // D218: a market from the name or the owner's confirmation is written here; one the linker found (prefix, account, token, page, geo) is left to it — a sync never wipes it
         ...(parsed?.market ? { parsedMarket: parsed.market, marketVia: "name" } : confirmed.get(String(c.id)) ? { parsedMarket: confirmed.get(String(c.id)), marketVia: "confirmed" } : {}),
-        productCode: parsed?.productCode ?? legacy?.code ?? null,
+        productCode: parsed?.productCode ?? ownerProducts[String(c.id)] ?? legacy?.code ?? null,
         parsedObjective: parsed?.objective ?? null,
         stage: parsed?.stage ?? null,
         namingOk: !!parsed,
-        productVia: parsed ? "name" : legacy ? "alias" : "none",
+        productVia: parsed ? "name" : ownerProducts[String(c.id)] ? "owner" : legacy ? "alias" : "none",
         budgetType: c.daily_budget || c.lifetime_budget ? "CBO" : "ABO",
         dailyBudget: money(c.daily_budget),
         bidStrategy: (c.bid_strategy as string) ?? null,

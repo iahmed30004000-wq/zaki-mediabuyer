@@ -6,6 +6,7 @@ import { AdsChartDialog } from "@/components/ads/groups/ads-chart-dialog";
 import { AdsLogDialog } from "@/components/ads/groups/ads-log-dialog";
 import { BuildGroupDialog } from "@/components/ads/groups/build-group-dialog";
 import { RenameGroupDialog } from "@/components/ads/groups/rename-group-dialog";
+import { SetProductDialog } from "@/components/ads/groups/set-product-dialog";
 import { NoticeBars, Pager, StoppedToggle } from "@/components/ads/groups/group-list-bars";
 import { CompareGroupsDialog } from "@/components/ads/groups/compare-groups-dialog";
 import { Button } from "@/components/ui/button";
@@ -24,13 +25,13 @@ import { useToast } from "@/components/ui/toast";
 import type { GroupView } from "@/core/ad-groups";
 import { callJson } from "@/lib/call";
 
-type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } | { kind: "chart"; id: string; title: string } | { kind: "build"; id: string; title: string } | { kind: "compare" } | { kind: "rename"; id: string; current: string } | null;
+type Dialog = { kind: "log"; level: "adset" | "ad"; id: string; title: string } | { kind: "chart"; id: string; title: string } | { kind: "build"; id: string; title: string } | { kind: "compare" } | { kind: "rename"; id: string; current: string } | { kind: "product"; campaignId: string; campaignName: string } | null;
 
 /**
  * The ad-set cards (D356). Closed by default, one open at a time is not forced (the owner may open several). «خبّي» and «ثبّت فوق» are saved for the person (the page remembers them); a stop, a start and a budget go through the change service like every change to Meta —
  * a raise waits for a yes on the site, a stop or a cut goes through after the button's own «متأكد؟». Nothing here is decided on the screen: the answer of the server is said in plain words.
  */
-export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel = false, page = 1, pages = 1, total = groups.length, stoppedKept = 0, showAll = false, readOnlyNames = [] }: { /** the read-only accounts of the WHOLE list (not only this page), so the bar does not come and go while paging */ readOnlyNames?: string[]; /** the page of the list (D366) */ page?: number; pages?: number; total?: number; /** how many groups the default view keeps behind «اعرض الموقوفة» */ stoppedKept?: number; showAll?: boolean; groups: GroupView[]; hidden: string[]; /** every card this person pinned (also the ones a filter hides) */ pinnedAll: string[]; days: number; wheel?: boolean }) {
+export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel = false, page = 1, pages = 1, total = groups.length, stoppedKept = 0, showAll = false, readOnlyNames = [], productOptions = [] }: { /** the products the site knows (for «حدّد المنتج») */ productOptions?: { code: string; name: string }[]; /** the read-only accounts of the WHOLE list (not only this page), so the bar does not come and go while paging */ readOnlyNames?: string[]; /** the page of the list (D366) */ page?: number; pages?: number; total?: number; /** how many groups the default view keeps behind «اعرض الموقوفة» */ stoppedKept?: number; showAll?: boolean; groups: GroupView[]; hidden: string[]; /** every card this person pinned (also the ones a filter hides) */ pinnedAll: string[]; days: number; wheel?: boolean }) {
   const nav = useQueryNav();
   const [focused, setFocused] = useState<string | null>(null);
   const { toast } = useToast();
@@ -87,6 +88,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
     chart: (id, title) => setDialog({ kind: "chart", id, title }),
     build: (id, title) => setDialog({ kind: "build", id, title }),
     rename: (id, current) => setDialog({ kind: "rename", id, current }),
+    setProduct: (campaignId, campaignName) => setDialog({ kind: "product", campaignId, campaignName }),
     compare: (id) => {
       // only groups really on the page count (a selected one a filter took away is not)
       const r = toggleCompare(compared.filter((x) => groups.some((g) => g.id === x)), id);
@@ -148,7 +150,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
             node: (
               <div className={cn("flex h-full flex-col justify-between gap-2 border-s-4 p-4", g.verdict === "success" ? "border-s-ok" : g.verdict === "fail" ? "border-s-danger" : "border-s-border")}>
                 <span className="space-y-1">
-                  <span className="line-clamp-2 block text-lg font-extrabold text-fg">{g.name.product ?? "منتج مجهول"}{g.name.page ? ` · صفحة ${g.name.page}` : ""}</span>
+                  <span className="line-clamp-2 block text-lg font-extrabold text-fg">{g.name.product ?? "بلا منتج"}{g.name.page ? ` · صفحة ${g.name.page}` : ""}</span>
                   <span dir="auto" className="block truncate text-base text-fg-muted">{g.name.asNumber ? `AS${g.name.asNumber}` : g.rawName}</span>
                 </span>
                 <span className="flex flex-wrap gap-1.5">
@@ -179,6 +181,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
         {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
         {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "rename" ? <RenameGroupDialog adSetId={dialog.id} current={dialog.current} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "product" ? <SetProductDialog campaignId={dialog.campaignId} campaignName={dialog.campaignName} products={productOptions} onClose={() => setDialog(null)} /> : null}
         {compareBar}
         {dialog?.kind === "compare" && picked.length >= MIN_COMPARE ? <CompareGroupsDialog groups={picked} onClose={() => setDialog(null)} /> : null}
       </>
@@ -198,6 +201,7 @@ export function GroupsView({ groups, hidden: hiddenIds, pinnedAll, days, wheel =
       {dialog?.kind === "chart" ? <AdsChartDialog id={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "build" ? <BuildGroupDialog adSetId={dialog.id} title={dialog.title} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "rename" ? <RenameGroupDialog adSetId={dialog.id} current={dialog.current} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "product" ? <SetProductDialog campaignId={dialog.campaignId} campaignName={dialog.campaignName} products={productOptions} onClose={() => setDialog(null)} /> : null}
       {compareBar}
       {dialog?.kind === "compare" && picked.length >= MIN_COMPARE ? <CompareGroupsDialog groups={picked} onClose={() => setDialog(null)} /> : null}
     </>
