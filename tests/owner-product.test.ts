@@ -3,7 +3,7 @@
  * The setting's door runs with a fake database and a fake settings store.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { groupsOf } from "@/core/ad-groups";
+import { groupsOf, totalsOf } from "@/core/ad-groups";
 import { parseOwnerProducts, withOwnerProduct } from "@/core/owner-product";
 import type { TableRow } from "@/lib/ads-table";
 
@@ -63,6 +63,11 @@ describe("the product of a group with none the table knows", () => {
     expect(groupsOf(camp("YuvaHoodie_SY", "AS166", "V1"), { target: 3 })[0]!.name.product).toContain("الهودي");
     expect(groupsOf(camp("Page_SY", "AS166 hoodie", "V1"), { target: 3 })[0]!.productCode).toBe("YUVA");
     expect(groupsOf(camp("Page_SY", "AS166", "YuvaHoodie_V3"), { target: 3 })[0]!.productCode).toBe("YUVA");
+  });
+  it("«تكلفة كل منتج» names a family found from the ad set or a video by its label, not its raw code", () => {
+    const g = [node("c1", "campaign", "Page_SY", {}, [node("s1", "adset", "AS1", { m: m({ spend: 10, orders: 2, costPerOrder: 5 }) }, [node("a1", "ad", "YuvaHoodie_V3")])])] as unknown as TableRow[];
+    const t = totalsOf(groupsOf(g, { target: 3 }), new Map());
+    expect(t.perProduct.map((p) => p.name)).toEqual([expect.stringContaining("الهودي")]);
   });
   it("a name that says nothing leaves it with no product (null: the card says «بلا منتج»), and a product the table knows is never replaced", () => {
     const none = [node("c1", "campaign", "Page_SY", {}, [node("s1", "adset", "AS166", {}, [node("a1", "ad", "V1")])])] as unknown as TableRow[];

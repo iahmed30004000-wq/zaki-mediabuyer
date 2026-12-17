@@ -86,7 +86,7 @@ async function syncAccountStructure(client: MetaClient, a: Awaited<ReturnType<ty
     // T11 · D188: a market the owner confirmed stays while the name still says none (a name that says one wins)
     const confirmed = new Map((await db.campaign.findMany({ where: { accountId: account.id, marketConfirmed: { not: null } }, select: { metaId: true, marketConfirmed: true } })).map((r) => [r.metaId, r.marketConfirmed]));
     // D368: a product the owner chose by hand («حدّد المنتج») stays while the name says none (a name that says one wins)
-    const ownerProducts = parseOwnerProducts(await getSetting("campaign.products").catch(() => null));
+    const ownerProducts = parseOwnerProducts(await getSetting("campaign.products"));
     for (const c of await readCampaigns(client, metaId)) {
       const name = String(c.name);
       const parsed = parseCampaignName(name);

@@ -204,6 +204,8 @@ export function totalsOf(groups: readonly GroupCard[], names: ReadonlyMap<string
     const family = g.productCode ? null : familyLineOf(g.campaignName);
     const code = g.productCode ?? family?.code ?? "";
     if (family) familyNames.set(family.code, family.label);
+    // a group that got its family from its ad set or its videos (not its campaign) carries the label in its name
+    else if (g.productCode && g.name.product && !names.has(g.productCode)) familyNames.set(g.productCode, g.name.product);
     const p = per.get(code) ?? { spend: null, orders: null, cs: 0, co: 0 };
     p.spend = add(p.spend, g.spend);
     p.orders = add(p.orders, g.orders);
