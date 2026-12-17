@@ -127,6 +127,19 @@ describe("the layers", () => {
     expect(decideGroup(facts(2), on).action).toBe("hold");
     expect(decideGroup({ ...facts(3.5), daysSinceChange: 1 }, on).action).toBe("wait");
   });
+  it("an explicit null on a defaulted number stays null; a garbage value keeps the starting number; the form gives the defaults back unchanged", () => {
+    expect(parseGroupRules({ countries: { SY: { raiseBy: null } } }).countries.SY!.raiseBy).toBeNull();
+    expect(parseGroupRules({ countries: { JO: { stopAbove: -1 } } }).countries.JO!.stopAbove).toBe(3);
+    const f = formOfGroups(parseGroupRules(null));
+    const out = docOfGroupForm(f);
+    expect(out.ok && parseGroupRules(out.doc)).toEqual(parseGroupRules(null));
+  });
+  it("the door judges the order of the limits on the MERGED row: Jordan's raise limit above its default stop of 3$ is refused; the base changing does not move Syria's own row", () => {
+    expect(groupDocSchema.safeParse({ countries: { JO: { raiseBelow: 5 } } }).success).toBe(false);
+    expect(groupDocSchema.safeParse({ countries: { JO: { raiseBelow: 2 } } }).success).toBe(true);
+    expect(groupDocSchema.safeParse({ countries: { SY: { stopAbove: 2.5 } } }).success).toBe(false);
+    expect(parseGroupRules({ stopAbove: 5 }).countries.SY!.stopAbove).toBe(4);
+  });
   it("a country row the owner saved lays over the starting one value by value", () => {
     const r = parseGroupRules({ countries: { JO: { stopAbove: 5 } } });
     expect(r.countries.JO).toEqual({ ...DEFAULT_COUNTRY_GROUP.JO, stopAbove: 5 });

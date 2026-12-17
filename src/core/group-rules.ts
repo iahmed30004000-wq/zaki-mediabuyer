@@ -46,6 +46,7 @@ function withCountryDefaults(saved: Record<string, GroupScalars>): Record<string
   for (const [c, v] of Object.entries(saved)) out[c] = { ...out[c], ...v };
   return out;
 }
+
 export interface GroupSeason extends GroupScalars {
   name: string;
   from: string;
@@ -138,12 +139,15 @@ const country = z.string().regex(/^[A-Za-z]{2}$/, "رمز البلد حرفين 
 const md = z.string().refine(validMd, "اليوم لازم يكون شهر-يوم مثل 11-15");
 const uniqueUpper = (keys: string[]) => new Set(keys.map((k) => k.toUpperCase())).size === keys.length;
 const countriesZ = z.record(country, layerZ).refine((o) => Object.keys(o).length <= MAX_COUNTRIES && uniqueUpper(Object.keys(o)), "بلد مكرر أو كتير بلدان");
+// the saved row lays over the starting one (SY · JO): the order of the limits is judged on the MERGED numbers, or a row that only moves one limit could leave the pair out of order
+const orderedMerged = (o: Record<string, GroupScalars>) => Object.entries(o).every(([c, v]) => ordered({ ...DEFAULT_COUNTRY_GROUP[c.toUpperCase()], ...v }));
+const countriesOrderedZ = countriesZ.refine(orderedMerged, "حد الزيادة لازم يكون أقل من حد التوقيف أو يساويه (مع رقم البلد الافتراضي)");
 
 /** `group.rules` as the door takes it (null = back to the owner's starting numbers, switched off). A key the reader does not know is refused, not ignored. */
 export const groupDocSchema = z
   .strictObject({
     ...scalarsZ,
-    countries: countriesZ.optional(),
+    countries: countriesOrderedZ.optional(),
     seasons: z.array(z.strictObject({ name: z.string().trim().min(1, "للموسم اسم").max(60, "اسم الموسم طويل"), from: md, to: md, ...scalarsZ, countries: countriesZ.optional() }).refine(ordered, ORDERED)).max(24, "24 موسم بالكتير").optional(),
   })
   .nullable()
